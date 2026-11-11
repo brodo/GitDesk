@@ -48,6 +48,7 @@ SUBMITS = ("dialog.submit", "commit.submit")
 # Operations that talk to the remote: while one runs, the toolbar shows the remote as busy.
 REMOTE_OPS = {"Op.Fetch", "Op.Pull", "Op.Push", "Op.ForcePush", "Op.PublishBranch", "Op.PublishRepository",
               "Op.CloneRepository"}
+CHECKOUT_OPS = {"Op.CheckoutBranch", "Op.StashAndCheckout"}
 PAGE = 50  # commits per history page
 
 
@@ -62,6 +63,7 @@ def initial_model() -> dict:
         "selection": {"file": None, "diffShown": False, "diffCanExpand": False, "commit": None},
         "history": {"comparing": False, "compareBranch": None, "tab": "behind", "ahead": [], "behind": [],
                     "commits": [], "total": 0},
+        "createdBranch": None,  # set by Op.CreateBranch for the checkout that follows it
         "inflight": {},   # op -> {"task": name | None, "progress": data | None}
         "notice": None,   # the last failure of a background task, shown as a banner
         "diffSettings": {"layout": "unified", "hideWhitespace": False},
@@ -157,6 +159,8 @@ class GitDeskApp(App):
     def on_close(self, frame: Frame) -> None:
         if frame.view in INITIAL_FORMS and frame.view != "CommitMessageForm":
             self.m["forms"].pop(frame.view, None)
+        if frame.view == "SwitchBranchDialog":
+            self.m["createdBranch"] = None  # the checkout it asked about is over, or was cancelled
 
     # ── operations → effect requests ───────────────────────────
 
@@ -188,6 +192,8 @@ class GitDeskApp(App):
 
     def apply_error(self, call: OpCall, error: OpError) -> None:
         self.m["inflight"].pop(call.op, None)
+        if call.op in CHECKOUT_OPS and "SwitchBranchDialog" not in call.stack:
+            self.m["createdBranch"] = None
         if call.task and error.name != "Cancelled":
             self.m["notice"] = {"task": call.task, "error": error.name, "cause": error.cause}
         if isinstance(error.data, dict) and "status" in error.data:
@@ -252,8 +258,14 @@ def _form(name: str) -> Callable[[GitDeskApp, OpCall], dict]:
 
 
 def _branch_of(app: GitDeskApp, call: OpCall) -> str:
-    """The branch an operation acts on: the one picked in the UI, a just-created one, or the current one."""
-    return call.params.get("branch") or app.m.get("createdBranch") or app.status["branch"]
+    """The branch an operation acts on: the one picked in the UI, or the current one."""
+    return call.params.get("branch") or app.status["branch"]
+
+
+def _checkout_target(app: GitDeskApp, call: OpCall) -> str:
+    """The branch to check out: the one picked in the UI, or the one Op.CreateBranch just created
+    (Op.CreateBranch continues with the checkout; nothing else reads the created branch)."""
+    return call.params.get("branch") or app.m["createdBranch"] or app.status["branch"]
 
 
 def _load_diff(app: GitDeskApp, call: OpCall) -> dict:
@@ -321,8 +333,8 @@ REQUESTS: dict[str, Callable[[GitDeskApp, OpCall], dict]] = {
     "Op.PublishBranch": lambda app, call: {"branch": app.status["branch"]},
     "Op.CreateBranch": lambda app, call: {"name": sanitize_ref(app.form_values("CreateBranchDialog")["name"]),
                                           "from": call.params.get("sha")},
-    "Op.CheckoutBranch": lambda app, call: {"branch": _branch_of(app, call), "stash": False},
-    "Op.StashAndCheckout": lambda app, call: {"branch": _branch_of(app, call), "stash": True},
+    "Op.CheckoutBranch": lambda app, call: {"branch": _checkout_target(app, call), "stash": False},
+    "Op.StashAndCheckout": lambda app, call: {"branch": _checkout_target(app, call), "stash": True},
     "Op.CheckoutPullRequest": lambda app, call: {"number": call.params["number"]},
     "Op.RenameBranch": lambda app, call: {"from": _branch_of(app, call),
                                           "to": sanitize_ref(app.form_values("RenameBranchDialog")["name"])},

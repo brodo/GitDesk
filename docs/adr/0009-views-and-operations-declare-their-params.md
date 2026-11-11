@@ -26,5 +26,7 @@ an operation needs, so the checker can't see either mistake.
 - A view or operation that reads a param must declare it, or it silently gets nothing. Request
   builders in the app core can only read what the machine file declares.
 - An action that needs an optional param guards itself with `when`, which may read `$.params`.
+- Two views can declare the same name with different meanings, and scoping alone then passes the
+  param on. An action leaves it out with `drop`.
 - The checker proves that required params are present, not that their types match. A param of the
   wrong type fails at run time: `Internal` for an operation, `Machine.Params` for a view.

@@ -265,6 +265,24 @@ class Navigation(unittest.TestCase):
         d.edit("CreateBranchDialog", name="topic").act("dialog.submit")
         self.assertEqual(self.requests(d, "Op.CreateBranch"), [{"name": "topic", "from": old}])
 
+    def test_new_branch_in_the_cherry_pick_dialog_starts_from_head(self):
+        d = Driver().act("view.history")
+        d.act("commit.contextMenu", sha=d.git.repo.commits[1]["sha"]).act("commit.cherryPick")
+        d.act("branch.new.open").edit("CreateBranchDialog", name="topic").act("dialog.submit")
+        self.assertEqual(self.requests(d, "Op.CreateBranch"), [{"name": "topic", "from": None}])
+
+    def test_a_created_branch_is_forgotten_when_its_checkout_is_cancelled(self):
+        d = Driver().act("branch.new.open").edit("CreateBranchDialog", name="topic").act("dialog.submit")
+        self.assertEqual(d.view, "SwitchBranchDialog")
+        d.act("dialog.cancel")
+        self.assertEqual(d.git.repo.branch, "main")
+        d.act("branch.delete.open").act("dialog.submit").act("branch.copyName")
+        self.assertEqual(self.requests(d, "Op.DeleteBranch"), [{"branch": "main", "deleteRemote": False}])
+        self.assertEqual(d.shell.clipboard, "main")
+        d = Driver().act("branch.new.open").edit("CreateBranchDialog", name="topic").act("dialog.submit")
+        d.act("dialog.submit", changes="leave")
+        self.assertEqual((d.git.repo.branch, d.app.m["createdBranch"]), ("topic", None))
+
     def test_discard_all_discards_all_after_a_file_menu(self):
         d = Driver().act("view.history").act("commitFile.contextMenu", path="app.js").act("view.changes")
         d.act("changes.discardAll").act("dialog.submit")

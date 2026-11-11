@@ -81,6 +81,7 @@
         "validForm": { "type": "boolean", "description": "Also requires $.forms.<view form>.valid." },
         "payload": { "type": "object", "description": "JSON Schema of the payload (object; additionalProperties defaults to false)." },
         "params": { "type": "object", "description": "Constant parameters added to the action's context, e.g. {\"strategy\": \"squash\"}." },
+        "drop": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Params of the view that this action leaves out of its context." },
         "comment": { "type": "string" }
       }
     },

@@ -126,6 +126,7 @@ uses these to set up and discard per-view state, such as a dialog's form.
 | `validForm` | `true` means the action also needs `$.forms.<form of this view>.valid` to be `true`. A missing form counts as invalid |
 | `payload` | JSON Schema of the action's payload. It's always an object, and `additionalProperties` is `false` unless set otherwise. Without `payload`, the payload must be empty |
 | `params` | Constant fields added to the action's context (section 3.2), e.g. `{"strategy": "squash"}`. Lets two actions share a dialog |
+| `drop` | Names of the view's params that this action leaves out of its context (section 3.2) |
 | `then` | Only allowed when `do` is an operation. Replaces that operation's `then` for this action, e.g. a link in Settings that opens a browser but keeps Settings open |
 
 **Availability** depends only on the action's definition and the current state. An action is
@@ -157,8 +158,8 @@ Why they are declared: [ADR 0009](../adr/0009-views-and-operations-declare-their
 }
 ```
 
-- **Context.** Each action has a context: the top view's params, plus the action's `params`, plus
-  its payload. Later ones win. The context stays the same while the action is resolved, through
+- **Context.** Each action has a context: the top view's params without the ones the action lists
+  in `drop`, plus the action's `params`, plus its payload. Later ones win. The context stays the same while the action is resolved, through
   routes, operations and their error routes.
 - **Declaring.** A view or an operation declares the params it holds with `params`, a JSON Schema
   like `payload`: always an object, with `additionalProperties` `false` unless set otherwise.
@@ -166,6 +167,9 @@ Why they are declared: [ADR 0009](../adr/0009-views-and-operations-declare-their
   operation's `OpCall.params` holds only its declared properties. Everything else is dropped. A
   view or operation without `params` holds none, so a main view doesn't carry the context of the
   menu or dialog the user came from.
+- **Dropping.** An action lists params in `drop` when the view it leads to declares the same name
+  but means something else. `CherryPickDialog` holds the `sha` to pick. Its `branch.new.open`
+  drops it, so `CreateBranchDialog` starts the branch from the current commit, not from that one.
 - **Required params.** The checker makes sure every `required` param is supplied on every way that
   leads to the view or operation (section 9). An action that only makes sense with an optional
   param says so in its `when`, e.g. `{"Variable": "$.params.sha", "IsPresent": true}`.
@@ -339,8 +343,9 @@ listed under `state.properties.forms.properties`.
 - A `when` reads a `$.params` name that the view doesn't declare. For a global action, at least
   one global view must declare it.
 - A view or operation can be reached without one of its required params. A param counts as
-  supplied if the view the action is sent in requires it, if the action sets it in `params`, or if
-  the action's payload requires it. `start` and tasks supply none.
+  supplied if the view the action is sent in requires it and the action doesn't drop it, if the
+  action sets it in `params`, or if the action's payload requires it. `start` and tasks supply none.
+- An action drops a param that its view doesn't declare.
 - `validForm` is used on a view without a form, or a view's `form` isn't declared under
   `state.properties.forms`.
 - `then` is used on an action whose `do` isn't an operation.

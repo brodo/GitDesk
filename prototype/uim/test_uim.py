@@ -192,7 +192,8 @@ class Actions(unittest.TestCase):
                 "override": {"do": "Op.A", "then": "D"},
             }, **{"global": True}),
             "D": dialog({"submit": {"do": "Op.A", "validForm": True}, "close": {"do": "back"},
-                         "onX": {"do": "Home", "when": {"Variable": "$.params.x", "IsPresent": True}}},
+                         "onX": {"do": "Home", "when": {"Variable": "$.params.x", "IsPresent": True}},
+                         "again": {"do": {"replace": "D"}}, "fresh": {"do": {"replace": "D"}, "drop": ["x"]}},
                         form="F", params={"properties": {"mode": {"type": "string"}, "x": {"type": "string"}}}),
             "Big": main({}),
             "Small": main({}),
@@ -247,6 +248,11 @@ class Actions(unittest.TestCase):
         self.assertEqual(self.s.top.params, {"mode": "squash"})
         self.assertFalse(self.s.is_available("onX"))
 
+    def test_an_action_can_drop_params_of_its_view(self):
+        self.s.send("withParams", {"x": "1"})
+        self.assertEqual(self.s.send("again").params, {"mode": "squash", "x": "1"})
+        self.assertEqual(self.s.send("fresh").params, {"mode": "squash"})
+
     def test_valid_form_gate(self):
         self.s.send("withParams")
         self.assertIn("form F is not valid", self.s.send("submit").reason, "a missing form counts as invalid")
@@ -296,6 +302,12 @@ class Checks(unittest.TestCase):
                  "Home.go: reaches Op.X without its required params ['id']")
         self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.params.id", "IsPresent": True}}})}),
                  "$.params.id is not a declared param of the view")
+        self.bad(doc({"Home": main({"open": {"do": "Item", "payload": needs_id}}),
+                      "Item": dialog({"more": {"do": {"replace": "Item"}, "drop": ["id"]}, "close": {"do": "back"}},
+                                     params=needs_id)}),
+                 "Item.more: reaches Item without its required params ['id']")
+        self.bad(doc({"Home": main({"a": {"do": "back", "drop": ["id"]}})}),
+                 "drops 'id', which is not a declared param of the view")
         for supplied in ({"payload": needs_id}, {"params": {"id": "7"}}):  # by the payload, or as a constant
             Machine(doc({"Home": main({"open": {"do": "Item", **supplied}}), "Item": item}), FORMAT_SCHEMA)
         Machine(doc({"Home": main({"open": {"do": "Item", "payload": needs_id}}),  # or by the view it is sent in

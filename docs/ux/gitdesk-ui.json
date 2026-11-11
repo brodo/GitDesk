@@ -885,7 +885,7 @@
       "actions": {
         "dialog.submit": {"do": "Op.CherryPick", "validForm": true},
         "dialog.cancel": {"do": "back"},
-        "branch.new.open": {"do": "CreateBranchDialog"}
+        "branch.new.open": {"do": "CreateBranchDialog", "drop": ["sha"]}
       }
     },
     "AmendRequiresForcePushDialog": {

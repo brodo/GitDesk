@@ -346,6 +346,9 @@ class Machine:
                         p.append(f"{w}: 'then' only applies when 'do' is an operation")
                 if "when" in spec:
                     condition(f"{w}.when", spec["when"], {"view", "params"}, params)
+                for dropped in spec.get("drop", []):
+                    if dropped not in params:
+                        p.append(f"{w}: drops {dropped!r}, which is not a declared param of the view")
                 if spec.get("validForm") and not (view and view.get("form")):
                     p.append(f"{w}: validForm needs a view with a form")
                 try:
@@ -398,8 +401,8 @@ class Machine:
 
     def _missing_params(self) -> list[str]:
         """Every required param of a view or operation must be supplied on every way that leads to it:
-        by the view the action is sent in (its required params), the action's constant `params`, or
-        the required fields of its payload."""
+        by the view the action is sent in (its required params, unless the action drops them), the
+        action's constant `params`, or the required fields of its payload."""
         found: list[str] = []
 
         def required(name: str) -> set[str]:
@@ -428,7 +431,8 @@ class Machine:
         for view in self.views:
             for action, spec in self.actions_of(view).items():
                 payload = self.payload_schema(spec)
-                supplied = required(view) | set(spec.get("params", {})) | set(payload.get("required", []))
+                supplied = (required(view) - set(spec.get("drop", []))) | set(spec.get("params", {})) \
+                    | set(payload.get("required", []))
                 walk(f"{view}.{action}", [spec["do"]] + ([spec["then"]] if "then" in spec else []), supplied)
         walk("start", [self.doc["start"]], set())
         for name, task in self.tasks.items():
@@ -668,7 +672,8 @@ class Runtime:
             return self._reject(action, reason)
         self.error = None
         payload = {**spec.get("params", {}), **payload}
-        params = {**self.top.params, **payload}
+        kept = {k: v for k, v in self.top.params.items() if k not in spec.get("drop", [])}
+        params = {**kept, **payload}
         return self._resolve(spec["do"], action, payload, params, spec.get("then"))
 
     def start_task(self, name: str) -> Event:
