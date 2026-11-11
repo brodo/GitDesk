@@ -1381,6 +1381,7 @@
     },
     "Op.Fetch": {
       "comment": "git fetch the tracking remote.",
+      "mode": "detached",
       "then": "back",
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
@@ -1394,8 +1395,9 @@
     },
     "Op.Pull": {
       "comment": "git pull (merge or rebase per config).",
+      "mode": "detached",
       "then": "back",
-      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}, "Auth.Required": "SignInDialog"},
+      "errors": {"Git.MergeConflict": "ConflictsDialog", "Auth.Required": "SignInDialog"},
       "cancellable": true,
       "result": {"$ref": "#/$defs/StatusResult"},
       "request": {
@@ -1407,6 +1409,7 @@
     },
     "Op.Push": {
       "comment": "git push (commits and tags).",
+      "mode": "detached",
       "then": "back",
       "errors": {"Git.PushRejected": "PushRejectedDialog", "Auth.Required": "SignInDialog"},
       "cancellable": true,
@@ -1420,6 +1423,7 @@
     },
     "Op.ForcePush": {
       "comment": "git push --force-with-lease.",
+      "mode": "detached",
       "then": "back",
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
@@ -1433,6 +1437,7 @@
     },
     "Op.PublishBranch": {
       "comment": "git push -u for a new branch.",
+      "mode": "detached",
       "then": "back",
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
@@ -1570,6 +1575,7 @@
     },
     "Op.LoadDiff": {
       "comment": "Load the diff for the selected file, commit(s) or stash file; expand context.",
+      "mode": "concurrent",
       "params": {
         "properties": {
           "path": {"type": "string", "minLength": 1},
@@ -1608,17 +1614,20 @@
     },
     "Op.LoadCompare": {
       "comment": "Compute ahead/behind commit lists against the compare branch.",
+      "mode": "concurrent",
       "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
       "then": "stay",
       "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.LoadPullRequestPreview": {
       "comment": "Compute the PR diff against the chosen base.",
+      "mode": "concurrent",
       "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
       "then": "stay"
     },
     "Op.UpdatePartialSelection": {
       "comment": "Update which files/hunks/lines are included in the next commit.",
+      "mode": "concurrent",
       "params": {"properties": {"path": {"type": "string", "minLength": 1}}},
       "then": "stay"
     },
@@ -1630,11 +1639,13 @@
     },
     "Op.SetCommitOption": {
       "comment": "Toggle a commit option (bypass hooks, signed-off-by, allow empty).",
+      "mode": "concurrent",
       "params": {"required": ["option"], "properties": {"option": {"type": "string"}}},
       "then": "back"
     },
     "Op.SetMergeStrategy": {
       "comment": "Choose the strategy for the compare-view merge button.",
+      "mode": "concurrent",
       "params": {"required": ["strategy"], "properties": {"strategy": {"type": "string"}}},
       "then": "back"
     },
@@ -1681,8 +1692,12 @@
       "errors": {"Form.Invalid": "stay"},
       "result": {"$ref": "#/$defs/StatusResult"}
     },
-    "Op.BeginAmend": {"comment": "Enter amend mode: prefill the message from HEAD.", "then": "ChangesView"},
-    "Op.StopAmend": {"comment": "Leave amend mode.", "then": "stay"},
+    "Op.BeginAmend": {
+      "comment": "Enter amend mode: prefill the message from HEAD.",
+      "mode": "concurrent",
+      "then": "ChangesView"
+    },
+    "Op.StopAmend": {"comment": "Leave amend mode.", "mode": "concurrent", "then": "stay"},
     "Op.UndoCommit": {
       "comment": "Soft-reset HEAD~1, restoring the message into the form.",
       "then": "back",
@@ -1760,6 +1775,7 @@
     },
     "Op.LoadHistory": {
       "comment": "Load another page of commits for the history list.",
+      "mode": "concurrent",
       "then": "stay",
       "request": {
         "type": "object",

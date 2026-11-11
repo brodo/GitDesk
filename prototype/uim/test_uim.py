@@ -451,7 +451,7 @@ class TasksProgressCancelTyped(unittest.TestCase):
         self.rt = Runtime(Machine(d, FORMAT_SCHEMA), ToyApp(self.w))
         self.rt.start()
 
-    def test_background_task_never_navigates_and_runs_beside_foreground(self):
+    def test_a_task_never_navigates_and_runs_beside_a_blocking_request(self):
         fg = self.rt.send("slow").request
         bg = self.rt.start_task("Tick").request
         self.assertTrue(bg.background and not fg.background)
@@ -472,8 +472,16 @@ class TasksProgressCancelTyped(unittest.TestCase):
         self.assertTrue(self.rt.refresh().running[0]["cancelling"])
         ev = self.rt.resolve(req.id, error=OpError("Cancelled"))
         self.assertEqual((ev.view, ev.error["name"]), ("Home", "Cancelled"))
+
+    def test_late_messages_about_a_finished_request_are_ignored(self):
+        req = self.rt.send("slow").request
+        self.rt.resolve(req.id, result={})
+        self.assertEqual(self.rt.progress(req.id, {}).view, "Elsewhere")
+        self.assertIsNone(self.rt.cancel(req.id))
+        self.assertEqual(self.rt.resolve(req.id, result={}).view, "Elsewhere")
+        self.assertEqual(self.w.applied, [("Op.Slow", {})], "applied once")
         with self.assertRaises(ValueError):
-            self.rt.progress(req.id, {})
+            self.rt.progress(99, {})  # never made: a bug in the caller
 
     def test_typed_request_and_result(self):
         self.w.state["ok"] = True
@@ -490,6 +498,107 @@ class TasksProgressCancelTyped(unittest.TestCase):
             Machine(d, FORMAT_SCHEMA)
         self.assertIn("is not an operation", str(cm.exception))
         self.assertIn("unresolvable $ref", str(cm.exception))
+
+
+class Modes(unittest.TestCase):
+    """blocking, detached and concurrent operations (ui-machine-format.md, section 5.2)."""
+
+    D = doc(
+        views={
+            "Home": main({"load": {"do": "Op.Load", "payload": {"properties": {"n": {"type": "integer"}}}},
+                          "save": {"do": "Op.Save"}, "maybeSave": {"do": "R"}, "loadThenSave": {"do": "Op.Load", "then": "Op.Save"},
+                          "open": {"do": "Dlg"}, "quit": {"do": "quit"}}),
+            "Dlg": dialog({"push": {"do": "Op.Push"}, "close": {"do": "back"}}),
+            "Other": main({"home": {"do": "Home"}}),
+            "Err": dialog({"close": {"do": "back"}}),
+        },
+        operations={"Op.Load": {"mode": "concurrent", "then": "stay"},
+                    "Op.Push": {"mode": "detached", "then": "back", "cancellable": True},
+                    "Op.Save": {"then": "Other"}},
+        routes={"R": {"cases": [{"when": {"Variable": "$.ok", "BooleanEquals": True}, "do": "Other"}], "otherwise": "Op.Save"}},
+        errors={"*": "Err"},
+    )
+
+    def setUp(self):
+        self.w = World()
+        self.rt = Runtime(Machine(copy.deepcopy(self.D), FORMAT_SCHEMA), ToyApp(self.w))
+        self.rt.start()
+
+    def test_a_detached_operation_continues_at_once_and_keeps_other_operations_out(self):
+        self.rt.send("open")
+        ev = self.rt.send("push")
+        self.assertEqual((ev.view, ev.busy, [(r["op"], r["mode"]) for r in ev.running]),
+                         ("Home", None, [("Op.Push", "detached")]), "its `then` (back) ran at once")
+        push, = self.rt.take_started()
+        self.assertEqual(set(ev.actions), {"load", "open", "quit"}, "what could start a blocking operation is disabled")
+        self.assertEqual(self.rt.send("save").reason, "busy: waiting for Op.Push")
+        self.assertEqual(self.rt.send("maybeSave").reason, "busy: waiting for Op.Push", "even if its route would not")
+        self.assertEqual(self.rt.send("open").view, "Dlg", "navigation goes on")
+        ev = self.rt.resolve(push.id, result={})
+        self.assertEqual((ev.view, ev.running, self.w.applied), ("Dlg", [], [("Op.Push", {})]), "success never navigates")
+        self.assertIn("push", ev.actions)
+
+    def test_a_detached_failure_follows_its_error_route_when_it_arrives(self):
+        self.rt.send("open")
+        self.rt.send("push")
+        push, = self.rt.take_started()
+        self.rt.send("open")
+        ev = self.rt.resolve(push.id, error=OpError("Rejected"))
+        self.assertEqual((ev.stack, ev.error["name"]), (["Home", "Dlg", "Err"], "Rejected"))
+
+    def test_the_latest_concurrent_request_wins_and_its_outcome_never_navigates(self):
+        self.rt.send("load", {"n": 1})
+        ev = self.rt.send("load", {"n": 2})
+        first, second = self.rt.take_started()
+        self.assertEqual(([r["id"] for r in ev.running], ev.busy), ([second.id], None))
+        self.rt.resolve(first.id, result={"n": 1})
+        self.assertEqual(self.w.applied, [], "replaced by the newer request")
+        self.rt.resolve(second.id, result={"n": 2})
+        self.assertEqual(self.w.applied, [("Op.Load", {"n": 2})])
+        self.rt.send("load")
+        ev = self.rt.resolve(self.rt.take_started()[0].id, error=OpError("Boom"))
+        self.assertEqual((ev.view, ev.error, self.w.applied[-1]), ("Home", None, ("Op.Load", "Boom")))
+
+    def test_a_concurrent_operation_runs_beside_a_blocking_one_but_not_the_other_way_round(self):
+        self.rt.send("load")
+        load, = self.rt.take_started()
+        save = self.rt.send("save").request
+        self.assertEqual(self.rt.send("load").reason, "busy: waiting for Op.Save", "blocking stops every action")
+        self.assertEqual(self.rt.resolve(load.id, result={}).busy, "Op.Save")
+        self.assertEqual(self.rt.resolve(save.id, result={}).view, "Other")
+
+    def test_a_concurrent_operation_can_continue_with_a_blocking_one(self):
+        ev = self.rt.send("loadThenSave")
+        self.assertEqual((ev.request.op, [r.op for r in self.rt.take_started()]), ("Op.Save", ["Op.Load"]))
+
+    def test_quit_gets_through_a_blocking_request(self):
+        save = self.rt.send("save").request
+        self.assertEqual(self.rt.available_actions(), ["quit"])
+        self.assertIsInstance(self.rt.send("quit"), Finished)
+        self.assertIsInstance(self.rt.resolve(save.id, result={}), Finished, "its outcome no longer matters")
+        self.assertEqual(self.w.applied, [])
+
+    def test_the_host_runs_requests_the_machine_does_not_wait_for(self):
+        s = self.w.session(copy.deepcopy(self.D))
+        s.start()
+        s.send("open")
+        self.w.fail["Op.Push"] = OpError("Rejected")
+        ev = s.send("push")
+        self.assertEqual((ev.stack, ev.error["name"], [c.op for c in self.w.calls]), (["Home", "Err"], "Rejected", ["Op.Push"]))
+
+    def test_checks(self):
+        def bad(change, fragment):
+            d = copy.deepcopy(self.D)
+            change(d)
+            with self.assertRaises(MachineError) as cm:
+                Machine(d, FORMAT_SCHEMA)
+            self.assertIn(fragment, str(cm.exception))
+        bad(lambda d: d["operations"]["Op.Push"].update(then="Op.Save"),
+            "Op.Push.then: a detached operation cannot continue with a blocking or detached one")
+        bad(lambda d: d["operations"]["Op.Push"].update(errors={"Rejected": {"replace": "Err"}}),
+            "Op.Push.errors.Rejected: the error route of a detached operation cannot close a view")
+        bad(lambda d: d["errors"].update({"Cancelled": "back"}), "errors.Cancelled: detached operations use this route")
+        bad(lambda d: d["operations"]["Op.Push"].update(mode="sometimes"), "must be one of")
 
 
 class SchemaSubset(unittest.TestCase):

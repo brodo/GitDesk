@@ -40,7 +40,7 @@ class D(Driver):
 
     @property
     def now(self) -> Shown:
-        """What the shell shows right now, even while a foreground request is pending."""
+        """What the shell shows right now, even while the machine waits for a blocking request."""
         return self.rt.refresh()
 
     def remote(self):
@@ -89,15 +89,15 @@ class BackgroundWork(unittest.TestCase):
         d.task("AutoFetch")
         self.assertEqual(d.ev.stack, ["ChangesView", "CreateBranchDialog"], "the dialog stays open")
         self.assertEqual(d.form("CreateBranchDialog")["values"]["name"], "wip")
-        self.assertEqual(d.ev.view_model["notice"], {"task": "AutoFetch", "error": "Git.Network", "cause": "offline"})
+        self.assertEqual(d.ev.view_model["notice"], {"op": "Op.Fetch", "task": "AutoFetch", "error": "Git.Network", "cause": "offline"})
         self.assertIsNone(d.ev.error, "not a user-facing error dialog")
         self.assertNotIn("notice", d.task("AutoFetch").ev.view_model, "the next successful run clears it")
 
-    def test_background_request_while_a_foreground_one_is_pending(self):
+    def test_no_auto_fetch_while_a_push_is_in_flight(self):
         d = D().watcher(ahead=1)
         d.git.hold("Op.Push")
         d.act("remote.push")
-        self.assertIsInstance(d.ev, Requested)
+        self.assertEqual((d.ev.busy, [r["mode"] for r in d.ev.running]), (None, ["detached"]))
         self.assertEqual(d.task("AutoFetch").ev.reason, "not available in the current state",
                          "the remote is busy with the push")
         d.complete("Op.Push")
@@ -142,8 +142,7 @@ class ProgressAndCancel(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.cancel("Op.Commit")
         d.complete("Op.Commit")
-        with self.assertRaises(ValueError):
-            d.host.cancel(d.git.requests[-1].id)  # too late: nothing is in flight
+        self.assertEqual(d.host.cancel(d.git.requests[-1].id).running, [], "too late: the cancel is ignored")
 
     def test_cancelling_a_background_fetch_is_silent(self):
         d = D()

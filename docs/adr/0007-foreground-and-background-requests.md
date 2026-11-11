@@ -1,5 +1,8 @@
 # One foreground request at a time, background tasks beside it, versioned status snapshots
 
+The foreground rule below is replaced by [ADR 0010](0010-operation-modes.md); tasks and
+versioned snapshots stand.
+
 A user action can have at most one request pending, and further actions are blocked until it
 resolves. Tasks declared in the machine run as background requests beside it. `AutoFetch` is an
 example; the core's timers start it. Background requests never navigate, and their errors appear

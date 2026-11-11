@@ -69,7 +69,7 @@ def show(ev, host, logged: int) -> int:
     if ev.error:
         print(f"  error: {ev.error['name']} — {ev.error['cause']}")
     for r in ev.running:
-        kind = f"background task {r['task']}" if r["background"] else "foreground"
+        kind = f"task {r['task']}" if r["task"] else r["mode"]
         flags = ", cancellable" * r["cancellable"] + ", cancelling" * r["cancelling"]
         print(f"  running: {r['op']} (request {r['id']}, {kind}{flags})")
     vm = dict(ev.view_model)

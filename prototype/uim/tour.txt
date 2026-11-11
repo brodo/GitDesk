@@ -42,6 +42,17 @@ operation.continue
 view.history
 :git remote_ahead=1
 :finish Op.Fetch
+# A push is detached: the user keeps browsing, and only other git operations wait for it.
+:git ahead=1 behind=0
+:hold Op.Push
+remote.push
+view.changes
+branch.new.open
+:edit CreateBranchDialog name=later
+dialog.submit
+:finish Op.Push
+dialog.cancel
+view.history
 # A long history is paged: the view model stays small, the shell reads windows.
 :slice commits 0 3
 # A clone reports progress and can be cancelled; the dialog keeps its input.

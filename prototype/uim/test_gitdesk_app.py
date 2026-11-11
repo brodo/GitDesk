@@ -29,12 +29,14 @@ def status(**over):
 
 
 class Journey:
-    """Drives a Runtime by hand: expect() asserts the pending request, then resolves it."""
+    """Drives a Runtime by hand: expect() asserts a request in flight, then resolves it. `started`
+    lists the requests the machine did not wait for (detached and concurrent ones), oldest first."""
 
     def __init__(self, test: unittest.TestCase, st=None, welcome=True):
         self.t = test
         self.app = GitDeskApp()
         self.rt = Runtime(MACHINE, self.app)
+        self.started = []
         self.ev = self.rt.start()
         self.expect("Op.LoadAppState", {}, result={
             "welcomeCompleted": welcome, "repositories": ["demo"] if st is not False else [], "current": "demo",
@@ -42,15 +44,21 @@ class Journey:
 
     def send(self, action, **payload):
         self.ev = self.rt.send(action, payload)
+        self.started += self.rt.take_started()
         return self
 
     def expect(self, op, payload=None, result=None, error=None):
-        self.t.assertIsInstance(self.ev, Requested, f"expected a request for {op}, got {self.ev}")
-        req = self.ev.request
+        if isinstance(self.ev, Requested):
+            req = self.ev.request
+        else:
+            req = next((r for r in reversed(self.started) if r.op == op), None)
+            self.t.assertIsNotNone(req, f"expected a request for {op}, got {self.ev}")
+            self.started.remove(req)
         self.t.assertEqual(req.op, op)
         if payload is not None:
             self.t.assertEqual(req.payload, payload)
         self.ev = self.rt.resolve(req.id, result=result, error=error)
+        self.started += self.rt.take_started()
         return self
 
     @property
@@ -100,13 +108,44 @@ class Changes(unittest.TestCase):
         ev = j.rt.notify("status", status())  # ... and created again
         self.assertEqual([f["included"] for f in ev.view_model["files"]], [True, True])
 
-    def test_busy_while_pushing(self):
+    def test_the_user_can_go_on_while_pushing(self):
         j = Journey(self, st=status(ahead=1))
         j.send("remote.push")
-        self.assertEqual(j.ev.request.op, "Op.Push")
-        self.assertIn("busy", j.rt.send("view.history").reason)
+        self.assertEqual((j.shown.busy, [r["op"] for r in j.shown.running]), (None, ["Op.Push"]))
+        self.assertNotIn("remote.push", j.shown.actions, "the remote is busy")
+        self.assertNotIn("changes.stashAll", j.shown.actions, "no second git operation beside the push")
+        self.assertEqual(j.rt.send("changes.stashAll").reason, "busy: waiting for Op.Push")
+        j.send("changes.file.toggleInclude", path="notes.txt")  # needs no request
+        self.assertEqual([f["included"] for f in j.shown.view_model["files"]], [True, False])
+        self.assertEqual(j.send("view.history").shown.view, "HistoryView")
         j.expect("Op.Push", result={"status": status()})
-        self.assertNotIn("remote.push", j.shown.actions)
+        self.assertEqual((j.shown.view, j.shown.running), ("HistoryView", []), "the push ends without navigating")
+        self.assertIn("changes.stashAll", j.send("view.changes").shown.actions)
+
+    def test_a_late_push_rejection_opens_over_the_current_view(self):
+        j = Journey(self, st=status(ahead=1))
+        j.send("remote.push").send("view.history")
+        j.expect("Op.Push", error=OpError("Git.PushRejected", "newer commits"))
+        self.assertEqual((j.shown.stack, j.shown.error["name"]), (["HistoryView", "PushRejectedDialog"], "Git.PushRejected"))
+
+    def test_the_latest_file_selection_wins(self):
+        j = Journey(self)
+        j.send("changes.file.select", path="app.js").send("changes.file.select", path="notes.txt")
+        first, second = j.started
+        self.assertEqual([r["id"] for r in j.shown.running], [second.id], "the newer request replaced the older one")
+        ev = j.rt.resolve(first.id, result={"diff": {"path": "app.js", "canExpand": True}})
+        self.assertIsNone(ev.view_model["diff"], "the late result is ignored")
+        ev = j.rt.resolve(second.id, result={"diff": {"path": "notes.txt", "canExpand": False}})
+        self.assertEqual((ev.view_model["diff"]["path"], ev.running), ("notes.txt", []))
+
+    def test_a_failed_load_is_a_notice_not_a_dialog(self):
+        j = Journey(self)
+        j.send("changes.file.select", path="app.js").expect("Op.LoadDiff", error=OpError("Git.Io", "unreadable"))
+        self.assertEqual((j.shown.stack, j.shown.error), (["ChangesView"], None))
+        self.assertEqual(j.shown.view_model["notice"],
+                         {"op": "Op.LoadDiff", "task": None, "error": "Git.Io", "cause": "unreadable"})
+        j.send("changes.file.select", path="app.js").expect("Op.LoadDiff", result={"diff": {"path": "app.js", "canExpand": True}})
+        self.assertNotIn("notice", j.shown.view_model, "the next successful load clears it")
 
 
 class ErrorsAndRaces(unittest.TestCase):

@@ -130,10 +130,11 @@ uses these to set up and discard per-view state, such as a dialog's form.
 | `then` | Only allowed when `do` is an operation. Replaces that operation's `then` for this action, e.g. a link in Settings that opens a browser but keeps Settings open |
 
 **Availability** depends only on the action's definition and the current state. An action is
-available if three things hold:
+available if four things hold:
 1. The top view, or `global` for a global view, defines it.
 2. Its `when` holds, if it has one.
 3. Its form is valid, if it has `validForm`.
+4. No request in flight keeps it out (section 5.2).
 
 Availability never depends on the payload. Shells grey out unavailable actions using the same
 check, `Runtime.is_available(action)`, or read `actions` from the `Shown` event.
@@ -215,9 +216,8 @@ The runtime is pure, so it doesn't run operations itself. When it reaches one, i
 `OpCall` (the operation name, the user's action, its payload, the merged params, and the view
 stack) and hands it to the app core. The app core turns it into **one effect request**, or into
 none:
-- **One request.** The runtime returns `Requested(request)` and waits for `resolve(id, …)`. Only
-  one *foreground* request (started by a user action) is pending at a time; while it is, `send()`
-  is rejected as busy. Background requests (section 5.1) run beside it.
+- **One request.** Whoever drives the runtime runs it and reports back with `resolve(id, …)`.
+  What the machine does meanwhile depends on the operation's `mode` (section 5.2).
 - **No request.** If the app core needs no IO, it applies the operation immediately.
 - **An early failure.** The app core raises an error before any request, e.g. `Form.Invalid`.
 
@@ -225,7 +225,8 @@ The executor's result goes to the app core's reducer, which updates the model th
 [architecture.md](../architecture.md) describes the full cycle.
 
 - **On success**, the runtime continues with the action's `then` if it has one, otherwise with the
-  operation's `then`.
+  operation's `then`. A blocking operation does that when the result arrives; the other modes do
+  it when the request starts.
 - **On failure**, the error has a name, such as `Git.MergeConflict` or `Form.Invalid`. It may come
   from the executor, or from the app core before any request. The runtime picks the first target
   it finds, in this order:
@@ -244,14 +245,14 @@ The executor's result goes to the app core's reducer, which updates the model th
 
 | Key | Meaning |
 |---|---|
+| `mode` | `blocking` (the default), `detached` or `concurrent` (section 5.2) |
 | `params` | JSON Schema of the params the operation reads from the action's context (section 3.2). Without it `OpCall.params` is empty |
 | `cancellable` | `true` means the user may cancel the request while it runs. The executor then fails it with the error `Cancelled`, which is routed like any other error |
 | `request` | JSON Schema of the request payload. The runtime checks it before the request leaves the core; a mismatch is the error `Internal` and no request is made |
 | `result` | JSON Schema of a successful result. The runtime checks it on `resolve`; a mismatch is the error `Internal` and the result isn't applied |
 
-Only one **foreground** request is pending at a time: one started by a user action. Background
-requests (§5.1) can run beside it. Any request in flight can report `progress(id, data)`, which
-the app core folds into its view models.
+Any request in flight can report `progress(id, data)`, which the app core folds into its view
+models. `progress`, `cancel` and `resolve` for a request that is no longer in flight are ignored.
 
 ### 5.1 Tasks
 
@@ -265,12 +266,45 @@ the app core folds into its view models.
 ```
 
 - **Starting.** The host starts a task with `start_task(name)`, typically from a timer. The task
-  runs its operation as a **background** request. It is rejected if its `when` doesn't hold
+  runs its operation as a **concurrent** request (section 5.2), whatever the operation's `mode`. It is rejected if its `when` doesn't hold
   (`when` may read live state and `$.view`) or if it's already running.
-- **Never navigates.** A background result or error goes to the app core's reducers only. The
+- **Never navigates.** The result or error goes to the app core's reducers only. The
   operation's `then` and `errors` aren't used, and the top view is shown again.
 - **Errors** are the app core's business. GitDesk shows them as a notice in the view model, not
   as a dialog.
+
+### 5.2 Modes
+
+Why: [ADR 0010](../adr/0010-operation-modes.md).
+
+```json
+"Op.Push": { "mode": "detached", "then": "back", "errors": { "Git.PushRejected": "PushRejectedDialog" } },
+"Op.LoadDiff": { "mode": "concurrent", "then": "back" }
+```
+
+An operation's `mode` says what the machine does while its request runs:
+
+| Mode | Actions meanwhile | `then` | Success | Failure |
+|---|---|---|---|---|
+| `blocking` | All rejected as busy, except an action whose `do` is `quit` | Followed when the result arrives | Reducer, then `then` | Reducer, then the error route |
+| `detached` | Allowed, except those that could start a blocking or detached operation | Followed when the request starts | Reducer; the top view is shown again | Reducer, then the error route, from whatever is shown by then |
+| `concurrent` | Allowed, except while a blocking request is pending | Followed when the request starts | Reducer; the top view is shown again | Reducer only; the top view is shown again |
+
+- **One slot.** Blocking and detached operations share one slot: while one is in flight, no
+  other can start. An action *could start* one if its `do` leads to one before a view is shown.
+  Routes count with every case, and a concurrent operation counts with its `then`. Such actions
+  are unavailable while the slot is taken, so a rejected action never leaves anything half done.
+- **Latest wins.** Starting a concurrent operation again replaces its request in flight. The
+  result of the older request is ignored when it arrives. Requests started by tasks aren't
+  replaced.
+- **Errors before the request** (the app core raises, or the request doesn't match its schema)
+  follow the error route at once in every mode.
+- **An operation without a request** is applied at once in every mode. Mark it `concurrent`, so
+  it stays available beside a detached operation.
+
+A detached operation's origin view may be gone when it ends, so the checker restricts it
+(section 9): its `then` can't lead to another blocking or detached operation, and its error
+routes, including the top-level `errors`, can't be `back`, `home` or `{"replace": …}`.
 
 ## 6. Conditions
 
@@ -351,6 +385,8 @@ listed under `state.properties.forms.properties`.
 - `then` is used on an action whose `do` isn't an operation.
 - A view other than a main view has no actions.
 - A task's `op` isn't an operation, or its `when` reads something it may not.
+- A detached operation's `then` leads to a blocking or detached operation, or one of its error
+  routes closes a view (section 5.2).
 - A `$ref` in a schema (`state`, a payload, `params`, or an operation's `request` or `result`)
   can't be resolved.
 - A view, route or operation can't be reached from `start` or from a task.
@@ -361,8 +397,8 @@ These are the events the runtime produces, in the reference runtime's names:
 
 | Event | Meaning |
 |---|---|
-| `Shown(view, kind, params, stack, error, view_model, actions, busy, running)` | The top view changed, was shown again, or its data changed. Render `view_model` and enable exactly `actions`. `busy` names the pending foreground operation; then `actions` is empty. `running` lists every request in flight with `cancellable` and `cancelling` |
-| `Requested(request)` | Run `request` (id, op, payload, background, cancellable) and report back with `resolve` |
+| `Shown(view, kind, params, stack, error, view_model, actions, busy, running)` | The top view changed, was shown again, or its data changed. Render `view_model` and enable exactly `actions`. `busy` names the blocking operation the machine waits for; then `actions` holds at most actions that quit. `running` lists every request in flight with its `mode`, `cancellable` and `cancelling` |
+| `Requested(request)` | Run `request` (id, op, payload, mode, cancellable) and report back with `resolve`. Returned for blocking operations and tasks |
 | `Rejected(action, reason, shown)` | The action was refused and nothing ran: not available, an invalid payload, or busy. `shown` is the last view shown |
 | `Finished` | `quit` was reached |
 | `Failed(error, cause)` | The machine is broken: an error with no route, a view opened with a param of the wrong type, or more than 1000 steps without showing a view |
@@ -371,6 +407,8 @@ The runtime has this API:
 - `start()` begins.
 - `send(action, payload)` delivers a user action.
 - `resolve(request_id, result=… | error=…)` reports an effect's outcome.
+- `take_started()` returns the detached and concurrent requests started since the last call. The
+  driver runs them like a `Requested` one. Over the C ABI they are pushed like every other event.
 - `notify(kind, data)` reports a change from outside, such as a file watcher.
 - `refresh()` shows the top view again, e.g. after a form edit.
 - `available_actions()` and `is_available(action)` report what can be done in the top view.

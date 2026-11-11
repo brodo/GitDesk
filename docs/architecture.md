@@ -27,7 +27,7 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
  │   └─ shell executors: platform effects               ← over the ABI  │
  ├────────────────────────────────────────────────────────────────────┤
  │ runtime (generic library, pure): the machine file, view stack,       │
- │   availability, routes, error routing, the one pending request       │
+ │   availability, routes, error routing, the requests in flight        │
  ├────────────────────────────────────────────────────────────────────┤
  │ app core (per project, pure): model, reducers, request builders,     │
  │   view models, form validators                                       │
@@ -53,9 +53,12 @@ replays exactly. That makes it useful for bug reports.
    machine's targets. Most actions end at a view, and the runtime returns
    `Shown(view, view_model, actions, …)`.
 3. If the machine reaches an **operation**, the app core turns it into **exactly one effect
-   request** (`App.prepare`). The runtime returns `Requested(request)` and waits for it:
-   - While it waits, `send()` is rejected as *busy*. `Shown` events still arrive (for progress or
-     background results) with `busy` set and no actions enabled.
+   request** (`App.prepare`). The operation's *mode* says what the machine does meanwhile (§7.1):
+   - For a **blocking** operation the runtime returns `Requested(request)` and waits. While it
+     waits, `send()` is rejected as *busy*. `Shown` events still arrive (for progress or other
+     results) with `busy` set and no actions enabled except quitting.
+   - For a **detached** or **concurrent** operation the machine continues at once, so the user
+     can go on while the request runs.
    - Some operations need no IO, such as including or excluding a file, or entering amend mode.
      For those, `prepare` returns `None`. The app core applies them immediately and no request is
      made.
@@ -65,8 +68,8 @@ replays exactly. That makes it useful for bug reports.
 5. The host reports the outcome with `resolve(id, result=…)` or `resolve(id, error=OpError(…))`.
 6. The app core's reducer folds the result into the model (`App.apply` / `App.apply_error`).
    Errors can carry data; a merge conflict, for example, comes with the repository status it left
-   behind. The machine then continues with the operation's `then` or its error route, back to
-   step 2.
+   behind. After a blocking operation the machine then continues with the operation's `then` or
+   its error route, back to step 2.
 
 **One request per operation** keeps the machine simple, and each test step resolves one thing.
 Multi-step IO, such as writing the tree, committing and refreshing the status, happens inside one
@@ -127,7 +130,7 @@ carries `actions`, the available actions, so shells enable controls without eval
 | Runtime | Format semantics: the stack, availability, payloads, requests and resolve, errors | A toy `App` and executor | `test_uim.py` |
 | App core | **Journeys**: send an action, check the request it makes, resolve it with a prepared result, check the view, view model and state | No executors at all | `test_gitdesk_app.py` |
 | Integration | The core and fake executors fit together | `Host` + `FakeGit` + `FakeShell` | `test_gitdesk_e2e.py` |
-| Concurrency and scale | Background tasks, stale snapshots, progress, cancelling, typed checks, paging | `Host` + fakes; `FakeGit.hold` keeps a request in flight | `test_gitdesk_concurrency_and_scale.py` |
+| Concurrency and scale | Operation modes, tasks, stale snapshots, progress, cancelling, typed checks, paging | `Host` + fakes; `FakeGit.hold` keeps a request in flight | `test_gitdesk_concurrency_and_scale.py` |
 | Executors | Real git against temporary repositories | Zig tests | – |
 | Shells | Rendering a view model; sending actions | Few, small UI tests | – |
 
@@ -145,8 +148,8 @@ Why: [ADR 0006](adr/0006-one-core-thread-events-by-callback.md).
 The runtime has no async/await and needs none. Each call takes one message, updates the state and
 returns at once; it never waits.
 
-- **Waiting is data.** A request in flight is an entry in a table: the one pending foreground
-  request, and the background requests by id. Each entry stores what happens next: the `then`
+- **Waiting is data.** A request in flight is an entry in a table: the one blocking or detached
+  request, and the concurrent requests by id. Each entry stores what happens next: the `then`
   target, the params and the user action. A later `resolve(id, …)` looks the entry up and carries
   on. An async design would keep the same thing in a suspended function.
 - **The runtime never starts work.** It hands out requests; executors, shells and timers do the
@@ -177,8 +180,8 @@ snapshot versions (§7.1) sort it out; no locks around the model are needed.
 
 **Concurrency lives only in the executors.** Git, file and network work runs on a Zig thread pool,
 or whatever IO mechanism the executors use, and posts its outcome back to the mailbox. Executors
-serialize git commands per repository, so a background fetch and a foreground commit never touch
-the same repository at once (§8). Timers belong to the core's host side, not to the runtime: tests
+serialize git commands per repository, so a fetch started by a task and a commit started by the user never
+touch the same repository at once (§8). Timers belong to the core's host side, not to the runtime: tests
 skip them and call `start_task` directly.
 
 ### 6.3 Events are pushed to the shells
@@ -233,27 +236,41 @@ executor calls and resolves them synchronously, or later with `DEFER`. It doesn'
 the core's logic doesn't need them, and only the executor and bridge tests have to deal with real
 concurrency.
 
-## 7. Background work, cancelling, typed requests and long lists
+## 7. Requests beside the user, cancelling, typed requests and long lists
 
 The prototype tests all of this against the fake executors in `test_gitdesk_concurrency_and_scale.py`,
 and generically in `test_uim.py`.
 
-### 7.1 Background work: tasks beside one foreground request
+### 7.1 Operation modes and tasks
 
-Why: [ADR 0007](adr/0007-foreground-and-background-requests.md).
+Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot versions,
+[ADR 0007](adr/0007-foreground-and-background-requests.md).
 
-- **Two kinds of request.** Requests started by user actions are *foreground*: at most one at a
-  time, and actions are rejected as busy until it resolves. Requests started by **tasks** are
-  *background*: any number can run beside the user and beside a foreground request.
-- **Declaring a task.** The machine file declares tasks under `tasks`, for example
+Each operation has a **mode** in the machine file. It says what the machine does while the
+request runs:
+
+| Mode | The user meanwhile | `then` | A failure | GitDesk uses it for |
+|---|---|---|---|---|
+| `blocking` (default) | Waits: actions are rejected as busy, only quitting gets through | Followed when the result arrives | Follows the error route | Commit, checkout, merge, clone: work with a dialog or a view that waits for it |
+| `detached` | Goes on, but can't start another blocking or detached operation | Followed at once | Follows the error route when it arrives, and opens over whatever is shown | Fetch, pull, push |
+| `concurrent` | Goes on freely | Followed at once | Goes to the app core, which shows a notice | Loading diffs, history and comparisons; operations that need no request |
+
+- **One slot.** Blocking and detached operations share one slot, so two git operations that
+  change the repository never run at once. The `actions` of a `Shown` event leave out every
+  action that could start one while the slot is taken.
+- **Latest wins.** A newer request for a concurrent operation replaces an older one. Selecting
+  three files in a row starts three diff requests, and only the last result is applied.
+- **Tasks.** The machine file declares tasks under `tasks`, for example
   `AutoFetch: {op: Op.Fetch, when: …}`. The host starts them from its timers with
-  `start_task(name)`, because time is IO. A task runs only while its `when` holds, and never
-  twice at once.
-- **No navigation.** A background result or error goes to the app core's reducers, and the top
-  view is shown again. Errors become a *notice* in the view model (for example "Couldn't fetch:
-  offline"), not a dialog, so an open dialog and its input stay as they are.
-- **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs, in the
-  foreground or the background, `remoteStatus` is `busy`. That disables Fetch and stops
+  `start_task(name)`, because time is IO. A task runs its operation as a concurrent request,
+  only while its `when` holds, and never twice at once.
+- **No navigation without the user.** The outcome of a concurrent request or a task goes to the
+  app core's reducers, and the top view is shown again. Errors become a *notice* in the view
+  model (for example "Couldn't fetch: offline"), not a dialog, so an open dialog and its input
+  stay as they are. Only the failure of a detached operation opens a dialog later, and it opens
+  on top.
+- **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
+  started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
   `AutoFetch` from starting during a push.
 - **Ordering.** Executors number their status snapshots (`version`). The app core ignores a
   snapshot older than the one it holds, so a slow request that finishes late can't undo newer
@@ -274,7 +291,10 @@ Why: [ADR 0007](adr/0007-foreground-and-background-requests.md).
   3. The executor stops and fails the request with the error `Cancelled`, or resolves it normally
      if it was too late.
   4. `Cancelled` is routed like any other error. GitDesk routes it to `stay`, so a cancelled clone
-     leaves the dialog open with its input, and a cancelled background fetch is silent.
+     leaves the dialog open with its input, and a cancelled fetch is silent.
+- **Late messages.** `progress`, `cancel` and `resolve` for a request that is no longer in flight
+  are ignored. They are ordinary races: the user presses Cancel as the result arrives, or a newer
+  request replaced the one that just finished.
 - **What the shell sees.** `Requested.request.cancellable` and `Shown.running`, which lists every
   request in flight with `cancellable` and `cancelling`. The shell uses them to show Cancel
   buttons.
@@ -310,6 +330,6 @@ Why: [ADR 0007](adr/0007-foreground-and-background-requests.md).
 
 - Typed error data, and code generation from the schemas.
 - Randomized tests over action sequences, with the checks from §5.
-- How the Zig executors queue git commands per repository, and whether a background fetch should
-  be skipped or wait while a foreground git command runs.
+- How the Zig executors queue git commands per repository, and whether a fetch started by a task
+  should be skipped or wait while another git command runs.
 - How the mailbox and the event callback are implemented in Zig, and a stress test for them.

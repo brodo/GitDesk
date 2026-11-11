@@ -65,7 +65,7 @@ def initial_model() -> dict:
                     "commits": [], "total": 0},
         "createdBranch": None,  # set by Op.CreateBranch for the checkout that follows it
         "inflight": {},   # op -> {"task": name | None, "progress": data | None}
-        "notice": None,   # the last failure of a background task, shown as a banner
+        "notice": None,   # the last failure of a task or a concurrent operation, shown as a banner
         "diffSettings": {"layout": "unified", "hideWhitespace": False},
         "forms": {},
     }
@@ -181,8 +181,8 @@ class GitDeskApp(App):
 
     def apply(self, call: OpCall, result: Any) -> None:
         self.m["inflight"].pop(call.op, None)
-        if call.task:
-            self.m["notice"] = None
+        if self.m["notice"] and self.m["notice"]["op"] == call.op:
+            self.m["notice"] = None  # it worked this time
         result = result or {}
         if "status" in result:
             self._take_status(result["status"])
@@ -194,8 +194,8 @@ class GitDeskApp(App):
         self.m["inflight"].pop(call.op, None)
         if call.op in CHECKOUT_OPS and "SwitchBranchDialog" not in call.stack:
             self.m["createdBranch"] = None
-        if call.task and error.name != "Cancelled":
-            self.m["notice"] = {"task": call.task, "error": error.name, "cause": error.cause}
+        if call.mode == "concurrent" and error.name != "Cancelled":  # the machine shows no dialog for these
+            self.m["notice"] = {"op": call.op, "task": call.task, "error": error.name, "cause": error.cause}
         if isinstance(error.data, dict) and "status" in error.data:
             self._take_status(error.data["status"])
 

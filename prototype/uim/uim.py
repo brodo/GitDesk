@@ -229,6 +229,7 @@ class Machine:
         self.global_actions: dict[str, dict] = doc.get("global", {})
         self.errors: dict[str, Any] = doc.get("errors", {})
         self.tasks: dict[str, dict] = doc.get("tasks", {})
+        self._exclusive: dict[tuple[str, str], bool] = {}
         problems = self._check()
         if problems:
             raise MachineError("semantic problems:\n  " + "\n  ".join(problems))
@@ -272,6 +273,38 @@ class Machine:
         schema = self.params_schema(name)
         params = {k: copy.deepcopy(v) for k, v in context.items() if k in schema.get("properties", {})}
         return params, schema_errors(schema, params, self.doc, "params")
+
+    def mode_of(self, op: str) -> str:
+        """How the machine treats an operation's request: "blocking", "detached" or "concurrent"."""
+        return self.operations[op].get("mode", "blocking")
+
+    def _reaches_exclusive(self, target: Any, then_override: Any = None, seen: set | None = None) -> bool:
+        """Can resolving `target` start a blocking or detached operation before it shows a view?
+        Routes may take any case, and a concurrent operation continues with its `then` at once."""
+        name = target["replace"] if isinstance(target, dict) else target
+        seen = set() if seen is None else seen
+        if name in RESERVED_TARGETS or name in seen:
+            return False
+        seen.add(name)
+        kind = self.kind_of(name)
+        if kind == "route":
+            route = self.routes[name]
+            return any(self._reaches_exclusive(t, then_override, seen)
+                       for t in [c["do"] for c in route["cases"]] + [route["otherwise"]])
+        if kind == "operation":
+            if self.mode_of(name) != "concurrent":
+                return True
+            return self._reaches_exclusive(then_override if then_override is not None
+                                           else self.operations[name]["then"], None, seen)
+        return False
+
+    def is_exclusive(self, view: str, action: str) -> bool:
+        """Does this action need the one slot that blocking and detached operations share?"""
+        key = (view, action)
+        if key not in self._exclusive:
+            spec = self.actions_of(view)[action]
+            self._exclusive[key] = self._reaches_exclusive(spec["do"], spec.get("then"))
+        return self._exclusive[key]
 
     def form_ids(self) -> set[str]:
         forms = self.state_schema.get("properties", {}).get("forms", {})
@@ -396,8 +429,36 @@ class Machine:
         if not p:
             p += [f"{n}: unreachable from start" for n in sorted(set(seen) - self._reachable())]
         if not p:
+            p += self._detached_problems()
+        if not p:
             p += self._missing_params()
         return p
+
+    def _detached_problems(self) -> list[str]:
+        """A detached operation holds the slot and its origin view may be gone when it ends. So its
+        `then` cannot start another blocking or detached operation, and its error routes cannot
+        close a view."""
+        found: list[str] = []
+
+        def closes(t: Any) -> bool:
+            return isinstance(t, dict) or t in ("back", "home")
+
+        detached = [n for n in self.operations if self.mode_of(n) == "detached"]
+        for name in detached:
+            op = self.operations[name]
+            if self._reaches_exclusive(op["then"]):
+                found.append(f"{name}.then: a detached operation cannot continue with a blocking or detached one")
+            found += [f"{name}.errors.{err}: the error route of a detached operation cannot close a view"
+                      for err, t in op.get("errors", {}).items() if closes(t)]
+        if detached:
+            found += [f"errors.{err}: detached operations use this route, so it cannot close a view"
+                      for err, t in self.errors.items() if closes(t)]
+        for view in self.views:
+            for action, spec in self.actions_of(view).items():
+                if "then" in spec and spec["do"] in detached and self._reaches_exclusive(spec["then"]):
+                    found.append(f"{view}.{action}.then: a detached operation cannot continue with a "
+                                 f"blocking or detached one")
+        return sorted(set(found))
 
     def _missing_params(self) -> list[str]:
         """Every required param of a view or operation must be supplied on every way that leads to it:
@@ -485,10 +546,16 @@ class Machine:
 # Whoever drives the runtime runs the request and reports back with resolve(). `Host` below is the
 # reference driver; the Zig bridge plays that role in GitDesk.
 #
-# At most one *foreground* request (started by a user action) is pending at a time; while it is,
-# actions are rejected as busy. Any number of *background* requests (started by tasks) can run
-# alongside; they never navigate. Requests can report progress, and cancellable ones can be
-# cancelled (the executor then fails them with the error "Cancelled").
+# An operation's `mode` says how the machine treats its request:
+# - blocking: the machine waits. Actions are rejected as busy (only `quit` gets through), and the
+#   operation's `then` or error route follows the outcome.
+# - detached: the machine continues with `then` at once, so the user can go on. A failure still
+#   follows the error route when it arrives.
+# - concurrent: like detached, but the outcome never navigates, and a newer request for the same
+#   operation replaces an older one. Tasks run their operation this way.
+# Blocking and detached operations share one slot: while one is in flight, no other can start.
+# Requests can report progress, and cancellable ones can be cancelled (the executor then fails
+# them with the error "Cancelled"). Messages about a request that is no longer in flight are ignored.
 
 DEFER = object()  # an executor returns this when it will resolve the request later (Host.finish)
 
@@ -510,6 +577,7 @@ class OpCall:
     view: str | None
     stack: list[str]
     task: str | None = None
+    mode: str = "blocking"
 
 
 @dataclass
@@ -519,8 +587,13 @@ class Request:
     op: str
     payload: dict
     call: OpCall
-    background: bool = False
+    mode: str = "blocking"
     cancellable: bool = False
+
+    @property
+    def background(self) -> bool:
+        """The outcome never navigates: a concurrent operation, or a task."""
+        return self.mode == "concurrent"
 
 
 class App:
@@ -569,8 +642,9 @@ class App:
 @dataclass
 class Shown:
     """The top view changed, was re-shown, or its data changed. The shell renders `view_model` for
-    `view` (over `stack`) and enables exactly the actions in `actions`. `busy` names the pending
-    foreground operation, if any (then `actions` is empty); `running` lists all requests in flight."""
+    `view` (over `stack`) and enables exactly the actions in `actions`. `busy` names the blocking
+    operation the machine waits for, if any (then `actions` holds at most `quit` actions);
+    `running` lists all requests in flight."""
     view: str
     kind: str
     params: dict
@@ -584,7 +658,8 @@ class Shown:
 
 @dataclass
 class Requested:
-    """Run `request` and report back with resolve(). A foreground request blocks actions until then."""
+    """Run `request` and report back with resolve(). The machine waits for a blocking request.
+    Requests it does not wait for are handed out by Runtime.take_started()."""
     request: Request
 
 
@@ -634,6 +709,7 @@ class Runtime:
         self.pending: _Pending | None = None
         self.background: dict[int, Request] = {}
         self.cancelling: set[int] = set()
+        self._started: list[Request] = []
         self._last_shown: Shown | None = None
         self._next_id = 1
 
@@ -648,17 +724,42 @@ class Runtime:
     def top(self) -> Frame:
         return self.stack[-1]
 
+    @property
+    def waiting(self) -> Request | None:
+        """The blocking request the machine waits for, if any."""
+        return self.pending.request if self.pending and self.pending.request.mode == "blocking" else None
+
+    def take_started(self) -> list[Request]:
+        """The detached and concurrent requests started since the last call. Whoever drives the
+        runtime runs them and reports back with resolve(), like a `Requested` one."""
+        started, self._started = self._started, []
+        return started
+
     def available_actions(self) -> list[str]:
-        if self.pending or not self.stack:
+        if not self.stack:
             return []
         return [a for a in self.machine.actions_of(self.top.view) if self._unavailable_reason(a) is None]
 
     def is_available(self, action: str) -> bool:
-        return not self.pending and bool(self.stack) and self._unavailable_reason(action) is None
+        return bool(self.stack) and self._unavailable_reason(action) is None
+
+    def _busy_reason(self, action: str) -> str | None:
+        """Why an action cannot run beside the request that holds the slot."""
+        if self.pending is None:
+            return None
+        spec = self.machine.actions_of(self.top.view).get(action) if self.stack else None
+        if self.waiting:
+            blocked = spec is None or spec["do"] != "quit"
+        else:
+            blocked = spec is not None and self.machine.is_exclusive(self.top.view, action)
+        return f"busy: waiting for {self.pending.request.op}" if blocked else None
 
     def send(self, action: str, payload: dict | None = None) -> Event:
-        if self.pending:
-            return self._reject(action, f"busy: waiting for {self.pending.request.op}")
+        if isinstance(self.current, (Finished, Failed)):
+            raise RuntimeError("no view is waiting for input")
+        busy = self._busy_reason(action)
+        if busy:
+            return self._reject(action, busy)
         if not self.stack or isinstance(self.current, (Finished, Failed)) or self.current is None:
             raise RuntimeError("no view is waiting for input")
         payload = {} if payload is None else payload
@@ -688,7 +789,7 @@ class Runtime:
         if "when" in task and not evaluate(task["when"], {**self._live(), "view": self.top.view}):
             return self._reject(f"task:{name}", "not available in the current state")
         op = task["op"]
-        call = OpCall(op, None, {}, {}, self.top.view, [f.view for f in self.stack], task=name)
+        call = OpCall(op, None, {}, {}, self.top.view, [f.view for f in self.stack], task=name, mode="concurrent")
         try:
             payload = self.app.prepare(call)
             if payload is None:
@@ -698,12 +799,14 @@ class Runtime:
         except OpError as e:
             self.app.apply_error(call, e)
             return self._snapshot()
-        request = self._new_request(op, payload, call, background=True)
+        request = self._new_request(op, payload, call, "concurrent")
         self.background[request.id] = request
         return Requested(request)
 
     def resolve(self, request_id: int, result: Any = None, error: OpError | None = None) -> Event:
         """Report the outcome of a request in flight: a result, or an OpError."""
+        if isinstance(self.current, (Finished, Failed)):
+            return self.current
         self.cancelling.discard(request_id)
         if request_id in self.background:
             request = self.background.pop(request_id)
@@ -713,8 +816,8 @@ class Runtime:
             else:
                 self.app.apply_error(request.call, error)  # background errors never navigate
             return self._snapshot()
-        if self.pending is None or self.pending.request.id != request_id:
-            raise ValueError(f"request {request_id} is not in flight")
+        if self._in_flight(request_id) is None:
+            return self._snapshot()  # late: a newer request replaced it
         p, self.pending = self.pending, None
         call = p.request.call
         error = error or self._result_error(call.op, result)
@@ -725,18 +828,25 @@ class Runtime:
                 error = OpError("Internal", f"{type(e).__name__}: {e}")
         if error is not None:
             return self._on_error(call.op, error, call, p.action, p.payload, p.params)
+        if p.request.mode == "detached":
+            return self._snapshot()  # its `then` was followed when it started
         target = p.then_override if p.then_override is not None else self.machine.operations[call.op]["then"]
         return self._resolve(target, p.action, p.payload, p.params, None)
 
     def progress(self, request_id: int, data: Any) -> Event:
         """A request in flight reports progress. Returns a fresh Shown."""
-        self.app.on_progress(self._in_flight(request_id).call, data)
+        request = self._in_flight(request_id)
+        if request is not None:
+            self.app.on_progress(request.call, data)
         return self._snapshot()
 
-    def cancel(self, request_id: int) -> Request:
+    def cancel(self, request_id: int) -> Request | None:
         """Ask to cancel a request in flight. Returns the request; the host tells its executor, which
-        then resolves it with OpError("Cancelled") (or with a result, if it was too late)."""
+        then resolves it with OpError("Cancelled") (or with a result, if it was too late). Returns
+        None if the request is no longer in flight."""
         request = self._in_flight(request_id)
+        if request is None:
+            return None
         if not request.cancellable:
             raise ValueError(f"{request.op} cannot be cancelled")
         self.cancelling.add(request_id)
@@ -757,15 +867,18 @@ class Runtime:
 
     # internals ──────────────────────────────────────────────
 
-    def _in_flight(self, request_id: int) -> Request:
+    def _in_flight(self, request_id: int) -> Request | None:
+        """The request, or None if it was in flight once and no longer is (a late message)."""
         if request_id in self.background:
             return self.background[request_id]
         if self.pending and self.pending.request.id == request_id:
             return self.pending.request
-        raise ValueError(f"request {request_id} is not in flight")
+        if 0 < request_id < self._next_id:
+            return None
+        raise ValueError(f"request {request_id} was never made")
 
-    def _new_request(self, op: str, payload: dict, call: OpCall, background: bool) -> Request:
-        request = Request(self._next_id, op, copy.deepcopy(payload), call, background,
+    def _new_request(self, op: str, payload: dict, call: OpCall, mode: str) -> Request:
+        request = Request(self._next_id, op, copy.deepcopy(payload), call, mode,
                           bool(self.machine.operations[op].get("cancellable")))
         self._next_id += 1
         return request
@@ -786,7 +899,7 @@ class Runtime:
 
     def _reject(self, action: str, reason: str) -> Rejected:
         rejected = Rejected(action, reason, self._last_shown)
-        if not self.pending:
+        if not self.waiting:
             self.current = rejected
         return rejected
 
@@ -808,6 +921,9 @@ class Runtime:
         spec = self.machine.actions_of(view).get(action)
         if spec is None:
             return f"{view} has no action {action!r}"
+        busy = self._busy_reason(action)
+        if busy:
+            return busy
         live = self._live()
         if "when" in spec and not evaluate(spec["when"], {**live, "view": view, "params": self.top.params}):
             return "not available in the current state"
@@ -849,14 +965,14 @@ class Runtime:
 
     def _running(self) -> list[dict]:
         requests = ([self.pending.request] if self.pending else []) + list(self.background.values())
-        return [{"id": r.id, "op": r.op, "background": r.background, "task": r.call.task,
+        return [{"id": r.id, "op": r.op, "mode": r.mode, "background": r.background, "task": r.call.task,
                  "cancellable": r.cancellable, "cancelling": r.id in self.cancelling} for r in requests]
 
     def _shown(self) -> Shown:
         top = self.top
         shown = Shown(top.view, self._kind(top.view), copy.deepcopy(top.params), [f.view for f in self.stack],
                       copy.deepcopy(self.error), self.app.view_model(top), self.available_actions(),
-                      self.pending.request.op if self.pending else None, self._running())
+                      self.waiting.op if self.waiting else None, self._running())
         self.current = self._last_shown = shown
         return shown
 
@@ -911,8 +1027,9 @@ class Runtime:
             if problems:  # a machine bug the checker could not see (a param of the wrong type)
                 return self._on_error(target, OpError("Internal", f"{target} params: " + "; ".join(problems[:3])),
                                       None, action, payload, params)
+            mode = self.machine.mode_of(target)
             call = OpCall(target, action, copy.deepcopy(payload), scoped,
-                          self.top.view if self.stack else None, [f.view for f in self.stack])
+                          self.top.view if self.stack else None, [f.view for f in self.stack], mode=mode)
             try:
                 request_payload = self.app.prepare(call)
                 if request_payload is None:
@@ -927,10 +1044,21 @@ class Runtime:
                     self._check_io(target, "request", request_payload)
                 except OpError as e:  # the app core built a bad request: it never leaves the core
                     return self._on_error(target, e, call, action, payload, params)
-                request = self._new_request(target, request_payload, call, background=False)
-                self.pending = _Pending(request, then_override, action, payload, params)
-                self.current = Requested(request)
-                return self.current
+                if mode != "concurrent" and self.pending is not None:  # a checked machine never gets here
+                    busy = OpError("Busy", f"waiting for {self.pending.request.op}")
+                    return self._on_error(target, busy, call, action, payload, params)
+                request = self._new_request(target, request_payload, call, mode)
+                if mode == "concurrent":  # the latest request for an operation wins
+                    for old in [r for r in self.background.values() if r.op == target and r.call.task is None]:
+                        del self.background[old.id]
+                        self.cancelling.discard(old.id)
+                    self.background[request.id] = request
+                else:
+                    self.pending = _Pending(request, then_override, action, payload, params)
+                if mode == "blocking":
+                    self.current = Requested(request)
+                    return self.current
+                self._started.append(request)  # not waited for: continue with `then` at once
             target = then_override if then_override is not None else self.machine.operations[target]["then"]
             then_override = None
         return self._fail("Machine.Loop", f"more than {MAX_STEPS} steps without showing a view")
@@ -942,7 +1070,7 @@ class Host:
     `executors` maps an executor name to a function Request -> result. It may raise OpError to fail,
     or return DEFER to resolve later with finish() (long-running work: progress, cancel). An
     executor object may also have `cancel(request)`, returning an OpError to resolve with now, or
-    None if it will resolve later. `route` picks the executor for a request. In GitDesk, the Zig
+    None if it will resolve later. Detached and concurrent requests are run the same way. `route` picks the executor for a request. In GitDesk, the Zig
     bridge does this job, with Zig executors for git/files/network and the shell for platform
     effects."""
 
@@ -976,30 +1104,45 @@ class Host:
 
     def cancel(self, request_id: int) -> Event:
         request = self.runtime.cancel(request_id)
+        if request is None:
+            return self.runtime.refresh()
         executor = self.executors[self.route(request)]
         outcome = executor.cancel(request) if hasattr(executor, "cancel") else None
         if isinstance(outcome, OpError):
             return self.finish(request_id, error=outcome)
         return self.runtime.refresh()
 
+    def _run(self, req: Request) -> Event | None:
+        """Run one request through its executor. Returns the runtime's event, or None if deferred."""
+        name = self.route(req)
+        self.log.append((name, req))
+        try:
+            result = self.executors[name](req)
+        except OpError as e:
+            return self.runtime.resolve(req.id, error=e)
+        except Exception as e:  # noqa: BLE001 - an executor crash is reported as an error
+            return self.runtime.resolve(req.id, error=OpError("Internal", f"{type(e).__name__}: {e}"))
+        if result is DEFER:
+            self.deferred[req.id] = req
+            return None
+        return self.runtime.resolve(req.id, result=result)
+
     def _drive(self, ev: Event) -> Event:
-        while isinstance(ev, Requested):
-            req = ev.request
-            name = self.route(req)
-            self.log.append((name, req))
-            try:
-                result = self.executors[name](req)
-            except OpError as e:
-                ev = self.runtime.resolve(req.id, error=e)
-                continue
-            except Exception as e:  # noqa: BLE001 - an executor crash is reported as an error
-                ev = self.runtime.resolve(req.id, error=OpError("Internal", f"{type(e).__name__}: {e}"))
-                continue
-            if result is DEFER:
-                self.deferred[req.id] = req
-                return self.runtime.refresh() if req.background else ev
-            ev = self.runtime.resolve(req.id, result=result)
-        return ev
+        while True:
+            started = self.runtime.take_started()
+            for req in started:  # requests the machine does not wait for
+                out = self._run(req)
+                if not isinstance(ev, Requested):
+                    ev = out if out is not None else self.runtime.refresh()
+            if isinstance(ev, Requested) and ev.request.id not in self.deferred:
+                req = ev.request
+                out = self._run(req)
+                if out is not None:
+                    ev = out
+                elif req.background:
+                    ev = self.runtime.refresh()
+            elif not started:
+                return ev
 
 
 # ───────────────────────────── canonical formatting ─────────────────────────────

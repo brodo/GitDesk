@@ -115,6 +115,7 @@
         "comment": { "type": "string" },
         "then": { "$ref": "#/$defs/target" },
         "errors": { "$ref": "#/$defs/errorMap" },
+        "mode": { "enum": ["blocking", "detached", "concurrent"], "description": "How the machine treats the request. blocking (default): it waits, and actions are rejected as busy. detached: it continues with `then` at once; a failure still follows the error route. concurrent: like detached, but the outcome never navigates and the latest request wins." },
         "params": { "type": "object", "description": "JSON Schema of the params this operation holds (object; additionalProperties defaults to false). It takes only these from the action's context; without `params` it holds none." },
         "cancellable": { "type": "boolean", "description": "The user may cancel the request; the executor then fails it with the error Cancelled." },
         "request": { "type": "object", "description": "JSON Schema of the effect request's payload. Checked before the request leaves the core." },
