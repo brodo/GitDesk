@@ -1,0 +1,19 @@
+# Scripted tour: python3 prototype/aslrun/demo.py < prototype/aslrun/tour.txt
+# Commit, then push, which the remote rejects; fetch, then push again.
+commit.submit hasChangesHiddenByFilter=false
+remote.primary
+:fail Op.Push Git.PushRejected Newer commits on remote
+remote.push
+dialog.submit
+remote.push
+# Merge with a conflict, resolve it, continue.
+branch.merge.open
+:fail Op.Merge Git.MergeConflict 1 conflicted file
+dialog.submit
+conflict.useTheirs
+operation.continue
+# The dialog remembers the History view when it closes.
+view.history
+app.settings.open
+dialog.cancel
+app.quit

@@ -175,6 +175,13 @@
       "Next": "Main.Stash"
     },
     "Main.Return": {
+      "Type": "Pass",
+      "Comment": "Leaving a dialog, menu or operation: forget any handled error.",
+      "Result": null,
+      "ResultPath": "$.error",
+      "Next": "Main.ReturnRoute"
+    },
+    "Main.ReturnRoute": {
       "Type": "Choice",
       "Comment": "Go back to whatever the main window showed before a dialog, menu or operation.",
       "Choices": [

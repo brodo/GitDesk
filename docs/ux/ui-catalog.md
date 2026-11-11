@@ -404,7 +404,7 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
   * `Auth.Required` → `SignInDialog`
   * `States.ALL` → `ErrorDialog`
 * **Navigation memory.** `Pass` states `Nav.*` write the current sidebar view into `$.nav.view`.
-  `Main.Return` routes back to it after a dialog closes.
+  `Main.Return` clears `$.error` and then routes back to that view after a dialog closes.
 * **Prompts.** `Prompt.*` `Choice` states read `$.settings.prompts.<key>` and either show the
   confirmation dialog or go straight to the operation.
 * **Expected input shape** (the core keeps it current):

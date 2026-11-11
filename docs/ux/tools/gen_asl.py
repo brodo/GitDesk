@@ -110,7 +110,9 @@ nav("Nav.Changes", "changes", "Main.Changes")
 nav("Nav.History", "history", "Main.History")
 nav("Nav.Stash", "stash", "Main.Stash")
 
-choice("Main.Return", "Go back to whatever the main window showed before a dialog, menu or operation.", [
+_add("Main.Return", {"Type": "Pass", "Comment": "Leaving a dialog, menu or operation: forget any handled error.",
+                     "Result": None, "ResultPath": "$.error", "Next": "Main.ReturnRoute"})
+choice("Main.ReturnRoute", "Go back to whatever the main window showed before a dialog, menu or operation.", [
     eq("$.app.welcomeCompleted", False, "WelcomeFlow"),
     eq("$.app.hasRepositories", False, "NoRepositoriesView"),
     eq("$.nav.view", "history", "Main.History"),
