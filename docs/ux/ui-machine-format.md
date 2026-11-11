@@ -50,6 +50,7 @@ Why GitDesk uses a format of its own: [ADR 0002](../adr/0002-own-ui-machine-form
 | `routes` | no | Decision points without side effects (section 4) |
 | `tasks` | no | Background tasks the host starts, e.g. on a timer (section 5.1) |
 | `global` | no | Actions offered by every view marked `"global": true`: the menu bar, toolbar and shortcuts |
+| `invariants` | no | Conditions that must hold after every message (section 7.1) |
 | `errors` | no | Default error routing for all operations |
 | `$defs` | no | Reusable JSON Schemas, referenced as `{"$ref": "#/$defs/Name"}` |
 | `comment`, `$schema` | no | Documentation and editor support |
@@ -353,6 +354,30 @@ crashing the UI. The live-state schema check (section 7) catches the bugs this c
 - **Reserved names:** `view`, `params`, `payload` and `error` can't be top-level state keys; the
   runtime adds them.
 
+### 7.1 Invariants
+
+```json
+"invariants": {
+  "ConflictsNeedOperation": {
+    "comment": "Conflicted files exist only during a merge, rebase or cherry-pick.",
+    "holds": { "Or": [
+      { "Not": { "Variable": "$.repo.conflictedFiles", "NumericGreaterThan": 0 } },
+      { "Not": { "Variable": "$.repo.operation", "IsNull": true } }
+    ] }
+  }
+}
+```
+
+An invariant is a named condition (section 6) that must hold after every message the core
+handles. It may read the live state and `$.view`. The runtime doesn't enforce invariants; it
+reports the ones that don't hold with `violated_invariants()`, and simulation tests check that
+after every message ([architecture.md](../architecture.md), section 5.1).
+
+An invariant can only say what a condition can say about the live state. "If A then B" is written
+as `Or: [Not A, B]`. A rule that compares two values, looks into a list, or needs the repository
+itself belongs in the project's simulation code.
+Why: [ADR 0012](../adr/0012-invariants-checked-by-simulation.md).
+
 ## 8. Forms
 
 Form rules live in the core's view models, which all three shells share, not in the machine.
@@ -389,6 +414,7 @@ listed under `state.properties.forms.properties`.
 - `then` is used on an action whose `do` isn't an operation.
 - A view other than a main view has no actions.
 - A task's `op` isn't an operation, or its `when` reads something it may not.
+- An invariant reads a variable that isn't in the state schema, or one that isn't available to it.
 - A detached operation's `then` leads to a blocking or detached operation, or one of its error
   routes closes a view (section 5.2).
 - A `$ref` in a schema (`state`, a payload, `params`, or an operation's `request` or `result`)
@@ -417,6 +443,7 @@ The runtime has this API:
 - `notify(kind, data)` reports a change from outside, such as a file watcher.
 - `refresh()` shows the top view again.
 - `available_actions()` and `is_available(action)` report what can be done in the top view.
+- `violated_invariants()` names the machine's invariants that don't hold right now.
 - `start_task(name)` starts a background task.
 - `progress(request_id, data)` reports progress for a request in flight.
 - `cancel(request_id)` marks a cancellable request as cancelling; the host then tells its executor.

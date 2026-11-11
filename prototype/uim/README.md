@@ -11,6 +11,9 @@ Python 3.9+ standard library. The Zig core should behave the same way.
 | `gitdesk_app.py` | GitDesk app core (pure) | Model, the projection to live state, request builders, reducers, view models, form validators |
 | `fake_executors.py` | IO side (fakes) | `FakeGit`: an in-memory repository answering core requests. `hold` keeps a request in flight, and `complete` finishes it later. It also supports cancelling, versioned snapshots, and a long history for paging. `FakeShell` handles platform effects. `gitdesk_host()` wires them up |
 | `demo.py`, `tour.txt` | a pretend shell | Click through the UI, interactively or from a script. Shows every effect request and which executor ran it |
+| `sim.py` | generic library | `Simulator`: sends random messages from one seed and checks invariants after each. `AppSim` is what a project tells it: payload values, changes from outside, its own invariants |
+| `gitdesk_sim.py` | simulation for GitDesk | `GitDeskSim`, and a command that runs many seeds |
+| `test_simulation.py` | simulation tests | GitDesk under random sessions, and planted bugs that the simulator must find |
 | `test_uim.py` | runtime tests | Format behaviour plus requests, resolve, busy handling, operations without a request, notify |
 | `test_gitdesk_app.py` | app-core journeys | The test acts as shell and executor: it checks each request and resolves it with a prepared result. No fake git |
 | `test_gitdesk_e2e.py` | integration | `Host` + app core + fake executors |
@@ -24,6 +27,14 @@ python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json
 
 ```bash
 python3 -m unittest discover -s prototype/uim -t prototype/uim
+```
+
+```bash
+python3 prototype/uim/gitdesk_sim.py
+```
+
+```bash
+python3 prototype/uim/gitdesk_sim.py --seed 7 -v
 ```
 
 ```bash

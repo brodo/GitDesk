@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
-from gitdesk_app import PAGE, SHELL_OPS, GitDeskApp
+from gitdesk_app import PAGE, REPOSITORY_OPS, SHELL_OPS, GitDeskApp
 from uim import DEFER, Host, Machine, OpError, Request, Runtime
 
 MACHINE_PATH = __import__("pathlib").Path(__file__).resolve().parents[2] / "docs" / "ux" / "gitdesk-ui.json"
@@ -90,6 +90,7 @@ class FakeGit:
         self._failures: dict[str, list[tuple[str, str]]] = {}
         self._holds: dict[str, str] = {}          # op -> "start" | "end"
         self.held: dict[int, tuple[Request, Any]] = {}   # id -> (request, early snapshot or None)
+        self.made_for: dict[int, str | None] = {}        # id -> the repository that was current then
         self.cancelled: list[Request] = []
 
     @property
@@ -124,7 +125,12 @@ class FakeGit:
     def status(self) -> dict | None:
         return self.repo.status() if self.current else None
 
+    def accept(self, req: Request) -> None:
+        """A request arrived. It acts on the repository that is current now, even if it runs later."""
+        self.made_for.setdefault(req.id, self.current)
+
     def __call__(self, req: Request) -> Any:
+        self.accept(req)
         self.requests.append(req)
         if req.op in self._holds:
             when = self._holds.pop(req.op)
@@ -133,6 +139,18 @@ class FakeGit:
         return self._run(req)
 
     def _run(self, req: Request) -> Any:
+        made_for, current = self.made_for.get(req.id, self.current), self.current
+        if made_for == current or made_for is None or req.op in REPOSITORY_OPS:
+            return self._run_here(req)
+        if made_for not in self.repos:
+            raise OpError("Git.NoRepository", f"{made_for} is no longer open")
+        self.current = made_for  # the user switched repositories while the request was in flight
+        try:
+            return self._run_here(req)
+        finally:
+            self.current = current
+
+    def _run_here(self, req: Request) -> Any:
         queued = self._failures.get(req.op)
         if queued:
             error, cause = queued.pop(0)
@@ -166,8 +184,9 @@ class FakeGit:
         return {"account": {"login": "ada", "host": p.get("host") or "github.com"}}
 
     def _add(self, name, remote):
+        known = self.repos.get(name)  # a repository added again keeps counting its snapshots
         self.repos[name] = FakeRepo(name, remote=remote, changes=[], published={"main"} if remote else set(),
-                                    branches=["main"])
+                                    branches=["main"], **({"versions": known.versions} if known else {}))
         self.current = name
         return {"repository": name}
 
@@ -249,7 +268,15 @@ class FakeGit:
         r.branch = p["to"] if r.branch == p["from"] else r.branch
 
     def op_DeleteBranch(self, p):
-        self.repo.branches.remove(p["branch"])
+        r = self.repo
+        if p["branch"] not in r.branches:
+            raise OpError("Git.RefNotFound", f"there is no branch named {p['branch']}")
+        if p["branch"] == r.default:
+            raise OpError("Git.DefaultBranch", f"{r.default} is the default branch")
+        r.branches.remove(p["branch"])
+        r.published.discard(p["branch"])
+        if r.branch == p["branch"]:  # GitHub Desktop switches to the default branch first
+            self._checkout(r.default, stash=False)
 
     def op_Merge(self, p):
         self.repo.commit(f"Merge branch '{p['branch']}' into {self.repo.branch}", [])

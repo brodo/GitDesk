@@ -230,6 +230,7 @@ class Machine:
         self.global_actions: dict[str, dict] = doc.get("global", {})
         self.errors: dict[str, Any] = doc.get("errors", {})
         self.tasks: dict[str, dict] = doc.get("tasks", {})
+        self.invariants: dict[str, dict] = doc.get("invariants", {})
         self._exclusive: dict[tuple[str, str], bool] = {}
         problems = self._check()
         if problems:
@@ -416,6 +417,8 @@ class Machine:
                 p.append(f"tasks.{name}.op: {task['op']!r} is not an operation")
             if "when" in task:
                 condition(f"tasks.{name}.when", task["when"], {"view"})
+        for name, invariant in self.invariants.items():
+            condition(f"invariants.{name}", invariant["holds"], {"view"})
         for name, op in self.operations.items():
             for key in ("request", "result"):
                 if key in op:
@@ -776,7 +779,15 @@ class Runtime:
     def _available_actions(self) -> list[str]:
         if not self.stack or isinstance(self.current, (Finished, Failed)):
             return []
-        return [a for a in self.machine.actions_of(self.top.view) if self._unavailable_reason(a) is None]
+        live = self._live()
+        return [a for a in self.machine.actions_of(self.top.view) if self._unavailable_reason(a, live) is None]
+
+    def violated_invariants(self) -> list[str]:
+        """The names of the machine's `invariants` that do not hold in the current live state."""
+        if not self.stack or not self.machine.invariants:
+            return []
+        ctx = {**self._live(), "view": self.top.view}
+        return [name for name, inv in self.machine.invariants.items() if not evaluate(inv["holds"], ctx)]
 
     def _hook(self, name: str, *args: Any) -> Any:
         """Call an app-core hook that has no operation to route an error to."""
@@ -1007,7 +1018,7 @@ class Runtime:
                 raise _Broken("app state does not match the machine's state schema: " + "; ".join(problems[:5]))
         return live
 
-    def _unavailable_reason(self, action: str) -> str | None:
+    def _unavailable_reason(self, action: str, live: dict | None = None) -> str | None:
         view = self.top.view
         spec = self.machine.actions_of(view).get(action)
         if spec is None:
@@ -1015,7 +1026,7 @@ class Runtime:
         busy = self._busy_reason(action)
         if busy:
             return busy
-        live = self._live()
+        live = self._live() if live is None else live
         if "when" in spec and not evaluate(spec["when"], {**live, "view": view, "params": self.top.params}):
             return "not available in the current state"
         if spec.get("validForm"):

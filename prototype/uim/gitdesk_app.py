@@ -179,20 +179,30 @@ class GitDeskApp(App):
             checked = self._validate(form, self.form_values(form))  # re-check: the model may have changed
             if not checked["valid"]:
                 raise OpError("Form.Invalid", "; ".join(checked["errors"].values()))
-        if call.op in PURE_OPS or (call.op == "Op.LoadCompare" and call.action != "compare.branch.select"):
+        if self._is_local(call):
             return None
         build = REQUESTS.get(call.op)
         request = build(self, call) if build else {}
         self.m["inflight"][call.op] = {"task": call.task, "progress": None, "repository": self.m["current"]}
         return request
 
+    @staticmethod
+    def _is_local(call: OpCall) -> bool:
+        """The app core does this call itself: no request leaves the core."""
+        return call.op in PURE_OPS or (call.op == "Op.LoadCompare" and call.action != "compare.branch.select")
+
     # ── reducers ───────────────────────────────────────────────
 
     def _for_another_repository(self, call: OpCall) -> bool:
-        """Take the request off the in-flight list. True if it was made for a repository that is no
-        longer the current one: its outcome says nothing about what is shown now."""
+        """Take the request off the in-flight list. True if its outcome says nothing about what is
+        shown now: it was made for a repository that is no longer the current one, or the user has
+        since abandoned what it was for."""
+        if self._is_local(call):
+            return False  # no request was made; one of the same operation may still be in flight
         made = self.m["inflight"].pop(call.op, None)
-        return made is not None and call.op not in REPOSITORY_OPS and made["repository"] != self.m["current"]
+        if made is None:
+            return False
+        return made.get("abandoned", False) or (call.op not in REPOSITORY_OPS and made["repository"] != self.m["current"])
 
     def apply(self, call: OpCall, result: Any) -> None:
         if self._for_another_repository(call):
@@ -433,6 +443,8 @@ def _compare(app: GitDeskApp, call: OpCall, r: dict) -> None:
                  behind=r.get("behind", []))
     elif call.action == "compare.clear":
         h.update(comparing=False, compareBranch=None, ahead=[], behind=[])
+        if call.op in app.m["inflight"]:
+            app.m["inflight"][call.op]["abandoned"] = True  # a comparison still loading must not reopen it
     else:
         h["tab"] = call.action.rsplit(".", 1)[1]
 

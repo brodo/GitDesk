@@ -130,14 +130,41 @@ carries `actions`, the available actions, so shells enable controls without eval
 | Runtime | Format semantics: the stack, availability, payloads, requests and resolve, errors | A toy `App` and executor | `test_uim.py` |
 | App core | **Journeys**: send an action, check the request it makes, resolve it with a prepared result, check the view, view model and state | No executors at all | `test_gitdesk_app.py` |
 | Integration | The core and fake executors fit together | `Host` + `FakeGit` + `FakeShell` | `test_gitdesk_e2e.py` |
+| Simulation | Random sessions with invariants checked after every message (§5.1) | `Host` + fakes, driven by a seed | `sim.py`, `gitdesk_sim.py`, `test_simulation.py` |
 | Concurrency and scale | Operation modes, tasks, stale snapshots, progress, cancelling, typed checks, paging | `Host` + fakes; `FakeGit.hold` keeps a request in flight | `test_gitdesk_concurrency_and_scale.py` |
 | Executors | Real git against temporary repositories | Zig tests | – |
 | Shells | Rendering a view model; sending actions | Few, small UI tests | – |
 
 Most tests should be **app-core journeys**. They need no git and no UI, run in milliseconds, and
-make the core's requests explicit: "pushing asks for `Op.Push {branch: main}`". Because the core
-is deterministic, randomized tests are cheap too. Good checks are "available actions are never
-rejected", "every dialog can be closed" and "the machine never fails".
+make the core's requests explicit: "pushing asks for `Op.Push {branch: main}`".
+
+### 5.1 Simulation testing
+
+Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md).
+
+Journeys test the paths someone thought of. A **simulation** sends random messages and checks
+after each one that the invariants still hold. It finds the combinations nobody wrote a journey
+for: a result that arrives after the user switched repositories, or a menu-bar action used while
+a context menu is open.
+
+- **Messages.** The simulator picks among user actions with generated payloads, form edits,
+  results and failures of requests in any order, progress, cancelling, tasks, and changes from
+  outside. It also sends what a correct shell wouldn't (an unavailable action, a stale revision,
+  a bad payload) and checks that those are rejected and change nothing.
+- **Payloads.** Values come from each action's payload schema. For names that mean something in
+  the project, such as `path` or `sha`, the project says what a user could pick right now.
+- **One seed.** Every choice comes from one seeded random generator and the core is
+  deterministic, so a violation is reported as a seed plus the messages that led to it, and
+  running the seed again reproduces it. Each seed runs twice and both runs must take the same
+  course.
+
+The invariants live in three places:
+
+| Kind | Where | Examples |
+|---|---|---|
+| Generic, for every machine | The simulator (`sim.Simulator.check`) | An available action is never rejected. The machine never fails and no operation ends in `Internal`. Every view other than a main view can be left. A request in flight is held by an executor. Once every executor has answered, nothing is running |
+| About the live state | The machine file's `invariants` ([format](ux/ui-machine-format.md), section 7.1) | Conflicted files exist only during a merge, rebase or cherry-pick |
+| Needing the world | The project's simulation code (`gitdesk_sim.GitDeskSim.check`) | The status shown belongs to the current repository. With nothing in flight, the core's status equals the repository's. The app core and the runtime agree on what is in flight |
 
 ## 6. Threads, the core actor and the C ABI
 
@@ -342,7 +369,6 @@ request runs:
 ## 8. Open questions
 
 - Typed error data, and code generation from the schemas.
-- Randomized tests over action sequences, with the checks from §5.
 - How the Zig executors queue git commands per repository, and whether a fetch started by a task
   should be skipped or wait while another git command runs.
 - How the mailbox and the event callback are implemented in Zig, and a stress test for them.

@@ -15,6 +15,17 @@
     "$defs": { "type": "object", "description": "Reusable JSON Schemas, e.g. action payloads (referenced as #/$defs/Name)." },
     "errors": { "$ref": "#/$defs/errorMap", "description": "Default error routing for every operation." },
     "global": { "$ref": "#/$defs/actions", "description": "Actions offered by every view with \"global\": true (menu bar, toolbar, shortcuts)." },
+    "invariants": {
+      "type": "object",
+      "description": "Named conditions over the live state and $.view that must hold after every message. Simulation tests check them.",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["holds"],
+        "additionalProperties": false,
+        "properties": { "comment": { "type": "string" }, "holds": { "$ref": "#/$defs/condition" } }
+      }
+    },
     "views": {
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/name" },

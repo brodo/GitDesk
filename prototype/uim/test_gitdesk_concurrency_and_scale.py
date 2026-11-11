@@ -122,6 +122,34 @@ class BackgroundWork(unittest.TestCase):
         d.ev = d.host.notify("status", d.git.repos["a"].status())
         self.assertEqual(d.app.status["repository"], "b")
 
+    def comparing(self):
+        d = D()
+        d.act("view.history").act("compare.branch.select", branch="main")
+        d.git.hold("Op.LoadCompare")
+        d.act("compare.branch.select", branch="main")
+        return d
+
+    def test_a_cleared_comparison_is_not_reopened_by_its_late_result(self):
+        d = self.comparing()
+        d.act("compare.clear")
+        self.assertEqual([r["op"] for r in d.ev.running], ["Op.LoadCompare"], "the request is still in flight")
+        d.complete("Op.LoadCompare")
+        self.assertEqual((d.app.m["history"]["comparing"], d.ev.running, d.app.m["inflight"]), (False, [], {}))
+
+    def test_switching_the_compare_tab_keeps_a_load_in_flight(self):
+        d = self.comparing()
+        d.act("compare.tab.ahead")
+        self.assertIn("Op.LoadCompare", d.app.m["inflight"])
+        d.complete("Op.LoadCompare")
+        self.assertEqual((d.app.m["history"]["comparing"], d.app.m["history"]["tab"], d.app.m["inflight"]),
+                         (True, "ahead", {}))
+
+    def test_a_repository_added_again_keeps_counting_its_snapshots(self):
+        d = D()
+        before = d.app.status["version"]
+        d.git.op_CreateRepository({"name": "gitdesk-ux-test"})
+        self.assertGreater(d.git.repo.status()["version"], before)
+
     def test_a_task_runs_once_and_only_when_allowed(self):
         d = D()
         d.git.hold("Op.Fetch")
