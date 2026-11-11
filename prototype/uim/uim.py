@@ -21,6 +21,7 @@ Runtime in short (pure: it never does IO itself):
 from __future__ import annotations
 
 import copy
+import functools
 import json
 import re
 import sys
@@ -599,7 +600,9 @@ class Request:
 class App:
     """The project-specific, side-effect-free part of the core. Subclass and override what you need.
 
-    The runtime calls these hooks; none of them may do IO.
+    The runtime calls these hooks; none of them may do IO. An exception in prepare, apply or
+    apply_error is handled as the error "Internal" of that operation. An exception in any other
+    hook fails the machine.
     """
 
     def state(self) -> dict:
@@ -700,6 +703,24 @@ class _Pending:
     params: dict
 
 
+class _Broken(Exception):
+    """The app core broke its contract where no operation can take the blame: a hook raised, or the
+    live state does not match the machine's schema. The machine fails."""
+
+
+def _guarded(method):
+    """A message to a failed machine returns its Failed event; a broken app core fails the machine."""
+    @functools.wraps(method)
+    def run(self, *args, **kwargs):
+        if isinstance(self.current, Failed):
+            return self.current
+        try:
+            return method(self, *args, **kwargs)
+        except _Broken as e:
+            return self._fail("Internal", str(e))
+    return run
+
+
 class Runtime:
     """Runs a machine against an App. Pure: drive it with start/send/resolve/progress/cancel/notify."""
 
@@ -721,6 +742,7 @@ class Runtime:
 
     # public API ─────────────────────────────────────────────
 
+    @_guarded
     def start(self) -> Event:
         if self.current is not None:
             raise RuntimeError("runtime already started")
@@ -742,12 +764,26 @@ class Runtime:
         return started
 
     def available_actions(self) -> list[str]:
-        if not self.stack:
+        try:
+            return self._available_actions()
+        except _Broken as e:
+            self._fail("Internal", str(e))
+            return []
+
+    def is_available(self, action: str) -> bool:
+        return action in self.available_actions()
+
+    def _available_actions(self) -> list[str]:
+        if not self.stack or isinstance(self.current, (Finished, Failed)):
             return []
         return [a for a in self.machine.actions_of(self.top.view) if self._unavailable_reason(a) is None]
 
-    def is_available(self, action: str) -> bool:
-        return bool(self.stack) and self._unavailable_reason(action) is None
+    def _hook(self, name: str, *args: Any) -> Any:
+        """Call an app-core hook that has no operation to route an error to."""
+        try:
+            return getattr(self.app, name)(*args)
+        except Exception as e:  # noqa: BLE001
+            raise _Broken(f"{name}: {type(e).__name__}: {e}") from e
 
     def _busy_reason(self, action: str) -> str | None:
         """Why an action cannot run beside the request that holds the slot."""
@@ -767,6 +803,7 @@ class Runtime:
             return None
         return f"stale: sent for revision {revision}, now at {self.revision}"
 
+    @_guarded
     def send(self, action: str, payload: dict | None = None, revision: int | None = None) -> Event:
         """Deliver a user action. `revision` is that of the Shown event the user acted on; an
         action sent for an older view stack is rejected as stale."""
@@ -795,6 +832,7 @@ class Runtime:
         params = {**kept, **payload}
         return self._resolve(spec["do"], action, payload, params, spec.get("then"))
 
+    @_guarded
     def start_task(self, name: str) -> Event:
         """Start a background task (the host calls this, e.g. from a timer)."""
         task = self.machine.tasks.get(name)
@@ -822,6 +860,7 @@ class Runtime:
         self.background[request.id] = request
         return Requested(request)
 
+    @_guarded
     def resolve(self, request_id: int, result: Any = None, error: OpError | None = None) -> Event:
         """Report the outcome of a request in flight: a result, or an OpError."""
         if isinstance(self.current, (Finished, Failed)):
@@ -847,11 +886,12 @@ class Runtime:
         target = p.then_override if p.then_override is not None else self.machine.operations[call.op]["then"]
         return self._resolve(target, p.action, p.payload, p.params, None)
 
+    @_guarded
     def progress(self, request_id: int, data: Any) -> Event:
         """A request in flight reports progress. Returns a fresh Shown."""
         request = self._in_flight(request_id)
         if request is not None:
-            self.app.on_progress(request.call, data)
+            self._hook("on_progress", request.call, data)
         return self._snapshot()
 
     def cancel(self, request_id: int) -> Request | None:
@@ -866,15 +906,18 @@ class Runtime:
         self.cancelling.add(request_id)
         return request
 
+    @_guarded
     def notify(self, kind: str, data: Any = None) -> Event:
         """Report a change from outside the app. Returns a fresh Shown."""
-        self.app.on_external(kind, data)
+        self._hook("on_external", kind, data)
         return self.refresh()
 
+    @_guarded
     def refresh(self) -> Event:
         """Re-show the top view after the app changed outside an action, e.g. a form field edit."""
         return self._snapshot()
 
+    @_guarded
     def edit(self, form: str, fields: dict, revision: int | None = None) -> Event:
         """The shell reports edited form fields (not an action: nothing navigates). Rejected if it is
         stale or no open view has the form, e.g. its dialog closed while the edit was on its way."""
@@ -883,15 +926,20 @@ class Runtime:
             problem = f"no open view has the form {form}"
         if problem:
             return self._reject(f"edit:{form}", problem)
-        self.app.edit(form, fields)
+        self._hook("edit", form, fields)
         return self._snapshot()
 
     def slice(self, name: str, offset: int, limit: int, revision: int | None = None) -> dict | None:
         """A window into a large list of the top view's view model (a view-model call, not an action).
-        None if the request is stale: the list it asks for may belong to another view."""
-        if self._stale(revision):
+        None if the request is stale: the list it asks for may belong to another view. Also None,
+        and the machine fails, if the app core has no such list."""
+        if self._stale(revision) or not self.stack or isinstance(self.current, (Finished, Failed)):
             return None
-        return self.app.slice(self.top, name, offset, limit)
+        try:
+            return self._hook("slice", self.top, name, offset, limit)
+        except _Broken as e:
+            self._fail("Internal", str(e))
+            return None
 
     # internals ──────────────────────────────────────────────
 
@@ -952,11 +1000,11 @@ class Runtime:
         return self._shown()
 
     def _live(self) -> dict:
-        live = copy.deepcopy(self.app.state())
+        live = copy.deepcopy(self._hook("state"))
         if self.check_state:
             problems = schema_errors(self.machine.state_schema, live)
             if problems:
-                raise ValueError("app state does not match the machine's state schema:\n  " + "\n  ".join(problems))
+                raise _Broken("app state does not match the machine's state schema: " + "; ".join(problems[:5]))
         return live
 
     def _unavailable_reason(self, action: str) -> str | None:
@@ -979,11 +1027,11 @@ class Runtime:
     def _push(self, frame: Frame) -> None:
         self.stack.append(frame)
         self.revision += 1
-        self.app.on_open(frame)
+        self._hook("on_open", frame)
 
     def _pop(self) -> None:
         self.revision += 1
-        self.app.on_close(self.stack.pop())
+        self._hook("on_close", self.stack.pop())
 
     def _kind(self, view: str) -> str:
         return self.machine.views[view]["kind"]
@@ -1016,7 +1064,7 @@ class Runtime:
     def _shown(self) -> Shown:
         top = self.top
         shown = Shown(top.view, self._kind(top.view), copy.deepcopy(top.params), [f.view for f in self.stack],
-                      copy.deepcopy(self.error), self.app.view_model(top), self.available_actions(),
+                      copy.deepcopy(self.error), self._hook("view_model", top), self._available_actions(),
                       self.waiting.op if self.waiting else None, self._running(), self.revision)
         self.current = self._last_shown = shown
         return shown

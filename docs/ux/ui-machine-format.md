@@ -236,7 +236,8 @@ The executor's result goes to the app core's reducer, which updates the model th
   4. the top-level `"*"` entry
 
   If none exists, the session fails with `Failed`, because that's a bug in the machine. An
-  unexpected crash in an executor or in the app core is routed as the error `Internal`.
+  unexpected crash in an executor, or in the app core while it builds a request or applies an
+  outcome, is routed as the error `Internal`.
 - **The error itself**, `{name, cause}`, is attached to every `Shown` event until the user's next
   accepted action clears it. A dialog that a failure leads to, such as `ErrorDialog`, therefore
   receives the error, and a handled error never leaks into later views.
@@ -404,7 +405,7 @@ These are the events the runtime produces, in the reference runtime's names:
 | `Requested(request)` | Run `request` (id, op, payload, mode, cancellable) and report back with `resolve`. Returned for blocking operations and tasks |
 | `Rejected(action, reason, shown)` | The action or edit was refused and nothing ran: not available, an invalid payload, busy, or stale. `shown` is the last view shown |
 | `Finished` | `quit` was reached |
-| `Failed(error, cause)` | The machine is broken: an error with no route, a view opened with a param of the wrong type, or more than 1000 steps without showing a view |
+| `Failed(error, cause)` | The machine is broken: an error with no route, a view opened with a param of the wrong type, more than 1000 steps without showing a view, or an app core that broke its contract (below). Every later message returns the same event |
 
 The runtime has this API:
 - `start()` begins.
@@ -429,7 +430,15 @@ longer on top, so it is refused: `Rejected` with a reason that starts with `stal
 the same views doesn't change the revision.
 Why: [ADR 0011](../adr/0011-shell-messages-name-their-revision.md).
 
-The project supplies an `App` with these hooks; none of them may do IO:
+The project supplies an `App` with these hooks; none of them may do IO. No exception leaves
+the runtime:
+- In `prepare`, `apply` and `apply_error` an exception is the error `Internal` of that operation.
+  If `apply_error` raises while handling an error, the machine fails.
+- In every other hook an exception fails the machine: `Failed` with the error `Internal`. So does
+  a live state that doesn't match the `state` schema, and a `slice` for a list the app core
+  doesn't have.
+
+The hooks:
 - `state()`
 - `prepare(call)`
 - `edit(form, fields)`

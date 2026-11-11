@@ -290,8 +290,8 @@ class LargeViewModels(unittest.TestCase):
 
     def test_unknown_list_is_an_error(self):
         d = D()
-        with self.assertRaises(KeyError):
-            d.rt.slice("commits", 0, 10)  # ChangesView has no commit list
+        self.assertIsNone(d.rt.slice("commits", 0, 10))  # ChangesView has no commit list
+        self.assertEqual(d.rt.current.error, "Internal", "a shell asking for a list that is not there is a bug")
 
 
 if __name__ == "__main__":

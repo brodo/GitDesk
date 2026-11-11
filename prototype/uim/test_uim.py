@@ -347,8 +347,32 @@ class Checks(unittest.TestCase):
     def test_live_state_is_checked_against_the_state_schema(self):
         w = World(ok="yes")  # wrong type: the state schema says boolean
         s = w.session(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.ok", "BooleanEquals": True}}})}))
-        with self.assertRaises(ValueError):
-            s.start()  # the first Shown computes available actions, which reads the state
+        ev = s.start()  # the first Shown computes available actions, which reads the state
+        self.assertEqual((type(ev), ev.error), (Failed, "Internal"))
+        self.assertIn("$.ok: expected boolean", ev.cause)
+
+    def test_an_exception_in_a_hook_fails_the_machine(self):
+        def boom(*_):
+            raise KeyError("bug")
+        d = doc({"Home": main({"open": {"do": "Dlg"}}), "Dlg": dialog({"close": {"do": "back"}}, form="F")},
+                operations={"Op.Bg": {"then": "stay"}})
+        d["tasks"] = {"Tick": {"op": "Op.Bg"}}
+        for hook, message in [("on_external", lambda rt: rt.notify("watcher", {})),
+                              ("on_progress", lambda rt: rt.progress(rt.start_task("Tick").request.id, {})),
+                              ("edit", lambda rt: (rt.send("open"), rt.edit("F", {}))[1]),
+                              ("on_open", lambda rt: rt.send("open")),
+                              ("on_close", lambda rt: (rt.send("open"), rt.send("close"))[1]),
+                              ("view_model", lambda rt: rt.refresh()),
+                              ("state", lambda rt: rt.refresh()),
+                              ("slice", lambda rt: (rt.slice("rows", 0, 1), rt.current)[1])]:
+            rt = Runtime(Machine(copy.deepcopy(d), FORMAT_SCHEMA), ToyApp(World()))
+            rt.start()
+            setattr(rt.app, hook, boom)
+            ev = message(rt)
+            self.assertEqual((type(ev), ev.error), (Failed, "Internal"), hook)
+            self.assertIn(f"{hook}: KeyError", ev.cause)
+            self.assertIs(rt.notify("watcher", {}), ev, "a failed machine stays failed")
+            self.assertEqual((rt.available_actions(), rt.slice("rows", 0, 1)), ([], None))
 
     def test_quit(self):
         s = World().session(doc({"Home": main({"q": {"do": "quit"}})}))
