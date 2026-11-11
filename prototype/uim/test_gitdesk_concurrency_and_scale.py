@@ -1,4 +1,5 @@
-"""Tests for the answers to architecture.md's former open questions, run against the fake executors.
+"""Background work, progress and cancelling, typed requests and results, and long lists
+(architecture.md, section 7), run against the fake executors.
 
 - Background work: tasks run alongside the user, never navigate, and stale snapshots are ignored.
 - Progress and cancelling: long requests report progress; cancellable ones can be cancelled.

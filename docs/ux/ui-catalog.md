@@ -4,8 +4,8 @@ Source: GitHub Desktop for macOS (the build with worktrees and Copilot), explore
 against the private test repository `brodo/gitdesk-ux-test`
 (`~/Documents/GitHub/gitdesk-ux-test`).
 
-Items marked **†** exist in GitHub Desktop but were not exercised in this session. They come from
-general knowledge of the app, so check them before relying on the details.
+Items marked **†** exist in GitHub Desktop but are described from general knowledge of the app,
+not from that exploration. Check them before relying on the details.
 
 The state machine that wires these names together is [gitdesk-ui.json](gitdesk-ui.json). It is
 edited by hand, in the format specified in [ui-machine-format.md](ui-machine-format.md). Check it

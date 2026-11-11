@@ -14,7 +14,7 @@ Python 3.9+ standard library. The Zig core should behave the same way.
 | `test_uim.py` | runtime tests | Format behaviour plus requests, resolve, busy handling, operations without a request, notify |
 | `test_gitdesk_app.py` | app-core journeys | The test acts as shell and executor: it checks each request and resolves it with a prepared result. No fake git |
 | `test_gitdesk_e2e.py` | integration | `Host` + app core + fake executors |
-| `test_gitdesk_open_questions.py` | concurrency and scale | Background tasks, stale snapshots, progress, cancelling, typed requests and results, history paging (architecture.md §7) |
+| `test_gitdesk_concurrency_and_scale.py` | concurrency and scale | Background tasks, stale snapshots, progress, cancelling, typed requests and results, history paging (architecture.md §7) |
 
 ## Run
 

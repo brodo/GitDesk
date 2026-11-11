@@ -20,16 +20,9 @@ python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json
 python3 prototype/uim/uim.py fmt docs/ux/gitdesk-ui.json
 ```
 
-## 1. Why not plain ASL
+Why GitDesk uses a format of its own: [ADR 0002](../adr/0002-own-ui-machine-format.md).
 
-The first version was [Amazon States Language](https://states-language.net). About half of its 279
-states were plumbing for concepts ASL doesn't have: views, availability guards, "go back", forms
-and payloads. This format makes those concepts first-class. It keeps the parts of other standards
-that worked:
-- **Conditions** use ASL's choice-rule syntax.
-- **Payloads and live state** are described with JSON Schema.
-
-## 2. Top level
+## 1. Top level
 
 ```json
 {
@@ -50,18 +43,18 @@ that worked:
 | Key | Required | Meaning |
 |---|---|---|
 | `format` | yes | Always `"gitdesk-ui-machine/1"`. Incompatible changes bump the number |
-| `start` | yes | Where the machine starts (a [target](#3-names-and-targets)), usually an operation that loads app state |
-| `state` | yes | JSON Schema of the live state the core publishes (section 8) |
-| `views` | yes | The screens, dialogs, foldouts, popovers and menus (section 4) |
-| `operations` | yes | Work done by the core: git, IO, network (section 6) |
-| `routes` | no | Decision points without side effects (section 5) |
-| `tasks` | no | Background tasks the host starts, e.g. on a timer (section 6.1) |
+| `start` | yes | Where the machine starts (a [target](#2-names-and-targets)), usually an operation that loads app state |
+| `state` | yes | JSON Schema of the live state the core publishes (section 7) |
+| `views` | yes | The screens, dialogs, foldouts, popovers and menus (section 3) |
+| `operations` | yes | Work done by the core: git, IO, network (section 5) |
+| `routes` | no | Decision points without side effects (section 4) |
+| `tasks` | no | Background tasks the host starts, e.g. on a timer (section 5.1) |
 | `global` | no | Actions offered by every view marked `"global": true`: the menu bar, toolbar and shortcuts |
 | `errors` | no | Default error routing for all operations |
 | `$defs` | no | Reusable JSON Schemas, referenced as `{"$ref": "#/$defs/Name"}` |
 | `comment`, `$schema` | no | Documentation and editor support |
 
-## 3. Names and targets
+## 2. Names and targets
 
 - **View, route and operation names** are `PascalCase` segments joined by dots, such as
   `ChangesView`, `Prompt.ForcePush` or `Op.Commit`. They share one namespace. By convention,
@@ -72,7 +65,7 @@ A **target** says where to go next. It can be any of these:
 
 | Target | Effect |
 |---|---|
-| a view name | Show the view, following the stack rules in section 4 |
+| a view name | Show the view, following the stack rules in section 3 |
 | a route name | Evaluate the route, then continue with its result |
 | an operation name | Run the operation, then continue with its `then` or its error route |
 | `"back"` | Close the top view. The bottom main view is never closed |
@@ -81,7 +74,7 @@ A **target** says where to go next. It can be any of these:
 | `"quit"` | End the session |
 | `{"replace": T}` | Close the top view unless it's a main view, then continue with `T`. Used when a result dialog takes the place of the dialog that caused it (a merge conflict) |
 
-## 4. Views and the view stack
+## 3. Views and the view stack
 
 ```json
 "CreateBranchDialog": {
@@ -98,9 +91,9 @@ A **target** says where to go next. It can be any of these:
 | Key | Meaning |
 |---|---|
 | `kind` | `main`, `dialog`, `foldout`, `popover` or `menu`. Determines the stack behaviour (below) |
-| `actions` | The actions this view accepts (section 4.1). Every view other than a main view needs at least one action, so it can be left |
+| `actions` | The actions this view accepts (section 3.1). Every view other than a main view needs at least one action, so it can be left |
 | `global` | `true` to also accept the top-level `global` actions. If a view and `global` define the same action, the view's version wins |
-| `form` | A form id. While the view is open, the core publishes `$.forms.<id>` (section 9) |
+| `form` | A form id. While the view is open, the core publishes `$.forms.<id>` (section 8) |
 | `comment` | Free text |
 
 The runtime keeps a **stack** of open views, each with its **params**. The bottom of the stack is
@@ -115,7 +108,7 @@ always a main view. Showing a view changes the stack according to its kind:
 For each view opened or closed the runtime calls the app core's `on_open(frame)` and `on_close(frame)`. The core
 uses these to set up and discard per-view state, such as a dialog's form.
 
-### 4.1 Actions
+### 3.1 Actions
 
 ```json
 "changes.file.select": {
@@ -128,7 +121,7 @@ uses these to set up and discard per-view state, such as a dialog's form.
 | Key | Meaning |
 |---|---|
 | `do` | Required. The target to go to |
-| `when` | A condition (section 7). The action is **available** only while it holds. It may read the live state and `$.view` (the top view's name) |
+| `when` | A condition (section 6). The action is **available** only while it holds. It may read the live state and `$.view` (the top view's name) |
 | `validForm` | `true` means the action also needs `$.forms.<form of this view>.valid` to be `true`. A missing form counts as invalid |
 | `payload` | JSON Schema of the action's payload. It's always an object, and `additionalProperties` is `false` unless set otherwise. Without `payload`, the payload must be empty |
 | `params` | Constant fields added to the payload, e.g. `{"strategy": "squash"}`. Lets two actions share a dialog |
@@ -155,7 +148,7 @@ the top view's params, plus the action's `params`, plus its payload. For example
 then opens `ConfirmDiscardChangesDialog`, which still has `{path}`, and its submit hands `{path}` to
 `Op.DiscardChanges`.
 
-## 5. Routes
+## 4. Routes
 
 A route is a decision with no side effects. Prompts, branch-switch behaviour and the toolbar's
 remote button are all routes.
@@ -174,7 +167,7 @@ Cases are checked in order, and the first one that matches wins; if none matches
 applies. A route's conditions can read more than an action's `when`: the live state, `$.view`,
 `$.params`, `$.payload` (the current action's payload) and `$.error`.
 
-## 6. Operations and errors
+## 5. Operations and errors
 
 ```json
 "Op.Push": {
@@ -189,7 +182,8 @@ The runtime is pure, so it doesn't run operations itself. When it reaches one, i
 stack) and hands it to the app core. The app core turns it into **one effect request**, or into
 none:
 - **One request.** The runtime returns `Requested(request)` and waits for `resolve(id, …)`. Only
-  one request is pending at a time; while it is, `send()` is rejected as busy.
+  one *foreground* request (started by a user action) is pending at a time; while it is, `send()`
+  is rejected as busy. Background requests (section 5.1) run beside it.
 - **No request.** If the app core needs no IO, it applies the operation immediately.
 - **An early failure.** The app core raises an error before any request, e.g. `Form.Invalid`.
 
@@ -221,10 +215,10 @@ The executor's result goes to the app core's reducer, which updates the model th
 | `result` | JSON Schema of a successful result. The runtime checks it on `resolve`; a mismatch is the error `Internal` and the result isn't applied |
 
 Only one **foreground** request is pending at a time: one started by a user action. Background
-requests (§6.1) can run beside it. Any request in flight can report `progress(id, data)`, which
+requests (§5.1) can run beside it. Any request in flight can report `progress(id, data)`, which
 the app core folds into its view models.
 
-### 6.1 Tasks
+### 5.1 Tasks
 
 ```json
 "tasks": {
@@ -243,21 +237,41 @@ the app core folds into its view models.
 - **Errors** are the app core's business. GitDesk shows them as a notice in the view model, not
   as a dialog.
 
-## 7. Conditions
+## 6. Conditions
 
-Conditions use [ASL choice-rule](https://states-language.net/#choice-state) syntax without
-`Next`:
-- **Comparisons:** a `Variable` (a path like `$.repo.remoteStatus`) plus exactly one operator:
-  `StringEquals`, `StringMatches` (`*` wildcard), `NumericEquals`, `NumericLessThan(Equals)`,
-  `NumericGreaterThan(Equals)`, `BooleanEquals`, `IsPresent`, `IsNull`, `IsString`, `IsNumeric` or
-  `IsBoolean`.
-- **Combinators:** `And` and `Or` take a list; `Not` takes one condition.
+A condition is a JSON object. It is either a **comparison** or a **combinator**.
 
-There is one deliberate difference from ASL: a comparison on a **missing variable is false**
-instead of an error, so missing data disables an action rather than crashing the UI. The live-state
-schema check (section 8) catches the bugs that this would otherwise hide.
+A comparison has a `Variable` (a path such as `$.repo.remoteStatus`) and exactly one operator:
 
-## 8. Live state
+| Operator | Holds when the variable … |
+|---|---|
+| `StringEquals` | is that string |
+| `StringMatches` | is a string matching the pattern; `*` matches any run of characters, `\*` a literal star |
+| `NumericEquals`, `NumericLessThan`, `NumericLessThanEquals`, `NumericGreaterThan`, `NumericGreaterThanEquals` | is a number comparing that way |
+| `BooleanEquals` | is that boolean |
+| `IsPresent` | exists (`true`) or doesn't exist (`false`) |
+| `IsNull`, `IsString`, `IsNumeric`, `IsBoolean` | has (`true`) or hasn't (`false`) that type |
+
+A combinator holds a list or a single condition:
+
+| Combinator | Holds when |
+|---|---|
+| `And: [ … ]` | every condition in the list holds |
+| `Or: [ … ]` | at least one holds |
+| `Not: { … }` | the condition doesn't hold |
+
+```json
+{ "And": [
+  { "Variable": "$.repo.hasGitHubRemote", "BooleanEquals": true },
+  { "Not": { "Variable": "$.repo.remoteStatus", "StringEquals": "busy" } }
+] }
+```
+
+A value of the wrong type never matches. For example, `StringEquals` on a boolean is false. A
+comparison on a **missing variable is false**, so missing data disables an action rather than
+crashing the UI. The live-state schema check (section 7) catches the bugs this could hide.
+
+## 7. Live state
 
 `state` is a JSON Schema for the data the core publishes, such as `$.app`, `$.repo`, `$.selection`,
 `$.history`, `$.settings` and `$.forms`.
@@ -267,7 +281,7 @@ schema check (section 8) catches the bugs that this would otherwise hide.
 - **Reserved names:** `view`, `params`, `payload` and `error` can't be top-level state keys; the
   runtime adds them.
 
-## 9. Forms
+## 8. Forms
 
 Form rules live in the core's view models, which all three shells share, not in the machine.
 1. **Editing:** field edits go to the view model through the C ABI. They are not actions.
@@ -278,10 +292,12 @@ Form rules live in the core's view models, which all three shells share, not in 
    while a dialog is open. If that check fails it raises `Form.Invalid`, which is routed to
    `"stay"`: the dialog stays open, the input is kept, and the error is shown.
 
+Why form rules live in the core: [ADR 0005](../adr/0005-form-rules-in-core-view-models.md).
+
 A multi-step flow has one form, and therefore one validity flag, per step. Each form id must be
 listed under `state.properties.forms.properties`.
 
-## 10. Checks
+## 9. Checks
 
 `uim.py check` and `Machine(...)` reject a machine that has any of these problems:
 - It doesn't match `ui-machine.schema.json`.
@@ -298,7 +314,7 @@ listed under `state.properties.forms.properties`.
   resolved.
 - A view, route or operation can't be reached from `start` or from a task.
 
-## 11. Runtime contract
+## 10. Runtime contract
 
 These are the events the runtime produces, in the reference runtime's names:
 

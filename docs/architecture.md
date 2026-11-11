@@ -7,10 +7,15 @@ library**; GitDesk is its first user. The design borrows from
 shells, while GitDesk runs git and file IO in Zig, injected as **executors**.
 
 The Python prototype in [prototype/uim](../prototype/uim/README.md) is the executable reference
-for everything below. The UI machine itself is specified in
+for everything below. The reasons behind the design are recorded as architecture decision records
+in [adr/](adr/). The UI machine itself is specified in
 [ux/ui-machine-format.md](ux/ui-machine-format.md).
 
 ## 1. Layers
+
+Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shells),
+[ADR 0003](adr/0003-pure-core-with-injected-io.md) (pure core, injected IO) and
+[ADR 0008](adr/0008-ui-machine-library-stays-in-gitdesk.md) (where the library lives).
 
 ```
  shells (AppKit / WinUI 3 / GTK) ── render view models, send actions and form edits,
@@ -93,6 +98,9 @@ Tests inject fake or scripted executors in the same place.
 
 ## 4. Where state lives
 
+Why: [ADR 0004](adr/0004-logic-state-in-the-core.md); for forms,
+[ADR 0005](adr/0005-form-rules-in-core-view-models.md).
+
 The rule: **state goes in the core if a condition, a route, an operation, a validator or a test
 reads it, or if it must survive a restart**. Everything else is visual and stays in the shell.
 
@@ -105,7 +113,7 @@ reads it, or if it must survive a restart**. Everything else is visual and stays
 | Settings, last repository, recent branches | core | They survive restarts |
 | Text being typed (IME composition, caret, undo inside a field) | shell | Native text handling; only the finished value goes to the core |
 | Scroll position, focus, hover, column widths, animations | shell | Nothing in the logic reads them |
-| Expanded or collapsed sections, the changes-filter text | shell, for now | They move to the core as soon as a rule needs them (for example `hasChangesHiddenByFilter`) |
+| Expanded or collapsed sections, the changes-filter text | shell | Nothing reads them yet; they move to the core as soon as a rule does (for example `hasChangesHiddenByFilter`) |
 
 The app core owns a **model**. Machine conditions read `App.state()`, a projection of that model
 that matches the `state` schema in the machine file. Each view gets its own **view model**
@@ -119,7 +127,7 @@ carries `actions`, the available actions, so shells enable controls without eval
 | Runtime | Format semantics: the stack, availability, payloads, requests and resolve, errors | A toy `App` and executor | `test_uim.py` |
 | App core | **Journeys**: send an action, check the request it makes, resolve it with a prepared result, check the view, view model and state | No executors at all | `test_gitdesk_app.py` |
 | Integration | The core and fake executors fit together | `Host` + `FakeGit` + `FakeShell` | `test_gitdesk_e2e.py` |
-| Concurrency and scale | Background tasks, stale snapshots, progress, cancelling, typed checks, paging | `Host` + fakes; `FakeGit.hold` keeps a request in flight | `test_gitdesk_open_questions.py` |
+| Concurrency and scale | Background tasks, stale snapshots, progress, cancelling, typed checks, paging | `Host` + fakes; `FakeGit.hold` keeps a request in flight | `test_gitdesk_concurrency_and_scale.py` |
 | Executors | Real git against temporary repositories | Zig tests | – |
 | Shells | Rendering a view model; sending actions | Few, small UI tests | – |
 
@@ -129,6 +137,8 @@ is deterministic, randomized tests are cheap too. Good checks are "available act
 rejected", "every dialog can be closed" and "the machine never fails".
 
 ## 6. Threads, the core actor and the C ABI
+
+Why: [ADR 0006](adr/0006-one-core-thread-events-by-callback.md).
 
 ### 6.1 The runtime is synchronous
 
@@ -142,7 +152,7 @@ returns at once; it never waits.
 - **The runtime never starts work.** It hands out requests; executors, shells and timers do the
   work.
 - **No language support needed.** Nothing depends on async in the language, which suits Zig: it
-  no longer has language-level async (removed after 0.10).
+  has no language-level async.
 
 The prototype shows this in practice: `FakeGit.hold` keeps requests in flight while a test sends
 actions, starts tasks, and reports progress and results in any order, all through plain
@@ -168,7 +178,7 @@ snapshot versions (§7.1) sort it out; no locks around the model are needed.
 **Concurrency lives only in the executors.** Git, file and network work runs on a Zig thread pool,
 or whatever IO mechanism the executors use, and posts its outcome back to the mailbox. Executors
 serialize git commands per repository, so a background fetch and a foreground commit never touch
-the same repository at once (§7.6). Timers belong to the core's host side, not to the runtime: tests
+the same repository at once (§8). Timers belong to the core's host side, not to the runtime: tests
 skip them and call `start_task` directly.
 
 ### 6.3 Events are pushed to the shells
@@ -223,12 +233,14 @@ executor calls and resolves them synchronously, or later with `DEFER`. It doesn'
 the core's logic doesn't need them, and only the executor and bridge tests have to deal with real
 concurrency.
 
-## 7. Decisions on the former open questions
+## 7. Background work, cancelling, typed requests and long lists
 
-Each decision below is implemented in the prototype and tested against the fake executors in
-`test_gitdesk_open_questions.py`. Generic tests are in `test_uim.py`.
+The prototype tests all of this against the fake executors in `test_gitdesk_concurrency_and_scale.py`,
+and generically in `test_uim.py`.
 
-### 7.1 Background work: tasks, beside one foreground request
+### 7.1 Background work: tasks beside one foreground request
+
+Why: [ADR 0007](adr/0007-foreground-and-background-requests.md).
 
 - **Two kinds of request.** Requests started by user actions are *foreground*: at most one at a
   time, and actions are rejected as busy until it resolves. Requests started by **tasks** are
@@ -279,7 +291,7 @@ Each decision below is implemented in the prototype and tested against the fake 
 - **Next.** The same schemas will drive code generation for typed executor interfaces in Zig and
   typed results in the shells.
 
-### 7.4 Large view models: pages in the core, windows for the shell
+### 7.4 Long lists: pages in the core, windows for the shell
 
 - **Small view models.** A view model carries only a first window of a long list, plus counts:
   `commits: {total, loaded, items}`.
@@ -294,13 +306,7 @@ Each decision below is implemented in the prototype and tested against the fake 
   already loaded, and an operation for more hunks. The executor caps huge diffs and reports that
   it did.
 
-### 7.5 Extracting the library
-
-The library stays inside GitDesk as its own Zig module, with no git names in it, until a second
-project uses it. Then the format name changes from `gitdesk-ui-machine/1` to something generic.
-The prototype already keeps that split: `uim.py` has no GitDesk logic.
-
-### 7.6 Still open
+## 8. Open questions
 
 - Typed error data, and code generation from the schemas.
 - Randomized tests over action sequences, with the checks from §5.

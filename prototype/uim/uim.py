@@ -187,7 +187,7 @@ def _lookup(ctx: Any, path: str) -> Any:
 
 
 def evaluate(cond: dict, ctx: dict) -> bool:
-    """ASL choice-rule semantics, except that a missing Variable makes a comparison false."""
+    """Evaluate a condition (ui-machine-format.md, section 6). A missing Variable makes a comparison false."""
     if "And" in cond:
         return all(evaluate(c, ctx) for c in cond["And"])
     if "Or" in cond:

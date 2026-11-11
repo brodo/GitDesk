@@ -134,7 +134,7 @@
       "additionalProperties": { "$ref": "#/$defs/target" }
     },
     "condition": {
-      "description": "Amazon States Language choice-rule syntax, without Next.",
+      "description": "A comparison of one variable, or an And/Or/Not combination (see ui-machine-format.md, section 6).",
       "anyOf": [
         { "$ref": "#/$defs/comparison" },
         {
