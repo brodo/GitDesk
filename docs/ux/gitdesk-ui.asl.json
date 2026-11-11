@@ -1,0 +1,3599 @@
+{
+  "Comment": "GitDesk UI state machine, modelled on GitHub Desktop. See docs/ux/ui-catalog.md for names and conventions.",
+  "QueryLanguage": "JSONPath",
+  "StartAt": "Op.LoadAppState",
+  "States": {
+    "Op.LoadAppState": {
+      "Type": "Task",
+      "Comment": "Load accounts, repositories, settings and the last selected repository.",
+      "Resource": "gitdesk:op/LoadAppState",
+      "ResultPath": "$.result",
+      "Next": "App.Route",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "App.Route": {
+      "Type": "Choice",
+      "Comment": "First run shows onboarding; otherwise go to repositories.",
+      "Choices": [
+        {
+          "Variable": "$.app.welcomeCompleted",
+          "BooleanEquals": false,
+          "Next": "WelcomeFlow"
+        }
+      ],
+      "Default": "App.RouteRepositories"
+    },
+    "App.RouteRepositories": {
+      "Type": "Choice",
+      "Comment": "Blank slate when no repository has been added yet.",
+      "Choices": [
+        {
+          "Variable": "$.app.hasRepositories",
+          "BooleanEquals": false,
+          "Next": "NoRepositoriesView"
+        }
+      ],
+      "Default": "Nav.Changes"
+    },
+    "WelcomeFlow": {
+      "Type": "Task",
+      "Comment": "† Onboarding: sign in to GitHub.com / Enterprise or skip.",
+      "Resource": "gitdesk:ui/WelcomeFlow",
+      "ResultPath": "$.ui",
+      "Next": "WelcomeFlow.Route"
+    },
+    "WelcomeFlow.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "welcome.signIn",
+          "Next": "Op.SignIn"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "welcome.signInEnterprise",
+          "Next": "SignInDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "welcome.skip",
+          "Next": "WelcomeConfigureGit"
+        }
+      ],
+      "Default": "WelcomeFlow"
+    },
+    "WelcomeConfigureGit": {
+      "Type": "Task",
+      "Comment": "† Onboarding: configure the Git author name and email.",
+      "Resource": "gitdesk:ui/WelcomeConfigureGit",
+      "ResultPath": "$.ui",
+      "Next": "WelcomeConfigureGit.Route"
+    },
+    "WelcomeConfigureGit.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.CompleteWelcome"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "WelcomeFlow"
+        }
+      ],
+      "Default": "WelcomeConfigureGit"
+    },
+    "Op.CompleteWelcome": {
+      "Type": "Task",
+      "Comment": "Write git user.name/user.email and mark onboarding complete.",
+      "Resource": "gitdesk:op/CompleteWelcome",
+      "ResultPath": "$.result",
+      "Next": "App.RouteRepositories",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "NoRepositoriesView": {
+      "Type": "Task",
+      "Comment": "† Blank slate: create, clone or add a repository.",
+      "Resource": "gitdesk:ui/NoRepositoriesView",
+      "ResultPath": "$.ui",
+      "Next": "NoRepositoriesView.Route"
+    },
+    "NoRepositoriesView.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.create.open",
+          "Next": "CreateRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.clone.open",
+          "Next": "CloneRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.addLocal.open",
+          "Next": "AddLocalRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "app.settings.open",
+          "Next": "AppSettingsDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "app.about.open",
+          "Next": "AboutDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "app.quit",
+          "Next": "Quit"
+        }
+      ],
+      "Default": "NoRepositoriesView"
+    },
+    "Nav.Changes": {
+      "Type": "Pass",
+      "Comment": "Remember 'changes' as the active sidebar view.",
+      "Result": "changes",
+      "ResultPath": "$.nav.view",
+      "Next": "Main.Changes"
+    },
+    "Nav.History": {
+      "Type": "Pass",
+      "Comment": "Remember 'history' as the active sidebar view.",
+      "Result": "history",
+      "ResultPath": "$.nav.view",
+      "Next": "Main.History"
+    },
+    "Nav.Stash": {
+      "Type": "Pass",
+      "Comment": "Remember 'stash' as the active sidebar view.",
+      "Result": "stash",
+      "ResultPath": "$.nav.view",
+      "Next": "Main.Stash"
+    },
+    "Main.Return": {
+      "Type": "Choice",
+      "Comment": "Go back to whatever the main window showed before a dialog, menu or operation.",
+      "Choices": [
+        {
+          "Variable": "$.app.welcomeCompleted",
+          "BooleanEquals": false,
+          "Next": "WelcomeFlow"
+        },
+        {
+          "Variable": "$.app.hasRepositories",
+          "BooleanEquals": false,
+          "Next": "NoRepositoriesView"
+        },
+        {
+          "Variable": "$.nav.view",
+          "StringEquals": "history",
+          "Next": "Main.History"
+        },
+        {
+          "Variable": "$.nav.view",
+          "StringEquals": "stash",
+          "Next": "Main.Stash"
+        }
+      ],
+      "Default": "Main.Changes"
+    },
+    "Main.Changes": {
+      "Type": "Task",
+      "Comment": "ChangesTab active. Main pane shows NoChangesView (with SuggestionCards) or WorkingDiffView.",
+      "Resource": "gitdesk:ui/ChangesView",
+      "ResultPath": "$.ui",
+      "Next": "Main.Changes.Route"
+    },
+    "Main.Changes.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.file.select",
+          "Next": "Op.LoadDiff"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.expand",
+          "Next": "Op.LoadDiff"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.file.toggleInclude",
+          "Next": "Op.UpdatePartialSelection"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.includeAll.toggle",
+          "Next": "Op.UpdatePartialSelection"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.line.toggleInclude",
+          "Next": "Op.UpdatePartialSelection"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.hunk.toggleInclude",
+          "Next": "Op.UpdatePartialSelection"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.file.contextMenu",
+          "Next": "ChangedFileContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changesFilter.open",
+          "Next": "ChangesFilterPopover"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diffSettings.open",
+          "Next": "DiffSettingsPopover"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.gutter.contextMenu",
+          "Next": "DiffGutterContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.text.contextMenu",
+          "Next": "DiffTextContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commitOptions.open",
+          "Next": "CommitOptionsMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.message.generate",
+          "Next": "Prompt.OverrideCommitMessage"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.submit",
+          "Next": "Commit.Route"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.undo",
+          "Next": "Prompt.UndoCommit"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "amend.stop",
+          "Next": "Op.StopAmend"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "Commit.Route": {
+      "Type": "Choice",
+      "Comment": "Amend mode, filtered-out changes, or a normal commit.",
+      "Choices": [
+        {
+          "Variable": "$.repo.amending",
+          "BooleanEquals": true,
+          "Next": "Op.AmendCommit"
+        },
+        {
+          "And": [
+            {
+              "Variable": "$.ui.hasChangesHiddenByFilter",
+              "BooleanEquals": true
+            },
+            {
+              "Variable": "$.settings.prompts.committingHiddenChanges",
+              "BooleanEquals": true
+            }
+          ],
+          "Next": "ConfirmCommitFilteredChangesDialog"
+        }
+      ],
+      "Default": "Op.Commit"
+    },
+    "Main.History": {
+      "Type": "Task",
+      "Comment": "HistoryTab active. Commit list (optionally comparing to a branch) and CommitDetailsView.",
+      "Resource": "gitdesk:ui/HistoryView",
+      "ResultPath": "$.ui",
+      "Next": "Main.History.Route"
+    },
+    "Main.History.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "compare.branch.select",
+          "Next": "Op.LoadCompare"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "compare.clear",
+          "Next": "Op.LoadCompare"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "compare.tab.behind",
+          "Next": "Op.LoadCompare"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "compare.tab.ahead",
+          "Next": "Op.LoadCompare"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "compare.merge",
+          "Next": "Op.Merge"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "mergeStrategyMenu.open",
+          "Next": "MergeStrategyMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.select",
+          "Next": "Op.LoadDiff"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commitFile.select",
+          "Next": "Op.LoadDiff"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.expand",
+          "Next": "Op.LoadDiff"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.contextMenu",
+          "Next": "CommitContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commitFile.contextMenu",
+          "Next": "CommittedFileContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.text.contextMenu",
+          "Next": "DiffTextContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diffSettings.open",
+          "Next": "DiffSettingsPopover"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.drag",
+          "Next": "Drag.Route"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "Drag.Route": {
+      "Type": "Choice",
+      "Comment": "† Commit drag and drop: reorder within the list, squash onto a commit, cherry-pick onto a branch.",
+      "Choices": [
+        {
+          "Variable": "$.ui.dropTarget",
+          "StringEquals": "commitList",
+          "Next": "Op.ReorderCommits"
+        },
+        {
+          "Variable": "$.ui.dropTarget",
+          "StringEquals": "commit",
+          "Next": "Op.SquashCommits"
+        },
+        {
+          "Variable": "$.ui.dropTarget",
+          "StringEquals": "branch",
+          "Next": "Op.CherryPick"
+        }
+      ],
+      "Default": "Main.History"
+    },
+    "Main.Stash": {
+      "Type": "Task",
+      "Comment": "StashView: stashed changes of the current branch.",
+      "Resource": "gitdesk:ui/StashView",
+      "ResultPath": "$.ui",
+      "Next": "Main.Stash.Route"
+    },
+    "Main.Stash.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "stashFile.select",
+          "Next": "Op.LoadDiff"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "stash.restore",
+          "Next": "Op.RestoreStash"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "stash.discard",
+          "Next": "Prompt.DiscardStash"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "ReorderMode": {
+      "Type": "Task",
+      "Comment": "† Reorder mode entered from 'Reorder Commit': drag a commit to its new position.",
+      "Resource": "gitdesk:ui/ReorderMode",
+      "ResultPath": "$.ui",
+      "Next": "ReorderMode.Route"
+    },
+    "ReorderMode.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.drag",
+          "Next": "Op.ReorderCommits"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "reorder.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "Global.Route": {
+      "Type": "Choice",
+      "Comment": "Actions available from any main-window state: menu bar, toolbar, keyboard shortcuts, suggestion cards.",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "app.settings.open",
+          "Next": "AppSettingsDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "app.about.open",
+          "Next": "AboutDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "app.cli.install",
+          "Next": "Op.InstallCLI"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "app.quit",
+          "Next": "Quit"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.create.open",
+          "Next": "CreateRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.addLocal.open",
+          "Next": "AddLocalRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.clone.open",
+          "Next": "CloneRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.publish.open",
+          "Next": "PublishRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.remove.open",
+          "Next": "Prompt.RemoveRepository"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.settings.open",
+          "Next": "RepositorySettingsDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "view.changes",
+          "Next": "Nav.Changes"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "view.history",
+          "Next": "Nav.History"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.compare",
+          "Next": "Nav.History"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "stash.show",
+          "Next": "Nav.Stash"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repositoryList.toggle",
+          "Next": "RepositoryListFoldout"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repositoryList.open",
+          "Next": "RepositoryListFoldout"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branchList.toggle",
+          "Next": "BranchListFoldout"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branchList.open",
+          "Next": "BranchListFoldout"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktreeList.toggle",
+          "Next": "WorktreeListFoldout"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktreeList.open",
+          "Next": "WorktreeListFoldout"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "remoteMenu.toggle",
+          "Next": "RemoteActionMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "remote.primary",
+          "Next": "RemoteAction.Route"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "remote.fetch",
+          "Next": "Op.Fetch"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "remote.pull",
+          "Next": "Op.Pull"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "remote.push",
+          "Next": "Op.Push"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "remote.forcePush",
+          "Next": "Prompt.ForcePush"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.publish",
+          "Next": "Op.PublishBranch"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.new.open",
+          "Next": "CreateBranchDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.rename.open",
+          "Next": "RenameBranchDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.delete.open",
+          "Next": "DeleteBranchDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.merge.open",
+          "Next": "MergeDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.squashMerge.open",
+          "Next": "MergeDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.rebase.open",
+          "Next": "RebaseDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.updateFromDefault",
+          "Next": "Op.Merge"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.discardAll",
+          "Next": "ConfirmDiscardAllChangesDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.stashAll",
+          "Next": "Op.StashAll"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "pullRequest.preview",
+          "Next": "PreviewPullRequestDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktree.new.open",
+          "Next": "AddWorktreeDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflicts.view",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.openInEditor",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.showInFinder",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.openInTerminal",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.viewOnGitHub",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.openWith",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "issue.create",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.compareOnGitHub",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.viewOnGitHub",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "pullRequest.create",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.viewOnGitHub",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "help.open",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "file.reveal",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "file.openInEditor",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "file.openDefault",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.copyName",
+          "Next": "Op.CopyToClipboard"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.copyPath",
+          "Next": "Op.CopyToClipboard"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.copyName",
+          "Next": "Op.CopyToClipboard"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.copySha",
+          "Next": "Op.CopyToClipboard"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.copyTag",
+          "Next": "Op.CopyToClipboard"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "file.copyPath",
+          "Next": "Op.CopyToClipboard"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "file.copyRelativePath",
+          "Next": "Op.CopyToClipboard"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.copy",
+          "Next": "Op.CopyToClipboard"
+        }
+      ],
+      "Default": "Main.Return"
+    },
+    "RemoteAction.Route": {
+      "Type": "Choice",
+      "Comment": "RemoteActionButton: what the toolbar's primary remote button does in the current state.",
+      "Choices": [
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "unpublishedRepository",
+          "Next": "PublishRepositoryDialog"
+        },
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "unpublishedBranch",
+          "Next": "Op.PublishBranch"
+        },
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "ahead",
+          "Next": "Op.Push"
+        },
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "behind",
+          "Next": "Op.Pull"
+        },
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "diverged",
+          "Next": "Op.Pull"
+        },
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "busy",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Op.Fetch"
+    },
+    "RepositoryListFoldout": {
+      "Type": "Task",
+      "Comment": "Repository picker under RepositoryButton.",
+      "Resource": "gitdesk:ui/RepositoryListFoldout",
+      "ResultPath": "$.ui",
+      "Next": "RepositoryListFoldout.Route"
+    },
+    "RepositoryListFoldout.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.select",
+          "Next": "Op.SwitchRepository"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "addRepositoryMenu.open",
+          "Next": "AddRepositoryMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.contextMenu",
+          "Next": "RepositoryContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repositoryList.toggle",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "BranchListFoldout": {
+      "Type": "Task",
+      "Comment": "Branches / Pull Requests picker under BranchButton.",
+      "Resource": "gitdesk:ui/BranchListFoldout",
+      "ResultPath": "$.ui",
+      "Next": "BranchListFoldout.Route"
+    },
+    "BranchListFoldout.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.checkout",
+          "Next": "Checkout.Route"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "pullRequest.checkout",
+          "Next": "Op.CheckoutPullRequest"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "pullRequestList.refresh",
+          "Next": "Op.RefreshPullRequests"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.contextMenu",
+          "Next": "BranchContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branchList.toggle",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "WorktreeListFoldout": {
+      "Type": "Task",
+      "Comment": "Worktree picker under WorktreeButton.",
+      "Resource": "gitdesk:ui/WorktreeListFoldout",
+      "ResultPath": "$.ui",
+      "Next": "WorktreeListFoldout.Route"
+    },
+    "WorktreeListFoldout.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktree.select",
+          "Next": "Op.SwitchWorktree"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktree.contextMenu",
+          "Next": "WorktreeContextMenu"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktreeList.toggle",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "RemoteActionMenu": {
+      "Type": "Task",
+      "Comment": "Drop-down under RemoteActionMenuButton: Fetch, Force push (when diverged).",
+      "Resource": "gitdesk:ui/RemoteActionMenu",
+      "ResultPath": "$.ui",
+      "Next": "RemoteActionMenu.Route"
+    },
+    "RemoteActionMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "remote.fetch",
+          "Next": "Op.Fetch"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "remote.forcePush",
+          "Next": "Prompt.ForcePush"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "AddRepositoryMenu": {
+      "Type": "Task",
+      "Comment": "'Add ▾' menu in RepositoryListFoldout.",
+      "Resource": "gitdesk:ui/AddRepositoryMenu",
+      "ResultPath": "$.ui",
+      "Next": "AddRepositoryMenu.Route"
+    },
+    "AddRepositoryMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.clone.open",
+          "Next": "CloneRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.create.open",
+          "Next": "CreateRepositoryDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.addLocal.open",
+          "Next": "AddLocalRepositoryDialog"
+        }
+      ],
+      "Default": "Main.Return"
+    },
+    "RepositoryContextMenu": {
+      "Type": "Task",
+      "Comment": "Right-click on a RepositoryRow.",
+      "Resource": "gitdesk:ui/RepositoryContextMenu",
+      "ResultPath": "$.ui",
+      "Next": "RepositoryContextMenu.Route"
+    },
+    "RepositoryContextMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.alias.create",
+          "Next": "CreateAliasDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktreeList.open",
+          "Next": "WorktreeListFoldout"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktree.new.open",
+          "Next": "AddWorktreeDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.remove.open",
+          "Next": "Prompt.RemoveRepository"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "BranchContextMenu": {
+      "Type": "Task",
+      "Comment": "Right-click on a BranchRow.",
+      "Resource": "gitdesk:ui/BranchContextMenu",
+      "ResultPath": "$.ui",
+      "Next": "BranchContextMenu.Route"
+    },
+    "BranchContextMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.rename.open",
+          "Next": "RenameBranchDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.checkoutInWorktree",
+          "Next": "AddWorktreeDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.delete.open",
+          "Next": "DeleteBranchDialog"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "WorktreeContextMenu": {
+      "Type": "Task",
+      "Comment": "† Right-click on a WorktreeRow.",
+      "Resource": "gitdesk:ui/WorktreeContextMenu",
+      "ResultPath": "$.ui",
+      "Next": "WorktreeContextMenu.Route"
+    },
+    "WorktreeContextMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "worktree.remove",
+          "Next": "Prompt.RemoveWorktree"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "ChangedFileContextMenu": {
+      "Type": "Task",
+      "Comment": "Right-click on a ChangedFileRow.",
+      "Resource": "gitdesk:ui/ChangedFileContextMenu",
+      "ResultPath": "$.ui",
+      "Next": "ChangedFileContextMenu.Route"
+    },
+    "ChangedFileContextMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.file.discard",
+          "Next": "Prompt.DiscardChanges"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.file.ignore",
+          "Next": "Op.IgnorePath"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changes.file.ignoreExtension",
+          "Next": "Op.IgnorePath"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "CommittedFileContextMenu": {
+      "Type": "Task",
+      "Comment": "Right-click on a CommittedFileRow (history).",
+      "Resource": "gitdesk:ui/CommittedFileContextMenu",
+      "ResultPath": "$.ui",
+      "Next": "CommittedFileContextMenu.Route"
+    },
+    "CommittedFileContextMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "file.reveal",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "file.openInEditor",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "file.openDefault",
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "DiffGutterContextMenu": {
+      "Type": "Task",
+      "Comment": "Right-click in the diff gutter of a working-tree diff.",
+      "Resource": "gitdesk:ui/DiffGutterContextMenu",
+      "ResultPath": "$.ui",
+      "Next": "DiffGutterContextMenu.Route"
+    },
+    "DiffGutterContextMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.line.discard",
+          "Next": "Prompt.DiscardChanges"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.hunk.discard",
+          "Next": "Prompt.DiscardChanges"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "DiffTextContextMenu": {
+      "Type": "Task",
+      "Comment": "Right-click on diff text: Copy, Select All, Expand Whole File.",
+      "Resource": "gitdesk:ui/DiffTextContextMenu",
+      "ResultPath": "$.ui",
+      "Next": "DiffTextContextMenu.Route"
+    },
+    "DiffTextContextMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diff.expandWholeFile",
+          "Next": "Op.LoadDiff"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "CommitContextMenu": {
+      "Type": "Task",
+      "Comment": "Right-click on a CommitRow.",
+      "Resource": "gitdesk:ui/CommitContextMenu",
+      "ResultPath": "$.ui",
+      "Next": "CommitContextMenu.Route"
+    },
+    "CommitContextMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.amend",
+          "Next": "Amend.Route"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.reset",
+          "Next": "ConfirmResetToCommitDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.checkout",
+          "Next": "Prompt.CheckoutCommit"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.reorder",
+          "Next": "ReorderMode"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.revert",
+          "Next": "Op.RevertCommit"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.createBranch",
+          "Next": "CreateBranchDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.createTag",
+          "Next": "CreateTagDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "tag.delete",
+          "Next": "ConfirmDeleteTagDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commit.cherryPick",
+          "Next": "CherryPickDialog"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "ChangesFilterPopover": {
+      "Type": "Task",
+      "Comment": "Filter options: included/excluded/new/modified/deleted.",
+      "Resource": "gitdesk:ui/ChangesFilterPopover",
+      "ResultPath": "$.ui",
+      "Next": "ChangesFilterPopover.Route"
+    },
+    "ChangesFilterPopover.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "changesFilter.close",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "DiffSettingsPopover": {
+      "Type": "Task",
+      "Comment": "Diff settings: hide whitespace, unified/split.",
+      "Resource": "gitdesk:ui/DiffSettingsPopover",
+      "ResultPath": "$.ui",
+      "Next": "DiffSettingsPopover.Route"
+    },
+    "DiffSettingsPopover.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diffSettings.hideWhitespace.toggle",
+          "Next": "Op.SaveDiffSettings"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diffSettings.layout.set",
+          "Next": "Op.SaveDiffSettings"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "diffSettings.close",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Global.Route"
+    },
+    "CommitOptionsMenu": {
+      "Type": "Task",
+      "Comment": "Commit options: bypass hooks, signed-off-by trailer, allow empty commit.",
+      "Resource": "gitdesk:ui/CommitOptionsMenu",
+      "ResultPath": "$.ui",
+      "Next": "CommitOptionsMenu.Route"
+    },
+    "CommitOptionsMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commitOptions.toggle",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Main.Return"
+    },
+    "MergeStrategyMenu": {
+      "Type": "Task",
+      "Comment": "Merge commit / Squash and merge / Rebase (History compare footer).",
+      "Resource": "gitdesk:ui/MergeStrategyMenu",
+      "ResultPath": "$.ui",
+      "Next": "MergeStrategyMenu.Route"
+    },
+    "MergeStrategyMenu.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "merge.strategy.select",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "Main.Return"
+    },
+    "Checkout.Route": {
+      "Type": "Choice",
+      "Comment": "Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts).",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasChanges",
+          "BooleanEquals": false,
+          "Next": "Op.CheckoutBranch"
+        },
+        {
+          "Variable": "$.settings.branchSwitchBehavior",
+          "StringEquals": "ask",
+          "Next": "SwitchBranchDialog"
+        },
+        {
+          "Variable": "$.settings.branchSwitchBehavior",
+          "StringEquals": "bring",
+          "Next": "Op.CheckoutBranch"
+        }
+      ],
+      "Default": "Op.StashAndCheckout"
+    },
+    "SwitchBranch.Route": {
+      "Type": "Choice",
+      "Comment": "Choice made in SwitchBranchDialog.",
+      "Choices": [
+        {
+          "Variable": "$.ui.changes",
+          "StringEquals": "leave",
+          "Next": "Op.StashAndCheckout"
+        }
+      ],
+      "Default": "Op.CheckoutBranch"
+    },
+    "Amend.Route": {
+      "Type": "Choice",
+      "Comment": "Amending a pushed commit warns about force push first.",
+      "Choices": [
+        {
+          "Variable": "$.selection.commitPushed",
+          "BooleanEquals": true,
+          "Next": "AmendRequiresForcePushDialog"
+        }
+      ],
+      "Default": "Op.BeginAmend"
+    },
+    "Rebase.Route": {
+      "Type": "Choice",
+      "Comment": "† Rebasing a published branch warns about force push first.",
+      "Choices": [
+        {
+          "Variable": "$.ui.requiresForcePush",
+          "BooleanEquals": true,
+          "Next": "ConfirmRebaseForcePushDialog"
+        }
+      ],
+      "Default": "Op.Rebase"
+    },
+    "SignIn.Done": {
+      "Type": "Choice",
+      "Comment": "After sign-in: continue onboarding, or go back.",
+      "Choices": [
+        {
+          "Variable": "$.app.welcomeCompleted",
+          "BooleanEquals": false,
+          "Next": "WelcomeConfigureGit"
+        }
+      ],
+      "Default": "Main.Return"
+    },
+    "SignIn.Cancelled": {
+      "Type": "Choice",
+      "Comment": "Sign-in dismissed.",
+      "Choices": [
+        {
+          "Variable": "$.app.welcomeCompleted",
+          "BooleanEquals": false,
+          "Next": "WelcomeFlow"
+        }
+      ],
+      "Default": "Main.Return"
+    },
+    "Prompt.DiscardChanges": {
+      "Type": "Choice",
+      "Comment": "Settings › Prompts › discardingChanges: confirm first, or run straight away.",
+      "Choices": [
+        {
+          "Variable": "$.settings.prompts.discardingChanges",
+          "BooleanEquals": true,
+          "Next": "ConfirmDiscardChangesDialog"
+        }
+      ],
+      "Default": "Op.DiscardChanges"
+    },
+    "Prompt.DiscardStash": {
+      "Type": "Choice",
+      "Comment": "Settings › Prompts › discardingStash: confirm first, or run straight away.",
+      "Choices": [
+        {
+          "Variable": "$.settings.prompts.discardingStash",
+          "BooleanEquals": true,
+          "Next": "ConfirmDiscardStashDialog"
+        }
+      ],
+      "Default": "Op.DiscardStash"
+    },
+    "Prompt.CheckoutCommit": {
+      "Type": "Choice",
+      "Comment": "Settings › Prompts › checkingOutCommit: confirm first, or run straight away.",
+      "Choices": [
+        {
+          "Variable": "$.settings.prompts.checkingOutCommit",
+          "BooleanEquals": true,
+          "Next": "ConfirmCheckoutCommitDialog"
+        }
+      ],
+      "Default": "Op.CheckoutCommit"
+    },
+    "Prompt.ForcePush": {
+      "Type": "Choice",
+      "Comment": "Settings › Prompts › forcePushing: confirm first, or run straight away.",
+      "Choices": [
+        {
+          "Variable": "$.settings.prompts.forcePushing",
+          "BooleanEquals": true,
+          "Next": "ConfirmForcePushDialog"
+        }
+      ],
+      "Default": "Op.ForcePush"
+    },
+    "Prompt.UndoCommit": {
+      "Type": "Choice",
+      "Comment": "Settings › Prompts › undoCommit: confirm first, or run straight away.",
+      "Choices": [
+        {
+          "Variable": "$.settings.prompts.undoCommit",
+          "BooleanEquals": true,
+          "Next": "ConfirmUndoCommitDialog"
+        }
+      ],
+      "Default": "Op.UndoCommit"
+    },
+    "Prompt.OverrideCommitMessage": {
+      "Type": "Choice",
+      "Comment": "Settings › Prompts › overridingCommitMessage: confirm first, or run straight away.",
+      "Choices": [
+        {
+          "Variable": "$.settings.prompts.overridingCommitMessage",
+          "BooleanEquals": true,
+          "Next": "ConfirmOverrideCommitMessageDialog"
+        }
+      ],
+      "Default": "Op.GenerateCommitMessage"
+    },
+    "Prompt.RemoveWorktree": {
+      "Type": "Choice",
+      "Comment": "Settings › Prompts › removingWorktrees: confirm first, or run straight away.",
+      "Choices": [
+        {
+          "Variable": "$.settings.prompts.removingWorktrees",
+          "BooleanEquals": true,
+          "Next": "ConfirmRemoveWorktreeDialog"
+        }
+      ],
+      "Default": "Op.RemoveWorktree"
+    },
+    "Prompt.RemoveRepository": {
+      "Type": "Choice",
+      "Comment": "Settings › Prompts › removingRepositories: confirm first, or run straight away.",
+      "Choices": [
+        {
+          "Variable": "$.settings.prompts.removingRepositories",
+          "BooleanEquals": true,
+          "Next": "RemoveRepositoryDialog"
+        }
+      ],
+      "Default": "Op.RemoveRepository"
+    },
+    "CreateRepositoryDialog": {
+      "Type": "Task",
+      "Comment": "File › New Repository…: name, path, description, README, .gitignore, license.",
+      "Resource": "gitdesk:ui/CreateRepositoryDialog",
+      "ResultPath": "$.ui",
+      "Next": "CreateRepositoryDialog.Route"
+    },
+    "CreateRepositoryDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.CreateRepository"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "CreateRepositoryDialog"
+    },
+    "AddLocalRepositoryDialog": {
+      "Type": "Task",
+      "Comment": "File › Add Local Repository…: path picker.",
+      "Resource": "gitdesk:ui/AddLocalRepositoryDialog",
+      "ResultPath": "$.ui",
+      "Next": "AddLocalRepositoryDialog.Route"
+    },
+    "AddLocalRepositoryDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.AddLocalRepository"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "repository.create.open",
+          "Next": "CreateRepositoryDialog"
+        }
+      ],
+      "Default": "AddLocalRepositoryDialog"
+    },
+    "CloneRepositoryDialog": {
+      "Type": "Task",
+      "Comment": "File › Clone Repository…: GitHub.com / Enterprise / URL tabs and local path.",
+      "Resource": "gitdesk:ui/CloneRepositoryDialog",
+      "ResultPath": "$.ui",
+      "Next": "CloneRepositoryDialog.Route"
+    },
+    "CloneRepositoryDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.CloneRepository"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "clone.list.refresh",
+          "Next": "Op.RefreshRemoteRepositories"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "signIn.enterprise",
+          "Next": "SignInDialog"
+        }
+      ],
+      "Default": "CloneRepositoryDialog"
+    },
+    "PublishRepositoryDialog": {
+      "Type": "Task",
+      "Comment": "Publish a local-only repository: name, description, private, organization.",
+      "Resource": "gitdesk:ui/PublishRepositoryDialog",
+      "ResultPath": "$.ui",
+      "Next": "PublishRepositoryDialog.Route"
+    },
+    "PublishRepositoryDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.PublishRepository"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "signIn.enterprise",
+          "Next": "SignInDialog"
+        }
+      ],
+      "Default": "PublishRepositoryDialog"
+    },
+    "RepositorySettingsDialog": {
+      "Type": "Task",
+      "Comment": "Remote URL, .gitignore editor, local/global git config.",
+      "Resource": "gitdesk:ui/RepositorySettingsDialog",
+      "ResultPath": "$.ui",
+      "Next": "RepositorySettingsDialog.Route"
+    },
+    "RepositorySettingsDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.SaveRepositorySettings"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "RepositorySettingsDialog"
+    },
+    "RemoveRepositoryDialog": {
+      "Type": "Task",
+      "Comment": "Remove from GitDesk, optionally move the folder to Trash.",
+      "Resource": "gitdesk:ui/RemoveRepositoryDialog",
+      "ResultPath": "$.ui",
+      "Next": "RemoveRepositoryDialog.Route"
+    },
+    "RemoveRepositoryDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.RemoveRepository"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "RemoveRepositoryDialog"
+    },
+    "CreateAliasDialog": {
+      "Type": "Task",
+      "Comment": "† Give a repository a display alias in the list.",
+      "Resource": "gitdesk:ui/CreateAliasDialog",
+      "ResultPath": "$.ui",
+      "Next": "CreateAliasDialog.Route"
+    },
+    "CreateAliasDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.SetRepositoryAlias"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "CreateAliasDialog"
+    },
+    "AddWorktreeDialog": {
+      "Type": "Task",
+      "Comment": "Worktree name, local path, branch name.",
+      "Resource": "gitdesk:ui/AddWorktreeDialog",
+      "ResultPath": "$.ui",
+      "Next": "AddWorktreeDialog.Route"
+    },
+    "AddWorktreeDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.AddWorktree"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "AddWorktreeDialog"
+    },
+    "CreateBranchDialog": {
+      "Type": "Task",
+      "Comment": "New branch from the current branch (or from a commit). Sanitizes the name live.",
+      "Resource": "gitdesk:ui/CreateBranchDialog",
+      "ResultPath": "$.ui",
+      "Next": "CreateBranchDialog.Route"
+    },
+    "CreateBranchDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.CreateBranch"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "CreateBranchDialog"
+    },
+    "SwitchBranchDialog": {
+      "Type": "Task",
+      "Comment": "Uncommitted changes: leave them on the current branch (stash) or bring them along.",
+      "Resource": "gitdesk:ui/SwitchBranchDialog",
+      "ResultPath": "$.ui",
+      "Next": "SwitchBranchDialog.Route"
+    },
+    "SwitchBranchDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "SwitchBranch.Route"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "SwitchBranchDialog"
+    },
+    "RenameBranchDialog": {
+      "Type": "Task",
+      "Comment": "Rename the branch (warns that the remote branch is not renamed).",
+      "Resource": "gitdesk:ui/RenameBranchDialog",
+      "ResultPath": "$.ui",
+      "Next": "RenameBranchDialog.Route"
+    },
+    "RenameBranchDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.RenameBranch"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "RenameBranchDialog"
+    },
+    "DeleteBranchDialog": {
+      "Type": "Task",
+      "Comment": "Delete the branch, optionally on the remote too.",
+      "Resource": "gitdesk:ui/DeleteBranchDialog",
+      "ResultPath": "$.ui",
+      "Next": "DeleteBranchDialog.Route"
+    },
+    "DeleteBranchDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.DeleteBranch"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "DeleteBranchDialog"
+    },
+    "MergeDialog": {
+      "Type": "Task",
+      "Comment": "Pick a branch to merge into the current branch; split button picks the strategy.",
+      "Resource": "gitdesk:ui/MergeDialog",
+      "ResultPath": "$.ui",
+      "Next": "MergeDialog.Route"
+    },
+    "MergeDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.Merge"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "MergeDialog"
+    },
+    "RebaseDialog": {
+      "Type": "Task",
+      "Comment": "† Pick a base branch to rebase the current branch onto.",
+      "Resource": "gitdesk:ui/RebaseDialog",
+      "ResultPath": "$.ui",
+      "Next": "RebaseDialog.Route"
+    },
+    "RebaseDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Rebase.Route"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "RebaseDialog"
+    },
+    "ConfirmRebaseForcePushDialog": {
+      "Type": "Task",
+      "Comment": "† Rebase will require force push.",
+      "Resource": "gitdesk:ui/ConfirmRebaseForcePushDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmRebaseForcePushDialog.Route"
+    },
+    "ConfirmRebaseForcePushDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.Rebase"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmRebaseForcePushDialog"
+    },
+    "CreateTagDialog": {
+      "Type": "Task",
+      "Comment": "Tag the selected commit.",
+      "Resource": "gitdesk:ui/CreateTagDialog",
+      "ResultPath": "$.ui",
+      "Next": "CreateTagDialog.Route"
+    },
+    "CreateTagDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.CreateTag"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "CreateTagDialog"
+    },
+    "CherryPickDialog": {
+      "Type": "Task",
+      "Comment": "Pick the target branch for the selected commit(s).",
+      "Resource": "gitdesk:ui/CherryPickDialog",
+      "ResultPath": "$.ui",
+      "Next": "CherryPickDialog.Route"
+    },
+    "CherryPickDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.CherryPick"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "branch.new.open",
+          "Next": "CreateBranchDialog"
+        }
+      ],
+      "Default": "CherryPickDialog"
+    },
+    "AmendRequiresForcePushDialog": {
+      "Type": "Task",
+      "Comment": "Amending a pushed commit will require force push.",
+      "Resource": "gitdesk:ui/AmendRequiresForcePushDialog",
+      "ResultPath": "$.ui",
+      "Next": "AmendRequiresForcePushDialog.Route"
+    },
+    "AmendRequiresForcePushDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.BeginAmend"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "AmendRequiresForcePushDialog"
+    },
+    "PreviewPullRequestDialog": {
+      "Type": "Task",
+      "Comment": "Open a Pull Request: base branch picker, file list and diff, mergeability.",
+      "Resource": "gitdesk:ui/PreviewPullRequestDialog",
+      "ResultPath": "$.ui",
+      "Next": "PreviewPullRequestDialog.Route"
+    },
+    "PreviewPullRequestDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.OpenExternal"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "pullRequest.base.select",
+          "Next": "Op.LoadPullRequestPreview"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "commitFile.select",
+          "Next": "Op.LoadPullRequestPreview"
+        }
+      ],
+      "Default": "PreviewPullRequestDialog"
+    },
+    "PushRejectedDialog": {
+      "Type": "Task",
+      "Comment": "† Remote has newer commits; offer to fetch.",
+      "Resource": "gitdesk:ui/PushRejectedDialog",
+      "ResultPath": "$.ui",
+      "Next": "PushRejectedDialog.Route"
+    },
+    "PushRejectedDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.Fetch"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "PushRejectedDialog"
+    },
+    "ConfirmAbortOperationDialog": {
+      "Type": "Task",
+      "Comment": "† Confirm aborting the merge/rebase/cherry-pick.",
+      "Resource": "gitdesk:ui/ConfirmAbortOperationDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmAbortOperationDialog.Route"
+    },
+    "ConfirmAbortOperationDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.AbortOperation"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "ConflictsDialog"
+        }
+      ],
+      "Default": "ConfirmAbortOperationDialog"
+    },
+    "ConflictsDialog": {
+      "Type": "Task",
+      "Comment": "Resolve conflicts before Merge/Rebase/Cherry-pick. Closing leaves the operation in progress (banner).",
+      "Resource": "gitdesk:ui/ConflictsDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConflictsDialog.Route"
+    },
+    "ConflictsDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflict.useOurs",
+          "Next": "Op.ResolveConflictedFile"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflict.useTheirs",
+          "Next": "Op.ResolveConflictedFile"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflict.undo",
+          "Next": "Op.ResolveConflictedFile"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflict.openInEditor",
+          "Next": "Op.OpenConflictExternally"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflict.openDefault",
+          "Next": "Op.OpenConflictExternally"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflict.reveal",
+          "Next": "Op.OpenConflictExternally"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflict.openCommandLine",
+          "Next": "Op.OpenConflictExternally"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "conflict.resolveWithCopilot",
+          "Next": "Op.ResolveConflictsWithCopilot"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "operation.abort",
+          "Next": "ConfirmAbortOperationDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "operation.continue",
+          "Next": "Op.ContinueOperation"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConflictsDialog"
+    },
+    "ConfirmDiscardChangesDialog": {
+      "Type": "Task",
+      "Comment": "Confirm discarding file/line/hunk changes (moved to Trash).",
+      "Resource": "gitdesk:ui/ConfirmDiscardChangesDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmDiscardChangesDialog.Route"
+    },
+    "ConfirmDiscardChangesDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.DiscardChanges"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmDiscardChangesDialog"
+    },
+    "ConfirmDiscardAllChangesDialog": {
+      "Type": "Task",
+      "Comment": "Branch › Discard All Changes…",
+      "Resource": "gitdesk:ui/ConfirmDiscardAllChangesDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmDiscardAllChangesDialog.Route"
+    },
+    "ConfirmDiscardAllChangesDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.DiscardChanges"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmDiscardAllChangesDialog"
+    },
+    "ConfirmDiscardStashDialog": {
+      "Type": "Task",
+      "Comment": "† Confirm dropping the stash.",
+      "Resource": "gitdesk:ui/ConfirmDiscardStashDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmDiscardStashDialog.Route"
+    },
+    "ConfirmDiscardStashDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.DiscardStash"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmDiscardStashDialog"
+    },
+    "ConfirmCheckoutCommitDialog": {
+      "Type": "Task",
+      "Comment": "† Checking out a commit detaches HEAD.",
+      "Resource": "gitdesk:ui/ConfirmCheckoutCommitDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmCheckoutCommitDialog.Route"
+    },
+    "ConfirmCheckoutCommitDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.CheckoutCommit"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmCheckoutCommitDialog"
+    },
+    "ConfirmForcePushDialog": {
+      "Type": "Task",
+      "Comment": "Are you sure you want to force push?",
+      "Resource": "gitdesk:ui/ConfirmForcePushDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmForcePushDialog.Route"
+    },
+    "ConfirmForcePushDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.ForcePush"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmForcePushDialog"
+    },
+    "ConfirmUndoCommitDialog": {
+      "Type": "Task",
+      "Comment": "† Confirm undoing the last commit.",
+      "Resource": "gitdesk:ui/ConfirmUndoCommitDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmUndoCommitDialog.Route"
+    },
+    "ConfirmUndoCommitDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.UndoCommit"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmUndoCommitDialog"
+    },
+    "ConfirmOverrideCommitMessageDialog": {
+      "Type": "Task",
+      "Comment": "† Copilot message would replace the typed message.",
+      "Resource": "gitdesk:ui/ConfirmOverrideCommitMessageDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmOverrideCommitMessageDialog.Route"
+    },
+    "ConfirmOverrideCommitMessageDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.GenerateCommitMessage"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmOverrideCommitMessageDialog"
+    },
+    "ConfirmRemoveWorktreeDialog": {
+      "Type": "Task",
+      "Comment": "† Confirm removing a linked worktree.",
+      "Resource": "gitdesk:ui/ConfirmRemoveWorktreeDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmRemoveWorktreeDialog.Route"
+    },
+    "ConfirmRemoveWorktreeDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.RemoveWorktree"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmRemoveWorktreeDialog"
+    },
+    "ConfirmCommitFilteredChangesDialog": {
+      "Type": "Task",
+      "Comment": "† Some included changes are hidden by the filter.",
+      "Resource": "gitdesk:ui/ConfirmCommitFilteredChangesDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmCommitFilteredChangesDialog.Route"
+    },
+    "ConfirmCommitFilteredChangesDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.Commit"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmCommitFilteredChangesDialog"
+    },
+    "ConfirmResetToCommitDialog": {
+      "Type": "Task",
+      "Comment": "† Reset the branch to the selected (unpushed) commit.",
+      "Resource": "gitdesk:ui/ConfirmResetToCommitDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmResetToCommitDialog.Route"
+    },
+    "ConfirmResetToCommitDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.ResetToCommit"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmResetToCommitDialog"
+    },
+    "ConfirmDeleteTagDialog": {
+      "Type": "Task",
+      "Comment": "† Delete a local tag.",
+      "Resource": "gitdesk:ui/ConfirmDeleteTagDialog",
+      "ResultPath": "$.ui",
+      "Next": "ConfirmDeleteTagDialog.Route"
+    },
+    "ConfirmDeleteTagDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.DeleteTag"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "ConfirmDeleteTagDialog"
+    },
+    "AppSettingsDialog": {
+      "Type": "Task",
+      "Comment": "Settings: Accounts, Integrations, Copilot, Git, Appearance, Notifications, Prompts, Advanced, Accessibility.",
+      "Resource": "gitdesk:ui/AppSettingsDialog",
+      "ResultPath": "$.ui",
+      "Next": "AppSettingsDialog.Route"
+    },
+    "AppSettingsDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.SaveAppSettings"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "account.signOut",
+          "Next": "Op.SignOut"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "account.signIn",
+          "Next": "SignInDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "signIn.enterprise",
+          "Next": "SignInDialog"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "notifications.grantPermission",
+          "Next": "Op.RequestNotificationPermission"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "git.config.edit",
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "AppSettingsDialog"
+    },
+    "AboutDialog": {
+      "Type": "Task",
+      "Comment": "† Version, release notes, check for updates.",
+      "Resource": "gitdesk:ui/AboutDialog",
+      "ResultPath": "$.ui",
+      "Next": "AboutDialog.Route"
+    },
+    "AboutDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "about.checkForUpdates",
+          "Next": "Op.CheckForUpdates"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        }
+      ],
+      "Default": "AboutDialog"
+    },
+    "SignInDialog": {
+      "Type": "Task",
+      "Comment": "† Sign in to GitHub.com (browser OAuth) or a GitHub Enterprise host.",
+      "Resource": "gitdesk:ui/SignInDialog",
+      "ResultPath": "$.ui",
+      "Next": "SignInDialog.Route"
+    },
+    "SignInDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Op.SignIn"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "SignIn.Cancelled"
+        }
+      ],
+      "Default": "SignInDialog"
+    },
+    "ErrorDialog": {
+      "Type": "Task",
+      "Comment": "Generic error from any operation ($.error). Optional 'Open in Terminal'.",
+      "Resource": "gitdesk:ui/ErrorDialog",
+      "ResultPath": "$.ui",
+      "Next": "ErrorDialog.Route"
+    },
+    "ErrorDialog.Route": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.submit",
+          "Next": "Main.Return"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "dialog.cancel",
+          "Next": "Main.Return"
+        },
+        {
+          "Variable": "$.ui.action",
+          "StringEquals": "error.openInTerminal",
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "ErrorDialog"
+    },
+    "Op.SignIn": {
+      "Type": "Task",
+      "Comment": "Authenticate (OAuth in browser or Enterprise host).",
+      "Resource": "gitdesk:op/SignIn",
+      "ResultPath": "$.result",
+      "Next": "SignIn.Done",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.SignOut": {
+      "Type": "Task",
+      "Comment": "Remove the account token.",
+      "Resource": "gitdesk:op/SignOut",
+      "ResultPath": "$.result",
+      "Next": "AppSettingsDialog",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.SaveAppSettings": {
+      "Type": "Task",
+      "Comment": "Persist application settings and global git config.",
+      "Resource": "gitdesk:op/SaveAppSettings",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.RequestNotificationPermission": {
+      "Type": "Task",
+      "Comment": "Ask the OS for notification permission.",
+      "Resource": "gitdesk:op/RequestNotificationPermission",
+      "ResultPath": "$.result",
+      "Next": "AppSettingsDialog",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CheckForUpdates": {
+      "Type": "Task",
+      "Comment": "Check for a newer app version.",
+      "Resource": "gitdesk:op/CheckForUpdates",
+      "ResultPath": "$.result",
+      "Next": "AboutDialog",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.InstallCLI": {
+      "Type": "Task",
+      "Comment": "Install the command-line helper.",
+      "Resource": "gitdesk:op/InstallCLI",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.OpenExternal": {
+      "Type": "Task",
+      "Comment": "Open in editor/terminal/Finder/browser/default program.",
+      "Resource": "gitdesk:op/OpenExternal",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CopyToClipboard": {
+      "Type": "Task",
+      "Comment": "Copy a name, path, SHA, tag or diff text.",
+      "Resource": "gitdesk:op/CopyToClipboard",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CreateRepository": {
+      "Type": "Task",
+      "Comment": "git init + optional README/.gitignore/LICENSE + initial commit.",
+      "Resource": "gitdesk:op/CreateRepository",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.AddLocalRepository": {
+      "Type": "Task",
+      "Comment": "Register an existing working tree.",
+      "Resource": "gitdesk:op/AddLocalRepository",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CloneRepository": {
+      "Type": "Task",
+      "Comment": "git clone with progress.",
+      "Resource": "gitdesk:op/CloneRepository",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.RefreshRemoteRepositories": {
+      "Type": "Task",
+      "Comment": "Reload the account's repository list.",
+      "Resource": "gitdesk:op/RefreshRemoteRepositories",
+      "ResultPath": "$.result",
+      "Next": "CloneRepositoryDialog",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.PublishRepository": {
+      "Type": "Task",
+      "Comment": "Create the GitHub repository, add origin, push.",
+      "Resource": "gitdesk:op/PublishRepository",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.SaveRepositorySettings": {
+      "Type": "Task",
+      "Comment": "Write remote URL, .gitignore, local git config.",
+      "Resource": "gitdesk:op/SaveRepositorySettings",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.RemoveRepository": {
+      "Type": "Task",
+      "Comment": "Forget the repository (optionally trash the folder).",
+      "Resource": "gitdesk:op/RemoveRepository",
+      "ResultPath": "$.result",
+      "Next": "App.RouteRepositories",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.SetRepositoryAlias": {
+      "Type": "Task",
+      "Comment": "Store a display alias.",
+      "Resource": "gitdesk:op/SetRepositoryAlias",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.SwitchRepository": {
+      "Type": "Task",
+      "Comment": "Select another repository.",
+      "Resource": "gitdesk:op/SwitchRepository",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.SwitchWorktree": {
+      "Type": "Task",
+      "Comment": "Select another worktree of the repository.",
+      "Resource": "gitdesk:op/SwitchWorktree",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.AddWorktree": {
+      "Type": "Task",
+      "Comment": "git worktree add.",
+      "Resource": "gitdesk:op/AddWorktree",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.RemoveWorktree": {
+      "Type": "Task",
+      "Comment": "git worktree remove.",
+      "Resource": "gitdesk:op/RemoveWorktree",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.Fetch": {
+      "Type": "Task",
+      "Comment": "git fetch the tracking remote.",
+      "Resource": "gitdesk:op/Fetch",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.Pull": {
+      "Type": "Task",
+      "Comment": "git pull (merge or rebase per config).",
+      "Resource": "gitdesk:op/Pull",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.Push": {
+      "Type": "Task",
+      "Comment": "git push (commits and tags).",
+      "Resource": "gitdesk:op/Push",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.PushRejected"
+          ],
+          "ResultPath": "$.error",
+          "Next": "PushRejectedDialog"
+        },
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.ForcePush": {
+      "Type": "Task",
+      "Comment": "git push --force-with-lease.",
+      "Resource": "gitdesk:op/ForcePush",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.PublishBranch": {
+      "Type": "Task",
+      "Comment": "git push -u for a new branch.",
+      "Resource": "gitdesk:op/PublishBranch",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CreateBranch": {
+      "Type": "Task",
+      "Comment": "git branch <name> [<commit>].",
+      "Resource": "gitdesk:op/CreateBranch",
+      "ResultPath": "$.result",
+      "Next": "Checkout.Route",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CheckoutBranch": {
+      "Type": "Task",
+      "Comment": "git checkout/switch, carrying uncommitted changes.",
+      "Resource": "gitdesk:op/CheckoutBranch",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.StashAndCheckout": {
+      "Type": "Task",
+      "Comment": "Stash changes on the current branch, then switch.",
+      "Resource": "gitdesk:op/StashAndCheckout",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CheckoutPullRequest": {
+      "Type": "Task",
+      "Comment": "Fetch and check out a pull request's head branch.",
+      "Resource": "gitdesk:op/CheckoutPullRequest",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.RefreshPullRequests": {
+      "Type": "Task",
+      "Comment": "Reload open pull requests.",
+      "Resource": "gitdesk:op/RefreshPullRequests",
+      "ResultPath": "$.result",
+      "Next": "BranchListFoldout",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.RenameBranch": {
+      "Type": "Task",
+      "Comment": "git branch -m.",
+      "Resource": "gitdesk:op/RenameBranch",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.DeleteBranch": {
+      "Type": "Task",
+      "Comment": "git branch -D (+ optional remote delete).",
+      "Resource": "gitdesk:op/DeleteBranch",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.Merge": {
+      "Type": "Task",
+      "Comment": "Merge / squash-merge / rebase-merge the chosen branch into the current one.",
+      "Resource": "gitdesk:op/Merge",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.Rebase": {
+      "Type": "Task",
+      "Comment": "Rebase the current branch onto the chosen base.",
+      "Resource": "gitdesk:op/Rebase",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CherryPick": {
+      "Type": "Task",
+      "Comment": "Cherry-pick commit(s) onto a branch.",
+      "Resource": "gitdesk:op/CherryPick",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.ResolveConflictedFile": {
+      "Type": "Task",
+      "Comment": "Take ours/theirs for a file, or undo that choice.",
+      "Resource": "gitdesk:op/ResolveConflictedFile",
+      "ResultPath": "$.result",
+      "Next": "ConflictsDialog",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.OpenConflictExternally": {
+      "Type": "Task",
+      "Comment": "Open a conflicted file in an editor/Finder/terminal.",
+      "Resource": "gitdesk:op/OpenConflictExternally",
+      "ResultPath": "$.result",
+      "Next": "ConflictsDialog",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.ResolveConflictsWithCopilot": {
+      "Type": "Task",
+      "Comment": "Ask Copilot to resolve the conflicts.",
+      "Resource": "gitdesk:op/ResolveConflictsWithCopilot",
+      "ResultPath": "$.result",
+      "Next": "ConflictsDialog",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.ContinueOperation": {
+      "Type": "Task",
+      "Comment": "Commit the merge / continue the rebase or cherry-pick.",
+      "Resource": "gitdesk:op/ContinueOperation",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.AbortOperation": {
+      "Type": "Task",
+      "Comment": "Abort the merge/rebase/cherry-pick.",
+      "Resource": "gitdesk:op/AbortOperation",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.LoadDiff": {
+      "Type": "Task",
+      "Comment": "Load the diff for the current selection (file, commit, stash file) and context expansion.",
+      "Resource": "gitdesk:op/LoadDiff",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.LoadCompare": {
+      "Type": "Task",
+      "Comment": "Compute ahead/behind commit lists against the compare branch.",
+      "Resource": "gitdesk:op/LoadCompare",
+      "ResultPath": "$.result",
+      "Next": "Main.History",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.LoadPullRequestPreview": {
+      "Type": "Task",
+      "Comment": "Compute the PR diff against the chosen base.",
+      "Resource": "gitdesk:op/LoadPullRequestPreview",
+      "ResultPath": "$.result",
+      "Next": "PreviewPullRequestDialog",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.UpdatePartialSelection": {
+      "Type": "Task",
+      "Comment": "Update which files/hunks/lines are included in the next commit.",
+      "Resource": "gitdesk:op/UpdatePartialSelection",
+      "ResultPath": "$.result",
+      "Next": "Main.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.SaveDiffSettings": {
+      "Type": "Task",
+      "Comment": "Persist hide-whitespace and unified/split.",
+      "Resource": "gitdesk:op/SaveDiffSettings",
+      "ResultPath": "$.result",
+      "Next": "DiffSettingsPopover",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.DiscardChanges": {
+      "Type": "Task",
+      "Comment": "Discard file/line/hunk changes (to Trash).",
+      "Resource": "gitdesk:op/DiscardChanges",
+      "ResultPath": "$.result",
+      "Next": "Main.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.IgnorePath": {
+      "Type": "Task",
+      "Comment": "Append a path or extension pattern to .gitignore.",
+      "Resource": "gitdesk:op/IgnorePath",
+      "ResultPath": "$.result",
+      "Next": "Main.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.GenerateCommitMessage": {
+      "Type": "Task",
+      "Comment": "Copilot: draft summary/description from the included diff.",
+      "Resource": "gitdesk:op/GenerateCommitMessage",
+      "ResultPath": "$.result",
+      "Next": "Main.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Auth.Required"
+          ],
+          "ResultPath": "$.error",
+          "Next": "SignInDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.Commit": {
+      "Type": "Task",
+      "Comment": "git commit with summary, description, co-author trailers and commit options.",
+      "Resource": "gitdesk:op/Commit",
+      "ResultPath": "$.result",
+      "Next": "Main.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.AmendCommit": {
+      "Type": "Task",
+      "Comment": "git commit --amend.",
+      "Resource": "gitdesk:op/AmendCommit",
+      "ResultPath": "$.result",
+      "Next": "Main.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.BeginAmend": {
+      "Type": "Task",
+      "Comment": "Enter amend mode: prefill the message from HEAD.",
+      "Resource": "gitdesk:op/BeginAmend",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.StopAmend": {
+      "Type": "Task",
+      "Comment": "Leave amend mode.",
+      "Resource": "gitdesk:op/StopAmend",
+      "ResultPath": "$.result",
+      "Next": "Main.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.UndoCommit": {
+      "Type": "Task",
+      "Comment": "Soft-reset HEAD~1, restoring the message into the form.",
+      "Resource": "gitdesk:op/UndoCommit",
+      "ResultPath": "$.result",
+      "Next": "Main.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.StashAll": {
+      "Type": "Task",
+      "Comment": "git stash for the current branch.",
+      "Resource": "gitdesk:op/StashAll",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.RestoreStash": {
+      "Type": "Task",
+      "Comment": "git stash pop.",
+      "Resource": "gitdesk:op/RestoreStash",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.DiscardStash": {
+      "Type": "Task",
+      "Comment": "git stash drop.",
+      "Resource": "gitdesk:op/DiscardStash",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.ResetToCommit": {
+      "Type": "Task",
+      "Comment": "git reset --mixed to an unpushed commit.",
+      "Resource": "gitdesk:op/ResetToCommit",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CheckoutCommit": {
+      "Type": "Task",
+      "Comment": "Detached checkout of a commit.",
+      "Resource": "gitdesk:op/CheckoutCommit",
+      "ResultPath": "$.result",
+      "Next": "Nav.Changes",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.RevertCommit": {
+      "Type": "Task",
+      "Comment": "git revert.",
+      "Resource": "gitdesk:op/RevertCommit",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.ReorderCommits": {
+      "Type": "Task",
+      "Comment": "Interactive rebase to move commits.",
+      "Resource": "gitdesk:op/ReorderCommits",
+      "ResultPath": "$.result",
+      "Next": "Nav.History",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.SquashCommits": {
+      "Type": "Task",
+      "Comment": "Interactive rebase to squash commits.",
+      "Resource": "gitdesk:op/SquashCommits",
+      "ResultPath": "$.result",
+      "Next": "Nav.History",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "Git.MergeConflict"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ConflictsDialog"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.CreateTag": {
+      "Type": "Task",
+      "Comment": "git tag.",
+      "Resource": "gitdesk:op/CreateTag",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Op.DeleteTag": {
+      "Type": "Task",
+      "Comment": "git tag -d.",
+      "Resource": "gitdesk:op/DeleteTag",
+      "ResultPath": "$.result",
+      "Next": "Main.Return",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "ErrorDialog"
+        }
+      ]
+    },
+    "Quit": {
+      "Type": "Succeed",
+      "Comment": "Application quits."
+    }
+  }
+}
