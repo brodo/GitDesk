@@ -449,6 +449,11 @@
         "dialog.cancel": {"do": "WelcomeFlow"}
       }
     },
+    "StartErrorView": {
+      "kind": "main",
+      "comment": "GitDesk's own: the app's state could not be loaded at start. Shows the error; the user can try again or quit.",
+      "actions": {"start.retry": {"do": "Op.LoadAppState"}, "app.quit": {"do": "quit"}}
+    },
     "NoRepositoriesView": {
       "kind": "main",
       "comment": "† Blank slate: create, clone or add a repository.",
@@ -1309,7 +1314,7 @@
     "Op.LoadAppState": {
       "comment": "Load accounts, repositories, settings and the last selected repository.",
       "then": "App.Route",
-      "errors": {"*": "NoRepositoriesView"},
+      "errors": {"*": "StartErrorView"},
       "result": {
         "type": "object",
         "required": ["welcomeCompleted", "repositories"],

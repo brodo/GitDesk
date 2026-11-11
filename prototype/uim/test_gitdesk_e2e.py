@@ -72,6 +72,17 @@ class Startup(unittest.TestCase):
     def test_machine_loads(self):
         self.assertGreater(len(MACHINE.views), 50)
 
+    def test_a_failed_start_can_be_retried(self):
+        git = FakeGit()
+        git.fail_next("Op.LoadAppState", "Io.Unreadable", "settings.json: permission denied")
+        git.fail_next("Op.LoadAppState", "Io.Unreadable", "settings.json: permission denied")
+        d = Driver(git)
+        self.assertEqual((d.stack, d.shown.error["cause"]), (["StartErrorView"], "settings.json: permission denied"))
+        self.assertEqual(sorted(d.shown.actions), ["app.quit", "start.retry"])
+        self.assertEqual(d.act("start.retry").stack, ["StartErrorView"], "it failed again")
+        self.assertEqual((d.act("start.retry").stack, d.shown.error), (["ChangesView"], None))
+        self.assertEqual(d.app.status["repository"], d.git.current)
+
     def test_first_run_onboarding_then_create_repository(self):
         d = Driver(FakeGit(welcome_completed=False, repositories=()))
         self.assertEqual(d.view, "WelcomeFlow")

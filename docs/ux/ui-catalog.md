@@ -348,6 +348,9 @@ The dialog has side tabs; Save writes all of them at once.
 `ErrorDialog` (title "Error", message, optional *Open in Terminal* / *Retry*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*), and `UpdateAvailableBanner`.
 
+`StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, it shows the
+error with *Try Again* (`start.retry`) and *Quit* (`app.quit`).
+
 ### 7.7 Dialog-specific actions
 
 These are in addition to `dialog.submit` and `dialog.cancel`.
@@ -394,7 +397,8 @@ The format itself (views, the view stack, actions, routes, operations, condition
 specified in [ui-machine-format.md](ui-machine-format.md). GitDesk's machine follows these
 conventions on top of it:
 
-* **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `ReorderMode`, `NoRepositoriesView`
+* **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `ReorderMode`, `NoRepositoriesView`,
+  `StartErrorView`
   and the onboarding steps are `main` views. Toolbar drop-downs are `foldout`s. Context and
   drop-down menus are `menu`s. The changes filter and diff settings are `popover`s. Everything
   modal is a `dialog`.
