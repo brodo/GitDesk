@@ -32,6 +32,17 @@ class Driver:
         self.ev = self.ex.send({"action": action, **payload})
         return self
 
+    def edit(self, form, **values):
+        """A field edit sent to the core's view model; not a state-machine step."""
+        self.world.edit_form(form, **values)
+        return self
+
+    def commit(self, summary="Change things"):
+        return self.edit("CommitMessageForm", summary=summary).act("commit.submit", hasChangesHiddenByFilter=False)
+
+    def merge(self, branch="feature-x"):
+        return self.act("branch.merge.open").edit("MergeDialog", branch=branch).act("dialog.submit")
+
 
 class GitDeskUi(unittest.TestCase):
     def test_whole_machine_loads(self):
@@ -45,13 +56,28 @@ class GitDeskUi(unittest.TestCase):
         self.assertEqual(d.act("welcome.skip").view, "WelcomeConfigureGit")
         self.assertEqual(d.act("dialog.submit").view, "NoRepositoriesView")
         self.assertEqual(d.act("repository.create.open").view, "CreateRepositoryDialog")
+        self.assertTrue(d.act("dialog.submit").rejected, "name is required")
+        d.edit("CreateRepositoryDialog", name="scratch")
         self.assertEqual(d.act("dialog.submit").view, "ChangesView")
         self.assertEqual(d.world.calls, ["Op.CreateRepository"])
+
+    def test_welcome_steps_have_their_own_validity(self):
+        s = default_state()
+        s["app"].update(welcomeCompleted=False, hasRepositories=False)
+        d = Driver(s)
+        d.act("welcome.skip")
+        self.assertTrue(d.can("dialog.submit"), "identity is prefilled from git config")
+        d.edit("WelcomeConfigureGit", email="not-an-email")
+        self.assertFalse(d.can("dialog.submit"))
+        self.assertEqual(d.world.state["forms"]["WelcomeConfigureGit"]["errors"], {"email": "Not an email address"})
+        self.assertTrue(d.can("dialog.cancel"), "going back a step is always possible")
+        d.edit("WelcomeConfigureGit", email="ada@example.com").act("dialog.submit")
+        self.assertEqual(d.view, "NoRepositoriesView")
 
     def test_commit_then_toolbar_pushes(self):
         d = Driver()
         self.assertEqual(d.view, "ChangesView")
-        d.act("commit.submit", hasChangesHiddenByFilter=False)
+        d.commit()
         self.assertEqual((d.view, d.world.calls), ("ChangesView", ["Op.Commit"]))
         d.act("remote.primary")
         self.assertEqual((d.view, d.world.calls), ("ChangesView", ["Op.Push"]))
@@ -59,7 +85,7 @@ class GitDeskUi(unittest.TestCase):
         self.assertEqual(d.world.calls, ["Op.Fetch"])
 
     def test_commit_with_hidden_changes_asks_first(self):
-        d = Driver()
+        d = Driver().edit("CommitMessageForm", summary="Partial")
         self.assertEqual(d.act("commit.submit", hasChangesHiddenByFilter=True).view,
                          "ConfirmCommitFilteredChangesDialog")
         self.assertEqual(d.act("dialog.submit").world.calls, ["Op.Commit"])
@@ -76,6 +102,10 @@ class GitDeskUi(unittest.TestCase):
     def test_merge_conflict_resolve_and_continue(self):
         d = Driver()
         self.assertEqual(d.act("branch.merge.open").view, "MergeDialog")
+        self.assertFalse(d.can("dialog.submit"), "no branch chosen yet")
+        d.edit("MergeDialog", branch="main")
+        self.assertFalse(d.can("dialog.submit"), "cannot merge main into itself")
+        d.edit("MergeDialog", branch="feature-x")
         d.world.fail_next("Op.Merge", "Git.MergeConflict")
         self.assertEqual(d.act("dialog.submit").view, "ConflictsDialog")
         self.assertEqual(d.act("conflict.useTheirs").view, "ConflictsDialog")
@@ -85,7 +115,7 @@ class GitDeskUi(unittest.TestCase):
     def test_abort_confirmation_cancel_returns_to_conflicts(self):
         d = Driver()
         d.world.fail_next("Op.Merge", "Git.MergeConflict")
-        d.act("branch.merge.open").act("dialog.submit").act("operation.abort")
+        d.merge().act("operation.abort")
         self.assertEqual(d.view, "ConfirmAbortOperationDialog")
         self.assertEqual(d.act("dialog.cancel").view, "ConflictsDialog")
 
@@ -118,7 +148,13 @@ class GitDeskUi(unittest.TestCase):
 
     def test_commit_actions_follow_included_changes(self):
         d = Driver()
-        self.assertTrue(d.can("commit.submit") and d.can("commit.message.generate"))
+        self.assertFalse(d.can("commit.submit"), "summary is required")
+        self.assertTrue(d.can("commit.message.generate"))
+        d.edit("CommitMessageForm", summary="   ")
+        self.assertFalse(d.can("commit.submit"), "whitespace is not a summary")
+        d.edit("CommitMessageForm", summary="x" * 60)
+        self.assertTrue(d.can("commit.submit"))
+        self.assertIn("summary", d.world.state["forms"]["CommitMessageForm"]["hints"], "length warning")
         self.assertFalse(d.can("commit.undo"))
         d.act("changes.includeAll.toggle")
         self.assertFalse(d.can("commit.submit") or d.can("commit.message.generate"))
@@ -127,6 +163,7 @@ class GitDeskUi(unittest.TestCase):
         d.act("commit.submit", hasChangesHiddenByFilter=False)
         self.assertTrue(d.can("commit.undo"))
         self.assertFalse(d.can("changes.file.select"))
+        self.assertEqual(d.world.form_values("CommitMessageForm")["summary"], "", "form cleared after commit")
 
     def test_remote_actions_follow_remote_status(self):
         d = Driver()
@@ -140,7 +177,7 @@ class GitDeskUi(unittest.TestCase):
 
     def test_cmd_p_publishes_an_unpublished_branch(self):
         d = Driver()
-        d.act("branch.new.open").act("dialog.submit")
+        d.act("branch.new.open").edit("CreateBranchDialog", name="feature y").act("dialog.submit")
         self.assertEqual(d.view, "SwitchBranchDialog")
         d.act("dialog.submit", changes="bring")
         self.assertEqual(d.world.calls, ["Op.CheckoutBranch"])
@@ -154,7 +191,7 @@ class GitDeskUi(unittest.TestCase):
         d = Driver()
         self.assertFalse(d.can("conflicts.view"))
         d.world.fail_next("Op.Merge", "Git.MergeConflict")
-        d.act("branch.merge.open").act("dialog.submit")
+        d.merge()
         self.assertFalse(d.can("operation.continue"))
         d.act("dialog.cancel")
         self.assertTrue(d.can("conflicts.view"))
@@ -200,8 +237,47 @@ class GitDeskUi(unittest.TestCase):
         self.assertEqual(d.view, "CommitContextMenu")
         self.assertEqual(d.act("commit.amend").view, "AmendRequiresForcePushDialog")
         self.assertEqual(d.act("dialog.submit").view, "ChangesView")
+        self.assertEqual(d.world.form_values("CommitMessageForm")["summary"], "Previous commit message",
+                         "amend prefills the message from HEAD")
         d.act("commit.submit", hasChangesHiddenByFilter=False)
         self.assertEqual(d.world.calls, ["Op.AmendCommit"])
+
+    def test_create_branch_form(self):
+        d = Driver().act("branch.new.open")
+        self.assertFalse(d.can("dialog.submit"))
+        form = d.world.edit_form("CreateBranchDialog", name="feature y")
+        self.assertEqual((form["valid"], form["hints"]), (True, {"name": "Will be created as feature-y"}))
+        form = d.world.edit_form("CreateBranchDialog", name="feature x")
+        self.assertEqual((form["valid"], form["errors"]), (False, {"name": "A branch named feature-x already exists"}),
+                         "checked after sanitizing")
+        self.assertTrue(d.act("dialog.submit").rejected)
+        self.assertEqual(d.world.calls, [])
+
+    def test_dialog_reopened_starts_with_a_fresh_form(self):
+        d = Driver().act("branch.new.open").edit("CreateBranchDialog", name="abandoned")
+        d.act("dialog.cancel").act("branch.new.open")
+        self.assertEqual(d.world.form_values("CreateBranchDialog")["name"], "")
+
+    def test_world_changing_behind_an_open_dialog_is_caught_at_submit(self):
+        d = Driver().act("branch.new.open").edit("CreateBranchDialog", name="hotfix")
+        self.assertTrue(d.can("dialog.submit"))
+        d.world.branches.add("hotfix")  # created in a terminal while the dialog is open
+        d.act("dialog.submit")
+        self.assertEqual(d.view, "CreateBranchDialog", "back in the dialog, input kept")
+        self.assertEqual(d.ev.input["error"], {"Error": "Form.Invalid", "Cause": "A branch named hotfix already exists"})
+        self.assertEqual(d.world.form_values("CreateBranchDialog")["name"], "hotfix")
+        d.edit("CreateBranchDialog", name="hotfix-2").act("dialog.submit").act("dialog.submit", changes="bring")
+        self.assertEqual(d.view, "ChangesView")
+        self.assertIsNone(d.ev.input["error"], "the handled error is gone")
+
+    def test_untrusting_runtime_still_validates_at_submit(self):
+        d = Driver()
+        d.ex.reject_unavailable = False
+        d.act("branch.new.open").act("dialog.submit")
+        self.assertEqual(d.view, "CreateBranchDialog", "guard keeps the dialog open")
+        self.assertEqual(d.world.calls, [])
+        d.world.state["forms"].pop("CreateBranchDialog")
+        self.assertFalse(d.can("dialog.submit"), "a missing flag counts as invalid")
 
     def test_stash_restore_returns_to_changes(self):
         d = Driver()

@@ -24,6 +24,18 @@ dry-runs the guard states without side effects. `send()` uses it to reject unava
 it returns `ActionRejected`, nothing runs, and the view stays pending. Shells use the same call to
 grey out widgets.
 
+Forms work the way the Zig core should handle them.
+- `world.edit_form("CreateBranchDialog", name="feature x")` stands in for a field edit sent to
+  the view model. It doesn't go through `send()`.
+- The validators in `fakeworld.py` play the role of the core's view-model validators. They
+  publish `$.forms.<FormId>` with `valid`, `errors` and `hints`. One hint is the sanitized
+  branch name ("Will be created as feature-x").
+- The machine only checks the `valid` flag, so `dialog.submit` is unavailable until the form is
+  valid.
+- Operations validate again at submit and raise `Form.Invalid` if the world has changed in the
+  meantime.
+- In the demo, `:edit <FormId> field=value` edits a form.
+
 There is one extension to ASL. `live_state()` is merged over the top-level data each time a state
 is entered, because `$.repo` and the other top-level keys are views of the core's state, not data
 that flows through the machine.

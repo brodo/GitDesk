@@ -495,12 +495,12 @@ class Execution:
             name = self.current
             st = self.machine.states[name]
             self.trace.append(name)
+            if self.on_enter:  # before the live-state merge, so the hook can update live state for this state
+                self.on_enter(name, st, self.data)
             if self.live_state is not None:
                 if not isinstance(self.data, dict):
                     return self._fail("States.Runtime", f"{name}: live_state needs object data")
                 self.data = self._with_live(self.data)
-            if self.on_enter:
-                self.on_enter(name, st, self.data)
             try:
                 effective = _select(self.data, st.get("InputPath", _ABSENT))
             except _PathMissing as e:

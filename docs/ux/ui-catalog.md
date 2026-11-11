@@ -419,8 +419,23 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
   * The guards are listed in `GUARDS` in [tools/gen_asl.py](tools/gen_asl.py). The reference
     runtime is `Execution.is_available` in
     [prototype/aslrun](../../prototype/aslrun/README.md).
-  * Form validity, such as an empty commit summary or a dialog field that fails validation, is
-    not modelled. The view handles it.
+* **Forms.** The form *rules* live in the core's view models, shared by all three shells, and not
+  in this machine. The machine only reads one validity flag per step.
+  * Field edits are view-model calls over the C ABI, not state-machine steps. After each edit the
+    core re-validates and publishes `$.forms.<FormId> = {valid, errors, hints, values}`.
+  * In multi-step flows each step has its own form, e.g. `WelcomeConfigureGit`.
+  * The `dialog.submit` of every form step goes through `Guard.<Step>.submit`. That guard checks
+    `$.forms.<FormId>.valid` and keeps the dialog open when the flag is false. A missing flag
+    counts as invalid. The commit form is `CommitMessageForm`, which `Guard.commit.submit` checks
+    together with the commit conditions.
+  * The operation behind a submit validates again: shell payloads aren't trusted, and the world can
+    change while a dialog is open, for example a branch created in a terminal. If that check fails,
+    the operation raises `Form.Invalid`. A `Catch` returns to the same step with `$.error` set,
+    and the input is kept.
+  * The form steps and their operations are listed in `FORMS` and `FORM_OPS` in
+    [tools/gen_asl.py](tools/gen_asl.py).
+* **Errors are cleared on arrival.** `Main.Return`, every `Nav.*` state and a successful sign-in
+  reset `$.error` to `null`, so a handled error never shows up in a later view.
 * **Expected input shape** (the core keeps it current):
   * `$.app.{welcomeCompleted, hasRepositories}`
   * `$.repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending, canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, branchPublished, hasGitHubRemote}`.
@@ -429,6 +444,8 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
     `"cherryPick"`.
   * `$.selection.{diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
   * `$.history.comparing`
+  * `$.forms.<FormId>.{valid, errors, hints, values}` for every form step that is open (the
+    machine reads only `valid`)
   * `$.settings.prompts.*`, `$.settings.branchSwitchBehavior` (`ask`, `bring` or `stash`)
   * `$.nav.view`
 * **Out of scope.** Background fetch, window chrome and pure text-editing actions (filter typing,

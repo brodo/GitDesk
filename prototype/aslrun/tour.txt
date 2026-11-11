@@ -3,17 +3,26 @@
 diff.expand
 changes.file.select
 diff.expand
-# Commit, then push, which the remote rejects; fetch, then push again.
+# The commit button needs a summary.
 commit.submit hasChangesHiddenByFilter=false
+:edit CommitMessageForm summary="Add notes"
+commit.submit hasChangesHiddenByFilter=false
+# Push, which the remote rejects; fetch, then push again.
 remote.primary
 remote.push
-:set repo.remoteStatus="ahead"
+:set repo.remoteStatus=ahead
 :fail Op.Push Git.PushRejected Newer commits on remote
 remote.push
 dialog.submit
 remote.push
+# A new branch: the core sanitizes the name and rejects names that already exist.
+branch.new.open
+:edit CreateBranchDialog name="feature x"
+:edit CreateBranchDialog name="feature y"
+dialog.submit
 # Merge with a conflict. Continue is disabled until the conflict is resolved.
 branch.merge.open
+:edit MergeDialog branch=main
 :fail Op.Merge Git.MergeConflict 1 conflicted file
 dialog.submit
 operation.continue

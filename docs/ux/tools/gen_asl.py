@@ -31,7 +31,9 @@ def view(name, comment, routes, default=None):
     })
     _add(f"{name}.Route", {
         "Type": "Choice",
-        "Choices": [{"Variable": "$.ui.action", "StringEquals": a, "Next": guarded(a, n)} for a, n in routes],
+        "Choices": [{"Variable": "$.ui.action", "StringEquals": a,
+                     "Next": form_guarded(name, n) if a == "dialog.submit" and name in FORMS else guarded(a, n)}
+                    for a, n in routes],
         "Default": default or name,
     })
 
@@ -42,6 +44,8 @@ def dialog(name, comment, submit, extra=(), cancel="Main.Return"):
 
 def op(name, comment, nxt, catches=()):
     assert name.startswith("Op.")
+    if name in FORM_OPS:
+        catches = [("Form.Invalid", FORM_OPS[name]), *catches]
     _add(name, {
         "Type": "Task",
         "Comment": comment,
@@ -53,8 +57,10 @@ def op(name, comment, nxt, catches=()):
 
 
 def nav(name, value, nxt):
-    _add(name, {"Type": "Pass", "Comment": f"Remember '{value}' as the active sidebar view.",
-                "Result": value, "ResultPath": "$.nav.view", "Next": nxt})
+    _add(name, {"Type": "Pass", "Comment": "Arriving at a main view: forget any handled error.",
+                "Result": None, "ResultPath": "$.error", "Next": f"{name}.View"})
+    _add(f"{name}.View", {"Type": "Pass", "Comment": f"Remember '{value}' as the active sidebar view.",
+                          "Result": value, "ResultPath": "$.nav.view", "Next": nxt})
 
 
 def prompt(name, key, dialog_state, op_state):
@@ -116,7 +122,7 @@ GUARDS = {  # action → (rule, fallback when the rule fails)
     "diff.expandWholeFile": (is_("$.selection.diffCanExpand", True), None),
     "commit.message.generate": (is_("$.repo.hasIncludedChanges", True), None),
     "commit.submit": (any_(is_("$.repo.amending", True), is_("$.repo.hasIncludedChanges", True),
-                           is_("$.repo.allowEmptyCommit", True)), None),
+                           is_("$.repo.allowEmptyCommit", True)), None, "CommitMessageForm"),
     "commit.undo": (is_("$.repo.canUndoCommit", True), None),
     "amend.stop": (is_("$.repo.amending", True), None),
     "stash.show": (is_("$.repo.hasStash", True), None),
@@ -150,14 +156,83 @@ def guarded(action, target):
     """Route `action` through its guard, if it has one. Guards are shared by every view routing the action."""
     if action not in GUARDS:
         return target
-    rule, fallback = GUARDS[action]
+    rule, fallback, *form = GUARDS[action]
+    fallback = fallback or "Action.Disabled"
     name = f"Guard.{action}"
     if name in S:
         assert _GUARD_TARGETS[name] == target, f"{action} routed to {target} and {_GUARD_TARGETS[name]}"
         return name
     _GUARD_TARGETS[name] = target
+    choices = [{**rule, "Next": target}]
+    if form:
+        choices = [{**form_missing(form[0]), "Next": fallback}, {**all_(form_valid(form[0]), rule), "Next": target}]
     _add(name, {"Type": "Choice", "Comment": f"Is '{action}' available right now?",
-                "Choices": [{**rule, "Next": target}], "Default": fallback or "Action.Disabled"})
+                "Choices": choices, "Default": fallback})
+    return name
+
+
+# ───────────────────────── Forms ─────────────────────────
+# Form rules live in the core's view models, not in this machine. For every form step the core
+# publishes $.forms.<FormId> = {valid, errors, hints, values}; the machine only reads `valid`.
+# A missing flag counts as invalid. The operation behind a submit validates again (shell payloads
+# are not trusted, and the world can change while a dialog is open). If that fails it raises
+# Form.Invalid, which is caught back into the same step with $.error set.
+
+FORMS = {  # view (step) → form id; exactly one validity flag per step
+    "WelcomeConfigureGit": "WelcomeConfigureGit",
+    "CreateRepositoryDialog": "CreateRepositoryDialog",
+    "AddLocalRepositoryDialog": "AddLocalRepositoryDialog",
+    "CloneRepositoryDialog": "CloneRepositoryDialog",
+    "PublishRepositoryDialog": "PublishRepositoryDialog",
+    "RepositorySettingsDialog": "RepositorySettingsDialog",
+    "CreateAliasDialog": "CreateAliasDialog",
+    "AddWorktreeDialog": "AddWorktreeDialog",
+    "CreateBranchDialog": "CreateBranchDialog",
+    "RenameBranchDialog": "RenameBranchDialog",
+    "MergeDialog": "MergeDialog",
+    "RebaseDialog": "RebaseDialog",
+    "CreateTagDialog": "CreateTagDialog",
+    "CherryPickDialog": "CherryPickDialog",
+    "AppSettingsDialog": "AppSettingsDialog",
+    "SignInDialog": "SignInDialog",
+}
+FORM_OPS = {  # operation → step it re-validates and returns to on Form.Invalid
+    "Op.CompleteWelcome": "WelcomeConfigureGit",
+    "Op.CreateRepository": "CreateRepositoryDialog",
+    "Op.AddLocalRepository": "AddLocalRepositoryDialog",
+    "Op.CloneRepository": "CloneRepositoryDialog",
+    "Op.PublishRepository": "PublishRepositoryDialog",
+    "Op.SaveRepositorySettings": "RepositorySettingsDialog",
+    "Op.SetRepositoryAlias": "CreateAliasDialog",
+    "Op.AddWorktree": "AddWorktreeDialog",
+    "Op.CreateBranch": "CreateBranchDialog",
+    "Op.RenameBranch": "RenameBranchDialog",
+    "Op.Merge": "MergeDialog",
+    "Op.Rebase": "RebaseDialog",
+    "Op.CreateTag": "CreateTagDialog",
+    "Op.CherryPick": "CherryPickDialog",
+    "Op.SaveAppSettings": "AppSettingsDialog",
+    "Op.SignIn": "SignInDialog",
+    "Op.Commit": "Main.Changes",
+    "Op.AmendCommit": "Main.Changes",
+}
+
+
+def form_valid(form):
+    return is_(f"$.forms.{form}.valid", True)
+
+
+def form_missing(form):
+    return {"Not": {"Variable": f"$.forms.{form}.valid", "IsPresent": True}}
+
+
+def form_guarded(view_name, target):
+    """dialog.submit of a form step: only when the core reports the step's form as valid."""
+    form = FORMS[view_name]
+    name = f"Guard.{view_name}.submit"
+    _add(name, {"Type": "Choice", "Comment": f"Submit only when the core reports $.forms.{form} as valid.",
+                "Choices": [{**form_missing(form), "Next": view_name}, {**form_valid(form), "Next": target}],
+                "Default": view_name})
     return name
 
 
@@ -440,6 +515,8 @@ choice("Amend.Route", "Amending a pushed commit warns about force push first.",
        [eq("$.selection.commitPushed", True, "AmendRequiresForcePushDialog")], "Op.BeginAmend")
 choice("Rebase.Route", "† Rebasing a published branch warns about force push first.",
        [eq("$.ui.requiresForcePush", True, "ConfirmRebaseForcePushDialog")], "Op.Rebase")
+_add("SignIn.ClearError", {"Type": "Pass", "Comment": "Signed in: forget a previous sign-in error.",
+                           "Result": None, "ResultPath": "$.error", "Next": "SignIn.Done"})
 choice("SignIn.Done", "After sign-in: continue onboarding, or go back.",
        [eq("$.app.welcomeCompleted", False, "WelcomeConfigureGit")], "Main.Return")
 choice("SignIn.Cancelled", "Sign-in dismissed.",
@@ -537,7 +614,7 @@ view("ErrorDialog", "Generic error from any operation ($.error). Optional 'Open 
 
 # ───────────────────────── Operations (git / IO) ─────────────────────────
 for name, comment, nxt, catches in [
-    ("Op.SignIn", "Authenticate (OAuth in browser or Enterprise host).", "SignIn.Done", ()),
+    ("Op.SignIn", "Authenticate (OAuth in browser or Enterprise host).", "SignIn.ClearError", ()),
     ("Op.SignOut", "Remove the account token.", "AppSettingsDialog", ()),
     ("Op.SaveAppSettings", "Persist application settings and global git config.", "Main.Return", ()),
     ("Op.RequestNotificationPermission", "Ask the OS for notification permission.", "AppSettingsDialog", ()),
@@ -607,6 +684,10 @@ _add("Quit", {"Type": "Succeed", "Comment": "Application quits."})
 
 _unused = sorted(a for a in GUARDS if f"Guard.{a}" not in S)
 assert not _unused, f"guards for actions no state routes: {_unused}"
+_unused = sorted(v for v in FORMS if f"Guard.{v}.submit" not in S)
+assert not _unused, f"form steps without a dialog.submit route: {_unused}"
+_unused = sorted(o for o in FORM_OPS if o not in S)
+assert not _unused, f"FORM_OPS names unknown operations: {_unused}"
 
 machine = {
     "Comment": "GitDesk UI state machine, modelled on GitHub Desktop. See docs/ux/ui-catalog.md for names and conventions.",

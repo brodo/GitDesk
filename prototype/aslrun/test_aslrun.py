@@ -149,6 +149,18 @@ class Tasks(unittest.TestCase):
                     live_state=lambda: world)
         self.assertIsInstance(ev, Succeeded)
 
+    def test_on_enter_runs_before_live_state_merge(self):
+        world = {"form": {"valid": False}}
+
+        def on_enter(name, st, data):
+            if name == "V":
+                world["form"]["valid"] = True  # e.g. the core initialises the form when its view opens
+
+        ex = Execution(machine({"V": {"Type": "Task", "Resource": "gitdesk:ui/V", "End": True}}, start="V"),
+                       live_state=lambda: world, on_enter=on_enter)
+        ev = ex.start()
+        self.assertEqual(ev.input["form"], {"valid": True})
+
 
 class Availability(unittest.TestCase):
     STATES = {
