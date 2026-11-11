@@ -15,7 +15,7 @@ for everything below. The UI machine itself is specified in
 ```
  shells (AppKit / WinUI 3 / GTK) ── render view models, send actions and form edits,
         │                            run platform effects (clipboard, open URL, pickers)
-        │  C ABI: send · resolve · edit · view       (JSON messages, generated types)
+        │  C ABI: messages in (queued) · events out (callback)   (JSON, generated types)
  ┌──────┴────────────────────────────────────────────────────────────┐
  │ bridge / host: routes each effect request to an executor            │
  │   ├─ Zig executors: git, files, network, clock      ← injected       │
@@ -128,24 +128,100 @@ make the core's requests explicit: "pushing asks for `Op.Push {branch: main}`". 
 is deterministic, randomized tests are cheap too. Good checks are "available actions are never
 rejected", "every dialog can be closed" and "the machine never fails".
 
-## 6. The C ABI (sketch)
+## 6. Threads, the core actor and the C ABI
+
+### 6.1 The runtime is synchronous
+
+The runtime has no async/await and needs none. Each call takes one message, updates the state and
+returns at once; it never waits.
+
+- **Waiting is data.** A request in flight is an entry in a table: the one pending foreground
+  request, and the background requests by id. Each entry stores what happens next: the `then`
+  target, the params and the user action. A later `resolve(id, …)` looks the entry up and carries
+  on. An async design would keep the same thing in a suspended function.
+- **The runtime never starts work.** It hands out requests; executors, shells and timers do the
+  work.
+- **No language support needed.** Nothing depends on async in the language, which suits Zig: it
+  no longer has language-level async (removed after 0.10).
+
+The prototype shows this in practice: `FakeGit.hold` keeps requests in flight while a test sends
+actions, starts tasks, and reports progress and results in any order, all through plain
+synchronous calls.
+
+### 6.2 One core thread with a mailbox
+
+The runtime and the app core aren't thread-safe. A single **core thread** owns them and handles
+one message at a time from its **mailbox**:
+
+| Message | Comes from |
+|---|---|
+| `send(action, payload)`, `edit(form, fields)` | Shells, on their UI threads |
+| `resolve(id, outcome)` for shell effects | Shells, once a platform effect is done |
+| `resolve(id, outcome)`, `progress(id, data)` | Zig executors, on worker threads |
+| `start_task(name)` | Timers owned by the core, e.g. every few minutes for `AutoFetch` |
+| `notify(kind, data)` | The file watcher, or a shell telling the core the app became active again |
+| `cancel(id)` | Shells (the user pressed Cancel); the core then tells the executor |
+
+Messages are handled in arrival order. When results arrive in an awkward order, request ids and
+snapshot versions (§7.1) sort it out; no locks around the model are needed.
+
+**Concurrency lives only in the executors.** Git, file and network work runs on a Zig thread pool,
+or whatever IO mechanism the executors use, and posts its outcome back to the mailbox. Executors
+serialize git commands per repository, so a background fetch and a foreground commit never touch
+the same repository at once (§7.6). Timers belong to the core's host side, not to the runtime: tests
+skip them and call `start_task` directly.
+
+### 6.3 Events are pushed to the shells
+
+Many events don't answer a shell call. A background fetch finishes, a clone reports progress, the
+file watcher reports a change. So the core delivers events through a **callback** instead of
+return values:
+
+- **Where it runs.** The callback runs on the core thread. Each shell immediately hands the event
+  to its UI thread: `DispatchQueue.main.async` on macOS, `DispatcherQueue.TryEnqueue` in WinUI 3,
+  `GLib.Idle.add` in GTK.
+- **Dropping events.** `Shown` events are complete snapshots, so a shell that falls behind may
+  drop all but the newest. It must not drop shell-effect requests.
+- **No deadlocks.** Message calls (`gd_send`, `gd_edit`, …) only queue a message, so they are
+  safe from anywhere, including inside the callback. Query calls like `gd_slice` wait for the core
+  thread, so they must be made from the UI thread, never from inside the callback.
+
+### 6.4 C ABI (sketch)
 
 ```c
-// all messages are UTF-8 JSON; types for Swift, C# and Vala are generated from the machine file
-gd_event* gd_send(gd_core*, const char* action, const char* payload_json);   // Shown | Requested | Rejected | …
-gd_event* gd_resolve(gd_core*, uint64_t request_id, const char* outcome_json);
-gd_event* gd_edit(gd_core*, const char* form, const char* fields_json);       // form edits re-render
-gd_event* gd_notify(gd_core*, const char* kind, const char* data_json);       // changes from outside
-gd_event* gd_start_task(gd_core*, const char* task);                         // e.g. "AutoFetch", from a timer
-gd_event* gd_progress(gd_core*, uint64_t request_id, const char* data_json);
-gd_event* gd_cancel(gd_core*, uint64_t request_id);                          // the executor then fails it: Cancelled
-char*     gd_slice(gd_core*, const char* list, uint32_t offset, uint32_t limit); // a window of a long list
-void gd_set_shell_executor(gd_core*, gd_shell_executor_fn, void* ctx);       // platform effects
+// All payloads are UTF-8 JSON. Types for Swift, C# and Vala are generated from the machine file.
+typedef void (*gd_event_fn)(void* ctx, const char* event_json);   // Shown | Rejected | Finished | Failed
+typedef void (*gd_effect_fn)(void* ctx, uint64_t request_id,       // a shell effect to run, e.g.
+                             const char* op, const char* payload_json); // Op.CopyToClipboard {"text": …}
+
+gd_core* gd_create(const char* machine_json, gd_event_fn on_event, gd_effect_fn on_effect, void* ctx);
+void     gd_destroy(gd_core*);
+
+// Messages: queued for the core thread; they return immediately. Outcomes arrive via on_event.
+void gd_start (gd_core*);
+void gd_send  (gd_core*, const char* action, const char* payload_json);
+void gd_edit  (gd_core*, const char* form, const char* fields_json);        // form field edits
+void gd_resolve(gd_core*, uint64_t request_id, const char* outcome_json);  // outcome of a shell effect
+void gd_cancel(gd_core*, uint64_t request_id);
+void gd_notify(gd_core*, const char* kind, const char* data_json);         // e.g. "appActivated"
+
+// Queries: answered by the core thread from memory (never IO). Call from the UI thread, not from on_event.
+char* gd_slice(gd_core*, const char* list, uint32_t offset, uint32_t limit);  // a window of a long list
+void  gd_free (char*);
 ```
 
-The core is a single-threaded actor. Zig executors run on worker threads and post their results
-back to it. Events reach the shells on their UI threads. JSON keeps the bridge easy to debug; a
+Several things stay inside the Zig core and have no ABI functions:
+- the Zig executors, which post `resolve` and `progress`
+- the file watcher, which posts `notify`
+- the timers, which post `start_task`
+
+The shells see only the events and the shell effects. JSON keeps the bridge easy to debug; a
 binary encoding can replace it later, behind the generated types.
+
+**In the prototype**, `uim.Host` stands in for the core thread. It turns `Requested` events into
+executor calls and resolves them synchronously, or later with `DEFER`. It doesn't model threads;
+the core's logic doesn't need them, and only the executor and bridge tests have to deal with real
+concurrency.
 
 ## 7. Decisions on the former open questions
 
@@ -230,3 +306,4 @@ The prototype already keeps that split: `uim.py` has no GitDesk logic.
 - Randomized tests over action sequences, with the checks from §5.
 - How the Zig executors queue git commands per repository, and whether a background fetch should
   be skipped or wait while a foreground git command runs.
+- How the mailbox and the event callback are implemented in Zig, and a stress test for them.

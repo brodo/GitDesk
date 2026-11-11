@@ -336,4 +336,4 @@ The project supplies an `App` with these hooks; none of them may do IO:
 - `slice(frame, list, offset, limit)`
 
 The Zig core is expected to provide the same model over its C ABI (see
-[architecture.md](../architecture.md), section 6).
+[architecture.md](../architecture.md), sections 6.2–6.4: one core thread, events pushed through a callback).
