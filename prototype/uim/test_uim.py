@@ -191,11 +191,13 @@ class Actions(unittest.TestCase):
                 "withParams": {"do": "D", "params": {"mode": "squash"}, "payload": {"properties": {"x": {"type": "string"}}}},
                 "override": {"do": "Op.A", "then": "D"},
             }, **{"global": True}),
-            "D": dialog({"submit": {"do": "Op.A", "validForm": True}, "close": {"do": "back"}}, form="F"),
+            "D": dialog({"submit": {"do": "Op.A", "validForm": True}, "close": {"do": "back"},
+                         "onX": {"do": "Home", "when": {"Variable": "$.params.x", "IsPresent": True}}},
+                        form="F", params={"properties": {"mode": {"type": "string"}, "x": {"type": "string"}}}),
             "Big": main({}),
             "Small": main({}),
         },
-        operations={"Op.A": {"then": "back"}},
+        operations={"Op.A": {"then": "back", "params": {"properties": {"mode": {"type": "string"}}}}},
         routes={"R": {"cases": [{"when": {"Variable": "$.payload.n", "NumericGreaterThan": 10}, "do": "Big"}],
                       "otherwise": "Small"}},
         global_={"g": {"do": "Op.A"}, "guarded": {"do": "Op.A"}},
@@ -235,7 +237,15 @@ class Actions(unittest.TestCase):
         self.assertEqual(ev.params, {"mode": "squash", "x": "1"})
         self.w.state["forms"]["F"] = {"valid": True}
         self.s.send("submit")
-        self.assertEqual(self.w.calls[-1].params, {"mode": "squash", "x": "1"}, "dialog params reach its operation")
+        self.assertEqual(self.w.calls[-1].params, {"mode": "squash"}, "the operation takes only what it declares")
+
+    def test_a_view_holds_only_the_params_it_declares(self):
+        self.s.send("withParams", {"x": "1"})
+        self.assertTrue(self.s.is_available("onX"), "when may read the top view's params")
+        self.assertEqual(self.s.send("onX").params, {}, "Home declares no params, so nothing carries over")
+        self.s.send("withParams")
+        self.assertEqual(self.s.top.params, {"mode": "squash"})
+        self.assertFalse(self.s.is_available("onX"))
 
     def test_valid_form_gate(self):
         self.s.send("withParams")
@@ -274,6 +284,38 @@ class Checks(unittest.TestCase):
         self.bad(doc({"Home": main({"a": {"do": "back", "then": "stay"}})}), "'then' only applies")
         self.bad(doc({"Home": main({"a": {"do": "Home"}}, form="Nope")}), "is not under state.properties.forms")
         self.bad(doc({"Home": main({})}, operations={"Home": {"then": "back"}}), "defined in both")
+
+    def test_required_params_must_be_supplied_on_every_way_in(self):
+        needs_id = {"required": ["id"], "properties": {"id": {"type": "string"}}}
+        item = dialog({"close": {"do": "back"}}, params=needs_id)
+        self.bad(doc({"Home": main({"open": {"do": "Item"}}), "Item": item}),
+                 "Home.open: reaches Item without its required params ['id']")
+        self.bad(doc({"Home": main({"open": {"do": "Op.X"}}), "Item": item}, operations={"Op.X": {"then": "Item"}}),
+                 "Home.open: reaches Item without its required params ['id']")
+        self.bad(doc({"Home": main({"go": {"do": "Op.X"}})}, operations={"Op.X": {"then": "back", "params": needs_id}}),
+                 "Home.go: reaches Op.X without its required params ['id']")
+        self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.params.id", "IsPresent": True}}})}),
+                 "$.params.id is not a declared param of the view")
+        for supplied in ({"payload": needs_id}, {"params": {"id": "7"}}):  # by the payload, or as a constant
+            Machine(doc({"Home": main({"open": {"do": "Item", **supplied}}), "Item": item}), FORMAT_SCHEMA)
+        Machine(doc({"Home": main({"open": {"do": "Item", "payload": needs_id}}),  # or by the view it is sent in
+                     "Item": dialog({"more": {"do": "Op.X"}, "close": {"do": "back"}}, params=needs_id)},
+                    operations={"Op.X": {"then": "back", "params": needs_id}}), FORMAT_SCHEMA)
+
+    def test_a_param_of_the_wrong_type_is_a_machine_bug(self):
+        number = {"properties": {"id": {"type": "integer"}}}
+        text = {"properties": {"id": {"type": "string"}}}
+        w = World()
+        s = w.session(doc({"Home": main({"open": {"do": "Item", "payload": text}, "run": {"do": "Op.X", "payload": text}}),
+                           "Item": dialog({"close": {"do": "back"}}, params=number),
+                           "Err": dialog({"close": {"do": "back"}})},
+                          operations={"Op.X": {"then": "back", "params": number}}, errors={"*": "Err"}))
+        s.start()
+        ev = s.send("run", {"id": "7"})
+        self.assertEqual((ev.view, ev.error["name"]), ("Err", "Internal"))
+        self.assertEqual(w.calls, [], "the operation never ran")
+        s.send("close")
+        self.assertEqual(s.send("open", {"id": "7"}).error, "Machine.Params")
 
     def test_runtime_failures(self):
         w = World()

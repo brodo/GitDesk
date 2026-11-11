@@ -253,11 +253,25 @@ class Machine:
         v = self.views[view]
         return {**(self.global_actions if v.get("global") else {}), **v["actions"]}
 
-    def payload_schema(self, spec: dict) -> dict:
-        schema = spec.get("payload", {})
+    def _object_schema(self, schema: dict) -> dict:
         if "$ref" in schema:
             schema = {**_resolve_ref(self.doc, schema["$ref"]), **{k: v for k, v in schema.items() if k != "$ref"}}
         return {"type": "object", "additionalProperties": False, **schema}
+
+    def payload_schema(self, spec: dict) -> dict:
+        return self._object_schema(spec.get("payload", {}))
+
+    def params_schema(self, name: str) -> dict:
+        """The params a view or operation declares (ui-machine-format.md, section 3.2). None declared: none held."""
+        spec = self.views.get(name) or self.operations[name]
+        return self._object_schema(spec.get("params", {}))
+
+    def scope(self, name: str, context: dict) -> tuple[dict, list[str]]:
+        """What view or operation `name` takes from `context`: only the params it declares.
+        Returns (params, problems); problems are schema violations, e.g. a missing required param."""
+        schema = self.params_schema(name)
+        params = {k: copy.deepcopy(v) for k, v in context.items() if k in schema.get("properties", {})}
+        return params, schema_errors(schema, params, self.doc, "params")
 
     def form_ids(self) -> set[str]:
         forms = self.state_schema.get("properties", {}).get("forms", {})
@@ -301,16 +315,28 @@ class Machine:
             if name not in RESERVED_TARGETS and self.kind_of(name) is None:
                 p.append(f"{where}: unknown target {name!r}")
 
-        def condition(where: str, cond: dict, roots: set[str]) -> None:
+        def declared(views: list[str]) -> set[str]:
+            names: set[str] = set()
+            for v in views:
+                try:
+                    names |= set(self.params_schema(v).get("properties", {}))
+                except MachineError:
+                    pass  # reported as an unresolvable $ref below
+            return names
+
+        def condition(where: str, cond: dict, roots: set[str], params: set[str] | None = None) -> None:
             for var in _variables(cond):
                 root = var.split(".")[1]
                 if root in ("view", "params", "payload", "error"):
                     if root not in roots:
                         p.append(f"{where}: {var} is not available here")
+                    elif root == "params" and params is not None and len(var.split(".")) > 2 \
+                            and var.split(".")[2] not in params:
+                        p.append(f"{where}: {var} is not a declared param of the view")
                 elif not self._state_path_exists(var):
                     p.append(f"{where}: {var} is not in the state schema")
 
-        def actions(where: str, acts: dict, view: dict | None) -> None:
+        def actions(where: str, acts: dict, view: dict | None, params: set[str]) -> None:
             for name, spec in acts.items():
                 w = f"{where}.{name}"
                 target(w, spec["do"])
@@ -319,7 +345,7 @@ class Machine:
                     if self.kind_of(spec["do"] if isinstance(spec["do"], str) else "") != "operation":
                         p.append(f"{w}: 'then' only applies when 'do' is an operation")
                 if "when" in spec:
-                    condition(f"{w}.when", spec["when"], {"view"})
+                    condition(f"{w}.when", spec["when"], {"view", "params"}, params)
                 if spec.get("validForm") and not (view and view.get("form")):
                     p.append(f"{w}: validForm needs a view with a form")
                 try:
@@ -327,13 +353,13 @@ class Machine:
                 except MachineError as e:
                     p.append(f"{w}.payload: {e}")
 
-        actions("global", self.global_actions, None)
+        actions("global", self.global_actions, None, declared([n for n, v in self.views.items() if v.get("global")]))
         for name, view in self.views.items():
             if view.get("form") and view["form"] not in forms:
                 p.append(f"{name}.form: {view['form']!r} is not under state.properties.forms")
             if view["kind"] != "main" and not view["actions"]:
                 p.append(f"{name}: a {view['kind']} needs at least one action to leave it")
-            actions(name, view["actions"], view)
+            actions(name, view["actions"], view, declared([name]))
         for name, route in self.routes.items():
             for i, case in enumerate(route["cases"]):
                 condition(f"{name}.cases[{i}]", case["when"], {"view", "params", "payload", "error"})
@@ -359,12 +385,55 @@ class Machine:
                     p += [f"{name}.{key}: {e}" for e in self._unresolved_refs(op[key])]
         for where, schema in [("state", self.state_schema)] + [
                 (f"{v}.{a}.payload", spec["payload"]) for v, view in self.views.items()
-                for a, spec in view["actions"].items() if "payload" in spec]:
+                for a, spec in view["actions"].items() if "payload" in spec] + [
+                (f"{n}.params", spec["params"]) for section in (self.views, self.operations)
+                for n, spec in section.items() if "params" in spec]:
             p += [f"{where}: {e}" for e in self._unresolved_refs(schema, self.state_schema if where == "state"
                                                                  else self.doc)]
         if not p:
             p += [f"{n}: unreachable from start" for n in sorted(set(seen) - self._reachable())]
+        if not p:
+            p += self._missing_params()
         return p
+
+    def _missing_params(self) -> list[str]:
+        """Every required param of a view or operation must be supplied on every way that leads to it:
+        by the view the action is sent in (its required params), the action's constant `params`, or
+        the required fields of its payload."""
+        found: list[str] = []
+
+        def required(name: str) -> set[str]:
+            return set(self.params_schema(name).get("required", []))
+
+        def walk(where: str, start: list[Any], supplied: set[str]) -> None:
+            seen, todo = set(), list(start)
+            while todo:
+                t = todo.pop()
+                name = t["replace"] if isinstance(t, dict) else t
+                if name in RESERVED_TARGETS or name in seen:
+                    continue
+                seen.add(name)
+                kind = self.kind_of(name)
+                if kind == "route":
+                    route = self.routes[name]
+                    todo += [c["do"] for c in route["cases"]] + [route["otherwise"]]
+                    continue
+                missing = sorted(required(name) - supplied)
+                if missing:
+                    found.append(f"{where}: reaches {name} without its required params {missing}")
+                if kind == "operation":
+                    op = self.operations[name]
+                    todo += [op["then"], *op.get("errors", {}).values(), *self.errors.values()]
+
+        for view in self.views:
+            for action, spec in self.actions_of(view).items():
+                payload = self.payload_schema(spec)
+                supplied = required(view) | set(spec.get("params", {})) | set(payload.get("required", []))
+                walk(f"{view}.{action}", [spec["do"]] + ([spec["then"]] if "then" in spec else []), supplied)
+        walk("start", [self.doc["start"]], set())
+        for name, task in self.tasks.items():
+            walk(f"tasks.{name}", [task["op"]], set())
+        return found
 
     def _unresolved_refs(self, schema: Any, root: Any = None) -> list[str]:
         root = self.doc if root is None else root
@@ -735,7 +804,7 @@ class Runtime:
         if spec is None:
             return f"{view} has no action {action!r}"
         live = self._live()
-        if "when" in spec and not evaluate(spec["when"], {**live, "view": view}):
+        if "when" in spec and not evaluate(spec["when"], {**live, "view": view, "params": self.top.params}):
             return "not available in the current state"
         if spec.get("validForm"):
             form = self.machine.views[view]["form"]
@@ -753,7 +822,11 @@ class Runtime:
     def _kind(self, view: str) -> str:
         return self.machine.views[view]["kind"]
 
-    def _show(self, view: str, params: dict) -> None:
+    def _show(self, view: str, context: dict) -> str | None:
+        """Open `view` with the params it declares, taken from `context`. Returns a problem, or None."""
+        params, problems = self.machine.scope(view, context)
+        if problems:
+            return f"{view}: " + "; ".join(problems[:3])
         kind = self._kind(view)
         if kind == "main":
             while self.stack:
@@ -765,8 +838,9 @@ class Runtime:
             while self.stack and self._kind(self.top.view) in TRANSIENT_RANK:
                 self._pop()
             if self.stack and self.top.view == view:
-                return
-        self._push(Frame(view, copy.deepcopy(params)))
+                return None
+        self._push(Frame(view, params))
+        return None
 
     def _running(self) -> list[dict]:
         requests = ([self.pending.request] if self.pending else []) + list(self.background.values())
@@ -819,8 +893,8 @@ class Runtime:
                 return self._shown()
             kind = self.machine.kind_of(target)
             if kind == "view":
-                self._show(target, params)
-                return self._shown()
+                problem = self._show(target, params)
+                return self._fail("Machine.Params", problem) if problem else self._shown()
             if kind == "route":
                 route = self.machine.routes[target]
                 ctx = {**self._live(), "view": self.top.view if self.stack else None,
@@ -828,7 +902,11 @@ class Runtime:
                 target = next((c["do"] for c in route["cases"] if evaluate(c["when"], ctx)), route["otherwise"])
                 continue
             # operation: the app core turns it into one effect request, or does it itself
-            call = OpCall(target, action, copy.deepcopy(payload), copy.deepcopy(params),
+            scoped, problems = self.machine.scope(target, params)
+            if problems:  # a machine bug the checker could not see (a param of the wrong type)
+                return self._on_error(target, OpError("Internal", f"{target} params: " + "; ".join(problems[:3])),
+                                      None, action, payload, params)
+            call = OpCall(target, action, copy.deepcopy(payload), scoped,
                           self.top.view if self.stack else None, [f.view for f in self.stack])
             try:
                 request_payload = self.app.prepare(call)

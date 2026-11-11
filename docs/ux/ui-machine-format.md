@@ -94,6 +94,7 @@ A **target** says where to go next. It can be any of these:
 | `actions` | The actions this view accepts (section 3.1). Every view other than a main view needs at least one action, so it can be left |
 | `global` | `true` to also accept the top-level `global` actions. If a view and `global` define the same action, the view's version wins |
 | `form` | A form id. While the view is open, the core publishes `$.forms.<id>` (section 8) |
+| `params` | JSON Schema of the params the view holds (section 3.2). Without it the view holds none |
 | `comment` | Free text |
 
 The runtime keeps a **stack** of open views, each with its **params**. The bottom of the stack is
@@ -121,10 +122,10 @@ uses these to set up and discard per-view state, such as a dialog's form.
 | Key | Meaning |
 |---|---|
 | `do` | Required. The target to go to |
-| `when` | A condition (section 6). The action is **available** only while it holds. It may read the live state and `$.view` (the top view's name) |
+| `when` | A condition (section 6). The action is **available** only while it holds. It may read the live state, `$.view` (the top view's name) and `$.params` (the top view's params) |
 | `validForm` | `true` means the action also needs `$.forms.<form of this view>.valid` to be `true`. A missing form counts as invalid |
 | `payload` | JSON Schema of the action's payload. It's always an object, and `additionalProperties` is `false` unless set otherwise. Without `payload`, the payload must be empty |
-| `params` | Constant fields added to the payload, e.g. `{"strategy": "squash"}`. Lets two actions share a dialog |
+| `params` | Constant fields added to the action's context (section 3.2), e.g. `{"strategy": "squash"}`. Lets two actions share a dialog |
 | `then` | Only allowed when `do` is an operation. Replaces that operation's `then` for this action, e.g. a link in Settings that opens a browser but keeps Settings open |
 
 **Availability** depends only on the action's definition and the current state. An action is
@@ -142,11 +143,40 @@ check, `Runtime.is_available(action)`, or read `actions` from the `Shown` event.
 2. Otherwise the current error is cleared, `params` is merged into the payload, and the runtime
    resolves `do` until a view is shown, the session ends, or the machine fails.
 
-**Params** carry context from one view to the next. Any view opened while resolving an action gets
-the top view's params, plus the action's `params`, plus its payload. For example,
-`changes.file.contextMenu {path}` opens the menu with `{path}`. The menu's `changes.file.discard`
-then opens `ConfirmDiscardChangesDialog`, which still has `{path}`, and its submit hands `{path}` to
-`Op.DiscardChanges`.
+### 3.2 Params
+
+Params carry context from one view to the next, such as the file a context menu was opened on.
+Why they are declared: [ADR 0009](../adr/0009-views-and-operations-declare-their-params.md).
+
+```json
+"ChangedFileContextMenu": { "kind": "menu", "params": { "$ref": "#/$defs/Path" }, "actions": { "…" } },
+"ConfirmDiscardChangesDialog": {
+  "kind": "dialog",
+  "params": { "properties": { "path": { "type": "string" }, "from": { "type": "integer" }, "to": { "type": "integer" } } },
+  "actions": { "…" }
+}
+```
+
+- **Context.** Each action has a context: the top view's params, plus the action's `params`, plus
+  its payload. Later ones win. The context stays the same while the action is resolved, through
+  routes, operations and their error routes.
+- **Declaring.** A view or an operation declares the params it holds with `params`, a JSON Schema
+  like `payload`: always an object, with `additionalProperties` `false` unless set otherwise.
+- **Scoping.** A view that opens takes only its declared properties from the context, and an
+  operation's `OpCall.params` holds only its declared properties. Everything else is dropped. A
+  view or operation without `params` holds none, so a main view doesn't carry the context of the
+  menu or dialog the user came from.
+- **Required params.** The checker makes sure every `required` param is supplied on every way that
+  leads to the view or operation (section 9). An action that only makes sense with an optional
+  param says so in its `when`, e.g. `{"Variable": "$.params.sha", "IsPresent": true}`.
+- **A wrong type** is a bug in the machine that the checker can't see. An operation then fails
+  with the error `Internal` before the app core sees it; a view fails the session with
+  `Machine.Params`.
+
+For example, `changes.file.contextMenu {path}` opens `ChangedFileContextMenu`, which holds
+`{path}`. Its `changes.file.discard` opens `ConfirmDiscardChangesDialog`, which also declares
+`path`, and the submit hands `{path}` to `Op.DiscardChanges`. Going from the menu to `HistoryView`
+drops `path`, because that view doesn't declare it.
 
 ## 4. Routes
 
@@ -210,6 +240,7 @@ The executor's result goes to the app core's reducer, which updates the model th
 
 | Key | Meaning |
 |---|---|
+| `params` | JSON Schema of the params the operation reads from the action's context (section 3.2). Without it `OpCall.params` is empty |
 | `cancellable` | `true` means the user may cancel the request while it runs. The executor then fails it with the error `Cancelled`, which is routed like any other error |
 | `request` | JSON Schema of the request payload. The runtime checks it before the request leaves the core; a mismatch is the error `Internal` and no request is made |
 | `result` | JSON Schema of a successful result. The runtime checks it on `resolve`; a mismatch is the error `Internal` and the result isn't applied |
@@ -303,15 +334,20 @@ listed under `state.properties.forms.properties`.
 - It doesn't match `ui-machine.schema.json`.
 - A name is defined twice, or uses a reserved target word.
 - A target is unknown, or `{"replace": …}` is given a reserved word.
-- A condition reads a variable that isn't in the state schema, or reads `$.payload`, `$.params` or
-  `$.error` where they aren't available (in `when`).
+- A condition reads a variable that isn't in the state schema, or reads `$.payload` or `$.error`
+  where they aren't available (in `when`).
+- A `when` reads a `$.params` name that the view doesn't declare. For a global action, at least
+  one global view must declare it.
+- A view or operation can be reached without one of its required params. A param counts as
+  supplied if the view the action is sent in requires it, if the action sets it in `params`, or if
+  the action's payload requires it. `start` and tasks supply none.
 - `validForm` is used on a view without a form, or a view's `form` isn't declared under
   `state.properties.forms`.
 - `then` is used on an action whose `do` isn't an operation.
 - A view other than a main view has no actions.
 - A task's `op` isn't an operation, or its `when` reads something it may not.
-- A `$ref` in a schema (`state`, a payload, or an operation's `request` or `result`) can't be
-  resolved.
+- A `$ref` in a schema (`state`, a payload, `params`, or an operation's `request` or `result`)
+  can't be resolved.
 - A view, route or operation can't be reached from `start` or from a task.
 
 ## 10. Runtime contract
@@ -324,7 +360,7 @@ These are the events the runtime produces, in the reference runtime's names:
 | `Requested(request)` | Run `request` (id, op, payload, background, cancellable) and report back with `resolve` |
 | `Rejected(action, reason, shown)` | The action was refused and nothing ran: not available, an invalid payload, or busy. `shown` is the last view shown |
 | `Finished` | `quit` was reached |
-| `Failed(error, cause)` | The machine is broken: an error with no route, or more than 1000 steps without showing a view |
+| `Failed(error, cause)` | The machine is broken: an error with no route, a view opened with a param of the wrong type, or more than 1000 steps without showing a view |
 
 The runtime has this API:
 - `start()` begins.

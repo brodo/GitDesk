@@ -242,6 +242,45 @@ class Navigation(unittest.TestCase):
         d = Driver().act("repository.remove.open")
         self.assertEqual(d.act("dialog.submit", moveToTrash=False).stack, ["NoRepositoriesView"])
 
+    def requests(self, d, op):
+        return [r.payload for r in d.git.requests if r.op == op]
+
+    def test_a_context_menus_branch_does_not_follow_the_user_to_another_view(self):
+        d = Driver().act("branchList.toggle").act("branch.contextMenu", branch="feature-x").act("view.history")
+        self.assertEqual(d.shown.params, {})
+        d.act("branch.delete.open").act("dialog.submit")
+        self.assertEqual(self.requests(d, "Op.DeleteBranch"), [{"branch": "main", "deleteRemote": False}])
+        d = Driver().act("branchList.toggle").act("branch.contextMenu", branch="feature-x")
+        d.act("branch.delete.open").act("dialog.submit")
+        self.assertEqual(self.requests(d, "Op.DeleteBranch"), [{"branch": "feature-x", "deleteRemote": False}])
+
+    def test_a_checked_out_commit_is_not_the_base_of_later_branches(self):
+        d = Driver().act("view.history")
+        old = d.git.repo.commits[1]["sha"]
+        d.act("commit.contextMenu", sha=old).act("commit.checkout").act("dialog.submit")
+        self.assertEqual((d.view, d.shown.params, self.requests(d, "Op.CheckoutCommit")), ("ChangesView", {}, [{"sha": old}]))
+        d.act("branch.new.open").edit("CreateBranchDialog", name="topic").act("dialog.submit")
+        self.assertEqual(self.requests(d, "Op.CreateBranch"), [{"name": "topic", "from": None}])
+        d = Driver().act("view.history").act("commit.contextMenu", sha=old).act("commit.createBranch")
+        d.edit("CreateBranchDialog", name="topic").act("dialog.submit")
+        self.assertEqual(self.requests(d, "Op.CreateBranch"), [{"name": "topic", "from": old}])
+
+    def test_discard_all_discards_all_after_a_file_menu(self):
+        d = Driver().act("view.history").act("commitFile.contextMenu", path="app.js").act("view.changes")
+        d.act("changes.discardAll").act("dialog.submit")
+        self.assertEqual((self.requests(d, "Op.DiscardChanges"), d.git.repo.changes), ([{"all": True}], []))
+
+    def test_actions_on_a_commit_or_file_need_one(self):
+        d = Driver()
+        for action in ("commit.copySha", "file.copyPath", "file.reveal"):
+            self.assertFalse(d.can(action), action)
+        d.act("changes.file.contextMenu", path="app.js")
+        self.assertTrue(d.can("file.copyPath") and d.can("file.reveal") and not d.can("commit.copySha"))
+        d.act("file.copyPath")
+        self.assertEqual(d.shell.clipboard, "app.js")
+        d.act("view.history").act("commit.contextMenu", sha=d.git.repo.commits[0]["sha"]).act("commit.copySha")
+        self.assertEqual(d.shell.clipboard, d.git.repo.commits[0]["sha"])
+
     def test_unknown_action_is_rejected_and_quit(self):
         d = Driver()
         self.assertTrue(d.act("no.such.action").rejected)

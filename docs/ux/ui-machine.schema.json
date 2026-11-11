@@ -61,6 +61,7 @@
         "comment": { "type": "string" },
         "form": { "type": "string", "description": "Form id; the core publishes $.forms.<id>.valid while the view is open." },
         "global": { "type": "boolean", "description": "Also offer the top-level global actions." },
+        "params": { "type": "object", "description": "JSON Schema of the params this view holds (object; additionalProperties defaults to false). It takes only these from the action's context; without `params` it holds none." },
         "actions": { "$ref": "#/$defs/actions" }
       }
     },
@@ -76,10 +77,10 @@
       "properties": {
         "do": { "$ref": "#/$defs/target" },
         "then": { "$ref": "#/$defs/target", "description": "Overrides the operation's `then` for this action (only when `do` is an operation)." },
-        "when": { "$ref": "#/$defs/condition", "description": "The action is available only while this holds. May read live state and $.view." },
+        "when": { "$ref": "#/$defs/condition", "description": "The action is available only while this holds. May read live state, $.view and $.params (the top view's params)." },
         "validForm": { "type": "boolean", "description": "Also requires $.forms.<view form>.valid." },
         "payload": { "type": "object", "description": "JSON Schema of the payload (object; additionalProperties defaults to false)." },
-        "params": { "type": "object", "description": "Constant parameters added to the payload, e.g. {\"strategy\": \"squash\"}." },
+        "params": { "type": "object", "description": "Constant parameters added to the action's context, e.g. {\"strategy\": \"squash\"}." },
         "comment": { "type": "string" }
       }
     },
@@ -113,6 +114,7 @@
         "comment": { "type": "string" },
         "then": { "$ref": "#/$defs/target" },
         "errors": { "$ref": "#/$defs/errorMap" },
+        "params": { "type": "object", "description": "JSON Schema of the params this operation holds (object; additionalProperties defaults to false). It takes only these from the action's context; without `params` it holds none." },
         "cancellable": { "type": "boolean", "description": "The user may cancel the request; the executor then fails it with the error Cancelled." },
         "request": { "type": "object", "description": "JSON Schema of the effect request's payload. Checked before the request leaves the core." },
         "result": { "type": "object", "description": "JSON Schema of a successful result. Checked when the request is resolved." }
