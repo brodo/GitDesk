@@ -97,7 +97,7 @@ class GitDeskSim(AppSim):
 def make(machine: Machine | None = None) -> tuple[Host, GitDeskSim]:
     """A fresh GitDesk with two repositories, one with a history long enough to page."""
     fake_executors._sha = (f"{n:07x}" for n in itertools.count(0x4e99f16))  # the same ids in every run
-    git = FakeGit(repositories=("gitdesk-ux-test", "other"), history=70)
+    git = FakeGit(repositories=("~/Documents/GitHub/gitdesk-ux-test", "~/work/other"), history=70)
     host = gitdesk_host(git, machine=machine)
     return host, GitDeskSim(git, host)
 

@@ -316,6 +316,10 @@ request runs:
   outcome: status, result and error. It also ignores a snapshot of a repository that isn't
   current, such as a late report from a file watcher. Only the operations that change the current
   repository (open, create, clone, switch, remove) are exempt.
+- **Repository identity.** A repository is identified by the path of its working tree,
+  everywhere: in the model, in snapshots, in params and requests. Its name in the UI is the last
+  part of the path, so two repositories may share a name
+  ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)).
 - **File watching** stays `notify`. It needs no request and no result, only "something changed,
   here is the new status".
 

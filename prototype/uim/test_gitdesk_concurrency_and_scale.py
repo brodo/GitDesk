@@ -144,11 +144,24 @@ class BackgroundWork(unittest.TestCase):
         self.assertEqual((d.app.m["history"]["comparing"], d.app.m["history"]["tab"], d.app.m["inflight"]),
                          (True, "ahead", {}))
 
-    def test_a_repository_added_again_keeps_counting_its_snapshots(self):
-        d = D()
-        before = d.app.status["version"]
-        d.git.op_CreateRepository({"name": "gitdesk-ux-test"})
-        self.assertGreater(d.git.repo.status()["version"], before)
+    def test_two_repositories_may_share_a_name(self):
+        d = D().act("repository.create.open").edit("CreateRepositoryDialog", name="gitdesk-ux-test", path="~/work")
+        d.act("dialog.submit")
+        self.assertEqual(d.app.m["repositories"], ["~/Documents/GitHub/gitdesk-ux-test", "~/work/gitdesk-ux-test"])
+        self.assertEqual((d.app.m["current"], d.app.status["repository"]), ("~/work/gitdesk-ux-test",) * 2)
+        d.act("repositoryList.toggle")
+        self.assertEqual([r["name"] for r in d.ev.view_model["repositories"]], ["gitdesk-ux-test"] * 2)
+
+    def test_a_path_holds_one_repository(self):
+        d = D().act("repository.create.open").edit("CreateRepositoryDialog", name="gitdesk-ux-test")
+        self.assertFalse(d.form("CreateRepositoryDialog")["valid"], "the form says so before it is sent")
+        self.assertFalse(d.can("dialog.submit"))
+        with self.assertRaises(OpError) as raised:
+            d.git.op_CreateRepository({"name": "gitdesk-ux-test", "path": "~/Documents/GitHub"})
+        self.assertEqual(raised.exception.name, "Repository.Exists")
+        d.act("dialog.cancel").act("repository.addLocal.open").edit("AddLocalRepositoryDialog", path="~/Documents/GitHub/gitdesk-ux-test")
+        d.act("dialog.submit")
+        self.assertEqual((d.app.m["repositories"], d.stack), (["~/Documents/GitHub/gitdesk-ux-test"], ["ChangesView"]), "adding it again shows it")
 
     def test_a_task_runs_once_and_only_when_allowed(self):
         d = D()
@@ -206,7 +219,7 @@ class ProgressAndCancel(unittest.TestCase):
         self.assertEqual(d.ev.view_model["activity"], [{"op": "Op.CloneRepository", "task": None,
                                                         "progress": {"phase": "Receiving objects", "percent": 40}}])
         d.complete("Op.CloneRepository")
-        self.assertEqual((d.ev.stack, d.app.m["current"]), (["ChangesView"], "big-repo"))
+        self.assertEqual((d.ev.stack, d.app.m["current"]), (["ChangesView"], "~/Documents/GitHub/big-repo"))
         self.assertNotIn("activity", d.ev.view_model)
 
     def test_cancelling_a_clone_keeps_the_dialog(self):
@@ -217,7 +230,7 @@ class ProgressAndCancel(unittest.TestCase):
         self.assertEqual(d.form("CloneRepositoryDialog")["values"]["source"], "octo/big-repo", "input kept")
         self.assertIn("dialog.submit", d.ev.actions, "the user can try again")
         self.assertEqual(([r.op for r in d.git.cancelled], d.app.m["repositories"]),
-                         (["Op.CloneRepository"], ["gitdesk-ux-test"]))
+                         (["Op.CloneRepository"], ["~/Documents/GitHub/gitdesk-ux-test"]))
 
     def test_only_cancellable_requests_can_be_cancelled(self):
         d = D().edit("CommitMessageForm", summary="Slow commit")

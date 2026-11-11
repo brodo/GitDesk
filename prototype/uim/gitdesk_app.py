@@ -16,7 +16,9 @@ No IO happens here. Git facts arrive as data from executors, in this shape ("sta
      "commits": [{"sha": str, "summary": str, "pushed": bool, "tags": [str]}],   # first page, newest first
      "totalCommits": int}
 
-The JSON Schema of this snapshot is $defs.Status in docs/ux/gitdesk-ui.json. Versions count per
+The JSON Schema of this snapshot is $defs.Status in docs/ux/gitdesk-ui.json. A repository is
+identified by its path: "repository", here and in every param, payload and request, is that path;
+the name shown is its last part. Versions count per
 repository. A snapshot with a lower version than the one the model holds for that repository is
 stale (a slow request finished after a newer one) and is ignored. So is a snapshot of a repository
 that is not the current one, and the whole outcome of a request that was made for another
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import copy
 import re
+from pathlib import PurePosixPath
 from typing import Any, Callable
 
 from uim import App, Frame, OpCall, OpError
@@ -330,10 +333,16 @@ def _merge(app: GitDeskApp, call: OpCall) -> dict:
     return copy.deepcopy(app.form_values("MergeDialog"))
 
 
+def repository_name(path: str | None) -> str | None:
+    """What a repository is called in the UI: the last part of its path."""
+    return PurePosixPath(path).name if path else None
+
+
 def _copy(app: GitDeskApp, call: OpCall) -> dict:
     p, s = call.params, app.status
-    text = {"repository.copyName": p.get("repository") or s["repository"],
-            "repository.copyPath": f"~/Documents/GitHub/{p.get('repository') or s['repository']}",
+    repository = p.get("repository") or s["repository"]
+    text = {"repository.copyName": repository_name(repository),
+            "repository.copyPath": repository,
             "branch.copyName": _branch_of(app, call),
             "commit.copySha": p.get("sha"),
             "commit.copyTag": ", ".join((app.selected_commit() or {}).get("tags", [])),
@@ -552,8 +561,9 @@ VIEW_MODELS: dict[str, Callable[[GitDeskApp, Frame], dict]] = {
         "branches": [{"name": b, "current": b == app.status["branch"], "default": b == app.status["defaultBranch"],
                       "published": b in app.status["published"]} for b in app.status["branches"]],
     },
-    "RepositoryListFoldout": lambda app, frame: {"repositories": list(app.m["repositories"]),
-                                                 "current": app.m["current"]},
+    "RepositoryListFoldout": lambda app, frame: {
+        "repositories": [{"path": r, "name": repository_name(r)} for r in app.m["repositories"]],
+        "current": app.m["current"]},
     "ConflictsDialog": lambda app, frame: {"operation": app.status["operation"],
                                            "conflicts": list(app.status["conflicts"])},
     "StashView": lambda app, frame: {"branch": app.status["branch"], "hasStash": app.status["stash"]},
@@ -614,6 +624,10 @@ def _commit_message(_app: GitDeskApp, v: dict):
     return errors, hints
 
 
+def _taken(app: GitDeskApp, path: str, field: str) -> dict:
+    return {field: f"{path} already holds a repository"} if path in app.m["repositories"] else {}
+
+
 def _all_tags(app: GitDeskApp) -> set:
     return {t for c in app.m["history"]["commits"] for t in c["tags"]}
 
@@ -621,11 +635,12 @@ def _all_tags(app: GitDeskApp) -> set:
 VALIDATORS: dict[str, Callable[[GitDeskApp, dict], tuple[dict, dict]]] = {
     "WelcomeConfigureGit": _identity,
     "AppSettingsDialog": _identity,
-    "CreateRepositoryDialog": lambda app, v: (_required(v, "name", "path"),
-                                              {"path": f"The repository will be created at {v['path']}/{v['name']}"}
-                                              if v.get("name") else {}),
+    "CreateRepositoryDialog": lambda app, v: (
+        _required(v, "name", "path") or _taken(app, f"{v['path']}/{v['name']}", "name"),
+        {"path": f"The repository will be created at {v['path']}/{v['name']}"} if v.get("name") else {}),
     "AddLocalRepositoryDialog": lambda app, v: (_required(v, "path"), {}),
-    "CloneRepositoryDialog": lambda app, v: (_required(v, "source", "path"), {}),
+    "CloneRepositoryDialog": lambda app, v: (
+        _required(v, "source", "path") or _taken(app, f"{v['path']}/{PurePosixPath(v['source']).name}", "path"), {}),
     "PublishRepositoryDialog": lambda app, v: (_required(v, "name"), {}),
     "RepositorySettingsDialog": lambda app, v: ({}, {}),
     "CreateAliasDialog": lambda app, v: (_required(v, "alias"), {}),

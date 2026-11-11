@@ -31,7 +31,7 @@ _sha = (f"{n:07x}" for n in itertools.count(0x4e99f16))
 
 @dataclass
 class FakeRepo:
-    name: str
+    path: str  # where it is on disk: this is what identifies a repository
     remote: bool = True
     branch: str = "main"
     default: str = "main"
@@ -54,7 +54,7 @@ class FakeRepo:
     def status(self) -> dict:
         return {
             "version": next(self.versions), "totalCommits": len(self.commits),
-            "repository": self.name, "branch": self.branch, "defaultBranch": self.default,
+            "repository": self.path, "branch": self.branch, "defaultBranch": self.default,
             "branches": list(self.branches), "published": sorted(self.published), "remote": self.remote,
             "ahead": self.ahead, "behind": self.behind, "unpushedTags": self.unpushed_tags,
             "changes": copy.deepcopy(self.changes), "stash": bool(self.stash), "operation": self.operation,
@@ -76,10 +76,10 @@ def _info(commit: dict) -> dict:
 class FakeGit:
     """Answers core requests from an in-memory repository. `fail_next` injects errors."""
 
-    def __init__(self, welcome_completed: bool = True, repositories: tuple = ("gitdesk-ux-test",),
+    def __init__(self, welcome_completed: bool = True, repositories: tuple = ("~/Documents/GitHub/gitdesk-ux-test",),
                  history: int = 0):
         self.welcome_completed = welcome_completed
-        self.repos = {name: FakeRepo(name) for name in repositories}
+        self.repos = {path: FakeRepo(path) for path in repositories}
         self.current = repositories[0] if repositories else None
         if history and self.current:  # a long history, for paging
             self.repo.commits = [{"sha": next(_sha), "summary": f"Commit {n}", "pushed": True, "tags": [],
@@ -183,21 +183,25 @@ class FakeGit:
     def op_SignIn(self, p):
         return {"account": {"login": "ada", "host": p.get("host") or "github.com"}}
 
-    def _add(self, name, remote):
-        known = self.repos.get(name)  # a repository added again keeps counting its snapshots
-        self.repos[name] = FakeRepo(name, remote=remote, changes=[], published={"main"} if remote else set(),
-                                    branches=["main"], **({"versions": known.versions} if known else {}))
-        self.current = name
-        return {"repository": name}
+    def _add(self, path, remote):
+        if path in self.repos:
+            raise OpError("Repository.Exists", f"{path} already holds a repository")
+        self.repos[path] = FakeRepo(path, remote=remote, changes=[], published={"main"} if remote else set(),
+                                    branches=["main"])
+        self.current = path
+        return {"repository": path}
 
     def op_CreateRepository(self, p):
-        return self._add(p["name"], remote=False)
+        return self._add(f"{p['path']}/{p['name']}", remote=False)
 
     def op_AddLocalRepository(self, p):
-        return self._add(PurePosixPath(p["path"]).name, remote=False)
+        if p["path"] in self.repos:  # already in the list: show it
+            self.current = p["path"]
+            return {"repository": p["path"]}
+        return self._add(p["path"], remote=False)
 
     def op_CloneRepository(self, p):
-        return self._add(PurePosixPath(p["source"]).name, remote=True)
+        return self._add(f"{p['path']}/{PurePosixPath(p['source']).name}", remote=True)
 
     def op_SwitchRepository(self, p):
         self.current = p["repository"]

@@ -223,12 +223,14 @@ class Conflicts(unittest.TestCase):
 
 class ShellEffects(unittest.TestCase):
     def test_copy_and_open_go_to_the_shell(self):
-        d = Driver().act("repositoryList.toggle").act("repository.contextMenu", repository="gitdesk-ux-test")
+        d = Driver().act("repositoryList.toggle").act("repository.contextMenu", repository="~/Documents/GitHub/gitdesk-ux-test")
         d.act("repository.copyName")
         self.assertEqual((d.shell.clipboard, d.stack), ("gitdesk-ux-test", ["ChangesView", "RepositoryListFoldout"]))
+        d.act("repository.contextMenu", repository="~/Documents/GitHub/gitdesk-ux-test").act("repository.copyPath")
+        self.assertEqual(d.shell.clipboard, "~/Documents/GitHub/gitdesk-ux-test")
         d.act("dismiss").act("app.settings.open").act("git.config.edit")
         self.assertEqual((d.view, d.shell.opened[-1]["what"]), ("AppSettingsDialog", "git.config.edit"))
-        self.assertEqual([name for name, _ in d.host.log if name == "shell"], ["shell", "shell"])
+        self.assertEqual([name for name, _ in d.host.log if name == "shell"], ["shell"] * 3)
 
 
 class Navigation(unittest.TestCase):

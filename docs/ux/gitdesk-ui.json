@@ -204,7 +204,7 @@
       "additionalProperties": false,
       "properties": {
         "version": {"type": "integer", "minimum": 0},
-        "repository": {"type": ["string", "null"]},
+        "repository": {"type": ["string", "null"], "description": "The path of the repository; this identifies it."},
         "branch": {"type": "string", "minLength": 1},
         "defaultBranch": {"type": "string", "minLength": 1},
         "branches": {"type": "array", "items": {"type": "string", "minLength": 1}},
