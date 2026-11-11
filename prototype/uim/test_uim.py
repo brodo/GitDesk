@@ -459,6 +459,22 @@ class TasksProgressCancelTyped(unittest.TestCase):
         self.assertEqual((ev.view, ev.busy, [r["op"] for r in ev.running]), ("Home", "Op.Slow", ["Op.Slow"]))
         self.assertEqual(self.rt.resolve(fg.id, result={}).view, "Elsewhere")
 
+    def test_app_core_bugs_in_a_task_become_internal_errors(self):
+        def boom(*_):
+            raise KeyError("bug")
+        app, apply, prepare = self.rt.app, self.rt.app.apply, self.rt.app.prepare
+        app.apply = boom
+        ev = self.rt.resolve(self.rt.start_task("Tick").request.id, result={})
+        self.assertEqual((ev.view, ev.error, self.w.applied), ("Home", None, [("Op.Bg", "Internal")]), "a reducer bug")
+        app.apply, app.prepare = apply, boom
+        self.assertEqual((self.rt.start_task("Tick").view, self.w.applied[-1]), ("Home", ("Op.Bg", "Internal")),
+                         "a bug while building the request")
+        self.w.pure, app.prepare, app.apply = {"Op.Bg"}, prepare, boom
+        self.assertEqual((self.rt.start_task("Tick").view, len(self.w.applied)), ("Home", 3), "a task without a request")
+        self.w.pure, app.apply, app.apply_error = set(), apply, boom
+        ev = self.rt.resolve(self.rt.start_task("Tick").request.id, error=OpError("Offline"))
+        self.assertEqual((type(ev), ev.error), (Failed, "Internal"), "only a bug in apply_error fails the machine")
+
     def test_task_when_and_single_instance(self):
         self.rt.start_task("Tick")
         self.assertEqual(self.rt.start_task("Tick").reason, "already running")
@@ -498,6 +514,51 @@ class TasksProgressCancelTyped(unittest.TestCase):
             Machine(d, FORMAT_SCHEMA)
         self.assertIn("is not an operation", str(cm.exception))
         self.assertIn("unresolvable $ref", str(cm.exception))
+
+
+class Revisions(unittest.TestCase):
+    """Messages from the shell name the view stack they were sent for (ui-machine-format.md, section 10)."""
+
+    D = doc(
+        views={"Home": main({"open": {"do": "Ask"}}),
+               "Ask": dialog({"submit": {"do": "Op.A"}, "cancel": {"do": "back"}}, form="F"),
+               "Sure": dialog({"submit": {"do": "Op.B"}, "cancel": {"do": "back"}})},
+        operations={"Op.A": {"then": "Sure"}, "Op.B": {"then": "home"}},
+    )
+
+    def setUp(self):
+        self.w = World()
+        self.edits = []
+        app = ToyApp(self.w)
+        app.edit = lambda form, fields: self.edits.append((form, fields))
+        self.rt = Runtime(Machine(copy.deepcopy(self.D), FORMAT_SCHEMA), app)
+        self.home = self.rt.start()
+
+    def test_the_revision_changes_with_the_view_stack_only(self):
+        ask = self.rt.send("open")
+        self.assertNotEqual(ask.revision, self.home.revision)
+        self.assertEqual([self.rt.notify("watcher", {"ok": False}).revision, self.rt.refresh().revision],
+                         [ask.revision, ask.revision], "new data, same views")
+        self.assertNotEqual(self.rt.send("cancel").revision, ask.revision)
+
+    def test_a_second_click_does_not_confirm_the_next_dialog(self):
+        ask = self.rt.send("open", revision=self.home.revision)
+        first = self.rt.send("submit", revision=ask.revision).request
+        sure = self.rt.resolve(first.id, result={})
+        self.assertEqual(sure.view, "Sure")
+        late = self.rt.send("submit", revision=ask.revision)  # the double click, meant for Ask
+        self.assertIsInstance(late, Rejected)
+        self.assertIn("stale", late.reason)
+        self.assertEqual((self.rt.pending, self.rt.top.view), (None, "Sure"), "Op.B did not start")
+        self.assertEqual(self.rt.send("submit", revision=sure.revision).request.op, "Op.B")
+
+    def test_edits_reach_the_app_core_unless_stale_or_the_form_is_gone(self):
+        ask = self.rt.send("open")
+        self.assertEqual(self.rt.edit("F", {"name": "x"}, revision=ask.revision).view, "Ask")
+        self.assertIn("stale", self.rt.edit("F", {"name": "y"}, revision=self.home.revision).reason)
+        self.rt.send("cancel")
+        self.assertIn("no open view has the form F", self.rt.edit("F", {"name": "z"}).reason)
+        self.assertEqual(self.edits, [("F", {"name": "x"})])
 
 
 class Modes(unittest.TestCase):

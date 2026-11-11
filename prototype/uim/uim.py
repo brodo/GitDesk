@@ -629,6 +629,9 @@ class App:
         """A window into a large list of a view model (e.g. commits 500–549), for virtualized lists."""
         raise KeyError(f"{frame.view} has no list {name!r}")
 
+    def edit(self, form: str, fields: dict) -> None:
+        """The shell reports edited fields of a form. Validate and publish the form in state()."""
+
     def on_open(self, frame: Frame) -> None:
         """A view opened (e.g. set up its form)."""
 
@@ -644,7 +647,8 @@ class Shown:
     """The top view changed, was re-shown, or its data changed. The shell renders `view_model` for
     `view` (over `stack`) and enables exactly the actions in `actions`. `busy` names the blocking
     operation the machine waits for, if any (then `actions` holds at most `quit` actions);
-    `running` lists all requests in flight."""
+    `running` lists all requests in flight. `revision` changes whenever the view stack changes;
+    the shell passes it back with send(), edit() and slice()."""
     view: str
     kind: str
     params: dict
@@ -654,6 +658,7 @@ class Shown:
     actions: list[str]
     busy: str | None = None
     running: list[dict] = field(default_factory=list)
+    revision: int = 0
 
 
 @dataclass
@@ -665,7 +670,7 @@ class Requested:
 
 @dataclass
 class Rejected:
-    """`send()` or `start_task()` refused; nothing ran. `shown` is the last view shown."""
+    """`send()`, `edit()` or `start_task()` refused; nothing ran. `shown` is the last view shown."""
     action: str
     reason: str
     shown: Shown | None
@@ -709,6 +714,7 @@ class Runtime:
         self.pending: _Pending | None = None
         self.background: dict[int, Request] = {}
         self.cancelling: set[int] = set()
+        self.revision = 0  # counts the changes of the view stack
         self._started: list[Request] = []
         self._last_shown: Shown | None = None
         self._next_id = 1
@@ -754,9 +760,21 @@ class Runtime:
             blocked = spec is not None and self.machine.is_exclusive(self.top.view, action)
         return f"busy: waiting for {self.pending.request.op}" if blocked else None
 
-    def send(self, action: str, payload: dict | None = None) -> Event:
+    def _stale(self, revision: int | None) -> str | None:
+        """Why a message from the shell is out of date: it was sent for a view stack that has
+        changed since, so it may be meant for a view that is no longer on top."""
+        if revision is None or revision == self.revision:
+            return None
+        return f"stale: sent for revision {revision}, now at {self.revision}"
+
+    def send(self, action: str, payload: dict | None = None, revision: int | None = None) -> Event:
+        """Deliver a user action. `revision` is that of the Shown event the user acted on; an
+        action sent for an older view stack is rejected as stale."""
         if isinstance(self.current, (Finished, Failed)):
             raise RuntimeError("no view is waiting for input")
+        stale = self._stale(revision)
+        if stale:
+            return self._reject(action, stale)
         busy = self._busy_reason(action)
         if busy:
             return self._reject(action, busy)
@@ -792,13 +810,14 @@ class Runtime:
         call = OpCall(op, None, {}, {}, self.top.view, [f.view for f in self.stack], task=name, mode="concurrent")
         try:
             payload = self.app.prepare(call)
-            if payload is None:
-                self.app.apply(call, None)
-                return self._snapshot()
-            self._check_io(op, "request", payload)
+            if payload is not None:
+                self._check_io(op, "request", payload)
         except OpError as e:
-            self.app.apply_error(call, e)
-            return self._snapshot()
+            return self._settle(call, None, e)
+        except Exception as e:  # noqa: BLE001 - an app-core bug is handled like an error
+            return self._settle(call, None, OpError("Internal", f"{type(e).__name__}: {e}"))
+        if payload is None:
+            return self._settle(call, None, None)
         request = self._new_request(op, payload, call, "concurrent")
         self.background[request.id] = request
         return Requested(request)
@@ -810,12 +829,7 @@ class Runtime:
         self.cancelling.discard(request_id)
         if request_id in self.background:
             request = self.background.pop(request_id)
-            error = error or self._result_error(request.op, result)
-            if error is None:
-                self.app.apply(request.call, result)
-            else:
-                self.app.apply_error(request.call, error)  # background errors never navigate
-            return self._snapshot()
+            return self._settle(request.call, result, error or self._result_error(request.op, result))
         if self._in_flight(request_id) is None:
             return self._snapshot()  # late: a newer request replaced it
         p, self.pending = self.pending, None
@@ -861,11 +875,40 @@ class Runtime:
         """Re-show the top view after the app changed outside an action, e.g. a form field edit."""
         return self._snapshot()
 
-    def slice(self, name: str, offset: int, limit: int) -> dict:
-        """A window into a large list of the top view's view model (a view-model call, not an action)."""
+    def edit(self, form: str, fields: dict, revision: int | None = None) -> Event:
+        """The shell reports edited form fields (not an action: nothing navigates). Rejected if it is
+        stale or no open view has the form, e.g. its dialog closed while the edit was on its way."""
+        problem = self._stale(revision)
+        if problem is None and form not in [self.machine.views[f.view].get("form") for f in self.stack]:
+            problem = f"no open view has the form {form}"
+        if problem:
+            return self._reject(f"edit:{form}", problem)
+        self.app.edit(form, fields)
+        return self._snapshot()
+
+    def slice(self, name: str, offset: int, limit: int, revision: int | None = None) -> dict | None:
+        """A window into a large list of the top view's view model (a view-model call, not an action).
+        None if the request is stale: the list it asks for may belong to another view."""
+        if self._stale(revision):
+            return None
         return self.app.slice(self.top, name, offset, limit)
 
     # internals ──────────────────────────────────────────────
+
+    def _settle(self, call: OpCall, result: Any, error: OpError | None) -> Event:
+        """Hand the outcome of a task or a concurrent operation to the app core. It never navigates.
+        A bug in the reducer becomes the error Internal; only a bug in apply_error fails the machine."""
+        if error is None:
+            try:
+                self.app.apply(call, result)
+            except Exception as e:  # noqa: BLE001
+                error = OpError("Internal", f"{type(e).__name__}: {e}")
+        if error is not None:
+            try:
+                self.app.apply_error(call, error)
+            except Exception as e:  # noqa: BLE001
+                return self._fail("Internal", f"apply_error for {call.op}: {type(e).__name__}: {e}")
+        return self._snapshot()
 
     def _in_flight(self, request_id: int) -> Request | None:
         """The request, or None if it was in flight once and no longer is (a late message)."""
@@ -935,9 +978,11 @@ class Runtime:
 
     def _push(self, frame: Frame) -> None:
         self.stack.append(frame)
+        self.revision += 1
         self.app.on_open(frame)
 
     def _pop(self) -> None:
+        self.revision += 1
         self.app.on_close(self.stack.pop())
 
     def _kind(self, view: str) -> str:
@@ -972,7 +1017,7 @@ class Runtime:
         top = self.top
         shown = Shown(top.view, self._kind(top.view), copy.deepcopy(top.params), [f.view for f in self.stack],
                       copy.deepcopy(self.error), self.app.view_model(top), self.available_actions(),
-                      self.waiting.op if self.waiting else None, self._running())
+                      self.waiting.op if self.waiting else None, self._running(), self.revision)
         self.current = self._last_shown = shown
         return shown
 
@@ -1085,8 +1130,11 @@ class Host:
     def start(self) -> Event:
         return self._drive(self.runtime.start())
 
-    def send(self, action: str, payload: dict | None = None) -> Event:
-        return self._drive(self.runtime.send(action, payload))
+    def send(self, action: str, payload: dict | None = None, revision: int | None = None) -> Event:
+        return self._drive(self.runtime.send(action, payload, revision))
+
+    def edit(self, form: str, fields: dict, revision: int | None = None) -> Event:
+        return self.runtime.edit(form, fields, revision)
 
     def start_task(self, name: str) -> Event:
         return self._drive(self.runtime.start_task(name))

@@ -81,8 +81,8 @@ terminal `git` command. The app core folds them in (`App.on_external`), and the 
 the top view again. **Background work that needs IO**, such as a periodic fetch, is a *task*
 (§7.1).
 
-**Form edits** go through `edit(form, fields)`, which ends up in the app core's
-`edit_form` (§4). They are not actions: they change the model and re-validate it, and the shell
+**Form edits** go through `edit(form, fields)`, which the runtime hands to the app core
+(`App.edit`, §4). They are not actions: they change the model and re-validate it, and the shell
 re-renders.
 
 ## 3. Executors and routing
@@ -195,6 +195,12 @@ return values:
   `GLib.Idle.add` in GTK.
 - **Dropping events.** `Shown` events are complete snapshots, so a shell that falls behind may
   drop all but the newest. It must not drop shell-effect requests.
+- **Stale messages.** A shell acts on the last `Shown` it rendered, and the core may be ahead of
+  it. Every `Shown` carries a `revision` that changes whenever the view stack changes. The shell
+  passes it back with `gd_send`, `gd_edit` and `gd_slice`. A message sent for an older view stack
+  is refused, so a second click on a dialog's button can't confirm the dialog that opened in
+  between. The shell drops the refusal without telling the user. New data in the same views
+  doesn't change the revision, so progress reports never invalidate a click.
 - **No deadlocks.** Message calls (`gd_send`, `gd_edit`, …) only queue a message, so they are
   safe from anywhere, including inside the callback. Query calls like `gd_slice` wait for the core
   thread, so they must be made from the UI thread, never from inside the callback.
@@ -212,14 +218,16 @@ void     gd_destroy(gd_core*);
 
 // Messages: queued for the core thread; they return immediately. Outcomes arrive via on_event.
 void gd_start (gd_core*);
-void gd_send  (gd_core*, const char* action, const char* payload_json);
-void gd_edit  (gd_core*, const char* form, const char* fields_json);        // form field edits
+// `revision` is that of the Shown event the user acted on; a stale message is refused (§6.3).
+void gd_send  (gd_core*, uint64_t revision, const char* action, const char* payload_json);
+void gd_edit  (gd_core*, uint64_t revision, const char* form, const char* fields_json);  // form field edits
 void gd_resolve(gd_core*, uint64_t request_id, const char* outcome_json);  // outcome of a shell effect
 void gd_cancel(gd_core*, uint64_t request_id);
 void gd_notify(gd_core*, const char* kind, const char* data_json);         // e.g. "appActivated"
 
 // Queries: answered by the core thread from memory (never IO). Call from the UI thread, not from on_event.
-char* gd_slice(gd_core*, const char* list, uint32_t offset, uint32_t limit);  // a window of a long list
+char* gd_slice(gd_core*, uint64_t revision, const char* list,                 // a window of a long list;
+               uint32_t offset, uint32_t limit);                              // NULL if the revision is stale
 void  gd_free (char*);
 ```
 
@@ -272,10 +280,15 @@ request runs:
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
   `AutoFetch` from starting during a push.
-- **Ordering.** Executors number their status snapshots (`version`). The app core ignores a
-  snapshot older than the one it holds, so a slow request that finishes late can't undo newer
-  facts. Executors still have to serialize git commands per repository; that's their job, not
-  the runtime's.
+- **Ordering.** Executors number the status snapshots of each repository (`version`). The app
+  core ignores a snapshot older than the one it holds for that repository, so a slow request that
+  finishes late can't undo newer facts. Executors still have to serialize git commands per
+  repository; that's their job, not the runtime's.
+- **Switching repositories.** A request belongs to the repository that was current when it was
+  made. If another repository is current when its outcome arrives, the app core drops the whole
+  outcome: status, result and error. It also ignores a snapshot of a repository that isn't
+  current, such as a late report from a file watcher. Only the operations that change the current
+  repository (open, create, clone, switch, remove) are exempt.
 - **File watching** stays `notify`. It needs no request and no result, only "something changed,
   here is the new status".
 
@@ -316,7 +329,7 @@ request runs:
 - **Small view models.** A view model carries only a first window of a long list, plus counts:
   `commits: {total, loaded, items}`.
 - **Windows.** A virtualized list in the shell reads more of what the core already holds with
-  `slice(list, offset, limit)`. That's a view-model call with no IO, like a form edit.
+  `slice(list, offset, limit, revision)`. That's a view-model call with no IO, like a form edit.
 - **Loading more.** When the shell scrolls near the end of what's loaded, it sends an action
   (`history.loadMore`, available while `$.history.hasMore`). That runs an operation which loads
   the next page from the executor (`Op.LoadHistory {offset, limit}`).

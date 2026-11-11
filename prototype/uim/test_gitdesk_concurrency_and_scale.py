@@ -13,7 +13,7 @@ import unittest
 import gitdesk_app
 from fake_executors import FakeGit
 from test_gitdesk_e2e import MACHINE, Driver
-from uim import Rejected, Requested, Shown, schema_errors
+from uim import OpError, Rejected, Requested, Shown, schema_errors
 
 
 class D(Driver):
@@ -74,6 +74,54 @@ class BackgroundWork(unittest.TestCase):
         d.complete("Op.Fetch")
         self.assertEqual(d.ev.view_model["files"], [], "the older snapshot did not bring the files back")
 
+    def two_repositories(self):
+        d = D(FakeGit(repositories=("a", "b")))
+        for _ in range(5):
+            d.watcher()  # a's snapshots are numbered far ahead of b's
+        return d
+
+    def switch_to_b(self, d):
+        d.act("repositoryList.toggle").act("repository.select", repository="b")
+        self.assertEqual((d.app.m["current"], d.app.status["repository"]), ("b", "b"),
+                         "b's first snapshot counts, although a's had higher versions")
+        return d
+
+    def test_a_late_result_for_another_repository_is_dropped(self):
+        d = self.two_repositories()
+        d.git.hold("Op.Fetch")
+        d.task("AutoFetch")
+        fetch = d.held("Op.Fetch")
+        self.switch_to_b(d)
+        late = d.git.repos["a"].status()
+        d.ev = d.host.finish(fetch.id, result={"status": {**late, "branch": "only-in-a"}})
+        self.assertEqual((d.app.status["repository"], d.app.status["branch"], d.ev.running), ("b", "main", []))
+        self.assertEqual(d.remote(), "upToDate", "the fetch is no longer in flight")
+
+    def test_a_late_failure_for_another_repository_is_silent(self):
+        d = self.two_repositories()
+        d.git.hold("Op.Fetch")
+        d.task("AutoFetch")
+        fetch = d.held("Op.Fetch")
+        self.switch_to_b(d)
+        d.ev = d.host.finish(fetch.id, error=OpError("Git.Network", "offline", {"status": d.git.repos["a"].status()}))
+        self.assertEqual(d.app.status["repository"], "b")
+        self.assertNotIn("notice", d.ev.view_model)
+
+    def test_late_history_of_another_repository_is_not_mixed_in(self):
+        d = D(FakeGit(repositories=("a", "b"), history=120)).act("view.history")
+        d.git.hold("Op.LoadHistory")
+        d.act("history.loadMore")
+        page = d.held("Op.LoadHistory")
+        self.switch_to_b(d)
+        result, _ = d.git.complete(page)
+        d.ev = d.host.finish(page.id, result={**result, "commits": [{"sha": "fromA", "summary": "x", "pushed": True, "tags": []}]})
+        self.assertEqual(len(d.app.m["history"]["commits"]), 2, "b has two commits")
+
+    def test_a_watcher_of_another_repository_is_ignored(self):
+        d = self.switch_to_b(self.two_repositories())
+        d.ev = d.host.notify("status", d.git.repos["a"].status())
+        self.assertEqual(d.app.status["repository"], "b")
+
     def test_a_task_runs_once_and_only_when_allowed(self):
         d = D()
         d.git.hold("Op.Fetch")
@@ -92,6 +140,15 @@ class BackgroundWork(unittest.TestCase):
         self.assertEqual(d.ev.view_model["notice"], {"op": "Op.Fetch", "task": "AutoFetch", "error": "Git.Network", "cause": "offline"})
         self.assertIsNone(d.ev.error, "not a user-facing error dialog")
         self.assertNotIn("notice", d.task("AutoFetch").ev.view_model, "the next successful run clears it")
+
+    def test_a_reducer_bug_in_a_background_result_is_a_notice(self):
+        d = D()
+        d.git.hold("Op.Fetch")
+        d.task("AutoFetch")
+        fetch = d.held("Op.Fetch")
+        d.ev = d.host.finish(fetch.id, result={"status": {**d.git.status(), "changes": [{"kind": "new"}]}})  # no path
+        self.assertEqual((d.stack, d.ev.error), (["ChangesView"], None))
+        self.assertEqual((d.ev.view_model["notice"]["error"], d.remote()), ("Internal", "upToDate"))
 
     def test_no_auto_fetch_while_a_push_is_in_flight(self):
         d = D().watcher(ahead=1)
@@ -215,6 +272,21 @@ class LargeViewModels(unittest.TestCase):
         commits = d.shown.view_model["commits"]
         self.assertEqual((commits["loaded"], commits["total"], commits["items"][0]["summary"]), (50, 201, "New"),
                          "a new commit shifts every page, so loading starts over")
+
+    def test_a_stale_slice_gets_no_answer(self):
+        d = D(FakeGit(history=120)).act("view.history")
+        history = d.ev.revision
+        self.assertEqual(len(d.rt.slice("commits", 0, 3, revision=history)["items"]), 3)
+        d.act("view.changes")
+        self.assertIsNone(d.rt.slice("commits", 0, 3, revision=history), "the list belongs to a view that is gone")
+
+    def test_an_edit_for_a_closed_dialog_is_rejected(self):
+        d = D().act("branch.new.open")
+        dialog = d.ev.revision
+        d.act("dialog.cancel")
+        ev = d.host.edit("CreateBranchDialog", {"name": "late"}, revision=dialog)
+        self.assertIn("stale", ev.reason)
+        self.assertIn("no open view has the form", d.host.edit("CreateBranchDialog", {"name": "late"}).reason)
 
     def test_unknown_list_is_an_error(self):
         d = D()

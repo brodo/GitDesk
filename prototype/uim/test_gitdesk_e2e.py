@@ -51,8 +51,8 @@ class Driver:
 
     def edit(self, form, **values):
         """A field edit sent to the core's view model; not a machine action."""
-        self.app.edit_form(form, **values)
-        self.ev = self.rt.refresh()
+        self.ev = self.host.edit(form, values)
+        assert isinstance(self.ev, Shown), self.ev
         return self
 
     def watcher(self, **repo_changes):

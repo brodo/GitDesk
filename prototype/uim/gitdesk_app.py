@@ -16,9 +16,11 @@ No IO happens here. Git facts arrive as data from executors, in this shape ("sta
      "commits": [{"sha": str, "summary": str, "pushed": bool, "tags": [str]}],   # first page, newest first
      "totalCommits": int}
 
-The JSON Schema of this snapshot is $defs.Status in docs/ux/gitdesk-ui.json. A snapshot with a lower
-version than the one the model holds is stale (a slow request finished after a newer one) and is
-ignored.
+The JSON Schema of this snapshot is $defs.Status in docs/ux/gitdesk-ui.json. Versions count per
+repository. A snapshot with a lower version than the one the model holds for that repository is
+stale (a slow request finished after a newer one) and is ignored. So is a snapshot of a repository
+that is not the current one, and the whole outcome of a request that was made for another
+repository than the current one.
 """
 
 from __future__ import annotations
@@ -48,6 +50,10 @@ SUBMITS = ("dialog.submit", "commit.submit")
 # Operations that talk to the remote: while one runs, the toolbar shows the remote as busy.
 REMOTE_OPS = {"Op.Fetch", "Op.Pull", "Op.Push", "Op.ForcePush", "Op.PublishBranch", "Op.PublishRepository",
               "Op.CloneRepository"}
+# Operations whose result says which repository is current. Their reducer runs before the status
+# of the result is taken, because that status belongs to the new repository.
+REPOSITORY_OPS = {"Op.LoadAppState", "Op.CreateRepository", "Op.AddLocalRepository", "Op.CloneRepository",
+                  "Op.SwitchRepository", "Op.RemoveRepository"}
 CHECKOUT_OPS = {"Op.CheckoutBranch", "Op.StashAndCheckout"}
 PAGE = 50  # commits per history page
 
@@ -64,7 +70,7 @@ def initial_model() -> dict:
         "history": {"comparing": False, "compareBranch": None, "tab": "behind", "ahead": [], "behind": [],
                     "commits": [], "total": 0},
         "createdBranch": None,  # set by Op.CreateBranch for the checkout that follows it
-        "inflight": {},   # op -> {"task": name | None, "progress": data | None}
+        "inflight": {},   # op -> {"task": name | None, "progress": data | None, "repository": name | None}
         "notice": None,   # the last failure of a task or a concurrent operation, shown as a banner
         "diffSettings": {"layout": "unified", "hideWhitespace": False},
         "forms": {},
@@ -131,8 +137,11 @@ class GitDeskApp(App):
 
     # ── forms ──────────────────────────────────────────────────
 
+    def edit(self, form: str, fields: dict) -> None:
+        self.edit_form(form, **fields)
+
     def edit_form(self, form: str, **values: Any) -> dict:
-        """A field edit from the shell (a view-model call, not a machine action)."""
+        """A field edit from the shell (not a machine action); reducers use it too."""
         return self._validate(form, {**self.m["forms"][form]["values"], **values})
 
     def reset_form(self, form: str, **overrides: Any) -> dict:
@@ -174,24 +183,34 @@ class GitDeskApp(App):
             return None
         build = REQUESTS.get(call.op)
         request = build(self, call) if build else {}
-        self.m["inflight"][call.op] = {"task": call.task, "progress": None}
+        self.m["inflight"][call.op] = {"task": call.task, "progress": None, "repository": self.m["current"]}
         return request
 
     # ── reducers ───────────────────────────────────────────────
 
+    def _for_another_repository(self, call: OpCall) -> bool:
+        """Take the request off the in-flight list. True if it was made for a repository that is no
+        longer the current one: its outcome says nothing about what is shown now."""
+        made = self.m["inflight"].pop(call.op, None)
+        return made is not None and call.op not in REPOSITORY_OPS and made["repository"] != self.m["current"]
+
     def apply(self, call: OpCall, result: Any) -> None:
-        self.m["inflight"].pop(call.op, None)
+        if self._for_another_repository(call):
+            return
         if self.m["notice"] and self.m["notice"]["op"] == call.op:
             self.m["notice"] = None  # it worked this time
         result = result or {}
+        reducer = REDUCERS.get(call.op)
+        if reducer and call.op in REPOSITORY_OPS:
+            reducer(self, call, result)
         if "status" in result:
             self._take_status(result["status"])
-        reducer = REDUCERS.get(call.op)
-        if reducer:
+        if reducer and call.op not in REPOSITORY_OPS:
             reducer(self, call, result)
 
     def apply_error(self, call: OpCall, error: OpError) -> None:
-        self.m["inflight"].pop(call.op, None)
+        if self._for_another_repository(call):
+            return
         if call.op in CHECKOUT_OPS and "SwitchBranchDialog" not in call.stack:
             self.m["createdBranch"] = None
         if call.mode == "concurrent" and error.name != "Cancelled":  # the machine shows no dialog for these
@@ -210,7 +229,11 @@ class GitDeskApp(App):
             self.m["settings"] = {**self.m["settings"], **data}
 
     def _take_status(self, status: dict) -> None:
-        if self.m["status"] is not None and status.get("version", 0) < self.m["status"].get("version", 0):
+        if status["repository"] != self.m["current"]:
+            return  # of a repository that is not shown, e.g. a file watcher that reports late
+        held = self.m["status"]
+        if held is not None and held["repository"] == status["repository"] \
+                and status.get("version", 0) < held.get("version", 0):
             return  # stale: a slower request finished after a newer snapshot arrived
         self.m["status"] = copy.deepcopy(status)
         page, loaded = status["commits"], self.m["history"]["commits"]
@@ -235,7 +258,8 @@ class GitDeskApp(App):
         build = VIEW_MODELS.get(frame.view)
         vm = build(self, frame) if build else {}
         if self.m["inflight"]:
-            vm["activity"] = [{"op": op, **info} for op, info in self.m["inflight"].items()]
+            vm["activity"] = [{"op": op, "task": info["task"], "progress": info["progress"]}
+                              for op, info in self.m["inflight"].items()]
         if self.m["notice"]:
             vm["notice"] = copy.deepcopy(self.m["notice"])
         form = FORM_OF_VIEW.get(frame.view)

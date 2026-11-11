@@ -27,7 +27,6 @@ from uim import DEFER, Host, Machine, OpError, Request, Runtime
 
 MACHINE_PATH = __import__("pathlib").Path(__file__).resolve().parents[2] / "docs" / "ux" / "gitdesk-ui.json"
 _sha = (f"{n:07x}" for n in itertools.count(0x4e99f16))
-_version = itertools.count(1)  # snapshots are numbered in the order they are taken
 
 
 @dataclass
@@ -50,10 +49,11 @@ class FakeRepo:
     commits: list = field(default_factory=lambda: [
         {"sha": next(_sha), "summary": "Add app.js", "pushed": True, "tags": [], "files": []},
         {"sha": next(_sha), "summary": "Initial commit", "pushed": True, "tags": [], "files": []}])
+    versions: Any = field(default_factory=lambda: itertools.count(1))  # snapshots are numbered per repository
 
     def status(self) -> dict:
         return {
-            "version": next(_version), "totalCommits": len(self.commits),
+            "version": next(self.versions), "totalCommits": len(self.commits),
             "repository": self.name, "branch": self.branch, "defaultBranch": self.default,
             "branches": list(self.branches), "published": sorted(self.published), "remote": self.remote,
             "ahead": self.ahead, "behind": self.behind, "unpushedTags": self.unpushed_tags,

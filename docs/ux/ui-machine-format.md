@@ -271,7 +271,9 @@ models. `progress`, `cancel` and `resolve` for a request that is no longer in fl
 - **Never navigates.** The result or error goes to the app core's reducers only. The
   operation's `then` and `errors` aren't used, and the top view is shown again.
 - **Errors** are the app core's business. GitDesk shows them as a notice in the view model, not
-  as a dialog.
+  as a dialog. A crash in the app core while it builds the request or applies the result is the
+  error `Internal`, handed to `apply_error` like any other. The same holds for the outcome of a
+  concurrent operation.
 
 ### 5.2 Modes
 
@@ -353,7 +355,8 @@ crashing the UI. The live-state schema check (section 7) catches the bugs this c
 ## 8. Forms
 
 Form rules live in the core's view models, which all three shells share, not in the machine.
-1. **Editing:** field edits go to the view model through the C ABI. They are not actions.
+1. **Editing:** field edits go to the app core with `edit(form, fields)`. They are not actions,
+   and they are refused if no open view has the form.
 2. **Publishing:** after each edit the core publishes `$.forms.<FormId> = {valid, errors, hints,
    values}`.
 3. **Gating:** the machine only reads `valid`, through `validForm` on the actions that submit.
@@ -397,30 +400,39 @@ These are the events the runtime produces, in the reference runtime's names:
 
 | Event | Meaning |
 |---|---|
-| `Shown(view, kind, params, stack, error, view_model, actions, busy, running)` | The top view changed, was shown again, or its data changed. Render `view_model` and enable exactly `actions`. `busy` names the blocking operation the machine waits for; then `actions` holds at most actions that quit. `running` lists every request in flight with its `mode`, `cancellable` and `cancelling` |
+| `Shown(view, kind, params, stack, error, view_model, actions, busy, running, revision)` | The top view changed, was shown again, or its data changed. Render `view_model` and enable exactly `actions`. `revision` changes whenever the view stack changes. `busy` names the blocking operation the machine waits for; then `actions` holds at most actions that quit. `running` lists every request in flight with its `mode`, `cancellable` and `cancelling` |
 | `Requested(request)` | Run `request` (id, op, payload, mode, cancellable) and report back with `resolve`. Returned for blocking operations and tasks |
-| `Rejected(action, reason, shown)` | The action was refused and nothing ran: not available, an invalid payload, or busy. `shown` is the last view shown |
+| `Rejected(action, reason, shown)` | The action or edit was refused and nothing ran: not available, an invalid payload, busy, or stale. `shown` is the last view shown |
 | `Finished` | `quit` was reached |
 | `Failed(error, cause)` | The machine is broken: an error with no route, a view opened with a param of the wrong type, or more than 1000 steps without showing a view |
 
 The runtime has this API:
 - `start()` begins.
-- `send(action, payload)` delivers a user action.
+- `send(action, payload, revision)` delivers a user action.
+- `edit(form, fields, revision)` reports edited form fields and shows the top view again.
 - `resolve(request_id, result=… | error=…)` reports an effect's outcome.
 - `take_started()` returns the detached and concurrent requests started since the last call. The
   driver runs them like a `Requested` one. Over the C ABI they are pushed like every other event.
 - `notify(kind, data)` reports a change from outside, such as a file watcher.
-- `refresh()` shows the top view again, e.g. after a form edit.
+- `refresh()` shows the top view again.
 - `available_actions()` and `is_available(action)` report what can be done in the top view.
 - `start_task(name)` starts a background task.
 - `progress(request_id, data)` reports progress for a request in flight.
 - `cancel(request_id)` marks a cancellable request as cancelling; the host then tells its executor.
-- `slice(list, offset, limit)` returns a window of a long list in the top view's view model. It is
-  a view-model call, so it does no IO and the machine doesn't change state.
+- `slice(list, offset, limit, revision)` returns a window of a long list in the top view's view
+  model, or nothing if it is stale. It is a view-model call, so it does no IO and the machine
+  doesn't change state.
+
+**Stale messages.** `send`, `edit` and `slice` take the `revision` of the `Shown` event the shell
+acted on. If the view stack has changed since, the message may be meant for a view that is no
+longer on top, so it is refused: `Rejected` with a reason that starts with `stale`. New data in
+the same views doesn't change the revision.
+Why: [ADR 0011](../adr/0011-shell-messages-name-their-revision.md).
 
 The project supplies an `App` with these hooks; none of them may do IO:
 - `state()`
 - `prepare(call)`
+- `edit(form, fields)`
 - `apply(call, result)`
 - `apply_error(call, error)`
 - `view_model(frame)`

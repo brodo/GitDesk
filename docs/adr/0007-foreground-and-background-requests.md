@@ -6,8 +6,10 @@ versioned snapshots stand.
 A user action can have at most one request pending, and further actions are blocked until it
 resolves. Tasks declared in the machine run as background requests beside it. `AutoFetch` is an
 example; the core's timers start it. Background requests never navigate, and their errors appear
-as notices, not dialogs. Results can arrive out of order, so executors number their status
-snapshots and the core ignores a snapshot older than the one it holds.
+as notices, not dialogs. Results can arrive out of order, so executors number the status
+snapshots of each repository and the core ignores a snapshot older than the one it holds. The
+core also drops the outcome of a request that was made for another repository than the current
+one, because the user may switch repositories while it runs.
 
 ## Considered options
 

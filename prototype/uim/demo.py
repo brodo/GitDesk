@@ -164,12 +164,7 @@ def main() -> int:
             ev = rt.refresh()
             logged = show(ev, host, logged)
         elif cmd == ":edit":
-            form_id = args[0]
-            if form_id not in app.m["forms"]:
-                print(f"  form {form_id!r} is not open; open forms: {', '.join(sorted(app.m['forms']))}")
-                continue
-            app.edit_form(form_id, **fields)
-            ev = rt.refresh()
+            ev = host.edit(args[0], fields)
             logged = show(ev, host, logged)
         elif cmd.startswith(":"):
             print(__doc__)
