@@ -265,6 +265,69 @@ class Actions(unittest.TestCase):
         self.assertEqual(self.s.send("override").view, "D")
 
 
+class Requires(unittest.TestCase):
+    OK = {"Variable": "$.ok", "BooleanEquals": True}
+    D = doc(
+        views={
+            "Home": main({"extra": {"do": "Extra"}, "ask": {"do": "Ask"}}),
+            "Extra": main({"ask": {"do": "Ask"}, "run": {"do": "Op.Slow"}},
+                          requires={"holds": OK, "otherwise": "Home"}),
+            "Ask": dialog({"close": {"do": "back"}, "more": {"do": "More"}}, requires={"holds": OK, "otherwise": "back"}),
+            "More": dialog({"close": {"do": "back"}}, requires={"holds": OK, "otherwise": "home"}),
+        },
+        operations={"Op.Slow": {"then": "stay"}})
+
+    def setUp(self):
+        self.w = World()
+        self.s = self.w.session(self.D)
+        self.s.start()
+
+    def test_a_view_is_left_when_its_ground_is_gone(self):
+        self.assertEqual(self.s.send("extra").view, "Extra")
+        revision = self.s.revision
+        shown = self.s.notify("x", {"ok": False})
+        self.assertEqual((shown.stack, self.w.closed), (["Home"], ["Home", "Extra"]))
+        self.assertGreater(shown.revision, revision, "what the shell sent for Extra is now stale")
+
+    def test_a_view_that_may_not_open_is_passed_over(self):
+        self.w.state["ok"] = False
+        self.assertEqual(self.s.send("extra").stack, ["Home"])
+        self.assertEqual(self.s.send("ask").stack, ["Home"], "the dialog went back at once")
+
+    def test_back_and_home(self):
+        self.s.send("ask")
+        self.assertEqual(self.s.send("more").stack, ["Home", "Ask", "More"])
+        self.assertEqual(self.s.notify("x", {"ok": False}).stack, ["Home"], "home closes every dialog")
+        self.w.state["ok"] = True
+        self.s.send("ask")
+        self.assertEqual(self.s.notify("x", {"ok": False}).stack, ["Home"])
+
+    def test_only_the_top_view_is_checked(self):
+        self.s.send("extra")
+        self.s.send("ask")
+        self.w.state["ok"] = False
+        self.assertEqual(self.s.refresh().stack, ["Home"], "Ask goes back, then Extra is on top and leaves too")
+
+    def test_nothing_moves_while_a_blocking_request_is_awaited(self):
+        self.s.send("extra")
+        req = self.s.host.runtime.send("run").request
+        self.assertEqual(self.s.notify("x", {"ok": False}).stack, ["Extra"])
+        self.assertEqual(self.s.resolve(req.id, {}).stack, ["Home"])
+
+    def test_checks(self):
+        def bad(requires, fragment, kind=main):
+            with self.assertRaises(MachineError) as cm:
+                Machine(doc({"Home": main({"go": {"do": "V"}}), "V": kind({"close": {"do": "Home"}}, requires=requires),
+                             "P": dialog({"close": {"do": "back"}}, params={"required": ["id"], "properties": {
+                                 "id": {"type": "string"}}})}, global_=None), FORMAT_SCHEMA)
+            self.assertIn(fragment, str(cm.exception))
+        bad({"holds": self.OK, "otherwise": "back"}, "a main view cannot go 'back'")
+        bad({"holds": self.OK, "otherwise": "V"}, "must be 'back', 'home' or another view")
+        bad({"holds": self.OK, "otherwise": "quit"}, "must be 'back', 'home' or another view")
+        bad({"holds": {"Variable": "$.nope", "BooleanEquals": True}, "otherwise": "Home"}, "not in the state schema")
+        bad({"holds": {"Variable": "$.params.id", "IsPresent": True}, "otherwise": "Home"}, "not a declared param")
+
+
 class Checks(unittest.TestCase):
     def bad(self, d, fragment):
         with self.assertRaises(MachineError) as cm:

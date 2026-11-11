@@ -96,6 +96,7 @@ A **target** says where to go next. It can be any of these:
 | `global` | `true` to also accept the top-level `global` actions. If a view and `global` define the same action, the view's version wins |
 | `form` | A form id. While the view is open, the core publishes `$.forms.<id>` (section 8) |
 | `params` | JSON Schema of the params the view holds (section 3.2). Without it the view holds none |
+| `requires` | `{"holds": condition, "otherwise": target}`: the view is shown only while the condition holds (section 3.3) |
 | `comment` | Free text |
 
 The runtime keeps a **stack** of open views, each with its **params**. The bottom of the stack is
@@ -183,6 +184,31 @@ For example, `changes.file.contextMenu {path}` opens `ChangedFileContextMenu`, w
 `{path}`. Its `changes.file.discard` opens `ConfirmDiscardChangesDialog`, which also declares
 `path`, and the submit hands `{path}` to `Op.DiscardChanges`. Going from the menu to `HistoryView`
 drops `path`, because that view doesn't declare it.
+
+### 3.3 Requires
+
+A view can name what it rests on. When that is gone, the machine leaves the view by itself:
+
+```json
+"StashView": {
+  "kind": "main",
+  "requires": { "holds": { "Variable": "$.repo.hasStash", "BooleanEquals": true }, "otherwise": "ChangesView" },
+  "actions": { "…" }
+}
+```
+
+- `holds` is a condition (section 6). It may read the live state, `$.view` and `$.params`.
+- `otherwise` is `back`, `home` or a view without required params. A main view names a view.
+- The runtime checks the top view before every `Shown` event: after an action, a result, a
+  `notify`. If `holds` is false it goes to `otherwise` and checks again, so a view whose
+  requirement doesn't hold is never shown; opening one leads straight to its `otherwise`.
+- Only the top view is checked. A view lower in the stack is checked when it is on top again.
+- Nothing moves while the machine waits for a blocking request; the check runs when it ends.
+- The stack changes, so the revision changes: what the shell sent for the view that was left is
+  stale (section 10).
+
+Use it for views that an outside change can pull the ground from, such as a stash dropped in a
+terminal. Why: [ADR 0014](../adr/0014-views-name-what-they-require.md).
 
 ## 4. Routes
 
@@ -409,6 +435,8 @@ listed under `state.properties.forms.properties`.
   supplied if the view the action is sent in requires it and the action doesn't drop it, if the
   action sets it in `params`, or if the action's payload requires it. `start` and tasks supply none.
 - An action drops a param that its view doesn't declare.
+- A view's `requires.otherwise` isn't `back`, `home` or another view; it is `back` or `home` on a
+  main view; or it names a view with required params.
 - `validForm` is used on a view without a form, or a view's `form` isn't declared under
   `state.properties.forms`.
 - `then` is used on an action whose `do` isn't an operation.

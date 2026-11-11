@@ -26,6 +26,7 @@
           "operation",
           "conflictedFiles",
           "branchIsDefault",
+          "actsOnDefaultBranch",
           "branchPublished",
           "hasGitHubRemote"
         ],
@@ -40,6 +41,10 @@
           "canUndoCommit": {"type": "boolean"},
           "hasStash": {"type": "boolean"},
           "branchIsDefault": {"type": "boolean"},
+          "actsOnDefaultBranch": {
+            "type": "boolean",
+            "description": "The branch that branch actions act on (the one of the open BranchContextMenu, else the current one) is the default branch."
+          },
           "branchPublished": {"type": "boolean"},
           "hasGitHubRemote": {"type": "boolean"},
           "operation": {"enum": [null, "merge", "rebase", "cherryPick"]},
@@ -306,7 +311,11 @@
     },
     "branch.new.open": {"do": "CreateBranchDialog"},
     "branch.rename.open": {"do": "RenameBranchDialog"},
-    "branch.delete.open": {"do": "DeleteBranchDialog"},
+    "branch.delete.open": {
+      "do": "DeleteBranchDialog",
+      "comment": "The default branch can't be deleted.",
+      "when": {"Variable": "$.repo.actsOnDefaultBranch", "BooleanEquals": false}
+    },
     "branch.merge.open": {"do": "MergeDialog", "params": {"strategy": "merge"}},
     "branch.squashMerge.open": {"do": "MergeDialog", "params": {"strategy": "squash"}},
     "branch.rebase.open": {"do": "RebaseDialog"},
@@ -574,6 +583,7 @@
       "kind": "main",
       "comment": "StashView: stashed changes of the current branch.",
       "global": true,
+      "requires": {"holds": {"Variable": "$.repo.hasStash", "BooleanEquals": true}, "otherwise": "ChangesView"},
       "actions": {
         "stashFile.select": {"do": "Op.LoadDiff", "payload": {"$ref": "#/$defs/Path"}},
         "stash.restore": {"do": "Op.RestoreStash"},

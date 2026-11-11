@@ -204,7 +204,8 @@ with `DiffDisplayRadio` (Unified | Split). Actions: `diffSettings.hideWhitespace
 
 **`StashView`**: title "Stashed changes", `DiscardStashButton` (`stash.discard`),
 `RestoreStashButton` (`stash.restore`), the help text "**Restore** will move your stashed files to
-the Changes list.", `StashFileList` (`stashFile.select`), and a diff.
+the Changes list.", `StashFileList` (`stashFile.select`), and a diff. When the stash is gone, for example
+dropped in a terminal, the view gives way to `ChangesView`.
 
 **Conflicted file in the list**: the row shows red ⚠, and the diff shows the conflict markers
 (`<<<<<<< HEAD`, `||||||| base`, `=======`, `>>>>>>> main`).
@@ -422,7 +423,7 @@ conventions on top of it:
 * **Live state** is described by the `state` schema in the machine file:
   * `$.app.{welcomeCompleted, hasRepositories}`
   * `$.repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
-    canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, branchPublished,
+    canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasGitHubRemote}`
   * `$.selection.{file, diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
   * `$.history.comparing`

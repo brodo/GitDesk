@@ -73,6 +73,7 @@ def initial_model() -> dict:
         "history": {"comparing": False, "compareBranch": None, "tab": "behind", "ahead": [], "behind": [],
                     "commits": [], "total": 0},
         "createdBranch": None,  # set by Op.CreateBranch for the checkout that follows it
+        "menuBranch": None,  # the branch of the open BranchContextMenu: branch actions act on it
         "inflight": {},   # op -> {"task": name | None, "progress": data | None, "repository": name | None}
         "notice": None,   # the last failure of a task or a concurrent operation, shown as a banner
         "diffSettings": {"layout": "unified", "hideWhitespace": False},
@@ -123,6 +124,7 @@ class GitDeskApp(App):
                 "allowEmptyCommit": m["allowEmptyCommit"], "amending": m["amending"],
                 "canUndoCommit": m["canUndoCommit"], "hasStash": s["stash"], "operation": s["operation"],
                 "conflictedFiles": len(s["conflicts"]), "branchIsDefault": s["branch"] == s["defaultBranch"],
+                "actsOnDefaultBranch": (m["menuBranch"] or s["branch"]) == s["defaultBranch"],
                 "branchPublished": s["branch"] in s["published"], "hasGitHubRemote": s["remote"],
             },
             "selection": {
@@ -167,8 +169,12 @@ class GitDeskApp(App):
             self.reset_form(frame.view, **prefill)
         if frame.view == "CommitContextMenu":
             self.m["selection"]["commit"] = frame.params.get("sha")
+        if frame.view == "BranchContextMenu":
+            self.m["menuBranch"] = frame.params.get("branch")
 
     def on_close(self, frame: Frame) -> None:
+        if frame.view == "BranchContextMenu":
+            self.m["menuBranch"] = None
         if frame.view in INITIAL_FORMS and frame.view != "CommitMessageForm":
             self.m["forms"].pop(frame.view, None)
         if frame.view == "SwitchBranchDialog":

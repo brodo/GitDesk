@@ -73,6 +73,13 @@
         "form": { "type": "string", "description": "Form id; the core publishes $.forms.<id>.valid while the view is open." },
         "global": { "type": "boolean", "description": "Also offer the top-level global actions." },
         "params": { "type": "object", "description": "JSON Schema of the params this view holds (object; additionalProperties defaults to false). It takes only these from the action's context; without `params` it holds none." },
+        "requires": {
+          "type": "object",
+          "required": ["holds", "otherwise"],
+          "additionalProperties": false,
+          "description": "The view is shown only while `holds` holds (live state, $.view, $.params). When it doesn't, the machine goes to `otherwise`: \"back\", \"home\" or a view without required params.",
+          "properties": { "holds": { "$ref": "#/$defs/condition" }, "otherwise": { "type": "string", "minLength": 1 } }
+        },
         "actions": { "$ref": "#/$defs/actions" }
       }
     },

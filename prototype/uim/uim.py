@@ -398,6 +398,14 @@ class Machine:
             if view["kind"] != "main" and not view["actions"]:
                 p.append(f"{name}: a {view['kind']} needs at least one action to leave it")
             actions(name, view["actions"], view, declared([name]))
+            if "requires" in view:
+                leave = view["requires"]["otherwise"]
+                condition(f"{name}.requires.holds", view["requires"]["holds"], {"view", "params"}, declared([name]))
+                if leave in ("back", "home"):
+                    if view["kind"] == "main":
+                        p.append(f"{name}.requires.otherwise: a main view cannot go {leave!r}")
+                elif self.kind_of(leave) != "view" or leave == name:
+                    p.append(f"{name}.requires.otherwise: must be 'back', 'home' or another view")
         for name, route in self.routes.items():
             for i, case in enumerate(route["cases"]):
                 condition(f"{name}.cases[{i}]", case["when"], {"view", "params", "payload", "error"})
@@ -500,6 +508,9 @@ class Machine:
                     | set(payload.get("required", []))
                 walk(f"{view}.{action}", [spec["do"]] + ([spec["then"]] if "then" in spec else []), supplied)
         walk("start", [self.doc["start"]], set())
+        for name, view in self.views.items():
+            if "requires" in view:
+                walk(f"{name}.requires.otherwise", [view["requires"]["otherwise"]], set())
         for name, task in self.tasks.items():
             walk(f"tasks.{name}", [task["op"]], set())
         return found
@@ -529,7 +540,8 @@ class Machine:
         default_errors = [n for t in self.errors.values() for n in names(t)]
         for name in self.views:
             edges[name] = [n for spec in self.actions_of(name).values()
-                           for t in (spec["do"], spec.get("then", "stay")) for n in names(t)]
+                           for t in (spec["do"], spec.get("then", "stay")) for n in names(t)] \
+                + names(self.views[name].get("requires", {}).get("otherwise", "stay"))
         for name, r in self.routes.items():
             edges[name] = [n for c in r["cases"] for n in names(c["do"])] + names(r["otherwise"])
         for name, op in self.operations.items():
@@ -1072,7 +1084,27 @@ class Runtime:
         return [{"id": r.id, "op": r.op, "mode": r.mode, "background": r.background, "task": r.call.task,
                  "cancellable": r.cancellable, "cancelling": r.id in self.cancelling} for r in requests]
 
+    def _leave_views_that_lost_their_ground(self) -> None:
+        """A view with `requires` is only shown while that holds; otherwise the machine goes where
+        it says. Checked for the top view, and not while the machine waits for a blocking request."""
+        for _ in range(MAX_STEPS):
+            spec = self.machine.views[self.top.view].get("requires")
+            if spec is None or self.waiting or evaluate(
+                    spec["holds"], {**self._live(), "view": self.top.view, "params": self.top.params}):
+                return
+            leave = spec["otherwise"]
+            self.trace.append(leave)
+            if leave == "back":
+                self._pop()
+            elif leave == "home":
+                while len(self.stack) > 1:
+                    self._pop()
+            else:
+                self._show(leave, {})
+        raise _Broken(f"more than {MAX_STEPS} views in a row whose `requires` does not hold")
+
     def _shown(self) -> Shown:
+        self._leave_views_that_lost_their_ground()
         top = self.top
         shown = Shown(top.view, self._kind(top.view), copy.deepcopy(top.params), [f.view for f in self.stack],
                       copy.deepcopy(self.error), self._hook("view_model", top), self._available_actions(),

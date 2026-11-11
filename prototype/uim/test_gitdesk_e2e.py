@@ -139,6 +139,17 @@ class ChangesAndCommits(unittest.TestCase):
         d.act("stash.restore")
         self.assertEqual((d.stack, len(d.git.repo.changes)), (["ChangesView"], 2))
 
+    def test_the_stash_view_closes_when_the_stash_is_gone(self):
+        d = Driver().act("changes.stashAll").act("stash.show")
+        d.watcher(stash=[])  # `git stash drop` in a terminal
+        self.assertEqual(d.stack, ["ChangesView"])
+        d = Driver().act("changes.stashAll").act("stash.show").act("stash.discard")
+        self.assertEqual(len(d.stack), 2, "the prompt is open")
+        d.watcher(stash=[])
+        self.assertEqual(d.stack[0], "StashView", "the prompt stays; the view under it is checked when it shows")
+        d.act("dialog.cancel")
+        self.assertEqual(d.stack, ["ChangesView"])
+
 
 class Remote(unittest.TestCase):
     def test_push_rejected_fetch_pull_push(self):
@@ -250,11 +261,25 @@ class Navigation(unittest.TestCase):
     def test_a_context_menus_branch_does_not_follow_the_user_to_another_view(self):
         d = Driver().act("branchList.toggle").act("branch.contextMenu", branch="feature-x").act("view.history")
         self.assertEqual(d.shown.params, {})
-        d.act("branch.delete.open").act("dialog.submit")
-        self.assertEqual(self.requests(d, "Op.DeleteBranch"), [{"branch": "main", "deleteRemote": False}])
+        d.act("branch.rename.open").edit("RenameBranchDialog", name="trunk").act("dialog.submit")
+        self.assertEqual(self.requests(d, "Op.RenameBranch"), [{"from": "main", "to": "trunk"}])
         d = Driver().act("branchList.toggle").act("branch.contextMenu", branch="feature-x")
         d.act("branch.delete.open").act("dialog.submit")
         self.assertEqual(self.requests(d, "Op.DeleteBranch"), [{"branch": "feature-x", "deleteRemote": False}])
+
+    def test_the_default_branch_cannot_be_deleted(self):
+        d = Driver()
+        self.assertFalse(d.can("branch.delete.open"), "main is checked out")
+        d.act("branchList.toggle").act("branch.contextMenu", branch="feature-x")
+        self.assertTrue(d.can("branch.delete.open"), "the menu is about feature-x")
+        d.act("dismiss").act("branch.contextMenu", branch="main")
+        self.assertFalse(d.can("branch.delete.open"))
+        d.act("dismiss").act("dismiss")
+        d.git.repo.branch = "feature-x"
+        d.watcher()
+        self.assertTrue(d.can("branch.delete.open"))
+        d.act("branchList.toggle").act("branch.contextMenu", branch="main")
+        self.assertFalse(d.can("branch.delete.open"), "the menu's branch counts, not the current one")
 
     def test_a_checked_out_commit_is_not_the_base_of_later_branches(self):
         d = Driver().act("view.history")
@@ -278,10 +303,7 @@ class Navigation(unittest.TestCase):
         self.assertEqual(d.view, "SwitchBranchDialog")
         d.act("dialog.cancel")
         self.assertEqual(d.git.repo.branch, "main")
-        d.act("branch.delete.open").act("dialog.submit")
-        self.assertEqual(self.requests(d, "Op.DeleteBranch"), [{"branch": "main", "deleteRemote": False}])
-        self.assertEqual((d.view, d.shown.error["name"]), ("ErrorDialog", "Git.DefaultBranch"))
-        d.act("dialog.submit").act("dialog.cancel").act("branch.copyName")
+        d.act("branch.copyName")
         self.assertEqual(d.shell.clipboard, "main")
         d = Driver().act("branch.new.open").edit("CreateBranchDialog", name="topic").act("dialog.submit")
         d.act("dialog.submit", changes="leave")
