@@ -2,7 +2,8 @@
 
 import unittest
 
-from aslrun import AslError, Execution, Failed, StateMachine, Succeeded, TaskError, ViewRequested
+from aslrun import (ActionRejected, AslError, Execution, Failed, StateMachine, Succeeded, TaskError,
+                    ViewRequested)
 
 
 def machine(states: dict, start: str = "A", **top) -> StateMachine:
@@ -147,6 +148,64 @@ class Tasks(unittest.TestCase):
         _, ev = run(states, {}, handlers={"op:edit": lambda d: world["repo"].update(dirty=True)},
                     live_state=lambda: world)
         self.assertIsInstance(ev, Succeeded)
+
+
+class Availability(unittest.TestCase):
+    STATES = {
+        "V": {"Type": "Task", "Resource": "gitdesk:ui/V", "ResultPath": "$.ui", "Next": "V.Route"},
+        "V.Route": {"Type": "Choice", "Choices": [
+            {"Variable": "$.ui.action", "StringEquals": "go", "Next": "Guard.go"},
+            {"Variable": "$.ui.action", "StringEquals": "stay", "Next": "Remember"},
+            {"Variable": "$.ui.action", "StringEquals": "payload", "Next": "NeedsPayload"},
+        ], "Default": "V"},
+        "Guard.go": {"Type": "Choice", "Choices": [{"Variable": "$.ok", "BooleanEquals": True, "Next": "Op"}],
+                     "Default": "Action.Disabled"},
+        "Action.Disabled": {"Type": "Pass", "Next": "V"},
+        "Remember": {"Type": "Pass", "Result": 1, "ResultPath": "$.n", "Next": "V"},
+        "NeedsPayload": {"Type": "Choice", "Choices": [{"Variable": "$.ui.x", "BooleanEquals": True, "Next": "Op"}],
+                         "Default": "V"},
+        "Op": {"Type": "Task", "Resource": "op:x", "ResultPath": None, "Next": "V"},
+    }
+
+    def setUp(self):
+        self.world = {"ok": False}
+        self.calls = []
+        self.ex = Execution(machine(self.STATES, start="V"), handlers={"op:x": self.calls.append},
+                            live_state=lambda: dict(self.world))
+        self.view = self.ex.start()
+
+    def test_guard_failure_is_unavailable_and_rejected(self):
+        self.assertFalse(self.ex.is_available({"action": "go"}))
+        ev = self.ex.send({"action": "go"})
+        self.assertIsInstance(ev, ActionRejected)
+        self.assertIs(ev.view, self.view)
+        self.assertEqual(self.calls, [])
+
+    def test_guard_follows_live_state(self):
+        self.world["ok"] = True
+        self.assertTrue(self.ex.is_available({"action": "go"}))
+        self.assertIsInstance(self.ex.send({"action": "go"}), ViewRequested)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_path_back_to_same_view_is_unavailable(self):
+        self.assertFalse(self.ex.is_available({"action": "unknown"}))
+        self.assertFalse(self.ex.is_available({"action": "stay"}))
+
+    def test_payload_dependent_rule_counts_as_available(self):
+        self.assertTrue(self.ex.is_available({"action": "payload"}))
+        self.assertTrue(self.ex.is_available({"action": "payload", "x": True}))
+        self.assertFalse(self.ex.is_available({"action": "payload", "x": False}))
+
+    def test_rejection_can_be_turned_off(self):
+        self.ex.reject_unavailable = False
+        self.assertIsInstance(self.ex.send({"action": "go"}), ViewRequested)
+        self.assertIn("Action.Disabled", self.ex.trace)
+
+    def test_dry_run_has_no_side_effects(self):
+        before = self.ex.data
+        self.ex.is_available({"action": "stay"})
+        self.assertIs(self.ex.data, before)
+        self.assertNotIn("n", self.ex.data)
 
 
 class Validation(unittest.TestCase):

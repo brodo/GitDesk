@@ -3,12 +3,14 @@
     python3 prototype/aslrun/demo.py                      # interactive
     python3 prototype/aslrun/demo.py < prototype/aslrun/tour.txt   # scripted
 
-At each view the demo shows the view name, its comment and the actions it routes. Type an action,
-optionally followed by payload fields (`commit.submit hasChangesHiddenByFilter=false`).
+At each view the demo shows the view name and comment, which of its actions are available right now,
+and which are disabled. Type an action, optionally followed by payload fields
+(`commit.submit hasChangesHiddenByFilter=false`). Disabled actions are rejected and nothing runs.
 
 Commands:
     :set repo.remoteStatus=ahead   change the fake core's live state
     :fail Op.Push Git.PushRejected make the next call of an operation raise that error
+    :global                        list available and disabled global actions (menu bar, toolbar)
     :state                         print the live state
     :trace                         print the states visited since the last view
     :quit                          exit
@@ -22,17 +24,27 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from aslrun import Failed, Succeeded, ViewRequested  # noqa: E402
+from aslrun import ActionRejected, Failed, Succeeded, ViewRequested  # noqa: E402
 from fakeworld import FakeWorld  # noqa: E402
 
 
-def routed_actions(machine, state_name: str) -> list[str]:
-    """Actions a view handles itself, plus the global ones when it falls through to Global.Route."""
-    route = machine.states.get(f"{state_name}.Route", {})
-    acts = [r["StringEquals"] for r in route.get("Choices", []) if r.get("Variable") == "$.ui.action"]
-    if route.get("Default") == "Global.Route":
-        acts.append("…global (menu bar, toolbar, shortcuts)")
-    return acts
+def _actions_of(machine, choice_state: str) -> list[str]:
+    st = machine.states.get(choice_state, {})
+    return [r["StringEquals"] for r in st.get("Choices", []) if r.get("Variable") == "$.ui.action"]
+
+
+def view_actions(ex, state_name: str) -> tuple[list[str], list[str], bool]:
+    """(available, disabled) actions the view routes itself, and whether global actions apply."""
+    acts = _actions_of(ex.machine, f"{state_name}.Route")
+    available = [a for a in acts if ex.is_available({"action": a})]
+    has_global = ex.machine.states.get(f"{state_name}.Route", {}).get("Default") == "Global.Route"
+    return available, [a for a in acts if a not in available], has_global
+
+
+def global_actions(ex) -> tuple[list[str], list[str]]:
+    acts = _actions_of(ex.machine, "Global.Route")
+    available = [a for a in acts if ex.is_available({"action": a})]
+    return available, [a for a in acts if a not in available]
 
 
 def parse_value(text: str):
@@ -50,9 +62,14 @@ def show(ev, ex) -> None:
         if ops:
             print(f"  ran {', '.join(ops)}")
         print(f"\n▶ {ev.view}  — {st.get('Comment', '')}")
-        print("  actions: " + ", ".join(routed_actions(ex.machine, ev.state)))
+        available, disabled, has_global = view_actions(ex, ev.state)
+        print("  actions:  " + (", ".join(available) or "–") + ("  (+ :global)" if has_global else ""))
+        if disabled:
+            print("  disabled: " + ", ".join(disabled))
         if "error" in ev.input and isinstance(ev.input["error"], dict):
             print(f"  error: {ev.input['error'].get('Error')} — {ev.input['error'].get('Cause')}")
+    elif isinstance(ev, ActionRejected):
+        print(f"  ✖ '{ev.result.get('action')}' is not available here; still in {ev.view.view}")
     elif isinstance(ev, Succeeded):
         print("\n■ quit")
     elif isinstance(ev, Failed):
@@ -66,7 +83,7 @@ def main() -> int:
     ev = ex.start()
     show(ev, ex)
     echo = not sys.stdin.isatty()
-    while isinstance(ev, ViewRequested):
+    while isinstance(ev, (ViewRequested, ActionRejected)):
         try:
             line = input("> ").strip()
         except EOFError:
@@ -81,6 +98,11 @@ def main() -> int:
             return 0
         if cmd == ":state":
             print(json.dumps(world.state, indent=2))
+            continue
+        if cmd == ":global":
+            available, disabled = global_actions(ex)
+            print("  global:   " + ", ".join(available))
+            print("  disabled: " + (", ".join(disabled) or "–"))
             continue
         if cmd == ":trace":
             print(" → ".join(ex.trace) or "(empty)")

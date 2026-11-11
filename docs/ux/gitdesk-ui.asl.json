@@ -215,63 +215,255 @@
       "ResultPath": "$.ui",
       "Next": "Main.Changes.Route"
     },
+    "Guard.changes.file.select": {
+      "Type": "Choice",
+      "Comment": "Is 'changes.file.select' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasChanges",
+          "BooleanEquals": true,
+          "Next": "Op.LoadDiff"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.diff.expand": {
+      "Type": "Choice",
+      "Comment": "Is 'diff.expand' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.diffCanExpand",
+          "BooleanEquals": true,
+          "Next": "Op.LoadDiff"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.changes.file.toggleInclude": {
+      "Type": "Choice",
+      "Comment": "Is 'changes.file.toggleInclude' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasChanges",
+          "BooleanEquals": true,
+          "Next": "Op.UpdatePartialSelection"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.changes.includeAll.toggle": {
+      "Type": "Choice",
+      "Comment": "Is 'changes.includeAll.toggle' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasChanges",
+          "BooleanEquals": true,
+          "Next": "Op.UpdatePartialSelection"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.diff.line.toggleInclude": {
+      "Type": "Choice",
+      "Comment": "Is 'diff.line.toggleInclude' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.diffShown",
+          "BooleanEquals": true,
+          "Next": "Op.UpdatePartialSelection"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.diff.hunk.toggleInclude": {
+      "Type": "Choice",
+      "Comment": "Is 'diff.hunk.toggleInclude' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.diffShown",
+          "BooleanEquals": true,
+          "Next": "Op.UpdatePartialSelection"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.changes.file.contextMenu": {
+      "Type": "Choice",
+      "Comment": "Is 'changes.file.contextMenu' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasChanges",
+          "BooleanEquals": true,
+          "Next": "ChangedFileContextMenu"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.changesFilter.open": {
+      "Type": "Choice",
+      "Comment": "Is 'changesFilter.open' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasChanges",
+          "BooleanEquals": true,
+          "Next": "ChangesFilterPopover"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.diffSettings.open": {
+      "Type": "Choice",
+      "Comment": "Is 'diffSettings.open' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.diffShown",
+          "BooleanEquals": true,
+          "Next": "DiffSettingsPopover"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.diff.gutter.contextMenu": {
+      "Type": "Choice",
+      "Comment": "Is 'diff.gutter.contextMenu' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.diffShown",
+          "BooleanEquals": true,
+          "Next": "DiffGutterContextMenu"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.diff.text.contextMenu": {
+      "Type": "Choice",
+      "Comment": "Is 'diff.text.contextMenu' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.diffShown",
+          "BooleanEquals": true,
+          "Next": "DiffTextContextMenu"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.commit.message.generate": {
+      "Type": "Choice",
+      "Comment": "Is 'commit.message.generate' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasIncludedChanges",
+          "BooleanEquals": true,
+          "Next": "Prompt.OverrideCommitMessage"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.commit.submit": {
+      "Type": "Choice",
+      "Comment": "Is 'commit.submit' available right now?",
+      "Choices": [
+        {
+          "Or": [
+            {
+              "Variable": "$.repo.amending",
+              "BooleanEquals": true
+            },
+            {
+              "Variable": "$.repo.hasIncludedChanges",
+              "BooleanEquals": true
+            },
+            {
+              "Variable": "$.repo.allowEmptyCommit",
+              "BooleanEquals": true
+            }
+          ],
+          "Next": "Commit.Route"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.commit.undo": {
+      "Type": "Choice",
+      "Comment": "Is 'commit.undo' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.canUndoCommit",
+          "BooleanEquals": true,
+          "Next": "Prompt.UndoCommit"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.amend.stop": {
+      "Type": "Choice",
+      "Comment": "Is 'amend.stop' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.amending",
+          "BooleanEquals": true,
+          "Next": "Op.StopAmend"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
     "Main.Changes.Route": {
       "Type": "Choice",
       "Choices": [
         {
           "Variable": "$.ui.action",
           "StringEquals": "changes.file.select",
-          "Next": "Op.LoadDiff"
+          "Next": "Guard.changes.file.select"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "diff.expand",
-          "Next": "Op.LoadDiff"
+          "Next": "Guard.diff.expand"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "changes.file.toggleInclude",
-          "Next": "Op.UpdatePartialSelection"
+          "Next": "Guard.changes.file.toggleInclude"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "changes.includeAll.toggle",
-          "Next": "Op.UpdatePartialSelection"
+          "Next": "Guard.changes.includeAll.toggle"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "diff.line.toggleInclude",
-          "Next": "Op.UpdatePartialSelection"
+          "Next": "Guard.diff.line.toggleInclude"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "diff.hunk.toggleInclude",
-          "Next": "Op.UpdatePartialSelection"
+          "Next": "Guard.diff.hunk.toggleInclude"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "changes.file.contextMenu",
-          "Next": "ChangedFileContextMenu"
+          "Next": "Guard.changes.file.contextMenu"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "changesFilter.open",
-          "Next": "ChangesFilterPopover"
+          "Next": "Guard.changesFilter.open"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "diffSettings.open",
-          "Next": "DiffSettingsPopover"
+          "Next": "Guard.diffSettings.open"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "diff.gutter.contextMenu",
-          "Next": "DiffGutterContextMenu"
+          "Next": "Guard.diff.gutter.contextMenu"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "diff.text.contextMenu",
-          "Next": "DiffTextContextMenu"
+          "Next": "Guard.diff.text.contextMenu"
         },
         {
           "Variable": "$.ui.action",
@@ -281,22 +473,22 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "commit.message.generate",
-          "Next": "Prompt.OverrideCommitMessage"
+          "Next": "Guard.commit.message.generate"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "commit.submit",
-          "Next": "Commit.Route"
+          "Next": "Guard.commit.submit"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "commit.undo",
-          "Next": "Prompt.UndoCommit"
+          "Next": "Guard.commit.undo"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "amend.stop",
-          "Next": "Op.StopAmend"
+          "Next": "Guard.amend.stop"
         }
       ],
       "Default": "Global.Route"
@@ -333,6 +525,66 @@
       "ResultPath": "$.ui",
       "Next": "Main.History.Route"
     },
+    "Guard.compare.clear": {
+      "Type": "Choice",
+      "Comment": "Is 'compare.clear' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.history.comparing",
+          "BooleanEquals": true,
+          "Next": "Op.LoadCompare"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.compare.tab.behind": {
+      "Type": "Choice",
+      "Comment": "Is 'compare.tab.behind' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.history.comparing",
+          "BooleanEquals": true,
+          "Next": "Op.LoadCompare"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.compare.tab.ahead": {
+      "Type": "Choice",
+      "Comment": "Is 'compare.tab.ahead' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.history.comparing",
+          "BooleanEquals": true,
+          "Next": "Op.LoadCompare"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.compare.merge": {
+      "Type": "Choice",
+      "Comment": "Is 'compare.merge' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.history.comparing",
+          "BooleanEquals": true,
+          "Next": "Op.Merge"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.mergeStrategyMenu.open": {
+      "Type": "Choice",
+      "Comment": "Is 'mergeStrategyMenu.open' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.history.comparing",
+          "BooleanEquals": true,
+          "Next": "MergeStrategyMenu"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
     "Main.History.Route": {
       "Type": "Choice",
       "Choices": [
@@ -344,27 +596,27 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "compare.clear",
-          "Next": "Op.LoadCompare"
+          "Next": "Guard.compare.clear"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "compare.tab.behind",
-          "Next": "Op.LoadCompare"
+          "Next": "Guard.compare.tab.behind"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "compare.tab.ahead",
-          "Next": "Op.LoadCompare"
+          "Next": "Guard.compare.tab.ahead"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "compare.merge",
-          "Next": "Op.Merge"
+          "Next": "Guard.compare.merge"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "mergeStrategyMenu.open",
-          "Next": "MergeStrategyMenu"
+          "Next": "Guard.mergeStrategyMenu.open"
         },
         {
           "Variable": "$.ui.action",
@@ -379,7 +631,7 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "diff.expand",
-          "Next": "Op.LoadDiff"
+          "Next": "Guard.diff.expand"
         },
         {
           "Variable": "$.ui.action",
@@ -394,12 +646,12 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "diff.text.contextMenu",
-          "Next": "DiffTextContextMenu"
+          "Next": "Guard.diff.text.contextMenu"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "diffSettings.open",
-          "Next": "DiffSettingsPopover"
+          "Next": "Guard.diffSettings.open"
         },
         {
           "Variable": "$.ui.action",
@@ -482,9 +734,261 @@
       ],
       "Default": "Global.Route"
     },
+    "Guard.repository.publish.open": {
+      "Type": "Choice",
+      "Comment": "Is 'repository.publish.open' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "unpublishedRepository",
+          "Next": "PublishRepositoryDialog"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.stash.show": {
+      "Type": "Choice",
+      "Comment": "Is 'stash.show' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasStash",
+          "BooleanEquals": true,
+          "Next": "Nav.Stash"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.remote.fetch": {
+      "Type": "Choice",
+      "Comment": "Is 'remote.fetch' available right now?",
+      "Choices": [
+        {
+          "Not": {
+            "Or": [
+              {
+                "Variable": "$.repo.remoteStatus",
+                "StringEquals": "unpublishedRepository"
+              },
+              {
+                "Variable": "$.repo.remoteStatus",
+                "StringEquals": "busy"
+              }
+            ]
+          },
+          "Next": "Op.Fetch"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.remote.pull": {
+      "Type": "Choice",
+      "Comment": "Is 'remote.pull' available right now?",
+      "Choices": [
+        {
+          "Or": [
+            {
+              "Variable": "$.repo.remoteStatus",
+              "StringEquals": "behind"
+            },
+            {
+              "Variable": "$.repo.remoteStatus",
+              "StringEquals": "diverged"
+            }
+          ],
+          "Next": "Op.Pull"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.remote.forcePush": {
+      "Type": "Choice",
+      "Comment": "Is 'remote.forcePush' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "diverged",
+          "Next": "Prompt.ForcePush"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.branch.publish": {
+      "Type": "Choice",
+      "Comment": "Is 'branch.publish' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "unpublishedBranch",
+          "Next": "Op.PublishBranch"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.branch.updateFromDefault": {
+      "Type": "Choice",
+      "Comment": "Is 'branch.updateFromDefault' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.branchIsDefault",
+          "BooleanEquals": false,
+          "Next": "Op.Merge"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.changes.discardAll": {
+      "Type": "Choice",
+      "Comment": "Is 'changes.discardAll' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasChanges",
+          "BooleanEquals": true,
+          "Next": "ConfirmDiscardAllChangesDialog"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.changes.stashAll": {
+      "Type": "Choice",
+      "Comment": "Is 'changes.stashAll' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasChanges",
+          "BooleanEquals": true,
+          "Next": "Op.StashAll"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.pullRequest.preview": {
+      "Type": "Choice",
+      "Comment": "Is 'pullRequest.preview' available right now?",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.repo.branchPublished",
+              "BooleanEquals": true
+            },
+            {
+              "Variable": "$.repo.branchIsDefault",
+              "BooleanEquals": false
+            }
+          ],
+          "Next": "PreviewPullRequestDialog"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.conflicts.view": {
+      "Type": "Choice",
+      "Comment": "Is 'conflicts.view' available right now?",
+      "Choices": [
+        {
+          "Not": {
+            "Variable": "$.repo.operation",
+            "IsNull": true
+          },
+          "Next": "ConflictsDialog"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.repository.viewOnGitHub": {
+      "Type": "Choice",
+      "Comment": "Is 'repository.viewOnGitHub' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasGitHubRemote",
+          "BooleanEquals": true,
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.issue.create": {
+      "Type": "Choice",
+      "Comment": "Is 'issue.create' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.hasGitHubRemote",
+          "BooleanEquals": true,
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.branch.compareOnGitHub": {
+      "Type": "Choice",
+      "Comment": "Is 'branch.compareOnGitHub' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.branchPublished",
+          "BooleanEquals": true,
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.branch.viewOnGitHub": {
+      "Type": "Choice",
+      "Comment": "Is 'branch.viewOnGitHub' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.branchPublished",
+          "BooleanEquals": true,
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.pullRequest.create": {
+      "Type": "Choice",
+      "Comment": "Is 'pullRequest.create' available right now?",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.repo.branchPublished",
+              "BooleanEquals": true
+            },
+            {
+              "Variable": "$.repo.branchIsDefault",
+              "BooleanEquals": false
+            }
+          ],
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.commit.viewOnGitHub": {
+      "Type": "Choice",
+      "Comment": "Is 'commit.viewOnGitHub' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.commitPushed",
+          "BooleanEquals": true,
+          "Next": "Op.OpenExternal"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.commit.copyTag": {
+      "Type": "Choice",
+      "Comment": "Is 'commit.copyTag' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.commitHasTag",
+          "BooleanEquals": true,
+          "Next": "Op.CopyToClipboard"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
     "Global.Route": {
       "Type": "Choice",
-      "Comment": "Actions available from any main-window state: menu bar, toolbar, keyboard shortcuts, suggestion cards.",
+      "Comment": "Actions available from any main-window state: menu bar, toolbar, keyboard shortcuts, suggestion cards. Anything else is not an action here.",
       "Choices": [
         {
           "Variable": "$.ui.action",
@@ -524,7 +1028,7 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "repository.publish.open",
-          "Next": "PublishRepositoryDialog"
+          "Next": "Guard.repository.publish.open"
         },
         {
           "Variable": "$.ui.action",
@@ -554,7 +1058,7 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "stash.show",
-          "Next": "Nav.Stash"
+          "Next": "Guard.stash.show"
         },
         {
           "Variable": "$.ui.action",
@@ -599,27 +1103,27 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "remote.fetch",
-          "Next": "Op.Fetch"
+          "Next": "Guard.remote.fetch"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "remote.pull",
-          "Next": "Op.Pull"
+          "Next": "Guard.remote.pull"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "remote.push",
-          "Next": "Op.Push"
+          "Next": "Push.Route"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "remote.forcePush",
-          "Next": "Prompt.ForcePush"
+          "Next": "Guard.remote.forcePush"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "branch.publish",
-          "Next": "Op.PublishBranch"
+          "Next": "Guard.branch.publish"
         },
         {
           "Variable": "$.ui.action",
@@ -654,22 +1158,22 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "branch.updateFromDefault",
-          "Next": "Op.Merge"
+          "Next": "Guard.branch.updateFromDefault"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "changes.discardAll",
-          "Next": "ConfirmDiscardAllChangesDialog"
+          "Next": "Guard.changes.discardAll"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "changes.stashAll",
-          "Next": "Op.StashAll"
+          "Next": "Guard.changes.stashAll"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "pullRequest.preview",
-          "Next": "PreviewPullRequestDialog"
+          "Next": "Guard.pullRequest.preview"
         },
         {
           "Variable": "$.ui.action",
@@ -679,7 +1183,7 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "conflicts.view",
-          "Next": "ConflictsDialog"
+          "Next": "Guard.conflicts.view"
         },
         {
           "Variable": "$.ui.action",
@@ -699,7 +1203,7 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "repository.viewOnGitHub",
-          "Next": "Op.OpenExternal"
+          "Next": "Guard.repository.viewOnGitHub"
         },
         {
           "Variable": "$.ui.action",
@@ -709,27 +1213,27 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "issue.create",
-          "Next": "Op.OpenExternal"
+          "Next": "Guard.issue.create"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "branch.compareOnGitHub",
-          "Next": "Op.OpenExternal"
+          "Next": "Guard.branch.compareOnGitHub"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "branch.viewOnGitHub",
-          "Next": "Op.OpenExternal"
+          "Next": "Guard.branch.viewOnGitHub"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "pullRequest.create",
-          "Next": "Op.OpenExternal"
+          "Next": "Guard.pullRequest.create"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "commit.viewOnGitHub",
-          "Next": "Op.OpenExternal"
+          "Next": "Guard.commit.viewOnGitHub"
         },
         {
           "Variable": "$.ui.action",
@@ -774,7 +1278,7 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "commit.copyTag",
-          "Next": "Op.CopyToClipboard"
+          "Next": "Guard.commit.copyTag"
         },
         {
           "Variable": "$.ui.action",
@@ -792,7 +1296,12 @@
           "Next": "Op.CopyToClipboard"
         }
       ],
-      "Default": "Main.Return"
+      "Default": "Action.Disabled"
+    },
+    "Action.Disabled": {
+      "Type": "Pass",
+      "Comment": "The action is not available in the current state. Runtimes reject it before it gets here (see aslrun.Execution.is_available); a runtime that does not falls back to the main window.",
+      "Next": "Main.Return"
     },
     "RemoteAction.Route": {
       "Type": "Choice",
@@ -826,10 +1335,32 @@
         {
           "Variable": "$.repo.remoteStatus",
           "StringEquals": "busy",
-          "Next": "Main.Return"
+          "Next": "Action.Disabled"
         }
       ],
       "Default": "Op.Fetch"
+    },
+    "Push.Route": {
+      "Type": "Choice",
+      "Comment": "Repository › Push (⌘P): publishes what is unpublished, pushes when ahead, otherwise disabled.",
+      "Choices": [
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "unpublishedRepository",
+          "Next": "PublishRepositoryDialog"
+        },
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "unpublishedBranch",
+          "Next": "Op.PublishBranch"
+        },
+        {
+          "Variable": "$.repo.remoteStatus",
+          "StringEquals": "ahead",
+          "Next": "Op.Push"
+        }
+      ],
+      "Default": "Action.Disabled"
     },
     "RepositoryListFoldout": {
       "Type": "Task",
@@ -943,12 +1474,12 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "remote.fetch",
-          "Next": "Op.Fetch"
+          "Next": "Guard.remote.fetch"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "remote.forcePush",
-          "Next": "Prompt.ForcePush"
+          "Next": "Guard.remote.forcePush"
         }
       ],
       "Default": "Global.Route"
@@ -1146,13 +1677,25 @@
       "ResultPath": "$.ui",
       "Next": "DiffTextContextMenu.Route"
     },
+    "Guard.diff.expandWholeFile": {
+      "Type": "Choice",
+      "Comment": "Is 'diff.expandWholeFile' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.diffCanExpand",
+          "BooleanEquals": true,
+          "Next": "Op.LoadDiff"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
     "DiffTextContextMenu.Route": {
       "Type": "Choice",
       "Choices": [
         {
           "Variable": "$.ui.action",
           "StringEquals": "diff.expandWholeFile",
-          "Next": "Op.LoadDiff"
+          "Next": "Guard.diff.expandWholeFile"
         }
       ],
       "Default": "Global.Route"
@@ -1164,23 +1707,71 @@
       "ResultPath": "$.ui",
       "Next": "CommitContextMenu.Route"
     },
+    "Guard.commit.amend": {
+      "Type": "Choice",
+      "Comment": "Is 'commit.amend' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.commitIsHead",
+          "BooleanEquals": true,
+          "Next": "Amend.Route"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.commit.reset": {
+      "Type": "Choice",
+      "Comment": "Is 'commit.reset' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.commitPushed",
+          "BooleanEquals": false,
+          "Next": "ConfirmResetToCommitDialog"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.commit.checkout": {
+      "Type": "Choice",
+      "Comment": "Is 'commit.checkout' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.commitIsHead",
+          "BooleanEquals": false,
+          "Next": "Prompt.CheckoutCommit"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
+    "Guard.tag.delete": {
+      "Type": "Choice",
+      "Comment": "Is 'tag.delete' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.selection.commitHasTag",
+          "BooleanEquals": true,
+          "Next": "ConfirmDeleteTagDialog"
+        }
+      ],
+      "Default": "Action.Disabled"
+    },
     "CommitContextMenu.Route": {
       "Type": "Choice",
       "Choices": [
         {
           "Variable": "$.ui.action",
           "StringEquals": "commit.amend",
-          "Next": "Amend.Route"
+          "Next": "Guard.commit.amend"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "commit.reset",
-          "Next": "ConfirmResetToCommitDialog"
+          "Next": "Guard.commit.reset"
         },
         {
           "Variable": "$.ui.action",
           "StringEquals": "commit.checkout",
-          "Next": "Prompt.CheckoutCommit"
+          "Next": "Guard.commit.checkout"
         },
         {
           "Variable": "$.ui.action",
@@ -1205,7 +1796,7 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "tag.delete",
-          "Next": "ConfirmDeleteTagDialog"
+          "Next": "Guard.tag.delete"
         },
         {
           "Variable": "$.ui.action",
@@ -2000,6 +2591,18 @@
       "ResultPath": "$.ui",
       "Next": "ConflictsDialog.Route"
     },
+    "Guard.operation.continue": {
+      "Type": "Choice",
+      "Comment": "Is 'operation.continue' available right now?",
+      "Choices": [
+        {
+          "Variable": "$.repo.conflictedFiles",
+          "NumericEquals": 0,
+          "Next": "Op.ContinueOperation"
+        }
+      ],
+      "Default": "ConflictsDialog"
+    },
     "ConflictsDialog.Route": {
       "Type": "Choice",
       "Choices": [
@@ -2051,7 +2654,7 @@
         {
           "Variable": "$.ui.action",
           "StringEquals": "operation.continue",
-          "Next": "Op.ContinueOperation"
+          "Next": "Guard.operation.continue"
         },
         {
           "Variable": "$.ui.action",

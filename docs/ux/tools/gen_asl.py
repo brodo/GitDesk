@@ -31,7 +31,7 @@ def view(name, comment, routes, default=None):
     })
     _add(f"{name}.Route", {
         "Type": "Choice",
-        "Choices": [{"Variable": "$.ui.action", "StringEquals": a, "Next": n} for a, n in routes],
+        "Choices": [{"Variable": "$.ui.action", "StringEquals": a, "Next": guarded(a, n)} for a, n in routes],
         "Default": default or name,
     })
 
@@ -73,6 +73,92 @@ def choice(name, comment, rules, default):
 def eq(var, value, nxt):
     key = "BooleanEquals" if isinstance(value, bool) else "StringEquals"
     return {"Variable": var, key: value, "Next": nxt}
+
+
+# ───────────────────────── Availability guards ─────────────────────────
+# An action listed here only runs when its rule holds. Otherwise it goes to Action.Disabled
+# (or the given fallback). Runtimes find out whether an action is available by dry-running
+# the side-effect-free states (Choice/Pass): an action is disabled if it reaches Action.Disabled
+# or comes straight back to the view it started from. Shells use the same check to grey out widgets.
+
+def is_(var, value):
+    key = "BooleanEquals" if isinstance(value, bool) else "StringEquals"
+    return {"Variable": var, key: value}
+
+
+def any_(*rules):
+    return {"Or": list(rules)}
+
+
+def all_(*rules):
+    return {"And": list(rules)}
+
+
+def not_(rule):
+    return {"Not": rule}
+
+
+def status(*values):
+    return any_(*[is_("$.repo.remoteStatus", v) for v in values]) if len(values) > 1 else is_("$.repo.remoteStatus", values[0])
+
+
+HAS_CHANGES = is_("$.repo.hasChanges", True)
+DIFF_SHOWN = is_("$.selection.diffShown", True)
+COMPARING = is_("$.history.comparing", True)
+GUARDS = {  # action → (rule, fallback when the rule fails)
+    **{a: (HAS_CHANGES, None) for a in [
+        "changes.file.select", "changes.file.toggleInclude", "changes.includeAll.toggle",
+        "changes.file.contextMenu", "changesFilter.open", "changes.discardAll", "changes.stashAll"]},
+    **{a: (DIFF_SHOWN, None) for a in [
+        "diff.line.toggleInclude", "diff.hunk.toggleInclude", "diff.gutter.contextMenu",
+        "diff.text.contextMenu", "diffSettings.open"]},
+    "diff.expand": (is_("$.selection.diffCanExpand", True), None),
+    "diff.expandWholeFile": (is_("$.selection.diffCanExpand", True), None),
+    "commit.message.generate": (is_("$.repo.hasIncludedChanges", True), None),
+    "commit.submit": (any_(is_("$.repo.amending", True), is_("$.repo.hasIncludedChanges", True),
+                           is_("$.repo.allowEmptyCommit", True)), None),
+    "commit.undo": (is_("$.repo.canUndoCommit", True), None),
+    "amend.stop": (is_("$.repo.amending", True), None),
+    "stash.show": (is_("$.repo.hasStash", True), None),
+    **{a: (COMPARING, None) for a in [
+        "compare.clear", "compare.tab.behind", "compare.tab.ahead", "compare.merge", "mergeStrategyMenu.open"]},
+    "remote.pull": (status("behind", "diverged"), None),
+    "remote.forcePush": (status("diverged"), None),
+    "remote.fetch": (not_(status("unpublishedRepository", "busy")), None),
+    "branch.publish": (status("unpublishedBranch"), None),
+    "repository.publish.open": (status("unpublishedRepository"), None),
+    "conflicts.view": (not_({"Variable": "$.repo.operation", "IsNull": True}), None),
+    "pullRequest.preview": (all_(is_("$.repo.branchPublished", True), is_("$.repo.branchIsDefault", False)), None),
+    "pullRequest.create": (all_(is_("$.repo.branchPublished", True), is_("$.repo.branchIsDefault", False)), None),
+    "branch.compareOnGitHub": (is_("$.repo.branchPublished", True), None),
+    "branch.viewOnGitHub": (is_("$.repo.branchPublished", True), None),
+    "branch.updateFromDefault": (is_("$.repo.branchIsDefault", False), None),
+    "repository.viewOnGitHub": (is_("$.repo.hasGitHubRemote", True), None),
+    "issue.create": (is_("$.repo.hasGitHubRemote", True), None),
+    "commit.viewOnGitHub": (is_("$.selection.commitPushed", True), None),
+    "commit.amend": (is_("$.selection.commitIsHead", True), None),
+    "commit.reset": (is_("$.selection.commitPushed", False), None),
+    "commit.checkout": (is_("$.selection.commitIsHead", False), None),
+    "tag.delete": (is_("$.selection.commitHasTag", True), None),
+    "commit.copyTag": (is_("$.selection.commitHasTag", True), None),
+    "operation.continue": ({"Variable": "$.repo.conflictedFiles", "NumericEquals": 0}, "ConflictsDialog"),
+}
+_GUARD_TARGETS = {}
+
+
+def guarded(action, target):
+    """Route `action` through its guard, if it has one. Guards are shared by every view routing the action."""
+    if action not in GUARDS:
+        return target
+    rule, fallback = GUARDS[action]
+    name = f"Guard.{action}"
+    if name in S:
+        assert _GUARD_TARGETS[name] == target, f"{action} routed to {target} and {_GUARD_TARGETS[name]}"
+        return name
+    _GUARD_TARGETS[name] = target
+    _add(name, {"Type": "Choice", "Comment": f"Is '{action}' available right now?",
+                "Choices": [{**rule, "Next": target}], "Default": fallback or "Action.Disabled"})
+    return name
 
 
 CONFLICT = ("Git.MergeConflict", "ConflictsDialog")
@@ -206,7 +292,7 @@ GLOBAL = [
     ("remote.primary", "RemoteAction.Route"),
     ("remote.fetch", "Op.Fetch"),
     ("remote.pull", "Op.Pull"),
-    ("remote.push", "Op.Push"),
+    ("remote.push", "Push.Route"),
     ("remote.forcePush", "Prompt.ForcePush"),
     ("branch.publish", "Op.PublishBranch"),
     ("branch.new.open", "CreateBranchDialog"),
@@ -230,8 +316,16 @@ for a in ["repository.openInEditor", "repository.showInFinder", "repository.open
 for a in ["repository.copyName", "repository.copyPath", "branch.copyName", "commit.copySha",
           "commit.copyTag", "file.copyPath", "file.copyRelativePath", "diff.copy"]:
     GLOBAL.append((a, "Op.CopyToClipboard"))
-choice("Global.Route", "Actions available from any main-window state: menu bar, toolbar, keyboard shortcuts, suggestion cards.",
-       [eq("$.ui.action", a, n) for a, n in GLOBAL], "Main.Return")
+choice("Global.Route", "Actions available from any main-window state: menu bar, toolbar, keyboard shortcuts, suggestion cards. "
+       "Anything else is not an action here.",
+       [eq("$.ui.action", a, guarded(a, n)) for a, n in GLOBAL], "Action.Disabled")
+
+_add("Action.Disabled", {
+    "Type": "Pass",
+    "Comment": "The action is not available in the current state. Runtimes reject it before it gets here "
+               "(see aslrun.Execution.is_available); a runtime that does not falls back to the main window.",
+    "Next": "Main.Return",
+})
 
 choice("RemoteAction.Route", "RemoteActionButton: what the toolbar's primary remote button does in the current state.", [
     eq("$.repo.remoteStatus", "unpublishedRepository", "PublishRepositoryDialog"),
@@ -239,8 +333,13 @@ choice("RemoteAction.Route", "RemoteActionButton: what the toolbar's primary rem
     eq("$.repo.remoteStatus", "ahead", "Op.Push"),
     eq("$.repo.remoteStatus", "behind", "Op.Pull"),
     eq("$.repo.remoteStatus", "diverged", "Op.Pull"),
-    eq("$.repo.remoteStatus", "busy", "Main.Return"),
+    eq("$.repo.remoteStatus", "busy", "Action.Disabled"),
 ], "Op.Fetch")
+choice("Push.Route", "Repository › Push (⌘P): publishes what is unpublished, pushes when ahead, otherwise disabled.", [
+    eq("$.repo.remoteStatus", "unpublishedRepository", "PublishRepositoryDialog"),
+    eq("$.repo.remoteStatus", "unpublishedBranch", "Op.PublishBranch"),
+    eq("$.repo.remoteStatus", "ahead", "Op.Push"),
+], "Action.Disabled")
 
 # ───────────────────────── Foldouts ─────────────────────────
 view("RepositoryListFoldout", "Repository picker under RepositoryButton.", [
@@ -505,6 +604,9 @@ for name, comment, nxt, catches in [
     op(name, comment, nxt, catches)
 
 _add("Quit", {"Type": "Succeed", "Comment": "Application quits."})
+
+_unused = sorted(a for a in GUARDS if f"Guard.{a}" not in S)
+assert not _unused, f"guards for actions no state routes: {_unused}"
 
 machine = {
     "Comment": "GitDesk UI state machine, modelled on GitHub Desktop. See docs/ux/ui-catalog.md for names and conventions.",

@@ -19,6 +19,11 @@ return `ViewRequested(view, input)`. The shell renders the view and answers with
 `send({"action": ..., ...payload})`. Every other Task calls a handler. To send an execution
 through a `Catch` route, a handler raises `TaskError("Git.MergeConflict", cause)`.
 
+`is_available(result)` reports whether an action would do anything in the current state. It
+dry-runs the guard states without side effects. `send()` uses it to reject unavailable actions:
+it returns `ActionRejected`, nothing runs, and the view stays pending. Shells use the same call to
+grey out widgets.
+
 There is one extension to ASL. `live_state()` is merged over the top-level data each time a state
 is entered, because `$.repo` and the other top-level keys are views of the core's state, not data
 that flows through the machine.

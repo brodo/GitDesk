@@ -25,11 +25,18 @@ PROMPTS = [
 
 
 def default_state() -> dict:
-    """A signed-in user with one repository, uncommitted changes and default settings."""
+    """A signed-in user on the published default branch with included changes and no file selected."""
     return {
         "app": {"welcomeCompleted": True, "hasRepositories": True},
-        "repo": {"remoteStatus": "upToDate", "hasChanges": True, "amending": False, "operation": None},
-        "selection": {"commitIsHead": True, "commitPushed": False},
+        "repo": {
+            "remoteStatus": "upToDate", "hasChanges": True, "hasIncludedChanges": True,
+            "allowEmptyCommit": False, "amending": False, "canUndoCommit": False, "hasStash": False,
+            "operation": None, "conflictedFiles": 0,
+            "branchIsDefault": True, "branchPublished": True, "hasGitHubRemote": True,
+        },
+        "selection": {"diffShown": False, "diffCanExpand": False,
+                      "commitIsHead": True, "commitPushed": False, "commitHasTag": False},
+        "history": {"comparing": False},
         "settings": {"prompts": {p: True for p in PROMPTS}, "branchSwitchBehavior": "ask"},
     }
 
@@ -63,6 +70,8 @@ class FakeWorld:
         queued = self._failures.get(name)
         if queued:
             error, cause = queued.pop(0)
+            if error == "Git.MergeConflict":
+                _set_many(repo__operation="merge", repo__conflictedFiles=1, repo__hasChanges=True)(self, data)
             raise TaskError(error, cause)
         effect = _EFFECTS.get(name)
         if effect:
@@ -90,7 +99,34 @@ def _set_many(**changes: Any) -> Callable[[FakeWorld, Any], None]:
     return effect
 
 
+def _by_action(**per_action: Callable[[FakeWorld, Any], None]) -> Callable[[FakeWorld, Any], None]:
+    """Pick the effect from the action that triggered the operation ($.ui.action)."""
+    def effect(world: FakeWorld, data: Any) -> None:
+        chosen = per_action.get(_ui(data).get("action", "").replace(".", "_"), per_action.get("default"))
+        if chosen:
+            chosen(world, data)
+    return effect
+
+
+NO_CHANGES = dict(repo__hasChanges=False, repo__hasIncludedChanges=False,
+                  selection__diffShown=False, selection__diffCanExpand=False)
+SOME_CHANGES = dict(repo__hasChanges=True, repo__hasIncludedChanges=True)
+
 _EFFECTS: dict[str, Callable[[FakeWorld, Any], None]] = {
+    "Op.LoadDiff": _by_action(
+        diff_expandWholeFile=_set_many(selection__diffCanExpand=False),
+        default=_set_many(selection__diffShown=True, selection__diffCanExpand=True)),
+    "Op.LoadCompare": _by_action(
+        compare_branch_select=_set_many(history__comparing=True),
+        compare_clear=_set_many(history__comparing=False)),
+    "Op.ResolveConflictedFile": _by_action(
+        conflict_undo=_set_many(repo__conflictedFiles=1),
+        default=_set_many(repo__conflictedFiles=0)),
+    "Op.UpdatePartialSelection": _by_action(
+        changes_includeAll_toggle=lambda w, _d: w.set(
+            "repo.hasIncludedChanges", not w.state["repo"]["hasIncludedChanges"])),
+    "Op.CreateBranch": _set_many(repo__branchIsDefault=False, repo__branchPublished=False,
+                                 repo__remoteStatus="unpublishedBranch"),
     "Op.CompleteWelcome": _set_many(app__welcomeCompleted=True),
     "Op.CreateRepository": _set_many(app__hasRepositories=True, repo__remoteStatus="unpublishedRepository",
                                      repo__hasChanges=False),
@@ -98,20 +134,21 @@ _EFFECTS: dict[str, Callable[[FakeWorld, Any], None]] = {
     "Op.CloneRepository": _set_many(app__hasRepositories=True, repo__remoteStatus="upToDate", repo__hasChanges=False),
     "Op.RemoveRepository": _set_many(app__hasRepositories=False),
     "Op.PublishRepository": _set_many(repo__remoteStatus="upToDate"),
-    "Op.PublishBranch": _set_many(repo__remoteStatus="upToDate"),
-    "Op.Commit": _set_many(repo__hasChanges=False, repo__remoteStatus="ahead"),
-    "Op.AmendCommit": _set_many(repo__hasChanges=False, repo__amending=False, repo__remoteStatus="diverged"),
+    "Op.PublishBranch": _set_many(repo__remoteStatus="upToDate", repo__branchPublished=True),
+    "Op.Commit": _set_many(**NO_CHANGES, repo__canUndoCommit=True, repo__remoteStatus="ahead"),
+    "Op.AmendCommit": _set_many(**NO_CHANGES, repo__amending=False, repo__remoteStatus="diverged"),
     "Op.BeginAmend": _set_many(repo__amending=True),
     "Op.StopAmend": _set_many(repo__amending=False),
-    "Op.UndoCommit": _set_many(repo__hasChanges=True),
-    "Op.Push": _set_many(repo__remoteStatus="upToDate"),
+    "Op.UndoCommit": _set_many(**SOME_CHANGES, repo__canUndoCommit=False),
+    "Op.Push": _set_many(repo__remoteStatus="upToDate", repo__canUndoCommit=False),
     "Op.ForcePush": _set_many(repo__remoteStatus="upToDate"),
     "Op.Pull": _set_many(repo__remoteStatus="upToDate"),
-    "Op.StashAll": _set_many(repo__hasChanges=False),
-    "Op.StashAndCheckout": _set_many(repo__hasChanges=False),
-    "Op.RestoreStash": _set_many(repo__hasChanges=True),
-    "Op.DiscardChanges": _set_many(repo__hasChanges=False),
+    "Op.StashAll": _set_many(**NO_CHANGES, repo__hasStash=True),
+    "Op.StashAndCheckout": _set_many(**NO_CHANGES, repo__hasStash=True),
+    "Op.RestoreStash": _set_many(**SOME_CHANGES, repo__hasStash=False),
+    "Op.DiscardStash": _set_many(repo__hasStash=False),
+    "Op.DiscardChanges": _set_many(**NO_CHANGES),
     "Op.Merge": _set_many(repo__remoteStatus="ahead"),
-    "Op.ContinueOperation": _set_many(repo__operation=None, repo__remoteStatus="ahead"),
-    "Op.AbortOperation": _set_many(repo__operation=None),
+    "Op.ContinueOperation": _set_many(**NO_CHANGES, repo__operation=None, repo__remoteStatus="ahead"),
+    "Op.AbortOperation": _set_many(repo__operation=None, repo__conflictedFiles=0),
 }

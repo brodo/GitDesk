@@ -407,10 +407,30 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
   `Main.Return` clears `$.error` and then routes back to that view after a dialog closes.
 * **Prompts.** `Prompt.*` `Choice` states read `$.settings.prompts.<key>` and either show the
   confirmation dialog or go straight to the operation.
+* **Availability.** An action that only makes sense in some states is routed through a guard,
+  a `Choice` state named `Guard.<action>`. Example: `Guard.diff.expand` checks
+  `$.selection.diffCanExpand`. When the check fails, the guard goes to `Action.Disabled`;
+  `operation.continue` is the one exception and goes back to its dialog. Actions that the view
+  and `Global.Route` don't know also go to `Action.Disabled`.
+  * Runtimes do not run disabled actions. Before sending, they dry-run the side-effect-free
+    states (`Choice` and `Pass`) up to the first `Task`. The action is disabled if that run
+    reaches `Action.Disabled` or comes straight back to the same view.
+  * Shells use the same check to grey out or hide widgets, so availability is defined only here.
+  * The guards are listed in `GUARDS` in [tools/gen_asl.py](tools/gen_asl.py). The reference
+    runtime is `Execution.is_available` in
+    [prototype/aslrun](../../prototype/aslrun/README.md).
+  * Form validity, such as an empty commit summary or a dialog field that fails validation, is
+    not modelled. The view handles it.
 * **Expected input shape** (the core keeps it current):
-  `$.app.{signedIn, hasRepositories}`, `$.repo.{remoteStatus, hasChanges, amending, operation}`,
-  `$.selection.{commitIsHead, commitPushed}`, `$.settings.prompts.*`,
-  `$.settings.branchSwitchBehavior`, `$.nav.view`.
+  * `$.app.{welcomeCompleted, hasRepositories}`
+  * `$.repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending, canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, branchPublished, hasGitHubRemote}`.
+    `remoteStatus` is one of `unpublishedRepository`, `unpublishedBranch`, `upToDate`, `ahead`,
+    `behind`, `diverged` or `busy`. `operation` is `null`, `"merge"`, `"rebase"` or
+    `"cherryPick"`.
+  * `$.selection.{diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
+  * `$.history.comparing`
+  * `$.settings.prompts.*`, `$.settings.branchSwitchBehavior` (`ask`, `bring` or `stash`)
+  * `$.nav.view`
 * **Out of scope.** Background fetch, window chrome and pure text-editing actions (filter typing,
   checkbox toggles that only change view-model state) are handled inside a view. They do not move
   the machine. They are listed in the catalog for completeness.

@@ -25,6 +25,16 @@ Every other Task calls a handler: `handlers[resource](input)`, or
 `default_handler(resource, input)`. To route through a Catch, a handler raises
 `TaskError("Git.MergeConflict", "cause")`. Any other exception counts as "States.TaskFailed".
 
+Is an action available?
+-----------------------
+`is_available(result)` dry-runs what `send(result)` would do through the side-effect-free states
+(Choice and Pass), stopping at the first Task. The action is unavailable if the dry run reaches
+one of `disabled_states` (default "Action.Disabled"), or comes straight back to the view it
+started from. In that case `send()` returns `ActionRejected` and the view stays put. Shells use
+the same call to grey out widgets, so the machine is the only place availability is defined.
+If a rule reads a field the payload has not supplied, the answer depends on the payload, and the
+action counts as available.
+
 Live state (an extension to ASL)
 --------------------------------
 In GitDesk, `$.app`, `$.repo`, `$.settings`, ... describe what the core currently knows, not data
@@ -43,7 +53,7 @@ from typing import Any, Callable, Union
 
 __all__ = [
     "AslError", "TaskError", "StateMachine", "Execution",
-    "ViewRequested", "Succeeded", "Failed",
+    "ViewRequested", "ActionRejected", "Succeeded", "Failed",
 ]
 
 
@@ -332,6 +342,13 @@ class ViewRequested:
 
 
 @dataclass
+class ActionRejected:
+    """`send()` got an action that is not available. Nothing ran; `view` is still pending."""
+    result: Any
+    view: ViewRequested
+
+
+@dataclass
 class Succeeded:
     output: Any
 
@@ -343,7 +360,7 @@ class Failed:
     state: str | None = None
 
 
-Event = Union[ViewRequested, Succeeded, Failed]
+Event = Union[ViewRequested, ActionRejected, Succeeded, Failed]
 
 
 @dataclass
@@ -356,13 +373,15 @@ class Execution:
     live_state: Callable[[], dict] | None = None
     max_transitions: int = 10_000
     on_enter: Callable[[str, dict, Any], None] | None = None
+    disabled_states: tuple[str, ...] = ("Action.Disabled",)
+    reject_unavailable: bool = True
 
     def __post_init__(self) -> None:
         self.data: Any = copy.deepcopy(self.input)
         self.current: str | None = None
         self.trace: list[str] = []
         self.result: Event | None = None
-        self._waiting = False
+        self._waiting: ViewRequested | None = None
 
     # public API ─────────────────────────────────────────────
 
@@ -374,10 +393,59 @@ class Execution:
 
     def send(self, result: Any) -> Event:
         """Answer the pending ViewRequested with the user's result."""
-        if not self._waiting:
+        if self._waiting is None:
             raise RuntimeError("execution is not waiting for a view result")
-        self._waiting = False
+        if self.reject_unavailable and not self.is_available(result):
+            return ActionRejected(copy.deepcopy(result), self._waiting)
+        self._waiting = None
         return self._finish_task(self.machine.states[self.current], result) or self._run()
+
+    def is_available(self, result: Any) -> bool:
+        """Would `send(result)` do anything? Dry-runs Choice/Pass states up to the first Task."""
+        if self._waiting is None:
+            raise RuntimeError("execution is not waiting for a view result")
+        view_state = self.current
+        st = self.machine.states[view_state]
+        data = self._with_live(self.data)
+        try:
+            data = _select(_place(data, st.get("ResultPath", _ABSENT), result), st.get("OutputPath", _ABSENT))
+        except _PathMissing:
+            return True
+        if st.get("End"):
+            return True
+        name = st["Next"]
+        for _ in range(self.max_transitions):
+            if name in self.disabled_states:
+                return False
+            s = self.machine.states[name]
+            typ = s["Type"]
+            if typ == "Task":
+                return name != view_state
+            if typ in ("Succeed", "Fail"):
+                return True
+            try:
+                effective = _select(data, s.get("InputPath", _ABSENT))
+                if typ == "Pass":
+                    res = copy.deepcopy(s["Result"]) if "Result" in s else effective
+                    data = _select(_place(data, s.get("ResultPath", _ABSENT), res), s.get("OutputPath", _ABSENT))
+                    if s.get("End"):
+                        return True
+                    name = s["Next"]
+                else:  # Choice
+                    target = next((r["Next"] for r in s["Choices"] if _eval_rule(r, effective)), None)
+                    target = target or s.get("Default")
+                    if target is None:
+                        return True
+                    data = _select(effective, s.get("OutputPath", _ABSENT))
+                    name = target
+            except _PathMissing:
+                return True  # depends on payload fields the caller did not supply
+        return True
+
+    def _with_live(self, data: Any) -> Any:
+        if self.live_state is None or not isinstance(data, dict):
+            return data
+        return {**data, **copy.deepcopy(self.live_state())}
 
     @property
     def done(self) -> bool:
@@ -430,7 +498,7 @@ class Execution:
             if self.live_state is not None:
                 if not isinstance(self.data, dict):
                     return self._fail("States.Runtime", f"{name}: live_state needs object data")
-                self.data = {**self.data, **copy.deepcopy(self.live_state())}
+                self.data = self._with_live(self.data)
             if self.on_enter:
                 self.on_enter(name, st, self.data)
             try:
@@ -445,9 +513,9 @@ class Execution:
             elif typ == "Task":
                 resource = st["Resource"]
                 if resource.startswith(self.await_prefixes):
-                    self._waiting = True
                     prefix = next(p for p in self.await_prefixes if resource.startswith(p))
-                    return ViewRequested(name, resource, resource[len(prefix):], effective)
+                    self._waiting = ViewRequested(name, resource, resource[len(prefix):], effective)
+                    return self._waiting
                 handler = self.handlers.get(resource)
                 try:
                     if handler is not None:
