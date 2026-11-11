@@ -384,3 +384,7 @@ request runs:
 - How the Zig executors queue git commands per repository, and whether a fetch started by a task
   should be skipped or wait while another git command runs.
 - How the mailbox and the event callback are implemented in Zig, and a stress test for them.
+- How several windows share a core: one view stack per window or one core per window, and what
+  they share (the model of a repository, requests in flight, settings).
+- Who owns memory across the C ABI: how long an event or view model handed to a shell stays
+  valid, and who frees it.
