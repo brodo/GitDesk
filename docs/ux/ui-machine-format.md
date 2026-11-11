@@ -1,0 +1,274 @@
+# GitDesk UI machine format (`gitdesk-ui-machine/1`)
+
+This document specifies the format of [gitdesk-ui.json](gitdesk-ui.json). The Zig core runs the
+machine; the shells use it to know what to render and which controls to enable. The names come
+from the [UI catalog](ui-catalog.md).
+
+| File | Role |
+|---|---|
+| [ui-machine.schema.json](ui-machine.schema.json) | JSON Schema of the file format. Gives editors completion and structural checks |
+| [gitdesk-ui.json](gitdesk-ui.json) | The machine itself, edited by hand |
+| [prototype/uim/uim.py](../../prototype/uim/uim.py) | Reference checker and runtime. Where this text and the code disagree, the code wins until one of them is fixed |
+
+The file has a checker and a canonical layout:
+
+```bash
+python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json
+```
+
+```bash
+python3 prototype/uim/uim.py fmt docs/ux/gitdesk-ui.json
+```
+
+## 1. Why not plain ASL
+
+The first version was [Amazon States Language](https://states-language.net). About half of its 279
+states were plumbing for concepts ASL doesn't have: views, availability guards, "go back", forms
+and payloads. This format makes those concepts first-class. It keeps the parts of other standards
+that worked:
+- **Conditions** use ASL's choice-rule syntax.
+- **Payloads and live state** are described with JSON Schema.
+
+## 2. Top level
+
+```json
+{
+  "$schema": "./ui-machine.schema.json",
+  "format": "gitdesk-ui-machine/1",
+  "comment": "…",
+  "start": "Op.LoadAppState",
+  "errors": { "*": "ErrorDialog" },
+  "state": { "…JSON Schema of the live state…" },
+  "$defs": { "…reusable JSON Schemas, e.g. payloads…" },
+  "global": { "…actions…" },
+  "views": { "…" },
+  "routes": { "…" },
+  "operations": { "…" }
+}
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `format` | yes | Always `"gitdesk-ui-machine/1"`. Incompatible changes bump the number |
+| `start` | yes | Where the machine starts (a [target](#3-names-and-targets)), usually an operation that loads app state |
+| `state` | yes | JSON Schema of the live state the core publishes (section 8) |
+| `views` | yes | The screens, dialogs, foldouts, popovers and menus (section 4) |
+| `operations` | yes | Work done by the core: git, IO, network (section 6) |
+| `routes` | no | Decision points without side effects (section 5) |
+| `global` | no | Actions offered by every view marked `"global": true`: the menu bar, toolbar and shortcuts |
+| `errors` | no | Default error routing for all operations |
+| `$defs` | no | Reusable JSON Schemas, referenced as `{"$ref": "#/$defs/Name"}` |
+| `comment`, `$schema` | no | Documentation and editor support |
+
+## 3. Names and targets
+
+- **View, route and operation names** are `PascalCase` segments joined by dots, such as
+  `ChangesView`, `Prompt.ForcePush` or `Op.Commit`. They share one namespace. By convention,
+  operations start with `Op.` and routes end in `.Route` or start with `Prompt.`.
+- **Action names** are lowerCamel segments joined by dots, such as `commit.submit` or `dismiss`.
+
+A **target** says where to go next. It can be any of these:
+
+| Target | Effect |
+|---|---|
+| a view name | Show the view, following the stack rules in section 4 |
+| a route name | Evaluate the route, then continue with its result |
+| an operation name | Run the operation, then continue with its `then` or its error route |
+| `"back"` | Close the top view. The bottom main view is never closed |
+| `"home"` | Close everything above the main view |
+| `"stay"` | Show the top view again (for example after an operation that changed its data) |
+| `"quit"` | End the session |
+| `{"replace": T}` | Close the top view unless it's a main view, then continue with `T`. Used when a result dialog takes the place of the dialog that caused it (a merge conflict) |
+
+## 4. Views and the view stack
+
+```json
+"CreateBranchDialog": {
+  "kind": "dialog",
+  "comment": "New branch from the current branch (or from a commit).",
+  "form": "CreateBranchDialog",
+  "actions": {
+    "dialog.submit": { "do": "Op.CreateBranch", "validForm": true },
+    "dialog.cancel": { "do": "back" }
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `kind` | `main`, `dialog`, `foldout`, `popover` or `menu`. Determines the stack behaviour (below) |
+| `actions` | The actions this view accepts (section 4.1). Every view other than a main view needs at least one action, so it can be left |
+| `global` | `true` to also accept the top-level `global` actions. If a view and `global` define the same action, the view's version wins |
+| `form` | A form id. While the view is open, the core publishes `$.forms.<id>` (section 9) |
+| `comment` | Free text |
+
+The runtime keeps a **stack** of open views, each with its **params**. The bottom of the stack is
+always a main view. Showing a view changes the stack according to its kind:
+
+| Kind | When shown |
+|---|---|
+| `main` | Replaces the whole stack |
+| `dialog` | Closes transient views (foldouts, popovers, menus) on top, then opens on top. If the dialog is already on top, it stays as it is |
+| `foldout` (rank 1), `popover` (rank 2), `menu` (rank 3) | Transient views. Closes transient views on top whose rank is the same or higher, then opens on top. So a menu can open over a foldout, while a second foldout replaces the first |
+
+For each view opened or closed the runtime calls `on_open(frame)` and `on_close(frame)`. The core
+uses these to set up and discard per-view state, such as a dialog's form.
+
+### 4.1 Actions
+
+```json
+"changes.file.select": {
+  "do": "Op.LoadDiff",
+  "when": { "Variable": "$.repo.hasChanges", "BooleanEquals": true },
+  "payload": { "$ref": "#/$defs/Path" }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `do` | Required. The target to go to |
+| `when` | A condition (section 7). The action is **available** only while it holds. It may read the live state and `$.view` (the top view's name) |
+| `validForm` | `true` means the action also needs `$.forms.<form of this view>.valid` to be `true`. A missing form counts as invalid |
+| `payload` | JSON Schema of the action's payload. It's always an object, and `additionalProperties` is `false` unless set otherwise. Without `payload`, the payload must be empty |
+| `params` | Constant fields added to the payload, e.g. `{"strategy": "squash"}`. Lets two actions share a dialog |
+| `then` | Only allowed when `do` is an operation. Replaces that operation's `then` for this action, e.g. a link in Settings that opens a browser but keeps Settings open |
+
+**Availability** depends only on the action's definition and the current state. An action is
+available if three things hold:
+1. The top view, or `global` for a global view, defines it.
+2. Its `when` holds, if it has one.
+3. Its form is valid, if it has `validForm`.
+
+Availability never depends on the payload. Shells grey out unavailable actions using the same
+check, `Session.is_available(action)`.
+
+**Sending** an action, `send(action, payload)`, works like this:
+1. The action is rejected, and nothing happens, if it isn't available or the payload doesn't match
+   its schema. The result is a `Rejected` event that gives the reason.
+2. Otherwise the current error is cleared, `params` is merged into the payload, and the runtime
+   resolves `do` until a view is shown, the session ends, or the machine fails.
+
+**Params** carry context from one view to the next. Any view opened while resolving an action gets
+the top view's params, plus the action's `params`, plus its payload. For example,
+`changes.file.contextMenu {path}` opens the menu with `{path}`. The menu's `changes.file.discard`
+then opens `ConfirmDiscardChangesDialog`, which still has `{path}`, and its submit hands `{path}` to
+`Op.DiscardChanges`.
+
+## 5. Routes
+
+A route is a decision with no side effects. Prompts, branch-switch behaviour and the toolbar's
+remote button are all routes.
+
+```json
+"Checkout.Route": {
+  "cases": [
+    { "when": { "Variable": "$.repo.hasChanges", "BooleanEquals": false }, "do": "Op.CheckoutBranch" },
+    { "when": { "Variable": "$.settings.branchSwitchBehavior", "StringEquals": "ask" }, "do": "SwitchBranchDialog" }
+  ],
+  "otherwise": "Op.StashAndCheckout"
+}
+```
+
+Cases are checked in order, and the first one that matches wins; if none matches, `otherwise`
+applies. A route's conditions can read more than an action's `when`: the live state, `$.view`,
+`$.params`, `$.payload` (the current action's payload) and `$.error`.
+
+## 6. Operations and errors
+
+```json
+"Op.Push": {
+  "comment": "git push (commits and tags).",
+  "then": "back",
+  "errors": { "Git.PushRejected": "PushRejectedDialog", "Auth.Required": "SignInDialog" }
+}
+```
+
+The runtime calls the core with an `OpCall`: the operation name, the user's action, its payload,
+the merged params, and the view stack. An operation doesn't return a value. It changes the live
+state, which the machine then reads.
+
+- **On success**, the runtime continues with the action's `then` if it has one, otherwise with the
+  operation's `then`.
+- **On failure**, the core raises a named error, such as `Git.MergeConflict` or `Form.Invalid`.
+  The runtime picks the first target it finds, in this order:
+  1. the operation's entry for that error name
+  2. the operation's `"*"` entry
+  3. the top-level `errors` entry for that error name
+  4. the top-level `"*"` entry
+
+  If none exists, the session fails with `Failed`, because that's a bug in the machine. An
+  unexpected crash in a handler is routed as the error `Internal`.
+- **The error itself**, `{name, cause}`, is attached to every `Shown` event until the user's next
+  accepted action clears it. A dialog that a failure leads to, such as `ErrorDialog`, therefore
+  receives the error, and a handled error never leaks into later views.
+
+## 7. Conditions
+
+Conditions use [ASL choice-rule](https://states-language.net/#choice-state) syntax without
+`Next`:
+- **Comparisons:** a `Variable` (a path like `$.repo.remoteStatus`) plus exactly one operator:
+  `StringEquals`, `StringMatches` (`*` wildcard), `NumericEquals`, `NumericLessThan(Equals)`,
+  `NumericGreaterThan(Equals)`, `BooleanEquals`, `IsPresent`, `IsNull`, `IsString`, `IsNumeric` or
+  `IsBoolean`.
+- **Combinators:** `And` and `Or` take a list; `Not` takes one condition.
+
+There is one deliberate difference from ASL: a comparison on a **missing variable is false**
+instead of an error, so missing data disables an action rather than crashing the UI. The live-state
+schema check (section 8) catches the bugs that this would otherwise hide.
+
+## 8. Live state
+
+`state` is a JSON Schema for the data the core publishes, such as `$.app`, `$.repo`, `$.selection`,
+`$.history`, `$.settings` and `$.forms`.
+- **Loading:** the checker makes sure every variable used in a condition exists in this schema.
+- **Running:** the runtime can check the live state against the schema each time it evaluates
+  something (`check_state`, on by default in the prototype).
+- **Reserved names:** `view`, `params`, `payload` and `error` can't be top-level state keys; the
+  runtime adds them.
+
+## 9. Forms
+
+Form rules live in the core's view models, which all three shells share, not in the machine.
+1. **Editing:** field edits go to the view model through the C ABI. They are not actions.
+2. **Publishing:** after each edit the core publishes `$.forms.<FormId> = {valid, errors, hints,
+   values}`.
+3. **Gating:** the machine only reads `valid`, through `validForm` on the actions that submit.
+4. **Re-checking:** the operation behind a submit validates again, because the world can change
+   while a dialog is open. If that check fails it raises `Form.Invalid`, which is routed to
+   `"stay"`: the dialog stays open, the input is kept, and the error is shown.
+
+A multi-step flow has one form, and therefore one validity flag, per step. Each form id must be
+listed under `state.properties.forms.properties`.
+
+## 10. Checks
+
+`uim.py check` and `Machine(...)` reject a machine that has any of these problems:
+- It doesn't match `ui-machine.schema.json`.
+- A name is defined twice, or uses a reserved target word.
+- A target is unknown, or `{"replace": …}` is given a reserved word.
+- A condition reads a variable that isn't in the state schema, or reads `$.payload`, `$.params` or
+  `$.error` where they aren't available (in `when`).
+- `validForm` is used on a view without a form, or a view's `form` isn't declared under
+  `state.properties.forms`.
+- `then` is used on an action whose `do` isn't an operation.
+- A view other than a main view has no actions.
+- A view, route or operation can't be reached from `start`.
+
+## 11. Runtime contract
+
+These are the events a session produces, in the reference runtime's names:
+
+| Event | Meaning |
+|---|---|
+| `Shown(view, kind, params, stack, error)` | The top view changed or was shown again. Render it |
+| `Rejected(action, reason, shown)` | The action was refused and nothing ran. `shown` is still current |
+| `Finished` | `quit` was reached |
+| `Failed(error, cause)` | The machine is broken: an error with no route, or more than 1000 steps without showing a view |
+
+The host side has this API:
+- `start()` begins the session.
+- `send(action, payload)` delivers a user action.
+- `available_actions()` and `is_available(action)` report what can be done in the top view.
+- The host supplies `live_state()`, `run_op(call)`, `on_open(frame)` and `on_close(frame)`.
+
+The Zig core is expected to provide the same model over its C ABI.

@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ui-machine.schema.json",
+  "title": "GitDesk UI machine",
+  "description": "File format for GitDesk's UI state machine. Semantics: docs/ux/ui-machine-format.md.",
+  "type": "object",
+  "required": ["format", "start", "state", "views", "operations"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": { "const": "gitdesk-ui-machine/1" },
+    "comment": { "type": "string" },
+    "start": { "$ref": "#/$defs/target", "description": "Where the machine starts, usually an operation that loads app state." },
+    "state": { "type": "object", "description": "JSON Schema of the live state the core publishes. Conditions read it." },
+    "$defs": { "type": "object", "description": "Reusable JSON Schemas, e.g. action payloads (referenced as #/$defs/Name)." },
+    "errors": { "$ref": "#/$defs/errorMap", "description": "Default error routing for every operation." },
+    "global": { "$ref": "#/$defs/actions", "description": "Actions offered by every view with \"global\": true (menu bar, toolbar, shortcuts)." },
+    "views": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/view" }
+    },
+    "routes": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/route" }
+    },
+    "operations": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/operation" }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*(\\.[A-Z][A-Za-z0-9]*)*$" },
+    "actionName": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*(\\.[a-z][A-Za-z0-9]*)*$" },
+    "target": {
+      "description": "A view, route or operation name; \"back\", \"home\", \"stay\" or \"quit\"; or {\"replace\": target}.",
+      "anyOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "required": ["replace"],
+          "additionalProperties": false,
+          "properties": { "replace": { "type": "string" } }
+        }
+      ]
+    },
+    "view": {
+      "type": "object",
+      "required": ["kind", "actions"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["main", "dialog", "foldout", "popover", "menu"] },
+        "comment": { "type": "string" },
+        "form": { "type": "string", "description": "Form id; the core publishes $.forms.<id>.valid while the view is open." },
+        "global": { "type": "boolean", "description": "Also offer the top-level global actions." },
+        "actions": { "$ref": "#/$defs/actions" }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/actionName" },
+      "additionalProperties": { "$ref": "#/$defs/action" }
+    },
+    "action": {
+      "type": "object",
+      "required": ["do"],
+      "additionalProperties": false,
+      "properties": {
+        "do": { "$ref": "#/$defs/target" },
+        "then": { "$ref": "#/$defs/target", "description": "Overrides the operation's `then` for this action (only when `do` is an operation)." },
+        "when": { "$ref": "#/$defs/condition", "description": "The action is available only while this holds. May read live state and $.view." },
+        "validForm": { "type": "boolean", "description": "Also requires $.forms.<view form>.valid." },
+        "payload": { "type": "object", "description": "JSON Schema of the payload (object; additionalProperties defaults to false)." },
+        "params": { "type": "object", "description": "Constant parameters added to the payload, e.g. {\"strategy\": \"squash\"}." },
+        "comment": { "type": "string" }
+      }
+    },
+    "route": {
+      "type": "object",
+      "required": ["cases", "otherwise"],
+      "additionalProperties": false,
+      "properties": {
+        "comment": { "type": "string" },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["when", "do"],
+            "additionalProperties": false,
+            "properties": {
+              "when": { "$ref": "#/$defs/condition" },
+              "do": { "$ref": "#/$defs/target" }
+            }
+          }
+        },
+        "otherwise": { "$ref": "#/$defs/target" }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "required": ["then"],
+      "additionalProperties": false,
+      "properties": {
+        "comment": { "type": "string" },
+        "then": { "$ref": "#/$defs/target" },
+        "errors": { "$ref": "#/$defs/errorMap" }
+      }
+    },
+    "errorMap": {
+      "type": "object",
+      "description": "Error name (or \"*\") to target.",
+      "additionalProperties": { "$ref": "#/$defs/target" }
+    },
+    "condition": {
+      "description": "Amazon States Language choice-rule syntax, without Next.",
+      "anyOf": [
+        { "$ref": "#/$defs/comparison" },
+        {
+          "type": "object",
+          "required": ["And"],
+          "additionalProperties": false,
+          "properties": { "And": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } } }
+        },
+        {
+          "type": "object",
+          "required": ["Or"],
+          "additionalProperties": false,
+          "properties": { "Or": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/condition" } } }
+        },
+        {
+          "type": "object",
+          "required": ["Not"],
+          "additionalProperties": false,
+          "properties": { "Not": { "$ref": "#/$defs/condition" } }
+        }
+      ]
+    },
+    "comparison": {
+      "type": "object",
+      "required": ["Variable"],
+      "minProperties": 2,
+      "maxProperties": 2,
+      "additionalProperties": false,
+      "properties": {
+        "Variable": { "type": "string", "pattern": "^\\$(\\.[A-Za-z_][A-Za-z0-9_-]*)+$" },
+        "StringEquals": { "type": "string" },
+        "StringMatches": { "type": "string" },
+        "NumericEquals": { "type": "number" },
+        "NumericLessThan": { "type": "number" },
+        "NumericLessThanEquals": { "type": "number" },
+        "NumericGreaterThan": { "type": "number" },
+        "NumericGreaterThanEquals": { "type": "number" },
+        "BooleanEquals": { "type": "boolean" },
+        "IsPresent": { "type": "boolean" },
+        "IsNull": { "type": "boolean" },
+        "IsString": { "type": "boolean" },
+        "IsNumeric": { "type": "boolean" },
+        "IsBoolean": { "type": "boolean" }
+      }
+    }
+  }
+}

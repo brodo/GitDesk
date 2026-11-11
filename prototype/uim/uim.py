@@ -1,0 +1,628 @@
+"""uim: loader, checker and reference runtime for the GitDesk UI machine format.
+
+The format is specified in docs/ux/ui-machine-format.md, and its JSON Schema is
+docs/ux/ui-machine.schema.json. This module is the executable reference for both. It only uses
+the Python 3.9+ standard library.
+
+    python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json   # schema + semantic checks
+    python3 prototype/uim/uim.py fmt docs/ux/gitdesk-ui.json     # rewrite in canonical layout
+
+Runtime in short:
+
+    session = Session(Machine.load(path), live_state=core_state, run_op=core.run)
+    ev = session.start()                  # Shown(view, params, stack, error)
+    session.available_actions()           # what the shell enables
+    ev = session.send("changes.file.select", {"path": "app.js"})
+                                          # Shown | Rejected(reason) | Finished | Failed
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Union
+
+FORMAT = "gitdesk-ui-machine/1"
+SCHEMA_PATH = Path(__file__).resolve().parents[2] / "docs" / "ux" / "ui-machine.schema.json"
+RESERVED_TARGETS = ("back", "home", "stay", "quit")
+TRANSIENT_RANK = {"foldout": 1, "popover": 2, "menu": 3}
+MAX_STEPS = 1000
+
+__all__ = [
+    "MachineError", "OpError", "Machine", "Session", "OpCall", "Frame",
+    "Shown", "Rejected", "Finished", "Failed", "schema_errors",
+]
+
+
+class MachineError(Exception):
+    """The machine file is invalid."""
+
+
+class OpError(Exception):
+    """Raised by an operation handler. `name` selects the error route, e.g. "Git.MergeConflict"."""
+
+    def __init__(self, name: str, cause: str = ""):
+        super().__init__(f"{name}: {cause}" if cause else name)
+        self.name = name
+        self.cause = cause
+
+
+# ───────────────────────────── JSON Schema (subset) ─────────────────────────────
+# Supported: type, const, enum, properties, required, additionalProperties, propertyNames,
+# items, minItems, minLength, minimum, maximum, minProperties, maxProperties, pattern, anyOf,
+# $ref to "#/..." in the root document. Annotations (title, description, ...) are ignored.
+
+_TYPES = {
+    "object": lambda v: isinstance(v, dict),
+    "array": lambda v: isinstance(v, list),
+    "string": lambda v: isinstance(v, str),
+    "boolean": lambda v: isinstance(v, bool),
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "null": lambda v: v is None,
+}
+
+
+def _resolve_ref(root: dict, ref: str) -> dict:
+    if not ref.startswith("#/"):
+        raise MachineError(f"only local $refs are supported: {ref}")
+    node: Any = root
+    for part in ref[2:].split("/"):
+        if not isinstance(node, dict) or part not in node:
+            raise MachineError(f"unresolvable $ref {ref}")
+        node = node[part]
+    return node
+
+
+def schema_errors(schema: Any, value: Any, root: Any = None, path: str = "$") -> list[str]:
+    """Validate `value` against `schema`. Returns a list of messages (empty when valid)."""
+    root = schema if root is None else root
+    if schema is True or schema == {}:
+        return []
+    if schema is False:
+        return [f"{path}: not allowed"]
+    if "$ref" in schema:
+        errs = schema_errors(_resolve_ref(root, schema["$ref"]), value, root, path)
+        rest = {k: v for k, v in schema.items() if k != "$ref"}
+        return errs + (schema_errors(rest, value, root, path) if rest else [])
+    errs: list[str] = []
+    t = schema.get("type")
+    if t is not None:
+        types = t if isinstance(t, list) else [t]
+        if not any(_TYPES[x](value) for x in types):
+            return [f"{path}: expected {' or '.join(types)}, got {type(value).__name__}"]
+    if "const" in schema and value != schema["const"]:
+        errs.append(f"{path}: must be {schema['const']!r}")
+    if "enum" in schema and value not in schema["enum"]:
+        errs.append(f"{path}: must be one of {schema['enum']}")
+    if "anyOf" in schema and not any(not schema_errors(s, value, root, path) for s in schema["anyOf"]):
+        detail = min((schema_errors(s, value, root, path) for s in schema["anyOf"]), key=len)
+        errs.append(f"{path}: matches no alternative ({'; '.join(detail[:2])})")
+    if isinstance(value, str):
+        if "minLength" in schema and len(value) < schema["minLength"]:
+            errs.append(f"{path}: shorter than {schema['minLength']}")
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            errs.append(f"{path}: does not match {schema['pattern']}")
+    if _TYPES["number"](value):
+        if "minimum" in schema and value < schema["minimum"]:
+            errs.append(f"{path}: below {schema['minimum']}")
+        if "maximum" in schema and value > schema["maximum"]:
+            errs.append(f"{path}: above {schema['maximum']}")
+    if isinstance(value, list):
+        if "minItems" in schema and len(value) < schema["minItems"]:
+            errs.append(f"{path}: fewer than {schema['minItems']} items")
+        if "items" in schema:
+            for i, item in enumerate(value):
+                errs += schema_errors(schema["items"], item, root, f"{path}[{i}]")
+    if isinstance(value, dict):
+        if "minProperties" in schema and len(value) < schema["minProperties"]:
+            errs.append(f"{path}: fewer than {schema['minProperties']} properties")
+        if "maxProperties" in schema and len(value) > schema["maxProperties"]:
+            errs.append(f"{path}: more than {schema['maxProperties']} properties")
+        for key in schema.get("required", []):
+            if key not in value:
+                errs.append(f"{path}: missing {key!r}")
+        props = schema.get("properties", {})
+        extra = schema.get("additionalProperties", True)
+        for key, item in value.items():
+            sub = f"{path}.{key}"
+            if "propertyNames" in schema:
+                errs += [f"{sub}: bad name ({e.split(': ', 1)[-1]})"
+                         for e in schema_errors(schema["propertyNames"], key, root, sub)]
+            if key in props:
+                errs += schema_errors(props[key], item, root, sub)
+            elif extra is False:
+                errs.append(f"{sub}: unexpected property")
+            elif isinstance(extra, dict):
+                errs += schema_errors(extra, item, root, sub)
+    return errs
+
+
+# ───────────────────────────── conditions ─────────────────────────────
+
+_MISSING = object()
+_OPERATORS: dict[str, Callable[[Any, Any], bool]] = {
+    "StringEquals": lambda v, x: isinstance(v, str) and v == x,
+    "StringMatches": lambda v, x: isinstance(v, str) and _glob(v, x),
+    "NumericEquals": lambda v, x: _TYPES["number"](v) and v == x,
+    "NumericLessThan": lambda v, x: _TYPES["number"](v) and v < x,
+    "NumericLessThanEquals": lambda v, x: _TYPES["number"](v) and v <= x,
+    "NumericGreaterThan": lambda v, x: _TYPES["number"](v) and v > x,
+    "NumericGreaterThanEquals": lambda v, x: _TYPES["number"](v) and v >= x,
+    "BooleanEquals": lambda v, x: isinstance(v, bool) and v is x,
+    "IsNull": lambda v, x: (v is None) is x,
+    "IsString": lambda v, x: isinstance(v, str) is x,
+    "IsNumeric": lambda v, x: _TYPES["number"](v) is x,
+    "IsBoolean": lambda v, x: isinstance(v, bool) is x,
+}
+
+
+def _glob(value: str, pattern: str) -> bool:
+    parts, i = [], 0
+    while i < len(pattern):
+        if pattern[i] == "\\" and i + 1 < len(pattern):
+            parts.append(re.escape(pattern[i + 1]))
+            i += 2
+        else:
+            parts.append(".*" if pattern[i] == "*" else re.escape(pattern[i]))
+            i += 1
+    return re.fullmatch("".join(parts), value, re.S) is not None
+
+
+def _lookup(ctx: Any, path: str) -> Any:
+    cur = ctx
+    for key in path.split(".")[1:]:
+        if not isinstance(cur, dict) or key not in cur:
+            return _MISSING
+        cur = cur[key]
+    return cur
+
+
+def evaluate(cond: dict, ctx: dict) -> bool:
+    """ASL choice-rule semantics, except that a missing Variable makes a comparison false."""
+    if "And" in cond:
+        return all(evaluate(c, ctx) for c in cond["And"])
+    if "Or" in cond:
+        return any(evaluate(c, ctx) for c in cond["Or"])
+    if "Not" in cond:
+        return not evaluate(cond["Not"], ctx)
+    op, operand = next((k, v) for k, v in cond.items() if k != "Variable")
+    value = _lookup(ctx, cond["Variable"])
+    if op == "IsPresent":
+        return (value is not _MISSING) is operand
+    return value is not _MISSING and _OPERATORS[op](value, operand)
+
+
+def _variables(cond: dict):
+    if "And" in cond or "Or" in cond:
+        for c in cond.get("And", cond.get("Or")):
+            yield from _variables(c)
+    elif "Not" in cond:
+        yield from _variables(cond["Not"])
+    else:
+        yield cond["Variable"]
+
+
+# ───────────────────────────── machine ─────────────────────────────
+
+class Machine:
+    """A loaded and checked machine. Raises MachineError listing every problem found."""
+
+    def __init__(self, doc: dict, schema: dict | None = None):
+        schema = schema if schema is not None else json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        problems = schema_errors(schema, doc)
+        if problems:
+            raise MachineError("does not match the format schema:\n  " + "\n  ".join(problems[:30]))
+        self.doc = doc
+        self.state_schema: dict = doc["state"]
+        self.views: dict[str, dict] = doc["views"]
+        self.routes: dict[str, dict] = doc.get("routes", {})
+        self.operations: dict[str, dict] = doc["operations"]
+        self.global_actions: dict[str, dict] = doc.get("global", {})
+        self.errors: dict[str, Any] = doc.get("errors", {})
+        problems = self._check()
+        if problems:
+            raise MachineError("semantic problems:\n  " + "\n  ".join(problems))
+
+    @classmethod
+    def load(cls, path: str | Path) -> "Machine":
+        return cls(json.loads(Path(path).read_text(encoding="utf-8")))
+
+    # lookups ────────────────────────────────────────────────
+
+    def kind_of(self, name: str) -> str | None:
+        if name in self.views:
+            return "view"
+        if name in self.routes:
+            return "route"
+        if name in self.operations:
+            return "operation"
+        return None
+
+    def actions_of(self, view: str) -> dict[str, dict]:
+        """Actions a view accepts: its own, plus the global ones if it is global. Own ones win."""
+        v = self.views[view]
+        return {**(self.global_actions if v.get("global") else {}), **v["actions"]}
+
+    def payload_schema(self, spec: dict) -> dict:
+        schema = spec.get("payload", {})
+        if "$ref" in schema:
+            schema = {**_resolve_ref(self.doc, schema["$ref"]), **{k: v for k, v in schema.items() if k != "$ref"}}
+        return {"type": "object", "additionalProperties": False, **schema}
+
+    def form_ids(self) -> set[str]:
+        forms = self.state_schema.get("properties", {}).get("forms", {})
+        return set(forms.get("properties", {}))
+
+    # checks ─────────────────────────────────────────────────
+
+    def _state_path_exists(self, path: str) -> bool:
+        node = self.state_schema
+        for key in path.split(".")[1:]:
+            if "$ref" in node:
+                node = _resolve_ref(self.state_schema, node["$ref"])
+            props = node.get("properties")
+            if props is None:
+                return node.get("type") == "object" and node.get("additionalProperties", True) is not False
+            if key not in props:
+                return False
+            node = props[key]
+        return True
+
+    def _check(self) -> list[str]:
+        p: list[str] = []
+        seen: dict[str, str] = {}
+        for section in ("views", "routes", "operations"):
+            for name in self.doc.get(section, {}):
+                if name in seen:
+                    p.append(f"{name}: defined in both {seen[name]} and {section}")
+                seen[name] = section
+                if name in RESERVED_TARGETS:
+                    p.append(f"{name}: reserved word used as a name")
+        forms = self.form_ids()
+        state_roots = set(self.state_schema.get("properties", {}))
+        for reserved in ("view", "params", "payload", "error"):
+            if reserved in state_roots:
+                p.append(f"state.{reserved}: reserved for the runtime")
+
+        def target(where: str, t: Any) -> None:
+            name = t["replace"] if isinstance(t, dict) else t
+            if isinstance(t, dict) and name in RESERVED_TARGETS:
+                p.append(f"{where}: cannot replace with {name!r}")
+            if name not in RESERVED_TARGETS and self.kind_of(name) is None:
+                p.append(f"{where}: unknown target {name!r}")
+
+        def condition(where: str, cond: dict, roots: set[str]) -> None:
+            for var in _variables(cond):
+                root = var.split(".")[1]
+                if root in ("view", "params", "payload", "error"):
+                    if root not in roots:
+                        p.append(f"{where}: {var} is not available here")
+                elif not self._state_path_exists(var):
+                    p.append(f"{where}: {var} is not in the state schema")
+
+        def actions(where: str, acts: dict, view: dict | None) -> None:
+            for name, spec in acts.items():
+                w = f"{where}.{name}"
+                target(w, spec["do"])
+                if "then" in spec:
+                    target(f"{w}.then", spec["then"])
+                    if self.kind_of(spec["do"] if isinstance(spec["do"], str) else "") != "operation":
+                        p.append(f"{w}: 'then' only applies when 'do' is an operation")
+                if "when" in spec:
+                    condition(f"{w}.when", spec["when"], {"view"})
+                if spec.get("validForm") and not (view and view.get("form")):
+                    p.append(f"{w}: validForm needs a view with a form")
+                try:
+                    schema_errors(self.payload_schema(spec), {}, self.doc)
+                except MachineError as e:
+                    p.append(f"{w}.payload: {e}")
+
+        actions("global", self.global_actions, None)
+        for name, view in self.views.items():
+            if view.get("form") and view["form"] not in forms:
+                p.append(f"{name}.form: {view['form']!r} is not under state.properties.forms")
+            if view["kind"] != "main" and not view["actions"]:
+                p.append(f"{name}: a {view['kind']} needs at least one action to leave it")
+            actions(name, view["actions"], view)
+        for name, route in self.routes.items():
+            for i, case in enumerate(route["cases"]):
+                condition(f"{name}.cases[{i}]", case["when"], {"view", "params", "payload", "error"})
+                target(f"{name}.cases[{i}]", case["do"])
+            target(f"{name}.otherwise", route["otherwise"])
+        for name, op in self.operations.items():
+            target(f"{name}.then", op["then"])
+            for err, t in op.get("errors", {}).items():
+                target(f"{name}.errors.{err}", t)
+        for err, t in self.errors.items():
+            target(f"errors.{err}", t)
+        target("start", self.doc["start"])
+        if not p:
+            p += [f"{n}: unreachable from start" for n in sorted(set(seen) - self._reachable())]
+        return p
+
+    def _reachable(self) -> set[str]:
+        def names(t: Any) -> list[str]:
+            n = t["replace"] if isinstance(t, dict) else t
+            return [] if n in RESERVED_TARGETS else [n]
+
+        edges: dict[str, list[str]] = {}
+        default_errors = [n for t in self.errors.values() for n in names(t)]
+        for name in self.views:
+            edges[name] = [n for spec in self.actions_of(name).values()
+                           for t in (spec["do"], spec.get("then", "stay")) for n in names(t)]
+        for name, r in self.routes.items():
+            edges[name] = [n for c in r["cases"] for n in names(c["do"])] + names(r["otherwise"])
+        for name, op in self.operations.items():
+            edges[name] = names(op["then"]) + [n for t in op.get("errors", {}).values() for n in names(t)] \
+                + default_errors
+        seen, todo = set(), names(self.doc["start"])
+        while todo:
+            n = todo.pop()
+            if n not in seen:
+                seen.add(n)
+                todo += edges.get(n, [])
+        return seen
+
+
+# ───────────────────────────── runtime ─────────────────────────────
+
+@dataclass
+class Frame:
+    view: str
+    params: dict = field(default_factory=dict)
+
+
+@dataclass
+class OpCall:
+    """What an operation handler gets: the operation, the user action behind it and its context."""
+    op: str
+    action: str | None
+    payload: dict
+    params: dict
+    view: str | None
+    stack: list[str]
+
+
+@dataclass
+class Shown:
+    """The top view changed or was re-shown. The shell renders `view` (over `stack`)."""
+    view: str
+    kind: str
+    params: dict
+    stack: list[str]
+    error: dict | None
+
+
+@dataclass
+class Rejected:
+    """`send()` refused the action; nothing ran. `shown` is still current."""
+    action: str
+    reason: str
+    shown: Shown
+
+
+@dataclass
+class Finished:
+    pass
+
+
+@dataclass
+class Failed:
+    """The machine itself is stuck, e.g. an error nobody routes, or a loop. A bug, not a user error."""
+    error: str
+    cause: str
+
+
+Event = Union[Shown, Rejected, Finished, Failed]
+
+
+class Session:
+    def __init__(self, machine: Machine, live_state: Callable[[], dict], run_op: Callable[[OpCall], Any],
+                 on_open: Callable[[Frame], None] | None = None,
+                 on_close: Callable[[Frame], None] | None = None,
+                 check_state: bool = True):
+        self.machine = machine
+        self.live_state = live_state
+        self.run_op = run_op
+        self.on_open = on_open
+        self.on_close = on_close
+        self.check_state = check_state
+        self.stack: list[Frame] = []
+        self.error: dict | None = None
+        self.trace: list[str] = []
+        self.current: Event | None = None
+
+    # public API ─────────────────────────────────────────────
+
+    def start(self) -> Event:
+        if self.current is not None:
+            raise RuntimeError("session already started")
+        return self._resolve(self.machine.doc["start"], None, {}, {}, None)
+
+    @property
+    def top(self) -> Frame:
+        return self.stack[-1]
+
+    def available_actions(self) -> list[str]:
+        return [a for a in self.machine.actions_of(self.top.view) if self.is_available(a)]
+
+    def is_available(self, action: str) -> bool:
+        return self._unavailable_reason(action) is None
+
+    def send(self, action: str, payload: dict | None = None) -> Event:
+        if not isinstance(self.current, (Shown, Rejected)):
+            raise RuntimeError("no view is waiting for input")
+        shown = self.current if isinstance(self.current, Shown) else self.current.shown
+        payload = {} if payload is None else payload
+        reason = self._unavailable_reason(action)
+        spec = self.machine.actions_of(self.top.view).get(action)
+        if reason is None:
+            problems = schema_errors(self.machine.payload_schema(spec), payload, self.machine.doc, "payload")
+            if problems:
+                reason = "invalid payload: " + "; ".join(problems)
+        if reason is not None:
+            self.current = Rejected(action, reason, shown)
+            return self.current
+        self.error = None
+        payload = {**spec.get("params", {}), **payload}
+        params = {**self.top.params, **payload}
+        return self._resolve(spec["do"], action, payload, params, spec.get("then"))
+
+    # internals ──────────────────────────────────────────────
+
+    def _live(self) -> dict:
+        live = copy.deepcopy(self.live_state())
+        if self.check_state:
+            problems = schema_errors(self.machine.state_schema, live)
+            if problems:
+                raise ValueError("live state does not match the machine's state schema:\n  " + "\n  ".join(problems))
+        return live
+
+    def _unavailable_reason(self, action: str) -> str | None:
+        view = self.top.view
+        spec = self.machine.actions_of(view).get(action)
+        if spec is None:
+            return f"{view} has no action {action!r}"
+        live = self._live()
+        if "when" in spec and not evaluate(spec["when"], {**live, "view": view}):
+            return "not available in the current state"
+        if spec.get("validForm"):
+            form = self.machine.views[view]["form"]
+            if evaluate({"Variable": f"$.forms.{form}.valid", "BooleanEquals": True}, live) is False:
+                return f"form {form} is not valid"
+        return None
+
+    def _push(self, frame: Frame) -> None:
+        self.stack.append(frame)
+        if self.on_open:
+            self.on_open(frame)
+
+    def _pop(self) -> None:
+        frame = self.stack.pop()
+        if self.on_close:
+            self.on_close(frame)
+
+    def _kind(self, view: str) -> str:
+        return self.machine.views[view]["kind"]
+
+    def _show(self, view: str, params: dict) -> None:
+        kind = self._kind(view)
+        if kind == "main":
+            while self.stack:
+                self._pop()
+        elif kind in TRANSIENT_RANK:
+            while self.stack and TRANSIENT_RANK.get(self._kind(self.top.view), 0) >= TRANSIENT_RANK[kind]:
+                self._pop()
+        else:  # dialog
+            while self.stack and self._kind(self.top.view) in TRANSIENT_RANK:
+                self._pop()
+            if self.stack and self.top.view == view:
+                return
+        self._push(Frame(view, copy.deepcopy(params)))
+
+    def _shown(self) -> Shown:
+        top = self.top
+        self.current = Shown(top.view, self._kind(top.view), copy.deepcopy(top.params),
+                             [f.view for f in self.stack], copy.deepcopy(self.error))
+        return self.current
+
+    def _fail(self, error: str, cause: str) -> Failed:
+        self.current = Failed(error, cause)
+        return self.current
+
+    def _resolve(self, target: Any, action: str | None, payload: dict, params: dict, then_override: Any) -> Event:
+        for _ in range(MAX_STEPS):
+            if isinstance(target, dict):
+                if self.stack and self._kind(self.top.view) != "main":
+                    self._pop()
+                target = target["replace"]
+                continue
+            self.trace.append(target)
+            if target == "quit":
+                self.current = Finished()
+                return self.current
+            if target in ("stay", "back", "home"):
+                if not self.stack:
+                    return self._fail("Machine.NoView", f"{target!r} with no view open")
+                if target == "back" and len(self.stack) > 1:
+                    self._pop()
+                while target == "home" and len(self.stack) > 1:
+                    self._pop()
+                return self._shown()
+            kind = self.machine.kind_of(target)
+            if kind == "view":
+                self._show(target, params)
+                return self._shown()
+            if kind == "route":
+                route = self.machine.routes[target]
+                ctx = {**self._live(), "view": self.top.view if self.stack else None,
+                       "params": params, "payload": payload, "error": self.error}
+                target = next((c["do"] for c in route["cases"] if evaluate(c["when"], ctx)), route["otherwise"])
+                continue
+            # operation
+            op = self.machine.operations[target]
+            call = OpCall(target, action, copy.deepcopy(payload), copy.deepcopy(params),
+                          self.top.view if self.stack else None, [f.view for f in self.stack])
+            try:
+                self.run_op(call)
+            except Exception as e:  # noqa: BLE001 - every handler failure is routed like an error
+                err = e if isinstance(e, OpError) else OpError("Internal", f"{type(e).__name__}: {e}")
+                self.error = {"name": err.name, "cause": err.cause}
+                routes = op.get("errors", {})
+                nxt = next((m[k] for m in (routes, self.machine.errors) for k in (err.name, "*") if k in m), None)
+                if nxt is None:
+                    return self._fail(err.name, f"{target}: {err.cause} (no error route)")
+                target, then_override = nxt, None
+                continue
+            target = then_override if then_override is not None else op["then"]
+            then_override = None
+        return self._fail("Machine.Loop", f"more than {MAX_STEPS} steps without showing a view")
+
+
+# ───────────────────────────── canonical formatting ─────────────────────────────
+
+def dumps(doc: Any, width: int = 110) -> str:
+    """JSON with small objects and arrays kept on one line, so the file stays easy to hand-edit."""
+    def fmt(v: Any, indent: int) -> str:
+        flat = json.dumps(v, ensure_ascii=False)
+        if not isinstance(v, (dict, list)) or len(flat) + indent <= width:
+            return flat
+        pad, inner = " " * indent, " " * (indent + 2)
+        if isinstance(v, dict):
+            items = [f"{inner}{json.dumps(k, ensure_ascii=False)}: {fmt(x, indent + 2)}" for k, x in v.items()]
+            return "{\n" + ",\n".join(items) + f"\n{pad}}}"
+        return "[\n" + ",\n".join(f"{inner}{fmt(x, indent + 2)}" for x in v) + f"\n{pad}]"
+    return fmt(doc, 0) + "\n"
+
+
+def _main(argv: list[str]) -> int:
+    if len(argv) != 3 or argv[1] not in ("check", "fmt"):
+        print(__doc__)
+        return 2
+    path = Path(argv[2])
+    try:
+        machine = Machine.load(path)
+    except (MachineError, json.JSONDecodeError) as e:
+        print(f"{path}: {e}")
+        return 1
+    if argv[1] == "fmt":
+        path.write_text(dumps(machine.doc), encoding="utf-8")
+        print(f"formatted {path}")
+        return 0
+    n_actions = sum(len(v["actions"]) for v in machine.views.values()) + len(machine.global_actions)
+    kinds: dict[str, int] = {}
+    for v in machine.views.values():
+        kinds[v["kind"]] = kinds.get(v["kind"], 0) + 1
+    print(f"{path}: OK — {len(machine.views)} views {kinds}, {len(machine.routes)} routes, "
+          f"{len(machine.operations)} operations, {n_actions} action entries "
+          f"({len(machine.global_actions)} global)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_main(sys.argv))

@@ -7,14 +7,15 @@ against the private test repository `brodo/gitdesk-ux-test`
 Items marked **†** exist in GitHub Desktop but were not exercised in this session. They come from
 general knowledge of the app, so check them before relying on the details.
 
-The state machine that wires these names together is [gitdesk-ui.asl.json](gitdesk-ui.asl.json)
-(Amazon States Language). Its conventions are described in section 10.
+The state machine that wires these names together is [gitdesk-ui.json](gitdesk-ui.json). It is
+edited by hand, in the format specified in [ui-machine-format.md](ui-machine-format.md). Check it
+after every edit:
 
-The JSON is generated, so don't edit it by hand. Change
-[tools/gen_asl.py](tools/gen_asl.py) and run `python3 docs/ux/tools/gen_asl.py` from the repo
-root. That rewrites the JSON and runs [tools/validate_asl.py](tools/validate_asl.py), which checks
-that every transition target exists, every state is reachable and every state has its required
-fields.
+```bash
+python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json
+```
+
+Section 10 lists the GitDesk-specific conventions the machine follows.
 
 ## 1. Naming conventions
 
@@ -22,8 +23,8 @@ fields.
 |---|---|---|
 | Window, region, view, widget | `PascalCase`, unique across the app | `CommitSummaryField` |
 | Kinds | `Window`, `Region`, `View` (fills the main pane), `Foldout` (toolbar drop-down panel), `Popover`, `Menu` (native context or drop-down menu), `Dialog` (modal), `Banner`, `Card` | – |
-| User action | `noun.verb`, dotted lowerCamel. This is the string the state machine routes on (`$.ui.action`) | `commit.submit` |
-| Git / IO operation | `Op.<Verb><Noun>` (a Task state in the state machine) | `Op.PushBranch` |
+| User action | `noun.verb`, dotted lowerCamel. The action name a view accepts in the state machine | `commit.submit` |
+| Git / IO operation | `Op.<Verb><Noun>` (an operation in the state machine) | `Op.PushBranch` |
 | Confirmation prompt | `Confirm<Thing>Dialog`, one for each entry in Settings › Prompts | `ConfirmForcePushDialog` |
 
 ## 2. Main window layout
@@ -386,68 +387,47 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
 | Window | Standard macOS items |
 | Help | Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs in Finder → `help.open` (with a `topic`) |
 
-## 10. State machine conventions ([gitdesk-ui.asl.json](gitdesk-ui.asl.json))
+## 10. State machine conventions ([gitdesk-ui.json](gitdesk-ui.json))
 
-* **Views wait for the user.** Every screen, foldout, menu or dialog is a `Task` state with
-  `Resource: "gitdesk:ui/<ID>"`. The shell renders `<ID>` from the state input and completes the
-  task with `{"action": "<action id>", ...payload}` once the user acts. The result lands in `$.ui`.
-* **Routing.** Each view `X` is followed by a `Choice` state `X.Route` that switches on
-  `$.ui.action`.
-  * In main-window views, unknown actions fall through to `Global.Route`, which handles the menu
-    bar, toolbar and shortcuts.
-  * In dialogs, unknown actions fall back to the dialog itself.
-  * In menus and foldouts, unknown actions dismiss the menu or foldout.
-* **Operations.** Git and IO work is a `Task` with `Resource: "gitdesk:op/<Name>"`. Results go to
-  `$.result`. Typed errors are routed with `Catch`:
-  * `Git.MergeConflict` → `ConflictsDialog`
+The format itself (views, the view stack, actions, routes, operations, conditions, forms) is
+specified in [ui-machine-format.md](ui-machine-format.md). GitDesk's machine follows these
+conventions on top of it:
+
+* **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `ReorderMode`, `NoRepositoriesView`
+  and the onboarding steps are `main` views. Toolbar drop-downs are `foldout`s. Context and
+  drop-down menus are `menu`s. The changes filter and diff settings are `popover`s. Everything
+  modal is a `dialog`.
+* **Leaving a view.** Dialogs accept `dialog.cancel` → `back`. Foldouts, popovers and menus accept
+  `dismiss` → `back` (Escape or a click outside), and foldouts also accept their toolbar toggle.
+* **Global actions.** The menu bar, toolbar and keyboard shortcuts are the top-level `global`
+  actions. Main views, foldouts and most menus accept them; dialogs don't.
+* **Availability** is written as `when` on each action, e.g. `diff.expand` needs
+  `$.selection.diffCanExpand`, and `view.history` is unavailable while History is already shown
+  (`$.view`).
+* **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
+  `repository`, `worktree`, `number`, or a line range. Shared shapes live in `$defs` (`Path`,
+  `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
+  confirmation dialogs and operations.
+* **Error routes.** These apply on top of the top-level default `"*"` → `ErrorDialog`:
+  * `Git.MergeConflict` → `{"replace": "ConflictsDialog"}`, so the conflicts dialog takes the
+    place of the merge, rebase or cherry-pick dialog that caused it
   * `Git.PushRejected` → `PushRejectedDialog`
   * `Auth.Required` → `SignInDialog`
-  * `States.ALL` → `ErrorDialog`
-* **Navigation memory.** `Pass` states `Nav.*` write the current sidebar view into `$.nav.view`.
-  `Main.Return` clears `$.error` and then routes back to that view after a dialog closes.
-* **Prompts.** `Prompt.*` `Choice` states read `$.settings.prompts.<key>` and either show the
-  confirmation dialog or go straight to the operation.
-* **Availability.** An action that only makes sense in some states is routed through a guard,
-  a `Choice` state named `Guard.<action>`. Example: `Guard.diff.expand` checks
-  `$.selection.diffCanExpand`. When the check fails, the guard goes to `Action.Disabled`;
-  `operation.continue` is the one exception and goes back to its dialog. Actions that the view
-  and `Global.Route` don't know also go to `Action.Disabled`.
-  * Runtimes do not run disabled actions. Before sending, they dry-run the side-effect-free
-    states (`Choice` and `Pass`) up to the first `Task`. The action is disabled if that run
-    reaches `Action.Disabled` or comes straight back to the same view.
-  * Shells use the same check to grey out or hide widgets, so availability is defined only here.
-  * The guards are listed in `GUARDS` in [tools/gen_asl.py](tools/gen_asl.py). The reference
-    runtime is `Execution.is_available` in
-    [prototype/aslrun](../../prototype/aslrun/README.md).
-* **Forms.** The form *rules* live in the core's view models, shared by all three shells, and not
-  in this machine. The machine only reads one validity flag per step.
-  * Field edits are view-model calls over the C ABI, not state-machine steps. After each edit the
-    core re-validates and publishes `$.forms.<FormId> = {valid, errors, hints, values}`.
-  * In multi-step flows each step has its own form, e.g. `WelcomeConfigureGit`.
-  * The `dialog.submit` of every form step goes through `Guard.<Step>.submit`. That guard checks
-    `$.forms.<FormId>.valid` and keeps the dialog open when the flag is false. A missing flag
-    counts as invalid. The commit form is `CommitMessageForm`, which `Guard.commit.submit` checks
-    together with the commit conditions.
-  * The operation behind a submit validates again: shell payloads aren't trusted, and the world can
-    change while a dialog is open, for example a branch created in a terminal. If that check fails,
-    the operation raises `Form.Invalid`. A `Catch` returns to the same step with `$.error` set,
-    and the input is kept.
-  * The form steps and their operations are listed in `FORMS` and `FORM_OPS` in
-    [tools/gen_asl.py](tools/gen_asl.py).
-* **Errors are cleared on arrival.** `Main.Return`, every `Nav.*` state and a successful sign-in
-  reset `$.error` to `null`, so a handled error never shows up in a later view.
-* **Expected input shape** (the core keeps it current):
+  * `Form.Invalid` → `stay`
+* **Prompts.** The `Prompt.*` routes read `$.settings.prompts.<key>` and either show the
+  `Confirm…Dialog` or run the operation straight away.
+* **Forms.** Each form step has its own form id under `$.forms`, and its submit has
+  `validForm: true`. The commit form is `CommitMessageForm` on `ChangesView`. The rules live in the
+  core (see the format spec, section 9).
+* **Live state** is described by the `state` schema in the machine file:
   * `$.app.{welcomeCompleted, hasRepositories}`
-  * `$.repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending, canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, branchPublished, hasGitHubRemote}`.
-    `remoteStatus` is one of `unpublishedRepository`, `unpublishedBranch`, `upToDate`, `ahead`,
-    `behind`, `diverged` or `busy`. `operation` is `null`, `"merge"`, `"rebase"` or
-    `"cherryPick"`.
-  * `$.selection.{diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
+  * `$.repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
+    canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, branchPublished,
+    hasGitHubRemote}`
+  * `$.selection.{file, diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
   * `$.history.comparing`
-  * `$.forms.<FormId>.{valid, errors, hints, values}` for every form step that is open (the
-    machine reads only `valid`)
-  * `$.settings.prompts.*`, `$.settings.branchSwitchBehavior` (`ask`, `bring` or `stash`)
-  * `$.nav.view`
-* **Out of scope.** Background fetch, window chrome and pure text-editing actions (filter typing,
-  checkbox toggles that only change view-model state) are handled inside a view. They do not move
-  the machine. They are listed in the catalog for completeness.
+  * `$.settings.{prompts.*, branchSwitchBehavior}`
+  * `$.forms.<FormId>`
+* **Out of scope.** Background fetch, window chrome, and view-local state such as filter text, tab
+  selection inside a foldout, and changes-filter checkboxes stay inside the view. They are not
+  actions.

@@ -1,0 +1,1307 @@
+{
+  "$schema": "./ui-machine.schema.json",
+  "format": "gitdesk-ui-machine/1",
+  "comment": "GitDesk UI state machine, modelled on GitHub Desktop. Names: ui-catalog.md. Format: ui-machine-format.md.",
+  "start": "Op.LoadAppState",
+  "errors": {"*": "ErrorDialog"},
+  "state": {
+    "type": "object",
+    "required": ["app", "repo", "selection", "history", "settings", "forms"],
+    "properties": {
+      "app": {
+        "type": "object",
+        "required": ["welcomeCompleted", "hasRepositories"],
+        "properties": {"welcomeCompleted": {"type": "boolean"}, "hasRepositories": {"type": "boolean"}}
+      },
+      "repo": {
+        "type": "object",
+        "required": [
+          "remoteStatus",
+          "hasChanges",
+          "hasIncludedChanges",
+          "allowEmptyCommit",
+          "amending",
+          "canUndoCommit",
+          "hasStash",
+          "operation",
+          "conflictedFiles",
+          "branchIsDefault",
+          "branchPublished",
+          "hasGitHubRemote"
+        ],
+        "properties": {
+          "remoteStatus": {
+            "enum": ["unpublishedRepository", "unpublishedBranch", "upToDate", "ahead", "behind", "diverged", "busy"]
+          },
+          "hasChanges": {"type": "boolean"},
+          "hasIncludedChanges": {"type": "boolean"},
+          "allowEmptyCommit": {"type": "boolean"},
+          "amending": {"type": "boolean"},
+          "canUndoCommit": {"type": "boolean"},
+          "hasStash": {"type": "boolean"},
+          "branchIsDefault": {"type": "boolean"},
+          "branchPublished": {"type": "boolean"},
+          "hasGitHubRemote": {"type": "boolean"},
+          "operation": {"enum": [null, "merge", "rebase", "cherryPick"]},
+          "conflictedFiles": {"type": "integer", "minimum": 0}
+        }
+      },
+      "selection": {
+        "type": "object",
+        "required": ["file", "diffShown", "diffCanExpand", "commitIsHead", "commitPushed", "commitHasTag"],
+        "properties": {
+          "file": {"type": ["string", "null"]},
+          "diffShown": {"type": "boolean"},
+          "diffCanExpand": {"type": "boolean"},
+          "commitIsHead": {"type": "boolean"},
+          "commitPushed": {"type": "boolean"},
+          "commitHasTag": {"type": "boolean"}
+        }
+      },
+      "history": {"type": "object", "required": ["comparing"], "properties": {"comparing": {"type": "boolean"}}},
+      "settings": {
+        "type": "object",
+        "required": ["prompts", "branchSwitchBehavior"],
+        "properties": {
+          "prompts": {
+            "type": "object",
+            "required": [
+              "removingRepositories",
+              "discardingChanges",
+              "discardingChangesPermanently",
+              "discardingStash",
+              "checkingOutCommit",
+              "forcePushing",
+              "undoCommit",
+              "overridingCommitMessage",
+              "removingWorktrees",
+              "committingHiddenChanges"
+            ],
+            "properties": {
+              "removingRepositories": {"type": "boolean"},
+              "discardingChanges": {"type": "boolean"},
+              "discardingChangesPermanently": {"type": "boolean"},
+              "discardingStash": {"type": "boolean"},
+              "checkingOutCommit": {"type": "boolean"},
+              "forcePushing": {"type": "boolean"},
+              "undoCommit": {"type": "boolean"},
+              "overridingCommitMessage": {"type": "boolean"},
+              "removingWorktrees": {"type": "boolean"},
+              "committingHiddenChanges": {"type": "boolean"}
+            }
+          },
+          "branchSwitchBehavior": {"enum": ["ask", "bring", "stash"]}
+        }
+      },
+      "forms": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "WelcomeConfigureGit": {"$ref": "#/$defs/Form"},
+          "CreateRepositoryDialog": {"$ref": "#/$defs/Form"},
+          "AddLocalRepositoryDialog": {"$ref": "#/$defs/Form"},
+          "CloneRepositoryDialog": {"$ref": "#/$defs/Form"},
+          "PublishRepositoryDialog": {"$ref": "#/$defs/Form"},
+          "RepositorySettingsDialog": {"$ref": "#/$defs/Form"},
+          "CreateAliasDialog": {"$ref": "#/$defs/Form"},
+          "AddWorktreeDialog": {"$ref": "#/$defs/Form"},
+          "CreateBranchDialog": {"$ref": "#/$defs/Form"},
+          "RenameBranchDialog": {"$ref": "#/$defs/Form"},
+          "MergeDialog": {"$ref": "#/$defs/Form"},
+          "RebaseDialog": {"$ref": "#/$defs/Form"},
+          "CreateTagDialog": {"$ref": "#/$defs/Form"},
+          "CherryPickDialog": {"$ref": "#/$defs/Form"},
+          "AppSettingsDialog": {"$ref": "#/$defs/Form"},
+          "SignInDialog": {"$ref": "#/$defs/Form"},
+          "CommitMessageForm": {"$ref": "#/$defs/Form"}
+        }
+      }
+    },
+    "$defs": {
+      "Form": {
+        "type": "object",
+        "required": ["valid", "errors", "hints", "values"],
+        "properties": {
+          "valid": {"type": "boolean"},
+          "errors": {"type": "object", "additionalProperties": {"type": "string"}},
+          "hints": {"type": "object", "additionalProperties": {"type": "string"}},
+          "values": {"type": "object"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "Path": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {"path": {"type": "string", "minLength": 1}}
+    },
+    "Branch": {
+      "type": "object",
+      "required": ["branch"],
+      "additionalProperties": false,
+      "properties": {"branch": {"type": "string", "minLength": 1}}
+    },
+    "Commit": {
+      "type": "object",
+      "required": ["sha"],
+      "additionalProperties": false,
+      "properties": {"sha": {"type": "string", "minLength": 1}}
+    },
+    "LineRange": {
+      "type": "object",
+      "required": ["path", "from", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "from": {"type": "integer", "minimum": 1},
+        "to": {"type": "integer", "minimum": 1}
+      }
+    },
+    "Hunk": {
+      "type": "object",
+      "required": ["path", "hunk"],
+      "additionalProperties": false,
+      "properties": {"path": {"type": "string", "minLength": 1}, "hunk": {"type": "integer", "minimum": 0}}
+    }
+  },
+  "global": {
+    "app.settings.open": {"do": "AppSettingsDialog"},
+    "app.about.open": {"do": "AboutDialog"},
+    "app.cli.install": {"do": "Op.InstallCLI"},
+    "app.quit": {"do": "quit"},
+    "repository.create.open": {"do": "CreateRepositoryDialog"},
+    "repository.addLocal.open": {"do": "AddLocalRepositoryDialog"},
+    "repository.clone.open": {"do": "CloneRepositoryDialog"},
+    "repository.publish.open": {
+      "do": "PublishRepositoryDialog",
+      "when": {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedRepository"}
+    },
+    "repository.remove.open": {"do": "Prompt.RemoveRepository"},
+    "repository.settings.open": {"do": "RepositorySettingsDialog"},
+    "view.changes": {"do": "ChangesView", "when": {"Not": {"Variable": "$.view", "StringEquals": "ChangesView"}}},
+    "view.history": {"do": "HistoryView", "when": {"Not": {"Variable": "$.view", "StringEquals": "HistoryView"}}},
+    "branch.compare": {"do": "HistoryView"},
+    "stash.show": {
+      "do": "StashView",
+      "when": {
+        "And": [
+          {"Variable": "$.repo.hasStash", "BooleanEquals": true},
+          {"Not": {"Variable": "$.view", "StringEquals": "StashView"}}
+        ]
+      }
+    },
+    "repositoryList.toggle": {"do": "RepositoryListFoldout"},
+    "branchList.toggle": {"do": "BranchListFoldout"},
+    "worktreeList.toggle": {"do": "WorktreeListFoldout"},
+    "repositoryList.open": {"do": "RepositoryListFoldout", "comment": "View › Show Repository List"},
+    "branchList.open": {"do": "BranchListFoldout", "comment": "View › Show Branches List"},
+    "worktreeList.open": {"do": "WorktreeListFoldout", "comment": "View › Show Worktrees List"},
+    "remoteMenu.toggle": {"do": "RemoteActionMenu"},
+    "remote.primary": {"do": "RemoteAction.Route", "when": {"Not": {"Variable": "$.repo.remoteStatus", "StringEquals": "busy"}}},
+    "remote.fetch": {
+      "do": "Op.Fetch",
+      "when": {
+        "Not": {
+          "Or": [
+            {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedRepository"},
+            {"Variable": "$.repo.remoteStatus", "StringEquals": "busy"}
+          ]
+        }
+      }
+    },
+    "remote.pull": {
+      "do": "Op.Pull",
+      "when": {
+        "Or": [
+          {"Variable": "$.repo.remoteStatus", "StringEquals": "behind"},
+          {"Variable": "$.repo.remoteStatus", "StringEquals": "diverged"}
+        ]
+      }
+    },
+    "remote.push": {
+      "do": "Push.Route",
+      "when": {
+        "Or": [
+          {"Variable": "$.repo.remoteStatus", "StringEquals": "ahead"},
+          {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedBranch"},
+          {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedRepository"}
+        ]
+      }
+    },
+    "remote.forcePush": {"do": "Prompt.ForcePush", "when": {"Variable": "$.repo.remoteStatus", "StringEquals": "diverged"}},
+    "branch.publish": {
+      "do": "Op.PublishBranch",
+      "when": {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedBranch"}
+    },
+    "branch.new.open": {"do": "CreateBranchDialog"},
+    "branch.rename.open": {"do": "RenameBranchDialog"},
+    "branch.delete.open": {"do": "DeleteBranchDialog"},
+    "branch.merge.open": {"do": "MergeDialog", "params": {"strategy": "merge"}},
+    "branch.squashMerge.open": {"do": "MergeDialog", "params": {"strategy": "squash"}},
+    "branch.rebase.open": {"do": "RebaseDialog"},
+    "branch.updateFromDefault": {
+      "do": "Op.Merge",
+      "when": {"Variable": "$.repo.branchIsDefault", "BooleanEquals": false},
+      "params": {"from": "default"}
+    },
+    "changes.discardAll": {"do": "ConfirmDiscardAllChangesDialog", "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true}},
+    "changes.stashAll": {"do": "Op.StashAll", "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true}},
+    "pullRequest.preview": {
+      "do": "PreviewPullRequestDialog",
+      "when": {
+        "And": [
+          {"Variable": "$.repo.branchPublished", "BooleanEquals": true},
+          {"Variable": "$.repo.branchIsDefault", "BooleanEquals": false}
+        ]
+      }
+    },
+    "worktree.new.open": {"do": "AddWorktreeDialog"},
+    "conflicts.view": {"do": "ConflictsDialog", "when": {"Not": {"Variable": "$.repo.operation", "IsNull": true}}},
+    "repository.openInEditor": {"do": "Op.OpenExternal"},
+    "repository.showInFinder": {"do": "Op.OpenExternal"},
+    "repository.openInTerminal": {"do": "Op.OpenExternal"},
+    "repository.openWith": {"do": "Op.OpenExternal"},
+    "file.reveal": {"do": "Op.OpenExternal"},
+    "file.openInEditor": {"do": "Op.OpenExternal"},
+    "file.openDefault": {"do": "Op.OpenExternal"},
+    "repository.viewOnGitHub": {"do": "Op.OpenExternal", "when": {"Variable": "$.repo.hasGitHubRemote", "BooleanEquals": true}},
+    "issue.create": {"do": "Op.OpenExternal", "when": {"Variable": "$.repo.hasGitHubRemote", "BooleanEquals": true}},
+    "branch.compareOnGitHub": {"do": "Op.OpenExternal", "when": {"Variable": "$.repo.branchPublished", "BooleanEquals": true}},
+    "branch.viewOnGitHub": {"do": "Op.OpenExternal", "when": {"Variable": "$.repo.branchPublished", "BooleanEquals": true}},
+    "pullRequest.create": {
+      "do": "Op.OpenExternal",
+      "when": {
+        "And": [
+          {"Variable": "$.repo.branchPublished", "BooleanEquals": true},
+          {"Variable": "$.repo.branchIsDefault", "BooleanEquals": false}
+        ]
+      }
+    },
+    "commit.viewOnGitHub": {"do": "Op.OpenExternal", "when": {"Variable": "$.selection.commitPushed", "BooleanEquals": true}},
+    "help.open": {
+      "do": "Op.OpenExternal",
+      "payload": {
+        "properties": {"topic": {"enum": ["reportIssue", "contactSupport", "userGuides", "keyboardShortcuts", "logs"]}},
+        "required": ["topic"]
+      }
+    },
+    "repository.copyName": {"do": "Op.CopyToClipboard"},
+    "repository.copyPath": {"do": "Op.CopyToClipboard"},
+    "branch.copyName": {"do": "Op.CopyToClipboard"},
+    "commit.copySha": {"do": "Op.CopyToClipboard"},
+    "file.copyPath": {"do": "Op.CopyToClipboard"},
+    "file.copyRelativePath": {"do": "Op.CopyToClipboard"},
+    "diff.copy": {"do": "Op.CopyToClipboard"},
+    "commit.copyTag": {"do": "Op.CopyToClipboard", "when": {"Variable": "$.selection.commitHasTag", "BooleanEquals": true}}
+  },
+  "views": {
+    "WelcomeFlow": {
+      "kind": "main",
+      "comment": "† Onboarding: sign in to GitHub.com / Enterprise or skip.",
+      "actions": {
+        "welcome.signIn": {"do": "Op.SignIn"},
+        "welcome.signInEnterprise": {"do": "SignInDialog"},
+        "welcome.skip": {"do": "WelcomeConfigureGit"}
+      }
+    },
+    "WelcomeConfigureGit": {
+      "kind": "main",
+      "comment": "† Onboarding step 2: Git author name and email.",
+      "form": "WelcomeConfigureGit",
+      "actions": {
+        "dialog.submit": {"do": "Op.CompleteWelcome", "validForm": true},
+        "dialog.cancel": {"do": "WelcomeFlow"}
+      }
+    },
+    "NoRepositoriesView": {
+      "kind": "main",
+      "comment": "† Blank slate: create, clone or add a repository.",
+      "actions": {
+        "repository.create.open": {"do": "CreateRepositoryDialog"},
+        "repository.clone.open": {"do": "CloneRepositoryDialog"},
+        "repository.addLocal.open": {"do": "AddLocalRepositoryDialog"},
+        "app.settings.open": {"do": "AppSettingsDialog"},
+        "app.about.open": {"do": "AboutDialog"},
+        "app.quit": {"do": "quit"}
+      }
+    },
+    "ChangesView": {
+      "kind": "main",
+      "comment": "ChangesTab active. Main pane shows NoChangesView (with SuggestionCards) or WorkingDiffView.",
+      "form": "CommitMessageForm",
+      "global": true,
+      "actions": {
+        "changes.file.select": {
+          "do": "Op.LoadDiff",
+          "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true},
+          "payload": {"$ref": "#/$defs/Path"}
+        },
+        "changes.file.toggleInclude": {
+          "do": "Op.UpdatePartialSelection",
+          "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true},
+          "payload": {"$ref": "#/$defs/Path"}
+        },
+        "changes.includeAll.toggle": {"do": "Op.UpdatePartialSelection", "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true}},
+        "changes.file.contextMenu": {
+          "do": "ChangedFileContextMenu",
+          "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true},
+          "payload": {"$ref": "#/$defs/Path"}
+        },
+        "changesFilter.open": {"do": "ChangesFilterPopover", "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true}},
+        "diff.expand": {
+          "do": "Op.LoadDiff",
+          "when": {"Variable": "$.selection.diffCanExpand", "BooleanEquals": true},
+          "payload": {
+            "properties": {"hunk": {"type": "integer", "minimum": 0}, "direction": {"enum": ["up", "down"]}},
+            "required": ["hunk"]
+          }
+        },
+        "diff.line.toggleInclude": {
+          "do": "Op.UpdatePartialSelection",
+          "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true},
+          "payload": {"$ref": "#/$defs/LineRange"}
+        },
+        "diff.hunk.toggleInclude": {
+          "do": "Op.UpdatePartialSelection",
+          "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true},
+          "payload": {"$ref": "#/$defs/Hunk"}
+        },
+        "diff.gutter.contextMenu": {
+          "do": "DiffGutterContextMenu",
+          "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true},
+          "payload": {"$ref": "#/$defs/LineRange"}
+        },
+        "diff.text.contextMenu": {"do": "DiffTextContextMenu", "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true}},
+        "diffSettings.open": {"do": "DiffSettingsPopover", "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true}},
+        "commitOptions.open": {"do": "CommitOptionsMenu"},
+        "commit.message.generate": {
+          "do": "Prompt.OverrideCommitMessage",
+          "when": {"Variable": "$.repo.hasIncludedChanges", "BooleanEquals": true}
+        },
+        "commit.submit": {
+          "do": "Commit.Route",
+          "when": {
+            "Or": [
+              {"Variable": "$.repo.amending", "BooleanEquals": true},
+              {"Variable": "$.repo.hasIncludedChanges", "BooleanEquals": true},
+              {"Variable": "$.repo.allowEmptyCommit", "BooleanEquals": true}
+            ]
+          },
+          "payload": {"properties": {"hasChangesHiddenByFilter": {"type": "boolean"}}},
+          "validForm": true
+        },
+        "commit.undo": {"do": "Prompt.UndoCommit", "when": {"Variable": "$.repo.canUndoCommit", "BooleanEquals": true}},
+        "amend.stop": {"do": "Op.StopAmend", "when": {"Variable": "$.repo.amending", "BooleanEquals": true}}
+      }
+    },
+    "HistoryView": {
+      "kind": "main",
+      "comment": "HistoryTab active. Commit list (optionally comparing to a branch) and CommitDetailsView.",
+      "global": true,
+      "actions": {
+        "compare.branch.select": {"do": "Op.LoadCompare", "payload": {"$ref": "#/$defs/Branch"}},
+        "compare.clear": {"do": "Op.LoadCompare", "when": {"Variable": "$.history.comparing", "BooleanEquals": true}},
+        "compare.tab.behind": {"do": "Op.LoadCompare", "when": {"Variable": "$.history.comparing", "BooleanEquals": true}},
+        "compare.tab.ahead": {"do": "Op.LoadCompare", "when": {"Variable": "$.history.comparing", "BooleanEquals": true}},
+        "compare.merge": {"do": "Op.Merge", "when": {"Variable": "$.history.comparing", "BooleanEquals": true}},
+        "mergeStrategyMenu.open": {"do": "MergeStrategyMenu", "when": {"Variable": "$.history.comparing", "BooleanEquals": true}},
+        "commit.select": {
+          "do": "Op.LoadDiff",
+          "payload": {
+            "properties": {"shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}},
+            "required": ["shas"]
+          }
+        },
+        "commitFile.select": {"do": "Op.LoadDiff", "payload": {"$ref": "#/$defs/Path"}},
+        "diff.expand": {
+          "do": "Op.LoadDiff",
+          "when": {"Variable": "$.selection.diffCanExpand", "BooleanEquals": true},
+          "payload": {
+            "properties": {"hunk": {"type": "integer", "minimum": 0}, "direction": {"enum": ["up", "down"]}},
+            "required": ["hunk"]
+          }
+        },
+        "commit.contextMenu": {"do": "CommitContextMenu", "payload": {"$ref": "#/$defs/Commit"}},
+        "commitFile.contextMenu": {"do": "CommittedFileContextMenu", "payload": {"$ref": "#/$defs/Path"}},
+        "diff.text.contextMenu": {"do": "DiffTextContextMenu", "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true}},
+        "diffSettings.open": {"do": "DiffSettingsPopover", "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true}},
+        "commit.drag": {
+          "do": "Drag.Route",
+          "payload": {
+            "properties": {
+              "shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+              "dropTarget": {"enum": ["commitList", "commit", "branch"]},
+              "onto": {"type": "string", "minLength": 1}
+            },
+            "required": ["shas", "dropTarget"]
+          }
+        }
+      }
+    },
+    "StashView": {
+      "kind": "main",
+      "comment": "StashView: stashed changes of the current branch.",
+      "global": true,
+      "actions": {
+        "stashFile.select": {"do": "Op.LoadDiff", "payload": {"$ref": "#/$defs/Path"}},
+        "stash.restore": {"do": "Op.RestoreStash"},
+        "stash.discard": {"do": "Prompt.DiscardStash"}
+      }
+    },
+    "ReorderMode": {
+      "kind": "main",
+      "comment": "† Reorder mode entered from 'Reorder Commit': drag a commit to its new position.",
+      "global": true,
+      "actions": {
+        "commit.drag": {
+          "do": "Op.ReorderCommits",
+          "payload": {
+            "properties": {
+              "shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+              "onto": {"type": "string", "minLength": 1}
+            },
+            "required": ["shas", "onto"]
+          }
+        },
+        "reorder.cancel": {"do": "HistoryView"}
+      }
+    },
+    "RepositoryListFoldout": {
+      "kind": "foldout",
+      "comment": "Repository picker under RepositoryButton.",
+      "global": true,
+      "actions": {
+        "repository.select": {
+          "do": "Op.SwitchRepository",
+          "payload": {"properties": {"repository": {"type": "string", "minLength": 1}}, "required": ["repository"]}
+        },
+        "addRepositoryMenu.open": {"do": "AddRepositoryMenu"},
+        "repository.contextMenu": {
+          "do": "RepositoryContextMenu",
+          "payload": {"properties": {"repository": {"type": "string", "minLength": 1}}, "required": ["repository"]}
+        },
+        "repositoryList.toggle": {"do": "back"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "BranchListFoldout": {
+      "kind": "foldout",
+      "comment": "Branches / Pull Requests picker under BranchButton.",
+      "global": true,
+      "actions": {
+        "branch.checkout": {"do": "Checkout.Route", "payload": {"$ref": "#/$defs/Branch"}},
+        "pullRequest.checkout": {
+          "do": "Op.CheckoutPullRequest",
+          "payload": {"properties": {"number": {"type": "integer", "minimum": 1}}, "required": ["number"]}
+        },
+        "pullRequestList.refresh": {"do": "Op.RefreshPullRequests"},
+        "branch.contextMenu": {"do": "BranchContextMenu", "payload": {"$ref": "#/$defs/Branch"}},
+        "branchList.toggle": {"do": "back"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "WorktreeListFoldout": {
+      "kind": "foldout",
+      "comment": "Worktree picker under WorktreeButton.",
+      "global": true,
+      "actions": {
+        "worktree.select": {
+          "do": "Op.SwitchWorktree",
+          "payload": {"properties": {"worktree": {"type": "string", "minLength": 1}}, "required": ["worktree"]}
+        },
+        "worktree.contextMenu": {
+          "do": "WorktreeContextMenu",
+          "payload": {"properties": {"worktree": {"type": "string", "minLength": 1}}, "required": ["worktree"]}
+        },
+        "worktreeList.toggle": {"do": "back"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "RemoteActionMenu": {
+      "kind": "menu",
+      "comment": "Drop-down under RemoteActionMenuButton: Fetch, Force push (when diverged).",
+      "global": true,
+      "actions": {"dismiss": {"do": "back"}}
+    },
+    "AddRepositoryMenu": {
+      "kind": "menu",
+      "comment": "'Add ▾' menu in RepositoryListFoldout.",
+      "actions": {
+        "repository.clone.open": {"do": "CloneRepositoryDialog"},
+        "repository.create.open": {"do": "CreateRepositoryDialog"},
+        "repository.addLocal.open": {"do": "AddLocalRepositoryDialog"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "RepositoryContextMenu": {
+      "kind": "menu",
+      "comment": "Right-click on a RepositoryRow (params: repository).",
+      "global": true,
+      "actions": {
+        "repository.alias.create": {"do": "CreateAliasDialog"},
+        "worktreeList.open": {"do": "WorktreeListFoldout"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "BranchContextMenu": {
+      "kind": "menu",
+      "comment": "Right-click on a BranchRow (params: branch).",
+      "global": true,
+      "actions": {"branch.checkoutInWorktree": {"do": "AddWorktreeDialog"}, "dismiss": {"do": "back"}}
+    },
+    "WorktreeContextMenu": {
+      "kind": "menu",
+      "comment": "† Right-click on a WorktreeRow (params: worktree).",
+      "global": true,
+      "actions": {"worktree.remove": {"do": "Prompt.RemoveWorktree"}, "dismiss": {"do": "back"}}
+    },
+    "ChangedFileContextMenu": {
+      "kind": "menu",
+      "comment": "Right-click on a ChangedFileRow (params: path).",
+      "global": true,
+      "actions": {
+        "changes.file.discard": {"do": "Prompt.DiscardChanges"},
+        "changes.file.ignore": {"do": "Op.IgnorePath"},
+        "changes.file.ignoreExtension": {"do": "Op.IgnorePath"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "CommittedFileContextMenu": {
+      "kind": "menu",
+      "comment": "Right-click on a CommittedFileRow (params: path).",
+      "global": true,
+      "actions": {"dismiss": {"do": "back"}}
+    },
+    "DiffGutterContextMenu": {
+      "kind": "menu",
+      "comment": "Right-click in the gutter of a working-tree diff (params: path, from, to).",
+      "global": true,
+      "actions": {
+        "diff.line.discard": {"do": "Prompt.DiscardChanges"},
+        "diff.hunk.discard": {"do": "Prompt.DiscardChanges"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "DiffTextContextMenu": {
+      "kind": "menu",
+      "comment": "Right-click on diff text: Copy, Select All, Expand Whole File.",
+      "global": true,
+      "actions": {
+        "diff.expandWholeFile": {"do": "Op.LoadDiff", "when": {"Variable": "$.selection.diffCanExpand", "BooleanEquals": true}},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "CommitContextMenu": {
+      "kind": "menu",
+      "comment": "Right-click on a CommitRow (params: sha).",
+      "global": true,
+      "actions": {
+        "commit.amend": {"do": "Amend.Route", "when": {"Variable": "$.selection.commitIsHead", "BooleanEquals": true}},
+        "commit.reset": {
+          "do": "ConfirmResetToCommitDialog",
+          "when": {"Variable": "$.selection.commitPushed", "BooleanEquals": false}
+        },
+        "commit.checkout": {
+          "do": "Prompt.CheckoutCommit",
+          "when": {"Variable": "$.selection.commitIsHead", "BooleanEquals": false}
+        },
+        "commit.reorder": {"do": "ReorderMode"},
+        "commit.revert": {"do": "Op.RevertCommit"},
+        "commit.createBranch": {"do": "CreateBranchDialog"},
+        "commit.createTag": {"do": "CreateTagDialog"},
+        "tag.delete": {
+          "do": "ConfirmDeleteTagDialog",
+          "when": {"Variable": "$.selection.commitHasTag", "BooleanEquals": true}
+        },
+        "commit.cherryPick": {"do": "CherryPickDialog"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "ChangesFilterPopover": {
+      "kind": "popover",
+      "comment": "Filter options: included/excluded/new/modified/deleted (view-local state).",
+      "global": true,
+      "actions": {"changesFilter.close": {"do": "back"}, "dismiss": {"do": "back"}}
+    },
+    "DiffSettingsPopover": {
+      "kind": "popover",
+      "comment": "Diff settings: hide whitespace, unified/split.",
+      "global": true,
+      "actions": {
+        "diffSettings.hideWhitespace.toggle": {"do": "Op.SaveDiffSettings"},
+        "diffSettings.layout.set": {
+          "do": "Op.SaveDiffSettings",
+          "payload": {"properties": {"layout": {"enum": ["unified", "split"]}}, "required": ["layout"]}
+        },
+        "diffSettings.close": {"do": "back"},
+        "dismiss": {"do": "back"}
+      }
+    },
+    "CommitOptionsMenu": {
+      "kind": "menu",
+      "comment": "Commit options: bypass hooks, signed-off-by trailer, allow empty commit.",
+      "actions": {
+        "commitOptions.toggle": {
+          "do": "Op.SetCommitOption",
+          "payload": {
+            "properties": {"option": {"enum": ["bypassHooks", "signedOffBy", "allowEmpty"]}},
+            "required": ["option"]
+          }
+        },
+        "dismiss": {"do": "back"}
+      }
+    },
+    "MergeStrategyMenu": {
+      "kind": "menu",
+      "comment": "Merge commit / Squash and merge / Rebase (History compare footer).",
+      "actions": {
+        "merge.strategy.select": {
+          "do": "Op.SetMergeStrategy",
+          "payload": {"properties": {"strategy": {"enum": ["merge", "squash", "rebase"]}}, "required": ["strategy"]}
+        },
+        "dismiss": {"do": "back"}
+      }
+    },
+    "CreateRepositoryDialog": {
+      "kind": "dialog",
+      "comment": "File › New Repository…: name, path, description, README, .gitignore, license.",
+      "form": "CreateRepositoryDialog",
+      "actions": {"dialog.submit": {"do": "Op.CreateRepository", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "AddLocalRepositoryDialog": {
+      "kind": "dialog",
+      "comment": "File › Add Local Repository…: path picker.",
+      "form": "AddLocalRepositoryDialog",
+      "actions": {
+        "dialog.submit": {"do": "Op.AddLocalRepository", "validForm": true},
+        "dialog.cancel": {"do": "back"},
+        "repository.create.open": {"do": "CreateRepositoryDialog"}
+      }
+    },
+    "CloneRepositoryDialog": {
+      "kind": "dialog",
+      "comment": "File › Clone Repository…: GitHub.com / Enterprise / URL tabs and local path.",
+      "form": "CloneRepositoryDialog",
+      "actions": {
+        "dialog.submit": {"do": "Op.CloneRepository", "validForm": true},
+        "dialog.cancel": {"do": "back"},
+        "clone.list.refresh": {"do": "Op.RefreshRemoteRepositories"},
+        "signIn.enterprise": {"do": "SignInDialog"}
+      }
+    },
+    "PublishRepositoryDialog": {
+      "kind": "dialog",
+      "comment": "Publish a local-only repository: name, description, private, organization.",
+      "form": "PublishRepositoryDialog",
+      "actions": {
+        "dialog.submit": {"do": "Op.PublishRepository", "validForm": true},
+        "dialog.cancel": {"do": "back"},
+        "signIn.enterprise": {"do": "SignInDialog"}
+      }
+    },
+    "RepositorySettingsDialog": {
+      "kind": "dialog",
+      "comment": "Remote URL, .gitignore editor, local/global git config.",
+      "form": "RepositorySettingsDialog",
+      "actions": {
+        "dialog.submit": {"do": "Op.SaveRepositorySettings", "validForm": true},
+        "dialog.cancel": {"do": "back"}
+      }
+    },
+    "RemoveRepositoryDialog": {
+      "kind": "dialog",
+      "comment": "Remove from GitDesk, optionally move the folder to Trash.",
+      "actions": {
+        "dialog.submit": {"do": "Op.RemoveRepository", "payload": {"properties": {"moveToTrash": {"type": "boolean"}}}},
+        "dialog.cancel": {"do": "back"}
+      }
+    },
+    "CreateAliasDialog": {
+      "kind": "dialog",
+      "comment": "† Give a repository a display alias in the list.",
+      "form": "CreateAliasDialog",
+      "actions": {"dialog.submit": {"do": "Op.SetRepositoryAlias", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "AddWorktreeDialog": {
+      "kind": "dialog",
+      "comment": "Worktree name, local path, branch name.",
+      "form": "AddWorktreeDialog",
+      "actions": {"dialog.submit": {"do": "Op.AddWorktree", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "CreateBranchDialog": {
+      "kind": "dialog",
+      "comment": "New branch from the current branch (or from a commit). The core sanitizes the name.",
+      "form": "CreateBranchDialog",
+      "actions": {"dialog.submit": {"do": "Op.CreateBranch", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "SwitchBranchDialog": {
+      "kind": "dialog",
+      "comment": "Uncommitted changes: leave them on the current branch (stash) or bring them along.",
+      "actions": {
+        "dialog.submit": {
+          "do": "SwitchBranch.Route",
+          "payload": {"properties": {"changes": {"enum": ["leave", "bring"]}}, "required": ["changes"]}
+        },
+        "dialog.cancel": {"do": "back"}
+      }
+    },
+    "RenameBranchDialog": {
+      "kind": "dialog",
+      "comment": "Rename the branch (warns that the remote branch is not renamed).",
+      "form": "RenameBranchDialog",
+      "actions": {"dialog.submit": {"do": "Op.RenameBranch", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "DeleteBranchDialog": {
+      "kind": "dialog",
+      "comment": "Delete the branch, optionally on the remote too.",
+      "actions": {
+        "dialog.submit": {"do": "Op.DeleteBranch", "payload": {"properties": {"deleteRemote": {"type": "boolean"}}}},
+        "dialog.cancel": {"do": "back"}
+      }
+    },
+    "MergeDialog": {
+      "kind": "dialog",
+      "comment": "Pick a branch to merge into the current branch; split button picks the strategy (params: strategy).",
+      "form": "MergeDialog",
+      "actions": {"dialog.submit": {"do": "Op.Merge", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "RebaseDialog": {
+      "kind": "dialog",
+      "comment": "† Pick a base branch to rebase the current branch onto.",
+      "form": "RebaseDialog",
+      "actions": {"dialog.submit": {"do": "Rebase.Route", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmRebaseForcePushDialog": {
+      "kind": "dialog",
+      "comment": "† Rebase will require force push.",
+      "actions": {"dialog.submit": {"do": "Op.Rebase"}, "dialog.cancel": {"do": "back"}}
+    },
+    "CreateTagDialog": {
+      "kind": "dialog",
+      "comment": "Tag the selected commit.",
+      "form": "CreateTagDialog",
+      "actions": {"dialog.submit": {"do": "Op.CreateTag", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "CherryPickDialog": {
+      "kind": "dialog",
+      "comment": "Pick the target branch for the selected commit(s).",
+      "form": "CherryPickDialog",
+      "actions": {
+        "dialog.submit": {"do": "Op.CherryPick", "validForm": true},
+        "dialog.cancel": {"do": "back"},
+        "branch.new.open": {"do": "CreateBranchDialog"}
+      }
+    },
+    "AmendRequiresForcePushDialog": {
+      "kind": "dialog",
+      "comment": "Amending a pushed commit will require force push.",
+      "actions": {"dialog.submit": {"do": "Op.BeginAmend"}, "dialog.cancel": {"do": "back"}}
+    },
+    "PreviewPullRequestDialog": {
+      "kind": "dialog",
+      "comment": "Open a Pull Request: base branch picker, file list and diff, mergeability.",
+      "actions": {
+        "dialog.submit": {"do": "Op.OpenExternal"},
+        "dialog.cancel": {"do": "back"},
+        "pullRequest.base.select": {"do": "Op.LoadPullRequestPreview", "payload": {"$ref": "#/$defs/Branch"}},
+        "commitFile.select": {"do": "Op.LoadPullRequestPreview", "payload": {"$ref": "#/$defs/Path"}}
+      }
+    },
+    "PushRejectedDialog": {
+      "kind": "dialog",
+      "comment": "† Remote has newer commits; offer to fetch.",
+      "actions": {"dialog.submit": {"do": "Op.Fetch"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConflictsDialog": {
+      "kind": "dialog",
+      "comment": "Resolve conflicts before Merge/Rebase/Cherry-pick. Closing leaves the operation in progress (banner).",
+      "actions": {
+        "conflict.useOurs": {"do": "Op.ResolveConflictedFile", "payload": {"$ref": "#/$defs/Path"}},
+        "conflict.useTheirs": {"do": "Op.ResolveConflictedFile", "payload": {"$ref": "#/$defs/Path"}},
+        "conflict.undo": {"do": "Op.ResolveConflictedFile", "payload": {"$ref": "#/$defs/Path"}},
+        "conflict.openInEditor": {"do": "Op.OpenConflictExternally", "payload": {"$ref": "#/$defs/Path"}},
+        "conflict.openDefault": {"do": "Op.OpenConflictExternally", "payload": {"$ref": "#/$defs/Path"}},
+        "conflict.reveal": {"do": "Op.OpenConflictExternally", "payload": {"$ref": "#/$defs/Path"}},
+        "conflict.openCommandLine": {"do": "Op.OpenConflictExternally"},
+        "conflict.resolveWithCopilot": {"do": "Op.ResolveConflictsWithCopilot"},
+        "operation.abort": {"do": "ConfirmAbortOperationDialog"},
+        "operation.continue": {"do": "Op.ContinueOperation", "when": {"Variable": "$.repo.conflictedFiles", "NumericEquals": 0}},
+        "dialog.cancel": {"do": "back"}
+      }
+    },
+    "ConfirmAbortOperationDialog": {
+      "kind": "dialog",
+      "comment": "† Confirm aborting the merge/rebase/cherry-pick.",
+      "actions": {"dialog.submit": {"do": "Op.AbortOperation"}, "dialog.cancel": {"do": "back"}}
+    },
+    "AppSettingsDialog": {
+      "kind": "dialog",
+      "comment": "Settings: Accounts, Integrations, Copilot, Git, Appearance, Notifications, Prompts, Advanced, Accessibility.",
+      "form": "AppSettingsDialog",
+      "actions": {
+        "dialog.submit": {"do": "Op.SaveAppSettings", "validForm": true},
+        "dialog.cancel": {"do": "back"},
+        "account.signOut": {"do": "Op.SignOut"},
+        "account.signIn": {"do": "SignInDialog"},
+        "signIn.enterprise": {"do": "SignInDialog"},
+        "notifications.grantPermission": {"do": "Op.RequestNotificationPermission"},
+        "git.config.edit": {"do": "Op.OpenExternal", "then": "stay"}
+      }
+    },
+    "AboutDialog": {
+      "kind": "dialog",
+      "comment": "† Version, release notes, check for updates.",
+      "actions": {"about.checkForUpdates": {"do": "Op.CheckForUpdates"}, "dialog.cancel": {"do": "back"}}
+    },
+    "SignInDialog": {
+      "kind": "dialog",
+      "comment": "† Sign in to GitHub.com (browser OAuth) or a GitHub Enterprise host.",
+      "form": "SignInDialog",
+      "actions": {"dialog.submit": {"do": "Op.SignIn", "validForm": true}, "dialog.cancel": {"do": "back"}}
+    },
+    "ErrorDialog": {
+      "kind": "dialog",
+      "comment": "Generic error from an operation (the Shown event carries the error).",
+      "actions": {
+        "dialog.submit": {"do": "back"},
+        "dialog.cancel": {"do": "back"},
+        "error.openInTerminal": {"do": "Op.OpenExternal"}
+      }
+    },
+    "ConfirmDiscardChangesDialog": {
+      "kind": "dialog",
+      "comment": "Confirm discarding file/line/hunk changes (moved to Trash).",
+      "actions": {"dialog.submit": {"do": "Op.DiscardChanges"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmDiscardAllChangesDialog": {
+      "kind": "dialog",
+      "comment": "Branch › Discard All Changes…",
+      "actions": {"dialog.submit": {"do": "Op.DiscardChanges"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmDiscardStashDialog": {
+      "kind": "dialog",
+      "comment": "† Confirm dropping the stash.",
+      "actions": {"dialog.submit": {"do": "Op.DiscardStash"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmCheckoutCommitDialog": {
+      "kind": "dialog",
+      "comment": "† Checking out a commit detaches HEAD.",
+      "actions": {"dialog.submit": {"do": "Op.CheckoutCommit"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmForcePushDialog": {
+      "kind": "dialog",
+      "comment": "Are you sure you want to force push?",
+      "actions": {"dialog.submit": {"do": "Op.ForcePush"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmUndoCommitDialog": {
+      "kind": "dialog",
+      "comment": "† Confirm undoing the last commit.",
+      "actions": {"dialog.submit": {"do": "Op.UndoCommit"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmOverrideCommitMessageDialog": {
+      "kind": "dialog",
+      "comment": "† Copilot message would replace the typed message.",
+      "actions": {"dialog.submit": {"do": "Op.GenerateCommitMessage"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmRemoveWorktreeDialog": {
+      "kind": "dialog",
+      "comment": "† Confirm removing a linked worktree.",
+      "actions": {"dialog.submit": {"do": "Op.RemoveWorktree"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmCommitFilteredChangesDialog": {
+      "kind": "dialog",
+      "comment": "† Some included changes are hidden by the filter.",
+      "actions": {"dialog.submit": {"do": "Op.Commit"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmResetToCommitDialog": {
+      "kind": "dialog",
+      "comment": "† Reset the branch to the selected (unpushed) commit.",
+      "actions": {"dialog.submit": {"do": "Op.ResetToCommit"}, "dialog.cancel": {"do": "back"}}
+    },
+    "ConfirmDeleteTagDialog": {
+      "kind": "dialog",
+      "comment": "† Delete a local tag.",
+      "actions": {"dialog.submit": {"do": "Op.DeleteTag"}, "dialog.cancel": {"do": "back"}}
+    }
+  },
+  "routes": {
+    "App.Route": {
+      "comment": "First run shows onboarding, then the blank slate until a repository exists.",
+      "cases": [
+        {"when": {"Variable": "$.app.welcomeCompleted", "BooleanEquals": false}, "do": "WelcomeFlow"},
+        {"when": {"Variable": "$.app.hasRepositories", "BooleanEquals": false}, "do": "NoRepositoriesView"}
+      ],
+      "otherwise": "ChangesView"
+    },
+    "Commit.Route": {
+      "comment": "Amend mode, filtered-out changes, or a normal commit.",
+      "cases": [
+        {"when": {"Variable": "$.repo.amending", "BooleanEquals": true}, "do": "Op.AmendCommit"},
+        {
+          "when": {
+            "And": [
+              {"Variable": "$.payload.hasChangesHiddenByFilter", "BooleanEquals": true},
+              {"Variable": "$.settings.prompts.committingHiddenChanges", "BooleanEquals": true}
+            ]
+          },
+          "do": "ConfirmCommitFilteredChangesDialog"
+        }
+      ],
+      "otherwise": "Op.Commit"
+    },
+    "Drag.Route": {
+      "comment": "† Commit drag and drop: reorder within the list, squash onto a commit, cherry-pick onto a branch.",
+      "cases": [
+        {
+          "when": {"Variable": "$.payload.dropTarget", "StringEquals": "commitList"},
+          "do": "Op.ReorderCommits"
+        },
+        {"when": {"Variable": "$.payload.dropTarget", "StringEquals": "commit"}, "do": "Op.SquashCommits"}
+      ],
+      "otherwise": "Op.CherryPick"
+    },
+    "RemoteAction.Route": {
+      "comment": "RemoteActionButton: what the toolbar's primary remote button does right now.",
+      "cases": [
+        {
+          "when": {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedRepository"},
+          "do": "PublishRepositoryDialog"
+        },
+        {
+          "when": {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedBranch"},
+          "do": "Op.PublishBranch"
+        },
+        {"when": {"Variable": "$.repo.remoteStatus", "StringEquals": "ahead"}, "do": "Op.Push"},
+        {
+          "when": {
+            "Or": [
+              {"Variable": "$.repo.remoteStatus", "StringEquals": "behind"},
+              {"Variable": "$.repo.remoteStatus", "StringEquals": "diverged"}
+            ]
+          },
+          "do": "Op.Pull"
+        }
+      ],
+      "otherwise": "Op.Fetch"
+    },
+    "Push.Route": {
+      "comment": "Repository › Push (⌘P): publishes what is unpublished, otherwise pushes.",
+      "cases": [
+        {
+          "when": {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedRepository"},
+          "do": "PublishRepositoryDialog"
+        },
+        {
+          "when": {"Variable": "$.repo.remoteStatus", "StringEquals": "unpublishedBranch"},
+          "do": "Op.PublishBranch"
+        }
+      ],
+      "otherwise": "Op.Push"
+    },
+    "Checkout.Route": {
+      "comment": "Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts).",
+      "cases": [
+        {"when": {"Variable": "$.repo.hasChanges", "BooleanEquals": false}, "do": "Op.CheckoutBranch"},
+        {
+          "when": {"Variable": "$.settings.branchSwitchBehavior", "StringEquals": "ask"},
+          "do": "SwitchBranchDialog"
+        },
+        {
+          "when": {"Variable": "$.settings.branchSwitchBehavior", "StringEquals": "bring"},
+          "do": "Op.CheckoutBranch"
+        }
+      ],
+      "otherwise": "Op.StashAndCheckout"
+    },
+    "SwitchBranch.Route": {
+      "comment": "Choice made in SwitchBranchDialog.",
+      "cases": [{"when": {"Variable": "$.payload.changes", "StringEquals": "leave"}, "do": "Op.StashAndCheckout"}],
+      "otherwise": "Op.CheckoutBranch"
+    },
+    "Amend.Route": {
+      "comment": "Amending a pushed commit warns about force push first.",
+      "cases": [
+        {
+          "when": {"Variable": "$.selection.commitPushed", "BooleanEquals": true},
+          "do": "AmendRequiresForcePushDialog"
+        }
+      ],
+      "otherwise": "Op.BeginAmend"
+    },
+    "Rebase.Route": {
+      "comment": "† Rebasing a published branch warns about force push first.",
+      "cases": [
+        {
+          "when": {"Variable": "$.repo.branchPublished", "BooleanEquals": true},
+          "do": "ConfirmRebaseForcePushDialog"
+        }
+      ],
+      "otherwise": "Op.Rebase"
+    },
+    "SignIn.Done": {
+      "comment": "After sign-in: continue onboarding, or close the sign-in dialog.",
+      "cases": [{"when": {"Variable": "$.app.welcomeCompleted", "BooleanEquals": false}, "do": "WelcomeConfigureGit"}],
+      "otherwise": "back"
+    },
+    "Prompt.DiscardChanges": {
+      "comment": "Settings › Prompts › discardingChanges: confirm first, or run straight away.",
+      "cases": [
+        {
+          "when": {"Variable": "$.settings.prompts.discardingChanges", "BooleanEquals": true},
+          "do": "ConfirmDiscardChangesDialog"
+        }
+      ],
+      "otherwise": "Op.DiscardChanges"
+    },
+    "Prompt.DiscardStash": {
+      "comment": "Settings › Prompts › discardingStash: confirm first, or run straight away.",
+      "cases": [
+        {
+          "when": {"Variable": "$.settings.prompts.discardingStash", "BooleanEquals": true},
+          "do": "ConfirmDiscardStashDialog"
+        }
+      ],
+      "otherwise": "Op.DiscardStash"
+    },
+    "Prompt.CheckoutCommit": {
+      "comment": "Settings › Prompts › checkingOutCommit: confirm first, or run straight away.",
+      "cases": [
+        {
+          "when": {"Variable": "$.settings.prompts.checkingOutCommit", "BooleanEquals": true},
+          "do": "ConfirmCheckoutCommitDialog"
+        }
+      ],
+      "otherwise": "Op.CheckoutCommit"
+    },
+    "Prompt.ForcePush": {
+      "comment": "Settings › Prompts › forcePushing: confirm first, or run straight away.",
+      "cases": [
+        {
+          "when": {"Variable": "$.settings.prompts.forcePushing", "BooleanEquals": true},
+          "do": "ConfirmForcePushDialog"
+        }
+      ],
+      "otherwise": "Op.ForcePush"
+    },
+    "Prompt.UndoCommit": {
+      "comment": "Settings › Prompts › undoCommit: confirm first, or run straight away.",
+      "cases": [
+        {
+          "when": {"Variable": "$.settings.prompts.undoCommit", "BooleanEquals": true},
+          "do": "ConfirmUndoCommitDialog"
+        }
+      ],
+      "otherwise": "Op.UndoCommit"
+    },
+    "Prompt.OverrideCommitMessage": {
+      "comment": "Settings › Prompts › overridingCommitMessage: confirm first, or run straight away.",
+      "cases": [
+        {
+          "when": {"Variable": "$.settings.prompts.overridingCommitMessage", "BooleanEquals": true},
+          "do": "ConfirmOverrideCommitMessageDialog"
+        }
+      ],
+      "otherwise": "Op.GenerateCommitMessage"
+    },
+    "Prompt.RemoveWorktree": {
+      "comment": "Settings › Prompts › removingWorktrees: confirm first, or run straight away.",
+      "cases": [
+        {
+          "when": {"Variable": "$.settings.prompts.removingWorktrees", "BooleanEquals": true},
+          "do": "ConfirmRemoveWorktreeDialog"
+        }
+      ],
+      "otherwise": "Op.RemoveWorktree"
+    },
+    "Prompt.RemoveRepository": {
+      "comment": "Settings › Prompts › removingRepositories: confirm first, or run straight away.",
+      "cases": [
+        {
+          "when": {"Variable": "$.settings.prompts.removingRepositories", "BooleanEquals": true},
+          "do": "RemoveRepositoryDialog"
+        }
+      ],
+      "otherwise": "Op.RemoveRepository"
+    }
+  },
+  "operations": {
+    "Op.LoadAppState": {
+      "comment": "Load accounts, repositories, settings and the last selected repository.",
+      "then": "App.Route"
+    },
+    "Op.CompleteWelcome": {
+      "comment": "Write git user.name/user.email and mark onboarding complete.",
+      "then": "App.Route",
+      "errors": {"Form.Invalid": "stay"}
+    },
+    "Op.SignIn": {
+      "comment": "Authenticate (OAuth in browser or Enterprise host).",
+      "then": "SignIn.Done",
+      "errors": {"Form.Invalid": "stay"}
+    },
+    "Op.SignOut": {"comment": "Remove the account token.", "then": "stay"},
+    "Op.SaveAppSettings": {
+      "comment": "Persist application settings and global git config.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay"}
+    },
+    "Op.RequestNotificationPermission": {"comment": "Ask the OS for notification permission.", "then": "stay"},
+    "Op.CheckForUpdates": {"comment": "Check for a newer app version.", "then": "stay"},
+    "Op.InstallCLI": {"comment": "Install the command-line helper.", "then": "back"},
+    "Op.OpenExternal": {
+      "comment": "Open in editor/terminal/Finder/browser/default program (target from params).",
+      "then": "back"
+    },
+    "Op.CopyToClipboard": {"comment": "Copy a name, path, SHA, tag or diff text (what from params).", "then": "back"},
+    "Op.CreateRepository": {
+      "comment": "git init + optional README/.gitignore/LICENSE + initial commit.",
+      "then": "ChangesView",
+      "errors": {"Form.Invalid": "stay"}
+    },
+    "Op.AddLocalRepository": {
+      "comment": "Register an existing working tree.",
+      "then": "ChangesView",
+      "errors": {"Form.Invalid": "stay"}
+    },
+    "Op.CloneRepository": {
+      "comment": "git clone with progress.",
+      "then": "ChangesView",
+      "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"}
+    },
+    "Op.RefreshRemoteRepositories": {
+      "comment": "Reload the account's repository list.",
+      "then": "stay",
+      "errors": {"Auth.Required": "SignInDialog"}
+    },
+    "Op.PublishRepository": {
+      "comment": "Create the GitHub repository, add origin, push.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"}
+    },
+    "Op.SaveRepositorySettings": {
+      "comment": "Write remote URL, .gitignore, local git config.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay"}
+    },
+    "Op.RemoveRepository": {"comment": "Forget the repository (optionally trash the folder).", "then": "App.Route"},
+    "Op.SetRepositoryAlias": {"comment": "Store a display alias.", "then": "back", "errors": {"Form.Invalid": "stay"}},
+    "Op.SwitchRepository": {"comment": "Select another repository.", "then": "ChangesView"},
+    "Op.SwitchWorktree": {"comment": "Select another worktree of the repository.", "then": "ChangesView"},
+    "Op.AddWorktree": {"comment": "git worktree add.", "then": "back", "errors": {"Form.Invalid": "stay"}},
+    "Op.RemoveWorktree": {"comment": "git worktree remove.", "then": "back"},
+    "Op.Fetch": {"comment": "git fetch the tracking remote.", "then": "back", "errors": {"Auth.Required": "SignInDialog"}},
+    "Op.Pull": {
+      "comment": "git pull (merge or rebase per config).",
+      "then": "back",
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}, "Auth.Required": "SignInDialog"}
+    },
+    "Op.Push": {
+      "comment": "git push (commits and tags).",
+      "then": "back",
+      "errors": {"Git.PushRejected": "PushRejectedDialog", "Auth.Required": "SignInDialog"}
+    },
+    "Op.ForcePush": {"comment": "git push --force-with-lease.", "then": "back", "errors": {"Auth.Required": "SignInDialog"}},
+    "Op.PublishBranch": {"comment": "git push -u for a new branch.", "then": "back", "errors": {"Auth.Required": "SignInDialog"}},
+    "Op.CreateBranch": {
+      "comment": "git branch <name> [<commit>]; then check it out.",
+      "then": {"replace": "Checkout.Route"},
+      "errors": {"Form.Invalid": "stay"}
+    },
+    "Op.CheckoutBranch": {"comment": "git switch, carrying uncommitted changes.", "then": "back"},
+    "Op.StashAndCheckout": {"comment": "Stash changes on the current branch, then switch.", "then": "back"},
+    "Op.CheckoutPullRequest": {
+      "comment": "Fetch and check out a pull request's head branch.",
+      "then": "back",
+      "errors": {"Auth.Required": "SignInDialog"}
+    },
+    "Op.RefreshPullRequests": {"comment": "Reload open pull requests.", "then": "stay", "errors": {"Auth.Required": "SignInDialog"}},
+    "Op.RenameBranch": {"comment": "git branch -m.", "then": "back", "errors": {"Form.Invalid": "stay"}},
+    "Op.DeleteBranch": {
+      "comment": "git branch -D (+ optional remote delete).",
+      "then": "back",
+      "errors": {"Auth.Required": "SignInDialog"}
+    },
+    "Op.Merge": {
+      "comment": "Merge / squash-merge / rebase-merge the chosen branch into the current one.",
+      "then": "home",
+      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}}
+    },
+    "Op.Rebase": {
+      "comment": "Rebase the current branch onto the chosen base.",
+      "then": "home",
+      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}}
+    },
+    "Op.CherryPick": {
+      "comment": "Cherry-pick commit(s) onto a branch.",
+      "then": "home",
+      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}}
+    },
+    "Op.ResolveConflictedFile": {"comment": "Take ours/theirs for a file, or undo that choice.", "then": "stay"},
+    "Op.OpenConflictExternally": {"comment": "Open a conflicted file in an editor/Finder/terminal.", "then": "stay"},
+    "Op.ResolveConflictsWithCopilot": {
+      "comment": "Ask Copilot to resolve the conflicts.",
+      "then": "stay",
+      "errors": {"Auth.Required": "SignInDialog"}
+    },
+    "Op.ContinueOperation": {
+      "comment": "Commit the merge / continue the rebase or cherry-pick.",
+      "then": "home",
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+    },
+    "Op.AbortOperation": {"comment": "Abort the merge/rebase/cherry-pick.", "then": "home"},
+    "Op.LoadDiff": {
+      "comment": "Load the diff for the selected file, commit(s) or stash file; expand context.",
+      "then": "back"
+    },
+    "Op.LoadCompare": {"comment": "Compute ahead/behind commit lists against the compare branch.", "then": "stay"},
+    "Op.LoadPullRequestPreview": {"comment": "Compute the PR diff against the chosen base.", "then": "stay"},
+    "Op.UpdatePartialSelection": {"comment": "Update which files/hunks/lines are included in the next commit.", "then": "stay"},
+    "Op.SaveDiffSettings": {"comment": "Persist hide-whitespace and unified/split.", "then": "stay"},
+    "Op.SetCommitOption": {"comment": "Toggle a commit option (bypass hooks, signed-off-by, allow empty).", "then": "back"},
+    "Op.SetMergeStrategy": {"comment": "Choose the strategy for the compare-view merge button.", "then": "back"},
+    "Op.DiscardChanges": {"comment": "Discard file/line/hunk changes, or all changes (to Trash).", "then": "back"},
+    "Op.IgnorePath": {"comment": "Append a path or extension pattern to .gitignore.", "then": "back"},
+    "Op.GenerateCommitMessage": {
+      "comment": "Copilot: draft summary/description from the included diff.",
+      "then": "back",
+      "errors": {"Auth.Required": "SignInDialog"}
+    },
+    "Op.Commit": {
+      "comment": "git commit with summary, description, co-author trailers and commit options.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay"}
+    },
+    "Op.AmendCommit": {"comment": "git commit --amend.", "then": "back", "errors": {"Form.Invalid": "stay"}},
+    "Op.BeginAmend": {"comment": "Enter amend mode: prefill the message from HEAD.", "then": "ChangesView"},
+    "Op.StopAmend": {"comment": "Leave amend mode.", "then": "stay"},
+    "Op.UndoCommit": {"comment": "Soft-reset HEAD~1, restoring the message into the form.", "then": "back"},
+    "Op.StashAll": {"comment": "git stash for the current branch.", "then": "ChangesView"},
+    "Op.RestoreStash": {
+      "comment": "git stash pop.",
+      "then": "ChangesView",
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+    },
+    "Op.DiscardStash": {"comment": "git stash drop.", "then": "ChangesView"},
+    "Op.ResetToCommit": {"comment": "git reset --mixed to an unpushed commit.", "then": "ChangesView"},
+    "Op.CheckoutCommit": {"comment": "Detached checkout of a commit.", "then": "ChangesView"},
+    "Op.RevertCommit": {
+      "comment": "git revert.",
+      "then": "back",
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+    },
+    "Op.ReorderCommits": {
+      "comment": "Interactive rebase to move commits.",
+      "then": "HistoryView",
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+    },
+    "Op.SquashCommits": {
+      "comment": "Interactive rebase to squash commits.",
+      "then": "HistoryView",
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+    },
+    "Op.CreateTag": {"comment": "git tag.", "then": "back", "errors": {"Form.Invalid": "stay"}},
+    "Op.DeleteTag": {"comment": "git tag -d.", "then": "back"}
+  }
+}

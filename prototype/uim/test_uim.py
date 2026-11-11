@@ -1,0 +1,277 @@
+"""Format semantics, independent of the GitDesk machine (docs/ux/ui-machine-format.md)."""
+
+import copy
+import json
+import unittest
+
+from uim import (SCHEMA_PATH, Failed, Finished, Machine, MachineError, OpError, Rejected, Session,
+                 schema_errors)
+
+FORMAT_SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def doc(views, operations=None, routes=None, start="Home", global_=None, errors=None, state_props=None):
+    d = {
+        "format": "gitdesk-ui-machine/1",
+        "start": start,
+        "state": {"type": "object", "properties": state_props or {
+            "ok": {"type": "boolean"},
+            "forms": {"type": "object", "properties": {"F": {"type": "object"}}},
+        }},
+        "views": views,
+        "operations": operations or {},
+    }
+    if routes:
+        d["routes"] = routes
+    if global_:
+        d["global"] = global_
+    if errors:
+        d["errors"] = errors
+    return d
+
+
+def main(actions, **kw):
+    return {"kind": "main", "actions": actions, **kw}
+
+
+def dialog(actions, **kw):
+    return {"kind": "dialog", "actions": actions, **kw}
+
+
+class World:
+    def __init__(self, **state):
+        self.state = {"ok": True, "forms": {}, **state}
+        self.calls, self.fail = [], {}
+        self.opened, self.closed = [], []
+
+    def run(self, call):
+        self.calls.append(call)
+        if call.op in self.fail:
+            raise self.fail.pop(call.op)
+
+    def session(self, d):
+        return Session(Machine(d, FORMAT_SCHEMA), lambda: self.state, self.run,
+                       on_open=lambda f: self.opened.append(f.view), on_close=lambda f: self.closed.append(f.view))
+
+
+class Navigation(unittest.TestCase):
+    D = doc(
+        views={
+            "Home": main({"open": {"do": "Dlg"}, "menu": {"do": "Menu"}, "fold": {"do": "Fold"}, "other": {"do": "Other"}}),
+            "Other": main({"home": {"do": "Home"}}),
+            "Dlg": dialog({"inner": {"do": "Dlg2"}, "close": {"do": "back"}, "run": {"do": "Op.Done"},
+                           "fail": {"do": "Op.Fails"}}),
+            "Dlg2": dialog({"close": {"do": "back"}, "home": {"do": "home"}}),
+            "Fold": {"kind": "foldout", "actions": {"menu": {"do": "Menu"}, "dlg": {"do": "Dlg"}, "close": {"do": "back"}}},
+            "Menu": {"kind": "menu", "actions": {"close": {"do": "back"}, "fold": {"do": "Fold"}}},
+            "Err": dialog({"close": {"do": "back"}}),
+            "Swap": dialog({"close": {"do": "back"}}),
+        },
+        operations={
+            "Op.Done": {"then": "back"},
+            "Op.Fails": {"then": "stay", "errors": {"E.Swap": {"replace": "Swap"}, "E.Stay": "stay"}},
+        },
+        errors={"*": "Err"},
+    )
+
+    def setUp(self):
+        self.w = World()
+        self.s = self.w.session(copy.deepcopy(self.D))
+        self.s.start()
+
+    def stack(self):
+        return [f.view for f in self.s.stack]
+
+    def test_dialogs_stack_and_back_pops_one(self):
+        self.s.send("open")
+        self.s.send("inner")
+        self.assertEqual(self.stack(), ["Home", "Dlg", "Dlg2"])
+        self.assertEqual(self.s.send("close").view, "Dlg")
+        self.s.send("inner")
+        self.assertEqual(self.s.send("home").view, "Home")
+        self.assertEqual(self.stack(), ["Home"])
+
+    def test_main_view_replaces_the_stack(self):
+        self.s.send("open")
+        self.s.send("close")
+        self.s.send("other")
+        self.assertEqual(self.stack(), ["Other"])
+        self.assertIn("Home", self.w.closed)
+
+    def test_transients_close_for_dialogs_and_higher_ranks_nest(self):
+        self.s.send("fold")
+        self.s.send("menu")
+        self.assertEqual(self.stack(), ["Home", "Fold", "Menu"], "a menu opens over a foldout")
+        self.s.send("fold")
+        self.assertEqual(self.stack(), ["Home", "Fold"], "a foldout closes menus and foldouts")
+        self.s.send("dlg")
+        self.assertEqual(self.stack(), ["Home", "Dlg"], "a dialog closes transients")
+
+    def test_back_never_pops_the_main_view(self):
+        self.s.send("open")
+        self.s.send("run")
+        self.assertEqual(self.stack(), ["Home"])
+
+    def test_error_routes_and_error_is_cleared_on_next_action(self):
+        self.s.send("open")
+        self.w.fail["Op.Fails"] = OpError("E.Other", "boom")
+        ev = self.s.send("fail")
+        self.assertEqual((ev.view, ev.stack), ("Err", ["Home", "Dlg", "Err"]))
+        self.assertEqual(ev.error, {"name": "E.Other", "cause": "boom"})
+        self.assertIsNone(self.s.send("close").error)
+
+    def test_replace_and_stay(self):
+        self.s.send("open")
+        self.w.fail["Op.Fails"] = OpError("E.Swap")
+        self.assertEqual(self.s.send("fail").stack, ["Home", "Swap"])
+        self.s.send("close")
+        self.s.send("open")
+        self.w.fail["Op.Fails"] = OpError("E.Stay", "try again")
+        ev = self.s.send("fail")
+        self.assertEqual((ev.view, ev.error["name"]), ("Dlg", "E.Stay"))
+        self.assertEqual(self.w.opened.count("Dlg"), 2, "stay does not reopen the dialog")
+
+    def test_handler_exception_becomes_internal_error(self):
+        self.s.send("open")
+        self.w.fail["Op.Fails"] = ZeroDivisionError("x")
+        ev = self.s.send("fail")
+        self.assertEqual((ev.view, ev.error["name"]), ("Err", "Internal"))
+
+
+class Actions(unittest.TestCase):
+    D = doc(
+        views={
+            "Home": main({
+                "guarded": {"do": "Op.A", "when": {"Variable": "$.ok", "BooleanEquals": True}},
+                "notHere": {"do": "Op.A", "when": {"Not": {"Variable": "$.view", "StringEquals": "Home"}}},
+                "typed": {"do": "R", "payload": {"required": ["n"], "properties": {"n": {"type": "integer"}}}},
+                "withParams": {"do": "D", "params": {"mode": "squash"}, "payload": {"properties": {"x": {"type": "string"}}}},
+                "override": {"do": "Op.A", "then": "D"},
+            }, **{"global": True}),
+            "D": dialog({"submit": {"do": "Op.A", "validForm": True}, "close": {"do": "back"}}, form="F"),
+            "Big": main({}),
+            "Small": main({}),
+        },
+        operations={"Op.A": {"then": "back"}},
+        routes={"R": {"cases": [{"when": {"Variable": "$.payload.n", "NumericGreaterThan": 10}, "do": "Big"}],
+                      "otherwise": "Small"}},
+        global_={"g": {"do": "Op.A"}, "guarded": {"do": "Op.A"}},
+    )
+
+    def setUp(self):
+        self.w = World()
+        self.s = self.w.session(copy.deepcopy(self.D))
+        self.s.start()
+
+    def test_when_follows_live_state_and_view(self):
+        self.assertTrue(self.s.is_available("guarded"))
+        self.w.state["ok"] = False
+        ev = self.s.send("guarded")
+        self.assertIsInstance(ev, Rejected)
+        self.assertEqual(ev.shown.view, "Home")
+        self.assertEqual(self.w.calls, [])
+        self.assertFalse(self.s.is_available("notHere"))
+
+    def test_view_actions_override_global_ones(self):
+        self.w.state["ok"] = False
+        self.assertFalse(self.s.is_available("guarded"), "the view's guarded version wins")
+        self.assertTrue(self.s.is_available("g"))
+        self.assertEqual(set(self.s.available_actions()), {"typed", "withParams", "override", "g"})
+
+    def test_unknown_action_is_rejected(self):
+        self.assertIn("no action", self.s.send("nope").reason)
+
+    def test_payload_is_validated_and_routes_can_read_it(self):
+        self.assertIn("missing 'n'", self.s.send("typed").reason)
+        self.assertIn("expected integer", self.s.send("typed", {"n": "7"}).reason)
+        self.assertIn("unexpected property", self.s.send("typed", {"n": 7, "m": 1}).reason)
+        self.assertEqual(self.s.send("typed", {"n": 70}).view, "Big")
+
+    def test_params_reach_the_opened_view_and_operations(self):
+        ev = self.s.send("withParams", {"x": "1"})
+        self.assertEqual(ev.params, {"mode": "squash", "x": "1"})
+        self.w.state["forms"]["F"] = {"valid": True}
+        self.s.send("submit")
+        self.assertEqual(self.w.calls[-1].params, {"mode": "squash", "x": "1"}, "dialog params reach its operation")
+
+    def test_valid_form_gate(self):
+        self.s.send("withParams")
+        self.assertIn("form F is not valid", self.s.send("submit").reason, "a missing form counts as invalid")
+        self.w.state["forms"]["F"] = {"valid": False}
+        self.assertFalse(self.s.is_available("submit"))
+        self.w.state["forms"]["F"] = {"valid": True}
+        self.assertEqual(self.s.send("submit").view, "Home")
+
+    def test_then_override(self):
+        self.assertEqual(self.s.send("override").view, "D")
+
+
+class Checks(unittest.TestCase):
+    def bad(self, d, fragment):
+        with self.assertRaises(MachineError) as cm:
+            Machine(d, FORMAT_SCHEMA)
+        self.assertIn(fragment, str(cm.exception))
+
+    def test_schema_violations(self):
+        self.bad(doc({"Home": {"kind": "window", "actions": {}}}), "must be one of")
+        self.bad(doc({"home": main({})}), "bad name")
+        self.bad(doc({"Home": main({"Bad.Name": {"do": "back"}})}), "bad name")
+        self.bad(doc({"Home": main({"a": {"do": "back", "extra": 1}})}), "unexpected property")
+        self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.ok"}}})}), "matches no alternative")
+
+    def test_semantic_problems(self):
+        self.bad(doc({"Home": main({"a": {"do": "Nowhere"}})}), "unknown target 'Nowhere'")
+        self.bad(doc({"Home": main({}), "Lost": main({})}), "Lost: unreachable")
+        self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.nope", "IsPresent": True}}})}),
+                 "$.nope is not in the state schema")
+        self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.payload.x", "IsPresent": True}}})}),
+                 "$.payload.x is not available here")
+        self.bad(doc({"Home": main({"a": {"do": "D"}}), "D": dialog({})}), "needs at least one action")
+        self.bad(doc({"Home": main({"a": {"do": "back", "validForm": True}})}), "validForm needs a view with a form")
+        self.bad(doc({"Home": main({"a": {"do": "back", "then": "stay"}})}), "'then' only applies")
+        self.bad(doc({"Home": main({"a": {"do": "Home"}}, form="Nope")}), "is not under state.properties.forms")
+        self.bad(doc({"Home": main({})}, operations={"Home": {"then": "back"}}), "defined in both")
+
+    def test_runtime_failures(self):
+        w = World()
+        s = w.session(doc({"Home": main({"a": {"do": "Op.X"}, "loop": {"do": "R"}})},
+                          operations={"Op.X": {"then": "back"}},
+                          routes={"R": {"cases": [{"when": {"Variable": "$.ok", "BooleanEquals": True}, "do": "R"}],
+                                        "otherwise": "Home"}}))
+        s.start()
+        w.fail["Op.X"] = OpError("Unrouted")
+        self.assertIsInstance(s.send("a"), Failed)
+        s2 = w.session(doc({"Home": main({"loop": {"do": "R"}})},
+                           routes={"R": {"cases": [{"when": {"Variable": "$.ok", "BooleanEquals": True}, "do": "R"}],
+                                         "otherwise": "Home"}}))
+        s2.start()
+        self.assertEqual(s2.send("loop").error, "Machine.Loop")
+
+    def test_live_state_is_checked_against_the_state_schema(self):
+        w = World(ok="yes")  # wrong type: the state schema says boolean
+        s = w.session(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.ok", "BooleanEquals": True}}})}))
+        s.start()
+        with self.assertRaises(ValueError):
+            s.is_available("a")
+
+    def test_quit(self):
+        s = World().session(doc({"Home": main({"q": {"do": "quit"}})}))
+        s.start()
+        self.assertIsInstance(s.send("q"), Finished)
+
+
+class SchemaSubset(unittest.TestCase):
+    def test_keywords(self):
+        root = {"$defs": {"N": {"type": "integer", "minimum": 1}}}
+        self.assertEqual(schema_errors({"$ref": "#/$defs/N"}, 1, root), [])
+        self.assertTrue(schema_errors({"$ref": "#/$defs/N"}, 0, root))
+        self.assertTrue(schema_errors({"type": ["string", "null"]}, 3))
+        self.assertEqual(schema_errors({"type": ["string", "null"]}, None), [])
+        self.assertTrue(schema_errors({"type": "integer"}, True), "booleans are not integers")
+        self.assertTrue(schema_errors({"enum": [None, "a"]}, "b"))
+        self.assertTrue(schema_errors({"type": "array", "minItems": 1, "items": {"type": "string"}}, []))
+        self.assertTrue(schema_errors({"propertyNames": {"pattern": "^[a-z]+$"}}, {"Bad": 1}))
+
+
+if __name__ == "__main__":
+    unittest.main()
