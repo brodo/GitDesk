@@ -1,0 +1,226 @@
+"""Tests for the answers to architecture.md's former open questions, run against the fake executors.
+
+- Background work: tasks run alongside the user, never navigate, and stale snapshots are ignored.
+- Progress and cancelling: long requests report progress; cancellable ones can be cancelled.
+- Typed requests and results: schemas are checked at the core's boundary.
+- Large view models: history is paged; the shell reads windows with slice().
+"""
+
+import json
+import unittest
+
+import gitdesk_app
+from fake_executors import FakeGit
+from test_gitdesk_e2e import MACHINE, Driver
+from uim import Rejected, Requested, Shown, schema_errors
+
+
+class D(Driver):
+    def task(self, name):
+        self.ev = self.host.start_task(name)
+        return self
+
+    def held(self, op):
+        return next(req for req, _ in self.git.held.values() if req.op == op)
+
+    def complete(self, op):
+        req = self.held(op)
+        result, error = self.git.complete(req)
+        self.ev = self.host.finish(req.id, result=result, error=error)
+        return self
+
+    def progress(self, op, **data):
+        self.ev = self.host.progress(self.held(op).id, data)
+        return self
+
+    def cancel(self, op):
+        self.ev = self.host.cancel(self.held(op).id)
+        return self
+
+    @property
+    def now(self) -> Shown:
+        """What the shell shows right now, even while a foreground request is pending."""
+        return self.rt.refresh()
+
+    def remote(self):
+        return self.app.state()["repo"]["remoteStatus"]
+
+
+class BackgroundWork(unittest.TestCase):
+    def test_auto_fetch_runs_alongside_the_user(self):
+        d = D()
+        d.git.hold("Op.Fetch")
+        d.task("AutoFetch")
+        self.assertIsInstance(d.ev, Shown, "starting a task does not block the UI")
+        self.assertEqual([(r["op"], r["background"], r["task"]) for r in d.ev.running],
+                         [("Op.Fetch", True, "AutoFetch")])
+        self.assertEqual(d.remote(), "busy")
+        self.assertFalse(d.can("remote.fetch"), "the toolbar shows 'Fetching…'")
+        d.edit("CommitMessageForm", summary="Meanwhile").act("commit.submit")
+        self.assertEqual(d.ops, ["Op.Commit"], "the user keeps working")
+        d.git.repo.remote_ahead = 1  # the fetch finds a new remote commit
+        d.complete("Op.Fetch")
+        self.assertEqual((d.stack, d.ev.running), (["ChangesView"], []))
+        self.assertEqual(d.remote(), "diverged", "fetch result and the commit both count")
+        self.assertTrue(d.can("remote.pull"))
+
+    def test_a_stale_snapshot_is_ignored(self):
+        d = D()
+        d.git.hold("Op.Fetch", snapshot="start")  # its snapshot still has both changed files
+        d.task("AutoFetch")
+        d.edit("CommitMessageForm", summary="Commit all").act("commit.submit")
+        self.assertEqual(d.now.view_model["files"], [])
+        d.complete("Op.Fetch")
+        self.assertEqual(d.ev.view_model["files"], [], "the older snapshot did not bring the files back")
+
+    def test_a_task_runs_once_and_only_when_allowed(self):
+        d = D()
+        d.git.hold("Op.Fetch")
+        d.task("AutoFetch")
+        self.assertEqual(d.task("AutoFetch").ev.reason, "already running")
+        d.complete("Op.Fetch")
+        d.watcher(remote=False)
+        self.assertEqual(d.task("AutoFetch").ev.reason, "not available in the current state")
+
+    def test_background_errors_never_navigate(self):
+        d = D().act("branch.new.open").edit("CreateBranchDialog", name="wip")
+        d.git.fail_next("Op.Fetch", "Git.Network", "offline")
+        d.task("AutoFetch")
+        self.assertEqual(d.ev.stack, ["ChangesView", "CreateBranchDialog"], "the dialog stays open")
+        self.assertEqual(d.form("CreateBranchDialog")["values"]["name"], "wip")
+        self.assertEqual(d.ev.view_model["notice"], {"task": "AutoFetch", "error": "Git.Network", "cause": "offline"})
+        self.assertIsNone(d.ev.error, "not a user-facing error dialog")
+        self.assertNotIn("notice", d.task("AutoFetch").ev.view_model, "the next successful run clears it")
+
+    def test_background_request_while_a_foreground_one_is_pending(self):
+        d = D().watcher(ahead=1)
+        d.git.hold("Op.Push")
+        d.act("remote.push")
+        self.assertIsInstance(d.ev, Requested)
+        self.assertEqual(d.task("AutoFetch").ev.reason, "not available in the current state",
+                         "the remote is busy with the push")
+        d.complete("Op.Push")
+        self.assertEqual((d.remote(), d.ev.busy), ("upToDate", None))
+
+
+class ProgressAndCancel(unittest.TestCase):
+    def clone(self):
+        d = D().act("repository.clone.open").edit("CloneRepositoryDialog", source="octo/big-repo")
+        d.git.hold("Op.CloneRepository")
+        return d.act("dialog.submit")
+
+    def test_clone_reports_progress(self):
+        d = self.clone()
+        self.assertIsInstance(d.ev, Requested)
+        self.assertTrue(d.ev.request.cancellable)
+        shown = d.now
+        self.assertEqual((shown.busy, shown.actions), ("Op.CloneRepository", []))
+        self.assertIn("busy", d.act("dialog.cancel").ev.reason, "the dialog is blocked while cloning")
+        d.progress("Op.CloneRepository", phase="Receiving objects", percent=40)
+        self.assertEqual(d.ev.view_model["activity"], [{"op": "Op.CloneRepository", "task": None,
+                                                        "progress": {"phase": "Receiving objects", "percent": 40}}])
+        d.complete("Op.CloneRepository")
+        self.assertEqual((d.ev.stack, d.app.m["current"]), (["ChangesView"], "big-repo"))
+        self.assertNotIn("activity", d.ev.view_model)
+
+    def test_cancelling_a_clone_keeps_the_dialog(self):
+        d = self.clone()
+        d.cancel("Op.CloneRepository")
+        self.assertEqual(d.ev.stack, ["ChangesView", "CloneRepositoryDialog"])
+        self.assertEqual(d.ev.error["name"], "Cancelled")
+        self.assertEqual(d.form("CloneRepositoryDialog")["values"]["source"], "octo/big-repo", "input kept")
+        self.assertIn("dialog.submit", d.ev.actions, "the user can try again")
+        self.assertEqual(([r.op for r in d.git.cancelled], d.app.m["repositories"]),
+                         (["Op.CloneRepository"], ["gitdesk-ux-test"]))
+
+    def test_only_cancellable_requests_can_be_cancelled(self):
+        d = D().edit("CommitMessageForm", summary="Slow commit")
+        d.git.hold("Op.Commit")
+        d.act("commit.submit")
+        self.assertFalse(d.ev.request.cancellable)
+        with self.assertRaises(ValueError):
+            d.cancel("Op.Commit")
+        d.complete("Op.Commit")
+        with self.assertRaises(ValueError):
+            d.host.cancel(d.git.requests[-1].id)  # too late: nothing is in flight
+
+    def test_cancelling_a_background_fetch_is_silent(self):
+        d = D()
+        d.git.hold("Op.Fetch")
+        d.task("AutoFetch").cancel("Op.Fetch")
+        self.assertEqual((d.ev.running, d.ev.error), ([], None))
+        self.assertNotIn("notice", d.ev.view_model)
+        self.assertEqual(d.remote(), "upToDate")
+
+
+class TypedRequestsAndResults(unittest.TestCase):
+    def test_executor_status_matches_the_machine_schema(self):
+        git = FakeGit(history=120)
+        self.assertEqual(schema_errors({"$ref": "#/$defs/Status"}, git.status(), MACHINE.doc), [])
+
+    def test_a_malformed_result_is_an_internal_error(self):
+        d = D().watcher(ahead=1)
+        before = d.app.m["status"]["version"]
+        d.git.op_Push = lambda p: {"status": {"branch": "main"}}  # an executor bug
+        d.act("remote.push")
+        self.assertEqual((d.view, d.shown.error["name"]), ("ErrorDialog", "Internal"))
+        self.assertIn("result does not match its schema", d.shown.error["cause"])
+        self.assertEqual(d.app.m["status"]["version"], before, "the bad result was not applied")
+        self.assertNotEqual(d.remote(), "busy", "the request is no longer in flight")
+
+    def test_a_malformed_request_never_leaves_the_core(self):
+        d = D().watcher(ahead=1)
+        original = gitdesk_app.REQUESTS["Op.Push"]
+        gitdesk_app.REQUESTS["Op.Push"] = lambda app, call: {"branch": ""}  # an app-core bug
+        try:
+            d.act("remote.push")
+        finally:
+            gitdesk_app.REQUESTS["Op.Push"] = original
+        self.assertEqual((d.view, d.shown.error["name"]), ("ErrorDialog", "Internal"))
+        self.assertNotIn("Op.Push", [r.op for r in d.git.requests])
+        self.assertEqual(d.remote(), "ahead")
+
+    def test_every_typed_operation_declares_json_schema(self):
+        typed = [n for n, op in MACHINE.operations.items() if "result" in op or "request" in op]
+        self.assertGreater(len(typed), 40)
+        json.dumps({n: (MACHINE.operations[n].get("request"), MACHINE.operations[n].get("result")) for n in typed})
+
+
+class LargeViewModels(unittest.TestCase):
+    def test_history_is_paged_and_sliced(self):
+        d = D(FakeGit(history=1000)).act("view.history")
+        commits = d.shown.view_model["commits"]
+        self.assertEqual((commits["total"], commits["loaded"], len(commits["items"])), (1000, 50, 50))
+        self.assertTrue(d.can("history.loadMore"))
+        window = d.rt.slice("commits", 40, 20)
+        self.assertEqual((window["loaded"], len(window["items"]), window["items"][0]["summary"]),
+                         (50, 10, "Commit 960"), "only loaded commits can be sliced")
+        d.act("history.loadMore")
+        self.assertEqual(d.git.requests[-1].payload, {"offset": 50, "limit": 50})
+        window = d.rt.slice("commits", 40, 20)
+        self.assertEqual((window["loaded"], len(window["items"])), (100, 20))
+        self.assertEqual(len(d.shown.view_model["commits"]["items"]), 50, "the view model itself stays small")
+
+    def test_load_more_stops_at_the_end(self):
+        d = D(FakeGit(history=120)).act("view.history").act("history.loadMore").act("history.loadMore")
+        self.assertEqual(d.shown.view_model["commits"]["loaded"], 120)
+        self.assertFalse(d.can("history.loadMore"))
+        self.assertTrue(d.act("history.loadMore").rejected)
+
+    def test_loaded_pages_survive_unrelated_updates_but_not_new_commits(self):
+        d = D(FakeGit(history=200)).act("view.history").act("history.loadMore")
+        d.watcher(stash=[])  # a status refresh with the same history
+        self.assertEqual(d.shown.view_model["commits"]["loaded"], 100)
+        d.act("view.changes").edit("CommitMessageForm", summary="New").act("commit.submit").act("view.history")
+        commits = d.shown.view_model["commits"]
+        self.assertEqual((commits["loaded"], commits["total"], commits["items"][0]["summary"]), (50, 201, "New"),
+                         "a new commit shifts every page, so loading starts over")
+
+    def test_unknown_list_is_an_error(self):
+        d = D()
+        with self.assertRaises(KeyError):
+            d.rt.slice("commits", 0, 10)  # ChangesView has no commit list
+
+
+if __name__ == "__main__":
+    unittest.main()

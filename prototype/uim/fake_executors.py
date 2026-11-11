@@ -5,6 +5,12 @@
   executor re-reads `git status` after every operation.
 - FakeShell stands in for platform effects a shell runs (clipboard, open in browser/editor, ...).
 
+Long-running work: `git.hold("Op.CloneRepository")` makes the next such request stay in flight
+(the executor returns DEFER). The test then reports progress with `host.progress(id, ...)`,
+cancels with `host.cancel(id)`, or finishes it with `git.complete(request)`, which computes the
+result at that moment (or `snapshot="start"` to deliver a snapshot taken when it started, the way
+a slow request can arrive after a newer one).
+
 `gitdesk_host()` wires them to a runtime with the routing a real bridge would use.
 """
 
@@ -16,11 +22,12 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
-from gitdesk_app import SHELL_OPS, GitDeskApp
-from uim import Host, Machine, OpError, Request, Runtime
+from gitdesk_app import PAGE, SHELL_OPS, GitDeskApp
+from uim import DEFER, Host, Machine, OpError, Request, Runtime
 
 MACHINE_PATH = __import__("pathlib").Path(__file__).resolve().parents[2] / "docs" / "ux" / "gitdesk-ui.json"
 _sha = (f"{n:07x}" for n in itertools.count(0x4e99f16))
+_version = itertools.count(1)  # snapshots are numbered in the order they are taken
 
 
 @dataclass
@@ -46,12 +53,13 @@ class FakeRepo:
 
     def status(self) -> dict:
         return {
+            "version": next(_version), "totalCommits": len(self.commits),
             "repository": self.name, "branch": self.branch, "defaultBranch": self.default,
             "branches": list(self.branches), "published": sorted(self.published), "remote": self.remote,
             "ahead": self.ahead, "behind": self.behind, "unpushedTags": self.unpushed_tags,
             "changes": copy.deepcopy(self.changes), "stash": bool(self.stash), "operation": self.operation,
             "conflicts": list(self.conflicts),
-            "commits": [{k: c[k] for k in ("sha", "summary", "pushed", "tags")} for c in self.commits],
+            "commits": [_info(c) for c in self.commits[:PAGE]],
         }
 
     def commit(self, summary: str, files: list) -> dict:
@@ -61,17 +69,28 @@ class FakeRepo:
         return c
 
 
+def _info(commit: dict) -> dict:
+    return {k: commit[k] for k in ("sha", "summary", "pushed", "tags")}
+
+
 class FakeGit:
     """Answers core requests from an in-memory repository. `fail_next` injects errors."""
 
-    def __init__(self, welcome_completed: bool = True, repositories: tuple = ("gitdesk-ux-test",)):
+    def __init__(self, welcome_completed: bool = True, repositories: tuple = ("gitdesk-ux-test",),
+                 history: int = 0):
         self.welcome_completed = welcome_completed
         self.repos = {name: FakeRepo(name) for name in repositories}
         self.current = repositories[0] if repositories else None
+        if history and self.current:  # a long history, for paging
+            self.repo.commits = [{"sha": next(_sha), "summary": f"Commit {n}", "pushed": True, "tags": [],
+                                  "files": []} for n in range(history, 0, -1)]
         self.identity = {"name": "Ada Lovelace", "email": "ada@example.com"}
         self.account = {"login": "ada"}
         self.requests: list[Request] = []
         self._failures: dict[str, list[tuple[str, str]]] = {}
+        self._holds: dict[str, str] = {}          # op -> "start" | "end"
+        self.held: dict[int, tuple[Request, Any]] = {}   # id -> (request, early snapshot or None)
+        self.cancelled: list[Request] = []
 
     @property
     def repo(self) -> FakeRepo:
@@ -80,11 +99,40 @@ class FakeGit:
     def fail_next(self, op: str, error: str, cause: str = "injected by FakeGit") -> None:
         self._failures.setdefault(op, []).append((error, cause))
 
+    def hold(self, op: str, snapshot: str = "end") -> None:
+        """Keep the next request for `op` in flight until complete() (or cancel)."""
+        self._holds[op] = snapshot
+
+    def complete(self, request: Request) -> tuple[Any, OpError | None]:
+        """Finish a held request now. Returns (result, error) for Host.finish."""
+        _, early = self.held.pop(request.id)
+        try:
+            result = self._run(request)
+        except OpError as e:
+            return None, e
+        if early is not None:
+            result["status"] = early
+        return result, None
+
+    def cancel(self, request: Request) -> OpError | None:
+        if request.id in self.held:
+            self.held.pop(request.id)
+            self.cancelled.append(request)
+            return OpError("Cancelled", f"{request.op} was cancelled")
+        return None
+
     def status(self) -> dict | None:
         return self.repo.status() if self.current else None
 
     def __call__(self, req: Request) -> Any:
         self.requests.append(req)
+        if req.op in self._holds:
+            when = self._holds.pop(req.op)
+            self.held[req.id] = (req, self.status() if when == "start" and self.current else None)
+            return DEFER
+        return self._run(req)
+
+    def _run(self, req: Request) -> Any:
         queued = self._failures.get(req.op)
         if queued:
             error, cause = queued.pop(0)
@@ -232,6 +280,11 @@ class FakeGit:
 
     def op_LoadDiff(self, p):
         return {"diff": {"path": p.get("path"), "canExpand": not p.get("wholeFile", False)}}
+
+    def op_LoadHistory(self, p):
+        commits = self.repo.commits
+        return {"commits": [_info(c) for c in commits[p["offset"]:p["offset"] + p["limit"]]],
+                "total": len(commits)}
 
     def op_LoadCompare(self, p):
         return {"ahead": [c["sha"] for c in self.repo.commits if not c["pushed"]], "behind": []}

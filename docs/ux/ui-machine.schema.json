@@ -25,6 +25,12 @@
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/route" }
     },
+    "tasks": {
+      "type": "object",
+      "description": "Background tasks the host can start (timers, e.g. a periodic fetch). They run alongside the user and never navigate.",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/task" }
+    },
     "operations": {
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/name" },
@@ -106,7 +112,20 @@
       "properties": {
         "comment": { "type": "string" },
         "then": { "$ref": "#/$defs/target" },
-        "errors": { "$ref": "#/$defs/errorMap" }
+        "errors": { "$ref": "#/$defs/errorMap" },
+        "cancellable": { "type": "boolean", "description": "The user may cancel the request; the executor then fails it with the error Cancelled." },
+        "request": { "type": "object", "description": "JSON Schema of the effect request's payload. Checked before the request leaves the core." },
+        "result": { "type": "object", "description": "JSON Schema of a successful result. Checked when the request is resolved." }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "comment": { "type": "string" },
+        "op": { "$ref": "#/$defs/name", "description": "The operation the task runs (its then and errors are not used)." },
+        "when": { "$ref": "#/$defs/condition", "description": "The task only starts while this holds. May read live state and $.view." }
       }
     },
     "errorMap": {

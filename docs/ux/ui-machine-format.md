@@ -55,6 +55,7 @@ that worked:
 | `views` | yes | The screens, dialogs, foldouts, popovers and menus (section 4) |
 | `operations` | yes | Work done by the core: git, IO, network (section 6) |
 | `routes` | no | Decision points without side effects (section 5) |
+| `tasks` | no | Background tasks the host starts, e.g. on a timer (section 6.1) |
 | `global` | no | Actions offered by every view marked `"global": true`: the menu bar, toolbar and shortcuts |
 | `errors` | no | Default error routing for all operations |
 | `$defs` | no | Reusable JSON Schemas, referenced as `{"$ref": "#/$defs/Name"}` |
@@ -211,6 +212,37 @@ The executor's result goes to the app core's reducer, which updates the model th
   accepted action clears it. A dialog that a failure leads to, such as `ErrorDialog`, therefore
   receives the error, and a handled error never leaks into later views.
 
+**More operation keys:**
+
+| Key | Meaning |
+|---|---|
+| `cancellable` | `true` means the user may cancel the request while it runs. The executor then fails it with the error `Cancelled`, which is routed like any other error |
+| `request` | JSON Schema of the request payload. The runtime checks it before the request leaves the core; a mismatch is the error `Internal` and no request is made |
+| `result` | JSON Schema of a successful result. The runtime checks it on `resolve`; a mismatch is the error `Internal` and the result isn't applied |
+
+Only one **foreground** request is pending at a time: one started by a user action. Background
+requests (§6.1) can run beside it. Any request in flight can report `progress(id, data)`, which
+the app core folds into its view models.
+
+### 6.1 Tasks
+
+```json
+"tasks": {
+  "AutoFetch": {
+    "op": "Op.Fetch",
+    "when": { "Variable": "$.repo.hasGitHubRemote", "BooleanEquals": true }
+  }
+}
+```
+
+- **Starting.** The host starts a task with `start_task(name)`, typically from a timer. The task
+  runs its operation as a **background** request. It is rejected if its `when` doesn't hold
+  (`when` may read live state and `$.view`) or if it's already running.
+- **Never navigates.** A background result or error goes to the app core's reducers only. The
+  operation's `then` and `errors` aren't used, and the top view is shown again.
+- **Errors** are the app core's business. GitDesk shows them as a notice in the view model, not
+  as a dialog.
+
 ## 7. Conditions
 
 Conditions use [ASL choice-rule](https://states-language.net/#choice-state) syntax without
@@ -261,7 +293,10 @@ listed under `state.properties.forms.properties`.
   `state.properties.forms`.
 - `then` is used on an action whose `do` isn't an operation.
 - A view other than a main view has no actions.
-- A view, route or operation can't be reached from `start`.
+- A task's `op` isn't an operation, or its `when` reads something it may not.
+- A `$ref` in a schema (`state`, a payload, or an operation's `request` or `result`) can't be
+  resolved.
+- A view, route or operation can't be reached from `start` or from a task.
 
 ## 11. Runtime contract
 
@@ -269,8 +304,8 @@ These are the events the runtime produces, in the reference runtime's names:
 
 | Event | Meaning |
 |---|---|
-| `Shown(view, kind, params, stack, error, view_model, actions)` | The top view changed or was shown again. Render `view_model` and enable exactly `actions` |
-| `Requested(request)` | Run `request` (id, op, payload) and report back with `resolve` |
+| `Shown(view, kind, params, stack, error, view_model, actions, busy, running)` | The top view changed, was shown again, or its data changed. Render `view_model` and enable exactly `actions`. `busy` names the pending foreground operation; then `actions` is empty. `running` lists every request in flight with `cancellable` and `cancelling` |
+| `Requested(request)` | Run `request` (id, op, payload, background, cancellable) and report back with `resolve` |
 | `Rejected(action, reason, shown)` | The action was refused and nothing ran: not available, an invalid payload, or busy. `shown` is the last view shown |
 | `Finished` | `quit` was reached |
 | `Failed(error, cause)` | The machine is broken: an error with no route, or more than 1000 steps without showing a view |
@@ -282,6 +317,11 @@ The runtime has this API:
 - `notify(kind, data)` reports a change from outside, such as a file watcher.
 - `refresh()` shows the top view again, e.g. after a form edit.
 - `available_actions()` and `is_available(action)` report what can be done in the top view.
+- `start_task(name)` starts a background task.
+- `progress(request_id, data)` reports progress for a request in flight.
+- `cancel(request_id)` marks a cancellable request as cancelling; the host then tells its executor.
+- `slice(list, offset, limit)` returns a window of a long list in the top view's view model. It is
+  a view-model call, so it does no IO and the machine doesn't change state.
 
 The project supplies an `App` with these hooks; none of them may do IO:
 - `state()`
@@ -292,6 +332,8 @@ The project supplies an `App` with these hooks; none of them may do IO:
 - `on_open(frame)`
 - `on_close(frame)`
 - `on_external(kind, data)`
+- `on_progress(call, data)`
+- `slice(frame, list, offset, limit)`
 
 The Zig core is expected to provide the same model over its C ABI (see
 [architecture.md](../architecture.md), section 6).

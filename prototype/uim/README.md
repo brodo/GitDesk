@@ -7,13 +7,14 @@ Python 3.9+ standard library. The Zig core should behave the same way.
 
 | File | Layer | Purpose |
 |---|---|---|
-| `uim.py` | generic library | `Machine` (loader and checker), `Runtime` (pure: `send`, `resolve`, `notify`, `refresh`), the `App` hooks, `Host` (runs requests through injected executors), the events, a JSON Schema subset validator, and the `check` and `fmt` commands |
+| `uim.py` | generic library | `Machine` (loader and checker); `Runtime`, which is pure (`send`, `resolve`, `start_task`, `progress`, `cancel`, `notify`, `refresh`, `slice`); the `App` hooks; `Host`, which runs requests through injected executors (an executor may return `DEFER` to finish later); the events; a JSON Schema subset validator; and the `check` and `fmt` commands |
 | `gitdesk_app.py` | GitDesk app core (pure) | Model, the projection to live state, request builders, reducers, view models, form validators |
-| `fake_executors.py` | IO side (fakes) | `FakeGit` (an in-memory repository answering core requests), `FakeShell` (platform effects), `gitdesk_host()` |
+| `fake_executors.py` | IO side (fakes) | `FakeGit`: an in-memory repository answering core requests. `hold` keeps a request in flight, and `complete` finishes it later. It also supports cancelling, versioned snapshots, and a long history for paging. `FakeShell` handles platform effects. `gitdesk_host()` wires them up |
 | `demo.py`, `tour.txt` | a pretend shell | Click through the UI, interactively or from a script. Shows every effect request and which executor ran it |
 | `test_uim.py` | runtime tests | Format behaviour plus requests, resolve, busy handling, operations without a request, notify |
 | `test_gitdesk_app.py` | app-core journeys | The test acts as shell and executor: it checks each request and resolves it with a prepared result. No fake git |
 | `test_gitdesk_e2e.py` | integration | `Host` + app core + fake executors |
+| `test_gitdesk_open_questions.py` | concurrency and scale | Background tasks, stale snapshots, progress, cancelling, typed requests and results, history paging (architecture.md §7) |
 
 ## Run
 
@@ -42,5 +43,11 @@ In the demo, an action takes its payload as `key=value` fields, as in
 | `:git attr=value` | Change the fake repository, then report it like a file watcher (e.g. `:git remote_ahead=1`) |
 | `:set path=value` | Change the app model directly (e.g. `:set settings.prompts.forcePushing=false`) |
 | `:fail Op.X Error.Name` | Make the next git request for that operation fail |
+| `:task AutoFetch` | Start a background task, as the host's timer would |
+| `:hold Op.X` | Keep the next git request for that operation in flight |
+| `:progress Op.X field=value` | Report progress for a held request |
+| `:finish Op.X` | Let a held request finish |
+| `:cancel Op.X` | Cancel a held request |
+| `:slice commits 100 20` | Read a window of a long list (a view-model call) |
 | `:global` | List the global actions |
 | `:model` | Print the app model |

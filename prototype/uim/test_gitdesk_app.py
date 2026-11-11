@@ -5,6 +5,7 @@ it with a prepared result. This is what most core tests should look like (docs/a
 """
 
 import copy
+import itertools
 import unittest
 
 from gitdesk_app import GitDeskApp
@@ -13,10 +14,11 @@ from uim import Machine, OpError, Rejected, Requested, Runtime, Shown
 from fake_executors import MACHINE_PATH
 
 MACHINE = Machine.load(MACHINE_PATH)
+_version = itertools.count(1)
 
 
 def status(**over):
-    s = {"repository": "demo", "branch": "main", "defaultBranch": "main", "branches": ["main", "feature-x"],
+    s = {"version": next(_version), "totalCommits": 2, "repository": "demo", "branch": "main", "defaultBranch": "main", "branches": ["main", "feature-x"],
          "published": ["main", "feature-x"], "remote": True, "ahead": 0, "behind": 0, "unpushedTags": 0,
          "changes": [{"path": "app.js", "kind": "modified"}, {"path": "notes.txt", "kind": "new"}],
          "stash": False, "operation": None, "conflicts": [],
@@ -169,7 +171,7 @@ class Determinism(unittest.TestCase):
     def test_same_messages_same_outcome(self):
         def run():
             j = Journey(self, st=status(ahead=1))
-            j.send("changes.file.select", path="app.js").expect("Op.LoadDiff", result={"diff": {"path": "app.js"}})
+            j.send("changes.file.select", path="app.js").expect("Op.LoadDiff", result={"diff": {"path": "app.js", "canExpand": True}})
             j.send("remote.push").expect("Op.Push", error=OpError("Git.PushRejected"))
             return copy.deepcopy((j.shown, j.app.state()))
         self.assertEqual(run(), run())

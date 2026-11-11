@@ -36,4 +36,20 @@ dialog.submit
 operation.continue
 conflict.useTheirs path=app.js
 operation.continue
+# A background fetch runs while the user keeps working; the toolbar shows the remote as busy.
+:hold Op.Fetch
+:task AutoFetch
+view.history
+:git remote_ahead=1
+:finish Op.Fetch
+# A long history is paged: the view model stays small, the shell reads windows.
+:slice commits 0 3
+# A clone reports progress and can be cancelled; the dialog keeps its input.
+repository.clone.open
+:edit CloneRepositoryDialog source=octo/big-repo
+:hold Op.CloneRepository
+dialog.submit
+:progress Op.CloneRepository phase="Receiving objects" percent=40
+:cancel Op.CloneRepository
+dialog.cancel
 app.quit

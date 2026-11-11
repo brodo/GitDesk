@@ -9,11 +9,16 @@ It owns the model and implements the uim.App hooks:
 
 No IO happens here. Git facts arrive as data from executors, in this shape ("status"):
 
-    {"repository": str, "branch": str, "defaultBranch": str, "branches": [str], "published": [str],
+    {"version": int, "repository": str, "branch": str, "defaultBranch": str, "branches": [str], "published": [str],
      "remote": bool, "ahead": int, "behind": int, "unpushedTags": int,
      "changes": [{"path": str, "kind": "new" | "modified" | "deleted"}],
      "stash": bool, "operation": null | "merge" | "rebase" | "cherryPick", "conflicts": [str],
-     "commits": [{"sha": str, "summary": str, "pushed": bool, "tags": [str]}]}   # newest first
+     "commits": [{"sha": str, "summary": str, "pushed": bool, "tags": [str]}],   # first page, newest first
+     "totalCommits": int}
+
+The JSON Schema of this snapshot is $defs.Status in docs/ux/gitdesk-ui.json. A snapshot with a lower
+version than the one the model holds is stale (a slow request finished after a newer one) and is
+ignored.
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ PROMPTS = [
     "checkingOutCommit", "forcePushing", "undoCommit", "overridingCommitMessage",
     "removingWorktrees", "committingHiddenChanges",
 ]
-EMPTY_STATUS = {"repository": None, "branch": "main", "defaultBranch": "main", "branches": ["main"],
+EMPTY_STATUS = {"version": 0, "totalCommits": 0, "repository": None, "branch": "main", "defaultBranch": "main", "branches": ["main"],
                 "published": [], "remote": False, "ahead": 0, "behind": 0, "unpushedTags": 0, "changes": [],
                 "stash": False, "operation": None, "conflicts": [], "commits": []}
 
@@ -40,6 +45,10 @@ PURE_OPS = {"Op.UpdatePartialSelection", "Op.SetCommitOption", "Op.SetMergeStrat
 SHELL_OPS = {"Op.OpenExternal", "Op.CopyToClipboard", "Op.RequestNotificationPermission",
              "Op.OpenConflictExternally"}
 SUBMITS = ("dialog.submit", "commit.submit")
+# Operations that talk to the remote: while one runs, the toolbar shows the remote as busy.
+REMOTE_OPS = {"Op.Fetch", "Op.Pull", "Op.Push", "Op.ForcePush", "Op.PublishBranch", "Op.PublishRepository",
+              "Op.CloneRepository"}
+PAGE = 50  # commits per history page
 
 
 def initial_model() -> dict:
@@ -51,7 +60,10 @@ def initial_model() -> dict:
         "excluded": set(), "amending": False, "allowEmptyCommit": False, "commitOptions": set(),
         "canUndoCommit": False, "mergeStrategy": "merge",
         "selection": {"file": None, "diffShown": False, "diffCanExpand": False, "commit": None},
-        "history": {"comparing": False, "compareBranch": None, "tab": "behind", "ahead": [], "behind": []},
+        "history": {"comparing": False, "compareBranch": None, "tab": "behind", "ahead": [], "behind": [],
+                    "commits": [], "total": 0},
+        "inflight": {},   # op -> {"task": name | None, "progress": data | None}
+        "notice": None,   # the last failure of a background task, shown as a banner
         "diffSettings": {"layout": "unified", "hideWhitespace": False},
         "forms": {},
     }
@@ -73,6 +85,8 @@ class GitDeskApp(App):
 
     def remote_status(self) -> str:
         s = self.status
+        if REMOTE_OPS & set(self.m["inflight"]):
+            return "busy"
         if not s["remote"]:
             return "unpublishedRepository"
         if s["branch"] not in s["published"]:
@@ -84,7 +98,7 @@ class GitDeskApp(App):
 
     def selected_commit(self) -> dict | None:
         sha = self.m["selection"]["commit"]
-        return next((c for c in self.status["commits"] if c["sha"] == sha), None)
+        return next((c for c in self.m["history"]["commits"] if c["sha"] == sha), None)
 
     def state(self) -> dict:
         s, m = self.status, self.m
@@ -107,7 +121,8 @@ class GitDeskApp(App):
                 "commitPushed": bool(commit and commit["pushed"]),
                 "commitHasTag": bool(commit and commit["tags"]),
             },
-            "history": {"comparing": m["history"]["comparing"]},
+            "history": {"comparing": m["history"]["comparing"],
+                        "hasMore": len(m["history"]["commits"]) < m["history"]["total"]},
             "settings": copy.deepcopy(m["settings"]),
             "forms": copy.deepcopy(m["forms"]),
         }
@@ -154,11 +169,16 @@ class GitDeskApp(App):
         if call.op in PURE_OPS or (call.op == "Op.LoadCompare" and call.action != "compare.branch.select"):
             return None
         build = REQUESTS.get(call.op)
-        return build(self, call) if build else {}
+        request = build(self, call) if build else {}
+        self.m["inflight"][call.op] = {"task": call.task, "progress": None}
+        return request
 
     # ── reducers ───────────────────────────────────────────────
 
     def apply(self, call: OpCall, result: Any) -> None:
+        self.m["inflight"].pop(call.op, None)
+        if call.task:
+            self.m["notice"] = None
         result = result or {}
         if "status" in result:
             self._take_status(result["status"])
@@ -167,8 +187,15 @@ class GitDeskApp(App):
             reducer(self, call, result)
 
     def apply_error(self, call: OpCall, error: OpError) -> None:
+        self.m["inflight"].pop(call.op, None)
+        if call.task and error.name != "Cancelled":
+            self.m["notice"] = {"task": call.task, "error": error.name, "cause": error.cause}
         if isinstance(error.data, dict) and "status" in error.data:
             self._take_status(error.data["status"])
+
+    def on_progress(self, call: OpCall, data: Any) -> None:
+        if call.op in self.m["inflight"]:
+            self.m["inflight"][call.op]["progress"] = copy.deepcopy(data)
 
     def on_external(self, kind: str, data: Any) -> None:
         if kind == "status":
@@ -177,7 +204,15 @@ class GitDeskApp(App):
             self.m["settings"] = {**self.m["settings"], **data}
 
     def _take_status(self, status: dict) -> None:
+        if self.m["status"] is not None and status.get("version", 0) < self.m["status"].get("version", 0):
+            return  # stale: a slower request finished after a newer snapshot arrived
         self.m["status"] = copy.deepcopy(status)
+        page, loaded = status["commits"], self.m["history"]["commits"]
+        if [c["sha"] for c in loaded[:len(page)]] == [c["sha"] for c in page]:
+            loaded[:len(page)] = copy.deepcopy(page)  # same history: keep the pages loaded so far
+        else:
+            self.m["history"]["commits"] = copy.deepcopy(page)  # history changed: start from the first page
+        self.m["history"]["total"] = status.get("totalCommits", 0)
         paths = {c["path"] for c in status["changes"]}
         self.m["excluded"] &= paths
         sel = self.m["selection"]
@@ -193,10 +228,21 @@ class GitDeskApp(App):
     def view_model(self, frame: Frame) -> dict:
         build = VIEW_MODELS.get(frame.view)
         vm = build(self, frame) if build else {}
+        if self.m["inflight"]:
+            vm["activity"] = [{"op": op, **info} for op, info in self.m["inflight"].items()]
+        if self.m["notice"]:
+            vm["notice"] = copy.deepcopy(self.m["notice"])
         form = FORM_OF_VIEW.get(frame.view)
         if form and form in self.m["forms"]:
             vm["form"] = copy.deepcopy(self.m["forms"][form])
         return vm
+
+    def slice(self, frame: Frame, name: str, offset: int, limit: int) -> dict:
+        if frame.view == "HistoryView" and name == "commits":
+            loaded = self.m["history"]["commits"]
+            return {"total": self.m["history"]["total"], "loaded": len(loaded), "offset": offset,
+                    "items": copy.deepcopy(loaded[offset:offset + limit])}
+        return super().slice(frame, name, offset, limit)
 
 
 # ───────────────────────────── request builders ─────────────────────────────
@@ -291,6 +337,7 @@ REQUESTS: dict[str, Callable[[GitDeskApp, OpCall], dict]] = {
         "conflict.useOurs": "ours", "conflict.useTheirs": "theirs", "conflict.undo": "undo"}[call.action]},
     "Op.LoadDiff": _load_diff,
     "Op.LoadCompare": lambda app, call: {"branch": call.params["branch"]},
+    "Op.LoadHistory": lambda app, call: {"offset": len(app.m["history"]["commits"]), "limit": PAGE},
     "Op.LoadPullRequestPreview": lambda app, call: {"base": call.params.get("branch", app.status["defaultBranch"])},
     "Op.SaveDiffSettings": lambda app, call: (
         {"layout": call.params["layout"]} if call.action == "diffSettings.layout.set"
@@ -393,6 +440,10 @@ REDUCERS: dict[str, Callable[[GitDeskApp, OpCall, dict], None]] = {
         current=(r.get("repositories") or [None])[0],
         status=app.m["status"] if r.get("repositories") else None),
     "Op.LoadDiff": _load_diff_result,
+    "Op.LoadHistory": lambda app, call, r: app.m["history"].update(
+        commits=app.m["history"]["commits"] + [c for c in r["commits"]
+                                               if c["sha"] not in {x["sha"] for x in app.m["history"]["commits"]}],
+        total=r["total"]),
     "Op.LoadCompare": _compare,
     "Op.UpdatePartialSelection": _partial,
     "Op.SetCommitOption": _commit_option,
@@ -444,8 +495,10 @@ def _changes_vm(app: GitDeskApp, frame: Frame) -> dict:
 VIEW_MODELS: dict[str, Callable[[GitDeskApp, Frame], dict]] = {
     "ChangesView": _changes_vm,
     "HistoryView": lambda app, frame: {
-        "commits": copy.deepcopy(app.status["commits"]),
-        "compare": {k: copy.deepcopy(v) for k, v in app.m["history"].items()},
+        "commits": {"total": app.m["history"]["total"], "loaded": len(app.m["history"]["commits"]),
+                    "items": copy.deepcopy(app.m["history"]["commits"][:PAGE])},
+        "compare": {k: copy.deepcopy(app.m["history"][k]) for k in ("comparing", "compareBranch", "tab", "ahead",
+                                                                    "behind")},
     },
     "BranchListFoldout": lambda app, frame: {
         "branches": [{"name": b, "current": b == app.status["branch"], "default": b == app.status["defaultBranch"],
@@ -514,7 +567,7 @@ def _commit_message(_app: GitDeskApp, v: dict):
 
 
 def _all_tags(app: GitDeskApp) -> set:
-    return {t for c in app.status["commits"] for t in c["tags"]}
+    return {t for c in app.m["history"]["commits"] for t in c["tags"]}
 
 
 VALIDATORS: dict[str, Callable[[GitDeskApp, dict], tuple[dict, dict]]] = {

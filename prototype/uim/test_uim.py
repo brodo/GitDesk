@@ -371,7 +371,71 @@ class RequestsAndResolve(unittest.TestCase):
         ev = self.rt.notify("watcher", {"ok": False})
         self.assertNotIn("guarded", ev.actions)
         self.rt.send("run")
-        self.assertIsInstance(self.rt.notify("watcher", {"ok": True}), Requested, "no re-show while busy")
+        ev = self.rt.notify("watcher", {"ok": True})
+        self.assertEqual((ev.busy, ev.actions), ("Op.A", []), "re-rendered while busy, but nothing is clickable")
+
+
+class TasksProgressCancelTyped(unittest.TestCase):
+    """Background tasks, progress, cancelling and typed request/result checks, generic."""
+
+    D = doc(
+        views={"Home": main({"run": {"do": "Op.A"}, "slow": {"do": "Op.Slow"}}),
+               "Err": dialog({"close": {"do": "back"}}), "Elsewhere": main({})},
+        operations={
+            "Op.A": {"then": "Elsewhere", "request": {"type": "object", "required": ["op"]},
+                     "result": {"type": "object", "required": ["done"]}},
+            "Op.Slow": {"then": "Elsewhere", "cancellable": True},
+            "Op.Bg": {"then": "Elsewhere"},
+        },
+        errors={"Cancelled": "stay", "*": "Err"},
+    )
+
+    def setUp(self):
+        d = copy.deepcopy(self.D)
+        d["tasks"] = {"Tick": {"op": "Op.Bg", "when": {"Variable": "$.ok", "BooleanEquals": True}}}
+        self.w = World()
+        self.rt = Runtime(Machine(d, FORMAT_SCHEMA), ToyApp(self.w))
+        self.rt.start()
+
+    def test_background_task_never_navigates_and_runs_beside_foreground(self):
+        fg = self.rt.send("slow").request
+        bg = self.rt.start_task("Tick").request
+        self.assertTrue(bg.background and not fg.background)
+        ev = self.rt.resolve(bg.id, result={})
+        self.assertEqual((ev.view, ev.busy, [r["op"] for r in ev.running]), ("Home", "Op.Slow", ["Op.Slow"]))
+        self.assertEqual(self.rt.resolve(fg.id, result={}).view, "Elsewhere")
+
+    def test_task_when_and_single_instance(self):
+        self.rt.start_task("Tick")
+        self.assertEqual(self.rt.start_task("Tick").reason, "already running")
+        with self.assertRaises(ValueError):
+            self.rt.start_task("Nope")
+
+    def test_progress_and_cancel(self):
+        req = self.rt.send("slow").request
+        self.assertEqual(self.rt.progress(req.id, {"percent": 5}).running[0]["cancellable"], True)
+        self.assertIs(self.rt.cancel(req.id), req)
+        self.assertTrue(self.rt.refresh().running[0]["cancelling"])
+        ev = self.rt.resolve(req.id, error=OpError("Cancelled"))
+        self.assertEqual((ev.view, ev.error["name"]), ("Home", "Cancelled"))
+        with self.assertRaises(ValueError):
+            self.rt.progress(req.id, {})
+
+    def test_typed_request_and_result(self):
+        self.w.state["ok"] = True
+        req = self.rt.send("run").request  # ToyApp builds {"op": ...}: matches
+        ev = self.rt.resolve(req.id, result={"nope": 1})
+        self.assertEqual((ev.view, ev.error["name"]), ("Err", "Internal"))
+        self.assertIn("result does not match", ev.error["cause"])
+
+    def test_checker_validates_tasks_and_schema_refs(self):
+        d = copy.deepcopy(self.D)
+        d["tasks"] = {"Tick": {"op": "Home"}}
+        d["operations"]["Op.A"]["result"] = {"$ref": "#/$defs/Missing"}
+        with self.assertRaises(MachineError) as cm:
+            Machine(d, FORMAT_SCHEMA)
+        self.assertIn("is not an operation", str(cm.exception))
+        self.assertIn("unresolvable $ref", str(cm.exception))
 
 
 class SchemaSubset(unittest.TestCase):

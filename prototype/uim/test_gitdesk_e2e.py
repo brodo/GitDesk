@@ -122,7 +122,7 @@ class ChangesAndCommits(unittest.TestCase):
 
     def test_amend_pushed_commit_needs_force_push(self):
         d = Driver().act("view.history")
-        head = d.shown.view_model["commits"][0]["sha"]
+        head = d.shown.view_model["commits"]["items"][0]["sha"]
         d.act("commit.contextMenu", sha=head)
         self.assertEqual(d.act("commit.amend").view, "AmendRequiresForcePushDialog")
         d.act("dialog.submit")

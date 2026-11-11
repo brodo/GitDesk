@@ -3,7 +3,7 @@
   "format": "gitdesk-ui-machine/1",
   "comment": "GitDesk UI state machine, modelled on GitHub Desktop. Names: ui-catalog.md. Format: ui-machine-format.md.",
   "start": "Op.LoadAppState",
-  "errors": {"*": "ErrorDialog"},
+  "errors": {"Cancelled": "stay", "*": "ErrorDialog"},
   "state": {
     "type": "object",
     "required": ["app", "repo", "selection", "history", "settings", "forms"],
@@ -58,7 +58,11 @@
           "commitHasTag": {"type": "boolean"}
         }
       },
-      "history": {"type": "object", "required": ["comparing"], "properties": {"comparing": {"type": "boolean"}}},
+      "history": {
+        "type": "object",
+        "required": ["comparing", "hasMore"],
+        "properties": {"comparing": {"type": "boolean"}, "hasMore": {"type": "boolean"}}
+      },
       "settings": {
         "type": "object",
         "required": ["prompts", "branchSwitchBehavior"],
@@ -164,7 +168,72 @@
       "required": ["path", "hunk"],
       "additionalProperties": false,
       "properties": {"path": {"type": "string", "minLength": 1}, "hunk": {"type": "integer", "minimum": 0}}
-    }
+    },
+    "CommitInfo": {
+      "type": "object",
+      "required": ["sha", "summary", "pushed", "tags"],
+      "additionalProperties": false,
+      "properties": {
+        "sha": {"type": "string", "minLength": 1},
+        "summary": {"type": "string"},
+        "pushed": {"type": "boolean"},
+        "tags": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "Status": {
+      "type": "object",
+      "description": "A git status snapshot. Executors return a fresh one with every result; a higher version is newer.",
+      "required": [
+        "version",
+        "repository",
+        "branch",
+        "defaultBranch",
+        "branches",
+        "published",
+        "remote",
+        "ahead",
+        "behind",
+        "unpushedTags",
+        "changes",
+        "stash",
+        "operation",
+        "conflicts",
+        "commits",
+        "totalCommits"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"type": "integer", "minimum": 0},
+        "repository": {"type": ["string", "null"]},
+        "branch": {"type": "string", "minLength": 1},
+        "defaultBranch": {"type": "string", "minLength": 1},
+        "branches": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "published": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "remote": {"type": "boolean"},
+        "ahead": {"type": "integer", "minimum": 0},
+        "behind": {"type": "integer", "minimum": 0},
+        "unpushedTags": {"type": "integer", "minimum": 0},
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "kind"],
+            "additionalProperties": false,
+            "properties": {"path": {"type": "string", "minLength": 1}, "kind": {"enum": ["new", "modified", "deleted"]}}
+          }
+        },
+        "stash": {"type": "boolean"},
+        "operation": {"enum": [null, "merge", "rebase", "cherryPick"]},
+        "conflicts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "commits": {
+          "type": "array",
+          "description": "The newest commits (first page); commits[0] is HEAD.",
+          "items": {"$ref": "#/$defs/CommitInfo"}
+        },
+        "totalCommits": {"type": "integer", "minimum": 0}
+      }
+    },
+    "StatusResult": {"type": "object", "required": ["status"], "properties": {"status": {"$ref": "#/$defs/Status"}}}
   },
   "global": {
     "app.settings.open": {"do": "AppSettingsDialog"},
@@ -437,6 +506,11 @@
             },
             "required": ["shas", "dropTarget"]
           }
+        },
+        "history.loadMore": {
+          "do": "Op.LoadHistory",
+          "when": {"Variable": "$.history.hasMore", "BooleanEquals": true},
+          "comment": "The list scrolled near the end of the loaded commits."
         }
       }
     },
@@ -1126,10 +1200,32 @@
       "otherwise": "Op.RemoveRepository"
     }
   },
+  "tasks": {
+    "AutoFetch": {
+      "comment": "Fetch the tracking remote in the background (the host starts it on a timer). Never navigates.",
+      "op": "Op.Fetch",
+      "when": {
+        "And": [
+          {"Variable": "$.repo.hasGitHubRemote", "BooleanEquals": true},
+          {"Not": {"Variable": "$.repo.remoteStatus", "StringEquals": "busy"}}
+        ]
+      }
+    }
+  },
   "operations": {
     "Op.LoadAppState": {
       "comment": "Load accounts, repositories, settings and the last selected repository.",
-      "then": "App.Route"
+      "then": "App.Route",
+      "result": {
+        "type": "object",
+        "required": ["welcomeCompleted", "repositories"],
+        "properties": {
+          "welcomeCompleted": {"type": "boolean"},
+          "repositories": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "current": {"type": ["string", "null"]},
+          "status": {"$ref": "#/$defs/Status"}
+        }
+      }
     },
     "Op.CompleteWelcome": {
       "comment": "Write git user.name/user.email and mark onboarding complete.",
@@ -1154,21 +1250,34 @@
       "comment": "Open in editor/terminal/Finder/browser/default program (target from params).",
       "then": "back"
     },
-    "Op.CopyToClipboard": {"comment": "Copy a name, path, SHA, tag or diff text (what from params).", "then": "back"},
+    "Op.CopyToClipboard": {
+      "comment": "Copy a name, path, SHA, tag or diff text (what from params).",
+      "then": "back",
+      "request": {
+        "type": "object",
+        "required": ["text"],
+        "additionalProperties": false,
+        "properties": {"text": {"type": "string"}}
+      }
+    },
     "Op.CreateRepository": {
       "comment": "git init + optional README/.gitignore/LICENSE + initial commit.",
       "then": "ChangesView",
-      "errors": {"Form.Invalid": "stay"}
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.AddLocalRepository": {
       "comment": "Register an existing working tree.",
       "then": "ChangesView",
-      "errors": {"Form.Invalid": "stay"}
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.CloneRepository": {
       "comment": "git clone with progress.",
       "then": "ChangesView",
-      "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"}
+      "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"},
+      "cancellable": true,
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.RefreshRemoteRepositories": {
       "comment": "Reload the account's repository list.",
@@ -1178,67 +1287,193 @@
     "Op.PublishRepository": {
       "comment": "Create the GitHub repository, add origin, push.",
       "then": "back",
-      "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"}
+      "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"},
+      "cancellable": true,
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.SaveRepositorySettings": {
       "comment": "Write remote URL, .gitignore, local git config.",
       "then": "back",
-      "errors": {"Form.Invalid": "stay"}
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.RemoveRepository": {"comment": "Forget the repository (optionally trash the folder).", "then": "App.Route"},
-    "Op.SetRepositoryAlias": {"comment": "Store a display alias.", "then": "back", "errors": {"Form.Invalid": "stay"}},
-    "Op.SwitchRepository": {"comment": "Select another repository.", "then": "ChangesView"},
-    "Op.SwitchWorktree": {"comment": "Select another worktree of the repository.", "then": "ChangesView"},
-    "Op.AddWorktree": {"comment": "git worktree add.", "then": "back", "errors": {"Form.Invalid": "stay"}},
-    "Op.RemoveWorktree": {"comment": "git worktree remove.", "then": "back"},
-    "Op.Fetch": {"comment": "git fetch the tracking remote.", "then": "back", "errors": {"Auth.Required": "SignInDialog"}},
+    "Op.SetRepositoryAlias": {
+      "comment": "Store a display alias.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
+    "Op.SwitchRepository": {
+      "comment": "Select another repository.",
+      "then": "ChangesView",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
+    "Op.SwitchWorktree": {
+      "comment": "Select another worktree of the repository.",
+      "then": "ChangesView",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
+    "Op.AddWorktree": {
+      "comment": "git worktree add.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
+    "Op.RemoveWorktree": {"comment": "git worktree remove.", "then": "back", "result": {"$ref": "#/$defs/StatusResult"}},
+    "Op.Fetch": {
+      "comment": "git fetch the tracking remote.",
+      "then": "back",
+      "errors": {"Auth.Required": "SignInDialog"},
+      "cancellable": true,
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["branch"],
+        "additionalProperties": false,
+        "properties": {"branch": {"type": "string", "minLength": 1}}
+      }
+    },
     "Op.Pull": {
       "comment": "git pull (merge or rebase per config).",
       "then": "back",
-      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}, "Auth.Required": "SignInDialog"}
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}, "Auth.Required": "SignInDialog"},
+      "cancellable": true,
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["branch"],
+        "additionalProperties": false,
+        "properties": {"branch": {"type": "string", "minLength": 1}}
+      }
     },
     "Op.Push": {
       "comment": "git push (commits and tags).",
       "then": "back",
-      "errors": {"Git.PushRejected": "PushRejectedDialog", "Auth.Required": "SignInDialog"}
+      "errors": {"Git.PushRejected": "PushRejectedDialog", "Auth.Required": "SignInDialog"},
+      "cancellable": true,
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["branch"],
+        "additionalProperties": false,
+        "properties": {"branch": {"type": "string", "minLength": 1}}
+      }
     },
-    "Op.ForcePush": {"comment": "git push --force-with-lease.", "then": "back", "errors": {"Auth.Required": "SignInDialog"}},
-    "Op.PublishBranch": {"comment": "git push -u for a new branch.", "then": "back", "errors": {"Auth.Required": "SignInDialog"}},
+    "Op.ForcePush": {
+      "comment": "git push --force-with-lease.",
+      "then": "back",
+      "errors": {"Auth.Required": "SignInDialog"},
+      "cancellable": true,
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["branch"],
+        "additionalProperties": false,
+        "properties": {"branch": {"type": "string", "minLength": 1}}
+      }
+    },
+    "Op.PublishBranch": {
+      "comment": "git push -u for a new branch.",
+      "then": "back",
+      "errors": {"Auth.Required": "SignInDialog"},
+      "cancellable": true,
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["branch"],
+        "additionalProperties": false,
+        "properties": {"branch": {"type": "string", "minLength": 1}}
+      }
+    },
     "Op.CreateBranch": {
       "comment": "git branch <name> [<commit>]; then check it out.",
       "then": {"replace": "Checkout.Route"},
-      "errors": {"Form.Invalid": "stay"}
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["name", "from"],
+        "additionalProperties": false,
+        "properties": {"name": {"type": "string", "minLength": 1}, "from": {"type": ["string", "null"]}}
+      }
     },
-    "Op.CheckoutBranch": {"comment": "git switch, carrying uncommitted changes.", "then": "back"},
-    "Op.StashAndCheckout": {"comment": "Stash changes on the current branch, then switch.", "then": "back"},
+    "Op.CheckoutBranch": {
+      "comment": "git switch, carrying uncommitted changes.",
+      "then": "back",
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["branch", "stash"],
+        "additionalProperties": false,
+        "properties": {"branch": {"type": "string", "minLength": 1}, "stash": {"type": "boolean"}}
+      }
+    },
+    "Op.StashAndCheckout": {
+      "comment": "Stash changes on the current branch, then switch.",
+      "then": "back",
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["branch", "stash"],
+        "additionalProperties": false,
+        "properties": {"branch": {"type": "string", "minLength": 1}, "stash": {"type": "boolean"}}
+      }
+    },
     "Op.CheckoutPullRequest": {
       "comment": "Fetch and check out a pull request's head branch.",
       "then": "back",
-      "errors": {"Auth.Required": "SignInDialog"}
+      "errors": {"Auth.Required": "SignInDialog"},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.RefreshPullRequests": {"comment": "Reload open pull requests.", "then": "stay", "errors": {"Auth.Required": "SignInDialog"}},
-    "Op.RenameBranch": {"comment": "git branch -m.", "then": "back", "errors": {"Form.Invalid": "stay"}},
+    "Op.RenameBranch": {
+      "comment": "git branch -m.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
     "Op.DeleteBranch": {
       "comment": "git branch -D (+ optional remote delete).",
       "then": "back",
-      "errors": {"Auth.Required": "SignInDialog"}
+      "errors": {"Auth.Required": "SignInDialog"},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.Merge": {
       "comment": "Merge / squash-merge / rebase-merge the chosen branch into the current one.",
       "then": "home",
-      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}}
+      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}},
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["branch", "strategy"],
+        "additionalProperties": false,
+        "properties": {"branch": {"type": "string", "minLength": 1}, "strategy": {"enum": ["merge", "squash", "rebase"]}}
+      }
     },
     "Op.Rebase": {
       "comment": "Rebase the current branch onto the chosen base.",
       "then": "home",
-      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}}
+      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.CherryPick": {
       "comment": "Cherry-pick commit(s) onto a branch.",
       "then": "home",
-      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}}
+      "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
-    "Op.ResolveConflictedFile": {"comment": "Take ours/theirs for a file, or undo that choice.", "then": "stay"},
+    "Op.ResolveConflictedFile": {
+      "comment": "Take ours/theirs for a file, or undo that choice.",
+      "then": "stay",
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["path", "choice"],
+        "additionalProperties": false,
+        "properties": {"path": {"type": "string", "minLength": 1}, "choice": {"enum": ["ours", "theirs", "undo"]}}
+      }
+    },
     "Op.OpenConflictExternally": {"comment": "Open a conflicted file in an editor/Finder/terminal.", "then": "stay"},
     "Op.ResolveConflictsWithCopilot": {
       "comment": "Ask Copilot to resolve the conflicts.",
@@ -1248,21 +1483,68 @@
     "Op.ContinueOperation": {
       "comment": "Commit the merge / continue the rebase or cherry-pick.",
       "then": "home",
-      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
-    "Op.AbortOperation": {"comment": "Abort the merge/rebase/cherry-pick.", "then": "home"},
+    "Op.AbortOperation": {
+      "comment": "Abort the merge/rebase/cherry-pick.",
+      "then": "home",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
     "Op.LoadDiff": {
       "comment": "Load the diff for the selected file, commit(s) or stash file; expand context.",
-      "then": "back"
+      "then": "back",
+      "request": {
+        "type": "object",
+        "required": ["kind"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"enum": ["working", "commit", "commits", "stash", "expand"]},
+          "path": {"type": ["string", "null"]},
+          "shas": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "hunk": {"type": ["integer", "null"]},
+          "direction": {"enum": [null, "up", "down"]},
+          "wholeFile": {"type": "boolean"}
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": ["diff"],
+        "properties": {
+          "diff": {
+            "type": "object",
+            "required": ["canExpand"],
+            "additionalProperties": false,
+            "properties": {"path": {"type": ["string", "null"]}, "canExpand": {"type": "boolean"}}
+          },
+          "status": {"$ref": "#/$defs/Status"}
+        }
+      }
     },
-    "Op.LoadCompare": {"comment": "Compute ahead/behind commit lists against the compare branch.", "then": "stay"},
+    "Op.LoadCompare": {
+      "comment": "Compute ahead/behind commit lists against the compare branch.",
+      "then": "stay",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
     "Op.LoadPullRequestPreview": {"comment": "Compute the PR diff against the chosen base.", "then": "stay"},
     "Op.UpdatePartialSelection": {"comment": "Update which files/hunks/lines are included in the next commit.", "then": "stay"},
-    "Op.SaveDiffSettings": {"comment": "Persist hide-whitespace and unified/split.", "then": "stay"},
+    "Op.SaveDiffSettings": {
+      "comment": "Persist hide-whitespace and unified/split.",
+      "then": "stay",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
     "Op.SetCommitOption": {"comment": "Toggle a commit option (bypass hooks, signed-off-by, allow empty).", "then": "back"},
     "Op.SetMergeStrategy": {"comment": "Choose the strategy for the compare-view merge button.", "then": "back"},
-    "Op.DiscardChanges": {"comment": "Discard file/line/hunk changes, or all changes (to Trash).", "then": "back"},
-    "Op.IgnorePath": {"comment": "Append a path or extension pattern to .gitignore.", "then": "back"},
+    "Op.DiscardChanges": {
+      "comment": "Discard file/line/hunk changes, or all changes (to Trash).",
+      "then": "back",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
+    "Op.IgnorePath": {
+      "comment": "Append a path or extension pattern to .gitignore.",
+      "then": "back",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
     "Op.GenerateCommitMessage": {
       "comment": "Copilot: draft summary/description from the included diff.",
       "then": "back",
@@ -1271,37 +1553,98 @@
     "Op.Commit": {
       "comment": "git commit with summary, description, co-author trailers and commit options.",
       "then": "back",
-      "errors": {"Form.Invalid": "stay"}
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"},
+      "request": {
+        "type": "object",
+        "required": ["summary", "description", "paths", "allowEmpty", "options"],
+        "additionalProperties": false,
+        "properties": {
+          "summary": {"type": "string", "minLength": 1},
+          "description": {"type": "string"},
+          "paths": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "allowEmpty": {"type": "boolean"},
+          "options": {"type": "array", "items": {"enum": ["bypassHooks", "signedOffBy"]}}
+        }
+      }
     },
-    "Op.AmendCommit": {"comment": "git commit --amend.", "then": "back", "errors": {"Form.Invalid": "stay"}},
+    "Op.AmendCommit": {
+      "comment": "git commit --amend.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
     "Op.BeginAmend": {"comment": "Enter amend mode: prefill the message from HEAD.", "then": "ChangesView"},
     "Op.StopAmend": {"comment": "Leave amend mode.", "then": "stay"},
-    "Op.UndoCommit": {"comment": "Soft-reset HEAD~1, restoring the message into the form.", "then": "back"},
-    "Op.StashAll": {"comment": "git stash for the current branch.", "then": "ChangesView"},
+    "Op.UndoCommit": {
+      "comment": "Soft-reset HEAD~1, restoring the message into the form.",
+      "then": "back",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
+    "Op.StashAll": {
+      "comment": "git stash for the current branch.",
+      "then": "ChangesView",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
     "Op.RestoreStash": {
       "comment": "git stash pop.",
       "then": "ChangesView",
-      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
-    "Op.DiscardStash": {"comment": "git stash drop.", "then": "ChangesView"},
-    "Op.ResetToCommit": {"comment": "git reset --mixed to an unpushed commit.", "then": "ChangesView"},
-    "Op.CheckoutCommit": {"comment": "Detached checkout of a commit.", "then": "ChangesView"},
+    "Op.DiscardStash": {"comment": "git stash drop.", "then": "ChangesView", "result": {"$ref": "#/$defs/StatusResult"}},
+    "Op.ResetToCommit": {
+      "comment": "git reset --mixed to an unpushed commit.",
+      "then": "ChangesView",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
+    "Op.CheckoutCommit": {
+      "comment": "Detached checkout of a commit.",
+      "then": "ChangesView",
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
     "Op.RevertCommit": {
       "comment": "git revert.",
       "then": "back",
-      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.ReorderCommits": {
       "comment": "Interactive rebase to move commits.",
       "then": "HistoryView",
-      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
     "Op.SquashCommits": {
       "comment": "Interactive rebase to squash commits.",
       "then": "HistoryView",
-      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}}
+      "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}},
+      "result": {"$ref": "#/$defs/StatusResult"}
     },
-    "Op.CreateTag": {"comment": "git tag.", "then": "back", "errors": {"Form.Invalid": "stay"}},
-    "Op.DeleteTag": {"comment": "git tag -d.", "then": "back"}
+    "Op.CreateTag": {
+      "comment": "git tag.",
+      "then": "back",
+      "errors": {"Form.Invalid": "stay"},
+      "result": {"$ref": "#/$defs/StatusResult"}
+    },
+    "Op.DeleteTag": {"comment": "git tag -d.", "then": "back", "result": {"$ref": "#/$defs/StatusResult"}},
+    "Op.LoadHistory": {
+      "comment": "Load another page of commits for the history list.",
+      "then": "stay",
+      "request": {
+        "type": "object",
+        "required": ["offset", "limit"],
+        "additionalProperties": false,
+        "properties": {"offset": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 1}}
+      },
+      "result": {
+        "type": "object",
+        "required": ["commits", "total"],
+        "properties": {
+          "commits": {"type": "array", "items": {"$ref": "#/$defs/CommitInfo"}},
+          "total": {"type": "integer", "minimum": 0}
+        }
+      }
+    }
   }
 }
