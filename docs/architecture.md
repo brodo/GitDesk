@@ -294,7 +294,11 @@ request runs:
   change the repository never run at once. The `actions` of a `Shown` event leave out every
   action that could start one while the slot is taken.
 - **Latest wins.** A newer request for a concurrent operation replaces an older one. Selecting
-  three files in a row starts three diff requests, and only the last result is applied.
+  three files in a row starts three diff requests, and only the last result is applied. The app
+  core hears of each replaced request as the error `Superseded`.
+- **Tracked by id.** The app core keeps what it knows about a request in flight (operation,
+  task, progress, repository) under the request's id, so two requests of one operation never
+  share an entry.
 - **Tasks.** The machine file declares tasks under `tasks`, for example
   `AutoFetch: {op: Op.Fetch, when: …}`. The host starts them from its timers with
   `start_task(name)`, because time is IO. A task runs its operation as a concurrent request,
@@ -316,6 +320,10 @@ request runs:
   outcome: status, result and error. It also ignores a snapshot of a repository that isn't
   current, such as a late report from a file watcher. Only the operations that change the current
   repository (open, create, clone, switch, remove) are exempt.
+- **Requests name their repository.** Every request carries the path of the repository that
+  was current when it was made (`subject`). An executor acts on that repository, not on the one
+  that is current when it runs
+  ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)).
 - **Repository identity.** A repository is identified by the path of its working tree,
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is the last
   part of the path, so two repositories may share a name

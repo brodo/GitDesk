@@ -68,8 +68,6 @@ class _Deferring:
         self.inner, self.sim = inner, sim
 
     def __call__(self, req: Request) -> Any:
-        if hasattr(self.inner, "accept"):
-            self.inner.accept(req)  # the executor notes when the request arrived
         if self.sim.rng.random() < self.sim.defer:
             self.sim.held[req.id] = (req, self.inner)
             return DEFER

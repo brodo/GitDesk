@@ -90,7 +90,6 @@ class FakeGit:
         self._failures: dict[str, list[tuple[str, str]]] = {}
         self._holds: dict[str, str] = {}          # op -> "start" | "end"
         self.held: dict[int, tuple[Request, Any]] = {}   # id -> (request, early snapshot or None)
-        self.made_for: dict[int, str | None] = {}        # id -> the repository that was current then
         self.cancelled: list[Request] = []
 
     @property
@@ -125,12 +124,7 @@ class FakeGit:
     def status(self) -> dict | None:
         return self.repo.status() if self.current else None
 
-    def accept(self, req: Request) -> None:
-        """A request arrived. It acts on the repository that is current now, even if it runs later."""
-        self.made_for.setdefault(req.id, self.current)
-
     def __call__(self, req: Request) -> Any:
-        self.accept(req)
         self.requests.append(req)
         if req.op in self._holds:
             when = self._holds.pop(req.op)
@@ -139,7 +133,8 @@ class FakeGit:
         return self._run(req)
 
     def _run(self, req: Request) -> Any:
-        made_for, current = self.made_for.get(req.id, self.current), self.current
+        """A request acts on the repository it names (`subject`), whichever is current when it runs."""
+        made_for, current = req.subject, self.current
         if made_for == current or made_for is None or req.op in REPOSITORY_OPS:
             return self._run_here(req)
         if made_for not in self.repos:

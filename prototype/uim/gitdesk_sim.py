@@ -80,9 +80,10 @@ class GitDeskSim(AppSim):
         status = m["status"]
         if status is not None and m["current"] is not None and status["repository"] != m["current"]:
             problems.append(f"the status of {status['repository']} is shown for {m['current']}")
-        running = sorted(r["op"] for r in shown.running)
-        if sorted(m["inflight"]) != sorted(set(running)):
-            problems.append(f"the app core tracks {sorted(m['inflight'])} in flight, the runtime {running}")
+        running = {r["id"]: r["op"] for r in shown.running}
+        tracked = {id_: made["op"] for id_, made in m["inflight"].items()}
+        if tracked != running:
+            problems.append(f"the app core tracks {tracked} in flight, the runtime {running}")
         if (shown.view_model.get("notice") or {}).get("error") == "Internal":
             problems.append(f"a notice reports Internal: {shown.view_model['notice']['cause']}")
         if sim.quiet and self.git.current and status is not None and m["current"] == self.git.current:

@@ -74,7 +74,7 @@ def initial_model() -> dict:
                     "commits": [], "total": 0},
         "createdBranch": None,  # set by Op.CreateBranch for the checkout that follows it
         "menuBranch": None,  # the branch of the open BranchContextMenu: branch actions act on it
-        "inflight": {},   # op -> {"task": name | None, "progress": data | None, "repository": name | None}
+        "inflight": {},   # request id -> {"op", "task": name | None, "progress": data | None, "repository"}
         "notice": None,   # the last failure of a task or a concurrent operation, shown as a banner
         "diffSettings": {"layout": "unified", "hideWhitespace": False},
         "forms": {},
@@ -97,7 +97,7 @@ class GitDeskApp(App):
 
     def remote_status(self) -> str:
         s = self.status
-        if REMOTE_OPS & set(self.m["inflight"]):
+        if REMOTE_OPS & {made["op"] for made in self.m["inflight"].values()}:
             return "busy"
         if not s["remote"]:
             return "unpublishedRepository"
@@ -192,8 +192,13 @@ class GitDeskApp(App):
             return None
         build = REQUESTS.get(call.op)
         request = build(self, call) if build else {}
-        self.m["inflight"][call.op] = {"task": call.task, "progress": None, "repository": self.m["current"]}
+        self.m["inflight"][call.id] = {"op": call.op, "task": call.task, "progress": None,
+                                       "repository": self.m["current"]}
         return request
+
+    def subject(self, call: OpCall) -> str | None:
+        """Every request names the repository that was current when it was made."""
+        return self.m["current"]
 
     @staticmethod
     def _is_local(call: OpCall) -> bool:
@@ -208,7 +213,7 @@ class GitDeskApp(App):
         since abandoned what it was for."""
         if self._is_local(call):
             return False  # no request was made; one of the same operation may still be in flight
-        made = self.m["inflight"].pop(call.op, None)
+        made = self.m["inflight"].pop(call.id, None)
         if made is None:
             return False
         return made.get("abandoned", False) or (call.op not in REPOSITORY_OPS and made["repository"] != self.m["current"])
@@ -232,14 +237,14 @@ class GitDeskApp(App):
             return
         if call.op in CHECKOUT_OPS and "SwitchBranchDialog" not in call.stack:
             self.m["createdBranch"] = None
-        if call.mode == "concurrent" and error.name != "Cancelled":  # the machine shows no dialog for these
+        if call.mode == "concurrent" and error.name not in ("Cancelled", "Superseded"):  # no dialog shows these
             self.m["notice"] = {"op": call.op, "task": call.task, "error": error.name, "cause": error.cause}
         if isinstance(error.data, dict) and "status" in error.data:
             self._take_status(error.data["status"])
 
     def on_progress(self, call: OpCall, data: Any) -> None:
-        if call.op in self.m["inflight"]:
-            self.m["inflight"][call.op]["progress"] = copy.deepcopy(data)
+        if call.id in self.m["inflight"]:
+            self.m["inflight"][call.id]["progress"] = copy.deepcopy(data)
 
     def on_external(self, kind: str, data: Any) -> None:
         if kind == "status":
@@ -277,8 +282,8 @@ class GitDeskApp(App):
         build = VIEW_MODELS.get(frame.view)
         vm = build(self, frame) if build else {}
         if self.m["inflight"]:
-            vm["activity"] = [{"op": op, "task": info["task"], "progress": info["progress"]}
-                              for op, info in self.m["inflight"].items()]
+            vm["activity"] = [{"id": id_, "op": info["op"], "task": info["task"], "progress": info["progress"]}
+                              for id_, info in self.m["inflight"].items()]
         if self.m["notice"]:
             vm["notice"] = copy.deepcopy(self.m["notice"])
         form = FORM_OF_VIEW.get(frame.view)
@@ -458,8 +463,9 @@ def _compare(app: GitDeskApp, call: OpCall, r: dict) -> None:
                  behind=r.get("behind", []))
     elif call.action == "compare.clear":
         h.update(comparing=False, compareBranch=None, ahead=[], behind=[])
-        if call.op in app.m["inflight"]:
-            app.m["inflight"][call.op]["abandoned"] = True  # a comparison still loading must not reopen it
+        for made in app.m["inflight"].values():
+            if made["op"] == call.op:
+                made["abandoned"] = True  # a comparison still loading must not reopen it
     else:
         h["tab"] = call.action.rsplit(".", 1)[1]
 

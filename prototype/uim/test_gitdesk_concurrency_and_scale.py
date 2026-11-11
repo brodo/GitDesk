@@ -139,7 +139,7 @@ class BackgroundWork(unittest.TestCase):
     def test_switching_the_compare_tab_keeps_a_load_in_flight(self):
         d = self.comparing()
         d.act("compare.tab.ahead")
-        self.assertIn("Op.LoadCompare", d.app.m["inflight"])
+        self.assertEqual([made["op"] for made in d.app.m["inflight"].values()], ["Op.LoadCompare"])
         d.complete("Op.LoadCompare")
         self.assertEqual((d.app.m["history"]["comparing"], d.app.m["history"]["tab"], d.app.m["inflight"]),
                          (True, "ahead", {}))
@@ -163,7 +163,37 @@ class BackgroundWork(unittest.TestCase):
         d.act("dialog.submit")
         self.assertEqual((d.app.m["repositories"], d.stack), (["~/Documents/GitHub/gitdesk-ux-test"], ["ChangesView"]), "adding it again shows it")
 
-    def test_a_task_runs_once_and_only_when_allowed(self):
+    def test_a_request_names_its_repository(self):
+        d = self.two_repositories()
+        d.git.hold("Op.Fetch")
+        d.task("AutoFetch")
+        fetch = d.held("Op.Fetch")
+        self.assertEqual((fetch.subject, fetch.id, fetch.call.id), ("a", fetch.id, fetch.id))
+        self.switch_to_b(d)
+        d.git.repos["a"].remote_ahead = 2
+        d.complete("Op.Fetch")
+        self.assertEqual((d.git.repos["a"].behind, d.git.repos["b"].behind), (2, 0), "a was fetched, not b")
+
+    def test_two_requests_of_one_operation_are_tracked_apart(self):
+        d = D()
+        d.git.hold("Op.Fetch")
+        d.task("AutoFetch")
+        first = d.held("Op.Fetch")
+        d.app.m["inflight"][99] = {"op": "Op.Fetch", "task": None, "progress": None, "repository": d.app.m["current"]}
+        d.progress("Op.Fetch", percent=10)
+        self.assertEqual([m["progress"] for m in d.app.m["inflight"].values()], [{"percent": 10}, None])
+        d.complete("Op.Fetch")
+        self.assertEqual(list(d.app.m["inflight"]), [99], "only the finished request is taken off")
+        self.assertNotIn(first.id, d.app.m["inflight"])
+
+    def test_a_replaced_load_is_taken_off_the_in_flight_list(self):
+        d = D()
+        d.git.hold("Op.LoadDiff")
+        d.act("changes.file.select", path="app.js")
+        d.git.hold("Op.LoadDiff")
+        d.act("changes.file.select", path="notes.txt")
+        self.assertEqual((len(d.app.m["inflight"]), len(d.ev.running), d.ev.view_model.get("notice")), (1, 1, None))
+
         d = D()
         d.git.hold("Op.Fetch")
         d.task("AutoFetch")
@@ -216,7 +246,8 @@ class ProgressAndCancel(unittest.TestCase):
         self.assertEqual((shown.busy, shown.actions), ("Op.CloneRepository", []))
         self.assertIn("busy", d.act("dialog.cancel").ev.reason, "the dialog is blocked while cloning")
         d.progress("Op.CloneRepository", phase="Receiving objects", percent=40)
-        self.assertEqual(d.ev.view_model["activity"], [{"op": "Op.CloneRepository", "task": None,
+        self.assertEqual(d.ev.view_model["activity"], [{"id": d.held("Op.CloneRepository").id,
+                                                        "op": "Op.CloneRepository", "task": None,
                                                         "progress": {"phase": "Receiving objects", "percent": 40}}])
         d.complete("Op.CloneRepository")
         self.assertEqual((d.ev.stack, d.app.m["current"]), (["ChangesView"], "~/Documents/GitHub/big-repo"))

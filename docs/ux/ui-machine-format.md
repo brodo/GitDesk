@@ -456,7 +456,7 @@ These are the events the runtime produces, in the reference runtime's names:
 | Event | Meaning |
 |---|---|
 | `Shown(view, kind, params, stack, error, view_model, actions, busy, running, revision)` | The top view changed, was shown again, or its data changed. Render `view_model` and enable exactly `actions`. `revision` changes whenever the view stack changes. `busy` names the blocking operation the machine waits for; then `actions` holds at most actions that quit. `running` lists every request in flight with its `mode`, `cancellable` and `cancelling` |
-| `Requested(request)` | Run `request` (id, op, payload, mode, cancellable) and report back with `resolve`. Returned for blocking operations and tasks |
+| `Requested(request)` | Run `request` (id, op, payload, subject, mode, cancellable) and report back with `resolve`. Returned for blocking operations and tasks |
 | `Rejected(action, reason, shown)` | The action or edit was refused and nothing ran: not available, an invalid payload, busy, or stale. `shown` is the last view shown |
 | `Finished` | `quit` was reached |
 | `Failed(error, cause)` | The machine is broken: an error with no route, a view opened with a param of the wrong type, more than 1000 steps without showing a view, or an app core that broke its contract (below). Every later message returns the same event |
@@ -493,9 +493,21 @@ the runtime:
   a live state that doesn't match the `state` schema, and a `slice` for a list the app core
   doesn't have.
 
+Calls and requests:
+- A call carries the id of the request it makes (`call.id`), so the app core can keep what it
+  knows about a request under that id.
+- Every call that `prepare` built a request for ends in exactly one `apply` or `apply_error`. A
+  concurrent request that a newer one replaced ends with the error `Superseded`.
+- `subject(call)` says what the request acts on, for example which repository. The runtime
+  passes it on as `request.subject` and doesn't read it. An executor acts on the subject and
+  never on whatever is current when the request reaches it.
+
+Why: [ADR 0015](../adr/0015-requests-name-their-subject-and-are-tracked-by-id.md).
+
 The hooks:
 - `state()`
 - `prepare(call)`
+- `subject(call)`
 - `edit(form, fields)`
 - `apply(call, result)`
 - `apply_error(call, error)`

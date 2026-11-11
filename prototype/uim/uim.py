@@ -585,7 +585,8 @@ class Frame:
 @dataclass
 class OpCall:
     """The context of an operation: which one, the user action behind it, and where it happened.
-    For a background task, `action` is None and `task` names the task."""
+    For a background task, `action` is None and `task` names the task. `id` is the id of the
+    request the call makes, if it makes one; a call that ends without a request has no id of its own."""
     op: str
     action: str | None
     payload: dict
@@ -594,17 +595,21 @@ class OpCall:
     stack: list[str]
     task: str | None = None
     mode: str = "blocking"
+    id: int = 0
 
 
 @dataclass
 class Request:
-    """One effect request. `payload` is what the executor needs; the app core builds it."""
+    """One effect request. `payload` is what the executor needs; the app core builds it. `subject`
+    is what the request acts on, as the app core named it when the request was made (GitDesk: the
+    repository). The runtime only passes it on."""
     id: int
     op: str
     payload: dict
     call: OpCall
     mode: str = "blocking"
     cancellable: bool = False
+    subject: Any = None
 
     @property
     def background(self) -> bool:
@@ -630,11 +635,18 @@ class App:
         e.g. Form.Invalid when re-validating a form."""
         return {}
 
+    def subject(self, call: OpCall) -> Any:
+        """What the request of this call acts on, e.g. which repository. It travels with the request,
+        so an executor never has to guess it from what is current when the request arrives."""
+        return None
+
     def apply(self, call: OpCall, result: Any) -> None:
         """Reducer for a successful operation (result is None for operations without a request)."""
 
     def apply_error(self, call: OpCall, error: OpError) -> None:
-        """Reducer for a failed operation, e.g. to take over the repository status a merge conflict left."""
+        """Reducer for a failed operation, e.g. to take over the repository status a merge conflict left.
+        Every call that prepare() built a request for ends in exactly one apply() or apply_error().
+        A concurrent request that a newer one replaced ends with the error Superseded."""
 
     def on_progress(self, call: OpCall, data: Any) -> None:
         """A running request reported progress (e.g. clone: phase and percent)."""
@@ -868,7 +880,8 @@ class Runtime:
         if "when" in task and not evaluate(task["when"], {**self._live(), "view": self.top.view}):
             return self._reject(f"task:{name}", "not available in the current state")
         op = task["op"]
-        call = OpCall(op, None, {}, {}, self.top.view, [f.view for f in self.stack], task=name, mode="concurrent")
+        call = OpCall(op, None, {}, {}, self.top.view, [f.view for f in self.stack], task=name, mode="concurrent",
+                      id=self._next_id)
         try:
             payload = self.app.prepare(call)
             if payload is not None:
@@ -992,9 +1005,9 @@ class Runtime:
         raise ValueError(f"request {request_id} was never made")
 
     def _new_request(self, op: str, payload: dict, call: OpCall, mode: str) -> Request:
-        request = Request(self._next_id, op, copy.deepcopy(payload), call, mode,
-                          bool(self.machine.operations[op].get("cancellable")))
-        self._next_id += 1
+        request = Request(call.id, op, copy.deepcopy(payload), call, mode,
+                          bool(self.machine.operations[op].get("cancellable")), self._hook("subject", call))
+        self._next_id = call.id + 1
         return request
 
     def _check_io(self, op: str, key: str, value: Any) -> None:
@@ -1165,7 +1178,8 @@ class Runtime:
                                       None, action, payload, params)
             mode = self.machine.mode_of(target)
             call = OpCall(target, action, copy.deepcopy(payload), scoped,
-                          self.top.view if self.stack else None, [f.view for f in self.stack], mode=mode)
+                          self.top.view if self.stack else None, [f.view for f in self.stack], mode=mode,
+                          id=self._next_id)
             try:
                 request_payload = self.app.prepare(call)
                 if request_payload is None:
@@ -1188,6 +1202,10 @@ class Runtime:
                     for old in [r for r in self.background.values() if r.op == target and r.call.task is None]:
                         del self.background[old.id]
                         self.cancelling.discard(old.id)
+                        try:
+                            self.app.apply_error(old.call, OpError("Superseded", f"request {request.id} replaced it"))
+                        except Exception as e:  # noqa: BLE001
+                            return self._fail("Internal", f"apply_error for {target}: {type(e).__name__}: {e}")
                     self.background[request.id] = request
                 else:
                     self.pending = _Pending(request, then_override, action, payload, params)
