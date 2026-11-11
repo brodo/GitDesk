@@ -1,16 +1,19 @@
-# uim – Python reference for the GitDesk UI machine
+# uim – Python reference for the GitDesk UI runtime
 
-The executable reference for [the machine format](../../docs/ux/ui-machine-format.md). It runs
+The executable reference for [the architecture](../../docs/architecture.md) and
+[the machine format](../../docs/ux/ui-machine-format.md). It runs
 [`docs/ux/gitdesk-ui.json`](../../docs/ux/gitdesk-ui.json) and checks it. It only needs the
 Python 3.9+ standard library. The Zig core should behave the same way.
 
-| File | Purpose |
-|---|---|
-| `uim.py` | Loader, checker and runtime: `Machine`, `Session`, the events `Shown`, `Rejected`, `Finished` and `Failed`, and a JSON Schema subset validator. It also has a command line: `check` and `fmt` |
-| `fakeworld.py` | A fake core: live state, operation effects, form validators, error injection |
-| `demo.py`, `tour.txt` | A terminal demo for clicking through the UI, interactively or from a script |
-| `test_uim.py` | Tests for the format's behaviour: the view stack, availability, payloads, params, errors, checks |
-| `test_gitdesk_ui.py` | User scenarios run against the real machine |
+| File | Layer | Purpose |
+|---|---|---|
+| `uim.py` | generic library | `Machine` (loader and checker), `Runtime` (pure: `send`, `resolve`, `notify`, `refresh`), the `App` hooks, `Host` (runs requests through injected executors), the events, a JSON Schema subset validator, and the `check` and `fmt` commands |
+| `gitdesk_app.py` | GitDesk app core (pure) | Model, the projection to live state, request builders, reducers, view models, form validators |
+| `fake_executors.py` | IO side (fakes) | `FakeGit` (an in-memory repository answering core requests), `FakeShell` (platform effects), `gitdesk_host()` |
+| `demo.py`, `tour.txt` | a pretend shell | Click through the UI, interactively or from a script. Shows every effect request and which executor ran it |
+| `test_uim.py` | runtime tests | Format behaviour plus requests, resolve, busy handling, operations without a request, notify |
+| `test_gitdesk_app.py` | app-core journeys | The test acts as shell and executor: it checks each request and resolves it with a prepared result. No fake git |
+| `test_gitdesk_e2e.py` | integration | `Host` + app core + fake executors |
 
 ## Run
 
@@ -31,13 +34,13 @@ python3 prototype/uim/demo.py < prototype/uim/tour.txt
 ```
 
 In the demo, an action takes its payload as `key=value` fields, as in
-`changes.file.select path=app.js`. The list of available actions shows each action's fields; a
-field marked `?` is optional. These commands are also available:
+`changes.file.select path=app.js`. These commands are also available:
 
 | Command | Effect |
 |---|---|
-| `:edit <FormId> field=value` | Edit a form, the way a shell sends field edits to the core's view model |
-| `:set path=value` | Change the fake core's state |
-| `:fail Op.X Error.Name` | Make the next call of an operation fail with that error |
+| `:edit <FormId> field=value` | A form edit, the way a shell sends it to the core's view model |
+| `:git attr=value` | Change the fake repository, then report it like a file watcher (e.g. `:git remote_ahead=1`) |
+| `:set path=value` | Change the app model directly (e.g. `:set settings.prompts.forcePushing=false`) |
+| `:fail Op.X Error.Name` | Make the next git request for that operation fail |
 | `:global` | List the global actions |
-| `:state` | Print the live state |
+| `:model` | Print the app model |

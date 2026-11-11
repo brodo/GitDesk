@@ -4,8 +4,8 @@ import copy
 import json
 import unittest
 
-from uim import (SCHEMA_PATH, Failed, Finished, Machine, MachineError, OpError, Rejected, Session,
-                 schema_errors)
+from uim import (SCHEMA_PATH, App, Failed, Finished, Host, Machine, MachineError, OpError, Rejected, Requested,
+                 Runtime, Shown, schema_errors)
 
 FORMAT_SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
@@ -38,20 +38,63 @@ def dialog(actions, **kw):
     return {"kind": "dialog", "actions": actions, **kw}
 
 
+class ToyApp(App):
+    """A minimal app core: state is a plain dict; every operation becomes one request."""
+
+    def __init__(self, world):
+        self.w = world
+
+    def state(self):
+        return self.w.state
+
+    def prepare(self, call):
+        return None if call.op in self.w.pure else {"op": call.op}
+
+    def apply(self, call, result):
+        self.w.applied.append((call.op, result))
+
+    def apply_error(self, call, error):
+        self.w.applied.append((call.op, error.name))
+
+    def view_model(self, frame):
+        return {"view": frame.view}
+
+    def on_open(self, frame):
+        self.w.opened.append(frame.view)
+
+    def on_close(self, frame):
+        self.w.closed.append(frame.view)
+
+    def on_external(self, kind, data):
+        self.w.state.update(data)
+
+
 class World:
+    """Test executor + app state. `fail[op]` makes the executor raise for that op once."""
+
     def __init__(self, **state):
         self.state = {"ok": True, "forms": {}, **state}
-        self.calls, self.fail = [], {}
-        self.opened, self.closed = [], []
+        self.calls, self.fail, self.pure = [], {}, set()
+        self.opened, self.closed, self.applied = [], [], []
 
-    def run(self, call):
-        self.calls.append(call)
-        if call.op in self.fail:
-            raise self.fail.pop(call.op)
+    def execute(self, req):
+        self.calls.append(req.call)
+        if req.op in self.fail:
+            raise self.fail.pop(req.op)
+        return {"done": req.op}
 
     def session(self, d):
-        return Session(Machine(d, FORMAT_SCHEMA), lambda: self.state, self.run,
-                       on_open=lambda f: self.opened.append(f.view), on_close=lambda f: self.closed.append(f.view))
+        return Driven(Host(Runtime(Machine(d, FORMAT_SCHEMA), ToyApp(self)), {"x": self.execute}))
+
+
+class Driven:
+    """A Host whose runtime queries (stack, is_available, ...) are reachable directly."""
+
+    def __init__(self, host):
+        self.host = host
+
+    def __getattr__(self, name):
+        return getattr(self.host, name) if name in ("start", "send", "notify") else getattr(self.host.runtime, name)
 
 
 class Navigation(unittest.TestCase):
@@ -250,14 +293,85 @@ class Checks(unittest.TestCase):
     def test_live_state_is_checked_against_the_state_schema(self):
         w = World(ok="yes")  # wrong type: the state schema says boolean
         s = w.session(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.ok", "BooleanEquals": True}}})}))
-        s.start()
         with self.assertRaises(ValueError):
-            s.is_available("a")
+            s.start()  # the first Shown computes available actions, which reads the state
 
     def test_quit(self):
         s = World().session(doc({"Home": main({"q": {"do": "quit"}})}))
         s.start()
         self.assertIsInstance(s.send("q"), Finished)
+
+
+class RequestsAndResolve(unittest.TestCase):
+    """The runtime is pure: operations become requests; the caller resolves them."""
+
+    D = doc(
+        views={
+            "Home": main({"run": {"do": "Op.A"}, "pure": {"do": "Op.P"}, "check": {"do": "Op.Check"},
+                          "guarded": {"do": "Op.A", "when": {"Variable": "$.ok", "BooleanEquals": True}}}),
+            "Err": dialog({"close": {"do": "back"}}),
+            "Done": main({"home": {"do": "Home"}}),
+        },
+        operations={"Op.A": {"then": "Done"}, "Op.P": {"then": "Done"},
+                    "Op.Check": {"then": "Done", "errors": {"Form.Invalid": "stay"}}},
+        errors={"*": "Err"},
+    )
+
+    def setUp(self):
+        self.w = World()
+        self.w.pure = {"Op.P"}
+        self.app = ToyApp(self.w)
+        self.rt = Runtime(Machine(copy.deepcopy(self.D), FORMAT_SCHEMA), self.app)
+        self.rt.start()
+
+    def test_operation_becomes_one_request_and_resolve_continues(self):
+        ev = self.rt.send("run")
+        self.assertIsInstance(ev, Requested)
+        self.assertEqual((ev.request.id, ev.request.op, ev.request.payload), (1, "Op.A", {"op": "Op.A"}))
+        self.assertEqual(ev.request.call.action, "run")
+        self.assertEqual(self.w.applied, [], "nothing applied before the result arrives")
+        ev = self.rt.resolve(1, result={"x": 1})
+        self.assertEqual((ev.view, self.w.applied), ("Done", [("Op.A", {"x": 1})]))
+
+    def test_busy_while_a_request_is_pending(self):
+        self.rt.send("run")
+        self.assertEqual(self.rt.available_actions(), [])
+        ev = self.rt.send("run")
+        self.assertIsInstance(ev, Rejected)
+        self.assertIn("busy: waiting for Op.A", ev.reason)
+        self.assertEqual(ev.shown.view, "Home", "the last view shown")
+        with self.assertRaises(ValueError):
+            self.rt.resolve(99, result={})
+
+    def test_error_outcome_reaches_apply_error_and_routes(self):
+        self.rt.send("run")
+        ev = self.rt.resolve(1, error=OpError("Git.Boom", "bad", data={"status": 1}))
+        self.assertEqual((ev.view, ev.error), ("Err", {"name": "Git.Boom", "cause": "bad"}))
+        self.assertEqual(self.w.applied, [("Op.A", "Git.Boom")])
+
+    def test_pure_operation_runs_without_a_request(self):
+        ev = self.rt.send("pure")
+        self.assertIsInstance(ev, Shown)
+        self.assertEqual((ev.view, self.w.applied), ("Done", [("Op.P", None)]))
+
+    def test_prepare_can_fail_early_without_a_request(self):
+        def prepare(call):
+            raise OpError("Form.Invalid", "name taken")
+        self.app.prepare = prepare
+        ev = self.rt.send("check")
+        self.assertEqual((ev.view, ev.error["name"]), ("Home", "Form.Invalid"))
+
+    def test_shown_carries_view_model_and_available_actions(self):
+        self.w.state["ok"] = False
+        ev = self.rt.refresh()
+        self.assertEqual(ev.view_model, {"view": "Home"})
+        self.assertEqual(ev.actions, ["run", "pure", "check"])
+
+    def test_notify_updates_the_app_and_reshows(self):
+        ev = self.rt.notify("watcher", {"ok": False})
+        self.assertNotIn("guarded", ev.actions)
+        self.rt.send("run")
+        self.assertIsInstance(self.rt.notify("watcher", {"ok": True}), Requested, "no re-show while busy")
 
 
 class SchemaSubset(unittest.TestCase):

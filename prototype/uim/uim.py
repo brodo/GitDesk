@@ -7,13 +7,15 @@ the Python 3.9+ standard library.
     python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json   # schema + semantic checks
     python3 prototype/uim/uim.py fmt docs/ux/gitdesk-ui.json     # rewrite in canonical layout
 
-Runtime in short:
+Runtime in short (pure: it never does IO itself):
 
-    session = Session(Machine.load(path), live_state=core_state, run_op=core.run)
-    ev = session.start()                  # Shown(view, params, stack, error)
-    session.available_actions()           # what the shell enables
-    ev = session.send("changes.file.select", {"path": "app.js"})
-                                          # Shown | Rejected(reason) | Finished | Failed
+    rt = Runtime(Machine.load(path), app)      # app: the project's App (model, reducers, view models)
+    ev = rt.start()                            # Shown | Requested(request) | ...
+    ev = rt.send("changes.file.select", {"path": "app.js"})
+                                               # -> Requested(Request(id, "Op.LoadDiff", {...}))
+    ev = rt.resolve(ev.request.id, result={...})   # or error=OpError(...); -> Shown(view, view_model, actions)
+
+`Host` drives a runtime with injected executors, the way the Zig bridge will.
 """
 
 from __future__ import annotations
@@ -33,8 +35,8 @@ TRANSIENT_RANK = {"foldout": 1, "popover": 2, "menu": 3}
 MAX_STEPS = 1000
 
 __all__ = [
-    "MachineError", "OpError", "Machine", "Session", "OpCall", "Frame",
-    "Shown", "Rejected", "Finished", "Failed", "schema_errors",
+    "MachineError", "OpError", "Machine", "App", "Runtime", "Host", "OpCall", "Request", "Frame",
+    "Shown", "Requested", "Rejected", "Finished", "Failed", "schema_errors",
 ]
 
 
@@ -43,12 +45,14 @@ class MachineError(Exception):
 
 
 class OpError(Exception):
-    """Raised by an operation handler. `name` selects the error route, e.g. "Git.MergeConflict"."""
+    """A failed operation. `name` selects the error route, e.g. "Git.MergeConflict". `data` is
+    passed to App.apply_error, e.g. the repository status a conflict left behind."""
 
-    def __init__(self, name: str, cause: str = ""):
+    def __init__(self, name: str, cause: str = "", data: Any = None):
         super().__init__(f"{name}: {cause}" if cause else name)
         self.name = name
         self.cause = cause
+        self.data = data
 
 
 # ───────────────────────────── JSON Schema (subset) ─────────────────────────────
@@ -370,6 +374,10 @@ class Machine:
 
 
 # ───────────────────────────── runtime ─────────────────────────────
+# The runtime is pure: it never does IO, reads a clock or makes random numbers. Every operation
+# becomes exactly one effect request (or none, for operations the app core can do by itself).
+# Whoever drives the runtime runs the request and reports back with resolve(). `Host` below is the
+# reference driver; the Zig bridge plays that role in GitDesk.
 
 @dataclass
 class Frame:
@@ -379,7 +387,7 @@ class Frame:
 
 @dataclass
 class OpCall:
-    """What an operation handler gets: the operation, the user action behind it and its context."""
+    """The context of an operation: which one, the user action behind it, and where it happened."""
     op: str
     action: str | None
     payload: dict
@@ -389,21 +397,75 @@ class OpCall:
 
 
 @dataclass
+class Request:
+    """One effect request. `payload` is what the executor needs; the app core builds it."""
+    id: int
+    op: str
+    payload: dict
+    call: OpCall
+
+
+class App:
+    """The project-specific, side-effect-free part of the core. Subclass and override what you need.
+
+    The runtime calls these hooks; none of them may do IO.
+    """
+
+    def state(self) -> dict:
+        """The live state the machine's conditions read (must match the machine's `state` schema)."""
+        return {}
+
+    def prepare(self, call: OpCall) -> dict | None:
+        """Build the effect request for an operation. Return None when the app core can do the
+        operation itself (no IO needed); then apply() runs right away. Raise OpError to fail early,
+        e.g. Form.Invalid when re-validating a form."""
+        return {}
+
+    def apply(self, call: OpCall, result: Any) -> None:
+        """Reducer for a successful operation (result is None for operations without a request)."""
+
+    def apply_error(self, call: OpCall, error: OpError) -> None:
+        """Reducer for a failed operation, e.g. to take over the repository status a merge conflict left."""
+
+    def view_model(self, frame: Frame) -> dict:
+        """What the shell renders for this view."""
+        return {}
+
+    def on_open(self, frame: Frame) -> None:
+        """A view opened (e.g. set up its form)."""
+
+    def on_close(self, frame: Frame) -> None:
+        """A view closed (e.g. discard its form)."""
+
+    def on_external(self, kind: str, data: Any) -> None:
+        """Something changed outside the app (file watcher, background fetch) and the host reports it."""
+
+
+@dataclass
 class Shown:
-    """The top view changed or was re-shown. The shell renders `view` (over `stack`)."""
+    """The top view changed or was re-shown. The shell renders `view_model` for `view` (over `stack`)
+    and enables exactly the actions in `actions`."""
     view: str
     kind: str
     params: dict
     stack: list[str]
     error: dict | None
+    view_model: dict
+    actions: list[str]
+
+
+@dataclass
+class Requested:
+    """The runtime waits for `request` to be resolved. Until then, send() is rejected as busy."""
+    request: Request
 
 
 @dataclass
 class Rejected:
-    """`send()` refused the action; nothing ran. `shown` is still current."""
+    """`send()` refused the action; nothing ran. `shown` is the last view shown."""
     action: str
     reason: str
-    shown: Shown
+    shown: Shown | None
 
 
 @dataclass
@@ -418,30 +480,38 @@ class Failed:
     cause: str
 
 
-Event = Union[Shown, Rejected, Finished, Failed]
+Event = Union[Shown, Requested, Rejected, Finished, Failed]
 
 
-class Session:
-    def __init__(self, machine: Machine, live_state: Callable[[], dict], run_op: Callable[[OpCall], Any],
-                 on_open: Callable[[Frame], None] | None = None,
-                 on_close: Callable[[Frame], None] | None = None,
-                 check_state: bool = True):
+@dataclass
+class _Pending:
+    request: Request
+    then_override: Any
+    action: str | None
+    payload: dict
+    params: dict
+
+
+class Runtime:
+    """Runs a machine against an App. Pure: drive it with start/send/resolve/notify."""
+
+    def __init__(self, machine: Machine, app: App, check_state: bool = True):
         self.machine = machine
-        self.live_state = live_state
-        self.run_op = run_op
-        self.on_open = on_open
-        self.on_close = on_close
+        self.app = app
         self.check_state = check_state
         self.stack: list[Frame] = []
         self.error: dict | None = None
-        self.trace: list[str] = []
+        self.trace: list[Any] = []
         self.current: Event | None = None
+        self.pending: _Pending | None = None
+        self._last_shown: Shown | None = None
+        self._next_id = 1
 
     # public API ─────────────────────────────────────────────
 
     def start(self) -> Event:
         if self.current is not None:
-            raise RuntimeError("session already started")
+            raise RuntimeError("runtime already started")
         return self._resolve(self.machine.doc["start"], None, {}, {}, None)
 
     @property
@@ -449,15 +519,18 @@ class Session:
         return self.stack[-1]
 
     def available_actions(self) -> list[str]:
-        return [a for a in self.machine.actions_of(self.top.view) if self.is_available(a)]
+        if self.pending or not self.stack:
+            return []
+        return [a for a in self.machine.actions_of(self.top.view) if self._unavailable_reason(a) is None]
 
     def is_available(self, action: str) -> bool:
-        return self._unavailable_reason(action) is None
+        return not self.pending and bool(self.stack) and self._unavailable_reason(action) is None
 
     def send(self, action: str, payload: dict | None = None) -> Event:
-        if not isinstance(self.current, (Shown, Rejected)):
+        if self.pending:
+            return self._reject(action, f"busy: waiting for {self.pending.request.op}")
+        if not self.stack or not isinstance(self.current, (Shown, Rejected)):
             raise RuntimeError("no view is waiting for input")
-        shown = self.current if isinstance(self.current, Shown) else self.current.shown
         payload = {} if payload is None else payload
         reason = self._unavailable_reason(action)
         spec = self.machine.actions_of(self.top.view).get(action)
@@ -466,21 +539,51 @@ class Session:
             if problems:
                 reason = "invalid payload: " + "; ".join(problems)
         if reason is not None:
-            self.current = Rejected(action, reason, shown)
-            return self.current
+            return self._reject(action, reason)
         self.error = None
         payload = {**spec.get("params", {}), **payload}
         params = {**self.top.params, **payload}
         return self._resolve(spec["do"], action, payload, params, spec.get("then"))
 
+    def resolve(self, request_id: int, result: Any = None, error: OpError | None = None) -> Event:
+        """Report the outcome of the pending request: a result, or an OpError."""
+        if self.pending is None or self.pending.request.id != request_id:
+            raise ValueError(f"request {request_id} is not pending")
+        p, self.pending = self.pending, None
+        call = p.request.call
+        if error is None:
+            try:
+                self.app.apply(call, result)
+            except Exception as e:  # noqa: BLE001 - a reducer bug is routed like an error
+                error = OpError("Internal", f"{type(e).__name__}: {e}")
+        if error is not None:
+            return self._on_error(call.op, error, call, p.action, p.payload, p.params)
+        target = p.then_override if p.then_override is not None else self.machine.operations[call.op]["then"]
+        return self._resolve(target, p.action, p.payload, p.params, None)
+
+    def notify(self, kind: str, data: Any = None) -> Event:
+        """Report a change from outside the app. Re-shows the top view unless a request is pending."""
+        self.app.on_external(kind, data)
+        return self.refresh()
+
+    def refresh(self) -> Event:
+        """Re-show the top view after the app changed outside an action, e.g. a form field edit."""
+        if self.pending or not self.stack or not isinstance(self.current, (Shown, Rejected)):
+            return self.current
+        return self._shown()
+
     # internals ──────────────────────────────────────────────
 
+    def _reject(self, action: str, reason: str) -> Rejected:
+        self.current = Rejected(action, reason, self._last_shown)
+        return self.current
+
     def _live(self) -> dict:
-        live = copy.deepcopy(self.live_state())
+        live = copy.deepcopy(self.app.state())
         if self.check_state:
             problems = schema_errors(self.machine.state_schema, live)
             if problems:
-                raise ValueError("live state does not match the machine's state schema:\n  " + "\n  ".join(problems))
+                raise ValueError("app state does not match the machine's state schema:\n  " + "\n  ".join(problems))
         return live
 
     def _unavailable_reason(self, action: str) -> str | None:
@@ -493,19 +596,16 @@ class Session:
             return "not available in the current state"
         if spec.get("validForm"):
             form = self.machine.views[view]["form"]
-            if evaluate({"Variable": f"$.forms.{form}.valid", "BooleanEquals": True}, live) is False:
+            if not evaluate({"Variable": f"$.forms.{form}.valid", "BooleanEquals": True}, live):
                 return f"form {form} is not valid"
         return None
 
     def _push(self, frame: Frame) -> None:
         self.stack.append(frame)
-        if self.on_open:
-            self.on_open(frame)
+        self.app.on_open(frame)
 
     def _pop(self) -> None:
-        frame = self.stack.pop()
-        if self.on_close:
-            self.on_close(frame)
+        self.app.on_close(self.stack.pop())
 
     def _kind(self, view: str) -> str:
         return self.machine.views[view]["kind"]
@@ -527,13 +627,27 @@ class Session:
 
     def _shown(self) -> Shown:
         top = self.top
-        self.current = Shown(top.view, self._kind(top.view), copy.deepcopy(top.params),
-                             [f.view for f in self.stack], copy.deepcopy(self.error))
-        return self.current
+        shown = Shown(top.view, self._kind(top.view), copy.deepcopy(top.params), [f.view for f in self.stack],
+                      copy.deepcopy(self.error), self.app.view_model(top), self.available_actions())
+        self.current = self._last_shown = shown
+        return shown
 
     def _fail(self, error: str, cause: str) -> Failed:
         self.current = Failed(error, cause)
         return self.current
+
+    def _on_error(self, op_name: str, err: OpError, call: OpCall | None, action, payload, params) -> Event:
+        self.error = {"name": err.name, "cause": err.cause}
+        if call is not None:
+            try:
+                self.app.apply_error(call, err)
+            except Exception as e:  # noqa: BLE001
+                return self._fail("Internal", f"apply_error for {op_name}: {type(e).__name__}: {e}")
+        routes = self.machine.operations[op_name].get("errors", {})
+        nxt = next((m[k] for m in (routes, self.machine.errors) for k in (err.name, "*") if k in m), None)
+        if nxt is None:
+            return self._fail(err.name, f"{op_name}: {err.cause} (no error route)")
+        return self._resolve(nxt, action, payload, params, None)
 
     def _resolve(self, target: Any, action: str | None, payload: dict, params: dict, then_override: Any) -> Event:
         for _ in range(MAX_STEPS):
@@ -564,24 +678,66 @@ class Session:
                        "params": params, "payload": payload, "error": self.error}
                 target = next((c["do"] for c in route["cases"] if evaluate(c["when"], ctx)), route["otherwise"])
                 continue
-            # operation
-            op = self.machine.operations[target]
+            # operation: the app core turns it into one effect request, or does it itself
             call = OpCall(target, action, copy.deepcopy(payload), copy.deepcopy(params),
                           self.top.view if self.stack else None, [f.view for f in self.stack])
             try:
-                self.run_op(call)
-            except Exception as e:  # noqa: BLE001 - every handler failure is routed like an error
-                err = e if isinstance(e, OpError) else OpError("Internal", f"{type(e).__name__}: {e}")
-                self.error = {"name": err.name, "cause": err.cause}
-                routes = op.get("errors", {})
-                nxt = next((m[k] for m in (routes, self.machine.errors) for k in (err.name, "*") if k in m), None)
-                if nxt is None:
-                    return self._fail(err.name, f"{target}: {err.cause} (no error route)")
-                target, then_override = nxt, None
-                continue
-            target = then_override if then_override is not None else op["then"]
+                request_payload = self.app.prepare(call)
+                if request_payload is None:
+                    self.app.apply(call, None)
+            except OpError as e:
+                return self._on_error(target, e, None, action, payload, params)
+            except Exception as e:  # noqa: BLE001 - an app-core bug is routed like an error
+                return self._on_error(target, OpError("Internal", f"{type(e).__name__}: {e}"), None,
+                                      action, payload, params)
+            if request_payload is not None:
+                request = Request(self._next_id, target, copy.deepcopy(request_payload), call)
+                self._next_id += 1
+                self.pending = _Pending(request, then_override, action, payload, params)
+                self.current = Requested(request)
+                return self.current
+            target = then_override if then_override is not None else self.machine.operations[target]["then"]
             then_override = None
         return self._fail("Machine.Loop", f"more than {MAX_STEPS} steps without showing a view")
+
+
+class Host:
+    """Reference driver: runs each requested effect through an injected executor and resolves it.
+
+    `executors` maps an executor name to a function Request -> result (raise OpError to fail);
+    `route` picks the executor for a request. In GitDesk, the Zig bridge does this job, with Zig
+    executors for git/files/network and the shell for platform effects."""
+
+    def __init__(self, runtime: Runtime, executors: dict[str, Callable[[Request], Any]],
+                 route: Callable[[Request], str] | None = None):
+        self.runtime = runtime
+        self.executors = executors
+        self.route = route or (lambda _r: next(iter(executors)))
+        self.log: list[tuple[str, Request]] = []
+
+    def start(self) -> Event:
+        return self._drive(self.runtime.start())
+
+    def send(self, action: str, payload: dict | None = None) -> Event:
+        return self._drive(self.runtime.send(action, payload))
+
+    def notify(self, kind: str, data: Any = None) -> Event:
+        return self._drive(self.runtime.notify(kind, data))
+
+    def _drive(self, ev: Event) -> Event:
+        while isinstance(ev, Requested):
+            req = ev.request
+            name = self.route(req)
+            self.log.append((name, req))
+            try:
+                result = self.executors[name](req)
+            except OpError as e:
+                ev = self.runtime.resolve(req.id, error=e)
+            except Exception as e:  # noqa: BLE001 - an executor crash is reported as an error
+                ev = self.runtime.resolve(req.id, error=OpError("Internal", f"{type(e).__name__}: {e}"))
+            else:
+                ev = self.runtime.resolve(req.id, result=result)
+        return ev
 
 
 # ───────────────────────────── canonical formatting ─────────────────────────────

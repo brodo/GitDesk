@@ -1,0 +1,252 @@
+"""End-to-end scenarios: pure runtime + GitDesk app core + fake executors, driven through a Host.
+
+These check that the pieces fit together (the fake git answers what the core asks). Behaviour of
+the core alone is tested in test_gitdesk_app.py, without any executor.
+"""
+
+import unittest
+
+from fake_executors import MACHINE_PATH, FakeGit, FakeShell, gitdesk_host
+from uim import Finished, Machine, Rejected, Shown
+
+MACHINE = Machine.load(MACHINE_PATH)
+
+
+class Driver:
+    def __init__(self, git=None):
+        self.git, self.shell = git or FakeGit(), FakeShell()
+        self.host = gitdesk_host(self.git, self.shell, machine=MACHINE)
+        self.rt, self.app = self.host.runtime, self.host.runtime.app
+        self.ev = self.host.start()
+
+    @property
+    def rejected(self):
+        return isinstance(self.ev, Rejected)
+
+    @property
+    def shown(self) -> Shown:
+        ev = self.ev.shown if self.rejected else self.ev
+        assert isinstance(ev, Shown), self.ev
+        return ev
+
+    @property
+    def view(self):
+        return self.shown.view
+
+    @property
+    def stack(self):
+        return self.shown.stack
+
+    @property
+    def ops(self):
+        return [r.op for _, r in self.host.log[self._mark:]]
+
+    def can(self, action):
+        return self.rt.is_available(action)
+
+    def act(self, action, **payload):
+        self._mark = len(self.host.log)
+        self.ev = self.host.send(action, payload)
+        return self
+
+    def edit(self, form, **values):
+        """A field edit sent to the core's view model; not a machine action."""
+        self.app.edit_form(form, **values)
+        self.ev = self.rt.refresh()
+        return self
+
+    def watcher(self, **repo_changes):
+        """Something changed on disk or on the remote; the file watcher reports a fresh status."""
+        for k, v in repo_changes.items():
+            setattr(self.git.repo, k, v)
+        self.ev = self.host.notify("status", self.git.status())
+        return self
+
+    def form(self, name):
+        return self.app.m["forms"].get(name)
+
+    _mark = 0
+
+
+class Startup(unittest.TestCase):
+    def test_machine_loads(self):
+        self.assertGreater(len(MACHINE.views), 50)
+
+    def test_first_run_onboarding_then_create_repository(self):
+        d = Driver(FakeGit(welcome_completed=False, repositories=()))
+        self.assertEqual(d.view, "WelcomeFlow")
+        self.assertEqual(d.act("welcome.skip").view, "WelcomeConfigureGit")
+        self.assertTrue(d.can("dialog.submit"), "identity is prefilled from git config")
+        d.edit("WelcomeConfigureGit", email="not-an-email")
+        self.assertFalse(d.can("dialog.submit"))
+        d.edit("WelcomeConfigureGit", email="ada@example.com")
+        self.assertEqual(d.act("dialog.submit").view, "NoRepositoriesView")
+        d.act("repository.create.open")
+        self.assertTrue(d.act("dialog.submit").rejected, "name is required")
+        d.edit("CreateRepositoryDialog", name="scratch").act("dialog.submit")
+        self.assertEqual((d.stack, d.ops), (["ChangesView"], ["Op.CreateRepository"]))
+        self.assertTrue(d.can("repository.publish.open"), "a new repository is local only")
+
+    def test_enterprise_sign_in_during_onboarding(self):
+        d = Driver(FakeGit(welcome_completed=False))
+        self.assertEqual(d.act("welcome.signInEnterprise").stack, ["WelcomeFlow", "SignInDialog"])
+        d.edit("SignInDialog", enterprise=True, host="ghe.example.com").act("dialog.submit")
+        self.assertEqual(d.stack, ["WelcomeConfigureGit"])
+        self.assertEqual(d.app.m["account"]["host"], "ghe.example.com")
+
+
+class ChangesAndCommits(unittest.TestCase):
+    def test_commit_only_included_files(self):
+        d = Driver()
+        d.act("changes.file.toggleInclude", path="notes.txt")
+        self.assertEqual(d.ops, [], "excluding is pure core work")
+        d.edit("CommitMessageForm", summary="Update app.js").act("commit.submit")
+        self.assertEqual(d.ops, ["Op.Commit"])
+        self.assertEqual([c["path"] for c in d.git.repo.changes], ["notes.txt"])
+        self.assertEqual(d.git.repo.commits[0]["summary"], "Update app.js")
+        self.assertTrue(d.can("commit.undo"))
+
+    def test_undo_restores_files_and_message(self):
+        d = Driver().edit("CommitMessageForm", summary="Oops").act("commit.submit")
+        d.act("commit.undo")
+        self.assertEqual(d.view, "ConfirmUndoCommitDialog")
+        d.act("dialog.submit")
+        self.assertEqual(d.form("CommitMessageForm")["values"]["summary"], "Oops")
+        self.assertEqual(len(d.shown.view_model["files"]), 2)
+
+    def test_context_menu_discard(self):
+        d = Driver().act("changes.file.contextMenu", path="notes.txt").act("changes.file.discard")
+        self.assertEqual(d.stack, ["ChangesView", "ConfirmDiscardChangesDialog"])
+        d.act("dialog.submit")
+        self.assertEqual([c["path"] for c in d.git.repo.changes], ["app.js"])
+
+    def test_amend_pushed_commit_needs_force_push(self):
+        d = Driver().act("view.history")
+        head = d.shown.view_model["commits"][0]["sha"]
+        d.act("commit.contextMenu", sha=head)
+        self.assertEqual(d.act("commit.amend").view, "AmendRequiresForcePushDialog")
+        d.act("dialog.submit")
+        self.assertEqual(d.form("CommitMessageForm")["values"]["summary"], "Add app.js", "prefilled from HEAD")
+        d.edit("CommitMessageForm", summary="Add app.js properly").act("commit.submit")
+        self.assertEqual(d.ops, ["Op.AmendCommit"])
+        self.assertTrue(d.can("remote.forcePush"))
+
+    def test_stash_and_restore(self):
+        d = Driver()
+        self.assertFalse(d.can("stash.show"))
+        d.act("changes.stashAll").act("stash.show")
+        self.assertEqual(d.view, "StashView")
+        d.act("stash.restore")
+        self.assertEqual((d.stack, len(d.git.repo.changes)), (["ChangesView"], 2))
+
+
+class Remote(unittest.TestCase):
+    def test_push_rejected_fetch_pull_push(self):
+        d = Driver().edit("CommitMessageForm", summary="Mine").act("commit.submit")
+        d.git.repo.remote_ahead = 1  # someone else pushed; we have not fetched
+        d.act("remote.push")
+        self.assertEqual(d.stack, ["ChangesView", "PushRejectedDialog"])
+        d.act("dialog.submit")
+        self.assertEqual((d.ops, d.app.state()["repo"]["remoteStatus"]), (["Op.Fetch"], "diverged"))
+        d.act("remote.pull").act("remote.push")
+        self.assertEqual(d.app.state()["repo"]["remoteStatus"], "upToDate")
+
+    def test_force_push_respects_prompt_setting(self):
+        d = Driver().watcher(ahead=1, behind=1)
+        self.assertEqual(d.act("remote.forcePush").view, "ConfirmForcePushDialog")
+        self.assertEqual(d.act("dialog.submit").ops, ["Op.ForcePush"])
+        d.app.m["settings"]["prompts"]["forcePushing"] = False
+        d.watcher(ahead=1, behind=1)
+        self.assertEqual(d.act("remote.forcePush").ops, ["Op.ForcePush"])
+
+    def test_errors_route_to_dialogs(self):
+        d = Driver()
+        d.git.fail_next("Op.Fetch", "Git.Network", "offline")
+        self.assertEqual(d.act("remote.fetch").view, "ErrorDialog")
+        self.assertEqual(d.act("dialog.submit").view, "ChangesView")
+        d.git.fail_next("Op.Fetch", "Auth.Required")
+        self.assertEqual(d.act("remote.fetch").view, "SignInDialog")
+
+
+class Branches(unittest.TestCase):
+    def test_checkout_with_changes_leaves_them_stashed(self):
+        d = Driver().act("branchList.toggle")
+        self.assertEqual([b["name"] for b in d.shown.view_model["branches"]], ["main", "feature-x"])
+        self.assertEqual(d.act("branch.checkout", branch="feature-x").stack, ["ChangesView", "SwitchBranchDialog"])
+        d.act("dialog.submit", changes="leave")
+        self.assertEqual((d.stack, d.ops), (["ChangesView"], ["Op.StashAndCheckout"]))
+        self.assertEqual((d.git.repo.branch, d.git.repo.changes), ("feature-x", []))
+        self.assertTrue(d.can("stash.show"))
+
+    def test_create_branch_and_publish_with_cmd_p(self):
+        d = Driver().act("branch.new.open")
+        d.edit("CreateBranchDialog", name="feature x")
+        self.assertEqual(d.form("CreateBranchDialog")["errors"], {"name": "A branch named feature-x already exists"})
+        d.edit("CreateBranchDialog", name="feature y").act("dialog.submit")
+        self.assertEqual(d.stack, ["ChangesView", "SwitchBranchDialog"], "the create dialog was replaced")
+        d.act("dialog.submit", changes="bring")
+        self.assertEqual((d.git.repo.branch, len(d.git.repo.changes)), ("feature-y", 2))
+        self.assertTrue(d.can("remote.push") and not d.can("pullRequest.preview"))
+        self.assertEqual(d.act("remote.push").ops, ["Op.PublishBranch"])
+        self.assertTrue(d.can("pullRequest.preview"))
+
+    def test_squash_merge_dialog_gets_its_strategy(self):
+        d = Driver().act("branch.squashMerge.open")
+        self.assertEqual(d.form("MergeDialog")["values"]["strategy"], "squash")
+
+
+class Conflicts(unittest.TestCase):
+    def test_conflict_resolve_continue(self):
+        d = Driver().act("branch.merge.open").edit("MergeDialog", branch="feature-x")
+        d.git.fail_next("Op.Merge", "Git.MergeConflict")
+        d.act("dialog.submit")
+        self.assertEqual(d.stack, ["ChangesView", "ConflictsDialog"])
+        self.assertFalse(d.can("operation.continue"))
+        d.act("dialog.cancel")
+        self.assertEqual(d.shown.view_model["banner"], {"operation": "merge", "conflicts": 1})
+        d.act("conflicts.view").act("conflict.useOurs", path="app.js")
+        self.assertTrue(d.can("operation.continue"))
+        d.act("conflict.undo", path="app.js")
+        self.assertTrue(d.act("operation.continue").rejected)
+        d.act("conflict.useTheirs", path="app.js").act("operation.continue")
+        self.assertEqual((d.stack, d.ops), (["ChangesView"], ["Op.ContinueOperation"]))
+        self.assertIsNone(d.git.repo.operation)
+
+    def test_abort(self):
+        d = Driver().act("branch.merge.open").edit("MergeDialog", branch="feature-x")
+        d.git.fail_next("Op.Merge", "Git.MergeConflict")
+        d.act("dialog.submit").act("operation.abort")
+        self.assertEqual(d.act("dialog.cancel").view, "ConflictsDialog")
+        d.act("operation.abort").act("dialog.submit")
+        self.assertEqual((d.stack, d.git.repo.operation), (["ChangesView"], None))
+
+
+class ShellEffects(unittest.TestCase):
+    def test_copy_and_open_go_to_the_shell(self):
+        d = Driver().act("repositoryList.toggle").act("repository.contextMenu", repository="gitdesk-ux-test")
+        d.act("repository.copyName")
+        self.assertEqual((d.shell.clipboard, d.stack), ("gitdesk-ux-test", ["ChangesView", "RepositoryListFoldout"]))
+        d.act("dismiss").act("app.settings.open").act("git.config.edit")
+        self.assertEqual((d.view, d.shell.opened[-1]["what"]), ("AppSettingsDialog", "git.config.edit"))
+        self.assertEqual([name for name, _ in d.host.log if name == "shell"], ["shell", "shell"])
+
+
+class Navigation(unittest.TestCase):
+    def test_dialogs_return_to_where_they_came_from(self):
+        d = Driver()
+        self.assertEqual(d.act("view.history").stack, ["HistoryView"])
+        self.assertEqual(d.act("app.settings.open").act("dialog.cancel").view, "HistoryView")
+        self.assertTrue(d.act("view.history").rejected, "already there")
+
+    def test_removing_last_repository_shows_blank_slate(self):
+        d = Driver().act("repository.remove.open")
+        self.assertEqual(d.act("dialog.submit", moveToTrash=False).stack, ["NoRepositoriesView"])
+
+    def test_unknown_action_is_rejected_and_quit(self):
+        d = Driver()
+        self.assertTrue(d.act("no.such.action").rejected)
+        self.assertIsInstance(d.act("app.quit").ev, Finished)
+
+
+if __name__ == "__main__":
+    unittest.main()

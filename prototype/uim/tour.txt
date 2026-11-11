@@ -4,23 +4,28 @@ diff.expand hunk=0
 changes.file.select
 changes.file.select path=app.js
 diff.expand hunk=0
-# Discarding from the file's context menu: the menu's params carry the path to the confirmation.
-changes.file.contextMenu path=notes.txt
-changes.file.discard
-dialog.cancel
-# The commit button needs a summary.
-:edit CommitMessageForm summary="Add app.js"
+# Excluding a file is pure core work: no request runs.
+changes.file.toggleInclude path=notes.txt
+# The commit button needs a summary. Only the included file is committed.
+:edit CommitMessageForm summary="Update app.js"
 commit.submit
-# Push, which the remote rejects; fetch, then push again.
-:fail Op.Push Git.PushRejected Newer commits on remote
+# Copying a name is a shell effect.
+repositoryList.toggle
+repository.contextMenu repository=gitdesk-ux-test
+repository.copyName
+dismiss
+# Someone pushed in the meantime (not fetched yet): the push is rejected; fetch, pull, push.
+:git remote_ahead=1
 remote.push
 dialog.submit
+remote.pull
 remote.push
 # A new branch: the core sanitizes the name and rejects names that already exist.
 branch.new.open
 :edit CreateBranchDialog name="feature x"
 :edit CreateBranchDialog name="feature y"
 dialog.submit
+dialog.submit changes=bring
 # An unpublished branch: ⌘P publishes it.
 remote.push
 # Merge with a conflict. The conflicts dialog replaces the merge dialog.
@@ -31,8 +36,4 @@ dialog.submit
 operation.continue
 conflict.useTheirs path=app.js
 operation.continue
-# Dialogs return to the view they were opened from.
-view.history
-app.settings.open
-dialog.cancel
 app.quit

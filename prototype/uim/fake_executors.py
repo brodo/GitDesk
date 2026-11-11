@@ -1,0 +1,323 @@
+"""Fake executors for GitDesk: the IO side, injected into a uim.Host.
+
+- FakeGit stands in for the Zig executors (git, files, network). It keeps a tiny in-memory
+  repository and answers each request with results and a fresh "status" snapshot, the way the real
+  executor re-reads `git status` after every operation.
+- FakeShell stands in for platform effects a shell runs (clipboard, open in browser/editor, ...).
+
+`gitdesk_host()` wires them to a runtime with the routing a real bridge would use.
+"""
+
+from __future__ import annotations
+
+import copy
+import itertools
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+from typing import Any
+
+from gitdesk_app import SHELL_OPS, GitDeskApp
+from uim import Host, Machine, OpError, Request, Runtime
+
+MACHINE_PATH = __import__("pathlib").Path(__file__).resolve().parents[2] / "docs" / "ux" / "gitdesk-ui.json"
+_sha = (f"{n:07x}" for n in itertools.count(0x4e99f16))
+
+
+@dataclass
+class FakeRepo:
+    name: str
+    remote: bool = True
+    branch: str = "main"
+    default: str = "main"
+    branches: list = field(default_factory=lambda: ["main", "feature-x"])
+    published: set = field(default_factory=lambda: {"main", "feature-x"})
+    ahead: int = 0
+    behind: int = 0
+    remote_ahead: int = 0  # commits on the remote that a fetch has not seen yet
+    unpushed_tags: int = 0
+    changes: list = field(default_factory=lambda: [{"path": "app.js", "kind": "modified"},
+                                                   {"path": "notes.txt", "kind": "new"}])
+    stash: list = field(default_factory=list)
+    operation: str | None = None
+    conflicts: list = field(default_factory=list)
+    commits: list = field(default_factory=lambda: [
+        {"sha": next(_sha), "summary": "Add app.js", "pushed": True, "tags": [], "files": []},
+        {"sha": next(_sha), "summary": "Initial commit", "pushed": True, "tags": [], "files": []}])
+
+    def status(self) -> dict:
+        return {
+            "repository": self.name, "branch": self.branch, "defaultBranch": self.default,
+            "branches": list(self.branches), "published": sorted(self.published), "remote": self.remote,
+            "ahead": self.ahead, "behind": self.behind, "unpushedTags": self.unpushed_tags,
+            "changes": copy.deepcopy(self.changes), "stash": bool(self.stash), "operation": self.operation,
+            "conflicts": list(self.conflicts),
+            "commits": [{k: c[k] for k in ("sha", "summary", "pushed", "tags")} for c in self.commits],
+        }
+
+    def commit(self, summary: str, files: list) -> dict:
+        c = {"sha": next(_sha), "summary": summary, "pushed": False, "tags": [], "files": files}
+        self.commits.insert(0, c)
+        self.ahead += 1
+        return c
+
+
+class FakeGit:
+    """Answers core requests from an in-memory repository. `fail_next` injects errors."""
+
+    def __init__(self, welcome_completed: bool = True, repositories: tuple = ("gitdesk-ux-test",)):
+        self.welcome_completed = welcome_completed
+        self.repos = {name: FakeRepo(name) for name in repositories}
+        self.current = repositories[0] if repositories else None
+        self.identity = {"name": "Ada Lovelace", "email": "ada@example.com"}
+        self.account = {"login": "ada"}
+        self.requests: list[Request] = []
+        self._failures: dict[str, list[tuple[str, str]]] = {}
+
+    @property
+    def repo(self) -> FakeRepo:
+        return self.repos[self.current]
+
+    def fail_next(self, op: str, error: str, cause: str = "injected by FakeGit") -> None:
+        self._failures.setdefault(op, []).append((error, cause))
+
+    def status(self) -> dict | None:
+        return self.repo.status() if self.current else None
+
+    def __call__(self, req: Request) -> Any:
+        self.requests.append(req)
+        queued = self._failures.get(req.op)
+        if queued:
+            error, cause = queued.pop(0)
+            if error == "Git.MergeConflict":
+                self.repo.operation, self.repo.conflicts = "merge", ["app.js"]
+                self.repo.changes = [{"path": "app.js", "kind": "modified"}]
+            raise OpError(error, cause, {"status": self.status()} if self.current else None)
+        handler = getattr(self, "op_" + req.op[3:], None)
+        result = handler(req.payload) if handler else {}
+        if self.current and "status" not in (result or {}):
+            result = {**(result or {}), "status": self.status()}
+        return result
+
+    # ── app and repositories ──
+
+    def op_LoadAppState(self, p):
+        return {"welcomeCompleted": self.welcome_completed, "repositories": list(self.repos),
+                "current": self.current, "account": self.account, "identity": dict(self.identity),
+                "settings": {}}
+
+    def op_CompleteWelcome(self, p):
+        self.identity = {k: p[k] for k in ("name", "email")}
+        self.welcome_completed = True
+        return {}
+
+    def op_SaveAppSettings(self, p):
+        self.identity = {k: p[k] for k in ("name", "email")}
+        return {}
+
+    def op_SignIn(self, p):
+        return {"account": {"login": "ada", "host": p.get("host") or "github.com"}}
+
+    def _add(self, name, remote):
+        self.repos[name] = FakeRepo(name, remote=remote, changes=[], published={"main"} if remote else set(),
+                                    branches=["main"])
+        self.current = name
+        return {"repository": name}
+
+    def op_CreateRepository(self, p):
+        return self._add(p["name"], remote=False)
+
+    def op_AddLocalRepository(self, p):
+        return self._add(PurePosixPath(p["path"]).name, remote=False)
+
+    def op_CloneRepository(self, p):
+        return self._add(PurePosixPath(p["source"]).name, remote=True)
+
+    def op_SwitchRepository(self, p):
+        self.current = p["repository"]
+        return {"repository": self.current}
+
+    def op_RemoveRepository(self, p):
+        self.repos.pop(p["repository"], None)
+        self.current = next(iter(self.repos), None)
+        return {"repositories": list(self.repos), "status": self.status()} if self.current else {"repositories": []}
+
+    def op_PublishRepository(self, p):
+        self.repo.remote = True
+        self.repo.published.add(self.repo.branch)
+        for c in self.repo.commits:
+            c["pushed"] = True
+        self.repo.ahead = 0
+
+    # ── remote ──
+
+    def op_Fetch(self, p):
+        self.repo.behind += self.repo.remote_ahead
+        self.repo.remote_ahead = 0
+
+    def op_Pull(self, p):
+        self.repo.behind = 0
+
+    def op_Push(self, p):
+        if self.repo.behind or self.repo.remote_ahead:
+            raise OpError("Git.PushRejected", "Updates were rejected because the remote contains work you do not have",
+                          {"status": self.status()})
+        self._pushed()
+
+    def op_ForcePush(self, p):
+        self.repo.behind = 0
+        self._pushed()
+
+    def op_PublishBranch(self, p):
+        self.repo.published.add(self.repo.branch)
+        self._pushed()
+
+    def _pushed(self):
+        self.repo.ahead = self.repo.unpushed_tags = 0
+        for c in self.repo.commits:
+            c["pushed"] = True
+
+    # ── branches ──
+
+    def op_CreateBranch(self, p):
+        if p["name"] in self.repo.branches:
+            raise OpError("Git.RefExists", f"a branch named {p['name']} already exists")
+        self.repo.branches.append(p["name"])
+
+    def _checkout(self, branch, stash):
+        if stash and self.repo.changes:
+            self.repo.stash, self.repo.changes = self.repo.changes, []
+        self.repo.branch = branch
+        self.repo.ahead = self.repo.behind = 0
+
+    def op_CheckoutBranch(self, p):
+        self._checkout(p["branch"], stash=False)
+
+    def op_StashAndCheckout(self, p):
+        self._checkout(p["branch"], stash=True)
+
+    def op_RenameBranch(self, p):
+        r = self.repo
+        r.branches = [p["to"] if b == p["from"] else b for b in r.branches]
+        r.branch = p["to"] if r.branch == p["from"] else r.branch
+
+    def op_DeleteBranch(self, p):
+        self.repo.branches.remove(p["branch"])
+
+    def op_Merge(self, p):
+        self.repo.commit(f"Merge branch '{p['branch']}' into {self.repo.branch}", [])
+
+    def op_Rebase(self, p):
+        self.repo.ahead += 1
+
+    def op_CherryPick(self, p):
+        self.repo.commit("Cherry-picked commit", [])
+
+    def op_ResolveConflictedFile(self, p):
+        r = self.repo
+        if p["choice"] == "undo":  # choices: ours, theirs, undo
+            r.conflicts = sorted(set(r.conflicts) | {p["path"]})
+        else:
+            r.conflicts = [c for c in r.conflicts if c != p["path"]]
+
+    def op_ContinueOperation(self, p):
+        r = self.repo
+        r.operation, r.conflicts, r.changes = None, [], []
+        r.commit(f"Merge into {r.branch}", [])
+
+    def op_AbortOperation(self, p):
+        r = self.repo
+        r.operation, r.conflicts, r.changes = None, [], []
+
+    # ── working tree and commits ──
+
+    def op_LoadDiff(self, p):
+        return {"diff": {"path": p.get("path"), "canExpand": not p.get("wholeFile", False)}}
+
+    def op_LoadCompare(self, p):
+        return {"ahead": [c["sha"] for c in self.repo.commits if not c["pushed"]], "behind": []}
+
+    def op_Commit(self, p):
+        r = self.repo
+        files = [c for c in r.changes if c["path"] in p["paths"]]
+        r.changes = [c for c in r.changes if c["path"] not in p["paths"]]
+        r.commit(p["summary"], files)
+
+    def op_AmendCommit(self, p):
+        r = self.repo
+        head = r.commits[0]
+        if head["pushed"]:
+            head["pushed"] = False
+            r.ahead, r.behind = 1, 1
+        head["summary"] = p["summary"]
+        r.changes = [c for c in r.changes if c["path"] not in p["paths"]]
+
+    def op_UndoCommit(self, p):
+        r = self.repo
+        head = r.commits.pop(0)
+        r.changes = head["files"] + r.changes
+        r.ahead = max(0, r.ahead - 1)
+        return {"message": head["summary"]}
+
+    def op_GenerateCommitMessage(self, p):
+        return {"summary": "Update " + ", ".join(p["paths"])}
+
+    def op_StashAll(self, p):
+        self.repo.stash, self.repo.changes = self.repo.changes, []
+
+    def op_RestoreStash(self, p):
+        self.repo.changes, self.repo.stash = self.repo.changes + self.repo.stash, []
+
+    def op_DiscardStash(self, p):
+        self.repo.stash = []
+
+    def op_DiscardChanges(self, p):
+        r = self.repo
+        if p.get("all"):
+            r.changes = []
+        elif "paths" in p:
+            r.changes = [c for c in r.changes if c["path"] not in p["paths"]]
+
+    def op_IgnorePath(self, p):
+        r = self.repo
+        pattern = p["pattern"]
+        keep = [c for c in r.changes if not (c["path"] == pattern or (pattern.startswith("*") and
+                                                                      c["path"].endswith(pattern[1:])))]
+        r.changes = keep + [{"path": ".gitignore", "kind": "modified"}]
+
+    def op_CreateTag(self, p):
+        r = self.repo
+        commit = next((c for c in r.commits if c["sha"] == p["sha"]), r.commits[0])
+        commit["tags"].append(p["name"])
+        r.unpushed_tags += 1
+
+    def op_DeleteTag(self, p):
+        for c in self.repo.commits:
+            if c["sha"] == p["sha"]:
+                c["tags"] = []
+
+
+class FakeShell:
+    """Platform effects: records what would have happened."""
+
+    def __init__(self):
+        self.clipboard = ""
+        self.opened: list[dict] = []
+        self.requests: list[Request] = []
+
+    def __call__(self, req: Request) -> Any:
+        self.requests.append(req)
+        if req.op == "Op.CopyToClipboard":
+            self.clipboard = req.payload["text"]
+        elif req.op in ("Op.OpenExternal", "Op.OpenConflictExternally"):
+            self.opened.append(req.payload)
+        return {}
+
+
+def route(req: Request) -> str:
+    return "shell" if req.op in SHELL_OPS else "git"
+
+
+def gitdesk_host(git: FakeGit | None = None, shell: FakeShell | None = None,
+                 app: GitDeskApp | None = None, machine: Machine | None = None) -> Host:
+    runtime = Runtime(machine or Machine.load(MACHINE_PATH), app or GitDeskApp())
+    return Host(runtime, {"git": git or FakeGit(), "shell": shell or FakeShell()}, route)

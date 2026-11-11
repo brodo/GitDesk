@@ -1,21 +1,20 @@
-"""Click through the GitDesk UI machine in a terminal.
+"""Click through the GitDesk UI in a terminal: pure runtime + app core, fake git and shell executors.
 
     python3 prototype/uim/demo.py                                # interactive
     python3 prototype/uim/demo.py < prototype/uim/tour.txt       # scripted
 
-At each view the demo shows the view (and what it is shown over), its parameters and form, the
-actions available right now with their payload fields, and the ones that are disabled. Type an
-action followed by payload fields: `changes.file.select path=app.js`. A field marked `?` is
-optional. Disabled or malformed actions are rejected and nothing runs.
+Each step shows the effect requests that ran (and which executor ran them), then the view: what it
+is shown over, its params, error, view model, available actions with their payload fields (`?`
+marks optional ones) and disabled actions. Type an action with payload fields:
+`changes.file.select path=app.js`.
 
 Commands:
-    :edit CreateBranchDialog name="feature y"
-                                   edit form fields (a view-model call, not a machine action)
-    :set repo.remoteStatus=ahead   change the fake core's live state
-    :fail Op.Push Git.PushRejected make the next call of an operation fail with that error
+    :edit CreateBranchDialog name="feature y"   edit form fields (a view-model call, not an action)
+    :git behind=2                  change the fake repository, then report it like a file watcher
+    :set settings.prompts.forcePushing=false    change the app model directly
+    :fail Op.Push Git.PushRejected make the next git request fail with that error
     :global                        list the global actions (menu bar, toolbar, shortcuts)
-    :state                         print the live state
-    :trace                         targets resolved since the last view
+    :model                         print the app model
     :quit                          exit
 """
 
@@ -28,67 +27,54 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fakeworld import FakeWorld  # noqa: E402
-from uim import Failed, Finished, Rejected, Session, Shown  # noqa: E402
+from fake_executors import FakeGit, FakeShell, gitdesk_host  # noqa: E402
+from uim import Failed, Finished, Rejected, Shown  # noqa: E402
 
 
-def signature(session: Session, action: str) -> str:
-    spec = session.machine.actions_of(session.top.view)[action]
-    schema = session.machine.payload_schema(spec)
+def signature(rt, action: str) -> str:
+    schema = rt.machine.payload_schema(rt.machine.actions_of(rt.top.view)[action])
     required = set(schema.get("required", []))
     fields = [f if f in required else f + "?" for f in schema.get("properties", {})]
     return f"{action}({', '.join(fields)})" if fields else action
 
 
-def list_actions(session: Session, global_only: bool = False) -> tuple[list[str], list[str]]:
-    view = session.machine.views[session.top.view]
-    names = session.machine.global_actions if global_only else (
-        view["actions"] if view.get("global") else session.machine.actions_of(session.top.view))
-    available = [signature(session, a) for a in names if session.is_available(a)]
-    disabled = [a for a in names if not session.is_available(a)]
-    return available, disabled
-
-
-def form_status(world: FakeWorld, form_id: str) -> str:
-    form = world.state["forms"].get(form_id)
-    if form is None:
-        return f"  form {form_id}: (not open)"
-    values = ", ".join(f"{k}={v!r}" for k, v in form["values"].items())
-    line = f"  form {form_id}: {'valid' if form['valid'] else 'INVALID'}  [{values}]"
-    for f, msg in form["errors"].items():
-        line += f"\n    ✖ {f}: {msg}"
-    for f, msg in form["hints"].items():
-        line += f"\n    ℹ {f}: {msg}"
-    return line
-
-
-def show(ev, session: Session, world: FakeWorld) -> None:
-    ops = [t for t in session.trace if isinstance(t, str) and t.startswith("Op.")]
-    session.trace.clear()
+def show(ev, host, logged: int) -> int:
+    rt = host.runtime
+    for executor, req in host.log[logged:]:
+        print(f"  → {executor}: {req.op} {json.dumps(req.payload)}")
     if isinstance(ev, Rejected):
         print(f"  ✖ {ev.action}: {ev.reason}")
-        return
-    if ops:
-        print(f"  ran {', '.join(ops)}")
+        return len(host.log)
     if isinstance(ev, Finished):
         print("\n■ quit")
-        return
+        return len(host.log)
     if isinstance(ev, Failed):
         print(f"\n✖ machine failed: {ev.error} — {ev.cause}")
-        return
-    view = session.machine.views[ev.view]
+        return len(host.log)
+    view = rt.machine.views[ev.view]
     over = f"  (over {' › '.join(ev.stack[:-1])})" if len(ev.stack) > 1 else ""
     print(f"\n▶ {ev.view} [{ev.kind}]{over}  — {view.get('comment', '')}")
     if ev.params:
         print(f"  params: {ev.params}")
     if ev.error:
         print(f"  error: {ev.error['name']} — {ev.error['cause']}")
-    if view.get("form"):
-        print(form_status(world, view["form"]))
-    available, disabled = list_actions(session)
-    print("  actions:  " + (", ".join(available) or "–") + ("  (+ :global)" if view.get("global") else ""))
+    vm = dict(ev.view_model)
+    form = vm.pop("form", None)
+    if vm:
+        print("  view model: " + json.dumps(vm)[:300])
+    if form:
+        print(f"  form: {'valid' if form['valid'] else 'INVALID'} {json.dumps(form['values'])}")
+        for f, msg in form["errors"].items():
+            print(f"    ✖ {f}: {msg}")
+        for f, msg in form["hints"].items():
+            print(f"    ℹ {f}: {msg}")
+    own = view["actions"] if view.get("global") else rt.machine.actions_of(ev.view)
+    print("  actions:  " + (", ".join(signature(rt, a) for a in own if a in ev.actions) or "–")
+          + ("  (+ :global)" if view.get("global") else ""))
+    disabled = [a for a in own if a not in ev.actions]
     if disabled:
         print("  disabled: " + ", ".join(disabled))
+    return len(host.log)
 
 
 def parse_value(text: str):
@@ -99,10 +85,11 @@ def parse_value(text: str):
 
 
 def main() -> int:
-    world = FakeWorld()
-    session = world.session()
-    ev = session.start()
-    show(ev, session, world)
+    git, shell = FakeGit(), FakeShell()
+    host = gitdesk_host(git, shell)
+    app, rt = host.runtime.app, host.runtime
+    ev = host.start()
+    logged = show(ev, host, 0)
     echo = not sys.stdin.isatty()
     while isinstance(ev, (Shown, Rejected)):
         try:
@@ -115,35 +102,44 @@ def main() -> int:
         if not line or line.startswith("#"):
             continue
         cmd, *args = shlex.split(line)
-        fields = {k: parse_value(v) for k, _, v in (a.partition("=") for a in args)}
+        fields = {k: parse_value(v) for k, _, v in (a.partition("=") for a in args) if _}
         if cmd == ":quit":
             return 0
-        if cmd == ":state":
-            print(json.dumps(world.state, indent=2))
-        elif cmd == ":trace":
-            print(" → ".join(map(str, session.trace)) or "(empty)")
+        if cmd == ":model":
+            print(json.dumps(app.m, indent=2, default=sorted))
         elif cmd == ":global":
-            available, disabled = list_actions(session, global_only=True)
-            print("  global:   " + ", ".join(available))
-            print("  disabled: " + (", ".join(disabled) or "–"))
+            print("  global:   " + ", ".join(signature(rt, a) for a in rt.machine.global_actions if a in ev.actions))
+            print("  disabled: " + ", ".join(a for a in rt.machine.global_actions
+                                             if a not in getattr(ev, "actions", [])))
+        elif cmd == ":fail":
+            git.fail_next(args[0], args[1], " ".join(args[2:]) or "injected by demo")
+        elif cmd == ":git":
+            for key, value in fields.items():
+                setattr(git.repo, key, value)
+            ev = host.notify("status", git.status())
+            logged = show(ev, host, logged)
         elif cmd == ":set":
             for key, value in fields.items():
-                world.set(key, value)
-        elif cmd == ":fail":
-            world.fail_next(args[0], args[1], " ".join(args[2:]) or "injected by demo")
+                *parents, last = key.split(".")
+                node = app.m
+                for p in parents:
+                    node = node[p]
+                node[last] = value
+            ev = rt.refresh()
+            logged = show(ev, host, logged)
         elif cmd == ":edit":
             form_id = args[0]
-            if form_id not in world.state["forms"]:
-                print(f"  form {form_id!r} is not open; open forms: {', '.join(sorted(world.state['forms']))}")
+            if form_id not in app.m["forms"]:
+                print(f"  form {form_id!r} is not open; open forms: {', '.join(sorted(app.m['forms']))}")
                 continue
-            world.edit_form(form_id, **{k: v for k, v in fields.items() if k != form_id})
-            print(form_status(world, form_id))
-            print("  actions:  " + (", ".join(list_actions(session)[0]) or "–"))
+            app.edit_form(form_id, **fields)
+            ev = rt.refresh()
+            logged = show(ev, host, logged)
         elif cmd.startswith(":"):
             print(__doc__)
         else:
-            ev = session.send(cmd, fields)
-            show(ev, session, world)
+            ev = host.send(cmd, fields)
+            logged = show(ev, host, logged)
     return 0 if isinstance(ev, Finished) else 1
 
 

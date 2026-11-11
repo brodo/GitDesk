@@ -111,7 +111,7 @@ always a main view. Showing a view changes the stack according to its kind:
 | `dialog` | Closes transient views (foldouts, popovers, menus) on top, then opens on top. If the dialog is already on top, it stays as it is |
 | `foldout` (rank 1), `popover` (rank 2), `menu` (rank 3) | Transient views. Closes transient views on top whose rank is the same or higher, then opens on top. So a menu can open over a foldout, while a second foldout replaces the first |
 
-For each view opened or closed the runtime calls `on_open(frame)` and `on_close(frame)`. The core
+For each view opened or closed the runtime calls the app core's `on_open(frame)` and `on_close(frame)`. The core
 uses these to set up and discard per-view state, such as a dialog's form.
 
 ### 4.1 Actions
@@ -140,7 +140,7 @@ available if three things hold:
 3. Its form is valid, if it has `validForm`.
 
 Availability never depends on the payload. Shells grey out unavailable actions using the same
-check, `Session.is_available(action)`.
+check, `Runtime.is_available(action)`, or read `actions` from the `Shown` event.
 
 **Sending** an action, `send(action, payload)`, works like this:
 1. The action is rejected, and nothing happens, if it isn't available or the payload doesn't match
@@ -183,21 +183,30 @@ applies. A route's conditions can read more than an action's `when`: the live st
 }
 ```
 
-The runtime calls the core with an `OpCall`: the operation name, the user's action, its payload,
-the merged params, and the view stack. An operation doesn't return a value. It changes the live
-state, which the machine then reads.
+The runtime is pure, so it doesn't run operations itself. When it reaches one, it builds an
+`OpCall` (the operation name, the user's action, its payload, the merged params, and the view
+stack) and hands it to the app core. The app core turns it into **one effect request**, or into
+none:
+- **One request.** The runtime returns `Requested(request)` and waits for `resolve(id, …)`. Only
+  one request is pending at a time; while it is, `send()` is rejected as busy.
+- **No request.** If the app core needs no IO, it applies the operation immediately.
+- **An early failure.** The app core raises an error before any request, e.g. `Form.Invalid`.
+
+The executor's result goes to the app core's reducer, which updates the model the machine reads.
+[architecture.md](../architecture.md) describes the full cycle.
 
 - **On success**, the runtime continues with the action's `then` if it has one, otherwise with the
   operation's `then`.
-- **On failure**, the core raises a named error, such as `Git.MergeConflict` or `Form.Invalid`.
-  The runtime picks the first target it finds, in this order:
+- **On failure**, the error has a name, such as `Git.MergeConflict` or `Form.Invalid`. It may come
+  from the executor, or from the app core before any request. The runtime picks the first target
+  it finds, in this order:
   1. the operation's entry for that error name
   2. the operation's `"*"` entry
   3. the top-level `errors` entry for that error name
   4. the top-level `"*"` entry
 
   If none exists, the session fails with `Failed`, because that's a bug in the machine. An
-  unexpected crash in a handler is routed as the error `Internal`.
+  unexpected crash in an executor or in the app core is routed as the error `Internal`.
 - **The error itself**, `{name, cause}`, is attached to every `Shown` event until the user's next
   accepted action clears it. A dialog that a failure leads to, such as `ErrorDialog`, therefore
   receives the error, and a handled error never leaks into later views.
@@ -256,19 +265,33 @@ listed under `state.properties.forms.properties`.
 
 ## 11. Runtime contract
 
-These are the events a session produces, in the reference runtime's names:
+These are the events the runtime produces, in the reference runtime's names:
 
 | Event | Meaning |
 |---|---|
-| `Shown(view, kind, params, stack, error)` | The top view changed or was shown again. Render it |
-| `Rejected(action, reason, shown)` | The action was refused and nothing ran. `shown` is still current |
+| `Shown(view, kind, params, stack, error, view_model, actions)` | The top view changed or was shown again. Render `view_model` and enable exactly `actions` |
+| `Requested(request)` | Run `request` (id, op, payload) and report back with `resolve` |
+| `Rejected(action, reason, shown)` | The action was refused and nothing ran: not available, an invalid payload, or busy. `shown` is the last view shown |
 | `Finished` | `quit` was reached |
 | `Failed(error, cause)` | The machine is broken: an error with no route, or more than 1000 steps without showing a view |
 
-The host side has this API:
-- `start()` begins the session.
+The runtime has this API:
+- `start()` begins.
 - `send(action, payload)` delivers a user action.
+- `resolve(request_id, result=… | error=…)` reports an effect's outcome.
+- `notify(kind, data)` reports a change from outside, such as a file watcher.
+- `refresh()` shows the top view again, e.g. after a form edit.
 - `available_actions()` and `is_available(action)` report what can be done in the top view.
-- The host supplies `live_state()`, `run_op(call)`, `on_open(frame)` and `on_close(frame)`.
 
-The Zig core is expected to provide the same model over its C ABI.
+The project supplies an `App` with these hooks; none of them may do IO:
+- `state()`
+- `prepare(call)`
+- `apply(call, result)`
+- `apply_error(call, error)`
+- `view_model(frame)`
+- `on_open(frame)`
+- `on_close(frame)`
+- `on_external(kind, data)`
+
+The Zig core is expected to provide the same model over its C ABI (see
+[architecture.md](../architecture.md), section 6).
