@@ -1,4 +1,4 @@
-# GitDesk UI machine format (`gitdesk-ui-machine/1`)
+# UI machine format (`ui-machine/1`)
 
 This document specifies the format of [gitdesk-ui.json](gitdesk-ui.json). The Zig core runs the
 machine; the shells use it to know what to render and which controls to enable. The names come
@@ -28,7 +28,7 @@ Why GitDesk uses a format of its own: [ADR 0002](../adr/0002-own-ui-machine-form
 ```json
 {
   "$schema": "./ui-machine.schema.json",
-  "format": "gitdesk-ui-machine/1",
+  "format": "ui-machine/1",
   "comment": "…",
   "start": "Op.LoadAppState",
   "errors": { "*": "ErrorDialog" },
@@ -43,7 +43,7 @@ Why GitDesk uses a format of its own: [ADR 0002](../adr/0002-own-ui-machine-form
 
 | Key | Required | Meaning |
 |---|---|---|
-| `format` | yes | Always `"gitdesk-ui-machine/1"`. Incompatible changes bump the number |
+| `format` | yes | Always `"ui-machine/1"`. Incompatible changes bump the number |
 | `start` | yes | Where the machine starts (a [target](#2-names-and-targets)), usually an operation that loads app state |
 | `state` | yes | JSON Schema of the live state the core publishes (section 7) |
 | `views` | yes | The screens, dialogs, foldouts, popovers and menus (section 3) |

@@ -12,7 +12,7 @@ FORMAT_SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
 def doc(views, operations=None, routes=None, start="Home", global_=None, errors=None, state_props=None):
     d = {
-        "format": "gitdesk-ui-machine/1",
+        "format": "ui-machine/1",
         "start": start,
         "state": {"type": "object", "properties": state_props or {
             "ok": {"type": "boolean"},

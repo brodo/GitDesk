@@ -1,4 +1,4 @@
-"""uim: loader, checker and reference runtime for the GitDesk UI machine format.
+"""uim: loader, checker and reference runtime for the UI machine format.
 
 The format is specified in docs/ux/ui-machine-format.md, and its JSON Schema is
 docs/ux/ui-machine.schema.json. This module is the executable reference for both. It only uses
@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Union
 
-FORMAT = "gitdesk-ui-machine/1"
+FORMAT = "ui-machine/1"
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "docs" / "ux" / "ui-machine.schema.json"
 RESERVED_TARGETS = ("back", "home", "stay", "quit")
 TRANSIENT_RANK = {"foldout": 1, "popover": 2, "menu": 3}

@@ -1,6 +1,6 @@
 {
   "$schema": "./ui-machine.schema.json",
-  "format": "gitdesk-ui-machine/1",
+  "format": "ui-machine/1",
   "comment": "GitDesk UI state machine, modelled on GitHub Desktop. Names: ui-catalog.md. Format: ui-machine-format.md.",
   "start": "Op.LoadAppState",
   "errors": {"Cancelled": "stay", "*": "ErrorDialog"},

@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "ui-machine.schema.json",
-  "title": "GitDesk UI machine",
-  "description": "File format for GitDesk's UI state machine. Semantics: docs/ux/ui-machine-format.md.",
+  "title": "UI machine",
+  "description": "File format of a UI state machine. Semantics: docs/ux/ui-machine-format.md.",
   "type": "object",
   "required": ["format", "start", "state", "views", "operations"],
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
-    "format": { "const": "gitdesk-ui-machine/1" },
+    "format": { "const": "ui-machine/1" },
     "comment": { "type": "string" },
     "start": { "$ref": "#/$defs/target", "description": "Where the machine starts, usually an operation that loads app state." },
     "state": { "type": "object", "description": "JSON Schema of the live state the core publishes. Conditions read it." },
