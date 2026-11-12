@@ -1,0 +1,16 @@
+.{
+    .name = .gitdesk,
+    .version = "0.0.0",
+    .fingerprint = 0xd4fe4ef27986112d, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .uim = .{ .path = "uim" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "docs/ux/gitdesk-ui.json",
+        "test",
+        "uim",
+    },
+}

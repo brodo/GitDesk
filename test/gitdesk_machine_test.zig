@@ -2,7 +2,8 @@
 //! tables line up with its enums.
 
 const std = @import("std");
-const m = @import("uim").machine;
+const uim = @import("uim");
+const m = uim.machine;
 const g = @import("gitdesk_machine");
 
 test "enums and tables have the same order" {
@@ -50,4 +51,14 @@ fn checkTarget(t: m.Target) !void {
         .replace => |inner| try checkTarget(inner.*),
         .back, .home, .stay, .quit => {},
     }
+}
+
+test "the machine starts by loading the app state" {
+    // An app core without hooks: every operation becomes an empty request.
+    var app: struct {} = .{};
+    const rt = try uim.Runtime.create(std.testing.allocator, &g.machine, uim.App.of(&app), .{ .check_state = false });
+    defer rt.destroy();
+    const ev = try rt.start();
+    try std.testing.expect(ev == .requested);
+    try std.testing.expectEqualStrings("Op.LoadAppState", ev.requested.op_name);
 }

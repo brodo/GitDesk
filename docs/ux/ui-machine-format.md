@@ -9,7 +9,7 @@ from the [UI catalog](ui-catalog.md).
 | [ui-machine.schema.json](ui-machine.schema.json) | JSON Schema of the file format. Gives editors completion and structural checks |
 | [gitdesk-ui.json](gitdesk-ui.json) | The machine itself, edited by hand |
 | [prototype/uim/uim.py](../../prototype/uim/uim.py) | Reference checker and runtime. Where this text and the code disagree, the code wins until one of them is fixed |
-| [uim/](../../uim/README.md) | The Zig library: `uim-gen` compiles the machine into Zig tables at build time, and `Runtime` runs them |
+| [uim/](../../uim/README.md) | The Zig library: `uim-gen` compiles the machine into Zig tables at build time, and `Runtime` runs them. `zig build test` at the root of the repository checks the tables generated from `gitdesk-ui.json` |
 
 The file has a checker and a canonical layout:
 
