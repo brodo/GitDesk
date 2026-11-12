@@ -3,12 +3,6 @@
 Small things that are known and not done. Larger open questions are in
 [docs/architecture.md](docs/architecture.md), section 8.
 
-## UI machine library in Zig (`uim`)
-
-- [ ] **Move the remaining checks into the generator.** Variables against the state schema,
-  `$.payload`/`$.error`/`$.params` scoping, required params and their types, dropped params,
-  detached operations and reachability are only checked by `prototype/uim/uim.py check`.
-
 ## GitDesk app core (`prototype/uim/gitdesk_app.py`)
 
 - [ ] **Port the app core to Zig and export the C ABI.** The host and `uim.abi` are there, but
