@@ -377,7 +377,7 @@ crashing the UI. The live-state schema check (section 7) catches the bugs this c
 `$.history`, `$.settings` and `$.forms`.
 - **Loading:** the checker makes sure every variable used in a condition exists in this schema.
 - **Running:** the runtime can check the live state against the schema each time it evaluates
-  something (`check_state`, on by default in the prototype).
+  something (`check_state`, on by default in the prototype and in debug builds of the Zig runtime).
 - **Reserved names:** `view`, `params`, `payload` and `error` can't be top-level state keys; the
   runtime adds them.
 

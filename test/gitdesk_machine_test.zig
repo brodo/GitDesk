@@ -60,5 +60,5 @@ test "the machine starts by loading the app state" {
     defer rt.destroy();
     const ev = try rt.start();
     try std.testing.expect(ev == .requested);
-    try std.testing.expectEqualStrings("Op.LoadAppState", ev.requested.op_name);
+    try std.testing.expectEqualStrings("Op.LoadAppState", ev.requested.call.op_name);
 }
