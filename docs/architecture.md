@@ -181,6 +181,11 @@ carries `actions`, the available actions, so shells enable controls without eval
   - What: Operation modes, tasks, stale snapshots, progress, cancelling, typed checks, paging
   - Uses: `Host` + fakes; `FakeGit.hold` keeps a request in flight
   - Prototype: `test_gitdesk_concurrency_and_scale.py`
+- Host
+  - What: The mailbox, the callbacks, executors on worker threads, shell effects, timers and the C
+    ABI; messages from many threads at once
+  - Uses: `Host` + a toy `App` and executor, on real threads
+  - Zig: `uim/test/host_test.zig`
 - Executors
   - What: Real git against temporary repositories
   - Uses: Zig tests
@@ -295,45 +300,89 @@ return values:
   safe from anywhere, including inside the callback. Query calls like `gd_slice` wait for the core
   thread, so they must be made from the UI thread, never from inside the callback.
 
-### 6.4 C ABI (sketch)
+### 6.4 The host
+
+Why: [ADR 0016](adr/0016-the-host-runs-on-std-io.md).
+
+`uim.Host` (`uim/src/host.zig`) is the core thread. It is built from a runtime, an `Io`, the
+routes, the timers and two callbacks, and it has one function per message of §6.2.
+
+- **The mailbox** is an unbounded queue. A message call copies its data, queues it and returns;
+  it never waits for the core thread.
+- **Executors.** A route names the executor of an operation. The host copies the request into a
+  *job* and runs the executor on a thread of the `Io`. The executor returns the outcome or reports
+  progress through the job. A request that is cancelled, or that a newer one replaced, has its job
+  marked as cancelled, and the executor is told.
+- **Shell effects.** An operation without a route goes to the effect callback. The shell reports
+  its outcome with `resolve`.
+- **Timers.** A timer names a task and an interval. The host starts the task at each interval; a
+  task that can't start then is skipped without an event.
+- **Events.** Each message ends in at most one event for the callback: `shown`, `rejected`,
+  `finished` or `failed`. While the machine waits for a blocking request, the event is a `shown`
+  with `busy` set.
+- **Wrong calls.** A message that breaks the runtime's contract (an action before `start`,
+  cancelling an operation that isn't cancellable, text that isn't JSON) ends in `rejected`. A
+  result, a progress report or a cancel for a request that is no longer in flight is dropped.
+- **Out of memory.** If the host can't queue or handle a message, it reports `failed` with the
+  error `OutOfMemory` once and handles nothing after that.
+- **Shutting down.** Destroying the host handles the messages queued so far, tells every executor
+  to stop, and waits for them.
+
+### 6.5 C ABI
+
+Why the memory rules: [ADR 0017](adr/0017-strings-across-the-c-abi.md).
 
 ```c
-// All payloads are UTF-8 JSON. Types for Swift, C# and Vala are generated from the machine file.
-typedef void (*gd_event_fn)(void* ctx, const char* event_json);   // Shown | Rejected | Finished | Failed
-typedef void (*gd_effect_fn)(void* ctx, uint64_t request_id,       // a shell effect to run, e.g.
-                             const char* op, const char* payload_json); // Op.CopyToClipboard {"text": …}
+// All strings are UTF-8; payloads are JSON. Types for Swift, C# and Vala are generated from the machine file.
+typedef void (*gd_event_fn)(void* ctx, const char* event_json);    // shown | rejected | finished | failed
+typedef void (*gd_effect_fn)(void* ctx, uint64_t request_id,        // a shell effect to run, e.g.
+                             const char* op, const char* payload_json,  // Op.CopyToClipboard {"text": …}
+                             const char* subject_json);             // what it acts on (§7.1)
 
-gd_core* gd_create(const char* machine_json, gd_event_fn on_event, gd_effect_fn on_effect, void* ctx);
-void     gd_destroy(gd_core*);
+gd_core* gd_create(gd_event_fn on_event, gd_effect_fn on_effect, void* ctx);  // NULL if it fails
+void     gd_destroy(gd_core*);  // stops every thread; not from inside a callback
 
 // Messages: queued for the core thread; they return immediately. Outcomes arrive via on_event.
 void gd_start (gd_core*);
-// `revision` is that of the Shown event the user acted on; a stale message is refused (§6.3).
+// `revision` is that of the shown event the user acted on; a stale message is refused (§6.3).
 void gd_send  (gd_core*, uint64_t revision, const char* action, const char* payload_json);
 void gd_edit  (gd_core*, uint64_t revision, const char* form, const char* fields_json);  // form field edits
-void gd_resolve(gd_core*, uint64_t request_id, const char* outcome_json);  // outcome of a shell effect
+// The outcome of a shell effect: {"result": …} or {"error": {"name": …, "cause": …, "data": …}}
+void gd_resolve(gd_core*, uint64_t request_id, const char* outcome_json);
 void gd_cancel(gd_core*, uint64_t request_id);
 void gd_notify(gd_core*, const char* kind, const char* data_json);         // e.g. "appActivated"
 
-// Queries: answered by the core thread from memory (never IO). Call from the UI thread, not from on_event.
+// Queries: answered by the core thread from memory (never IO). Call from the UI thread, not from a callback.
 char* gd_slice(gd_core*, uint64_t revision, const char* list,                 // a window of a long list;
                uint32_t offset, uint32_t limit);                              // NULL if the revision is stale
                                                                               // or the view has no such list
-void  gd_free (char*);
+void  gd_free (gd_core*, char*);                                              // frees what gd_slice returned
 ```
 
+The functions are `uim.abi.Abi(Project)` (`uim/src/abi.zig`), generic over the project's app
+core, routes and timers. `uim.abi.exportAll(Project, "gd")` exports them under a prefix. The
+machine is compiled into the core, so the shell doesn't pass it.
+
+- **Strings.** A string passed to a callback is valid only during the callback; the shell copies
+  what it keeps. A string passed to a function is copied before the function returns. The string
+  `gd_slice` returns belongs to the shell until it calls `gd_free`. A payload may be `NULL`.
+- **Events** are one JSON object each, with a `type`:
+  - `shown`: `view`, `kind`, `params`, `stack`, `error`, `viewModel`, `actions`, `busy`, `running`
+    and `revision`
+  - `rejected`: `action` and `reason`
+  - `finished`
+  - `failed`: `error` and `cause`
+
 Several things stay inside the Zig core and have no ABI functions:
-- the Zig executors, which post `resolve` and `progress`
+- the Zig executors, which return outcomes and report progress
 - the file watcher, which posts `notify`
-- the timers, which post `start_task`
+- the timers, which start tasks
 
 The shells see only the events and the shell effects. JSON keeps the bridge easy to debug; a
 binary encoding can replace it later, behind the generated types.
 
 **In the prototype**, `uim.Host` stands in for the core thread. It turns `Requested` events into
-executor calls and resolves them synchronously, or later with `DEFER`. It doesn't model threads;
-the core's logic doesn't need them, and only the executor and bridge tests have to deal with real
-concurrency.
+executor calls and resolves them synchronously, or later with `DEFER`. It doesn't model threads.
 
 ## 7. Requests beside the user, cancelling, typed requests and long lists
 
@@ -458,8 +507,5 @@ request runs:
 - Typed error data, and code generation from the schemas.
 - How the Zig executors queue git commands per repository, and whether a fetch started by a task
   should be skipped or wait while another git command runs.
-- How the mailbox and the event callback are implemented in Zig, and a stress test for them.
 - How several windows share a core: one view stack per window or one core per window, and what
   they share (the model of a repository, requests in flight, settings).
-- Who owns memory across the C ABI: how long an event or view model handed to a shell stays
-  valid, and who frees it.
