@@ -89,6 +89,12 @@ _TYPES = {
     "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
     "null": lambda v: v is None,
 }
+# The order in which the checker names types, and tells the type of a constant.
+_TYPE_ORDER = ("null", "boolean", "integer", "number", "string", "array", "object")
+
+
+def _a(noun: str) -> str:
+    return f"an {noun}" if noun[0] in "aeiou" else f"a {noun}"
 
 
 def _resolve_ref(root: dict, ref: str) -> dict:
@@ -332,42 +338,64 @@ class Machine:
         return set(forms.get("properties", {}))
 
     # checks ─────────────────────────────────────────────────
+    # Problems are reported as "location: message", with the location as a path into the machine
+    # file. The Zig loader (uim/src/load.zig, uim/src/check.zig) reports the same ones.
+
+    def _where(self, name: str) -> str:
+        return f"$.{self.kind_of(name)}s.{name}"
+
+    def _action_where(self, view: str, action: str) -> str:
+        """Where an action a view accepts is defined: in the view, or among the global ones."""
+        return f"$.views.{view}.actions.{action}" if action in self.views[view]["actions"] else f"$.global.{action}"
 
     def _state_path_exists(self, path: str) -> bool:
-        node = self.state_schema
+        """Is the variable declared in the live-state schema? An object that doesn't list its
+        properties has every name, unless it forbids additional ones."""
+        node: Any = self.state_schema
         for key in path.split(".")[1:]:
-            if "$ref" in node:
-                node = _resolve_ref(self.state_schema, node["$ref"])
+            for _ in range(32):
+                if not (isinstance(node, dict) and isinstance(node.get("$ref"), str)):
+                    break
+                try:
+                    node = _resolve_ref(self.state_schema, node["$ref"])
+                except MachineError:
+                    return False  # reported as a $ref that can't be resolved
+            if not isinstance(node, dict):
+                return False
             props = node.get("properties")
             if props is None:
                 return node.get("type") == "object" and node.get("additionalProperties", True) is not False
-            if key not in props:
+            if not isinstance(props, dict) or key not in props:
                 return False
             node = props[key]
         return True
 
     def _check(self) -> list[str]:
+        """Every problem of the machine. The checks come in steps, and each step after the first
+        only runs on a machine without problems so far: reachability, then detached operations,
+        then params."""
         p: list[str] = []
         seen: dict[str, str] = {}
         for section in ("views", "routes", "operations"):
             for name in self.doc.get(section, {}):
                 if name in seen:
-                    p.append(f"{name}: defined in both {seen[name]} and {section}")
-                seen[name] = section
+                    p.append(f'$.{section}: "{name}" is already defined as {_a(seen[name])}')
+                else:
+                    seen[name] = section[:-1]
                 if name in RESERVED_TARGETS:
-                    p.append(f"{name}: reserved word used as a name")
+                    p.append(f'$.{section}: "{name}" is a reserved word')
         forms = self.form_ids()
         state_roots = set(self.state_schema.get("properties", {}))
         for reserved in ("view", "params", "payload", "error"):
             if reserved in state_roots:
-                p.append(f"state.{reserved}: reserved for the runtime")
+                p.append(f'$.state.properties: "{reserved}" is reserved for the runtime')
 
         def target(where: str, t: Any) -> None:
             name = t["replace"] if isinstance(t, dict) else t
             if isinstance(t, dict) and name in RESERVED_TARGETS:
-                p.append(f"{where}: cannot replace with {name!r}")
-            if name not in RESERVED_TARGETS and self.kind_of(name) is None:
-                p.append(f"{where}: unknown target {name!r}")
+                p.append(f'{where}: "replace" needs a view, route or operation, not "{name}"')
+            elif name not in RESERVED_TARGETS and self.kind_of(name) is None:
+                p.append(f'{where + ".replace" if isinstance(t, dict) else where}: unknown target "{name}"')
 
         def declared(views: list[str]) -> set[str]:
             names: set[str] = set()
@@ -375,17 +403,20 @@ class Machine:
                 try:
                     names |= set(self.params_schema(v).get("properties", {}))
                 except MachineError:
-                    pass  # reported as an unresolvable $ref below
+                    pass  # reported as a $ref that can't be resolved
             return names
 
         def condition(where: str, cond: dict, roots: set[str], params: set[str] | None = None) -> None:
+            """`roots` is what the condition may read besides the live state and `$.view`; `params`
+            are the params of the view it belongs to, or None where any may be read."""
             for var in _variables(cond):
-                root = var.split(".")[1]
-                if root in ("view", "params", "payload", "error"):
-                    if root not in roots:
+                path = var.split(".")[1:]
+                if path[0] == "view":
+                    continue
+                if path[0] in ("params", "payload", "error"):
+                    if path[0] not in roots:
                         p.append(f"{where}: {var} is not available here")
-                    elif root == "params" and params is not None and len(var.split(".")) > 2 \
-                            and var.split(".")[2] not in params:
+                    elif path[0] == "params" and params is not None and len(path) > 1 and path[1] not in params:
                         p.append(f"{where}: {var} is not a declared param of the view")
                 elif not self._state_path_exists(var):
                     p.append(f"{where}: {var} is not in the state schema")
@@ -393,84 +424,91 @@ class Machine:
         def actions(where: str, acts: dict, view: dict | None, params: set[str]) -> None:
             for name, spec in acts.items():
                 w = f"{where}.{name}"
-                target(w, spec["do"])
+                target(f"{w}.do", spec["do"])
                 if "then" in spec:
-                    target(f"{w}.then", spec["then"])
                     if self.kind_of(spec["do"] if isinstance(spec["do"], str) else "") != "operation":
-                        p.append(f"{w}: 'then' only applies when 'do' is an operation")
+                        p.append(f'{w}: "then" is only allowed when "do" is an operation')
+                    target(f"{w}.then", spec["then"])
                 if "when" in spec:
-                    condition(f"{w}.when", spec["when"], {"view", "params"}, params)
+                    condition(f"{w}.when", spec["when"], {"params"}, params)
+                if spec.get("validForm") and not (view and view.get("form")):
+                    p.append(f'{w}: "validForm" is used on a view without a form')
                 for dropped in spec.get("drop", []):
                     if dropped not in params:
-                        p.append(f"{w}: drops {dropped!r}, which is not a declared param of the view")
-                if spec.get("validForm") and not (view and view.get("form")):
-                    p.append(f"{w}: validForm needs a view with a form")
-                try:
-                    schema_errors(self.payload_schema(spec), {}, self.doc)
-                except MachineError as e:
-                    p.append(f"{w}.payload: {e}")
+                        p.append(f'{w}: drops "{dropped}", which is not a declared param of the view')
 
-        actions("global", self.global_actions, None, declared([n for n, v in self.views.items() if v.get("global")]))
+        # A global action may read and drop what at least one global view declares.
+        actions("$.global", self.global_actions, None, declared([n for n, v in self.views.items() if v.get("global")]))
         for name, view in self.views.items():
+            w = f"$.views.{name}"
             if view.get("form") and view["form"] not in forms:
-                p.append(f"{name}.form: {view['form']!r} is not under state.properties.forms")
+                p.append(f'{w}: form "{view["form"]}" is not declared under state.properties.forms.properties')
             if view["kind"] != "main" and not view["actions"]:
-                p.append(f"{name}: a {view['kind']} needs at least one action to leave it")
-            actions(name, view["actions"], view, declared([name]))
+                p.append(f"{w}: a {view['kind']} needs at least one action, so it can be left")
+            actions(f"{w}.actions", view["actions"], view, declared([name]))
             if "requires" in view:
                 leave = view["requires"]["otherwise"]
-                condition(f"{name}.requires.holds", view["requires"]["holds"], {"view", "params"}, declared([name]))
                 if leave in ("back", "home"):
                     if view["kind"] == "main":
-                        p.append(f"{name}.requires.otherwise: a main view cannot go {leave!r}")
-                elif self.kind_of(leave) != "view" or leave == name:
-                    p.append(f"{name}.requires.otherwise: must be 'back', 'home' or another view")
+                        p.append(f'{w}.requires: a main view\'s "otherwise" must name a view')
+                elif leave == name:
+                    p.append(f'{w}.requires: "otherwise" can\'t be the view itself')
+                elif self.kind_of(leave) != "view":
+                    kind = self.kind_of(leave)
+                    p.append(f'{w}.requires: "otherwise" must be back, home or a view, not '
+                             + (f'the {kind} "{leave}"' if kind else f'"{leave}"'))
+                condition(f"{w}.requires.holds", view["requires"]["holds"], {"params"}, declared([name]))
         for name, route in self.routes.items():
             for i, case in enumerate(route["cases"]):
-                condition(f"{name}.cases[{i}]", case["when"], {"view", "params", "payload", "error"})
-                target(f"{name}.cases[{i}]", case["do"])
-            target(f"{name}.otherwise", route["otherwise"])
+                condition(f"$.routes.{name}.cases[{i}].when", case["when"], {"params", "payload", "error"})
+                target(f"$.routes.{name}.cases[{i}].do", case["do"])
+            target(f"$.routes.{name}.otherwise", route["otherwise"])
         for name, op in self.operations.items():
-            target(f"{name}.then", op["then"])
+            target(f"$.operations.{name}.then", op["then"])
             for err, t in op.get("errors", {}).items():
-                target(f"{name}.errors.{err}", t)
+                target(f"$.operations.{name}.errors.{err}", t)
         for err, t in self.errors.items():
-            target(f"errors.{err}", t)
-        target("start", self.doc["start"])
+            target(f"$.errors.{err}", t)
+        target("$.start", self.doc["start"])
         for name, task in self.tasks.items():
             if name in seen:
-                p.append(f"{name}: task name also used in {seen[name]}")
+                p.append(f'$.tasks: "{name}" is already defined as {_a(seen[name])}')
             if self.kind_of(task["op"]) != "operation":
-                p.append(f"tasks.{name}.op: {task['op']!r} is not an operation")
+                p.append(f'$.tasks.{name}: "op" must name an operation')
             if "when" in task:
-                condition(f"tasks.{name}.when", task["when"], {"view"})
+                condition(f"$.tasks.{name}.when", task["when"], set())
         for name, invariant in self.invariants.items():
-            condition(f"invariants.{name}", invariant["holds"], {"view"})
-        for name, op in self.operations.items():
-            for key in ("request", "result"):
-                if key in op:
-                    p += [f"{name}.{key}: {e}" for e in self._unresolved_refs(op[key])]
-        for where, schema in [("state", self.state_schema)] + [
-                (f"{v}.{a}.payload", spec["payload"]) for v, view in self.views.items()
-                for a, spec in view["actions"].items() if "payload" in spec] + [
-                (f"{n}.params", spec["params"]) for section in (self.views, self.operations)
-                for n, spec in section.items() if "params" in spec]:
-            p += [f"{where}: {e}" for e in self._unresolved_refs(schema, self.state_schema if where == "state"
+            condition(f"$.invariants.{name}.holds", invariant["holds"], set())
+        for where, schema in self._schemas():
+            p += [f"{where}: {e}" for e in self._unresolved_refs(schema, self.state_schema if where == "$.state"
                                                                  else self.doc)]
         p += self._unsupported_keywords()
         if not p:
-            p += [f"{n}: unreachable from start" for n in sorted(set(seen) - self._reachable())]
+            p += [f'{self._where(n)}: can\'t be reached from "start" or a task'
+                  for n in seen if n not in self._reachable()]
         if not p:
             p += self._detached_problems()
         if not p:
             p += self._missing_params()
         return p
 
+    def _schemas(self) -> list[tuple[str, Any]]:
+        """Every schema of the machine with its location, except `$defs`."""
+        found: list[tuple[str, Any]] = [("$.state", self.state_schema)]
+        for where, acts in [("$.global", self.global_actions)] + [
+                (f"$.views.{v}.actions", view["actions"]) for v, view in self.views.items()]:
+            found += [(f"{where}.{a}.payload", spec["payload"]) for a, spec in acts.items() if "payload" in spec]
+        for section, keys in (("views", ("params",)), ("operations", ("params", "request", "result"))):
+            for name, spec in self.doc[section].items():
+                found += [(f"$.{section}.{name}.{key}", spec[key]) for key in keys if key in spec]
+        return found
+
     def _detached_problems(self) -> list[str]:
-        """A detached operation holds the slot and its origin view may be gone when it ends. So its
-        `then` cannot start another blocking or detached operation, and its error routes cannot
-        close a view."""
+        """A detached operation holds the slot, and the view it started in may be gone when it
+        ends. So its `then` cannot start another blocking or detached operation, and its error
+        routes cannot close a view."""
         found: list[str] = []
+        exclusive = "a detached operation can't continue with a blocking or detached one"
 
         def closes(t: Any) -> bool:
             return isinstance(t, dict) or t in ("back", "home")
@@ -479,18 +517,18 @@ class Machine:
         for name in detached:
             op = self.operations[name]
             if self._reaches_exclusive(op["then"]):
-                found.append(f"{name}.then: a detached operation cannot continue with a blocking or detached one")
-            found += [f"{name}.errors.{err}: the error route of a detached operation cannot close a view"
+                found.append(f"$.operations.{name}.then: {exclusive}")
+            found += [f"$.operations.{name}.errors.{err}: the error route of a detached operation can't close a view"
                       for err, t in op.get("errors", {}).items() if closes(t)]
         if detached:
-            found += [f"errors.{err}: detached operations use this route, so it cannot close a view"
+            found += [f"$.errors.{err}: detached operations use this route, so it can't close a view"
                       for err, t in self.errors.items() if closes(t)]
-        for view in self.views:
-            for action, spec in self.actions_of(view).items():
+        for where, acts in [("$.global", self.global_actions)] + [
+                (f"$.views.{v}.actions", view["actions"]) for v, view in self.views.items()]:
+            for action, spec in acts.items():
                 if "then" in spec and spec["do"] in detached and self._reaches_exclusive(spec["then"]):
-                    found.append(f"{view}.{action}.then: a detached operation cannot continue with a "
-                                 f"blocking or detached one")
-        return sorted(set(found))
+                    found.append(f"{where}.{action}.then: {exclusive}")
+        return found
 
     def _missing_params(self) -> list[str]:
         """Every required param of a view or operation must be supplied on every way that leads to it:
@@ -498,12 +536,9 @@ class Machine:
         action's constant `params`, or the required fields of its payload."""
         found: list[str] = []
 
-        def required(name: str) -> set[str]:
-            return set(self.params_schema(name).get("required", []))
-
         def walk(where: str, start: list[Any], supplied: set[str], sources: dict | None = None) -> None:
-            """`sources` maps a param name to what may supply it: ("schema", where, schema) or
-            ("value", where, constant). Each must fit the type the receiver declares."""
+            """`sources` maps a param name to what may supply it: ("schema", what, schema) or
+            ("value", what, constant). Each must fit the type the receiver declares."""
             seen, todo = set(), list(start)
             while todo:
                 t = todo.pop()
@@ -516,44 +551,45 @@ class Machine:
                     route = self.routes[name]
                     todo += [c["do"] for c in route["cases"]] + [route["otherwise"]]
                     continue
-                missing = sorted(required(name) - supplied)
+                receiver = self.params_schema(name)
+                missing = [r for r in receiver.get("required", []) if r not in supplied]
                 if missing:
-                    found.append(f"{where}: reaches {name} without its required params {missing}")
-                declared = self.params_schema(name).get("properties", {})
-                for param, schema in declared.items():
+                    found.append(f"{where}: reaches {name} without its required params: {', '.join(missing)}")
+                for param, schema in receiver.get("properties", {}).items():
                     for source in (sources or {}).get(param, []):
                         problem = self._type_mismatch(source, schema)
                         if problem:
-                            found.append(f"{where}: {source[1]} doesn't fit the param {param!r} of {name} "
-                                         f"({problem})")
+                            found.append(f'{where}: {source[1]} doesn\'t fit the param "{param}" of {name} ({problem})')
                 if kind == "operation":
                     op = self.operations[name]
                     todo += [op["then"], *op.get("errors", {}).values(), *self.errors.values()]
 
         for view in self.views:
+            view_params = self.params_schema(view)
             for action, spec in self.actions_of(view).items():
                 payload = self.payload_schema(spec)
-                supplied = (required(view) - set(spec.get("drop", []))) | set(spec.get("params", {})) \
-                    | set(payload.get("required", []))
+                constants, always, drop = spec.get("params", {}), set(payload.get("required", [])), spec.get("drop", [])
+                supplied = (set(view_params.get("required", [])) - set(drop)) | set(constants) | always
                 # A payload field overrides a constant, which overrides a param of the view.
                 sources: dict[str, list] = {}
-                constants, always = spec.get("params", {}), set(payload.get("required", []))
-                for param, schema in self.params_schema(view).get("properties", {}).items():
-                    if param not in spec.get("drop", []) and param not in constants and param not in always:
-                        sources.setdefault(param, []).append(("schema", f"the param {param!r} of {view}", schema))
+                for param, schema in view_params.get("properties", {}).items():
+                    if param not in drop and param not in constants and param not in always:
+                        sources.setdefault(param, []).append(("schema", f'the param "{param}" of {view}', schema))
                 for param, value in constants.items():
                     if param not in always:
-                        sources.setdefault(param, []).append(("value", f"{value!r}", value))
+                        sources.setdefault(param, []).append(("value", f"the constant {json.dumps(value)}", value))
                 for param, schema in payload.get("properties", {}).items():
-                    sources.setdefault(param, []).append(("schema", f"the payload field {param!r}", schema))
-                walk(f"{view}.{action}", [spec["do"]] + ([spec["then"]] if "then" in spec else []), supplied,
-                     sources)
-        walk("start", [self.doc["start"]], set())
+                    sources.setdefault(param, []).append(("schema", f'the payload field "{param}"', schema))
+                # A global action is checked in every global view it is sent in.
+                where = self._action_where(view, action)
+                walk(where if where.startswith("$.views.") else f"{where} (sent in {view})",
+                     [spec["do"]] + ([spec["then"]] if "then" in spec else []), supplied, sources)
+        walk("$.start", [self.doc["start"]], set())
         for name, view in self.views.items():
             if "requires" in view:
-                walk(f"{name}.requires.otherwise", [view["requires"]["otherwise"]], set())
+                walk(f"$.views.{name}.requires.otherwise", [view["requires"]["otherwise"]], set())
         for name, task in self.tasks.items():
-            walk(f"tasks.{name}", [task["op"]], set())
+            walk(f"$.tasks.{name}", [task["op"]], set())
         return found
 
     def _types(self, schema: Any) -> set | None:
@@ -564,8 +600,7 @@ class Machine:
             schema = {**_resolve_ref(self.doc, schema["$ref"]), **{k: v for k, v in schema.items() if k != "$ref"}}
         values = [schema["const"]] if "const" in schema else schema.get("enum")
         if values is not None:
-            return {next(t for t in ("null", "boolean", "integer", "number", "string", "array", "object")
-                         if _TYPES[t](v)) for v in values}
+            return {next(t for t in _TYPE_ORDER if _TYPES[t](v)) for v in values}
         t = schema.get("type")
         if t is None:
             return None
@@ -583,8 +618,8 @@ class Machine:
         accepts, offers = self._types(schema), self._types(supplied)
         if accepts is None or offers is None or offers <= accepts:
             return None
-        def names(types: set) -> str:
-            return " or ".join(sorted(types - ({"integer"} if "number" in types else set())))
+        def names(types: set) -> str:  # "integer" isn't named next to "number", which includes it
+            return " or ".join(t for t in _TYPE_ORDER if t in types and not (t == "integer" and "number" in types))
         return f"expected {names(accepts)}, may be {names(offers - accepts)}"
 
     def _unsupported_keywords(self) -> list[str]:
@@ -597,7 +632,7 @@ class Machine:
                 return
             for key, child in schema.items():
                 if key not in SCHEMA_KEYWORDS:
-                    found.append(f"{where}: {key!r} is not supported in schemas")
+                    found.append(f'{where}: "{key}" is not supported in schemas')
                 elif key in ("properties", "$defs") and isinstance(child, dict):
                     for name, sub in child.items():
                         walk(sub, f"{where}.{name}")
@@ -607,29 +642,26 @@ class Machine:
                 elif key in ("items", "additionalProperties", "propertyNames"):
                     walk(child, where)
 
-        walk(self.state_schema, "state")
-        for name, schema in self.doc.get("$defs", {}).items():
-            walk(schema, f"$defs.{name}")
-        for where, acts in [("global", self.global_actions)] + [(v, view["actions"]) for v, view in self.views.items()]:
-            for action, spec in acts.items():
-                walk(spec.get("payload"), f"{where}.{action}.payload")
-        for section in (self.views, self.operations):
-            for name, spec in section.items():
-                for key in ("params", "request", "result"):
-                    walk(spec.get(key), f"{name}.{key}")
+        schemas = self._schemas()
+        for where, schema in schemas[:1] + [(f"$.$defs.{n}", s) for n, s in self.doc.get("$defs", {}).items()] \
+                + schemas[1:]:
+            walk(schema, where)
         return found
 
     def _unresolved_refs(self, schema: Any, root: Any = None) -> list[str]:
         root = self.doc if root is None else root
         found: list[str] = []
         if isinstance(schema, dict):
-            if isinstance(schema.get("$ref"), str):
+            if "$ref" in schema:
                 try:
+                    if not isinstance(schema["$ref"], str):
+                        raise MachineError("not a string")
                     _resolve_ref(root, schema["$ref"])
-                except MachineError as e:
-                    found.append(str(e))
-            for v in schema.values():
-                found += self._unresolved_refs(v, root)
+                except MachineError:
+                    found.append(f"can't resolve $ref {json.dumps(schema['$ref'])}")
+            for key, v in schema.items():
+                if key != "$ref":
+                    found += self._unresolved_refs(v, root)
         elif isinstance(schema, list):
             for v in schema:
                 found += self._unresolved_refs(v, root)

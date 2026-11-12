@@ -330,11 +330,13 @@ class Requires(unittest.TestCase):
                              "P": dialog({"close": {"do": "back"}}, params={"required": ["id"], "properties": {
                                  "id": {"type": "string"}}})}, global_=None), FORMAT_SCHEMA)
             self.assertIn(fragment, str(cm.exception))
-        bad({"holds": self.OK, "otherwise": "back"}, "a main view cannot go 'back'")
-        bad({"holds": self.OK, "otherwise": "V"}, "must be 'back', 'home' or another view")
-        bad({"holds": self.OK, "otherwise": "quit"}, "must be 'back', 'home' or another view")
-        bad({"holds": {"Variable": "$.nope", "BooleanEquals": True}, "otherwise": "Home"}, "not in the state schema")
-        bad({"holds": {"Variable": "$.params.id", "IsPresent": True}, "otherwise": "Home"}, "not a declared param")
+        bad({"holds": self.OK, "otherwise": "back"}, "$.views.V.requires: a main view's \"otherwise\" must name a view")
+        bad({"holds": self.OK, "otherwise": "V"}, '"otherwise" can\'t be the view itself')
+        bad({"holds": self.OK, "otherwise": "quit"}, '"otherwise" must be back, home or a view, not "quit"')
+        bad({"holds": {"Variable": "$.nope", "BooleanEquals": True}, "otherwise": "Home"},
+            "$.views.V.requires.holds: $.nope is not in the state schema")
+        bad({"holds": {"Variable": "$.params.id", "IsPresent": True}, "otherwise": "Home"},
+            "$.views.V.requires.holds: $.params.id is not a declared param of the view")
 
 
 class Checks(unittest.TestCase):
@@ -351,35 +353,58 @@ class Checks(unittest.TestCase):
         self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.ok"}}})}), "matches no alternative")
 
     def test_semantic_problems(self):
-        self.bad(doc({"Home": main({"a": {"do": "Nowhere"}})}), "unknown target 'Nowhere'")
-        self.bad(doc({"Home": main({}), "Lost": main({})}), "Lost: unreachable")
+        self.bad(doc({"Home": main({"a": {"do": "Nowhere"}})}), '$.views.Home.actions.a.do: unknown target "Nowhere"')
+        self.bad(doc({"Home": main({}), "Lost": main({})}), '$.views.Lost: can\'t be reached from "start" or a task')
         self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.nope", "IsPresent": True}}})}),
-                 "$.nope is not in the state schema")
+                 "$.views.Home.actions.a.when: $.nope is not in the state schema")
         self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.payload.x", "IsPresent": True}}})}),
                  "$.payload.x is not available here")
-        self.bad(doc({"Home": main({"a": {"do": "D"}}), "D": dialog({})}), "needs at least one action")
-        self.bad(doc({"Home": main({"a": {"do": "back", "validForm": True}})}), "validForm needs a view with a form")
-        self.bad(doc({"Home": main({"a": {"do": "back", "then": "stay"}})}), "'then' only applies")
-        self.bad(doc({"Home": main({"a": {"do": "Home"}}, form="Nope")}), "is not under state.properties.forms")
-        self.bad(doc({"Home": main({})}, operations={"Home": {"then": "back"}}), "defined in both")
+        self.bad(doc({"Home": main({})}, operations={"Op.A": {"then": "stay"}}, global_={"all": {"do": "Op.A"}}),
+                 "$.operations.Op.A: can't be reached")  # a global action leads nowhere from a view that isn't global
+
+    def test_a_variable_must_be_in_the_state_schema(self):
+        user = {"type": "object", "additionalProperties": False, "properties": {"name": {"type": "string"}}}
+        def machine(variable):
+            d = doc({"Home": main({"a": {"do": "back", "when": {"Variable": variable, "IsPresent": True}}})},
+                    state_props={"ok": {"type": "boolean"}, "repo": {"type": "object"}, "any": True,
+                                 "user": {"$ref": "#/$defs/User"}})
+            d["state"]["$defs"] = {"User": user}
+            return d
+        for variable in ("$.nope", "$.ok.deeper", "$.user.age", "$.any.deeper"):
+            self.bad(machine(variable), f"$.views.Home.actions.a.when: {variable} is not in the state schema")
+        # Through a $ref of the state schema; an object that doesn't list its properties has any.
+        for variable in ("$.ok", "$.user.name", "$.repo.any.thing", "$.any", "$.view"):
+            Machine(machine(variable), FORMAT_SCHEMA)
+        self.bad(doc({"Home": main({"a": {"do": "D"}}), "D": dialog({})}), "$.views.D: a dialog needs at least one action, so it can be left")
+        self.bad(doc({"Home": main({"a": {"do": "back", "validForm": True}})}), '"validForm" is used on a view without a form')
+        self.bad(doc({"Home": main({"a": {"do": "back", "then": "stay"}})}), '"then" is only allowed when "do" is an operation')
+        self.bad(doc({"Home": main({"a": {"do": "Home"}}, form="Nope")}), 'form "Nope" is not declared under state.properties.forms.properties')
+        self.bad(doc({"Home": main({})}, operations={"Home": {"then": "back"}}), '$.operations: "Home" is already defined as a view')
+        d = doc({"Home": main({"a": {"do": "Op.A"}})}, operations={"Op.A": {"then": "stay"}})
+        d["tasks"] = {"Op.A": {"op": "Op.A"}}
+        self.bad(d, '$.tasks: "Op.A" is already defined as an operation')
+        self.bad(doc({"Home": main({}, form="F", **{"global": True})}, global_={"all": {"do": "stay", "validForm": True}}),
+                 '$.global.all: "validForm" is used on a view without a form')
 
     def test_required_params_must_be_supplied_on_every_way_in(self):
         needs_id = {"required": ["id"], "properties": {"id": {"type": "string"}}}
         item = dialog({"close": {"do": "back"}}, params=needs_id)
         self.bad(doc({"Home": main({"open": {"do": "Item"}}), "Item": item}),
-                 "Home.open: reaches Item without its required params ['id']")
+                 "$.views.Home.actions.open: reaches Item without its required params: id")
         self.bad(doc({"Home": main({"open": {"do": "Op.X"}}), "Item": item}, operations={"Op.X": {"then": "Item"}}),
-                 "Home.open: reaches Item without its required params ['id']")
+                 "$.views.Home.actions.open: reaches Item without its required params: id")
         self.bad(doc({"Home": main({"go": {"do": "Op.X"}})}, operations={"Op.X": {"then": "back", "params": needs_id}}),
-                 "Home.go: reaches Op.X without its required params ['id']")
+                 "$.views.Home.actions.go: reaches Op.X without its required params: id")
         self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.params.id", "IsPresent": True}}})}),
                  "$.params.id is not a declared param of the view")
         self.bad(doc({"Home": main({"open": {"do": "Item", "payload": needs_id}}),
                       "Item": dialog({"more": {"do": {"replace": "Item"}, "drop": ["id"]}, "close": {"do": "back"}},
                                      params=needs_id)}),
-                 "Item.more: reaches Item without its required params ['id']")
+                 "$.views.Item.actions.more: reaches Item without its required params: id")
         self.bad(doc({"Home": main({"a": {"do": "back", "drop": ["id"]}})}),
-                 "drops 'id', which is not a declared param of the view")
+                 '$.views.Home.actions.a: drops "id", which is not a declared param of the view')
+        self.bad(doc({"Home": main({}, **{"global": True}), "Item": item}, global_={"open": {"do": "Item"}}),
+                 "$.global.open (sent in Home): reaches Item without its required params: id")
         for supplied in ({"payload": needs_id}, {"params": {"id": "7"}}):  # by the payload, or as a constant
             Machine(doc({"Home": main({"open": {"do": "Item", **supplied}}), "Item": item}), FORMAT_SCHEMA)
         Machine(doc({"Home": main({"open": {"do": "Item", "payload": needs_id}}),  # or by the view it is sent in
@@ -391,13 +416,15 @@ class Checks(unittest.TestCase):
         text = {"properties": {"id": {"type": "string"}}}
         item = dialog({"close": {"do": "back"}}, params=number)
         self.bad(doc({"Home": main({"open": {"do": "Item", "payload": text}}), "Item": item}),
-                 "Home.open: the payload field 'id' doesn't fit the param 'id' of Item (expected integer, may be string)")
+                 '$.views.Home.actions.open: the payload field "id" doesn\'t fit the param "id" of Item '
+                 "(expected integer, may be string)")
         self.bad(doc({"Home": main({"open": {"do": "Item", "params": {"id": "7"}}}), "Item": item}),
-                 "Home.open: '7' doesn't fit the param 'id' of Item (expected integer, got str)")
+                 '$.views.Home.actions.open: the constant "7" doesn\'t fit the param "id" of Item (expected integer, got str)')
         self.bad(doc({"Home": main({"open": {"do": "Item", "payload": number}}),
                       "Item": dialog({"run": {"do": "Op.X"}, "close": {"do": "back"}}, params=number)},
                      operations={"Op.X": {"then": "back", "params": text}}),
-                 "Item.run: the param 'id' of Item doesn't fit the param 'id' of Op.X (expected string, may be integer)")
+                 '$.views.Item.actions.run: the param "id" of Item doesn\'t fit the param "id" of Op.X '
+                 "(expected string, may be integer)")
         anything = {"properties": {"id": {"type": "number"}}}
         Machine(doc({"Home": main({"open": {"do": "Item", "payload": {"properties": {"id": {"enum": [1, 2]}}}},
                                    "more": {"do": "Wide", "payload": number}}),
@@ -666,8 +693,8 @@ class TasksProgressCancelTyped(unittest.TestCase):
         d["operations"]["Op.A"]["result"] = {"$ref": "#/$defs/Missing"}
         with self.assertRaises(MachineError) as cm:
             Machine(d, FORMAT_SCHEMA)
-        self.assertIn("is not an operation", str(cm.exception))
-        self.assertIn("unresolvable $ref", str(cm.exception))
+        self.assertIn('$.tasks.Tick: "op" must name an operation', str(cm.exception))
+        self.assertIn('$.operations.Op.A.result: can\'t resolve $ref "#/$defs/Missing"', str(cm.exception))
 
 
 class Revisions(unittest.TestCase):
@@ -809,10 +836,10 @@ class Modes(unittest.TestCase):
                 Machine(d, FORMAT_SCHEMA)
             self.assertIn(fragment, str(cm.exception))
         bad(lambda d: d["operations"]["Op.Push"].update(then="Op.Save"),
-            "Op.Push.then: a detached operation cannot continue with a blocking or detached one")
+            "$.operations.Op.Push.then: a detached operation can't continue with a blocking or detached one")
         bad(lambda d: d["operations"]["Op.Push"].update(errors={"Rejected": {"replace": "Err"}}),
-            "Op.Push.errors.Rejected: the error route of a detached operation cannot close a view")
-        bad(lambda d: d["errors"].update({"Cancelled": "back"}), "errors.Cancelled: detached operations use this route")
+            "$.operations.Op.Push.errors.Rejected: the error route of a detached operation can't close a view")
+        bad(lambda d: d["errors"].update({"Cancelled": "back"}), "$.errors.Cancelled: detached operations use this route, so it can't close a view")
         bad(lambda d: d["operations"]["Op.Push"].update(mode="sometimes"), "must be one of")
 
 
@@ -838,9 +865,9 @@ class SchemaSubset(unittest.TestCase):
         with self.assertRaises(MachineError) as cm:
             Machine(d, FORMAT_SCHEMA)
         problems = str(cm.exception).split("\n  ")[1:]
-        self.assertEqual(problems, ["state.n: 'pattern' is not supported in schemas",
-                                    "$defs.Name: 'maxLength' is not supported in schemas",
-                                    "Home.a.payload.list: 'oneOf' is not supported in schemas"])
+        self.assertEqual(problems, ['$.state.n: "pattern" is not supported in schemas',
+                                    '$.$defs.Name: "maxLength" is not supported in schemas',
+                                    '$.views.Home.actions.a.payload.list: "oneOf" is not supported in schemas'])
 
 
 if __name__ == "__main__":
