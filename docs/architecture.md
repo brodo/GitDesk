@@ -176,6 +176,7 @@ carries `actions`, the available actions, so shells enable controls without eval
   - What: Random sessions with invariants checked after every message (§5.1)
   - Uses: `Host` + fakes, driven by a seed
   - Prototype: `sim.py`, `gitdesk_sim.py`, `test_simulation.py`
+  - Zig: `uim/src/sim.zig` (the simulator), `uim/test/sim_test.zig`
 - Concurrency and scale
   - What: Operation modes, tasks, stale snapshots, progress, cancelling, typed checks, paging
   - Uses: `Host` + fakes; `FakeGit.hold` keeps a request in flight
@@ -212,10 +213,13 @@ a context menu is open.
   violation is reported with the shortest sequence of steps the simulator finds that still
   violates: it replays the steps with chunks left out, then single ones (`sim.shrink`).
 
+The simulator is part of the library, in Python (`prototype/uim/sim.py`) and in Zig
+(`uim/src/sim.zig`). What it needs to know about GitDesk is in `gitdesk_sim.py`, in Python only.
+
 The invariants live in three places:
 
 - Generic, for every machine
-  - Where: The simulator (`sim.Simulator.check`)
+  - Where: The simulator (`sim.Simulator.check`; `Simulator.generic` in Zig)
   - Examples: An available action is never rejected. The machine never fails and no operation ends
     in `Internal`. Every view other than a main view can be left. A request in flight is held by an
     executor. Once every executor has answered, nothing is running
