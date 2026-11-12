@@ -13,6 +13,23 @@ Small things that are known and not done. Larger open questions are in
   only.
 - [ ] **Shrink simulator violations.** A violation is reported with the whole message log of its
   seed. Reduce it to a shortest sequence that still violates.
+- [ ] **Stop an error route that leads back to the failing operation.** With
+  `"errors": {"*": "Op.A"}` and an `Op.A` that fails in `prepare`, `uim.py` ends in a
+  `RecursionError`. The Zig runtime counts the steps of the whole message and fails with
+  `Machine.Loop`.
+- [ ] **Fail the machine when a view loses its `requires` with nothing below it.** A sole view
+  with `otherwise: back` is popped and `uim.py` raises an `IndexError`. The Zig runtime fails the
+  machine with a cause that names the view; it does the same when `otherwise` names a view that
+  can't open without params.
+- [ ] **Do nothing outside a running session.** In `uim.py`, `refresh` before `start` returns
+  `None`, and `notify` after the session finished still calls `on_external`. The Zig runtime
+  returns `NotRunning` before `start`, and `finished` without calling a hook afterwards.
+- [ ] **Refuse schema keywords the validator doesn't check.** `uim.py check` accepts `maxLength`,
+  `oneOf` and other keywords that are then never enforced, and it supports `pattern`, which the
+  Zig loader refuses.
+- [ ] **Refuse a view whose `requires.otherwise` is the view itself.** Only the Zig loader does.
+- [ ] **Accept `3.0` as an `integer`.** `uim.py` goes by the Python type; the Zig validator
+  accepts every number without a fractional part.
 - [ ] **Find out why a batch simulation run stalled.** One run of
   `gitdesk_sim.py --seeds 300 --steps 400` didn't finish within ten minutes; the same seeds pass
   one at a time in about a second each.
