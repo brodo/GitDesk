@@ -8,7 +8,7 @@ Items marked **†** exist in GitHub Desktop but are described from general know
 not from that exploration. Check them before relying on the details.
 
 The state machine that wires these names together is [gitdesk-ui.json](gitdesk-ui.json). It is
-edited by hand, in the format specified in [ui-machine-format.md](ui-machine-format.md). Check it
+edited by hand, in the format specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). Check it
 after every edit:
 
 ```bash
@@ -19,13 +19,21 @@ Section 10 lists the GitDesk-specific conventions the machine follows.
 
 ## 1. Naming conventions
 
-| Thing | Convention | Example |
-|---|---|---|
-| Window, region, view, widget | `PascalCase`, unique across the app | `CommitSummaryField` |
-| Kinds | `Window`, `Region`, `View` (fills the main pane), `Foldout` (toolbar drop-down panel), `Popover`, `Menu` (native context or drop-down menu), `Dialog` (modal), `Banner`, `Card` | – |
-| User action | `noun.verb`, dotted lowerCamel. The action name a view accepts in the state machine | `commit.submit` |
-| Git / IO operation | `Op.<Verb><Noun>` (an operation in the state machine) | `Op.PushBranch` |
-| Confirmation prompt | `Confirm<Thing>Dialog`, one for each entry in Settings › Prompts | `ConfirmForcePushDialog` |
+- Window, region, view, widget
+  - Convention: `PascalCase`, unique across the app
+  - Example: `CommitSummaryField`
+- Kinds
+  - Convention: `Window`, `Region`, `View` (fills the main pane), `Foldout` (toolbar drop-down
+    panel), `Popover`, `Menu` (native context or drop-down menu), `Dialog` (modal), `Banner`, `Card`
+- User action
+  - Convention: `noun.verb`, dotted lowerCamel. The action name a view accepts in the state machine
+  - Example: `commit.submit`
+- Git / IO operation
+  - Convention: `Op.<Verb><Noun>` (an operation in the state machine)
+  - Example: `Op.PushBranch`
+- Confirmation prompt
+  - Convention: `Confirm<Thing>Dialog`, one for each entry in Settings › Prompts
+  - Example: `ConfirmForcePushDialog`
 
 ## 2. Main window layout
 
@@ -51,46 +59,106 @@ by dragging.
 
 ## 3. Toolbar
 
-| ID | Kind | Content and states | Actions |
-|---|---|---|---|
-| `RepositoryButton` | toolbar drop-down | Caption "Current Repository", repository name, and a `RepositoryKindIcon`: monitor (local only), lock (private), book (public), fork (fork) | `repositoryList.toggle` |
-| `WorktreeButton` | toolbar drop-down | Caption "Current Worktree", worktree folder name, folder icon | `worktreeList.toggle` |
-| `BranchButton` | toolbar drop-down | Caption "Current Branch", branch name (a short SHA when HEAD is detached†) | `branchList.toggle` |
-| `RemoteActionButton` | toolbar button | See the mode table below | `remote.primary` |
-| `RemoteActionMenuButton` | toolbar drop-down arrow | Shown in every mode except plain fetch | `remoteMenu.toggle` |
+- `RepositoryButton`
+  - Kind: toolbar drop-down
+  - Content and states: Caption "Current Repository", repository name, and a `RepositoryKindIcon`:
+    monitor (local only), lock (private), book (public), fork (fork)
+  - Actions: `repositoryList.toggle`
+- `WorktreeButton`
+  - Kind: toolbar drop-down
+  - Content and states: Caption "Current Worktree", worktree folder name, folder icon
+  - Actions: `worktreeList.toggle`
+- `BranchButton`
+  - Kind: toolbar drop-down
+  - Content and states: Caption "Current Branch", branch name (a short SHA when HEAD is detached†)
+  - Actions: `branchList.toggle`
+- `RemoteActionButton`
+  - Kind: toolbar button
+  - Content and states: See the mode table below
+  - Actions: `remote.primary`
+- `RemoteActionMenuButton`
+  - Kind: toolbar drop-down arrow
+  - Content and states: Shown in every mode except plain fetch
+  - Actions: `remoteMenu.toggle`
 
 ### 3.1 `RemoteActionButton` modes
 
-| Mode (`$.repo.remoteStatus`) | Title | Subtitle | Icon | Badge | `remote.primary` resolves to |
-|---|---|---|---|---|---|
-| `unpublishedRepository` | Publish repository | Publish this repository to GitHub | upload | – | `PublishRepositoryDialog` |
-| `unpublishedBranch` | Publish branch | Publish this branch to GitHub | upload | – | `Op.PublishBranch` |
-| `upToDate` | Fetch {remote} | Last fetched {relative time} | sync | – | `Op.Fetch` |
-| `ahead` | Push {remote} | Last fetched … | ↑ | `N ↑` (commits and/or tags) | `Op.Push` |
-| `behind` | Pull {remote} | Last fetched … | ↓ | `N ↓` | `Op.Pull` |
-| `diverged` | Pull {remote} | Last fetched … | ↓ | `N ↑ M ↓` | `Op.Pull` |
-| `busy` | Fetching / Pushing to / Publishing / Refreshing Repository | Hang on… | spinner | – | disabled |
+One mode per value of `$.repo.remoteStatus`:
+
+- `unpublishedRepository`
+  - Title: Publish repository
+  - Subtitle: Publish this repository to GitHub
+  - Icon: upload
+  - `remote.primary` resolves to: `PublishRepositoryDialog`
+- `unpublishedBranch`
+  - Title: Publish branch
+  - Subtitle: Publish this branch to GitHub
+  - Icon: upload
+  - `remote.primary` resolves to: `Op.PublishBranch`
+- `upToDate`
+  - Title: Fetch {remote}
+  - Subtitle: Last fetched {relative time}
+  - Icon: sync
+  - `remote.primary` resolves to: `Op.Fetch`
+- `ahead`
+  - Title: Push {remote}
+  - Subtitle: Last fetched …
+  - Icon: ↑
+  - Badge: `N ↑` (commits and/or tags)
+  - `remote.primary` resolves to: `Op.Push`
+- `behind`
+  - Title: Pull {remote}
+  - Subtitle: Last fetched …
+  - Icon: ↓
+  - Badge: `N ↓`
+  - `remote.primary` resolves to: `Op.Pull`
+- `diverged`
+  - Title: Pull {remote}
+  - Subtitle: Last fetched …
+  - Icon: ↓
+  - Badge: `N ↑ M ↓`
+  - `remote.primary` resolves to: `Op.Pull`
+- `busy`
+  - Title: Fetching / Pushing to / Publishing / Refreshing Repository
+  - Subtitle: Hang on…
+  - Icon: spinner
+  - `remote.primary` resolves to: disabled
 
 `{remote}` is the tracking remote of the current branch. On a fork it is `upstream/<branch>`,
 as in "Fetch upstream/videotoolbox".
 
 ### 3.2 `RemoteActionMenu` (drop-down under `RemoteActionMenuButton`)
 
-| ID | Label / description | Visible when | Action |
-|---|---|---|---|
-| `FetchMenuItem` | Fetch {remote} – "Fetch the latest changes from {remote}" | always | `remote.fetch` |
-| `ForcePushMenuItem` | Force push {remote} – "Overwrite any changes on {remote} with your local changes" | diverged | `remote.forcePush` |
+- `FetchMenuItem`
+  - Label / description: Fetch {remote} – "Fetch the latest changes from {remote}"
+  - Visible when: always
+  - Action: `remote.fetch`
+- `ForcePushMenuItem`
+  - Label / description: Force push {remote} – "Overwrite any changes on {remote} with your local
+    changes"
+  - Visible when: diverged
+  - Action: `remote.forcePush`
 
 ## 4. Foldouts (toolbar drop-down panels)
 
 ### 4.1 `RepositoryListFoldout`
 
-| ID | Kind | Notes | Actions |
-|---|---|---|---|
-| `RepositoryFilterField` | search field | Filters the list | `repositoryList.filter` |
-| `AddRepositoryButton` | drop-down button "Add ▾" | Opens `AddRepositoryMenu` | `addRepositoryMenu.open` |
-| `RepositoryGroupHeader` | header | Grouped by owner (`brodo`) or "Other" | – |
-| `RepositoryRow` | list row | `RepositoryKindIcon`, name, `RepositoryStatusIndicator` (blue dot = uncommitted changes, `↓`/`↑` pill = behind/ahead), checked/selected = current | `repository.select`, `repository.contextMenu` |
+- `RepositoryFilterField`
+  - Kind: search field
+  - Notes: Filters the list
+  - Actions: `repositoryList.filter`
+- `AddRepositoryButton`
+  - Kind: drop-down button "Add ▾"
+  - Notes: Opens `AddRepositoryMenu`
+  - Actions: `addRepositoryMenu.open`
+- `RepositoryGroupHeader`
+  - Kind: header
+  - Notes: Grouped by owner (`brodo`) or "Other"
+- `RepositoryRow`
+  - Kind: list row
+  - Notes: `RepositoryKindIcon`, name, `RepositoryStatusIndicator` (blue dot = uncommitted changes,
+    `↓`/`↑` pill = behind/ahead), checked/selected = current
+  - Actions: `repository.select`, `repository.contextMenu`
 
 `AddRepositoryMenu`: *Clone Repository…* (`repository.clone.open`), *Create New Repository…*
 (`repository.create.open`), *Add Existing Repository…* (`repository.addLocal.open`).
@@ -104,18 +172,42 @@ as in "Fetch upstream/videotoolbox".
 
 ### 4.2 `BranchListFoldout`
 
-| ID | Kind | Notes | Actions |
-|---|---|---|---|
-| `BranchesTab` / `PullRequestsTab` | tabs | – | `branchList.tab.branches`, `branchList.tab.pullRequests` |
-| `BranchFilterField` | search field | – | `branchList.filter` |
-| `NewBranchButton` | button | – | `branch.new.open` |
-| `BranchGroupHeader` | header | "Default Branch", "Recent Branches", "Other Branches"† | – |
-| `BranchRow` | row | Check mark on the current branch, branch icon, name, relative time of the last commit | `branch.checkout`, `branch.contextMenu` |
-| `MergeIntoCurrentButton` | footer button | "Choose a branch to merge into **{current}**" | `branch.merge.open` |
-| `PullRequestFilterField` | search field | PR tab | `pullRequestList.filter` |
-| `RefreshPullRequestsButton` | icon button | PR tab | `pullRequestList.refresh` |
-| `PullRequestRow`† | row | Title, number, author, CI status | `pullRequest.checkout` |
-| `PullRequestEmptyState` | text and link | "…create a new branch" link | `branch.new.open` |
+- `BranchesTab` / `PullRequestsTab`
+  - Kind: tabs
+  - Actions: `branchList.tab.branches`, `branchList.tab.pullRequests`
+- `BranchFilterField`
+  - Kind: search field
+  - Actions: `branchList.filter`
+- `NewBranchButton`
+  - Kind: button
+  - Actions: `branch.new.open`
+- `BranchGroupHeader`
+  - Kind: header
+  - Notes: "Default Branch", "Recent Branches", "Other Branches"†
+- `BranchRow`
+  - Kind: row
+  - Notes: Check mark on the current branch, branch icon, name, relative time of the last commit
+  - Actions: `branch.checkout`, `branch.contextMenu`
+- `MergeIntoCurrentButton`
+  - Kind: footer button
+  - Notes: "Choose a branch to merge into **{current}**"
+  - Actions: `branch.merge.open`
+- `PullRequestFilterField`
+  - Kind: search field
+  - Notes: PR tab
+  - Actions: `pullRequestList.filter`
+- `RefreshPullRequestsButton`
+  - Kind: icon button
+  - Notes: PR tab
+  - Actions: `pullRequestList.refresh`
+- `PullRequestRow`†
+  - Kind: row
+  - Notes: Title, number, author, CI status
+  - Actions: `pullRequest.checkout`
+- `PullRequestEmptyState`
+  - Kind: text and link
+  - Notes: "…create a new branch" link
+  - Actions: `branch.new.open`
 
 `BranchContextMenu`: *Rename…* (`branch.rename.open`), *Copy Branch Name* (`branch.copyName`),
 *Checkout in New Worktree…* (`branch.checkoutInWorktree`), *Delete…* (`branch.delete.open`).
@@ -132,24 +224,69 @@ GitHub Desktop shows the same menu for the default branch.
 
 ### 5.1 `ChangesSidebar`
 
-| ID | Kind | Notes | Actions |
-|---|---|---|---|
-| `ChangesFilterOptionsButton` | icon drop-down | Opens `ChangesFilterPopover` | `changesFilter.open` |
-| `ChangesFilterField` | text field "Filter" | Filters file paths | `changes.filter` |
-| `SelectAllChangesCheckbox` | tri-state checkbox | "N changed files"; mixed state when partly included | `changes.includeAll.toggle` |
-| `ChangedFileList` | list | – | – |
-| `ChangedFileRow` | row | `IncludeCheckbox`, path, `FileStatusIcon` (added = green ⊞, modified = yellow ⊡, deleted†, renamed†, conflicted = red ⚠) | `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu` |
-| `StashedChangesButton` | row button "Stashed Changes ›" | Only when a stash exists for this branch | `stash.show` |
-| `CommitMessageForm` | region | – | – |
-| `CommitAuthorAvatar` | avatar button | Shows the commit author | `commit.author.show` |
-| `CommitSummaryField` | combo field | Placeholder "Summary (required)". When one file is included, a summary is suggested, e.g. "Create notes.txt" or "Update app.js" | `commit.summary.edit` |
-| `CommitDescriptionField` | text area "Description" | – | `commit.description.edit` |
-| `AddCoAuthorsButton` | icon toggle | Shows `CoAuthorsField` ("Co-Authors @username") above the commit button | `commit.coAuthors.toggle` |
-| `CopilotCommitMessageButton` | icon button with "New" pill | Disabled when nothing is included | `commit.message.generate` |
-| `CommitOptionsButton` | gear | Opens `CommitOptionsMenu` | `commitOptions.open` |
-| `CommitButton` | primary button | "Commit N files to **{branch}**", "Commit to **{branch}**" when disabled, "Amend last commit" in amend mode | `commit.submit` |
-| `AmendModeNotice` | info text | "Your changes will modify your **most recent commit**. *Stop amending* to make these changes as a new commit." | `amend.stop` |
-| `UndoCommitBar` | footer | "Committed just now" with the last summary, plus `UndoCommitButton` | `commit.undo` |
+- `ChangesFilterOptionsButton`
+  - Kind: icon drop-down
+  - Notes: Opens `ChangesFilterPopover`
+  - Actions: `changesFilter.open`
+- `ChangesFilterField`
+  - Kind: text field "Filter"
+  - Notes: Filters file paths
+  - Actions: `changes.filter`
+- `SelectAllChangesCheckbox`
+  - Kind: tri-state checkbox
+  - Notes: "N changed files"; mixed state when partly included
+  - Actions: `changes.includeAll.toggle`
+- `ChangedFileList`
+  - Kind: list
+- `ChangedFileRow`
+  - Kind: row
+  - Notes: `IncludeCheckbox`, path, `FileStatusIcon` (added = green ⊞, modified = yellow ⊡,
+    deleted†, renamed†, conflicted = red ⚠)
+  - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`
+- `StashedChangesButton`
+  - Kind: row button "Stashed Changes ›"
+  - Notes: Only when a stash exists for this branch
+  - Actions: `stash.show`
+- `CommitMessageForm`
+  - Kind: region
+- `CommitAuthorAvatar`
+  - Kind: avatar button
+  - Notes: Shows the commit author
+  - Actions: `commit.author.show`
+- `CommitSummaryField`
+  - Kind: combo field
+  - Notes: Placeholder "Summary (required)". When one file is included, a summary is suggested, e.g.
+    "Create notes.txt" or "Update app.js"
+  - Actions: `commit.summary.edit`
+- `CommitDescriptionField`
+  - Kind: text area "Description"
+  - Actions: `commit.description.edit`
+- `AddCoAuthorsButton`
+  - Kind: icon toggle
+  - Notes: Shows `CoAuthorsField` ("Co-Authors @username") above the commit button
+  - Actions: `commit.coAuthors.toggle`
+- `CopilotCommitMessageButton`
+  - Kind: icon button with "New" pill
+  - Notes: Disabled when nothing is included
+  - Actions: `commit.message.generate`
+- `CommitOptionsButton`
+  - Kind: gear
+  - Notes: Opens `CommitOptionsMenu`
+  - Actions: `commitOptions.open`
+- `CommitButton`
+  - Kind: primary button
+  - Notes: "Commit N files to **{branch}**", "Commit to **{branch}**" when disabled, "Amend last
+    commit" in amend mode
+  - Actions: `commit.submit`
+- `AmendModeNotice`
+  - Kind: info text
+  - Notes: "Your changes will modify your **most recent commit**. *Stop amending* to make these
+    changes as a new commit."
+  - Actions: `amend.stop`
+- `UndoCommitBar`
+  - Kind: footer
+  - Notes: "Committed just now" with the last summary, plus `UndoCommitButton`
+  - Actions: `commit.undo`
 
 `ChangesFilterPopover`: checkboxes *Included in commit (n)*, *Excluded from commit (n)*, *New files
 (n)*, *Modified files (n)*, *Deleted files (n)*, plus a close ✕. Actions: `changesFilter.toggle`,
@@ -171,31 +308,82 @@ selected the labels become plural†.
 this repository. Here are some friendly suggestions for what to do next." It holds a stack of
 `SuggestionCard`s. The first card is highlighted and depends on the repo state:
 
-| Card | Shown when | Button → action | Shortcut hint |
-|---|---|---|---|
-| `PublishRepositoryCard` | repo has no remote | Publish repository → `repository.publish.open` | ⌘P |
-| `PublishBranchCard` | branch not on remote | Publish branch → `branch.publish` | ⌘P |
-| `PushCommitsCard` | local commits ahead | Push origin → `remote.push` | ⌘P |
-| `PushTagsCard` | unpushed tags | Push origin → `remote.push` | ⌘P |
-| `PullCommitsCard` | remote commits behind | Pull origin → `remote.pull` | ⌘⇧P |
-| `PreviewPullRequestCard` | branch published, not default | Preview Pull Request (split button with ▾ → *Create Pull Request*) → `pullRequest.preview` / `pullRequest.create` | ⌘⌥P |
-| `ViewStashCard` | stash exists | View stash → `stash.show` | – |
-| `OpenInEditorCard` | always | Open in {Editor} → `repository.openInEditor`. "Select your editor in *Settings*" link → `app.settings.open` | ⌘⇧A |
-| `ShowInFinderCard` | always | Show in Finder → `repository.showInFinder` | ⌘⇧F |
-| `ViewOnGitHubCard` | repo has a GitHub remote | View on GitHub → `repository.viewOnGitHub` | ⌘⇧G |
+- `PublishRepositoryCard`
+  - Shown when: repo has no remote
+  - Button → action: Publish repository → `repository.publish.open`
+  - Shortcut hint: ⌘P
+- `PublishBranchCard`
+  - Shown when: branch not on remote
+  - Button → action: Publish branch → `branch.publish`
+  - Shortcut hint: ⌘P
+- `PushCommitsCard`
+  - Shown when: local commits ahead
+  - Button → action: Push origin → `remote.push`
+  - Shortcut hint: ⌘P
+- `PushTagsCard`
+  - Shown when: unpushed tags
+  - Button → action: Push origin → `remote.push`
+  - Shortcut hint: ⌘P
+- `PullCommitsCard`
+  - Shown when: remote commits behind
+  - Button → action: Pull origin → `remote.pull`
+  - Shortcut hint: ⌘⇧P
+- `PreviewPullRequestCard`
+  - Shown when: branch published, not default
+  - Button → action: Preview Pull Request (split button with ▾ → *Create Pull Request*) →
+    `pullRequest.preview` / `pullRequest.create`
+  - Shortcut hint: ⌘⌥P
+- `ViewStashCard`
+  - Shown when: stash exists
+  - Button → action: View stash → `stash.show`
+- `OpenInEditorCard`
+  - Shown when: always
+  - Button → action: Open in {Editor} → `repository.openInEditor`. "Select your editor in
+    *Settings*" link → `app.settings.open`
+  - Shortcut hint: ⌘⇧A
+- `ShowInFinderCard`
+  - Shown when: always
+  - Button → action: Show in Finder → `repository.showInFinder`
+  - Shortcut hint: ⌘⇧F
+- `ViewOnGitHubCard`
+  - Shown when: repo has a GitHub remote
+  - Button → action: View on GitHub → `repository.viewOnGitHub`
+  - Shortcut hint: ⌘⇧G
 
 **`WorkingDiffView`**: diff of the selected changed file.
 
-| ID | Kind | Notes | Actions |
-|---|---|---|---|
-| `DiffHeader` | bar | File path, `DiffSettingsButton` (gear ▾), `FileStatusIcon` | `diffSettings.open` |
-| `HunkHeader` | row | `@@ -a,b +c,d @@ context` | – |
-| `ExpandContextButton` | ↑ / ↓ / ⇕ gutter buttons | Load more context lines above or below | `diff.expand` |
-| `DiffLineGutter` | old/new line-number columns with check marks | Click toggles that line's inclusion. Click on the hunk area toggles the hunk. Drag selects a range. Unchecked lines are shown grey | `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu` |
-| `DiffLine` | code row | `+` green, `-` red, context white; syntax highlighted | `diff.text.contextMenu` |
-| `DiffGutterContextMenu` | menu | *Discard Added Line…* / *Discard Removed Line…* / *Discard Hunk…*† | `diff.line.discard`, `diff.hunk.discard` |
-| `DiffTextContextMenu` | menu | *Copy*, *Select All*, *Expand Whole File* | `diff.copy`, `diff.selectAll`, `diff.expandWholeFile` |
-| `BinaryOrLargeFilePlaceholder`† | placeholder | "This diff is too large / binary file…", with *Show diff anyway* | `diff.forceShow` |
+- `DiffHeader`
+  - Kind: bar
+  - Notes: File path, `DiffSettingsButton` (gear ▾), `FileStatusIcon`
+  - Actions: `diffSettings.open`
+- `HunkHeader`
+  - Kind: row
+  - Notes: `@@ -a,b +c,d @@ context`
+- `ExpandContextButton`
+  - Kind: ↑ / ↓ / ⇕ gutter buttons
+  - Notes: Load more context lines above or below
+  - Actions: `diff.expand`
+- `DiffLineGutter`
+  - Kind: old/new line-number columns with check marks
+  - Notes: Click toggles that line's inclusion. Click on the hunk area toggles the hunk. Drag
+    selects a range. Unchecked lines are shown grey
+  - Actions: `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu`
+- `DiffLine`
+  - Kind: code row
+  - Notes: `+` green, `-` red, context white; syntax highlighted
+  - Actions: `diff.text.contextMenu`
+- `DiffGutterContextMenu`
+  - Kind: menu
+  - Notes: *Discard Added Line…* / *Discard Removed Line…* / *Discard Hunk…*†
+  - Actions: `diff.line.discard`, `diff.hunk.discard`
+- `DiffTextContextMenu`
+  - Kind: menu
+  - Notes: *Copy*, *Select All*, *Expand Whole File*
+  - Actions: `diff.copy`, `diff.selectAll`, `diff.expandWholeFile`
+- `BinaryOrLargeFilePlaceholder`†
+  - Kind: placeholder
+  - Notes: "This diff is too large / binary file…", with *Show diff anyway*
+  - Actions: `diff.forceShow`
 
 `DiffSettingsPopover`: section *Whitespace* with `HideWhitespaceCheckbox` (help text: "Interacting
 with individual lines or hunks will be disabled while hiding whitespace"), and section *Diff display*
@@ -214,45 +402,77 @@ dropped in a terminal, the view gives way to `ChangesView`.
 
 ### 6.1 `HistorySidebar`
 
-| ID | Kind | Notes | Actions |
-|---|---|---|---|
-| `CompareBranchField` | search field | Placeholder "Select Branch to Compare…" ("No Branches to Compare" when there is only one branch). Focus opens `CompareBranchList` (groups as in the branch list, each row with `0 ↓ 3 ↑` counts) | `compare.branch.select`, `compare.clear` (✕) |
-| `CompareTabs` | segmented control | *Behind (n)* / *Ahead (n)*, shown while comparing | `compare.tab.behind`, `compare.tab.ahead` |
-| `CompareEmptyState` | text | "Your branch is up to date with the compared branch (main)" | – |
-| `CommitList` | list | Multi-select with ⇧/⌘†. Supports drag and drop for reorder, squash and cherry-pick† | `commit.select`, `commit.contextMenu`, `commit.drag` |
-| `CommitRow` | row | Summary, `AuthorAvatar`, author name · relative time, `TagBadge` (e.g. `v0.1`), `UnpushedIndicator` (↑ pill) | – |
-| `CompareMergeButton` | split button | Footer while comparing: "Create a merge commit ▾" | `compare.merge`, `mergeStrategyMenu.open` |
+- `CompareBranchField`
+  - Kind: search field
+  - Notes: Placeholder "Select Branch to Compare…" ("No Branches to Compare" when there is only one
+    branch). Focus opens `CompareBranchList` (groups as in the branch list, each row with `0 ↓ 3 ↑`
+    counts)
+  - Actions: `compare.branch.select`, `compare.clear` (✕)
+- `CompareTabs`
+  - Kind: segmented control
+  - Notes: *Behind (n)* / *Ahead (n)*, shown while comparing
+  - Actions: `compare.tab.behind`, `compare.tab.ahead`
+- `CompareEmptyState`
+  - Kind: text
+  - Notes: "Your branch is up to date with the compared branch (main)"
+- `CommitList`
+  - Kind: list
+  - Notes: Multi-select with ⇧/⌘†. Supports drag and drop for reorder, squash and cherry-pick†
+  - Actions: `commit.select`, `commit.contextMenu`, `commit.drag`
+- `CommitRow`
+  - Kind: row
+  - Notes: Summary, `AuthorAvatar`, author name · relative time, `TagBadge` (e.g. `v0.1`),
+    `UnpushedIndicator` (↑ pill)
+- `CompareMergeButton`
+  - Kind: split button
+  - Notes: Footer while comparing: "Create a merge commit ▾"
+  - Actions: `compare.merge`, `mergeStrategyMenu.open`
 
 `CommitContextMenu` (items are enabled according to the commit state):
 
-| Item | Action | Enabled when |
-|---|---|---|
-| Amend Commit… | `commit.amend` | HEAD commit only |
-| Reset to Commit… | `commit.reset` | the commit is not pushed |
-| Checkout Commit | `commit.checkout` | not HEAD |
-| Reorder Commit | `commit.reorder` | – |
-| Revert Changes in Commit | `commit.revert` | – |
-| Create Branch from Commit | `commit.createBranch` | – |
-| Create Tag… | `commit.createTag` | – |
-| Delete tag {name} | `tag.delete` | the commit has a local tag |
-| Cherry-pick Commit… | `commit.cherryPick` | – |
-| Copy SHA | `commit.copySha` | – |
-| Copy Tag | `commit.copyTag` | the commit has a tag |
-| View on GitHub | `commit.viewOnGitHub` | the commit is pushed |
+| Item                      | Action                | Enabled when               |
+| ------------------------- | --------------------- | -------------------------- |
+| Amend Commit…             | `commit.amend`        | HEAD commit only           |
+| Reset to Commit…          | `commit.reset`        | the commit is not pushed   |
+| Checkout Commit           | `commit.checkout`     | not HEAD                   |
+| Reorder Commit            | `commit.reorder`      | –                          |
+| Revert Changes in Commit  | `commit.revert`       | –                          |
+| Create Branch from Commit | `commit.createBranch` | –                          |
+| Create Tag…               | `commit.createTag`    | –                          |
+| Delete tag {name}         | `tag.delete`          | the commit has a local tag |
+| Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
+| Copy SHA                  | `commit.copySha`      | –                          |
+| Copy Tag                  | `commit.copyTag`      | the commit has a tag       |
+| View on GitHub            | `commit.viewOnGitHub` | the commit is pushed       |
 
 ### 6.2 `CommitDetailsView` (main pane, History tab)
 
-| ID | Kind | Notes | Actions |
-|---|---|---|---|
-| `CommitSummaryTitle` | heading | – | – |
-| `ExpandCommitDetailsButton` | ⇕ icon | Expanded: full author `Name <email>`, full SHA, "+N added lines −M removed lines" | `commitDetails.toggle` |
-| `CommitAuthorLine` | avatar + name | – | – |
-| `CommitShaLabel` + `CopyShaButton` | text + icon | Short SHA | `commit.copySha` |
-| `CommitTagLabel` | tag icon + names | – | – |
-| `LinesChangedSummary` | `+3 −0` | – | – |
-| `CommitFileListHeader` | "N changed files" | – | – |
-| `CommittedFileRow` | row | path and `FileStatusIcon` | `commitFile.select`, `commitFile.contextMenu` |
-| `CommitDiff` | diff | Read-only, so no gutter check marks | `diffSettings.open` |
+- `CommitSummaryTitle`
+  - Kind: heading
+- `ExpandCommitDetailsButton`
+  - Kind: ⇕ icon
+  - Notes: Expanded: full author `Name <email>`, full SHA, "+N added lines −M removed lines"
+  - Actions: `commitDetails.toggle`
+- `CommitAuthorLine`
+  - Kind: avatar + name
+- `CommitShaLabel` + `CopyShaButton`
+  - Kind: text + icon
+  - Notes: Short SHA
+  - Actions: `commit.copySha`
+- `CommitTagLabel`
+  - Kind: tag icon + names
+- `LinesChangedSummary`
+  - Kind: `+3 −0`
+- `CommitFileListHeader`
+  - Kind: "N changed files"
+- `CommittedFileRow`
+  - Kind: row
+  - Notes: path and `FileStatusIcon`
+  - Actions: `commitFile.select`, `commitFile.contextMenu`
+- `CommitDiff`
+  - Kind: diff
+  - Notes: Read-only, so no gutter check marks
+  - Actions: `diffSettings.open`
 
 `CommittedFileContextMenu`: *Reveal in Finder*, *Open in {Editor}*, *Open with Default Program*,
 *Copy File Path*, *Copy Relative File Path*, *View on GitHub*.
@@ -267,59 +487,159 @@ form is valid. Below, only the fields and any extra actions are listed.
 
 ### 7.1 Repository
 
-| Dialog | Title | Fields / widgets | Primary |
-|---|---|---|---|
-| `CreateRepositoryDialog` | Create a New Repository | Name, Local Path + *Choose…* (`path.choose`), Description, ☐ Initialize this repository with a README, Git Ignore (popup), License (popup), preview line "The repository will be created at {path}" | Create Repository |
-| `AddLocalRepositoryDialog` | Add Local Repository | Local Path + *Choose…*, plus an inline warning when the folder is not a repo ("…create a repository here instead?")† | Add Repository |
-| `CloneRepositoryDialog` | Clone a Repository | Tabs *GitHub.com* (filter, refresh, "Your Repositories" list), *GitHub Enterprise* (Sign In), *URL* ("URL or username/repository", hint `hubot/cool-repo`). Local Path + *Choose…* | Clone |
-| `CloneProgressView`† | – | Progress bar while cloning | – |
-| `PublishRepositoryDialog` | Publish Repository | Tabs *GitHub.com* / *GitHub Enterprise*. Name, Description, ☑ Keep this code private, Organization (popup). Inputs are disabled and a spinner shows while publishing | Publish Repository |
-| `RepositorySettingsDialog` | Repository Settings | Side tabs: *Remote* (Primary Remote Repository (origin) URL), *Ignored Files* (`.gitignore` editor), *Git Config* (◉ Use my global Git config / ○ Use a local Git config, Name, Email) | Save |
-| `RemoveRepositoryDialog` | Remove Repository | Warning text, path, ☐ Also move this repository to Trash | Remove (secondary style; Cancel is the default) |
-| `AddWorktreeDialog` | Add Worktree | Worktree Name, Local Path + *Choose…*, Branch Name (combo) | Create Worktree |
+- `CreateRepositoryDialog`
+  - Title: Create a New Repository
+  - Fields / widgets: Name, Local Path + *Choose…* (`path.choose`), Description, ☐ Initialize this
+    repository with a README, Git Ignore (popup), License (popup), preview line "The repository will
+    be created at {path}"
+  - Primary: Create Repository
+- `AddLocalRepositoryDialog`
+  - Title: Add Local Repository
+  - Fields / widgets: Local Path + *Choose…*, plus an inline warning when the folder is not a repo
+    ("…create a repository here instead?")†
+  - Primary: Add Repository
+- `CloneRepositoryDialog`
+  - Title: Clone a Repository
+  - Fields / widgets: Tabs *GitHub.com* (filter, refresh, "Your Repositories" list), *GitHub
+    Enterprise* (Sign In), *URL* ("URL or username/repository", hint `hubot/cool-repo`). Local Path
+    + *Choose…*
+  - Primary: Clone
+- `CloneProgressView`†
+  - Fields / widgets: Progress bar while cloning
+- `PublishRepositoryDialog`
+  - Title: Publish Repository
+  - Fields / widgets: Tabs *GitHub.com* / *GitHub Enterprise*. Name, Description, ☑ Keep this code
+    private, Organization (popup). Inputs are disabled and a spinner shows while publishing
+  - Primary: Publish Repository
+- `RepositorySettingsDialog`
+  - Title: Repository Settings
+  - Fields / widgets: Side tabs: *Remote* (Primary Remote Repository (origin) URL), *Ignored Files*
+    (`.gitignore` editor), *Git Config* (◉ Use my global Git config / ○ Use a local Git config,
+    Name, Email)
+  - Primary: Save
+- `RemoveRepositoryDialog`
+  - Title: Remove Repository
+  - Fields / widgets: Warning text, path, ☐ Also move this repository to Trash
+  - Primary: Remove (secondary style; Cancel is the default)
+- `AddWorktreeDialog`
+  - Title: Add Worktree
+  - Fields / widgets: Worktree Name, Local Path + *Choose…*, Branch Name (combo)
+  - Primary: Create Worktree
 
 ### 7.2 Branch, merge and rebase
 
-| Dialog | Title | Fields / widgets | Primary |
-|---|---|---|---|
-| `CreateBranchDialog` | Create a Branch | Name. Live sanitizing warning "⚠ Will be created as feature-x". Help text "Your new branch will be based on your currently checked out branch (main). main is the *default branch*…". When opened from a commit, the help text names the commit instead | Create Branch |
-| `SwitchBranchDialog` | Switch Branch | "You have changes on this branch. What would you like to do with them?" ◉ *Leave my changes on {current}* (stash) / ○ *Bring my changes to {target}* | Switch Branch |
-| `RenameBranchDialog` | Rename Branch | Warning when the branch tracks a remote, Name | Rename {branch} |
-| `DeleteBranchDialog` | Delete Branch | "This action cannot be undone." ☐ Yes, delete this branch on the remote (when it exists there) | Delete (secondary; Cancel is the default) |
-| `MergeDialog` | Merge into {current} | `BranchPickerList` with filter, a status line ("⚠ There will be 1 conflicted file when merging main into feature-x", "This will merge N commits", "already up to date"), and a split button with `MergeStrategyMenu` | Create a merge commit / Squash and merge / Rebase |
-| `MergeStrategyMenu` | – | ✓ *Create a merge commit* – "The commits from the selected branch will be added to the current branch via a merge commit." · *Squash and merge* – "…combined into one commit in the current branch." · *Rebase* – "…rebased and added to the current branch." → `merge.strategy.select` | – |
-| `RebaseDialog`† | Rebase {current} | Branch picker. Status "This will update {current} by applying its N commits on top of {base}" | Start rebase |
-| `ConfirmRebaseForcePushDialog`† | Rebase will require force push | – | Begin rebase |
-| `ConflictsDialog` | Resolve conflicts before {Merge / Rebase / Cherry-pick} | Banner "✓ All conflicted files have been resolved" when done, "N conflicted file(s)", and a `ConflictedFileRow` for each file: path, "N conflicts" in red or a green "Using the modified file from main" with an Undo button (`conflict.undo`) and ✓. Each row has a split button *Open in {Editor}* ▾ `ConflictedFileMenu`. Footer note "*Open in command line*, your tool of choice, or close to resolve manually." "New" *Resolve with Copilot* button | Continue Merge (enabled when 0 conflicts), plus *Abort Merge* |
-| `ConflictedFileMenu` | – | *Open with Default Program*, *Reveal in Finder*, *Use the modified file from {ours}*, *Use the modified file from {theirs}* | – |
-| `ConfirmAbortMergeDialog`† | Abort merge | – | Abort merge |
+- `CreateBranchDialog`
+  - Title: Create a Branch
+  - Fields / widgets: Name. Live sanitizing warning "⚠ Will be created as feature-x". Help text
+    "Your new branch will be based on your currently checked out branch (main). main is the *default
+    branch*…". When opened from a commit, the help text names the commit instead
+  - Primary: Create Branch
+- `SwitchBranchDialog`
+  - Title: Switch Branch
+  - Fields / widgets: "You have changes on this branch. What would you like to do with them?" ◉
+    *Leave my changes on {current}* (stash) / ○ *Bring my changes to {target}*
+  - Primary: Switch Branch
+- `RenameBranchDialog`
+  - Title: Rename Branch
+  - Fields / widgets: Warning when the branch tracks a remote, Name
+  - Primary: Rename {branch}
+- `DeleteBranchDialog`
+  - Title: Delete Branch
+  - Fields / widgets: "This action cannot be undone." ☐ Yes, delete this branch on the remote (when
+    it exists there)
+  - Primary: Delete (secondary; Cancel is the default)
+- `MergeDialog`
+  - Title: Merge into {current}
+  - Fields / widgets: `BranchPickerList` with filter, a status line ("⚠ There will be 1 conflicted
+    file when merging main into feature-x", "This will merge N commits", "already up to date"), and
+    a split button with `MergeStrategyMenu`
+  - Primary: Create a merge commit / Squash and merge / Rebase
+- `MergeStrategyMenu`
+  - Fields / widgets: ✓ *Create a merge commit* – "The commits from the selected branch will be
+    added to the current branch via a merge commit." · *Squash and merge* – "…combined into one
+    commit in the current branch." · *Rebase* – "…rebased and added to the current branch." →
+    `merge.strategy.select`
+- `RebaseDialog`†
+  - Title: Rebase {current}
+  - Fields / widgets: Branch picker. Status "This will update {current} by applying its N commits on
+    top of {base}"
+  - Primary: Start rebase
+- `ConfirmRebaseForcePushDialog`†
+  - Title: Rebase will require force push
+  - Primary: Begin rebase
+- `ConflictsDialog`
+  - Title: Resolve conflicts before {Merge / Rebase / Cherry-pick}
+  - Fields / widgets: Banner "✓ All conflicted files have been resolved" when done, "N conflicted
+    file(s)", and a `ConflictedFileRow` for each file: path, "N conflicts" in red or a green "Using
+    the modified file from main" with an Undo button (`conflict.undo`) and ✓. Each row has a split
+    button *Open in {Editor}* ▾ `ConflictedFileMenu`. Footer note "*Open in command line*, your tool
+    of choice, or close to resolve manually." "New" *Resolve with Copilot* button
+  - Primary: Continue Merge (enabled when 0 conflicts), plus *Abort Merge*
+- `ConflictedFileMenu`
+  - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, *Use the modified file from
+    {ours}*, *Use the modified file from {theirs}*
+- `ConfirmAbortMergeDialog`†
+  - Title: Abort merge
+  - Primary: Abort merge
 
 ### 7.3 Commits, tags and pull requests
 
-| Dialog | Title | Fields / widgets | Primary |
-|---|---|---|---|
-| `CreateTagDialog` | Create a Tag | Name (validated) | Create Tag |
-| `CherryPickDialog` | Cherry-pick N commit(s) to a branch | `BranchPickerList` with filter and *New Branch* button (create the target branch) | Cherry-pick N commit(s) |
-| `AmendRequiresForcePushDialog` | Amend Will Require Force Push | Explanation, ☐ Do not show this message again | Begin Amend |
-| `PreviewPullRequestDialog` | Open a Pull Request | "Merge N commits into `base: main ▾` from `feature-x`." The base branch picker is `PullRequestBaseBranchButton`. "+N added lines, −M removed lines". "Showing changes from all commits", file list, diff with settings gear. Mergeability footer, e.g. "✕ **Can't automatically merge.** Don't worry, you can still create the pull request." | Create Pull Request (opens the browser) |
+- `CreateTagDialog`
+  - Title: Create a Tag
+  - Fields / widgets: Name (validated)
+  - Primary: Create Tag
+- `CherryPickDialog`
+  - Title: Cherry-pick N commit(s) to a branch
+  - Fields / widgets: `BranchPickerList` with filter and *New Branch* button (create the target
+    branch)
+  - Primary: Cherry-pick N commit(s)
+- `AmendRequiresForcePushDialog`
+  - Title: Amend Will Require Force Push
+  - Fields / widgets: Explanation, ☐ Do not show this message again
+  - Primary: Begin Amend
+- `PreviewPullRequestDialog`
+  - Title: Open a Pull Request
+  - Fields / widgets: "Merge N commits into `base: main ▾` from `feature-x`." The base branch picker
+    is `PullRequestBaseBranchButton`. "+N added lines, −M removed lines". "Showing changes from all
+    commits", file list, diff with settings gear. Mergeability footer, e.g. "✕ **Can't automatically
+    merge.** Don't worry, you can still create the pull request."
+  - Primary: Create Pull Request (opens the browser)
 
 ### 7.4 Confirmation prompts
 
 These can be turned off in *Settings › Prompts*. Each has ☐ "Do not show this message again". The
 safe button (Cancel) is the default; the destructive button has the secondary style.
 
-| Dialog | Setting key | Primary |
-|---|---|---|
-| `ConfirmRemoveRepositoryDialog` (= `RemoveRepositoryDialog`) | `removingRepositories` | Remove |
-| `ConfirmDiscardChangesDialog` | `discardingChanges` | Discard Changes |
-| `ConfirmDiscardChangesPermanentlyDialog`† | `discardingChangesPermanently` | Permanently discard |
-| `ConfirmDiscardStashDialog`† | `discardingStash` | Discard |
-| `ConfirmCheckoutCommitDialog`† | `checkingOutCommit` | Checkout commit |
-| `ConfirmForcePushDialog` | `forcePushing` | I'm sure |
-| `ConfirmUndoCommitDialog`† | `undoCommit` | Undo |
-| `ConfirmOverrideCommitMessageDialog`† | `overridingCommitMessage` | Override |
-| `ConfirmRemoveWorktreeDialog`† | `removingWorktrees` | Remove |
-| `ConfirmCommitFilteredChangesDialog`† | `committingHiddenChanges` | Commit |
+- `ConfirmRemoveRepositoryDialog` (= `RemoveRepositoryDialog`)
+  - Setting key: `removingRepositories`
+  - Primary: Remove
+- `ConfirmDiscardChangesDialog`
+  - Setting key: `discardingChanges`
+  - Primary: Discard Changes
+- `ConfirmDiscardChangesPermanentlyDialog`†
+  - Setting key: `discardingChangesPermanently`
+  - Primary: Permanently discard
+- `ConfirmDiscardStashDialog`†
+  - Setting key: `discardingStash`
+  - Primary: Discard
+- `ConfirmCheckoutCommitDialog`†
+  - Setting key: `checkingOutCommit`
+  - Primary: Checkout commit
+- `ConfirmForcePushDialog`
+  - Setting key: `forcePushing`
+  - Primary: I'm sure
+- `ConfirmUndoCommitDialog`†
+  - Setting key: `undoCommit`
+  - Primary: Undo
+- `ConfirmOverrideCommitMessageDialog`†
+  - Setting key: `overridingCommitMessage`
+  - Primary: Override
+- `ConfirmRemoveWorktreeDialog`†
+  - Setting key: `removingWorktrees`
+  - Primary: Remove
+- `ConfirmCommitFilteredChangesDialog`†
+  - Setting key: `committingHiddenChanges`
+  - Primary: Commit
 
 Others: `ConfirmDeleteTagDialog`†, `ConfirmResetToCommitDialog`†, `ConfirmDiscardAllChangesDialog`
 (Branch › Discard All Changes…).
@@ -328,17 +648,24 @@ Others: `ConfirmDeleteTagDialog`†, `ConfirmResetToCommitDialog`†, `ConfirmDi
 
 The dialog has side tabs; Save writes all of them at once.
 
-| Tab | Content |
-|---|---|
-| Accounts | GitHub.com: avatar, name, @login, *Sign Out*. GitHub Enterprise: *Sign Into GitHub Enterprise* |
-| Integrations | External Editor (popup), Shell (popup) |
-| Copilot | Account, usage meters (Chat messages, Code completions), model list ("No Copilot models available.") |
-| Git | Sub-tabs *Author* (Name, Email popup, "edit your global Git config file" link), *Default branch* (default branch name for new repositories), *Hooks* (☐ Load Git hook environment variables from shell) |
-| Appearance | Theme cards Light / Dark / System. Formatting: Date Format, Time Format, Number Format, ☐ Prefer absolute dates over relative. Miscellaneous: Diff Tab Size, ☐ Always show worktree list |
-| Notifications | ☑ Enable notifications, *grant permission* link |
-| Prompts | Confirmation checkboxes (section 7.4). "If I have changes and I switch branches…" ◉ Ask me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash and leave my changes on the current branch. Commit Length: ☑ Show commit length warning |
-| Advanced | Background updates: ☑ Show status icons in the repository list. Usage: ☑ Help GitHub Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager |
-| Accessibility | ☑ Underline links, ☑ Show check marks in the diff |
+- Accounts: GitHub.com: avatar, name, @login, *Sign Out*. GitHub Enterprise: *Sign Into GitHub
+  Enterprise*
+- Integrations: External Editor (popup), Shell (popup)
+- Copilot: Account, usage meters (Chat messages, Code completions), model list ("No Copilot models
+  available.")
+- Git: Sub-tabs *Author* (Name, Email popup, "edit your global Git config file" link), *Default
+  branch* (default branch name for new repositories), *Hooks* (☐ Load Git hook environment variables
+  from shell)
+- Appearance: Theme cards Light / Dark / System. Formatting: Date Format, Time Format, Number
+  Format, ☐ Prefer absolute dates over relative. Miscellaneous: Diff Tab Size, ☐ Always show
+  worktree list
+- Notifications: ☑ Enable notifications, *grant permission* link
+- Prompts: Confirmation checkboxes (section 7.4). "If I have changes and I switch branches…" ◉ Ask
+  me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
+  and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
+- Advanced: Background updates: ☑ Show status icons in the repository list. Usage: ☑ Help GitHub
+  Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager
+- Accessibility: ☑ Underline links, ☑ Show check marks in the diff
 
 ### 7.6 Other†
 
@@ -355,46 +682,71 @@ error with *Try Again* (`start.retry`) and *Quit* (`app.quit`).
 
 These are in addition to `dialog.submit` and `dialog.cancel`.
 
-| Dialog | Actions |
-|---|---|
-| `CloneRepositoryDialog` | `clone.list.refresh`, `signIn.enterprise` |
-| `PublishRepositoryDialog` | `signIn.enterprise` |
-| `AddLocalRepositoryDialog` | `repository.create.open` (from the "create a repository here" hint) |
-| `CherryPickDialog` | `branch.new.open` |
-| `PreviewPullRequestDialog` | `pullRequest.base.select`, `commitFile.select` |
-| `ConflictsDialog` | `conflict.useOurs`, `conflict.useTheirs`, `conflict.undo`, `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`, `conflict.resolveWithCopilot`, `operation.abort`, `operation.continue` |
-| `AppSettingsDialog` | `account.signIn`, `account.signOut`, `signIn.enterprise`, `notifications.grantPermission`, `git.config.edit` |
-| `AboutDialog`† | `about.checkForUpdates` |
-| `ErrorDialog`† | `error.openInTerminal` |
-| `WelcomeFlow`† | `welcome.signIn`, `welcome.signInEnterprise`, `welcome.skip` |
+- `CloneRepositoryDialog`: `clone.list.refresh`, `signIn.enterprise`
+- `PublishRepositoryDialog`: `signIn.enterprise`
+- `AddLocalRepositoryDialog`: `repository.create.open` (from the "create a repository here" hint)
+- `CherryPickDialog`: `branch.new.open`
+- `PreviewPullRequestDialog`: `pullRequest.base.select`, `commitFile.select`
+- `ConflictsDialog`: `conflict.useOurs`, `conflict.useTheirs`, `conflict.undo`,
+  `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
+  `conflict.resolveWithCopilot`, `operation.abort`, `operation.continue`
+- `AppSettingsDialog`: `account.signIn`, `account.signOut`, `signIn.enterprise`,
+  `notifications.grantPermission`, `git.config.edit`
+- `AboutDialog`†: `about.checkForUpdates`
+- `ErrorDialog`†: `error.openInTerminal`
+- `WelcomeFlow`†: `welcome.signIn`, `welcome.signInEnterprise`, `welcome.skip`
 
 ## 8. Banners and in-progress states
 
-| ID | Text | Actions |
-|---|---|---|
-| `MergeConflictsBanner` | "⚠ Resolve conflicts to continue merge into **{branch}**. *View conflicts*" | `conflicts.view` |
-| `RebaseConflictsBanner`†, `CherryPickConflictsBanner`† | Same, for rebase or cherry-pick | `conflicts.view` |
-| `SuccessBanner` | "✓ Successfully merged **main** into **feature-x**", plus a close ✕. Variants for rebase, squash, cherry-pick, revert, reorder | `banner.dismiss` |
-| `ReorderModeBanner`† | Drag hint while reordering | `reorder.cancel` |
-| `AmendModeNotice` | See section 5.1 | `amend.stop` |
+- `MergeConflictsBanner`
+  - Text: "⚠ Resolve conflicts to continue merge into **{branch}**. *View conflicts*"
+  - Actions: `conflicts.view`
+- `RebaseConflictsBanner`†, `CherryPickConflictsBanner`†
+  - Text: Same, for rebase or cherry-pick
+  - Actions: `conflicts.view`
+- `SuccessBanner`
+  - Text: "✓ Successfully merged **main** into **feature-x**", plus a close ✕. Variants for rebase,
+    squash, cherry-pick, revert, reorder
+  - Actions: `banner.dismiss`
+- `ReorderModeBanner`†
+  - Text: Drag hint while reordering
+  - Actions: `reorder.cancel`
+- `AmendModeNotice`
+  - Text: See section 5.1
+  - Actions: `amend.stop`
 
 ## 9. Application menu bar (macOS)
 
-| Menu | Items → action |
-|---|---|
-| GitHub Desktop | About (`app.about.open`), Settings… ⌘, (`app.settings.open`), Install Command Line Tool… (`app.cli.install`), Hide / Quit (`app.quit`) |
-| File | New Repository… (`repository.create.open`), Add Local Repository… (`repository.addLocal.open`), Clone Repository… (`repository.clone.open`) |
-| Edit | Standard text editing items (no app-specific actions) |
-| View | Show Changes ⌘1 (`view.changes`), Show History ⌘2 (`view.history`), Show Repository List (`repositoryList.open`), Show Branches List (`branchList.open`), Show Worktrees List (`worktreeList.open`), Go to Summary (`commit.summary.focus`), Show Stashed Changes (`stash.show`), Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable (`view.resize`), Toggle Developer Tools |
-| Repository | Push ⌘P (`remote.push`), Pull ⌘⇧P (`remote.pull`), Fetch (`remote.fetch`), Remove… (`repository.remove.open`), View on GitHub ⌘⇧G, Open in Terminal, Show in Finder ⌘⇧F, Open in {Editor} ⌘⇧A, Open With… (`repository.openWith`), Create Issue on GitHub (`issue.create`), New Worktree… (`worktree.new.open`), Repository Settings… (`repository.settings.open`) |
-| Branch | New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Delete… (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes (`changes.stashAll`), Update from {upstream/default} (`branch.updateFromDefault`), Compare to Branch (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge into Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`), Compare on GitHub (`branch.compareOnGitHub`), View Branch on GitHub (`branch.viewOnGitHub`), Preview Pull Request ⌘⌥P (`pullRequest.preview`), Create Pull Request (`pullRequest.create`) |
-| Window | Standard macOS items |
-| Help | Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs in Finder → `help.open` (with a `topic`) |
+- GitHub Desktop: About (`app.about.open`), Settings… ⌘, (`app.settings.open`), Install Command Line
+  Tool… (`app.cli.install`), Hide / Quit (`app.quit`)
+- File: New Repository… (`repository.create.open`), Add Local Repository…
+  (`repository.addLocal.open`), Clone Repository… (`repository.clone.open`)
+- Edit: Standard text editing items (no app-specific actions)
+- View: Show Changes ⌘1 (`view.changes`), Show History ⌘2 (`view.history`), Show Repository List
+  (`repositoryList.open`), Show Branches List (`branchList.open`), Show Worktrees List
+  (`worktreeList.open`), Go to Summary (`commit.summary.focus`), Show Stashed Changes
+  (`stash.show`), Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full
+  Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable
+  (`view.resize`), Toggle Developer Tools
+- Repository: Push ⌘P (`remote.push`), Pull ⌘⇧P (`remote.pull`), Fetch (`remote.fetch`), Remove…
+  (`repository.remove.open`), View on GitHub ⌘⇧G, Open in Terminal, Show in Finder ⌘⇧F, Open in
+  {Editor} ⌘⇧A, Open With… (`repository.openWith`), Create Issue on GitHub (`issue.create`), New
+  Worktree… (`worktree.new.open`), Repository Settings… (`repository.settings.open`)
+- Branch: New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Delete…
+  (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes
+  (`changes.stashAll`), Update from {upstream/default} (`branch.updateFromDefault`), Compare to
+  Branch (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge
+  into Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`),
+  Compare on GitHub (`branch.compareOnGitHub`), View Branch on GitHub (`branch.viewOnGitHub`),
+  Preview Pull Request ⌘⌥P (`pullRequest.preview`), Create Pull Request (`pullRequest.create`)
+- Window: Standard macOS items
+- Help: Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs
+  in Finder → `help.open` (with a `topic`)
 
 ## 10. State machine conventions ([gitdesk-ui.json](gitdesk-ui.json))
 
 The format itself (views, the view stack, actions, routes, operations, conditions, forms) is
-specified in [ui-machine-format.md](ui-machine-format.md). GitDesk's machine follows these
+specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). GitDesk's machine follows these
 conventions on top of it:
 
 * **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `ReorderMode`, `NoRepositoriesView`,

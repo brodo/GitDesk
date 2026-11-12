@@ -9,7 +9,7 @@ shells, while GitDesk runs git and file IO in Zig, injected as **executors**.
 The Python prototype in [prototype/uim](../prototype/uim/README.md) is the executable reference
 for everything below. The reasons behind the design are recorded as architecture decision records
 in [adr/](adr/). The UI machine itself is specified in
-[ux/ui-machine-format.md](ux/ui-machine-format.md).
+[uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md).
 
 ## 1. Layers
 
@@ -34,13 +34,26 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
  └────────────────────────────────────────────────────────────────────┘
 ```
 
-| Layer | Generic or per project | Does IO? | Prototype |
-|---|---|---|---|
-| Runtime | generic (the library) | no | `uim.Runtime` |
-| App core | per project | no | `gitdesk_app.GitDeskApp` (a `uim.App`) |
-| Host / bridge | generic | no; it calls executors | `uim.Host` |
-| Executors | per project (some generic: clock, files) | **yes** | `fake_executors.FakeGit`, `FakeShell` |
-| Shells | per project and platform | UI only | `demo.py` plays one |
+- Runtime
+  - Generic or per project: generic (the library)
+  - Does IO?: no
+  - Prototype: `uim.Runtime`
+- App core
+  - Generic or per project: per project
+  - Does IO?: no
+  - Prototype: `gitdesk_app.GitDeskApp` (a `uim.App`)
+- Host / bridge
+  - Generic or per project: generic
+  - Does IO?: no; it calls executors
+  - Prototype: `uim.Host`
+- Executors
+  - Generic or per project: per project (some generic: clock, files)
+  - Does IO?: **yes**
+  - Prototype: `fake_executors.FakeGit`, `FakeShell`
+- Shells
+  - Generic or per project: per project and platform
+  - Does IO?: UI only
+  - Prototype: `demo.py` plays one
 
 "Pure" means no IO, no clock and no randomness. Time and ids come in as data. The runtime plus the
 app core is a deterministic function of the messages it receives, so a recorded message log
@@ -91,11 +104,17 @@ The host routes each request to an executor by the operation's name. That mappin
 configuration passed in when the host is built, not part of the machine file, so the format stays
 generic:
 
-| Kind | Examples | Runs in |
-|---|---|---|
-| core | git, the file system, the GitHub API, sign-in token storage | Zig executors (thread pool) |
-| shell | clipboard, open in browser, editor, terminal or Finder, notification permission, folder picker | the shell, over the C ABI |
-| none | include or exclude a file, commit options, merge strategy, entering or leaving amend mode | the app core itself (`prepare` returns `None`) |
+- core
+  - Examples: git, the file system, the GitHub API, sign-in token storage
+  - Runs in: Zig executors (thread pool)
+- shell
+  - Examples: clipboard, open in browser, editor, terminal or Finder, notification permission,
+    folder picker
+  - Runs in: the shell, over the C ABI
+- none
+  - Examples: include or exclude a file, commit options, merge strategy, entering or leaving amend
+    mode
+  - Runs in: the app core itself (`prepare` returns `None`)
 
 Tests inject fake or scripted executors in the same place.
 
@@ -107,16 +126,31 @@ Why: [ADR 0004](adr/0004-logic-state-in-the-core.md); for forms,
 The rule: **state goes in the core if a condition, a route, an operation, a validator or a test
 reads it, or if it must survive a restart**. Everything else is visual and stays in the shell.
 
-| State | Owner | Why |
-|---|---|---|
-| Repository facts (status, branches, commits, stash, operation in progress) | core | Conditions and operations read them |
-| Navigation: the view stack and its params | core | It *is* the machine |
-| Selection: the file, commits, compare branch | core | Operations act on it |
-| Form values and validity | core | Validators and `validForm` read them; the shell sends field edits |
-| Settings, last repository, recent branches | core | They survive restarts |
-| Text being typed (IME composition, caret, undo inside a field) | shell | Native text handling; only the finished value goes to the core |
-| Scroll position, focus, hover, column widths, animations | shell | Nothing in the logic reads them |
-| Expanded or collapsed sections, the changes-filter text | shell | Nothing reads them yet; they move to the core as soon as a rule does (for example `hasChangesHiddenByFilter`) |
+- Repository facts (status, branches, commits, stash, operation in progress)
+  - Owner: core
+  - Why: Conditions and operations read them
+- Navigation: the view stack and its params
+  - Owner: core
+  - Why: It *is* the machine
+- Selection: the file, commits, compare branch
+  - Owner: core
+  - Why: Operations act on it
+- Form values and validity
+  - Owner: core
+  - Why: Validators and `validForm` read them; the shell sends field edits
+- Settings, last repository, recent branches
+  - Owner: core
+  - Why: They survive restarts
+- Text being typed (IME composition, caret, undo inside a field)
+  - Owner: shell
+  - Why: Native text handling; only the finished value goes to the core
+- Scroll position, focus, hover, column widths, animations
+  - Owner: shell
+  - Why: Nothing in the logic reads them
+- Expanded or collapsed sections, the changes-filter text
+  - Owner: shell
+  - Why: Nothing reads them yet; they move to the core as soon as a rule does (for example
+    `hasChangesHiddenByFilter`)
 
 The app core owns a **model**. Machine conditions read `App.state()`, a projection of that model
 that matches the `state` schema in the machine file. Each view gets its own **view model**
@@ -125,15 +159,33 @@ carries `actions`, the available actions, so shells enable controls without eval
 
 ## 5. Testing
 
-| Layer | What | Uses | Prototype |
-|---|---|---|---|
-| Runtime | Format semantics: the stack, availability, payloads, requests and resolve, errors | A toy `App` and executor | `test_uim.py` |
-| App core | **Journeys**: send an action, check the request it makes, resolve it with a prepared result, check the view, view model and state | No executors at all | `test_gitdesk_app.py` |
-| Integration | The core and fake executors fit together | `Host` + `FakeGit` + `FakeShell` | `test_gitdesk_e2e.py` |
-| Simulation | Random sessions with invariants checked after every message (§5.1) | `Host` + fakes, driven by a seed | `sim.py`, `gitdesk_sim.py`, `test_simulation.py` |
-| Concurrency and scale | Operation modes, tasks, stale snapshots, progress, cancelling, typed checks, paging | `Host` + fakes; `FakeGit.hold` keeps a request in flight | `test_gitdesk_concurrency_and_scale.py` |
-| Executors | Real git against temporary repositories | Zig tests | – |
-| Shells | Rendering a view model; sending actions | Few, small UI tests | – |
+- Runtime
+  - What: Format semantics: the stack, availability, payloads, requests and resolve, errors
+  - Uses: A toy `App` and executor
+  - Prototype: `test_uim.py`
+- App core
+  - What: **Journeys**: send an action, check the request it makes, resolve it with a prepared
+    result, check the view, view model and state
+  - Uses: No executors at all
+  - Prototype: `test_gitdesk_app.py`
+- Integration
+  - What: The core and fake executors fit together
+  - Uses: `Host` + `FakeGit` + `FakeShell`
+  - Prototype: `test_gitdesk_e2e.py`
+- Simulation
+  - What: Random sessions with invariants checked after every message (§5.1)
+  - Uses: `Host` + fakes, driven by a seed
+  - Prototype: `sim.py`, `gitdesk_sim.py`, `test_simulation.py`
+- Concurrency and scale
+  - What: Operation modes, tasks, stale snapshots, progress, cancelling, typed checks, paging
+  - Uses: `Host` + fakes; `FakeGit.hold` keeps a request in flight
+  - Prototype: `test_gitdesk_concurrency_and_scale.py`
+- Executors
+  - What: Real git against temporary repositories
+  - Uses: Zig tests
+- Shells
+  - What: Rendering a view model; sending actions
+  - Uses: Few, small UI tests
 
 Most tests should be **app-core journeys**. They need no git and no UI, run in milliseconds, and
 make the core's requests explicit: "pushing asks for `Op.Push {branch: main}`".
@@ -160,11 +212,18 @@ a context menu is open.
 
 The invariants live in three places:
 
-| Kind | Where | Examples |
-|---|---|---|
-| Generic, for every machine | The simulator (`sim.Simulator.check`) | An available action is never rejected. The machine never fails and no operation ends in `Internal`. Every view other than a main view can be left. A request in flight is held by an executor. Once every executor has answered, nothing is running |
-| About the live state | The machine file's `invariants` ([format](ux/ui-machine-format.md), section 7.1) | Conflicted files exist only during a merge, rebase or cherry-pick |
-| Needing the world | The project's simulation code (`gitdesk_sim.GitDeskSim.check`) | The status shown belongs to the current repository. With nothing in flight, the core's status equals the repository's. The app core and the runtime agree on what is in flight |
+- Generic, for every machine
+  - Where: The simulator (`sim.Simulator.check`)
+  - Examples: An available action is never rejected. The machine never fails and no operation ends
+    in `Internal`. Every view other than a main view can be left. A request in flight is held by an
+    executor. Once every executor has answered, nothing is running
+- About the live state
+  - Where: The machine file's `invariants` ([format](../uim/docs/ui-machine-format.md), section 7.1)
+  - Examples: Conflicted files exist only during a merge, rebase or cherry-pick
+- Needing the world
+  - Where: The project's simulation code (`gitdesk_sim.GitDeskSim.check`)
+  - Examples: The status shown belongs to the current repository. With nothing in flight, the core's
+    status equals the repository's. The app core and the runtime agree on what is in flight
 
 ## 6. Threads, the core actor and the C ABI
 
@@ -193,14 +252,12 @@ synchronous calls.
 The runtime and the app core aren't thread-safe. A single **core thread** owns them and handles
 one message at a time from its **mailbox**:
 
-| Message | Comes from |
-|---|---|
-| `send(action, payload)`, `edit(form, fields)` | Shells, on their UI threads |
-| `resolve(id, outcome)` for shell effects | Shells, once a platform effect is done |
-| `resolve(id, outcome)`, `progress(id, data)` | Zig executors, on worker threads |
-| `start_task(name)` | Timers owned by the core, e.g. every few minutes for `AutoFetch` |
-| `notify(kind, data)` | The file watcher, or a shell telling the core the app became active again |
-| `cancel(id)` | Shells (the user pressed Cancel); the core then tells the executor |
+- `send(action, payload)`, `edit(form, fields)`: Shells, on their UI threads
+- `resolve(id, outcome)` for shell effects: Shells, once a platform effect is done
+- `resolve(id, outcome)`, `progress(id, data)`: Zig executors, on worker threads
+- `start_task(name)`: Timers owned by the core, e.g. every few minutes for `AutoFetch`
+- `notify(kind, data)`: The file watcher, or a shell telling the core the app became active again
+- `cancel(id)`: Shells (the user pressed Cancel); the core then tells the executor
 
 Messages are handled in arrival order. When results arrive in an awkward order, request ids and
 snapshot versions (§7.1) sort it out; no locks around the model are needed.
@@ -284,11 +341,22 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 Each operation has a **mode** in the machine file. It says what the machine does while the
 request runs:
 
-| Mode | The user meanwhile | `then` | A failure | GitDesk uses it for |
-|---|---|---|---|---|
-| `blocking` (default) | Waits: actions are rejected as busy, only quitting gets through | Followed when the result arrives | Follows the error route | Commit, checkout, merge, clone: work with a dialog or a view that waits for it |
-| `detached` | Goes on, but can't start another blocking or detached operation | Followed at once | Follows the error route when it arrives, and opens over whatever is shown | Fetch, pull, push |
-| `concurrent` | Goes on freely | Followed at once | Goes to the app core, which shows a notice | Loading diffs, history and comparisons; operations that need no request |
+- `blocking` (default)
+  - The user meanwhile: Waits: actions are rejected as busy, only quitting gets through
+  - `then`: Followed when the result arrives
+  - A failure: Follows the error route
+  - GitDesk uses it for: Commit, checkout, merge, clone: work with a dialog or a view that waits for
+    it
+- `detached`
+  - The user meanwhile: Goes on, but can't start another blocking or detached operation
+  - `then`: Followed at once
+  - A failure: Follows the error route when it arrives, and opens over whatever is shown
+  - GitDesk uses it for: Fetch, pull, push
+- `concurrent`
+  - The user meanwhile: Goes on freely
+  - `then`: Followed at once
+  - A failure: Goes to the app core, which shows a notice
+  - GitDesk uses it for: Loading diffs, history and comparisons; operations that need no request
 
 - **One slot.** Blocking and detached operations share one slot, so two git operations that
   change the repository never run at once. The `actions` of a `Shown` event leave out every

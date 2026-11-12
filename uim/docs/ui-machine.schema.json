@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "ui-machine.schema.json",
   "title": "UI machine",
-  "description": "File format of a UI state machine. Semantics: docs/ux/ui-machine-format.md.",
+  "description": "File format of a UI state machine. Semantics: uim/docs/ui-machine-format.md.",
   "type": "object",
   "required": ["format", "start", "state", "views", "operations"],
   "additionalProperties": false,

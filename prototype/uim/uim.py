@@ -1,7 +1,7 @@
 """uim: loader, checker and reference runtime for the UI machine format.
 
-The format is specified in docs/ux/ui-machine-format.md, and its JSON Schema is
-docs/ux/ui-machine.schema.json. This module is the executable reference for both. It only uses
+The format is specified in uim/docs/ui-machine-format.md, and its JSON Schema is
+uim/docs/ui-machine.schema.json. This module is the executable reference for both. It only uses
 the Python 3.9+ standard library.
 
     python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json   # schema + semantic checks
@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Union
 
 FORMAT = "ui-machine/1"
-SCHEMA_PATH = Path(__file__).resolve().parents[2] / "docs" / "ux" / "ui-machine.schema.json"
+SCHEMA_PATH = Path(__file__).resolve().parents[2] / "uim" / "docs" / "ui-machine.schema.json"
 RESERVED_TARGETS = ("back", "home", "stay", "quit")
 TRANSIENT_RANK = {"foldout": 1, "popover": 2, "menu": 3}
 MAX_STEPS = 1000

@@ -1,4 +1,4 @@
-"""Format semantics, independent of the GitDesk machine (docs/ux/ui-machine-format.md)."""
+"""Format semantics, independent of the GitDesk machine (uim/docs/ui-machine-format.md)."""
 
 import copy
 import json

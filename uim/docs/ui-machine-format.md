@@ -1,27 +1,29 @@
 # UI machine format (`ui-machine/1`)
 
-This document specifies the format of [gitdesk-ui.json](gitdesk-ui.json). The Zig core runs the
-machine; the shells use it to know what to render and which controls to enable. The names come
-from the [UI catalog](ui-catalog.md).
+A UI machine is a JSON file, edited by hand, that describes an app's user interface: its views,
+the actions each view accepts, and the routes and operations between them. The app core runs the
+machine; the shells use it to know what to render and which controls to enable. This document
+specifies the file format.
 
-| File | Role |
-|---|---|
-| [ui-machine.schema.json](ui-machine.schema.json) | JSON Schema of the file format. Gives editors completion and structural checks |
-| [gitdesk-ui.json](gitdesk-ui.json) | The machine itself, edited by hand |
-| [prototype/uim/uim.py](../../prototype/uim/uim.py) | Reference checker and runtime. Where this text and the code disagree, the code wins until one of them is fixed |
-| [uim/](../../uim/README.md) | The Zig library: `uim-gen` compiles the machine into Zig tables at build time, and `Runtime` runs them. `zig build test` at the root of the repository checks the tables generated from `gitdesk-ui.json` |
+The examples are taken from a notes app that syncs with a server. They are illustrations; the
+format gives no name a special meaning beyond the reserved words in section 2.
 
-The file has a checker and a canonical layout:
+- [ui-machine.schema.json](ui-machine.schema.json): JSON Schema of the file format. Gives editors
+  completion and structural checks
+- [prototype/uim/uim.py](../../prototype/uim/uim.py): Reference checker and runtime. Where this text
+  and the code disagree, the code wins until one of them is fixed
+- [uim/](../README.md): The Zig library: `uim-gen` compiles a machine into Zig tables at build time,
+  and `Runtime` runs them
+
+A machine file has a checker and a canonical layout:
 
 ```bash
-python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json
+python3 prototype/uim/uim.py check machine.json
 ```
 
 ```bash
-python3 prototype/uim/uim.py fmt docs/ux/gitdesk-ui.json
+python3 prototype/uim/uim.py fmt machine.json
 ```
-
-Why GitDesk uses a format of its own: [ADR 0002](../adr/0002-own-ui-machine-format.md).
 
 ## 1. Top level
 
@@ -41,73 +43,74 @@ Why GitDesk uses a format of its own: [ADR 0002](../adr/0002-own-ui-machine-form
 }
 ```
 
-| Key | Required | Meaning |
-|---|---|---|
-| `format` | yes | Always `"ui-machine/1"`. Incompatible changes bump the number |
-| `start` | yes | Where the machine starts (a [target](#2-names-and-targets)), usually an operation that loads app state |
-| `state` | yes | JSON Schema of the live state the core publishes (section 7) |
-| `views` | yes | The screens, dialogs, foldouts, popovers and menus (section 3) |
-| `operations` | yes | Work done by the core: git, IO, network (section 5) |
-| `routes` | no | Decision points without side effects (section 4) |
-| `tasks` | no | Background tasks the host starts, e.g. on a timer (section 5.1) |
-| `global` | no | Actions offered by every view marked `"global": true`: the menu bar, toolbar and shortcuts |
-| `invariants` | no | Conditions that must hold after every message (section 7.1) |
-| `errors` | no | Default error routing for all operations |
-| `$defs` | no | Reusable JSON Schemas, referenced as `{"$ref": "#/$defs/Name"}` |
-| `comment`, `$schema` | no | Documentation and editor support |
+- `format` (required): Always `"ui-machine/1"`. Incompatible changes bump the number
+- `start` (required): Where the machine starts (a [target](#2-names-and-targets)), usually an
+  operation that loads app state
+- `state` (required): JSON Schema of the live state the core publishes (section 7)
+- `views` (required): The screens, dialogs, foldouts, popovers and menus (section 3)
+- `operations` (required): Work done by the core: IO, network (section 5)
+- `routes` (optional): Decision points without side effects (section 4)
+- `tasks` (optional): Background tasks the host starts, e.g. on a timer (section 5.1)
+- `global` (optional): Actions offered by every view marked `"global": true`: the menu bar, toolbar
+  and shortcuts
+- `invariants` (optional): Conditions that must hold after every message (section 7.1)
+- `errors` (optional): Default error routing for all operations
+- `$defs` (optional): Reusable JSON Schemas, referenced as `{"$ref": "#/$defs/Name"}`
+- `comment`, `$schema` (optional): Documentation and editor support
 
 ## 2. Names and targets
 
 - **View, route and operation names** are `PascalCase` segments joined by dots, such as
-  `ChangesView`, `Prompt.ForcePush` or `Op.Commit`. They share one namespace. By convention,
+  `NotesView`, `Prompt.DeleteNote` or `Op.SaveNote`. They share one namespace. By convention,
   operations start with `Op.` and routes end in `.Route` or start with `Prompt.`.
-- **Action names** are lowerCamel segments joined by dots, such as `commit.submit` or `dismiss`.
+- **Action names** are lowerCamel segments joined by dots, such as `note.save` or `dismiss`.
 
 A **target** says where to go next. It can be any of these:
 
-| Target | Effect |
-|---|---|
-| a view name | Show the view, following the stack rules in section 3 |
-| a route name | Evaluate the route, then continue with its result |
-| an operation name | Run the operation, then continue with its `then` or its error route |
-| `"back"` | Close the top view. The bottom main view is never closed |
-| `"home"` | Close everything above the main view |
-| `"stay"` | Show the top view again (for example after an operation that changed its data) |
-| `"quit"` | End the session |
-| `{"replace": T}` | Close the top view unless it's a main view, then continue with `T`. Used when a result dialog takes the place of the dialog that caused it (a merge conflict) |
+- a view name: Show the view, following the stack rules in section 3
+- a route name: Evaluate the route, then continue with its result
+- an operation name: Run the operation, then continue with its `then` or its error route
+- `"back"`: Close the top view. The bottom main view is never closed
+- `"home"`: Close everything above the main view
+- `"stay"`: Show the top view again (for example after an operation that changed its data)
+- `"quit"`: End the session
+- `{"replace": T}`: Close the top view unless it's a main view, then continue with `T`. Used when a
+  result dialog takes the place of the dialog that caused it (a sync conflict)
 
 ## 3. Views and the view stack
 
 ```json
-"CreateBranchDialog": {
+"CreateNoteDialog": {
   "kind": "dialog",
-  "comment": "New branch from the current branch (or from a commit).",
-  "form": "CreateBranchDialog",
+  "comment": "New note in the current folder.",
+  "form": "CreateNoteDialog",
   "actions": {
-    "dialog.submit": { "do": "Op.CreateBranch", "validForm": true },
+    "dialog.submit": { "do": "Op.CreateNote", "validForm": true },
     "dialog.cancel": { "do": "back" }
   }
 }
 ```
 
-| Key | Meaning |
-|---|---|
-| `kind` | `main`, `dialog`, `foldout`, `popover` or `menu`. Determines the stack behaviour (below) |
-| `actions` | The actions this view accepts (section 3.1). Every view other than a main view needs at least one action, so it can be left |
-| `global` | `true` to also accept the top-level `global` actions. If a view and `global` define the same action, the view's version wins |
-| `form` | A form id. While the view is open, the core publishes `$.forms.<id>` (section 8) |
-| `params` | JSON Schema of the params the view holds (section 3.2). Without it the view holds none |
-| `requires` | `{"holds": condition, "otherwise": target}`: the view is shown only while the condition holds (section 3.3) |
-| `comment` | Free text |
+- `kind`: `main`, `dialog`, `foldout`, `popover` or `menu`. Determines the stack behaviour (below)
+- `actions`: The actions this view accepts (section 3.1). Every view other than a main view needs at
+  least one action, so it can be left
+- `global`: `true` to also accept the top-level `global` actions. If a view and `global` define the
+  same action, the view's version wins
+- `form`: A form id. While the view is open, the core publishes `$.forms.<id>` (section 8)
+- `params`: JSON Schema of the params the view holds (section 3.2). Without it the view holds none
+- `requires`: `{"holds": condition, "otherwise": target}`: the view is shown only while the
+  condition holds (section 3.3)
+- `comment`: Free text
 
 The runtime keeps a **stack** of open views, each with its **params**. The bottom of the stack is
 always a main view. Showing a view changes the stack according to its kind:
 
-| Kind | When shown |
-|---|---|
-| `main` | Replaces the whole stack |
-| `dialog` | Closes transient views (foldouts, popovers, menus) on top, then opens on top. If the dialog is already on top, it stays as it is |
-| `foldout` (rank 1), `popover` (rank 2), `menu` (rank 3) | Transient views. Closes transient views on top whose rank is the same or higher, then opens on top. So a menu can open over a foldout, while a second foldout replaces the first |
+- `main`: Replaces the whole stack
+- `dialog`: Closes transient views (foldouts, popovers, menus) on top, then opens on top. If the
+  dialog is already on top, it stays as it is
+- `foldout` (rank 1), `popover` (rank 2), `menu` (rank 3): Transient views. Closes transient views
+  on top whose rank is the same or higher, then opens on top. So a menu can open over a foldout,
+  while a second foldout replaces the first
 
 For each view opened or closed the runtime calls the app core's `on_open(frame)` and `on_close(frame)`. The core
 uses these to set up and discard per-view state, such as a dialog's form.
@@ -115,22 +118,25 @@ uses these to set up and discard per-view state, such as a dialog's form.
 ### 3.1 Actions
 
 ```json
-"changes.file.select": {
-  "do": "Op.LoadDiff",
-  "when": { "Variable": "$.repo.hasChanges", "BooleanEquals": true },
-  "payload": { "$ref": "#/$defs/Path" }
+"notes.item.select": {
+  "do": "Op.LoadNote",
+  "when": { "Variable": "$.notebook.isOpen", "BooleanEquals": true },
+  "payload": { "$ref": "#/$defs/NoteId" }
 }
 ```
 
-| Key | Meaning |
-|---|---|
-| `do` | Required. The target to go to |
-| `when` | A condition (section 6). The action is **available** only while it holds. It may read the live state, `$.view` (the top view's name) and `$.params` (the top view's params) |
-| `validForm` | `true` means the action also needs `$.forms.<form of this view>.valid` to be `true`. A missing form counts as invalid |
-| `payload` | JSON Schema of the action's payload. It's always an object, and `additionalProperties` is `false` unless set otherwise. Without `payload`, the payload must be empty |
-| `params` | Constant fields added to the action's context (section 3.2), e.g. `{"strategy": "squash"}`. Lets two actions share a dialog |
-| `drop` | Names of the view's params that this action leaves out of its context (section 3.2) |
-| `then` | Only allowed when `do` is an operation. Replaces that operation's `then` for this action, e.g. a link in Settings that opens a browser but keeps Settings open |
+- `do`: Required. The target to go to
+- `when`: A condition (section 6). The action is **available** only while it holds. It may read the
+  live state, `$.view` (the top view's name) and `$.params` (the top view's params)
+- `validForm`: `true` means the action also needs `$.forms.<form of this view>.valid` to be `true`.
+  A missing form counts as invalid
+- `payload`: JSON Schema of the action's payload. It's always an object, and `additionalProperties`
+  is `false` unless set otherwise. Without `payload`, the payload must be empty
+- `params`: Constant fields added to the action's context (section 3.2), e.g. `{"format": "pdf"}`.
+  Lets two actions share a dialog
+- `drop`: Names of the view's params that this action leaves out of its context (section 3.2)
+- `then`: Only allowed when `do` is an operation. Replaces that operation's `then` for this action,
+  e.g. a link in Settings that opens a browser but keeps Settings open
 
 **Availability** depends only on the action's definition and the current state. An action is
 available if four things hold:
@@ -150,14 +156,13 @@ check, `Runtime.is_available(action)`, or read `actions` from the `Shown` event.
 
 ### 3.2 Params
 
-Params carry context from one view to the next, such as the file a context menu was opened on.
-Why they are declared: [ADR 0009](../adr/0009-views-and-operations-declare-their-params.md).
+Params carry context from one view to the next, such as the note a context menu was opened on.
 
 ```json
-"ChangedFileContextMenu": { "kind": "menu", "params": { "$ref": "#/$defs/Path" }, "actions": { "…" } },
-"ConfirmDiscardChangesDialog": {
+"NoteContextMenu": { "kind": "menu", "params": { "$ref": "#/$defs/NoteId" }, "actions": { "…" } },
+"ConfirmDeleteNoteDialog": {
   "kind": "dialog",
-  "params": { "properties": { "path": { "type": "string" }, "from": { "type": "integer" }, "to": { "type": "integer" } } },
+  "params": { "properties": { "id": { "type": "string" }, "title": { "type": "string" } } },
   "actions": { "…" }
 }
 ```
@@ -172,28 +177,29 @@ Why they are declared: [ADR 0009](../adr/0009-views-and-operations-declare-their
   view or operation without `params` holds none, so a main view doesn't carry the context of the
   menu or dialog the user came from.
 - **Dropping.** An action lists params in `drop` when the view it leads to declares the same name
-  but means something else. `CherryPickDialog` holds the `sha` to pick. Its `branch.new.open`
-  drops it, so `CreateBranchDialog` starts the branch from the current commit, not from that one.
+  but means something else. `MoveNoteDialog` holds the `folder` to move into. Its `folder.new.open`
+  drops it, so `CreateFolderDialog`, whose `folder` is the parent, creates the folder at the top
+  level, not inside that one.
 - **Required params.** The checker makes sure every `required` param is supplied on every way that
   leads to the view or operation (section 9). An action that only makes sense with an optional
-  param says so in its `when`, e.g. `{"Variable": "$.params.sha", "IsPresent": true}`.
+  param says so in its `when`, e.g. `{"Variable": "$.params.folder", "IsPresent": true}`.
 - **A wrong type** is a bug in the machine that the checker can't see. An operation then fails
   with the error `Internal` before the app core sees it; a view fails the session with
   `Machine.Params`.
 
-For example, `changes.file.contextMenu {path}` opens `ChangedFileContextMenu`, which holds
-`{path}`. Its `changes.file.discard` opens `ConfirmDiscardChangesDialog`, which also declares
-`path`, and the submit hands `{path}` to `Op.DiscardChanges`. Going from the menu to `HistoryView`
-drops `path`, because that view doesn't declare it.
+For example, `notes.item.contextMenu {id}` opens `NoteContextMenu`, which holds `{id}`. Its
+`note.delete` opens `ConfirmDeleteNoteDialog`, which also declares `id`, and the submit hands
+`{id}` to `Op.DeleteNote`. Going from the menu to `TrashView` drops `id`, because that view
+doesn't declare it.
 
 ### 3.3 Requires
 
 A view can name what it rests on. When that is gone, the machine leaves the view by itself:
 
 ```json
-"StashView": {
+"TrashView": {
   "kind": "main",
-  "requires": { "holds": { "Variable": "$.repo.hasStash", "BooleanEquals": true }, "otherwise": "ChangesView" },
+  "requires": { "holds": { "Variable": "$.notebook.hasTrash", "BooleanEquals": true }, "otherwise": "NotesView" },
   "actions": { "…" }
 }
 ```
@@ -208,21 +214,21 @@ A view can name what it rests on. When that is gone, the machine leaves the view
 - The stack changes, so the revision changes: what the shell sent for the view that was left is
   stale (section 10).
 
-Use it for views that an outside change can pull the ground from, such as a stash dropped in a
-terminal. Why: [ADR 0014](../adr/0014-views-name-what-they-require.md).
+Use it for views that an outside change can pull the ground from, such as a trash emptied on
+another device.
 
 ## 4. Routes
 
-A route is a decision with no side effects. Prompts, branch-switch behaviour and the toolbar's
-remote button are all routes.
+A route is a decision with no side effects. Confirmation prompts and buttons whose effect depends
+on the state or the settings are routes.
 
 ```json
-"Checkout.Route": {
+"CloseNote.Route": {
   "cases": [
-    { "when": { "Variable": "$.repo.hasChanges", "BooleanEquals": false }, "do": "Op.CheckoutBranch" },
-    { "when": { "Variable": "$.settings.branchSwitchBehavior", "StringEquals": "ask" }, "do": "SwitchBranchDialog" }
+    { "when": { "Variable": "$.editor.hasUnsavedChanges", "BooleanEquals": false }, "do": "Op.CloseNote" },
+    { "when": { "Variable": "$.settings.closeBehavior", "StringEquals": "ask" }, "do": "UnsavedChangesDialog" }
   ],
-  "otherwise": "Op.StashAndCheckout"
+  "otherwise": "Op.SaveAndCloseNote"
 }
 ```
 
@@ -233,10 +239,10 @@ applies. A route's conditions can read more than an action's `when`: the live st
 ## 5. Operations and errors
 
 ```json
-"Op.Push": {
-  "comment": "git push (commits and tags).",
+"Op.Sync": {
+  "comment": "Upload local changes and download the server's.",
   "then": "back",
-  "errors": { "Git.PushRejected": "PushRejectedDialog", "Auth.Required": "SignInDialog" }
+  "errors": { "Sync.Conflict": "SyncConflictDialog", "Auth.Required": "SignInDialog" }
 }
 ```
 
@@ -250,12 +256,11 @@ none:
 - **An early failure.** The app core raises an error before any request, e.g. `Form.Invalid`.
 
 The executor's result goes to the app core's reducer, which updates the model the machine reads.
-[architecture.md](../architecture.md) describes the full cycle.
 
 - **On success**, the runtime continues with the action's `then` if it has one, otherwise with the
   operation's `then`. A blocking operation does that when the result arrives; the other modes do
   it when the request starts.
-- **On failure**, the error has a name, such as `Git.MergeConflict` or `Form.Invalid`. It may come
+- **On failure**, the error has a name, such as `Sync.Conflict` or `Form.Invalid`. It may come
   from the executor, or from the app core before any request. The runtime picks the first target
   it finds, in this order:
   1. the operation's entry for that error name
@@ -272,13 +277,15 @@ The executor's result goes to the app core's reducer, which updates the model th
 
 **More operation keys:**
 
-| Key | Meaning |
-|---|---|
-| `mode` | `blocking` (the default), `detached` or `concurrent` (section 5.2) |
-| `params` | JSON Schema of the params the operation reads from the action's context (section 3.2). Without it `OpCall.params` is empty |
-| `cancellable` | `true` means the user may cancel the request while it runs. The executor then fails it with the error `Cancelled`, which is routed like any other error |
-| `request` | JSON Schema of the request payload. The runtime checks it before the request leaves the core; a mismatch is the error `Internal` and no request is made |
-| `result` | JSON Schema of a successful result. The runtime checks it on `resolve`; a mismatch is the error `Internal` and the result isn't applied |
+- `mode`: `blocking` (the default), `detached` or `concurrent` (section 5.2)
+- `params`: JSON Schema of the params the operation reads from the action's context (section 3.2).
+  Without it `OpCall.params` is empty
+- `cancellable`: `true` means the user may cancel the request while it runs. The executor then fails
+  it with the error `Cancelled`, which is routed like any other error
+- `request`: JSON Schema of the request payload. The runtime checks it before the request leaves the
+  core; a mismatch is the error `Internal` and no request is made
+- `result`: JSON Schema of a successful result. The runtime checks it on `resolve`; a mismatch is
+  the error `Internal` and the result isn't applied
 
 Any request in flight can report `progress(id, data)`, which the app core folds into its view
 models. `progress`, `cancel` and `resolve` for a request that is no longer in flight are ignored.
@@ -287,9 +294,9 @@ models. `progress`, `cancel` and `resolve` for a request that is no longer in fl
 
 ```json
 "tasks": {
-  "AutoFetch": {
-    "op": "Op.Fetch",
-    "when": { "Variable": "$.repo.hasGitHubRemote", "BooleanEquals": true }
+  "AutoSync": {
+    "op": "Op.Sync",
+    "when": { "Variable": "$.account.signedIn", "BooleanEquals": true }
   }
 }
 ```
@@ -299,27 +306,35 @@ models. `progress`, `cancel` and `resolve` for a request that is no longer in fl
   (`when` may read live state and `$.view`) or if it's already running.
 - **Never navigates.** The result or error goes to the app core's reducers only. The
   operation's `then` and `errors` aren't used, and the top view is shown again.
-- **Errors** are the app core's business. GitDesk shows them as a notice in the view model, not
-  as a dialog. A crash in the app core while it builds the request or applies the result is the
+- **Errors** are the app core's business. It can show them as a notice in the view model, for
+  example, rather than as a dialog. A crash in the app core while it builds the request or applies the result is the
   error `Internal`, handed to `apply_error` like any other. The same holds for the outcome of a
   concurrent operation.
 
 ### 5.2 Modes
 
-Why: [ADR 0010](../adr/0010-operation-modes.md).
-
 ```json
-"Op.Push": { "mode": "detached", "then": "back", "errors": { "Git.PushRejected": "PushRejectedDialog" } },
-"Op.LoadDiff": { "mode": "concurrent", "then": "back" }
+"Op.Sync": { "mode": "detached", "then": "back", "errors": { "Sync.Conflict": "SyncConflictDialog" } },
+"Op.LoadNote": { "mode": "concurrent", "then": "back" }
 ```
 
 An operation's `mode` says what the machine does while its request runs:
 
-| Mode | Actions meanwhile | `then` | Success | Failure |
-|---|---|---|---|---|
-| `blocking` | All rejected as busy, except an action whose `do` is `quit` | Followed when the result arrives | Reducer, then `then` | Reducer, then the error route |
-| `detached` | Allowed, except those that could start a blocking or detached operation | Followed when the request starts | Reducer; the top view is shown again | Reducer, then the error route, from whatever is shown by then |
-| `concurrent` | Allowed, except while a blocking request is pending | Followed when the request starts | Reducer; the top view is shown again | Reducer only; the top view is shown again |
+- `blocking`
+  - Actions meanwhile: All rejected as busy, except an action whose `do` is `quit`
+  - `then`: Followed when the result arrives
+  - Success: Reducer, then `then`
+  - Failure: Reducer, then the error route
+- `detached`
+  - Actions meanwhile: Allowed, except those that could start a blocking or detached operation
+  - `then`: Followed when the request starts
+  - Success: Reducer; the top view is shown again
+  - Failure: Reducer, then the error route, from whatever is shown by then
+- `concurrent`
+  - Actions meanwhile: Allowed, except while a blocking request is pending
+  - `then`: Followed when the request starts
+  - Success: Reducer; the top view is shown again
+  - Failure: Reducer only; the top view is shown again
 
 - **One slot.** Blocking and detached operations share one slot: while one is in flight, no
   other can start. An action *could start* one if its `do` leads to one before a view is shown.
@@ -341,29 +356,29 @@ routes, including the top-level `errors`, can't be `back`, `home` or `{"replace"
 
 A condition is a JSON object. It is either a **comparison** or a **combinator**.
 
-A comparison has a `Variable` (a path such as `$.repo.remoteStatus`) and exactly one operator:
+A comparison has a `Variable` (a path such as `$.sync.status`) and exactly one operator:
 
-| Operator | Holds when the variable … |
-|---|---|
-| `StringEquals` | is that string |
-| `StringMatches` | is a string matching the pattern; `*` matches any run of characters, `\*` a literal star |
-| `NumericEquals`, `NumericLessThan`, `NumericLessThanEquals`, `NumericGreaterThan`, `NumericGreaterThanEquals` | is a number comparing that way |
-| `BooleanEquals` | is that boolean |
-| `IsPresent` | exists (`true`) or doesn't exist (`false`) |
-| `IsNull`, `IsString`, `IsNumeric`, `IsBoolean` | has (`true`) or hasn't (`false`) that type |
+- `StringEquals`: is that string
+- `StringMatches`: is a string matching the pattern; `*` matches any run of characters, `\*` a
+  literal star
+- `NumericEquals`, `NumericLessThan`, `NumericLessThanEquals`, `NumericGreaterThan`,
+  `NumericGreaterThanEquals`: is a number comparing that way
+- `BooleanEquals`: is that boolean
+- `IsPresent`: exists (`true`) or doesn't exist (`false`)
+- `IsNull`, `IsString`, `IsNumeric`, `IsBoolean`: has (`true`) or hasn't (`false`) that type
 
 A combinator holds a list or a single condition:
 
-| Combinator | Holds when |
-|---|---|
+| Combinator   | Holds when                        |
+| ------------ | --------------------------------- |
 | `And: [ … ]` | every condition in the list holds |
-| `Or: [ … ]` | at least one holds |
-| `Not: { … }` | the condition doesn't hold |
+| `Or: [ … ]`  | at least one holds                |
+| `Not: { … }` | the condition doesn't hold        |
 
 ```json
 { "And": [
-  { "Variable": "$.repo.hasGitHubRemote", "BooleanEquals": true },
-  { "Not": { "Variable": "$.repo.remoteStatus", "StringEquals": "busy" } }
+  { "Variable": "$.account.signedIn", "BooleanEquals": true },
+  { "Not": { "Variable": "$.sync.status", "StringEquals": "busy" } }
 ] }
 ```
 
@@ -373,8 +388,8 @@ crashing the UI. The live-state schema check (section 7) catches the bugs this c
 
 ## 7. Live state
 
-`state` is a JSON Schema for the data the core publishes, such as `$.app`, `$.repo`, `$.selection`,
-`$.history`, `$.settings` and `$.forms`.
+`state` is a JSON Schema for the data the core publishes, such as `$.account`, `$.notebook`,
+`$.editor`, `$.settings` and `$.forms`.
 - **Loading:** the checker makes sure every variable used in a condition exists in this schema.
 - **Running:** the runtime can check the live state against the schema each time it evaluates
   something (`check_state`, on by default in the prototype and in debug builds of the Zig runtime).
@@ -385,11 +400,11 @@ crashing the UI. The live-state schema check (section 7) catches the bugs this c
 
 ```json
 "invariants": {
-  "ConflictsNeedOperation": {
-    "comment": "Conflicted files exist only during a merge, rebase or cherry-pick.",
+  "ConflictsNeedAccount": {
+    "comment": "Conflicted notes exist only while signed in.",
     "holds": { "Or": [
-      { "Not": { "Variable": "$.repo.conflictedFiles", "NumericGreaterThan": 0 } },
-      { "Not": { "Variable": "$.repo.operation", "IsNull": true } }
+      { "Not": { "Variable": "$.notebook.conflictedNotes", "NumericGreaterThan": 0 } },
+      { "Variable": "$.account.signedIn", "BooleanEquals": true }
     ] }
   }
 }
@@ -397,17 +412,16 @@ crashing the UI. The live-state schema check (section 7) catches the bugs this c
 
 An invariant is a named condition (section 6) that must hold after every message the core
 handles. It may read the live state and `$.view`. The runtime doesn't enforce invariants; it
-reports the ones that don't hold with `violated_invariants()`, and simulation tests check that
-after every message ([architecture.md](../architecture.md), section 5.1).
+reports the ones that don't hold with `violated_invariants()`, and the project's simulation tests
+check that after every message.
 
 An invariant can only say what a condition can say about the live state. "If A then B" is written
-as `Or: [Not A, B]`. A rule that compares two values, looks into a list, or needs the repository
-itself belongs in the project's simulation code.
-Why: [ADR 0012](../adr/0012-invariants-checked-by-simulation.md).
+as `Or: [Not A, B]`. A rule that compares two values, looks into a list, or needs the outside
+world itself belongs in the project's simulation code.
 
 ## 8. Forms
 
-Form rules live in the core's view models, which all three shells share, not in the machine.
+Form rules live in the core's view models, which every shell shares, not in the machine.
 1. **Editing:** field edits go to the app core with `edit(form, fields)`. They are not actions,
    and they are refused if no open view has the form.
 2. **Publishing:** after each edit the core publishes `$.forms.<FormId> = {valid, errors, hints,
@@ -416,8 +430,6 @@ Form rules live in the core's view models, which all three shells share, not in 
 4. **Re-checking:** the operation behind a submit validates again, because the world can change
    while a dialog is open. If that check fails it raises `Form.Invalid`, which is routed to
    `"stay"`: the dialog stays open, the input is kept, and the error is shown.
-
-Why form rules live in the core: [ADR 0005](../adr/0005-form-rules-in-core-view-models.md).
 
 A multi-step flow has one form, and therefore one validity flag, per step. Each form id must be
 listed under `state.properties.forms.properties`.
@@ -454,13 +466,19 @@ listed under `state.properties.forms.properties`.
 
 These are the events the runtime produces, in the reference runtime's names:
 
-| Event | Meaning |
-|---|---|
-| `Shown(view, kind, params, stack, error, view_model, actions, busy, running, revision)` | The top view changed, was shown again, or its data changed. Render `view_model` and enable exactly `actions`. `revision` changes whenever the view stack changes. `busy` names the blocking operation the machine waits for; then `actions` holds at most actions that quit. `running` lists every request in flight with its `mode`, `cancellable` and `cancelling` |
-| `Requested(request)` | Run `request` (id, op, payload, subject, mode, cancellable) and report back with `resolve`. Returned for blocking operations and tasks |
-| `Rejected(action, reason, shown)` | The action or edit was refused and nothing ran: not available, an invalid payload, busy, or stale. `shown` is the last view shown |
-| `Finished` | `quit` was reached |
-| `Failed(error, cause)` | The machine is broken: an error with no route, a view opened with a param of the wrong type, more than 1000 steps without showing a view, or an app core that broke its contract (below). Every later message returns the same event |
+- `Shown(view, kind, params, stack, error, view_model, actions, busy, running, revision)`: The top
+  view changed, was shown again, or its data changed. Render `view_model` and enable exactly
+  `actions`. `revision` changes whenever the view stack changes. `busy` names the blocking operation
+  the machine waits for; then `actions` holds at most actions that quit. `running` lists every
+  request in flight with its `mode`, `cancellable` and `cancelling`
+- `Requested(request)`: Run `request` (id, op, payload, subject, mode, cancellable) and report back
+  with `resolve`. Returned for blocking operations and tasks
+- `Rejected(action, reason, shown)`: The action or edit was refused and nothing ran: not available,
+  an invalid payload, busy, or stale. `shown` is the last view shown
+- `Finished`: `quit` was reached
+- `Failed(error, cause)`: The machine is broken: an error with no route, a view opened with a param
+  of the wrong type, more than 1000 steps without showing a view, or an app core that broke its
+  contract (below). Every later message returns the same event
 
 The runtime has this API:
 - `start()` begins.
@@ -484,7 +502,6 @@ The runtime has this API:
 acted on. If the view stack has changed since, the message may be meant for a view that is no
 longer on top, so it is refused: `Rejected` with a reason that starts with `stale`. New data in
 the same views doesn't change the revision.
-Why: [ADR 0011](../adr/0011-shell-messages-name-their-revision.md).
 
 The project supplies an `App` with these hooks; none of them may do IO. No exception leaves
 the runtime:
@@ -499,11 +516,9 @@ Calls and requests:
   knows about a request under that id.
 - Every call that `prepare` built a request for ends in exactly one `apply` or `apply_error`. A
   concurrent request that a newer one replaced ends with the error `Superseded`.
-- `subject(call)` says what the request acts on, for example which repository. The runtime
+- `subject(call)` says what the request acts on, for example which notebook. The runtime
   passes it on as `request.subject` and doesn't read it. An executor acts on the subject and
   never on whatever is current when the request reaches it.
-
-Why: [ADR 0015](../adr/0015-requests-name-their-subject-and-are-tracked-by-id.md).
 
 The hooks:
 - `state()`
@@ -519,5 +534,4 @@ The hooks:
 - `on_progress(call, data)`
 - `slice(frame, list, offset, limit)`
 
-The Zig core is expected to provide the same model over its C ABI (see
-[architecture.md](../architecture.md), sections 6.2–6.4: one core thread, events pushed through a callback).
+The [Zig library](../README.md) implements this contract in Zig names.
