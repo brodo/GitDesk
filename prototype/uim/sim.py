@@ -1,4 +1,4 @@
-"""sim: simulation testing for a UI machine (docs/architecture.md, section 5.1).
+"""sim: simulation testing for a UI machine (uim/docs/architecture.md, section 5.1).
 
 A `Simulator` drives a `uim.Host` with random messages: user actions with generated payloads, form
 edits, results and failures of requests in any order, progress, cancelling, tasks and changes from

@@ -1,6 +1,7 @@
 # uim – Python reference for the GitDesk UI runtime
 
-The executable reference for [the architecture](../../docs/architecture.md) and
+The executable reference for the architecture of [the library](../../uim/docs/architecture.md)
+and of [GitDesk](../../docs/architecture.md), and for
 [the machine format](../../uim/docs/ui-machine-format.md). It runs
 [`docs/ux/gitdesk-ui.json`](../../docs/ux/gitdesk-ui.json) and checks it. It only needs the
 Python 3.9+ standard library. The Zig core should behave the same way.
