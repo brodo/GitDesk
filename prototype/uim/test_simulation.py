@@ -9,7 +9,7 @@ import unittest
 
 import gitdesk_sim
 from fake_executors import MACHINE_PATH
-from sim import AppSim, Simulator, Violation, simulate
+from sim import AppSim, Simulator, Violation, replay, shrink, simulate
 from test_uim import FORMAT_SCHEMA, ToyApp, World, dialog, doc, main
 from uim import Host, Machine, OpError, Runtime
 
@@ -41,14 +41,17 @@ class PlantedBugs(unittest.TestCase):
         errors={"*": "Err"},
     )
 
-    def find(self, d, app=None, sim=None, seeds=30):
+    def maker(self, d, app=None, sim=None):
         def make():
             w = World()
             w.pure = {"Op.Flip"}
             return Host(Runtime(Machine(copy.deepcopy(d), FORMAT_SCHEMA), (app or ToyApp)(w)), {"x": w.execute}), sim or AppSim()
+        return make
+
+    def find(self, d, app=None, sim=None, seeds=30):
         with self.assertRaises(Violation) as found:
             for seed in range(seeds):
-                simulate(make, seed, steps=60)
+                simulate(self.maker(d, app, sim), seed, steps=60)
         return found.exception
 
     def test_the_planted_machine_is_fine_without_a_bug(self):
@@ -97,6 +100,34 @@ class PlantedBugs(unittest.TestCase):
                 return ["a dialog is open"] if shown.view == "Dlg" else []
         v = self.find(self.D, sim=NeverInDialog())
         self.assertEqual((v.problem, v.log[-1]), ("a dialog is open", "send open {}"))
+
+
+class Shrinking(unittest.TestCase):
+    D, maker = PlantedBugs.D, PlantedBugs.maker
+
+    def test_a_violation_shrinks_to_the_messages_that_matter(self):
+        class Flips(ToyApp):
+            def apply(self, call, result):
+                if call.op == "Op.Flip":
+                    self.w.state["ok"] = False
+        d = copy.deepcopy(self.D)
+        d["invariants"] = {"AlwaysOk": {"holds": {"Variable": "$.ok", "BooleanEquals": True}}}
+        make = self.maker(d, Flips)
+        with self.assertRaises(Violation) as found:
+            for seed in range(30):
+                simulate(make, seed, steps=200)
+        long = found.exception
+        short = shrink(make, long)
+        self.assertEqual((short.problem, short.log), ("invariant AlwaysOk does not hold", ["start", "send flip {}"]))
+        with self.assertRaises(Violation) as again:
+            replay(make, short.steps)
+        self.assertEqual(again.exception.log, short.log, "the shrunk steps reproduce it")
+
+    def test_steps_replay_the_course_of_a_run(self):
+        make = self.maker(self.D)
+        first = Simulator(*make(), seed=3).run(80)
+        second = Simulator(*make()).replay(first.steps)
+        self.assertEqual(first.log, second.log)
 
 
 if __name__ == "__main__":

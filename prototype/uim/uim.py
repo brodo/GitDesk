@@ -36,13 +36,22 @@ TRANSIENT_RANK = {"foldout": 1, "popover": 2, "menu": 3}
 MAX_STEPS = 1000
 
 __all__ = [
-    "MachineError", "OpError", "Machine", "App", "Runtime", "Host", "OpCall", "Request", "Frame", "DEFER",
+    "MachineError", "NoSuchList", "NotRunning", "OpError", "Machine", "App", "Runtime", "Host", "OpCall", "Request", "Frame", "DEFER",
     "Shown", "Requested", "Rejected", "Finished", "Failed", "schema_errors",
 ]
 
 
 class MachineError(Exception):
     """The machine file is invalid."""
+
+
+class NotRunning(RuntimeError):
+    """A message arrived before `start`, or one that needs a running session after it finished."""
+
+
+class NoSuchList(LookupError):
+    """`slice` for a list the top view's view model doesn't have. App.slice raises it; the runtime
+    passes it to the caller and the machine doesn't change."""
 
 
 class OpError(Exception):
@@ -58,15 +67,25 @@ class OpError(Exception):
 
 # ───────────────────────────── JSON Schema (subset) ─────────────────────────────
 # Supported: type, const, enum, properties, required, additionalProperties, propertyNames,
-# items, minItems, minLength, minimum, maximum, minProperties, maxProperties, pattern, anyOf,
-# $ref to "#/..." in the root document. Annotations (title, description, ...) are ignored.
+# items, minItems, minLength, minimum, maximum, minProperties, maxProperties, anyOf, $ref to
+# "#/..." in the root document. Annotations (title, description, ...) are ignored. `pattern` is
+# checked too, but only the format schema may use it: a machine's schemas are limited to
+# SCHEMA_KEYWORDS, the keywords the Zig validator checks as well.
+
+SCHEMA_KEYWORDS = frozenset({
+    "type", "const", "enum", "properties", "required", "additionalProperties", "propertyNames", "items",
+    "minItems", "minLength", "minimum", "maximum", "minProperties", "maxProperties", "anyOf", "$ref", "$defs",
+    "$schema", "title", "description", "comment", "$comment", "default", "examples",
+})
 
 _TYPES = {
     "object": lambda v: isinstance(v, dict),
     "array": lambda v: isinstance(v, list),
     "string": lambda v: isinstance(v, str),
     "boolean": lambda v: isinstance(v, bool),
-    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    # A number without a fractional part is an integer, however it is written (3 or 3.0).
+    "integer": lambda v: (isinstance(v, int) and not isinstance(v, bool))
+    or (isinstance(v, float) and v.is_integer()),
     "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
     "null": lambda v: v is None,
 }
@@ -438,6 +457,7 @@ class Machine:
                 for n, spec in section.items() if "params" in spec]:
             p += [f"{where}: {e}" for e in self._unresolved_refs(schema, self.state_schema if where == "state"
                                                                  else self.doc)]
+        p += self._unsupported_keywords()
         if not p:
             p += [f"{n}: unreachable from start" for n in sorted(set(seen) - self._reachable())]
         if not p:
@@ -481,7 +501,9 @@ class Machine:
         def required(name: str) -> set[str]:
             return set(self.params_schema(name).get("required", []))
 
-        def walk(where: str, start: list[Any], supplied: set[str]) -> None:
+        def walk(where: str, start: list[Any], supplied: set[str], sources: dict | None = None) -> None:
+            """`sources` maps a param name to what may supply it: ("schema", where, schema) or
+            ("value", where, constant). Each must fit the type the receiver declares."""
             seen, todo = set(), list(start)
             while todo:
                 t = todo.pop()
@@ -497,6 +519,13 @@ class Machine:
                 missing = sorted(required(name) - supplied)
                 if missing:
                     found.append(f"{where}: reaches {name} without its required params {missing}")
+                declared = self.params_schema(name).get("properties", {})
+                for param, schema in declared.items():
+                    for source in (sources or {}).get(param, []):
+                        problem = self._type_mismatch(source, schema)
+                        if problem:
+                            found.append(f"{where}: {source[1]} doesn't fit the param {param!r} of {name} "
+                                         f"({problem})")
                 if kind == "operation":
                     op = self.operations[name]
                     todo += [op["then"], *op.get("errors", {}).values(), *self.errors.values()]
@@ -506,13 +535,88 @@ class Machine:
                 payload = self.payload_schema(spec)
                 supplied = (required(view) - set(spec.get("drop", []))) | set(spec.get("params", {})) \
                     | set(payload.get("required", []))
-                walk(f"{view}.{action}", [spec["do"]] + ([spec["then"]] if "then" in spec else []), supplied)
+                # A payload field overrides a constant, which overrides a param of the view.
+                sources: dict[str, list] = {}
+                constants, always = spec.get("params", {}), set(payload.get("required", []))
+                for param, schema in self.params_schema(view).get("properties", {}).items():
+                    if param not in spec.get("drop", []) and param not in constants and param not in always:
+                        sources.setdefault(param, []).append(("schema", f"the param {param!r} of {view}", schema))
+                for param, value in constants.items():
+                    if param not in always:
+                        sources.setdefault(param, []).append(("value", f"{value!r}", value))
+                for param, schema in payload.get("properties", {}).items():
+                    sources.setdefault(param, []).append(("schema", f"the payload field {param!r}", schema))
+                walk(f"{view}.{action}", [spec["do"]] + ([spec["then"]] if "then" in spec else []), supplied,
+                     sources)
         walk("start", [self.doc["start"]], set())
         for name, view in self.views.items():
             if "requires" in view:
                 walk(f"{name}.requires.otherwise", [view["requires"]["otherwise"]], set())
         for name, task in self.tasks.items():
             walk(f"tasks.{name}", [task["op"]], set())
+        return found
+
+    def _types(self, schema: Any) -> set | None:
+        """The JSON types a schema accepts, or None if it doesn't say (no `type`, `const` or `enum`)."""
+        if not isinstance(schema, dict):
+            return None
+        if "$ref" in schema:
+            schema = {**_resolve_ref(self.doc, schema["$ref"]), **{k: v for k, v in schema.items() if k != "$ref"}}
+        values = [schema["const"]] if "const" in schema else schema.get("enum")
+        if values is not None:
+            return {next(t for t in ("null", "boolean", "integer", "number", "string", "array", "object")
+                         if _TYPES[t](v)) for v in values}
+        t = schema.get("type")
+        if t is None:
+            return None
+        types = set(t) if isinstance(t, list) else {t}
+        return types | {"integer"} if "number" in types else types
+
+    def _type_mismatch(self, source: tuple, schema: dict) -> str | None:
+        """Why a param source doesn't fit the receiver's schema, or None. A constant must match the
+        schema; a schema must not admit a type the receiver refuses. Where either schema doesn't name
+        its types, the runtime still catches a mismatch (the error `Internal`)."""
+        kind, _, supplied = source
+        if kind == "value":
+            problems = schema_errors(schema, supplied, self.doc, "param")
+            return problems[0].split(": ", 1)[1] if problems else None
+        accepts, offers = self._types(schema), self._types(supplied)
+        if accepts is None or offers is None or offers <= accepts:
+            return None
+        def names(types: set) -> str:
+            return " or ".join(sorted(types - ({"integer"} if "number" in types else set())))
+        return f"expected {names(accepts)}, may be {names(offers - accepts)}"
+
+    def _unsupported_keywords(self) -> list[str]:
+        """A schema may only use keywords the validator checks, so no rule is written down and then
+        not enforced (annotations are allowed)."""
+        found: list[str] = []
+
+        def walk(schema: Any, where: str) -> None:
+            if not isinstance(schema, dict):
+                return
+            for key, child in schema.items():
+                if key not in SCHEMA_KEYWORDS:
+                    found.append(f"{where}: {key!r} is not supported in schemas")
+                elif key in ("properties", "$defs") and isinstance(child, dict):
+                    for name, sub in child.items():
+                        walk(sub, f"{where}.{name}")
+                elif key == "anyOf" and isinstance(child, list):
+                    for sub in child:
+                        walk(sub, where)
+                elif key in ("items", "additionalProperties", "propertyNames"):
+                    walk(child, where)
+
+        walk(self.state_schema, "state")
+        for name, schema in self.doc.get("$defs", {}).items():
+            walk(schema, f"$defs.{name}")
+        for where, acts in [("global", self.global_actions)] + [(v, view["actions"]) for v, view in self.views.items()]:
+            for action, spec in acts.items():
+                walk(spec.get("payload"), f"{where}.{action}.payload")
+        for section in (self.views, self.operations):
+            for name, spec in section.items():
+                for key in ("params", "request", "result"):
+                    walk(spec.get(key), f"{name}.{key}")
         return found
 
     def _unresolved_refs(self, schema: Any, root: Any = None) -> list[str]:
@@ -656,8 +760,9 @@ class App:
         return {}
 
     def slice(self, frame: Frame, name: str, offset: int, limit: int) -> dict:
-        """A window into a large list of a view model (e.g. commits 500–549), for virtualized lists."""
-        raise KeyError(f"{frame.view} has no list {name!r}")
+        """A window into a large list of a view model (e.g. commits 500–549), for virtualized lists.
+        Raise NoSuchList if the view has no list of that name."""
+        raise NoSuchList(f"{frame.view} has no list {name!r}")
 
     def edit(self, form: str, fields: dict) -> None:
         """The shell reports edited fields of a form. Validate and publish the form in state()."""
@@ -730,6 +835,14 @@ class _Pending:
     params: dict
 
 
+@dataclass
+class _OpFailed:
+    """An operation failed before or while making its request. `call` goes to apply_error; it is
+    None if prepare never built a request."""
+    error: OpError
+    call: OpCall | None
+
+
 class _Broken(Exception):
     """The app core broke its contract where no operation can take the blame: a hook raised, or the
     live state does not match the machine's schema. The machine fails."""
@@ -741,6 +854,7 @@ def _guarded(method):
     def run(self, *args, **kwargs):
         if isinstance(self.current, Failed):
             return self.current
+        self._steps = 0
         try:
             return method(self, *args, **kwargs)
         except _Broken as e:
@@ -766,6 +880,7 @@ class Runtime:
         self._started: list[Request] = []
         self._last_shown: Shown | None = None
         self._next_id = 1
+        self._steps = 0  # through routes and operations, counted over one message
 
     # public API ─────────────────────────────────────────────
 
@@ -785,10 +900,20 @@ class Runtime:
         return self.pending.request if self.pending and self.pending.request.mode == "blocking" else None
 
     def take_started(self) -> list[Request]:
-        """The detached and concurrent requests started since the last call. Whoever drives the
-        runtime runs them and reports back with resolve(), like a `Requested` one."""
+        """The detached and concurrent requests started since the last call that are still in flight
+        (a newer request may have replaced one already). Whoever drives the runtime runs them and
+        reports back with resolve(), like a `Requested` one."""
         started, self._started = self._started, []
-        return started
+        pending = self.pending.request.id if self.pending else None
+        return [r for r in started if r.id in self.background or r.id == pending]
+
+    def _gate(self, finished_ok: bool) -> Event | None:
+        """Outside a running session a message does nothing. Before `start` that is a bug in the
+        caller (NotRunning). After `quit`, a message that only shows the top view again returns
+        Finished, and one that would start something raises NotRunning."""
+        if self.current is None or (isinstance(self.current, Finished) and not finished_ok):
+            raise NotRunning("the session is not running")
+        return self.current if isinstance(self.current, Finished) else None
 
     def available_actions(self) -> list[str]:
         try:
@@ -842,16 +967,15 @@ class Runtime:
     def send(self, action: str, payload: dict | None = None, revision: int | None = None) -> Event:
         """Deliver a user action. `revision` is that of the Shown event the user acted on; an
         action sent for an older view stack is rejected as stale."""
-        if isinstance(self.current, (Finished, Failed)):
-            raise RuntimeError("no view is waiting for input")
+        self._gate(finished_ok=False)
         stale = self._stale(revision)
         if stale:
             return self._reject(action, stale)
         busy = self._busy_reason(action)
         if busy:
             return self._reject(action, busy)
-        if not self.stack or isinstance(self.current, (Finished, Failed)) or self.current is None:
-            raise RuntimeError("no view is waiting for input")
+        if not self.stack:
+            raise NotRunning("no view is waiting for input")
         payload = {} if payload is None else payload
         reason = self._unavailable_reason(action)
         spec = self.machine.actions_of(self.top.view).get(action)
@@ -870,6 +994,7 @@ class Runtime:
     @_guarded
     def start_task(self, name: str) -> Event:
         """Start a background task (the host calls this, e.g. from a timer)."""
+        self._gate(finished_ok=False)
         task = self.machine.tasks.get(name)
         if task is None:
             raise ValueError(f"unknown task {name!r}")
@@ -925,6 +1050,9 @@ class Runtime:
     @_guarded
     def progress(self, request_id: int, data: Any) -> Event:
         """A request in flight reports progress. Returns a fresh Shown."""
+        done = self._gate(finished_ok=True)
+        if done:
+            return done
         request = self._in_flight(request_id)
         if request is not None:
             self._hook("on_progress", request.call, data)
@@ -945,18 +1073,24 @@ class Runtime:
     @_guarded
     def notify(self, kind: str, data: Any = None) -> Event:
         """Report a change from outside the app. Returns a fresh Shown."""
+        done = self._gate(finished_ok=True)
+        if done:
+            return done
         self._hook("on_external", kind, data)
         return self.refresh()
 
     @_guarded
     def refresh(self) -> Event:
         """Re-show the top view after the app changed outside an action, e.g. a form field edit."""
-        return self._snapshot()
+        return self._gate(finished_ok=True) or self._snapshot()
 
     @_guarded
     def edit(self, form: str, fields: dict, revision: int | None = None) -> Event:
         """The shell reports edited form fields (not an action: nothing navigates). Rejected if it is
         stale or no open view has the form, e.g. its dialog closed while the edit was on its way."""
+        done = self._gate(finished_ok=True)
+        if done:
+            return done
         problem = self._stale(revision)
         if problem is None and form not in [self.machine.views[f.view].get("form") for f in self.stack]:
             problem = f"no open view has the form {form}"
@@ -967,13 +1101,15 @@ class Runtime:
 
     def slice(self, name: str, offset: int, limit: int, revision: int | None = None) -> dict | None:
         """A window into a large list of the top view's view model (a view-model call, not an action).
-        None if the request is stale: the list it asks for may belong to another view. Also None,
-        and the machine fails, if the app core has no such list."""
+        None if the request is stale: the list it asks for may belong to another view. Raises
+        NoSuchList if the app core has no such list; any other exception in the hook fails the machine."""
         if self._stale(revision) or not self.stack or isinstance(self.current, (Finished, Failed)):
             return None
         try:
             return self._hook("slice", self.top, name, offset, limit)
         except _Broken as e:
+            if isinstance(e.__cause__, NoSuchList):
+                raise e.__cause__ from None
             self._fail("Internal", str(e))
             return None
 
@@ -1105,15 +1241,19 @@ class Runtime:
             if spec is None or self.waiting or evaluate(
                     spec["holds"], {**self._live(), "view": self.top.view, "params": self.top.params}):
                 return
-            leave = spec["otherwise"]
+            leave, view = spec["otherwise"], self.top.view
             self.trace.append(leave)
+            if leave in ("back", "home") and len(self.stack) == 1:
+                raise _Broken(f"the `requires` of {view} does not hold and no view is below it")
             if leave == "back":
                 self._pop()
             elif leave == "home":
                 while len(self.stack) > 1:
                     self._pop()
             else:
-                self._show(leave, {})
+                problem = self._show(leave, {})
+                if problem:
+                    raise _Broken(f"the `requires` of {view} leads to a view that can't open: {problem}")
         raise _Broken(f"more than {MAX_STEPS} views in a row whose `requires` does not hold")
 
     def _shown(self) -> Shown:
@@ -1130,6 +1270,12 @@ class Runtime:
         return self.current
 
     def _on_error(self, op_name: str, err: OpError, call: OpCall | None, action, payload, params) -> Event:
+        nxt = self._error_route(op_name, err, call)
+        return nxt if isinstance(nxt, Failed) else self._resolve(nxt, action, payload, params, None)
+
+    def _error_route(self, op_name: str, err: OpError, call: OpCall | None) -> Any:
+        """Hand a failed operation to the app core and return the target its error route names,
+        or Failed."""
         self.error = {"name": err.name, "cause": err.cause}
         if call is not None:
             try:
@@ -1140,10 +1286,60 @@ class Runtime:
         nxt = next((m[k] for m in (routes, self.machine.errors) for k in (err.name, "*") if k in m), None)
         if nxt is None:
             return self._fail(err.name, f"{op_name}: {err.cause} (no error route)")
-        return self._resolve(nxt, action, payload, params, None)
+        return nxt
+
+    def _operation(self, op: str, action: str | None, payload: dict, params: dict, then_override: Any) -> Any:
+        """Start an operation. Returns the event to stop at (blocking: Requested), None to continue
+        with its `then`, or _OpFailed."""
+        def failed(error: OpError, call: OpCall | None) -> _OpFailed:
+            return _OpFailed(error, call)
+
+        scoped, problems = self.machine.scope(op, params)
+        if problems:  # a machine bug the checker could not see (a param of the wrong type)
+            return failed(OpError("Internal", f"{op} params: " + "; ".join(problems[:3])), None)
+        mode = self.machine.mode_of(op)
+        call = OpCall(op, action, copy.deepcopy(payload), scoped,
+                      self.top.view if self.stack else None, [f.view for f in self.stack], mode=mode, id=self._next_id)
+        try:
+            request_payload = self.app.prepare(call)
+            if request_payload is None:
+                self.app.apply(call, None)
+        except OpError as e:
+            return failed(e, None)
+        except Exception as e:  # noqa: BLE001 - an app-core bug is routed like an error
+            return failed(OpError("Internal", f"{type(e).__name__}: {e}"), None)
+        if request_payload is None:
+            return None
+        try:
+            self._check_io(op, "request", request_payload)
+        except OpError as e:  # the app core built a bad request: it never leaves the core
+            return failed(e, call)
+        if mode != "concurrent" and self.pending is not None:  # a checked machine never gets here
+            return failed(OpError("Busy", f"waiting for {self.pending.request.op}"), call)
+        request = self._new_request(op, request_payload, call, mode)
+        if mode == "concurrent":  # the latest request for an operation wins
+            for old in [r for r in self.background.values() if r.op == op and r.call.task is None]:
+                del self.background[old.id]
+                self.cancelling.discard(old.id)
+                try:
+                    self.app.apply_error(old.call, OpError("Superseded", f"request {request.id} replaced it"))
+                except Exception as e:  # noqa: BLE001
+                    return self._fail("Internal", f"apply_error for {op}: {type(e).__name__}: {e}")
+            self.background[request.id] = request
+        else:
+            self.pending = _Pending(request, then_override, action, payload, params)
+        if mode == "blocking":
+            self.current = Requested(request)
+            return self.current
+        self._started.append(request)
+        return None
 
     def _resolve(self, target: Any, action: str | None, payload: dict, params: dict, then_override: Any) -> Event:
-        for _ in range(MAX_STEPS):
+        """Follow `target` until a view shows, the machine waits for a request, or it quits. An error
+        route that leads back to the failing operation loops here until MAX_STEPS, counted over the
+        whole message."""
+        while self._steps < MAX_STEPS:
+            self._steps += 1
             if isinstance(target, dict):
                 if self.stack and self._kind(self.top.view) != "main":
                     self._pop()
@@ -1172,48 +1368,16 @@ class Runtime:
                 target = next((c["do"] for c in route["cases"] if evaluate(c["when"], ctx)), route["otherwise"])
                 continue
             # operation: the app core turns it into one effect request, or does it itself
-            scoped, problems = self.machine.scope(target, params)
-            if problems:  # a machine bug the checker could not see (a param of the wrong type)
-                return self._on_error(target, OpError("Internal", f"{target} params: " + "; ".join(problems[:3])),
-                                      None, action, payload, params)
-            mode = self.machine.mode_of(target)
-            call = OpCall(target, action, copy.deepcopy(payload), scoped,
-                          self.top.view if self.stack else None, [f.view for f in self.stack], mode=mode,
-                          id=self._next_id)
-            try:
-                request_payload = self.app.prepare(call)
-                if request_payload is None:
-                    self.app.apply(call, None)
-            except OpError as e:
-                return self._on_error(target, e, None, action, payload, params)
-            except Exception as e:  # noqa: BLE001 - an app-core bug is routed like an error
-                return self._on_error(target, OpError("Internal", f"{type(e).__name__}: {e}"), None,
-                                      action, payload, params)
-            if request_payload is not None:
-                try:
-                    self._check_io(target, "request", request_payload)
-                except OpError as e:  # the app core built a bad request: it never leaves the core
-                    return self._on_error(target, e, call, action, payload, params)
-                if mode != "concurrent" and self.pending is not None:  # a checked machine never gets here
-                    busy = OpError("Busy", f"waiting for {self.pending.request.op}")
-                    return self._on_error(target, busy, call, action, payload, params)
-                request = self._new_request(target, request_payload, call, mode)
-                if mode == "concurrent":  # the latest request for an operation wins
-                    for old in [r for r in self.background.values() if r.op == target and r.call.task is None]:
-                        del self.background[old.id]
-                        self.cancelling.discard(old.id)
-                        try:
-                            self.app.apply_error(old.call, OpError("Superseded", f"request {request.id} replaced it"))
-                        except Exception as e:  # noqa: BLE001
-                            return self._fail("Internal", f"apply_error for {target}: {type(e).__name__}: {e}")
-                    self.background[request.id] = request
-                else:
-                    self.pending = _Pending(request, then_override, action, payload, params)
-                if mode == "blocking":
-                    self.current = Requested(request)
-                    return self.current
-                self._started.append(request)  # not waited for: continue with `then` at once
-            target = then_override if then_override is not None else self.machine.operations[target]["then"]
+            outcome = self._operation(target, action, payload, params, then_override)
+            if isinstance(outcome, _OpFailed):  # follow its error route
+                nxt = self._error_route(target, outcome.error, outcome.call)
+                if isinstance(nxt, Failed):
+                    return nxt
+                target = nxt
+            elif outcome is not None:
+                return outcome
+            else:  # not waited for: continue with `then` at once
+                target = then_override if then_override is not None else self.machine.operations[target]["then"]
             then_override = None
         return self._fail("Machine.Loop", f"more than {MAX_STEPS} steps without showing a view")
 

@@ -4,8 +4,8 @@ import copy
 import json
 import unittest
 
-from uim import (SCHEMA_PATH, App, Failed, Finished, Host, Machine, MachineError, OpError, Rejected, Requested,
-                 Runtime, Shown, schema_errors)
+from uim import (SCHEMA_PATH, App, Failed, Finished, Host, Machine, MachineError, NoSuchList, NotRunning, OpError, Rejected,
+                 Requested, Runtime, Shown, schema_errors)
 
 FORMAT_SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
@@ -314,6 +314,15 @@ class Requires(unittest.TestCase):
         self.assertEqual(self.s.notify("x", {"ok": False}).stack, ["Extra"])
         self.assertEqual(self.s.resolve(req.id, {}).stack, ["Home"])
 
+    def test_a_sole_view_that_loses_its_ground_fails_the_machine(self):
+        for otherwise in ("back", "home"):
+            s = World().session(doc({"Ask": dialog({"close": {"do": "back"}},
+                                                   requires={"holds": self.OK, "otherwise": otherwise})}, start="Ask"))
+            s.start()
+            ev = s.notify("x", {"ok": False})
+            self.assertEqual((type(ev), ev.error, ev.cause),
+                             (Failed, "Internal", "the `requires` of Ask does not hold and no view is below it"))
+
     def test_checks(self):
         def bad(requires, fragment, kind=main):
             with self.assertRaises(MachineError) as cm:
@@ -377,9 +386,32 @@ class Checks(unittest.TestCase):
                      "Item": dialog({"more": {"do": "Op.X"}, "close": {"do": "back"}}, params=needs_id)},
                     operations={"Op.X": {"then": "back", "params": needs_id}}), FORMAT_SCHEMA)
 
-    def test_a_param_of_the_wrong_type_is_a_machine_bug(self):
+    def test_params_must_fit_the_type_the_receiver_declares(self):
         number = {"properties": {"id": {"type": "integer"}}}
         text = {"properties": {"id": {"type": "string"}}}
+        item = dialog({"close": {"do": "back"}}, params=number)
+        self.bad(doc({"Home": main({"open": {"do": "Item", "payload": text}}), "Item": item}),
+                 "Home.open: the payload field 'id' doesn't fit the param 'id' of Item (expected integer, may be string)")
+        self.bad(doc({"Home": main({"open": {"do": "Item", "params": {"id": "7"}}}), "Item": item}),
+                 "Home.open: '7' doesn't fit the param 'id' of Item (expected integer, got str)")
+        self.bad(doc({"Home": main({"open": {"do": "Item", "payload": number}}),
+                      "Item": dialog({"run": {"do": "Op.X"}, "close": {"do": "back"}}, params=number)},
+                     operations={"Op.X": {"then": "back", "params": text}}),
+                 "Item.run: the param 'id' of Item doesn't fit the param 'id' of Op.X (expected string, may be integer)")
+        anything = {"properties": {"id": {"type": "number"}}}
+        Machine(doc({"Home": main({"open": {"do": "Item", "payload": {"properties": {"id": {"enum": [1, 2]}}}},
+                                   "more": {"do": "Wide", "payload": number}}),
+                     "Item": item, "Wide": dialog({"close": {"do": "back"}}, params=anything)}), FORMAT_SCHEMA)
+        # A constant or a payload field overrides a param of the view, which then doesn't reach the receiver.
+        Machine(doc({"Home": main({"open": {"do": "Item", "payload": number}}),
+                     "Item": dialog({"a": {"do": "Op.X", "params": {"id": "x"}},
+                                     "b": {"do": "Op.X", "payload": {"required": ["id"], **text}},
+                                     "close": {"do": "back"}}, params=number)},
+                    operations={"Op.X": {"then": "back", "params": text}}), FORMAT_SCHEMA)
+
+    def test_a_param_of_the_wrong_type_is_a_machine_bug(self):
+        number = {"properties": {"id": {"type": "integer"}}}
+        text = {"properties": {"id": {}}}  # says nothing about its type, so only the runtime can tell
         w = World()
         s = w.session(doc({"Home": main({"open": {"do": "Item", "payload": text}, "run": {"do": "Op.X", "payload": text}}),
                            "Item": dialog({"close": {"do": "back"}}, params=number),
@@ -406,6 +438,34 @@ class Checks(unittest.TestCase):
                                          "otherwise": "Home"}}))
         s2.start()
         self.assertEqual(s2.send("loop").error, "Machine.Loop")
+
+    def test_an_error_route_back_to_the_failing_operation_is_a_loop(self):
+        w = World()
+        s = w.session(doc({"Home": main({"a": {"do": "Op.A"}})}, operations={"Op.A": {"then": "back"}},
+                          errors={"*": "Op.A"}))
+        s.start()
+        w.pure = {"Op.A"}
+        s.host.runtime.app.prepare = lambda call: (_ for _ in ()).throw(OpError("Nope"))
+        ev = s.send("a")
+        self.assertEqual((type(ev), ev.error), (Failed, "Machine.Loop"))
+
+    def test_messages_outside_a_running_session(self):
+        d = doc({"Home": main({"q": {"do": "quit"}})}, operations={"Op.Bg": {"then": "stay"}})
+        d["tasks"] = {"Tick": {"op": "Op.Bg"}}
+        rt = Runtime(Machine(d, FORMAT_SCHEMA), ToyApp(World()))
+        for message in (rt.refresh, lambda: rt.notify("watcher", {}), lambda: rt.send("q"),
+                        lambda: rt.edit("F", {}), lambda: rt.start_task("Tick")):
+            with self.assertRaises(NotRunning):
+                message()
+        self.assertIsNone(rt.slice("rows", 0, 1))
+        rt.start()
+        self.assertIsInstance(rt.send("q"), Finished)
+        rt.app.on_external = lambda *_: self.fail("no hook runs after the session finished")
+        for message in (rt.refresh, lambda: rt.notify("watcher", {}), lambda: rt.edit("F", {})):
+            self.assertIsInstance(message(), Finished)
+        for message in (lambda: rt.send("q"), lambda: rt.start_task("Tick")):
+            with self.assertRaises(NotRunning):
+                message()
 
     def test_live_state_is_checked_against_the_state_schema(self):
         w = World(ok="yes")  # wrong type: the state schema says boolean
@@ -436,6 +496,13 @@ class Checks(unittest.TestCase):
             self.assertIn(f"{hook}: KeyError", ev.cause)
             self.assertIs(rt.notify("watcher", {}), ev, "a failed machine stays failed")
             self.assertEqual((rt.available_actions(), rt.slice("rows", 0, 1)), ([], None))
+
+    def test_a_slice_for_a_list_the_view_does_not_have_is_refused_for_that_call_only(self):
+        rt = Runtime(Machine(doc({"Home": main({"q": {"do": "quit"}})}), FORMAT_SCHEMA), ToyApp(World()))
+        rt.start()
+        with self.assertRaises(NoSuchList):
+            rt.slice("rows", 0, 1)  # ToyApp has no lists
+        self.assertIsInstance(rt.refresh(), Shown, "the machine runs on")
 
     def test_quit(self):
         s = World().session(doc({"Home": main({"q": {"do": "quit"}})}))
@@ -697,9 +764,9 @@ class Modes(unittest.TestCase):
     def test_the_latest_concurrent_request_wins_and_its_outcome_never_navigates(self):
         self.rt.send("load", {"n": 1})
         ev = self.rt.send("load", {"n": 2})
-        first, second = self.rt.take_started()
+        second, = self.rt.take_started()  # the replaced one no longer needs to run
         self.assertEqual(([r["id"] for r in ev.running], ev.busy), ([second.id], None))
-        self.rt.resolve(first.id, result={"n": 1})
+        self.assertEqual(self.rt.resolve(second.id - 1, result={"n": 1}).view, "Home", "late: ignored")
         self.assertEqual(self.w.applied, [("Op.Load", "Superseded")], "the app core was told when it was replaced")
         self.rt.resolve(second.id, result={"n": 2})
         self.assertEqual(self.w.applied[1:], [("Op.Load", {"n": 2})])
@@ -760,6 +827,20 @@ class SchemaSubset(unittest.TestCase):
         self.assertTrue(schema_errors({"enum": [None, "a"]}, "b"))
         self.assertTrue(schema_errors({"type": "array", "minItems": 1, "items": {"type": "string"}}, []))
         self.assertTrue(schema_errors({"propertyNames": {"pattern": "^[a-z]+$"}}, {"Bad": 1}))
+        self.assertEqual(schema_errors({"type": "integer"}, 3.0), [], "a number without a fractional part")
+        self.assertTrue(schema_errors({"type": "integer"}, 3.5))
+
+    def test_a_machine_may_only_use_keywords_the_validator_checks(self):
+        d = doc({"Home": main({"a": {"do": "back", "payload": {"properties": {"list": {"items": {"oneOf": []}}}}}})},
+                state_props={"n": {"type": "string", "pattern": "^a"},
+                             "pattern": {"type": "string"}})  # a property may be called "pattern"
+        d["$defs"] = {"Name": {"type": "string", "maxLength": 3}}
+        with self.assertRaises(MachineError) as cm:
+            Machine(d, FORMAT_SCHEMA)
+        problems = str(cm.exception).split("\n  ")[1:]
+        self.assertEqual(problems, ["state.n: 'pattern' is not supported in schemas",
+                                    "$defs.Name: 'maxLength' is not supported in schemas",
+                                    "Home.a.payload.list: 'oneOf' is not supported in schemas"])
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ import unittest
 import gitdesk_app
 from fake_executors import FakeGit
 from test_gitdesk_e2e import MACHINE, Driver
-from uim import OpError, Rejected, Requested, Shown, schema_errors
+from uim import NoSuchList, OpError, Rejected, Requested, Shown, schema_errors
 
 
 class D(Driver):
@@ -360,10 +360,11 @@ class LargeViewModels(unittest.TestCase):
         self.assertIn("stale", ev.reason)
         self.assertIn("no open view has the form", d.host.edit("CreateBranchDialog", {"name": "late"}).reason)
 
-    def test_unknown_list_is_an_error(self):
+    def test_unknown_list_is_refused_for_that_call_only(self):
         d = D()
-        self.assertIsNone(d.rt.slice("commits", 0, 10))  # ChangesView has no commit list
-        self.assertEqual(d.rt.current.error, "Internal", "a shell asking for a list that is not there is a bug")
+        with self.assertRaises(NoSuchList):
+            d.rt.slice("commits", 0, 10)  # ChangesView has no commit list
+        self.assertIsInstance(d.rt.refresh(), Shown, "the machine runs on")
 
 
 if __name__ == "__main__":

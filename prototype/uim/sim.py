@@ -9,30 +9,43 @@ outside. After every message it checks invariants:
 - and those of the project's `AppSim.check`, which may compare the core with the fake world.
 
 Everything is driven by one seed, and the core is deterministic. A violation therefore names the
-seed and the messages that led to it, and running that seed again reproduces it.
+seed and the messages that led to it, and running that seed again reproduces it. Each message is
+also kept as a step that can be replayed without the seed, so `shrink` can drop the steps that
+don't matter and report a short sequence that still violates.
 
     sim = Simulator(host, AppSim(), seed=7)
     sim.run(steps=300)          # raises Violation
+    shrink(make, violation)     # the same violation, from as few messages as it can find
 """
 
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
 from uim import DEFER, Failed, Finished, Host, OpError, Rejected, Request, Requested, Shown, _resolve_ref
 
-__all__ = ["AppSim", "Simulator", "Violation", "simulate"]
+__all__ = ["AppSim", "Simulator", "Violation", "replay", "shrink", "simulate"]
+
+# A step is one message in a form that can be replayed: ("start",), ("send", action, payload),
+# ("edit", form, fields), ("misuse", kind, action, payload), ("finish", op, k),
+# ("fail", op, k, error), ("progress", op, k, percent), ("cancel", op, k), ("task", name) or
+# ("notify", seed). `op, k` names the k-th held request of that operation, oldest first, so a step
+# still means something after earlier ones are dropped. Each step is kept with the deferral
+# decisions the executors made while it ran.
+Step = tuple
 
 
 class Violation(AssertionError):
-    """An invariant did not hold. `log` lists the messages sent so far, the last one last."""
+    """An invariant did not hold. `log` lists the messages sent so far, the last one last; `steps`
+    holds them as replayable steps."""
 
-    def __init__(self, seed: int, problem: str, log: list[str]):
+    def __init__(self, seed: int, problem: str, log: list[str], steps: list | None = None):
         tail = "\n  ".join(log[-12:])
         super().__init__(f"seed {seed}, message {len(log)}: {problem}\n  last messages:\n  {tail}")
-        self.seed, self.problem, self.log = seed, problem, log
+        self.seed, self.problem, self.log, self.steps = seed, problem, log, steps or []
 
 
 class AppSim:
@@ -68,7 +81,7 @@ class _Deferring:
         self.inner, self.sim = inner, sim
 
     def __call__(self, req: Request) -> Any:
-        if self.sim.rng.random() < self.sim.defer:
+        if self.sim.defers():
             self.sim.held[req.id] = (req, self.inner)
             return DEFER
         return self.inner(req)
@@ -92,14 +105,17 @@ class Simulator:
         self.seed, self.rng, self.defer = seed, random.Random(seed), defer
         self.held: dict[int, tuple[Request, Callable[[Request], Any]]] = {}
         self.log: list[str] = []
+        self.steps: list[tuple[Step, list[bool]]] = []
         self.trace: list[tuple] = []
         self.ev: Any = None
+        self._defers: list[bool] = []  # the deferral decisions of the step that runs
+        self._replaying: list[bool] | None = None  # the recorded ones, while replaying a step
         host.executors = {name: _Deferring(ex, self) for name, ex in host.executors.items()}
 
     # ── running ────────────────────────────────────────────────
 
     def run(self, steps: int = 200) -> "Simulator":
-        self._did("start", self.host.start())
+        self._start(("start",))
         for _ in range(steps):
             if isinstance(self.ev, Finished):
                 break
@@ -112,12 +128,33 @@ class Simulator:
         self.settle()
         return self
 
+    def replay(self, steps: list[tuple[Step, list[bool]]]) -> "Simulator":
+        """Run recorded steps, skipping those that no longer apply (e.g. the action is not available
+        or the request is not held), then settle."""
+        for step, defers in steps:
+            if isinstance(self.ev, Finished):
+                break
+            self._replaying = list(defers)
+            getattr(self, "_" + step[0])(step)
+        self._replaying = []  # settling defers nothing
+        self.settle()
+        return self
+
+    def defers(self) -> bool:
+        """Whether an executor keeps the request it was just given in flight."""
+        if self._replaying is not None:
+            held = bool(self._replaying and self._replaying.pop(0))
+        else:
+            held = self.rng.random() < self.defer
+        self._defers.append(held)
+        return held
+
     def settle(self) -> None:
         """Let every request in flight finish. Afterwards nothing may be running."""
         for _ in range(1000):
             if not self.held or isinstance(self.ev, Finished):
                 break
-            self._finish(min(self.held))
+            self._finish(("finish", *self._ref(min(self.held))))
         if isinstance(self.ev, Finished):
             return
         shown = self._shown()
@@ -132,23 +169,38 @@ class Simulator:
         held = sorted(self.held)
         flying = [i for i in held if self._in_flight(i)]
         return [
-            _Choice(10, self._act),
-            _Choice(4, self._edit),
-            _Choice(1, self._misuse),
-            _Choice(6 if held else 0, lambda: self._finish(self.rng.choice(held))),
-            _Choice(2 if held else 0, lambda: self._fail(self.rng.choice(held))),
-            _Choice(1 if flying else 0, lambda: self._progress(self.rng.choice(flying))),
-            _Choice(1 if flying else 0, lambda: self._cancel(flying)),
-            _Choice(1 if self.machine.tasks else 0, self._task),
-            _Choice(2, self._disturb),
+            _Choice(10, self._pick_send),
+            _Choice(4, self._pick_edit),
+            _Choice(1, self._pick_misuse),
+            _Choice(6 if held else 0, lambda: self._finish(("finish", *self._ref(self.rng.choice(held))))),
+            _Choice(2 if held else 0, lambda: self._pick_fail(self.rng.choice(held))),
+            _Choice(1 if flying else 0, lambda: self._progress(
+                ("progress", *self._ref(self.rng.choice(flying)), self.rng.randrange(100)))),
+            _Choice(1 if flying else 0, lambda: self._pick_cancel(flying)),
+            _Choice(1 if self.machine.tasks else 0, lambda: self._task(("task", self.rng.choice(sorted(self.machine.tasks))))),
+            _Choice(2, lambda: self._notify(("notify", self.rng.getrandbits(32)))),
         ]
 
     def _in_flight(self, request_id: int) -> bool:
         return request_id in self.rt.background or bool(self.rt.pending and self.rt.pending.request.id == request_id)
 
-    # ── the messages ───────────────────────────────────────────
+    def _ref(self, request_id: int) -> tuple[str, int]:
+        """How a step names a held request: its operation and its place among those held for it."""
+        op = self.held[request_id][0].op
+        return op, sorted(i for i, (r, _) in self.held.items() if r.op == op).index(request_id)
 
-    def _act(self) -> str | None:
+    def _held(self, op: str, k: int) -> int | None:
+        ids = sorted(i for i, (r, _) in self.held.items() if r.op == op)
+        return ids[k] if k < len(ids) else None
+
+    def _begin(self, step: Step) -> None:
+        """A step is about to run: keep it, and collect its deferral decisions."""
+        self._defers = []
+        self.steps.append((step, self._defers))
+
+    # ── choosing messages ──────────────────────────────────────
+
+    def _pick_send(self) -> str | None:
         shown = self._shown()
         if shown is None:
             return None
@@ -159,14 +211,10 @@ class Simulator:
                 payload = self._value(self.machine.payload_schema(self.machine.actions_of(shown.view)[action]), "", shown)
             except _NoValue:
                 continue
-            ev = self.host.send(action, payload, shown.revision)
-            what = self._did(f"send {action} {payload}", ev)
-            if isinstance(ev, Rejected):
-                self._violation(f"{action} was available in {shown.view} but rejected: {ev.reason}")
-            return what
+            return self._send(("send", action, payload))
         return None
 
-    def _edit(self) -> str | None:
+    def _pick_edit(self) -> str | None:
         shown = self._shown()
         if shown is None:
             return None
@@ -184,14 +232,9 @@ class Simulator:
             picks = [not old] if isinstance(old, bool) else ["", "topic", "two words", "x" * 60]
         if not picks:
             return None
-        fields = {field: self.rng.choice(picks)}
-        ev = self.host.edit(form, fields, shown.revision)
-        what = self._did(f"edit {form} {fields}", ev)
-        if isinstance(ev, Rejected):
-            self._violation(f"an edit of the open form {form} was rejected: {ev.reason}")
-        return what
+        return self._edit(("edit", form, {field: self.rng.choice(picks)}))
 
-    def _misuse(self) -> str | None:
+    def _pick_misuse(self) -> str | None:
         """Messages a correct shell would not send. They must be rejected and change nothing."""
         shown = self._shown()
         if shown is None:
@@ -203,14 +246,62 @@ class Simulator:
             return None
         kind = self.rng.choice(kinds)
         if kind == "unavailable":
-            ev = self.host.send(self.rng.choice(unavailable), {}, shown.revision)
-        elif kind == "stale":
-            ev = self.host.send(self.rng.choice(shown.actions), {}, shown.revision - 1)
-        else:
-            action = self.rng.choice(shown.actions)
-            if self.machine.payload_schema(own[action]).get("additionalProperties") is not False:
-                return None
-            ev = self.host.send(action, {"not a field": 1}, shown.revision)
+            return self._misuse(("misuse", kind, self.rng.choice(unavailable), {}))
+        if kind == "stale":
+            return self._misuse(("misuse", kind, self.rng.choice(shown.actions), {}))
+        action = self.rng.choice(shown.actions)
+        if self.machine.payload_schema(own[action]).get("additionalProperties") is not False:
+            return None
+        return self._misuse(("misuse", kind, action, {"not a field": 1}))
+
+    def _pick_fail(self, request_id: int) -> str:
+        req, _ = self.held[request_id]
+        op = self.machine.operations[req.op]
+        names = sorted({*op.get("errors", {}), *self.machine.errors, "Sim.Unknown"} - {"*", "Form.Invalid", "Cancelled"})
+        return self._fail(("fail", *self._ref(request_id), self.rng.choice(names)))
+
+    def _pick_cancel(self, flying: list[int]) -> str | None:
+        ids = [i for i in flying if self.held[i][0].cancellable]
+        return self._cancel(("cancel", *self._ref(self.rng.choice(ids)))) if ids else None
+
+    # ── running steps (each returns None if it doesn't apply now) ──
+
+    def _start(self, step: Step) -> str:
+        self._begin(step)
+        return self._did("start", self.host.start())
+
+    def _send(self, step: Step) -> str | None:
+        _, action, payload = step
+        shown = self._shown()
+        if shown is None or action not in shown.actions:
+            return None
+        self._begin(step)
+        ev = self.host.send(action, payload, shown.revision)
+        what = self._did(f"send {action} {payload}", ev)
+        if isinstance(ev, Rejected):
+            self._violation(f"{action} was available in {shown.view} but rejected: {ev.reason}")
+        return what
+
+    def _edit(self, step: Step) -> str | None:
+        _, form, fields = step
+        shown = self._shown()
+        if shown is None or form not in [self.machine.views[v].get("form") for v in shown.stack]:
+            return None
+        self._begin(step)
+        ev = self.host.edit(form, fields, shown.revision)
+        what = self._did(f"edit {form} {fields}", ev)
+        if isinstance(ev, Rejected):
+            self._violation(f"an edit of the open form {form} was rejected: {ev.reason}")
+        return what
+
+    def _misuse(self, step: Step) -> str | None:
+        _, kind, action, payload = step
+        shown = self._shown()
+        if shown is None or action not in self.machine.actions_of(shown.view) \
+                or (action in shown.actions) == (kind == "unavailable"):
+            return None
+        self._begin(step)
+        ev = self.host.send(action, payload, shown.revision - (kind == "stale"))
         what = self._did(f"misuse ({kind})", ev, check=False)
         if not isinstance(ev, Rejected):
             self._violation(f"a {kind} message was not rejected")
@@ -220,7 +311,11 @@ class Simulator:
         self._check(after)
         return what
 
-    def _finish(self, request_id: int) -> str:
+    def _finish(self, step: Step) -> str | None:
+        request_id = self._held(*step[1:3])
+        if request_id is None:
+            return None
+        self._begin(step)
         req, inner = self.held.pop(request_id)
         try:
             result, error = inner(req), None
@@ -231,30 +326,44 @@ class Simulator:
         return self._did(f"finish {req.op} #{req.id}" + (f" with {error.name}" if error else ""),
                          self.host.finish(req.id, result=result, error=error))
 
-    def _fail(self, request_id: int) -> str:
+    def _fail(self, step: Step) -> str | None:
+        request_id = self._held(*step[1:3])
+        if request_id is None:
+            return None
+        self._begin(step)
         req, _ = self.held.pop(request_id)
-        op = self.machine.operations[req.op]
-        names = sorted({*op.get("errors", {}), *self.machine.errors, "Sim.Unknown"} - {"*", "Form.Invalid", "Cancelled"})
-        error = self.app.fail(req, self.rng.choice(names))
+        error = self.app.fail(req, step[3])
         return self._did(f"fail {req.op} #{req.id} with {error.name}", self.host.finish(req.id, error=error))
 
-    def _progress(self, request_id: int) -> str:
-        return self._did(f"progress #{request_id}", self.host.progress(request_id, {"percent": self.rng.randrange(100)}))
-
-    def _cancel(self, flying: list[int]) -> str | None:
-        ids = [i for i in flying if self.held[i][0].cancellable]
-        if not ids:
+    def _progress(self, step: Step) -> str | None:
+        request_id = self._held(*step[1:3])
+        if request_id is None or not self._in_flight(request_id):
             return None
-        request_id = self.rng.choice(ids)
+        self._begin(step)
+        return self._did(f"progress #{request_id}", self.host.progress(request_id, {"percent": step[3]}))
+
+    def _cancel(self, step: Step) -> str | None:
+        request_id = self._held(*step[1:3])
+        if request_id is None or not self._in_flight(request_id) or not self.held[request_id][0].cancellable:
+            return None
+        self._begin(step)
         return self._did(f"cancel #{request_id}", self.host.cancel(request_id))
 
-    def _task(self) -> str:
-        name = self.rng.choice(sorted(self.machine.tasks))
-        return self._did(f"task {name}", self.host.start_task(name), check_rejected=False)
+    def _task(self, step: Step) -> str | None:
+        if not self.rt.stack:
+            return None
+        self._begin(step)
+        return self._did(f"task {step[1]}", self.host.start_task(step[1]), check_rejected=False)
 
-    def _disturb(self) -> str | None:
-        change = self.app.disturb(self.rng)
+    def _notify(self, step: Step) -> str | None:
+        """A change from outside. Its seed drives the project's `disturb`, so a replayed change may
+        differ from the recorded one when the world does."""
+        if not self.rt.stack:
+            return None
+        self._begin(step)
+        change = self.app.disturb(random.Random(step[1]))
         if change is None:
+            self.steps.pop()
             return None
         return self._did(f"notify {change[0]}", self.host.notify(*change))
 
@@ -344,7 +453,7 @@ class Simulator:
         return problems
 
     def _violation(self, problem: str) -> None:
-        raise Violation(self.seed, problem, self.log)
+        raise Violation(self.seed, problem, self.log, self.steps)
 
 
 def simulate(make: Callable[[], tuple[Host, AppSim]], seed: int, steps: int = 200) -> Simulator:
@@ -359,3 +468,48 @@ def simulate(make: Callable[[], tuple[Host, AppSim]], seed: int, steps: int = 20
         raise Violation(seed, f"two runs of the same seed differ at message {step + 1}: "
                               f"{first.trace[step]} != {second.trace[step]}", first.log[:step + 1])
     return first
+
+
+def replay(make: Callable[[], tuple[Host, AppSim]], steps: list, seed: int = 0) -> Simulator:
+    """Run recorded steps against a fresh core (raises Violation)."""
+    host, app = make()
+    return Simulator(host, app, seed).replay(steps)
+
+
+def _kind(problem: str) -> str:
+    """What a problem is about, without the details that change when steps are dropped."""
+    return re.sub(r"\d+", "N", re.split(r"[:(]", problem, maxsplit=1)[0]).strip()
+
+
+def shrink(make: Callable[[], tuple[Host, AppSim]], violation: Violation, budget: int = 400) -> Violation:
+    """The same kind of violation from fewer messages: drops chunks of steps, then single steps, as
+    long as a replay still violates (delta debugging). Replays at most `budget` times."""
+    best, n = violation, 2
+    if not best.steps or best.problem.startswith("two runs of the same seed differ"):
+        return violation
+
+    def attempt(candidate: list) -> Violation | None:
+        try:
+            replay(make, candidate, violation.seed)
+        except Violation as v:
+            return v if _kind(v.problem) == _kind(violation.problem) else None
+        return None
+
+    while budget > 0:
+        start, rest = best.steps[:1], best.steps[1:]  # the start step stays
+        if not rest:
+            break
+        size = max(1, len(rest) // n)
+        for i in range(0, len(rest), size):
+            budget -= 1
+            found = attempt(start + rest[:i] + rest[i + size:])
+            if found is not None and len(found.steps) < len(best.steps):
+                best, n = found, max(n - 1, 2)
+                break
+            if budget <= 0:
+                break
+        else:
+            if size == 1:
+                break
+            n = min(n * 2, len(rest))
+    return best

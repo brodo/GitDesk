@@ -34,7 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fake_executors import FakeGit, FakeShell, gitdesk_host  # noqa: E402
-from uim import Failed, Finished, Rejected, Requested, Shown  # noqa: E402
+from uim import Failed, Finished, NoSuchList, Rejected, Requested, Shown  # noqa: E402
 
 
 def signature(rt, action: str) -> str:
@@ -146,7 +146,14 @@ def main() -> int:
                 ev = host.cancel(req.id)
             logged = show(ev, host, logged)
         elif cmd == ":slice":
-            window = rt.slice(args[0], int(args[1]), int(args[2]))
+            try:
+                window = rt.slice(args[0], int(args[1]), int(args[2]))
+            except NoSuchList as e:
+                print(f"  refused: {e}")
+                continue
+            if window is None:
+                print("  nothing: the machine is not running")
+                continue
             print(f"  {args[0]}[{args[1]}:+{args[2]}] of {window.get('total')} ({window.get('loaded')} loaded): "
                   + ", ".join(i.get("summary", str(i)) for i in window["items"]))
         elif cmd == ":git":

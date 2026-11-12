@@ -26,5 +26,7 @@ thought of; the bugs found by review were all combinations nobody had written a 
 
 - The project has to say which payload values a user could pick, and how the world changes from
   outside. That code is part of the test suite and has to be kept up with the fake executors.
-- A violation is not shrunk: the report lists the messages up to it, which can be long.
+- To shrink a violation, every message is kept as a step that can be replayed without the seed.
+  A step names a request by its operation and its place among the held ones, not by its id, so it
+  keeps its meaning when earlier steps are dropped.
 - The simulator only finds what an invariant states. A new kind of bug needs a new invariant.

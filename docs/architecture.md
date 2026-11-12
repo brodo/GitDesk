@@ -206,9 +206,11 @@ a context menu is open.
 - **Payloads.** Values come from each action's payload schema. For names that mean something in
   the project, such as `path` or `sha`, the project says what a user could pick right now.
 - **One seed.** Every choice comes from one seeded random generator and the core is
-  deterministic, so a violation is reported as a seed plus the messages that led to it, and
-  running the seed again reproduces it. Each seed runs twice and both runs must take the same
-  course.
+  deterministic, so running a seed again reproduces its violation. Each seed runs twice and both
+  runs must take the same course.
+- **Shrinking.** Each message is also kept as a step that can be replayed without the seed. A
+  violation is reported with the shortest sequence of steps the simulator finds that still
+  violates: it replays the steps with chunks left out, then single ones (`sim.shrink`).
 
 The invariants live in three places:
 
@@ -312,6 +314,7 @@ void gd_notify(gd_core*, const char* kind, const char* data_json);         // e.
 // Queries: answered by the core thread from memory (never IO). Call from the UI thread, not from on_event.
 char* gd_slice(gd_core*, uint64_t revision, const char* list,                 // a window of a long list;
                uint32_t offset, uint32_t limit);                              // NULL if the revision is stale
+                                                                              // or the view has no such list
 void  gd_free (char*);
 ```
 

@@ -3,6 +3,8 @@
     python3 prototype/uim/gitdesk_sim.py                 # seeds 0–49, 300 messages each
     python3 prototype/uim/gitdesk_sim.py --seed 7 -v     # one seed, printing every message
 
+A violation is shrunk first: it is reported with as few messages as still show it.
+
 `GitDeskSim` picks payload values from the fake repository, changes that repository from outside
 the way a terminal `git` would, and checks GitDesk's own invariants against it.
 """
@@ -17,7 +19,7 @@ from typing import Any
 
 import fake_executors
 from fake_executors import FakeGit, gitdesk_host
-from sim import AppSim, Simulator, Violation, simulate
+from sim import AppSim, Simulator, Violation, shrink, simulate
 from uim import Host, Machine, OpError, Request, Shown
 
 CONVERGED = ("repository", "branch", "branches", "changes", "stash", "operation", "conflicts", "ahead", "behind")
@@ -117,9 +119,11 @@ def main(argv: list[str]) -> int:
             run = simulate(make, seed, opts.steps)
             if opts.verbose and opts.seed is not None:
                 print("\n".join(run.log))
-        except Violation as v:
+        except Violation as found:
             failed += 1
-            print(f"✖ {v}" if not opts.verbose else f"✖ seed {v.seed}: {v.problem}\n  " + "\n  ".join(v.log))
+            v = shrink(make, found)
+            print(f"✖ seed {v.seed}: {v.problem}\n  shrunk from {len(found.log)} to {len(v.log)} messages:\n  "
+                  + "\n  ".join(v.log))
     print(f"{len(seeds) - failed} of {len(seeds)} seeds passed")
     return 1 if failed else 0
 

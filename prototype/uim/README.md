@@ -27,7 +27,8 @@ Python 3.9+ standard library. The Zig core should behave the same way.
 - `sim.py`
   - Layer: generic library
   - Purpose: `Simulator`: sends random messages from one seed and checks invariants after each.
-    `AppSim` is what a project tells it: payload values, changes from outside, its own invariants
+    `AppSim` is what a project tells it: payload values, changes from outside, its own invariants.
+    `shrink` reduces a violation to a short sequence of replayable steps
 - `gitdesk_sim.py`
   - Layer: simulation for GitDesk
   - Purpose: `GitDeskSim`, and a command that runs many seeds
