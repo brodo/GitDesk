@@ -33,6 +33,8 @@ from pathlib import Path
 from typing import Any, Callable, Union
 
 FORMAT = "ui-machine/1"
+# The errors the runtime and the host raise themselves. They carry no data.
+OWN_ERRORS = frozenset({"Internal", "Busy", "Superseded", "Cancelled"})
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "uim" / "docs" / "ui-machine.schema.json"
 RESERVED_TARGETS = ("back", "home", "stay", "quit")
 TRANSIENT_RANK = {"foldout": 1, "popover": 2, "menu": 3}
@@ -59,7 +61,9 @@ class NoSuchList(LookupError):
 
 class OpError(Exception):
     """A failed operation. `name` selects the error route, e.g. "Git.MergeConflict". `data` is
-    passed to App.apply_error, e.g. the repository status a conflict left behind."""
+    passed to App.apply_error, e.g. the repository status a conflict left behind. If the machine
+    declares a schema for `name` in `errorData`, data that doesn't match it makes the error
+    Internal."""
 
     def __init__(self, name: str, cause: str = "", data: Any = None):
         super().__init__(f"{name}: {cause}" if cause else name)
@@ -257,6 +261,7 @@ class Machine:
         self.operations: dict[str, dict] = doc["operations"]
         self.global_actions: dict[str, dict] = doc.get("global", {})
         self.errors: dict[str, Any] = doc.get("errors", {})
+        self.error_data: dict[str, Any] = doc.get("errorData", {})
         self.tasks: dict[str, dict] = doc.get("tasks", {})
         self.invariants: dict[str, dict] = doc.get("invariants", {})
         self._exclusive: dict[tuple[str, str], bool] = {}
@@ -472,6 +477,9 @@ class Machine:
                 target(f"$.operations.{name}.errors.{err}", t)
         for err, t in self.errors.items():
             target(f"$.errors.{err}", t)
+        for err in self.error_data:
+            if err in OWN_ERRORS:
+                p.append(f"$.errorData: {err} is raised by the runtime or the host, without data")
         target("$.start", self.doc["start"])
         for name, task in self.tasks.items():
             if name in seen:
@@ -504,6 +512,7 @@ class Machine:
         for section, keys in (("views", ("params",)), ("operations", ("params", "request", "result"))):
             for name, spec in self.doc[section].items():
                 found += [(f"$.{section}.{name}.{key}", spec[key]) for key in keys if key in spec]
+        found += [(f"$.errorData.{name}", schema) for name, schema in self.error_data.items()]
         return found
 
     def _detached_problems(self) -> list[str]:
@@ -1047,7 +1056,7 @@ class Runtime:
             if payload is not None:
                 self._check_io(op, "request", payload)
         except OpError as e:
-            return self._settle(call, None, e)
+            return self._settle(call, None, self._checked_error(op, e))
         except Exception as e:  # noqa: BLE001 - an app-core bug is handled like an error
             return self._settle(call, None, OpError("Internal", f"{type(e).__name__}: {e}"))
         if payload is None:
@@ -1064,12 +1073,13 @@ class Runtime:
         self.cancelling.discard(request_id)
         if request_id in self.background:
             request = self.background.pop(request_id)
-            return self._settle(request.call, result, error or self._result_error(request.op, result))
+            error = self._checked_error(request.op, error) if error else self._result_error(request.op, result)
+            return self._settle(request.call, result, error)
         if self._in_flight(request_id) is None:
             return self._snapshot()  # late: a newer request replaced it
         p, self.pending = self.pending, None
         call = p.request.call
-        error = error or self._result_error(call.op, result)
+        error = self._checked_error(call.op, error) if error else self._result_error(call.op, result)
         if error is None:
             try:
                 self.app.apply(call, result)
@@ -1187,6 +1197,16 @@ class Runtime:
             problems = schema_errors(schema, value, self.machine.doc, key)
             if problems:
                 raise OpError("Internal", f"{op} {key} does not match its schema: " + "; ".join(problems[:3]))
+
+    def _checked_error(self, op: str, error: OpError) -> OpError:
+        """The error, or Internal if its data doesn't match the schema `errorData` declares for its name."""
+        schema = self.machine.error_data.get(error.name)
+        if schema is None:
+            return error
+        problems = schema_errors(schema, error.data, self.machine.doc, "data")
+        if not problems:
+            return error
+        return OpError("Internal", f"{op} {error.name}: its data does not match its schema: " + "; ".join(problems[:3]))
 
     def _result_error(self, op: str, result: Any) -> OpError | None:
         try:
@@ -1340,7 +1360,7 @@ class Runtime:
             if request_payload is None:
                 self.app.apply(call, None)
         except OpError as e:
-            return failed(e, None)
+            return failed(self._checked_error(op, e), None)
         except Exception as e:  # noqa: BLE001 - an app-core bug is routed like an error
             return failed(OpError("Internal", f"{type(e).__name__}: {e}"), None)
         if request_payload is None:

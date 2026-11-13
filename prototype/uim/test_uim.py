@@ -697,6 +697,70 @@ class TasksProgressCancelTyped(unittest.TestCase):
         self.assertIn('$.operations.Op.A.result: can\'t resolve $ref "#/$defs/Missing"', str(cm.exception))
 
 
+class ErrorData(unittest.TestCase):
+    """`errorData` declares the data each error name carries; the runtime checks it."""
+
+    D = doc(
+        views={"Home": main({"go": {"do": "Op.Go"}}), "Conflicts": dialog({"close": {"do": "back"}}),
+               "Err": dialog({"close": {"do": "back"}})},
+        operations={"Op.Go": {"then": "stay", "errors": {"E.Conflict": "Conflicts"}}, "Op.Bg": {"then": "stay"}},
+        errors={"*": "Err"},
+    )
+
+    def setUp(self):
+        d = copy.deepcopy(self.D)
+        d["$defs"] = {"Conflict": {"type": "object", "required": ["files"],
+                                   "properties": {"files": {"type": "array", "items": {"type": "string"}}}}}
+        d["errorData"] = {"E.Conflict": {"$ref": "#/$defs/Conflict"}}
+        d["tasks"] = {"Tick": {"op": "Op.Bg"}}
+        self.w = World()
+        self.app = ToyApp(self.w)
+        self.rt = Runtime(Machine(d, FORMAT_SCHEMA), self.app)
+        self.rt.start()
+
+    def go_fails(self, error):
+        return self.rt.resolve(self.rt.send("go").request.id, error=error)
+
+    def test_data_that_matches_routes_by_name(self):
+        ev = self.go_fails(OpError("E.Conflict", data={"files": ["a.txt"]}))
+        self.assertEqual((ev.view, ev.error["name"]), ("Conflicts", "E.Conflict"))
+
+    def test_data_that_does_not_match_is_internal(self):
+        for data in ({"files": 3}, None):
+            ev = self.go_fails(OpError("E.Conflict", data=data))
+            self.assertEqual((ev.view, ev.error["name"]), ("Err", "Internal"))
+            self.assertIn("Op.Go E.Conflict: its data does not match its schema", ev.error["cause"])
+            self.rt.send("close")
+        self.assertEqual(self.w.applied, [("Op.Go", "Internal")] * 2)
+
+    def test_an_error_without_declared_data_may_carry_any(self):
+        self.assertEqual(self.go_fails(OpError("E.Other", data=42)).error["name"], "E.Other")
+
+    def test_errors_from_prepare_and_tasks_are_checked_too(self):
+        def prepare(call):
+            raise OpError("E.Conflict", data=1)
+        prepare_ok, self.app.prepare = self.app.prepare, prepare
+        self.assertEqual(self.rt.send("go").error["name"], "Internal")
+        self.rt.send("close")
+        self.app.prepare = prepare_ok
+        self.rt.resolve(self.rt.start_task("Tick").request.id, error=OpError("E.Conflict", data=1))
+        self.assertEqual(self.w.applied[-1], ("Op.Bg", "Internal"))
+
+    def test_checker(self):
+        d = copy.deepcopy(self.D)
+        d["errorData"] = {"Cancelled": {}, "E.A": {"$ref": "#/$defs/Gone"}, "E.B": {"pattern": "x"}}
+        with self.assertRaises(MachineError) as cm:
+            Machine(d, FORMAT_SCHEMA)
+        for problem in ("$.errorData: Cancelled is raised by the runtime or the host, without data",
+                        '$.errorData.E.A: can\'t resolve $ref "#/$defs/Gone"',
+                        '$.errorData.E.B: "pattern" is not supported in schemas'):
+            self.assertIn(problem, str(cm.exception))
+        d["errorData"] = {"git.conflict": {}}
+        with self.assertRaises(MachineError) as cm:
+            Machine(d, FORMAT_SCHEMA)
+        self.assertIn("does not match the format schema", str(cm.exception))
+
+
 class Revisions(unittest.TestCase):
     """Messages from the shell name the view stack they were sent for (ui-machine-format.md, section 10)."""
 

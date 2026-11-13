@@ -125,7 +125,7 @@ class Changes(unittest.TestCase):
     def test_a_late_push_rejection_opens_over_the_current_view(self):
         j = Journey(self, st=status(ahead=1))
         j.send("remote.push").send("view.history")
-        j.expect("Op.Push", error=OpError("Git.PushRejected", "newer commits"))
+        j.expect("Op.Push", error=OpError("Git.PushRejected", "newer commits", {"status": status(ahead=1)}))
         self.assertEqual((j.shown.stack, j.shown.error["name"]), (["HistoryView", "PushRejectedDialog"], "Git.PushRejected"))
 
     def test_the_latest_file_selection_wins(self):
@@ -151,7 +151,8 @@ class Changes(unittest.TestCase):
 class ErrorsAndRaces(unittest.TestCase):
     def test_push_rejected_then_fetch(self):
         j = Journey(self, st=status(ahead=1))
-        j.send("remote.push").expect("Op.Push", error=OpError("Git.PushRejected", "newer commits"))
+        rejected = OpError("Git.PushRejected", "newer commits", {"status": status(ahead=1)})
+        j.send("remote.push").expect("Op.Push", error=rejected)
         self.assertEqual((j.shown.view, j.shown.stack), ("PushRejectedDialog", ["ChangesView", "PushRejectedDialog"]))
         j.send("dialog.submit").expect("Op.Fetch", {"branch": "main"}, result={"status": status(ahead=1, behind=1)})
         self.assertEqual(j.app.state()["repo"]["remoteStatus"], "diverged")
@@ -211,7 +212,7 @@ class Determinism(unittest.TestCase):
         def run():
             j = Journey(self, st=status(ahead=1))
             j.send("changes.file.select", path="app.js").expect("Op.LoadDiff", result={"diff": {"path": "app.js", "canExpand": True}})
-            j.send("remote.push").expect("Op.Push", error=OpError("Git.PushRejected"))
+            j.send("remote.push").expect("Op.Push", error=OpError("Git.PushRejected", data={"status": status(ahead=1)}))
             return copy.deepcopy((j.shown, j.app.state()))
         self.assertEqual(run(), run())
 

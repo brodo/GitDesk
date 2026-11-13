@@ -4,6 +4,10 @@
   "comment": "GitDesk UI state machine, modelled on GitHub Desktop. Names: ui-catalog.md. Format: uim/docs/ui-machine-format.md.",
   "start": "Op.LoadAppState",
   "errors": {"Cancelled": "stay", "*": "ErrorDialog"},
+  "errorData": {
+    "Git.MergeConflict": {"$ref": "#/$defs/StatusResult"},
+    "Git.PushRejected": {"$ref": "#/$defs/StatusResult"}
+  },
   "state": {
     "type": "object",
     "required": ["app", "repo", "selection", "history", "settings", "forms"],

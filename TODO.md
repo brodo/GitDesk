@@ -20,17 +20,6 @@ below them.
 
 ## UI machine library (`uim/`)
 
-### Typed error data ([ADR 0020](docs/adr/0020-error-data-schemas-are-declared-by-error-name.md))
-
-- [ ] **Declare error data in the format.** A top-level map from error name to schema in the
-  machine file, the format doc, `ui-machine.schema.json`, `load.zig` and `check.zig`.
-- [ ] **Check error data in the runtime.** Data that doesn't match its schema turns the failure
-  into `Internal`, as a bad result does.
-- [ ] **Send error data as a struct.** `app_op_error.data` becomes a `const void *` selected by an
-  error id, with an `APP_ERROR_` constant per declared name; JSON text for undeclared ones.
-- [ ] **Type GitDesk's error data.** `Git.MergeConflict`, `Git.PushRejected` and the other errors
-  in `docs/ux/gitdesk-ui.ziggy` that carry data.
-
 ### Typed Zig executors ([ADR 0021](docs/adr/0021-uim-gen-writes-typed-zig-executor-interfaces.md))
 
 - [ ] **Generate Zig types.** `uim-gen --zig` writes a struct per request, result and error data

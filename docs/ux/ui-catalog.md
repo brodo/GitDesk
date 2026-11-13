@@ -780,6 +780,8 @@ conventions on top of it:
   * `Git.PushRejected` → `PushRejectedDialog`
   * `Auth.Required` → `SignInDialog`
   * `Form.Invalid` → `stay`
+* **Error data.** `Git.MergeConflict` and `Git.PushRejected` carry the repository status they left
+  behind, `$defs.StatusResult`, declared in `errorData`.
 * **Prompts.** The `Prompt.*` routes read `$.settings.prompts.<key>` and either show the
   `Confirm…Dialog` or run the operation straight away.
 * **Forms.** Each form step has its own form id under `$.forms`, and its submit has

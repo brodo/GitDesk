@@ -47,7 +47,7 @@ Lifetime and ownership are those of [ADR 0017](0017-strings-across-the-c-abi.md)
 - The header is generated at build time and not checked in. Tests read it as a C compiler does and
   compare the size and field offsets of every struct, and the constants, with the Zig side.
 - What the machine has no schema for is still JSON text: the view model, the subject of an
-  effect, the data of an error, the fields of `gd_edit`, the data of `gd_notify` and what
-  `gd_slice` returns. They can become structs once the machine format has schemas for them.
+  effect, the fields of `gd_edit`, the data of `gd_notify` and what `gd_slice` returns. They can
+  become structs once the machine format has schemas for them.
 - A machine that is loaded at run time rather than compiled has no structs, so its values with a
   schema cross as JSON text.
