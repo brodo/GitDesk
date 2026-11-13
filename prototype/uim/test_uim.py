@@ -10,6 +10,10 @@ from uim import (SCHEMA_PATH, App, Failed, Finished, Host, Machine, MachineError
 FORMAT_SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
 
+# The view model of every view of `doc`: ToyApp's names the view.
+NAMED = {"properties": {"view": {"type": "string"}}}
+
+
 def doc(views, operations=None, routes=None, start="Home", global_=None, errors=None, state_props=None):
     d = {
         "format": "ui-machine/1",
@@ -18,7 +22,9 @@ def doc(views, operations=None, routes=None, start="Home", global_=None, errors=
             "ok": {"type": "boolean"},
             "forms": {"type": "object", "properties": {"F": {"type": "object"}}},
         }},
-        "views": views,
+        "notifications": {"x": {"type": "object"}, "watcher": {"type": "object"}},
+        "forms": {"F": {"properties": {"name": {"type": "string"}}}} if not state_props else {},
+        "views": {name: {"viewModel": NAMED, **v} if isinstance(v, dict) else v for name, v in views.items()},
         "operations": operations or {},
     }
     if routes:
@@ -504,7 +510,8 @@ class Checks(unittest.TestCase):
     def test_an_exception_in_a_hook_fails_the_machine(self):
         def boom(*_):
             raise KeyError("bug")
-        d = doc({"Home": main({"open": {"do": "Dlg"}}), "Dlg": dialog({"close": {"do": "back"}}, form="F")},
+        d = doc({"Home": main({"open": {"do": "Dlg"}}, lists={"rows": {}}),
+                 "Dlg": dialog({"close": {"do": "back"}}, form="F")},
                 operations={"Op.Bg": {"then": "stay"}})
         d["tasks"] = {"Tick": {"op": "Op.Bg"}}
         for hook, message in [("on_external", lambda rt: rt.notify("watcher", {})),
@@ -525,11 +532,65 @@ class Checks(unittest.TestCase):
             self.assertEqual((rt.available_actions(), rt.slice("rows", 0, 1)), ([], None))
 
     def test_a_slice_for_a_list_the_view_does_not_have_is_refused_for_that_call_only(self):
-        rt = Runtime(Machine(doc({"Home": main({"q": {"do": "quit"}})}), FORMAT_SCHEMA), ToyApp(World()))
+        rt = Runtime(Machine(doc({"Home": main({"q": {"do": "quit"}}, lists={"rows": {}})}), FORMAT_SCHEMA),
+                     ToyApp(World()))
         rt.start()
+        with self.assertRaises(NoSuchList):
+            rt.slice("cols", 0, 1)  # the view declares no such list
         with self.assertRaises(NoSuchList):
             rt.slice("rows", 0, 1)  # ToyApp has no lists
         self.assertIsInstance(rt.refresh(), Shown, "the machine runs on")
+
+    def test_slice_returns_a_list_of_items_that_match_the_list_schema(self):
+        d = doc({"Home": main({"q": {"do": "quit"}}, lists={"rows": {"type": "object", "required": ["n"]}})})
+        for items, ok in (([{"n": 1}, {"n": 2}], True), ([{"n": 1}, {}], False), ({"rows": []}, False)):
+            app = ToyApp(World())
+            app.slice = lambda frame, name, offset, limit, items=items: items
+            rt = Runtime(Machine(copy.deepcopy(d), FORMAT_SCHEMA), app)
+            rt.start()
+            self.assertEqual(rt.slice("rows", 0, 2), items if ok else None)
+            if not ok:
+                self.assertIsInstance(rt.refresh(), Failed)
+
+    def test_a_view_model_that_does_not_match_its_schema_fails_the_machine(self):
+        d = doc({"Home": main({"q": {"do": "quit"}}, viewModel={"properties": {"title": {"type": "string"}}})})
+        ev = Runtime(Machine(d, FORMAT_SCHEMA), ToyApp(World())).start()
+        self.assertEqual((type(ev), ev.error), (Failed, "Internal"))
+        self.assertIn("the view model of Home does not match its schema", ev.cause)
+        self.assertIsInstance(Runtime(Machine(d, FORMAT_SCHEMA), ToyApp(World()), check_app=False).start(), Shown)
+
+    def test_a_subject_matches_the_operation_schema_and_is_null_without_one(self):
+        d = doc({"Home": main({"named": {"do": "Op.Named"}, "bare": {"do": "Op.Bare"}})},
+                operations={"Op.Named": {"then": "stay", "subject": {"type": "object", "required": ["repo"]}},
+                            "Op.Bare": {"then": "stay"}})
+        app = ToyApp(World())
+        app.subject = lambda call: {"repo": "a"}
+        rt = Runtime(Machine(d, FORMAT_SCHEMA), app)
+        rt.start()
+        req = rt.send("named")
+        self.assertEqual(req.request.subject, {"repo": "a"})
+        rt.resolve(req.request.id, {})
+        ev = rt.send("bare")
+        self.assertEqual((type(ev), ev.error), (Failed, "Internal"))
+        self.assertIn("the subject of Op.Bare does not match its schema", ev.cause)
+
+    def test_a_notification_of_an_unknown_kind_or_with_wrong_data_is_rejected(self):
+        w = World()
+        rt = Runtime(Machine(doc({"Home": main({"q": {"do": "quit"}})}), FORMAT_SCHEMA), ToyApp(w))
+        rt.start()
+        unknown = rt.notify("nobody", {})
+        self.assertEqual((type(unknown), unknown.action, unknown.reason),
+                         (Rejected, "notify:nobody", "the machine declares no such notification"))
+        self.assertIn("invalid data", rt.notify("watcher", True).reason)
+        self.assertIsInstance(rt.notify("watcher", {"x": 1}), Shown)
+        self.assertEqual(w.state["x"], 1)
+
+    def test_an_edit_whose_fields_do_not_match_the_form_is_rejected(self):
+        rt = Runtime(Machine(doc({"Home": main({"q": {"do": "quit"}}, form="F")}), FORMAT_SCHEMA), ToyApp(World()))
+        rt.start()
+        self.assertIn("invalid fields", rt.edit("F", {"name": 1}).reason)
+        self.assertIn("invalid fields", rt.edit("F", {"other": "x"}).reason)
+        self.assertIsInstance(rt.edit("F", {"name": "x"}), Shown)
 
     def test_quit(self):
         s = World().session(doc({"Home": main({"q": {"do": "quit"}})}))
@@ -759,6 +820,32 @@ class ErrorData(unittest.TestCase):
         with self.assertRaises(MachineError) as cm:
             Machine(d, FORMAT_SCHEMA)
         self.assertIn("does not match the format schema", str(cm.exception))
+
+
+class TheSchemasOfWhatCrossesTheAbi(unittest.TestCase):
+    """View models, lists, subjects, notifications and form fields (ui-machine-format.md)."""
+
+    def test_checker(self):
+        d = doc({"Home": main({"q": {"do": "quit"}}, viewModel={"$ref": "#/$defs/Gone"},
+                              lists={"rows": {"pattern": "x"}})},
+                operations={"Op.A": {"then": "stay", "subject": {"$ref": "#/$defs/Gone"}}})
+        d["tasks"] = {"T": {"op": "Op.A"}}
+        d["notifications"] = {"status": {"maxLength": 1}}
+        d["forms"] = {"G": {}}
+        with self.assertRaises(MachineError) as cm:
+            Machine(d, FORMAT_SCHEMA)
+        for problem in ('$.views.Home.viewModel: can\'t resolve $ref "#/$defs/Gone"',
+                        '$.views.Home.lists.rows: "pattern" is not supported in schemas',
+                        '$.operations.Op.A.subject: can\'t resolve $ref "#/$defs/Gone"',
+                        '$.notifications.status: "maxLength" is not supported in schemas',
+                        '$.forms: form "G" is not declared under state.properties.forms.properties'):
+            self.assertIn(problem, str(cm.exception))
+        for key, bad in (("notifications", {"Status": {}}), ("forms", [])):
+            d = doc({"Home": main({"q": {"do": "quit"}})})
+            d[key] = bad
+            with self.assertRaises(MachineError) as cm:
+                Machine(d, FORMAT_SCHEMA)
+            self.assertIn("does not match the format schema", str(cm.exception))
 
 
 class Revisions(unittest.TestCase):

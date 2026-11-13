@@ -134,7 +134,7 @@ class FakeGit:
 
     def _run(self, req: Request) -> Any:
         """A request acts on the repository it names (`subject`), whichever is current when it runs."""
-        made_for, current = req.subject, self.current
+        made_for, current = req.subject.get("repository"), self.current
         if made_for == current or made_for is None or req.op in REPOSITORY_OPS:
             return self._run_here(req)
         if made_for not in self.repos:

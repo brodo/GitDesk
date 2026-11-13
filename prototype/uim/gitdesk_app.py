@@ -196,9 +196,9 @@ class GitDeskApp(App):
                                        "repository": self.m["current"]}
         return request
 
-    def subject(self, call: OpCall) -> str | None:
-        """Every request names the repository that was current when it was made."""
-        return self.m["current"]
+    def subject(self, call: OpCall) -> dict:
+        """Every request names the repository that was current when it was made, if any."""
+        return {"repository": self.m["current"]} if self.m["current"] else {}
 
     @staticmethod
     def _is_local(call: OpCall) -> bool:
@@ -291,11 +291,10 @@ class GitDeskApp(App):
             vm["form"] = copy.deepcopy(self.m["forms"][form])
         return vm
 
-    def slice(self, frame: Frame, name: str, offset: int, limit: int) -> dict:
+    def slice(self, frame: Frame, name: str, offset: int, limit: int) -> list:
+        """The commits loaded so far; the view model says how many there are and are loaded."""
         if frame.view == "HistoryView" and name == "commits":
-            loaded = self.m["history"]["commits"]
-            return {"total": self.m["history"]["total"], "loaded": len(loaded), "offset": offset,
-                    "items": copy.deepcopy(loaded[offset:offset + limit])}
+            return copy.deepcopy(self.m["history"]["commits"][offset:offset + limit])
         return super().slice(frame, name, offset, limit)
 
 
@@ -570,7 +569,7 @@ VIEW_MODELS: dict[str, Callable[[GitDeskApp, Frame], dict]] = {
                                                                     "behind")},
     },
     "BranchListFoldout": lambda app, frame: {
-        "branches": [{"name": b, "current": b == app.status["branch"], "default": b == app.status["defaultBranch"],
+        "branches": [{"name": b, "current": b == app.status["branch"], "isDefault": b == app.status["defaultBranch"],
                       "published": b in app.status["published"]} for b in app.status["branches"]],
     },
     "RepositoryListFoldout": lambda app, frame: {
@@ -673,7 +672,7 @@ INITIAL_FORMS: dict[str, dict] = {
     "CreateRepositoryDialog": {"name": "", "path": "~/Documents/GitHub", "description": "", "readme": False},
     "AddLocalRepositoryDialog": {"path": ""},
     "CloneRepositoryDialog": {"source": "", "path": "~/Documents/GitHub"},
-    "PublishRepositoryDialog": {"name": "my-repo", "description": "", "private": True},
+    "PublishRepositoryDialog": {"name": "my-repo", "description": "", "keepPrivate": True},
     "RepositorySettingsDialog": {"remoteUrl": ""},
     "CreateAliasDialog": {"alias": ""},
     "AddWorktreeDialog": {"name": "", "path": "~/Documents/GitHub", "branch": ""},

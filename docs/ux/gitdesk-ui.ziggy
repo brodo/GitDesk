@@ -8,6 +8,28 @@
     "Git.MergeConflict": { "$ref": "#/$defs/StatusResult" },
     "Git.PushRejected": { "$ref": "#/$defs/StatusResult" },
 },
+// What the host reports from outside: a file watcher's status, settings changed elsewhere.
+.notifications = { "status": { "$ref": "#/$defs/Status" }, "settings": { "$ref": "#/$defs/Settings" } },
+// The fields an edit of each form sends. An edit sends the ones that changed.
+.forms = {
+    "WelcomeConfigureGit": { "$ref": "#/$defs/IdentityFields" },
+    "AppSettingsDialog": { "$ref": "#/$defs/IdentityFields" },
+    "CreateRepositoryDialog": { "$ref": "#/$defs/CreateRepositoryFields" },
+    "AddLocalRepositoryDialog": { "$ref": "#/$defs/PathFields" },
+    "CloneRepositoryDialog": { "$ref": "#/$defs/CloneFields" },
+    "PublishRepositoryDialog": { "$ref": "#/$defs/PublishRepositoryFields" },
+    "RepositorySettingsDialog": { "$ref": "#/$defs/RemoteFields" },
+    "CreateAliasDialog": { "$ref": "#/$defs/AliasFields" },
+    "AddWorktreeDialog": { "$ref": "#/$defs/WorktreeFields" },
+    "CreateBranchDialog": { "$ref": "#/$defs/NameFields" },
+    "RenameBranchDialog": { "$ref": "#/$defs/NameFields" },
+    "CreateTagDialog": { "$ref": "#/$defs/NameFields" },
+    "MergeDialog": { "$ref": "#/$defs/MergeFields" },
+    "RebaseDialog": { "$ref": "#/$defs/BranchPickFields" },
+    "CherryPickDialog": { "$ref": "#/$defs/BranchPickFields" },
+    "SignInDialog": { "$ref": "#/$defs/SignInFields" },
+    "CommitMessageForm": { "$ref": "#/$defs/CommitMessageFields" },
+},
 .state = {
     "type": "object",
     "required": ["app", "repo", "selection", "history", "settings", "forms"],
@@ -261,6 +283,50 @@
         "required": ["status"],
         "properties": { "status": { "$ref": "#/$defs/Status" } },
     },
+    // What a request acts on: the repository that was current when it was made, if any.
+    "Subject": { "type": "object", "additionalProperties": false, "properties": { "repository": { "type": "string", "minLength": 1 } } },
+    // A request in flight, with the progress it reported last.
+    "InFlight": { "type": "object", "required": ["id", "op", "task", "progress"], "properties": { "id": { "type": "integer" }, "op": { "type": "string" }, "task": { "type": ["string", "null"] }, "progress": { "type": ["object", "null"], "properties": { "phase": { "type": "string" }, "percent": { "type": "number" } } } } },
+    // The last failure of a task or a concurrent operation, shown as a banner.
+    "Notice": { "type": "object", "required": ["op", "task", "error", "cause"], "properties": { "op": { "type": "string" }, "task": { "type": ["string", "null"] }, "error": { "type": "string" }, "cause": { "type": "string" } } },
+    // What every view model holds: the requests in flight, if any, and the last notice, if any.
+    "ViewModel": { "type": "object", "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" } } },
+    // Fields of a form; a form's errors and hints have the same names.
+    "IdentityFields": { "type": "object", "properties": { "name": { "type": "string" }, "email": { "type": "string" } } },
+    "NameFields": { "type": "object", "properties": { "name": { "type": "string" } } },
+    "PathFields": { "type": "object", "properties": { "path": { "type": "string" } } },
+    "CloneFields": { "type": "object", "properties": { "source": { "type": "string" }, "path": { "type": "string" } } },
+    "RemoteFields": { "type": "object", "properties": { "remoteUrl": { "type": "string" } } },
+    "AliasFields": { "type": "object", "properties": { "alias": { "type": "string" } } },
+    "WorktreeFields": { "type": "object", "properties": { "name": { "type": "string" }, "path": { "type": "string" }, "branch": { "type": "string" } } },
+    "CommitMessageFields": { "type": "object", "properties": { "summary": { "type": "string" }, "description": { "type": "string" } } },
+    "CreateRepositoryFields": { "type": "object", "properties": { "name": { "type": "string" }, "path": { "type": "string" }, "description": { "type": "string" }, "readme": { "type": "boolean" } } },
+    "CreateRepositoryMessages": { "type": "object", "properties": { "name": { "type": "string" }, "path": { "type": "string" }, "description": { "type": "string" }, "readme": { "type": "string" } } },
+    "PublishRepositoryFields": { "type": "object", "properties": { "name": { "type": "string" }, "description": { "type": "string" }, "keepPrivate": { "type": "boolean" } } },
+    "PublishRepositoryMessages": { "type": "object", "properties": { "name": { "type": "string" }, "description": { "type": "string" }, "keepPrivate": { "type": "string" } } },
+    "BranchPickFields": { "type": "object", "properties": { "branch": { "type": ["string", "null"] } } },
+    "BranchPickMessages": { "type": "object", "properties": { "branch": { "type": "string" } } },
+    "MergeFields": { "type": "object", "properties": { "branch": { "type": ["string", "null"] }, "strategy": { "enum": ["merge", "squash"] } } },
+    "MergeMessages": { "type": "object", "properties": { "branch": { "type": "string" }, "strategy": { "type": "string" } } },
+    "SignInFields": { "type": "object", "properties": { "enterprise": { "type": "boolean" }, "host": { "type": "string" } } },
+    "SignInMessages": { "type": "object", "properties": { "enterprise": { "type": "string" }, "host": { "type": "string" } } },
+    // A form as a view model shows it: whether it is valid, its errors and hints by field, and its values.
+    "IdentityForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/IdentityFields" }, "hints": { "$ref": "#/$defs/IdentityFields" }, "values": { "$ref": "#/$defs/IdentityFields" } } },
+    "NameForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/NameFields" }, "hints": { "$ref": "#/$defs/NameFields" }, "values": { "$ref": "#/$defs/NameFields" } } },
+    "PathForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/PathFields" }, "hints": { "$ref": "#/$defs/PathFields" }, "values": { "$ref": "#/$defs/PathFields" } } },
+    "CloneForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/CloneFields" }, "hints": { "$ref": "#/$defs/CloneFields" }, "values": { "$ref": "#/$defs/CloneFields" } } },
+    "RemoteForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/RemoteFields" }, "hints": { "$ref": "#/$defs/RemoteFields" }, "values": { "$ref": "#/$defs/RemoteFields" } } },
+    "AliasForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/AliasFields" }, "hints": { "$ref": "#/$defs/AliasFields" }, "values": { "$ref": "#/$defs/AliasFields" } } },
+    "WorktreeForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/WorktreeFields" }, "hints": { "$ref": "#/$defs/WorktreeFields" }, "values": { "$ref": "#/$defs/WorktreeFields" } } },
+    "CommitMessageForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/CommitMessageFields" }, "hints": { "$ref": "#/$defs/CommitMessageFields" }, "values": { "$ref": "#/$defs/CommitMessageFields" } } },
+    "CreateRepositoryForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/CreateRepositoryMessages" }, "hints": { "$ref": "#/$defs/CreateRepositoryMessages" }, "values": { "$ref": "#/$defs/CreateRepositoryFields" } } },
+    "PublishRepositoryForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/PublishRepositoryMessages" }, "hints": { "$ref": "#/$defs/PublishRepositoryMessages" }, "values": { "$ref": "#/$defs/PublishRepositoryFields" } } },
+    "BranchPickForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/BranchPickMessages" }, "hints": { "$ref": "#/$defs/BranchPickMessages" }, "values": { "$ref": "#/$defs/BranchPickFields" } } },
+    "MergeForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/MergeMessages" }, "hints": { "$ref": "#/$defs/MergeMessages" }, "values": { "$ref": "#/$defs/MergeFields" } } },
+    "SignInForm": { "type": "object", "required": ["valid", "errors", "hints", "values"], "properties": { "valid": { "type": "boolean" }, "errors": { "$ref": "#/$defs/SignInMessages" }, "hints": { "$ref": "#/$defs/SignInMessages" }, "values": { "$ref": "#/$defs/SignInFields" } } },
+    "Prompts": { "type": "object", "properties": { "removingRepositories": { "type": "boolean" }, "discardingChanges": { "type": "boolean" }, "discardingChangesPermanently": { "type": "boolean" }, "discardingStash": { "type": "boolean" }, "checkingOutCommit": { "type": "boolean" }, "forcePushing": { "type": "boolean" }, "undoCommit": { "type": "boolean" }, "overridingCommitMessage": { "type": "boolean" }, "removingWorktrees": { "type": "boolean" }, "committingHiddenChanges": { "type": "boolean" } } },
+    // Settings changed outside the app; what is left out stays as it is.
+    "Settings": { "type": "object", "properties": { "prompts": { "$ref": "#/$defs/Prompts" }, "branchSwitchBehavior": { "enum": ["ask", "bring", "stash"] } } },
 },
 .global = {
     "app.settings.open": .{ .do = "AppSettingsDialog" },
@@ -497,6 +563,7 @@
     "WelcomeFlow": .{
         .kind = "main",
         .comment = "† Onboarding: sign in to GitHub.com / Enterprise or skip.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "welcome.signIn": .{ .do = "Op.SignIn" },
             "welcome.signInEnterprise": .{ .do = "SignInDialog" },
@@ -507,6 +574,7 @@
         .kind = "main",
         .comment = "† Onboarding step 2: Git author name and email.",
         .form = "WelcomeConfigureGit",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/IdentityForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.CompleteWelcome", .validForm = true },
             "dialog.cancel": .{ .do = "WelcomeFlow" },
@@ -515,11 +583,13 @@
     "StartErrorView": .{
         .kind = "main",
         .comment = "GitDesk's own: the app's state could not be loaded at start. Shows the error; the user can try again or quit.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "start.retry": .{ .do = "Op.LoadAppState" }, "app.quit": .{ .do = "quit" } },
     },
     "NoRepositoriesView": .{
         .kind = "main",
         .comment = "† Blank slate: create, clone or add a repository.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "repository.create.open": .{ .do = "CreateRepositoryDialog" },
             "repository.clone.open": .{ .do = "CloneRepositoryDialog" },
@@ -534,6 +604,7 @@
         .comment = "ChangesTab active. Main pane shows NoChangesView (with SuggestionCards) or WorkingDiffView.",
         .form = "CommitMessageForm",
         .global = true,
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "branch": { "type": "string" }, "files": { "type": "array", "items": { "type": "object", "required": ["path", "kind", "included", "selected"], "properties": { "path": { "type": "string" }, "kind": { "enum": ["new", "modified", "deleted"] }, "included": { "type": "boolean" }, "selected": { "type": "boolean" } } } }, "diff": { "type": ["object", "null"], "required": ["path", "canExpand", "layout", "hideWhitespace"], "properties": { "path": { "type": ["string", "null"], "description": "Null for the diff of a commit." }, "canExpand": { "type": "boolean" }, "layout": { "enum": ["unified", "split"] }, "hideWhitespace": { "type": "boolean" } } }, "commitButton": { "type": "string" }, "lastCommit": { "type": ["string", "null"] }, "banner": { "type": ["object", "null"], "required": ["operation", "conflicts"], "properties": { "operation": { "enum": ["merge", "rebase", "cherryPick"] }, "conflicts": { "type": "integer", "minimum": 0 } } }, "form": { "$ref": "#/$defs/CommitMessageForm" } } },
         .actions = {
             "changes.file.select": .{
                 .do = "Op.LoadDiff",
@@ -620,6 +691,8 @@
         .kind = "main",
         .comment = "HistoryTab active. Commit list (optionally comparing to a branch) and CommitDetailsView.",
         .global = true,
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "commits": { "type": "object", "required": ["total", "loaded", "items"], "properties": { "total": { "type": "integer", "minimum": 0 }, "loaded": { "type": "integer", "minimum": 0 }, "items": { "type": "array", "description": "The first page; slice reads the others.", "items": { "$ref": "#/$defs/CommitInfo" } } } }, "compare": { "type": "object", "required": ["comparing", "compareBranch", "tab", "ahead", "behind"], "properties": { "comparing": { "type": "boolean" }, "compareBranch": { "type": ["string", "null"] }, "tab": { "enum": ["ahead", "behind"] }, "ahead": { "type": "array", "items": { "type": "string" } }, "behind": { "type": "array", "items": { "type": "string" } } } } } },
+        .lists = { "commits": { "$ref": "#/$defs/CommitInfo" } },
         .actions = {
             "compare.branch.select": .{ .do = "Op.LoadCompare", .payload = { "$ref": "#/$defs/Branch" } },
             "compare.clear": .{
@@ -696,6 +769,7 @@
         .comment = "StashView: stashed changes of the current branch.",
         .global = true,
         .requires = .{ .holds = { "Variable": "$.repo.hasStash", "BooleanEquals": true }, .otherwise = "ChangesView" },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "branch": { "type": "string" }, "hasStash": { "type": "boolean" } } },
         .actions = {
             "stashFile.select": .{ .do = "Op.LoadDiff", .payload = { "$ref": "#/$defs/Path" } },
             "stash.restore": .{ .do = "Op.RestoreStash" },
@@ -706,6 +780,7 @@
         .kind = "main",
         .comment = "† Reorder mode entered from 'Reorder Commit': drag a commit to its new position.",
         .global = true,
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "commit.drag": .{
                 .do = "Op.ReorderCommits",
@@ -724,6 +799,7 @@
         .kind = "foldout",
         .comment = "Repository picker under RepositoryButton.",
         .global = true,
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "repositories": { "type": "array", "items": { "type": "object", "required": ["path", "name"], "properties": { "path": { "type": "string" }, "name": { "type": "string" } } } }, "current": { "type": ["string", "null"] } } },
         .actions = {
             "repository.select": .{
                 .do = "Op.SwitchRepository",
@@ -748,6 +824,7 @@
         .kind = "foldout",
         .comment = "Branches / Pull Requests picker under BranchButton.",
         .global = true,
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "branches": { "type": "array", "items": { "type": "object", "required": ["name", "current", "isDefault", "published"], "properties": { "name": { "type": "string" }, "current": { "type": "boolean" }, "isDefault": { "type": "boolean" }, "published": { "type": "boolean" } } } } } },
         .actions = {
             "branch.checkout": .{ .do = "Checkout.Route", .payload = { "$ref": "#/$defs/Branch" } },
             "pullRequest.checkout": .{
@@ -764,6 +841,7 @@
         .kind = "foldout",
         .comment = "Worktree picker under WorktreeButton.",
         .global = true,
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "worktree.select": .{
                 .do = "Op.SwitchWorktree",
@@ -787,11 +865,13 @@
         .kind = "menu",
         .comment = "Drop-down under RemoteActionMenuButton: Fetch, Force push (when diverged).",
         .global = true,
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dismiss": .{ .do = "back" } },
     },
     "AddRepositoryMenu": .{
         .kind = "menu",
         .comment = "'Add ▾' menu in RepositoryListFoldout.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "repository.clone.open": .{ .do = "CloneRepositoryDialog" },
             "repository.create.open": .{ .do = "CreateRepositoryDialog" },
@@ -804,6 +884,7 @@
         .comment = "Right-click on a RepositoryRow (params: repository).",
         .global = true,
         .params = { "required": ["repository"], "properties": { "repository": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "repository.alias.create": .{ .do = "CreateAliasDialog" },
             "worktreeList.open": .{ .do = "WorktreeListFoldout" },
@@ -815,6 +896,7 @@
         .comment = "Right-click on a BranchRow (params: branch).",
         .global = true,
         .params = { "$ref": "#/$defs/Branch" },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "branch.checkoutInWorktree": .{ .do = "AddWorktreeDialog" }, "dismiss": .{ .do = "back" } },
     },
     "WorktreeContextMenu": .{
@@ -822,6 +904,7 @@
         .comment = "† Right-click on a WorktreeRow (params: worktree).",
         .global = true,
         .params = { "required": ["worktree"], "properties": { "worktree": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "worktree.remove": .{ .do = "Prompt.RemoveWorktree" }, "dismiss": .{ .do = "back" } },
     },
     "ChangedFileContextMenu": .{
@@ -829,6 +912,7 @@
         .comment = "Right-click on a ChangedFileRow (params: path).",
         .global = true,
         .params = { "$ref": "#/$defs/Path" },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "changes.file.discard": .{ .do = "Prompt.DiscardChanges" },
             "changes.file.ignore": .{ .do = "Op.IgnorePath" },
@@ -841,6 +925,7 @@
         .comment = "Right-click on a CommittedFileRow (params: path).",
         .global = true,
         .params = { "$ref": "#/$defs/Path" },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dismiss": .{ .do = "back" } },
     },
     "DiffGutterContextMenu": .{
@@ -848,6 +933,7 @@
         .comment = "Right-click in the gutter of a working-tree diff (params: path, from, to).",
         .global = true,
         .params = { "$ref": "#/$defs/LineRange" },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "diff.line.discard": .{ .do = "Prompt.DiscardChanges" },
             "diff.hunk.discard": .{ .do = "Prompt.DiscardChanges" },
@@ -858,6 +944,7 @@
         .kind = "menu",
         .comment = "Right-click on diff text: Copy, Select All, Expand Whole File.",
         .global = true,
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "diff.expandWholeFile": .{
                 .do = "Op.LoadDiff",
@@ -871,6 +958,7 @@
         .comment = "Right-click on a CommitRow (params: sha).",
         .global = true,
         .params = { "$ref": "#/$defs/Commit" },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "commit.amend": .{
                 .do = "Amend.Route",
@@ -900,12 +988,14 @@
         .kind = "popover",
         .comment = "Filter options: included/excluded/new/modified/deleted (view-local state).",
         .global = true,
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "changesFilter.close": .{ .do = "back" }, "dismiss": .{ .do = "back" } },
     },
     "DiffSettingsPopover": .{
         .kind = "popover",
         .comment = "Diff settings: hide whitespace, unified/split.",
         .global = true,
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "diffSettings.hideWhitespace.toggle": .{ .do = "Op.SaveDiffSettings" },
             "diffSettings.layout.set": .{
@@ -919,6 +1009,7 @@
     "CommitOptionsMenu": .{
         .kind = "menu",
         .comment = "Commit options: bypass hooks, signed-off-by trailer, allow empty commit.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "commitOptions.toggle": .{
                 .do = "Op.SetCommitOption",
@@ -933,6 +1024,7 @@
     "MergeStrategyMenu": .{
         .kind = "menu",
         .comment = "Merge commit / Squash and merge / Rebase (History compare footer).",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "merge.strategy.select": .{
                 .do = "Op.SetMergeStrategy",
@@ -948,6 +1040,7 @@
         .kind = "dialog",
         .comment = "File › New Repository…: name, path, description, README, .gitignore, license.",
         .form = "CreateRepositoryDialog",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/CreateRepositoryForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.CreateRepository", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -957,6 +1050,7 @@
         .kind = "dialog",
         .comment = "File › Add Local Repository…: path picker.",
         .form = "AddLocalRepositoryDialog",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/PathForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.AddLocalRepository", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -967,6 +1061,7 @@
         .kind = "dialog",
         .comment = "File › Clone Repository…: GitHub.com / Enterprise / URL tabs and local path.",
         .form = "CloneRepositoryDialog",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/CloneForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.CloneRepository", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -978,6 +1073,7 @@
         .kind = "dialog",
         .comment = "Publish a local-only repository: name, description, private, organization.",
         .form = "PublishRepositoryDialog",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/PublishRepositoryForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.PublishRepository", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -988,6 +1084,7 @@
         .kind = "dialog",
         .comment = "Remote URL, .gitignore editor, local/global git config.",
         .form = "RepositorySettingsDialog",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/RemoteForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.SaveRepositorySettings", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -997,6 +1094,7 @@
         .kind = "dialog",
         .comment = "Remove from GitDesk, optionally move the folder to Trash.",
         .params = { "properties": { "repository": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "dialog.submit": .{
                 .do = "Op.RemoveRepository",
@@ -1010,6 +1108,7 @@
         .comment = "† Give a repository a display alias in the list.",
         .form = "CreateAliasDialog",
         .params = { "required": ["repository"], "properties": { "repository": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/AliasForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.SetRepositoryAlias", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -1020,6 +1119,7 @@
         .comment = "Worktree name, local path, branch name.",
         .form = "AddWorktreeDialog",
         .params = { "properties": { "branch": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/WorktreeForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.AddWorktree", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -1030,6 +1130,7 @@
         .comment = "New branch from the current branch (or from a commit). The core sanitizes the name.",
         .form = "CreateBranchDialog",
         .params = { "properties": { "sha": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/NameForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.CreateBranch", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -1039,6 +1140,7 @@
         .kind = "dialog",
         .comment = "Uncommitted changes: leave them on the current branch (stash) or bring them along.",
         .params = { "properties": { "branch": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "dialog.submit": .{
                 .do = "SwitchBranch.Route",
@@ -1052,6 +1154,7 @@
         .comment = "Rename the branch (warns that the remote branch is not renamed).",
         .form = "RenameBranchDialog",
         .params = { "properties": { "branch": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/NameForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.RenameBranch", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -1061,6 +1164,7 @@
         .kind = "dialog",
         .comment = "Delete the branch, optionally on the remote too.",
         .params = { "properties": { "branch": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "dialog.submit": .{
                 .do = "Op.DeleteBranch",
@@ -1079,6 +1183,7 @@
                 "strategy": { "enum": ["merge", "squash"] },
             },
         },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/MergeForm" } } },
         .actions = { "dialog.submit": .{ .do = "Op.Merge", .validForm = true }, "dialog.cancel": .{ .do = "back" } },
     },
     "RebaseDialog": .{
@@ -1086,6 +1191,7 @@
         .comment = "† Pick a base branch to rebase the current branch onto.",
         .form = "RebaseDialog",
         .params = { "properties": { "branch": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/BranchPickForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Rebase.Route", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -1094,6 +1200,7 @@
     "ConfirmRebaseForcePushDialog": .{
         .kind = "dialog",
         .comment = "† Rebase will require force push.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.Rebase" }, "dialog.cancel": .{ .do = "back" } },
     },
     "CreateTagDialog": .{
@@ -1101,6 +1208,7 @@
         .comment = "Tag the selected commit.",
         .form = "CreateTagDialog",
         .params = { "properties": { "sha": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/NameForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.CreateTag", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -1111,6 +1219,7 @@
         .comment = "Pick the target branch for the selected commit(s).",
         .form = "CherryPickDialog",
         .params = { "$ref": "#/$defs/Commit" },
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/BranchPickForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.CherryPick", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -1120,11 +1229,13 @@
     "AmendRequiresForcePushDialog": .{
         .kind = "dialog",
         .comment = "Amending a pushed commit will require force push.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.BeginAmend" }, "dialog.cancel": .{ .do = "back" } },
     },
     "PreviewPullRequestDialog": .{
         .kind = "dialog",
         .comment = "Open a Pull Request: base branch picker, file list and diff, mergeability.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "dialog.submit": .{ .do = "Op.OpenExternal" },
             "dialog.cancel": .{ .do = "back" },
@@ -1135,11 +1246,13 @@
     "PushRejectedDialog": .{
         .kind = "dialog",
         .comment = "† Remote has newer commits; offer to fetch.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.Fetch" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConflictsDialog": .{
         .kind = "dialog",
         .comment = "Resolve conflicts before Merge/Rebase/Cherry-pick. Closing leaves the operation in progress (banner).",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "operation": { "enum": [null, "merge", "rebase", "cherryPick"] }, "conflicts": { "type": "array", "items": { "type": "string" } } } },
         .actions = {
             "conflict.useOurs": .{ .do = "Op.ResolveConflictedFile", .payload = { "$ref": "#/$defs/Path" } },
             "conflict.useTheirs": .{ .do = "Op.ResolveConflictedFile", .payload = { "$ref": "#/$defs/Path" } },
@@ -1160,12 +1273,14 @@
     "ConfirmAbortOperationDialog": .{
         .kind = "dialog",
         .comment = "† Confirm aborting the merge/rebase/cherry-pick.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.AbortOperation" }, "dialog.cancel": .{ .do = "back" } },
     },
     "AppSettingsDialog": .{
         .kind = "dialog",
         .comment = "Settings: Accounts, Integrations, Copilot, Git, Appearance, Notifications, Prompts, Advanced, Accessibility.",
         .form = "AppSettingsDialog",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/IdentityForm" } } },
         .actions = {
             "dialog.submit": .{ .do = "Op.SaveAppSettings", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
@@ -1179,17 +1294,20 @@
     "AboutDialog": .{
         .kind = "dialog",
         .comment = "† Version, release notes, check for updates.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "about.checkForUpdates": .{ .do = "Op.CheckForUpdates" }, "dialog.cancel": .{ .do = "back" } },
     },
     "SignInDialog": .{
         .kind = "dialog",
         .comment = "† Sign in to GitHub.com (browser OAuth) or a GitHub Enterprise host.",
         .form = "SignInDialog",
+        .viewModel = { "properties": { "activity": { "type": "array", "items": { "$ref": "#/$defs/InFlight" } }, "notice": { "$ref": "#/$defs/Notice" }, "form": { "$ref": "#/$defs/SignInForm" } } },
         .actions = { "dialog.submit": .{ .do = "Op.SignIn", .validForm = true }, "dialog.cancel": .{ .do = "back" } },
     },
     "ErrorDialog": .{
         .kind = "dialog",
         .comment = "Generic error from an operation (the Shown event carries the error).",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = {
             "dialog.submit": .{ .do = "back" },
             "dialog.cancel": .{ .do = "back" },
@@ -1206,60 +1324,71 @@
                 "to": { "type": "integer" },
             },
         },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.DiscardChanges" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmDiscardAllChangesDialog": .{
         .kind = "dialog",
         .comment = "Branch › Discard All Changes…",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.DiscardChanges" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmDiscardStashDialog": .{
         .kind = "dialog",
         .comment = "† Confirm dropping the stash.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.DiscardStash" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmCheckoutCommitDialog": .{
         .kind = "dialog",
         .comment = "† Checking out a commit detaches HEAD.",
         .params = { "$ref": "#/$defs/Commit" },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.CheckoutCommit" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmForcePushDialog": .{
         .kind = "dialog",
         .comment = "Are you sure you want to force push?",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.ForcePush" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmUndoCommitDialog": .{
         .kind = "dialog",
         .comment = "† Confirm undoing the last commit.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.UndoCommit" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmOverrideCommitMessageDialog": .{
         .kind = "dialog",
         .comment = "† Copilot message would replace the typed message.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.GenerateCommitMessage" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmRemoveWorktreeDialog": .{
         .kind = "dialog",
         .comment = "† Confirm removing a linked worktree.",
         .params = { "required": ["worktree"], "properties": { "worktree": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.RemoveWorktree" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmCommitFilteredChangesDialog": .{
         .kind = "dialog",
         .comment = "† Some included changes are hidden by the filter.",
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.Commit" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmResetToCommitDialog": .{
         .kind = "dialog",
         .comment = "† Reset the branch to the selected (unpushed) commit.",
         .params = { "$ref": "#/$defs/Commit" },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.ResetToCommit" }, "dialog.cancel": .{ .do = "back" } },
     },
     "ConfirmDeleteTagDialog": .{
         .kind = "dialog",
         .comment = "† Delete a local tag.",
         .params = { "properties": { "sha": { "type": "string", "minLength": 1 } } },
+        .viewModel = { "$ref": "#/$defs/ViewModel" },
         .actions = { "dialog.submit": .{ .do = "Op.DeleteTag" }, "dialog.cancel": .{ .do = "back" } },
     },
 },
@@ -1494,26 +1623,30 @@
                 "status": { "$ref": "#/$defs/Status" },
             },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CompleteWelcome": .{
         .comment = "Write git user.name/user.email and mark onboarding complete.",
         .then = "App.Route",
         .errors = { "Form.Invalid": "stay" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.SignIn": .{
         .comment = "Authenticate (OAuth in browser or Enterprise host).",
         .then = "SignIn.Done",
         .errors = { "Form.Invalid": "stay" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
-    "Op.SignOut": .{ .comment = "Remove the account token.", .then = "stay" },
+    "Op.SignOut": .{ .comment = "Remove the account token.", .then = "stay", .subject = { "$ref": "#/$defs/Subject" } },
     "Op.SaveAppSettings": .{
         .comment = "Persist application settings and global git config.",
         .then = "back",
         .errors = { "Form.Invalid": "stay" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
-    "Op.RequestNotificationPermission": .{ .comment = "Ask the OS for notification permission.", .then = "stay" },
-    "Op.CheckForUpdates": .{ .comment = "Check for a newer app version.", .then = "stay" },
-    "Op.InstallCLI": .{ .comment = "Install the command-line helper.", .then = "back" },
+    "Op.RequestNotificationPermission": .{ .comment = "Ask the OS for notification permission.", .then = "stay", .subject = { "$ref": "#/$defs/Subject" } },
+    "Op.CheckForUpdates": .{ .comment = "Check for a newer app version.", .then = "stay", .subject = { "$ref": "#/$defs/Subject" } },
+    "Op.InstallCLI": .{ .comment = "Install the command-line helper.", .then = "back", .subject = { "$ref": "#/$defs/Subject" } },
     "Op.OpenExternal": .{
         .comment = "Open in editor/terminal/Finder/browser/default program (target from params).",
         .params = {
@@ -1527,6 +1660,7 @@
             },
         },
         .then = "back",
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CopyToClipboard": .{
         .comment = "Copy a name, path, SHA, tag or diff text (what from params).",
@@ -1546,18 +1680,21 @@
             "additionalProperties": false,
             "properties": { "text": { "type": "string" } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CreateRepository": .{
         .comment = "git init + optional README/.gitignore/LICENSE + initial commit.",
         .then = "ChangesView",
         .errors = { "Form.Invalid": "stay" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.AddLocalRepository": .{
         .comment = "Register an existing working tree.",
         .then = "ChangesView",
         .errors = { "Form.Invalid": "stay" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CloneRepository": .{
         .comment = "git clone with progress.",
@@ -1565,11 +1702,13 @@
         .errors = { "Form.Invalid": "stay", "Auth.Required": "SignInDialog" },
         .cancellable = true,
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.RefreshRemoteRepositories": .{
         .comment = "Reload the account's repository list.",
         .then = "stay",
         .errors = { "Auth.Required": "SignInDialog" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.PublishRepository": .{
         .comment = "Create the GitHub repository, add origin, push.",
@@ -1577,17 +1716,20 @@
         .errors = { "Form.Invalid": "stay", "Auth.Required": "SignInDialog" },
         .cancellable = true,
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.SaveRepositorySettings": .{
         .comment = "Write remote URL, .gitignore, local git config.",
         .then = "back",
         .errors = { "Form.Invalid": "stay" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.RemoveRepository": .{
         .comment = "Forget the repository (optionally trash the folder).",
         .params = { "properties": { "repository": { "type": "string", "minLength": 1 } } },
         .then = "App.Route",
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.SetRepositoryAlias": .{
         .comment = "Store a display alias.",
@@ -1595,30 +1737,35 @@
         .then = "back",
         .errors = { "Form.Invalid": "stay" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.SwitchRepository": .{
         .comment = "Select another repository.",
         .params = { "required": ["repository"], "properties": { "repository": { "type": "string", "minLength": 1 } } },
         .then = "ChangesView",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.SwitchWorktree": .{
         .comment = "Select another worktree of the repository.",
         .params = { "required": ["worktree"], "properties": { "worktree": { "type": "string", "minLength": 1 } } },
         .then = "ChangesView",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.AddWorktree": .{
         .comment = "git worktree add.",
         .then = "back",
         .errors = { "Form.Invalid": "stay" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.RemoveWorktree": .{
         .comment = "git worktree remove.",
         .params = { "required": ["worktree"], "properties": { "worktree": { "type": "string", "minLength": 1 } } },
         .then = "back",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.Fetch": .{
         .comment = "git fetch the tracking remote.",
@@ -1633,6 +1780,7 @@
             "additionalProperties": false,
             "properties": { "branch": { "type": "string", "minLength": 1 } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.Pull": .{
         .comment = "git pull (merge or rebase per config).",
@@ -1647,6 +1795,7 @@
             "additionalProperties": false,
             "properties": { "branch": { "type": "string", "minLength": 1 } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.Push": .{
         .comment = "git push (commits and tags).",
@@ -1661,6 +1810,7 @@
             "additionalProperties": false,
             "properties": { "branch": { "type": "string", "minLength": 1 } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.ForcePush": .{
         .comment = "git push --force-with-lease.",
@@ -1675,6 +1825,7 @@
             "additionalProperties": false,
             "properties": { "branch": { "type": "string", "minLength": 1 } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.PublishBranch": .{
         .comment = "git push -u for a new branch.",
@@ -1689,6 +1840,7 @@
             "additionalProperties": false,
             "properties": { "branch": { "type": "string", "minLength": 1 } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CreateBranch": .{
         .comment = "git branch <name> [<commit>]; then check it out.",
@@ -1702,6 +1854,7 @@
             "additionalProperties": false,
             "properties": { "name": { "type": "string", "minLength": 1 }, "from": { "type": ["string", "null"] } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CheckoutBranch": .{
         .comment = "git switch, carrying uncommitted changes.",
@@ -1714,6 +1867,7 @@
             "additionalProperties": false,
             "properties": { "branch": { "type": "string", "minLength": 1 }, "stash": { "type": "boolean" } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.StashAndCheckout": .{
         .comment = "Stash changes on the current branch, then switch.",
@@ -1726,6 +1880,7 @@
             "additionalProperties": false,
             "properties": { "branch": { "type": "string", "minLength": 1 }, "stash": { "type": "boolean" } },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CheckoutPullRequest": .{
         .comment = "Fetch and check out a pull request's head branch.",
@@ -1733,11 +1888,13 @@
         .then = "back",
         .errors = { "Auth.Required": "SignInDialog" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.RefreshPullRequests": .{
         .comment = "Reload open pull requests.",
         .then = "stay",
         .errors = { "Auth.Required": "SignInDialog" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.RenameBranch": .{
         .comment = "git branch -m.",
@@ -1745,6 +1902,7 @@
         .then = "back",
         .errors = { "Form.Invalid": "stay" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.DeleteBranch": .{
         .comment = "git branch -D (+ optional remote delete).",
@@ -1752,6 +1910,7 @@
         .then = "back",
         .errors = { "Auth.Required": "SignInDialog" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.Merge": .{
         .comment = "Merge / squash-merge / rebase-merge the chosen branch into the current one.",
@@ -1768,12 +1927,14 @@
                 "strategy": { "enum": ["merge", "squash", "rebase"] },
             },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.Rebase": .{
         .comment = "Rebase the current branch onto the chosen base.",
         .then = "home",
         .errors = { "Form.Invalid": "stay", "Git.MergeConflict": .{ .replace = "ConflictsDialog" } },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CherryPick": .{
         .comment = "Cherry-pick commit(s) onto a branch.",
@@ -1787,6 +1948,7 @@
         .then = "home",
         .errors = { "Form.Invalid": "stay", "Git.MergeConflict": .{ .replace = "ConflictsDialog" } },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.ResolveConflictedFile": .{
         .comment = "Take ours/theirs for a file, or undo that choice.",
@@ -1802,27 +1964,32 @@
                 "choice": { "enum": ["ours", "theirs", "undo"] },
             },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.OpenConflictExternally": .{
         .comment = "Open a conflicted file in an editor/Finder/terminal.",
         .params = { "properties": { "path": { "type": "string", "minLength": 1 } } },
         .then = "stay",
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.ResolveConflictsWithCopilot": .{
         .comment = "Ask Copilot to resolve the conflicts.",
         .then = "stay",
         .errors = { "Auth.Required": "SignInDialog" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.ContinueOperation": .{
         .comment = "Commit the merge / continue the rebase or cherry-pick.",
         .then = "home",
         .errors = { "Git.MergeConflict": .{ .replace = "ConflictsDialog" } },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.AbortOperation": .{
         .comment = "Abort the merge/rebase/cherry-pick.",
         .then = "home",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.LoadDiff": .{
         .comment = "Load the diff for the selected file, commit(s) or stash file; expand context.",
@@ -1862,6 +2029,7 @@
                 "status": { "$ref": "#/$defs/Status" },
             },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.LoadCompare": .{
         .comment = "Compute ahead/behind commit lists against the compare branch.",
@@ -1869,12 +2037,14 @@
         .params = { "properties": { "branch": { "type": "string", "minLength": 1 } } },
         .then = "stay",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.LoadPullRequestPreview": .{
         .comment = "Compute the PR diff against the chosen base.",
         .mode = "concurrent",
         .params = { "properties": { "branch": { "type": "string", "minLength": 1 } } },
         .then = "stay",
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.UpdatePartialSelection": .{
         .comment = "Update which files/hunks/lines are included in the next commit.",
@@ -1887,6 +2057,7 @@
         .params = { "properties": { "layout": { "type": "string" } } },
         .then = "stay",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.SetCommitOption": .{
         .comment = "Toggle a commit option (bypass hooks, signed-off-by, allow empty).",
@@ -1911,17 +2082,20 @@
         },
         .then = "back",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.IgnorePath": .{
         .comment = "Append a path or extension pattern to .gitignore.",
         .params = { "$ref": "#/$defs/Path" },
         .then = "back",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.GenerateCommitMessage": .{
         .comment = "Copilot: draft summary/description from the included diff.",
         .then = "back",
         .errors = { "Auth.Required": "SignInDialog" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.Commit": .{
         .comment = "git commit with summary, description, co-author trailers and commit options.",
@@ -1940,12 +2114,14 @@
                 "options": { "type": "array", "items": { "enum": ["bypassHooks", "signedOffBy"] } },
             },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.AmendCommit": .{
         .comment = "git commit --amend.",
         .then = "back",
         .errors = { "Form.Invalid": "stay" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.BeginAmend": .{
         .comment = "Enter amend mode: prefill the message from HEAD.",
@@ -1957,34 +2133,40 @@
         .comment = "Soft-reset HEAD~1, restoring the message into the form.",
         .then = "back",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.StashAll": .{
         .comment = "git stash for the current branch.",
         .then = "ChangesView",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.RestoreStash": .{
         .comment = "git stash pop.",
         .then = "ChangesView",
         .errors = { "Git.MergeConflict": .{ .replace = "ConflictsDialog" } },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.DiscardStash": .{
         .comment = "git stash drop.",
         .then = "ChangesView",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.ResetToCommit": .{
         .comment = "git reset --mixed to an unpushed commit.",
         .params = { "$ref": "#/$defs/Commit" },
         .then = "ChangesView",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CheckoutCommit": .{
         .comment = "Detached checkout of a commit.",
         .params = { "$ref": "#/$defs/Commit" },
         .then = "ChangesView",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.RevertCommit": .{
         .comment = "git revert.",
@@ -1992,6 +2174,7 @@
         .then = "back",
         .errors = { "Git.MergeConflict": .{ .replace = "ConflictsDialog" } },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.ReorderCommits": .{
         .comment = "Interactive rebase to move commits.",
@@ -2005,6 +2188,7 @@
         .then = "HistoryView",
         .errors = { "Git.MergeConflict": .{ .replace = "ConflictsDialog" } },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.SquashCommits": .{
         .comment = "Interactive rebase to squash commits.",
@@ -2018,6 +2202,7 @@
         .then = "HistoryView",
         .errors = { "Git.MergeConflict": .{ .replace = "ConflictsDialog" } },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.CreateTag": .{
         .comment = "git tag.",
@@ -2025,12 +2210,14 @@
         .then = "back",
         .errors = { "Form.Invalid": "stay" },
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.DeleteTag": .{
         .comment = "git tag -d.",
         .params = { "properties": { "sha": { "type": "string", "minLength": 1 } } },
         .then = "back",
         .result = { "$ref": "#/$defs/StatusResult" },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
     "Op.LoadHistory": .{
         .comment = "Load another page of commits for the history list.",
@@ -2053,6 +2240,7 @@
                 "total": { "type": "integer", "minimum": 0 },
             },
         },
+        .subject = { "$ref": "#/$defs/Subject" },
     },
 },
 

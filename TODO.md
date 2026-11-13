@@ -20,20 +20,6 @@ below them.
 
 ## UI machine library (`uim/`)
 
-### Schemas for the remaining JSON text ([ADR 0022](docs/adr/0022-every-value-crossing-the-abi-has-a-schema.md))
-
-- [ ] **Format.** Add `view_model` and `lists` per view, `subject` per operation, top-level
-  `notifications` by kind and `fields` per form, in the format doc, the JSON schema, `load.zig`
-  and `check.zig`.
-- [ ] **Runtime checks.** Check notify data and form fields always (reject an unknown notify
-  kind); check view models, list items and subjects only in debug builds, tests and `sim`.
-- [ ] **C ABI.** Make each of them a struct in `gen_c.zig` and `abi.zig`: `app_shown.view_model`,
-  the subject of an effect, `app_notify`, `app_edit` and the items `app_slice` returns.
-- [ ] **Docs.** Update architecture.md §6.5 (the "JSON text" bullet) and ADR 0019's consequences
-  that still list these values as text.
-- [ ] **GitDesk machine.** Write the schemas for every view model, subject, notify kind, form and
-  list in `docs/ux/gitdesk-ui.ziggy`, and make the prototype check them.
-
 ### Several windows ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
 
 - [ ] **Runtime.** A view stack, revision and blocking slot per window; one model and one table of

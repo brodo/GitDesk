@@ -4,7 +4,9 @@ A `Simulator` drives a `uim.Host` with random messages: user actions with genera
 edits, results and failures of requests in any order, progress, cancelling, tasks and changes from
 outside. After every message it checks invariants:
 
-- generic ones that hold for every machine (`Simulator.check`),
+- generic ones that hold for every machine (`Simulator.check`), among them that what the app core
+  builds matches the machine's schemas: the simulator turns on the runtime's `check_app`, so a
+  view model, a list item or a subject that doesn't match fails the machine,
 - the machine file's own `invariants`,
 - and those of the project's `AppSim.check`, which may compare the core with the fake world.
 
@@ -101,6 +103,7 @@ class _Choice:
 class Simulator:
     def __init__(self, host: Host, app: AppSim | None = None, seed: int = 0, defer: float = 0.4):
         self.host, self.rt, self.machine = host, host.runtime, host.runtime.machine
+        self.rt.check_app = True
         self.app = app or AppSim()
         self.seed, self.rng, self.defer = seed, random.Random(seed), defer
         self.held: dict[int, tuple[Request, Callable[[Request], Any]]] = {}
@@ -222,14 +225,19 @@ class Simulator:
         if not forms:
             return None
         form = self.rng.choice(forms)
-        values = self.rt.app.state()["forms"].get(form, {}).get("values") or {}
-        if not values:
+        fields = self.machine.fields_schema(form).get("properties", {})
+        if not fields:
             return None
-        field = self.rng.choice(sorted(values))
-        old = values[field]
+        field = self.rng.choice(sorted(fields))
         picks = self.app.candidates(field, shown)
-        if picks is None:
-            picks = [not old] if isinstance(old, bool) else ["", "topic", "two words", "x" * 60]
+        if picks is None:  # text a validator may refuse for a string, otherwise a value of the field's schema
+            if self._is_text(fields[field]):
+                picks = ["", "topic", "two words", "x" * 60]
+            else:
+                try:
+                    picks = [self._value(fields[field], field, shown)]
+                except _NoValue:
+                    return None
         if not picks:
             return None
         return self._edit(("edit", form, {field: self.rng.choice(picks)}))
@@ -365,9 +373,22 @@ class Simulator:
         if change is None:
             self.steps.pop()
             return None
-        return self._did(f"notify {change[0]}", self.host.notify(*change))
+        ev = self.host.notify(*change)
+        what = self._did(f"notify {change[0]}", ev)
+        if isinstance(ev, Rejected):
+            self._violation(f"the notification {change[0]} was rejected: {ev.reason}")
+        return what
 
     # ── payloads from schemas ──────────────────────────────────
+
+    def _is_text(self, schema: Any) -> bool:
+        """A value of `schema` is a string: its type, after a `$ref`, is or includes "string", and it
+        has no `enum` or `const`."""
+        if "$ref" in schema:
+            schema = _resolve_ref(self.machine.doc, schema["$ref"])
+        kind = schema.get("type")
+        return "enum" not in schema and "const" not in schema and (
+            kind == "string" or isinstance(kind, list) and "string" in kind)
 
     def _value(self, schema: Any, name: str, shown: Shown) -> Any:
         if "$ref" in schema:

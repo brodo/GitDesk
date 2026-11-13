@@ -183,15 +183,15 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   outcome: status, result and error. It also ignores a snapshot of a repository that isn't
   current, such as a late report from a file watcher. Only the operations that change the current
   repository (open, create, clone, switch, remove) are exempt.
-- **Requests name their repository.** The `subject` of every request is the path of the
-  repository that was current when it was made
+- **Requests name their repository.** The `subject` of every request, `$defs.Subject`, holds the
+  path of the repository that was current when it was made, if one was
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)).
 - **Repository identity.** A repository is identified by the path of its working tree,
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is the last
   part of the path, so two repositories may share a name
   ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)).
-- **File watching** stays `notify`. It needs no request and no result, only "something changed,
-  here is the new status".
+- **File watching** stays `notify`, of the kind `status`. It needs no request and no result, only
+  "something changed, here is the new status".
 
 ### 7.2 Progress and cancelling
 
@@ -203,11 +203,14 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 ### 7.3 Typed requests and results
 
 GitDesk shares one `Status` schema (`$defs.Status`) across all git results. In the C header it is
-the struct `gd_Status`.
+the struct `gd_Status`. Every value GitDesk's machine describes becomes a struct: its view models,
+lists, payloads, requests, subjects, results, error data, notifications and form fields. A test
+checks that none crosses as JSON text.
 
 ### 7.4 Long lists: pages in the core, windows for the shell
 
-- **History.** The view model carries `commits: {total, loaded, items}`. Near the end of what's
+- **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
+  declares the list `commits` of `$defs.CommitInfo` items for `slice`. Near the end of what's
   loaded, the shell sends `history.loadMore`, available while `$.history.hasMore`. That runs
   `Op.LoadHistory {offset, limit}`.
 - **Keeping pages.** Status snapshots carry only the first page. Pages loaded so far are kept as

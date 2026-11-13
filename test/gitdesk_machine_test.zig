@@ -71,7 +71,7 @@ fn checkTarget(t: m.Target) !void {
 test "the machine starts by loading the app state" {
     // An app core without hooks: every operation becomes an empty request.
     var app: struct {} = .{};
-    const rt = try uim.Runtime.create(std.testing.allocator, &g.machine, uim.App.of(&app), .{ .check_state = false });
+    const rt = try uim.Runtime.create(std.testing.allocator, &g.machine, uim.App.of(&app), .{ .check_app = false });
     defer rt.destroy();
     const ev = try rt.start();
     try std.testing.expect(ev == .requested);
@@ -79,6 +79,7 @@ test "the machine starts by loading the app state" {
 }
 
 test "the header declares every struct as Zig lays it out" {
+    @setEvalBranchQuota(100_000);
     var structs: usize = 0;
     inline for (comptime std.meta.declarations(g.c)) |name| {
         const declared = @field(g.c, name);
@@ -109,4 +110,21 @@ test "every operation has the Zig types of its executor" {
         std.testing.refAllDecls(op.Result);
     }
     try std.testing.expectEqual(g.machine.error_data.len, @typeInfo(types.Failure).@"union".field_names.len);
+}
+
+test "every value the machine describes crosses the C ABI as a struct" {
+    const mach = g.machine;
+    for (mach.views) |v| {
+        try std.testing.expect(v.view_model.?.layout != null);
+        if (v.params) |s| try std.testing.expect(s.layout != null);
+        for (v.lists) |l| try std.testing.expect(l.item.layout != null);
+        for (v.actions) |a| if (a.payload) |s| try std.testing.expect(s.layout != null);
+    }
+    for (mach.global) |a| if (a.payload) |s| try std.testing.expect(s.layout != null);
+    for (mach.operations) |op| inline for (.{ "request", "result", "subject" }) |key| {
+        if (@field(op, key)) |s| try std.testing.expect(s.layout != null);
+    };
+    for (mach.error_data) |d| try std.testing.expect(d.schema.layout != null);
+    for (mach.notifications) |n| try std.testing.expect(n.schema.layout != null);
+    for (mach.form_fields) |f| try std.testing.expect(f.?.layout != null);
 }

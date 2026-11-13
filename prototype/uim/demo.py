@@ -154,8 +154,7 @@ def main() -> int:
             if window is None:
                 print("  nothing: the machine is not running")
                 continue
-            print(f"  {args[0]}[{args[1]}:+{args[2]}] of {window.get('total')} ({window.get('loaded')} loaded): "
-                  + ", ".join(i.get("summary", str(i)) for i in window["items"]))
+            print(f"  {args[0]}[{args[1]}:+{args[2]}]: " + ", ".join(i.get("summary", str(i)) for i in window))
         elif cmd == ":git":
             for key, value in fields.items():
                 setattr(git.repo, key, value)

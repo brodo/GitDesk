@@ -168,7 +168,7 @@ class BackgroundWork(unittest.TestCase):
         d.git.hold("Op.Fetch")
         d.task("AutoFetch")
         fetch = d.held("Op.Fetch")
-        self.assertEqual((fetch.subject, fetch.id, fetch.call.id), ("a", fetch.id, fetch.id))
+        self.assertEqual((fetch.subject, fetch.id, fetch.call.id), ({"repository": "a"}, fetch.id, fetch.id))
         self.switch_to_b(d)
         d.git.repos["a"].remote_ahead = 2
         d.complete("Op.Fetch")
@@ -322,12 +322,10 @@ class LargeViewModels(unittest.TestCase):
         self.assertEqual((commits["total"], commits["loaded"], len(commits["items"])), (1000, 50, 50))
         self.assertTrue(d.can("history.loadMore"))
         window = d.rt.slice("commits", 40, 20)
-        self.assertEqual((window["loaded"], len(window["items"]), window["items"][0]["summary"]),
-                         (50, 10, "Commit 960"), "only loaded commits can be sliced")
+        self.assertEqual((len(window), window[0]["summary"]), (10, "Commit 960"), "only loaded commits can be sliced")
         d.act("history.loadMore")
         self.assertEqual(d.git.requests[-1].payload, {"offset": 50, "limit": 50})
-        window = d.rt.slice("commits", 40, 20)
-        self.assertEqual((window["loaded"], len(window["items"])), (100, 20))
+        self.assertEqual((d.shown.view_model["commits"]["loaded"], len(d.rt.slice("commits", 40, 20))), (100, 20))
         self.assertEqual(len(d.shown.view_model["commits"]["items"]), 50, "the view model itself stays small")
 
     def test_load_more_stops_at_the_end(self):
@@ -348,7 +346,7 @@ class LargeViewModels(unittest.TestCase):
     def test_a_stale_slice_gets_no_answer(self):
         d = D(FakeGit(history=120)).act("view.history")
         history = d.ev.revision
-        self.assertEqual(len(d.rt.slice("commits", 0, 3, revision=history)["items"]), 3)
+        self.assertEqual(len(d.rt.slice("commits", 0, 3, revision=history)), 3)
         d.act("view.changes")
         self.assertIsNone(d.rt.slice("commits", 0, 3, revision=history), "the list belongs to a view that is gone")
 

@@ -262,6 +262,8 @@ class Machine:
         self.global_actions: dict[str, dict] = doc.get("global", {})
         self.errors: dict[str, Any] = doc.get("errors", {})
         self.error_data: dict[str, Any] = doc.get("errorData", {})
+        self.notifications: dict[str, Any] = doc.get("notifications", {})
+        self.form_fields: dict[str, Any] = doc.get("forms", {})
         self.tasks: dict[str, dict] = doc.get("tasks", {})
         self.invariants: dict[str, dict] = doc.get("invariants", {})
         self._exclusive: dict[tuple[str, str], bool] = {}
@@ -296,6 +298,18 @@ class Machine:
 
     def payload_schema(self, spec: dict) -> dict:
         return self._object_schema(spec.get("payload", {}))
+
+    def view_model_schema(self, view: str) -> dict:
+        """The view model of a view, an object (ui-machine-format.md, section 3). None declared: `{}`."""
+        return self._object_schema(self.views[view].get("viewModel", {}))
+
+    def fields_schema(self, form: str) -> dict:
+        """The fields an edit of a form sends, an object (section 8). None declared: none."""
+        return self._object_schema(self.form_fields.get(form, {}))
+
+    def subject_schema(self, op: str) -> dict:
+        """The subject of an operation's request (section 5). None declared: null."""
+        return self.operations[op].get("subject", {"type": "null"})
 
     def params_schema(self, name: str) -> dict:
         """The params a view or operation declares (ui-machine-format.md, section 3.2). None declared: none held."""
@@ -480,6 +494,9 @@ class Machine:
         for err in self.error_data:
             if err in OWN_ERRORS:
                 p.append(f"$.errorData: {err} is raised by the runtime or the host, without data")
+        for form in self.form_fields:
+            if form not in forms:
+                p.append(f'$.forms: form "{form}" is not declared under state.properties.forms.properties')
         target("$.start", self.doc["start"])
         for name, task in self.tasks.items():
             if name in seen:
@@ -509,10 +526,15 @@ class Machine:
         for where, acts in [("$.global", self.global_actions)] + [
                 (f"$.views.{v}.actions", view["actions"]) for v, view in self.views.items()]:
             found += [(f"{where}.{a}.payload", spec["payload"]) for a, spec in acts.items() if "payload" in spec]
-        for section, keys in (("views", ("params",)), ("operations", ("params", "request", "result"))):
+        for section, keys in (("views", ("params", "viewModel")),
+                              ("operations", ("params", "request", "result", "subject"))):
             for name, spec in self.doc[section].items():
                 found += [(f"$.{section}.{name}.{key}", spec[key]) for key in keys if key in spec]
+        for name, view in self.views.items():
+            found += [(f"$.views.{name}.lists.{list_}", item) for list_, item in view.get("lists", {}).items()]
         found += [(f"$.errorData.{name}", schema) for name, schema in self.error_data.items()]
+        found += [(f"$.notifications.{kind}", schema) for kind, schema in self.notifications.items()]
+        found += [(f"$.forms.{form}", schema) for form, schema in self.form_fields.items()]
         return found
 
     def _detached_problems(self) -> list[str]:
@@ -803,8 +825,9 @@ class App:
         """What the shell renders for this view."""
         return {}
 
-    def slice(self, frame: Frame, name: str, offset: int, limit: int) -> dict:
-        """A window into a large list of a view model (e.g. commits 500–549), for virtualized lists.
+    def slice(self, frame: Frame, name: str, offset: int, limit: int) -> list:
+        """The items of a window into a large list of a view model (e.g. commits 500–549), for
+        virtualized lists. Each matches the schema the view's `lists` declares for the list.
         Raise NoSuchList if the view has no list of that name."""
         raise NoSuchList(f"{frame.view} has no list {name!r}")
 
@@ -909,10 +932,13 @@ def _guarded(method):
 class Runtime:
     """Runs a machine against an App. Pure: drive it with start/send/resolve/progress/cancel/notify."""
 
-    def __init__(self, machine: Machine, app: App, check_state: bool = True):
+    def __init__(self, machine: Machine, app: App, check_app: bool = True):
+        """`check_app` checks what the app core builds against the machine's schemas: the live
+        state each time it is read, every view model, the items slice() returns and the subject
+        of every request."""
         self.machine = machine
         self.app = app
-        self.check_state = check_state
+        self.check_app = check_app
         self.stack: list[Frame] = []
         self.error: dict | None = None
         self.trace: list[Any] = []
@@ -1117,10 +1143,16 @@ class Runtime:
 
     @_guarded
     def notify(self, kind: str, data: Any = None) -> Event:
-        """Report a change from outside the app. Returns a fresh Shown."""
+        """Report a change from outside the app. Returns a fresh Shown. Rejected if the machine
+        declares no such kind of notification, or the data doesn't match its schema."""
         done = self._gate(finished_ok=True)
         if done:
             return done
+        if kind not in self.machine.notifications:
+            return self._reject(f"notify:{kind}", "the machine declares no such notification")
+        problems = schema_errors(self.machine.notifications[kind], data, self.machine.doc, "data")
+        if problems:
+            return self._reject(f"notify:{kind}", "invalid data: " + "; ".join(problems[:3]))
         self._hook("on_external", kind, data)
         return self.refresh()
 
@@ -1132,31 +1164,51 @@ class Runtime:
     @_guarded
     def edit(self, form: str, fields: dict, revision: int | None = None) -> Event:
         """The shell reports edited form fields (not an action: nothing navigates). Rejected if it is
-        stale or no open view has the form, e.g. its dialog closed while the edit was on its way."""
+        stale, no open view has the form, e.g. its dialog closed while the edit was on its way, or
+        the fields don't match the form's schema."""
         done = self._gate(finished_ok=True)
         if done:
             return done
         problem = self._stale(revision)
         if problem is None and form not in [self.machine.views[f.view].get("form") for f in self.stack]:
             problem = f"no open view has the form {form}"
+        if problem is None:
+            problems = schema_errors(self.machine.fields_schema(form), fields, self.machine.doc, "fields")
+            if problems:
+                problem = "invalid fields: " + "; ".join(problems[:3])
         if problem:
             return self._reject(f"edit:{form}", problem)
         self._hook("edit", form, fields)
         return self._snapshot()
 
-    def slice(self, name: str, offset: int, limit: int, revision: int | None = None) -> dict | None:
-        """A window into a large list of the top view's view model (a view-model call, not an action).
-        None if the request is stale: the list it asks for may belong to another view. Raises
-        NoSuchList if the app core has no such list; any other exception in the hook fails the machine."""
+    def slice(self, name: str, offset: int, limit: int, revision: int | None = None) -> list | None:
+        """The items of a window into a large list of the top view's view model (a view-model call,
+        not an action). None if the request is stale: the list it asks for may belong to another
+        view. Raises NoSuchList if the top view declares no such list or the app core has none;
+        any other exception in the hook fails the machine, and so does a hook that returns anything
+        but a list."""
         if self._stale(revision) or not self.stack or isinstance(self.current, (Finished, Failed)):
             return None
+        lists = self.machine.views[self.top.view].get("lists", {})
+        if name not in lists:
+            raise NoSuchList(f"{self.top.view} has no list {name!r}")
         try:
-            return self._hook("slice", self.top, name, offset, limit)
+            items = self._hook("slice", self.top, name, offset, limit)
         except _Broken as e:
             if isinstance(e.__cause__, NoSuchList):
                 raise e.__cause__ from None
             self._fail("Internal", str(e))
             return None
+        if not isinstance(items, list):
+            self._fail("Internal", f"slice: {name} is not a list")
+            return None
+        if self.check_app:
+            problems = [p for item in items for p in schema_errors(lists[name], item, self.machine.doc, "item")]
+            if problems:
+                self._fail("Internal", f"slice: an item of {name} in {self.top.view} does not match its schema: "
+                           + "; ".join(problems[:3]))
+                return None
+        return items
 
     # internals ──────────────────────────────────────────────
 
@@ -1186,8 +1238,13 @@ class Runtime:
         raise ValueError(f"request {request_id} was never made")
 
     def _new_request(self, op: str, payload: dict, call: OpCall, mode: str) -> Request:
+        subject = self._hook("subject", call)
+        if self.check_app:
+            problems = schema_errors(self.machine.subject_schema(op), subject, self.machine.doc, "subject")
+            if problems:
+                raise _Broken(f"the subject of {op} does not match its schema: " + "; ".join(problems[:3]))
         request = Request(call.id, op, copy.deepcopy(payload), call, mode,
-                          bool(self.machine.operations[op].get("cancellable")), self._hook("subject", call))
+                          bool(self.machine.operations[op].get("cancellable")), subject)
         self._next_id = call.id + 1
         return request
 
@@ -1228,7 +1285,7 @@ class Runtime:
 
     def _live(self) -> dict:
         live = copy.deepcopy(self._hook("state"))
-        if self.check_state:
+        if self.check_app:
             problems = schema_errors(self.machine.state_schema, live)
             if problems:
                 raise _Broken("app state does not match the machine's state schema: " + "; ".join(problems[:5]))
@@ -1314,8 +1371,13 @@ class Runtime:
     def _shown(self) -> Shown:
         self._leave_views_that_lost_their_ground()
         top = self.top
+        view_model = self._hook("view_model", top)
+        if self.check_app:
+            problems = schema_errors(self.machine.view_model_schema(top.view), view_model, self.machine.doc, "viewModel")
+            if problems:
+                raise _Broken(f"the view model of {top.view} does not match its schema: " + "; ".join(problems[:3]))
         shown = Shown(top.view, self._kind(top.view), copy.deepcopy(top.params), [f.view for f in self.stack],
-                      copy.deepcopy(self.error), self._hook("view_model", top), self._available_actions(),
+                      copy.deepcopy(self.error), view_model, self._available_actions(),
                       self.waiting.op if self.waiting else None, self._running(), self.revision)
         self.current = self._last_shown = shown
         return shown

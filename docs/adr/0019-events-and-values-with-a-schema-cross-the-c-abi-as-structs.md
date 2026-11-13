@@ -46,8 +46,10 @@ Lifetime and ownership are those of [ADR 0017](0017-strings-across-the-c-abi.md)
   view. An action sent for a view that isn't on top is rejected.
 - The header is generated at build time and not checked in. Tests read it as a C compiler does and
   compare the size and field offsets of every struct, and the constants, with the Zig side.
-- What the machine has no schema for is still JSON text: the view model, the subject of an
-  effect, the fields of `gd_edit`, the data of `gd_notify` and what `gd_slice` returns. They can
-  become structs once the machine format has schemas for them.
+- The view model, the items `gd_slice` returns, the subject of an effect, the fields of `gd_edit`
+  and the data of `gd_notify` have schemas too ([ADR 0022](0022-every-value-crossing-the-abi-has-a-schema.md)),
+  so they cross as structs like the others. `gd_slice` returns a window of items, and the list and
+  the view say what they are; the notification kind and the form name say what `gd_notify` and
+  `gd_edit` take.
 - A machine that is loaded at run time rather than compiled has no structs, so its values with a
   schema cross as JSON text.
