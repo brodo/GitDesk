@@ -34,3 +34,21 @@ below them.
 - [ ] **One-window apps stay simple.** `start` opens the first window, so an app with one window,
   like GitDesk, needs no `open_window`; check that GitDesk's machine and prototype need no other
   change.
+
+### Types in Ziggy schema ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md))
+
+- [ ] **Loader.** Read a `.ziggy-schema` file beside the machine; the machine names types where it
+  embeds JSON Schema now. Reject unions with payloads.
+- [ ] **Validator.** Check JSON values against Ziggy types, in place of the JSON Schema validator.
+- [ ] **Checker.** Param compatibility and the state variables of conditions look types up.
+- [ ] **Generators.** The C header and the Zig types use the type names instead of inventing names
+  for inline objects.
+- [ ] **`uim-gen --json`.** Write JSON Schema made from the types, for the Python prototype and for
+  editors.
+- [ ] **Convert GitDesk's machine.** Name every inline schema, and keep each constraint as a
+  `/// constraint: …` doc comment on its field; `grep -rn "constraint:"` must then list all 114.
+
+### Open questions
+
+- Where the constraints of GitDesk's machine go (`minLength: 1` ×88, `minimum` ×18, `minItems: 1`
+  ×7, `const` ×1): checks in the app core, a uim annotation on the field, or nowhere.
