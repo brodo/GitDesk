@@ -144,6 +144,10 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   a struct; `zig build test` compares the header's structs and constants with the Zig side
   ([ADR 0019](adr/0019-events-and-values-with-a-schema-cross-the-c-abi-as-structs.md),
   [ADR 0017](adr/0017-strings-across-the-c-abi.md)).
+- **Typed executors.** The same step writes `zig-out/include/gitdesk_types.zig`, the Zig types of
+  each operation's request and result and of each error's data. GitDesk's executors are written
+  on them with `Executor.typed`, so one that returns the wrong shape doesn't compile
+  ([ADR 0021](adr/0021-uim-gen-writes-typed-zig-executor-interfaces.md)).
 - **In the prototype**, `uim.Host` stands in for the core thread. It turns `Requested` events
   into executor calls and resolves them synchronously, or later with `DEFER`. It doesn't model
   threads.

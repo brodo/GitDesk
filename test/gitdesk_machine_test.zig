@@ -1,11 +1,13 @@
 //! The machine generated from docs/ux/gitdesk-ui.ziggy compiles, its tables
 //! line up with its enums, docs/ux/gitdesk-ui.json is a copy of it, and the C
-//! header of its ABI compiles and agrees with the Zig side.
+//! header of its ABI compiles and agrees with the Zig side, as do the Zig
+//! types of its executors.
 
 const std = @import("std");
 const uim = @import("uim");
 const m = uim.machine;
 const g = @import("gitdesk_machine");
+const types = @import("gitdesk_types");
 /// gitdesk.h, as a C compiler reads it.
 const h = @import("gitdesk_h");
 
@@ -94,4 +96,17 @@ test "the header declares every struct as Zig lays it out" {
 test "the header numbers views and operations as the machine does" {
     try std.testing.expectEqual(@backingInt(g.View.ChangesView), h.GD_VIEW_ChangesView);
     try std.testing.expectEqual(@backingInt(g.Operation.@"Op.Commit"), h.GD_OP_Op_Commit);
+}
+
+test "every operation has the Zig types of its executor" {
+    const ops = @typeInfo(types.Op).@"struct".decl_names;
+    const names = @typeInfo(g.Operation).@"enum".field_names;
+    try std.testing.expectEqual(names.len, ops.len);
+    inline for (names) |name| {
+        const op = @field(types.Op, name);
+        try std.testing.expectEqualStrings(name, op.name);
+        std.testing.refAllDecls(op.Request);
+        std.testing.refAllDecls(op.Result);
+    }
+    try std.testing.expectEqual(g.machine.error_data.len, @typeInfo(types.Failure).@"union".field_names.len);
 }

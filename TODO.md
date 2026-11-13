@@ -20,16 +20,6 @@ below them.
 
 ## UI machine library (`uim/`)
 
-### Typed Zig executors ([ADR 0021](docs/adr/0021-uim-gen-writes-typed-zig-executor-interfaces.md))
-
-- [ ] **Generate Zig types.** `uim-gen --zig` writes a struct per request, result and error data
-  schema, by the C naming rules, and a build step that writes it next to the header.
-- [ ] **Typed executor adapter.** `Executor.typed(Op, impl)` parses the job's payload into the
-  request struct, calls `run(job, request) !Result` and turns the result back into a value;
-  a typed error carries its data struct.
-- [ ] **Test it.** A test executor on the generated types runs through `Host`, and a schema outside
-  the struct subset stays `std.json.Value`.
-
 ### Schemas for the remaining JSON text ([ADR 0022](docs/adr/0022-every-value-crossing-the-abi-has-a-schema.md))
 
 - [ ] **Format.** Add `view_model` and `lists` per view, `subject` per operation, top-level

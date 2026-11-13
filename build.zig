@@ -17,10 +17,16 @@ pub fn build(b: *std.Build) void {
     const gen_step = b.step("gen", "Generate the GitDesk machine and install it to zig-out/src");
     gen_step.dependOn(&b.addInstallFile(machine.source, "src/gitdesk_machine.zig").step);
 
-    // The C header of the core's ABI, for the shells. It is not checked in.
+    // The C header of the core's ABI, for the shells, and next to it the Zig
+    // types of the executors. Neither is checked in.
     const header = uim_build.addMachineHeader(b, uim_dep, "gitdesk.h", machine_file, "gd");
-    const header_step = b.step("header", "Write the C header of the core to zig-out/include/gitdesk.h");
+    const types = uim_build.addMachineTypes(b, uim_dep, "gitdesk_types", machine_file);
+    const header_step = b.step(
+        "header",
+        "Write the C header of the core and the Zig types of its executors to zig-out/include",
+    );
     header_step.dependOn(&b.addInstallHeaderFile(header, "gitdesk.h").step);
+    header_step.dependOn(&b.addInstallHeaderFile(types.source, "gitdesk_types.zig").step);
 
     // The Python prototype reads the machine as JSON. That copy is checked in.
     const machine_json = "docs/ux/gitdesk-ui.json";
@@ -50,6 +56,7 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine.module },
+                .{ .name = "gitdesk_types", .module = types.module },
                 // The header as a C compiler reads it.
                 .{ .name = "gitdesk_h", .module = b.addTranslateC(.{
                     .root_source_file = header,
