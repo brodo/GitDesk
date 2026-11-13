@@ -134,7 +134,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **Timers.** A timer starts `AutoFetch` every few minutes.
 - **The file watcher** posts `notify`. A shell also posts it when the app becomes active again.
 - **Git commands are serialized per repository** by the executors, so a fetch started by a task
-  and a commit started by the user never touch the same repository at once (§8). Snapshot
+  and a commit started by the user never touch the same repository at once (how they queue is an open question in [todos.md](../todos.md)). Snapshot
   versions (§7.1) sort out results that arrive in an awkward order.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
   `gd_send`, `gd_slice` and so on. `zig build header` writes their C header, with the event
@@ -210,12 +210,3 @@ the struct `gd_Status`.
 - **Diffs** follow the same pattern: a capped first window in the view model, `slice` for the
   lines already loaded, and an operation for more hunks. The executor caps huge diffs and reports
   that it did.
-
-## 8. Open questions
-
-The library's open questions are in its [section 8](../uim/docs/architecture.md#8-open-questions).
-GitDesk's own:
-
-- How the Zig executors queue git commands per repository, and whether a fetch started by a task
-  should be skipped or wait while another git command runs.
-- For several windows: what they share of a repository's model.

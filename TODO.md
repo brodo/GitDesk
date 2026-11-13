@@ -1,8 +1,7 @@
 # To do
 
-Small things that are known and not done. Larger open questions are in
-section 8 of [docs/architecture.md](docs/architecture.md) and of
-[uim/docs/architecture.md](uim/docs/architecture.md).
+Everything that is known and not done: small tasks as checkboxes, larger open questions
+below them.
 
 ## GitDesk app core (`prototype/uim/gitdesk_app.py`)
 
@@ -13,6 +12,12 @@ section 8 of [docs/architecture.md](docs/architecture.md) and of
   the row is highlighted only after `Op.LoadDiff` finishes.
 - [ ] **Show repository aliases.** `Op.SetRepositoryAlias` sends the alias to the executor, but
   the repository list still shows the last part of the path.
+
+### Open questions
+
+- How the Zig executors queue git commands per repository, and whether a fetch started by a task
+  should be skipped or wait while another git command runs.
+- For several windows: what they share of a repository's model.
 
 ## UI machine library (`uim/`)
 
@@ -26,3 +31,12 @@ section 8 of [docs/architecture.md](docs/architecture.md) and of
   `.ziggy` file.
 - [ ] **Check that a machine file writes structs and dictionaries where the format says.** The
   loader reads Ziggy's dynamic value, which doesn't keep the difference; `ziggy.Ast` does.
+
+### Open questions
+
+- Typed error data, and typed executor interfaces in Zig generated from the schemas.
+- Schemas for view models, subjects, `notify` data, form fields and list windows. They have none
+  in the machine file, so they cross the C ABI as JSON text
+  ([architecture.md, section 6.5](uim/docs/architecture.md#65-c-abi)).
+- How several windows share a core: one view stack per window or one core per window, and what
+  they share (the model, requests in flight, settings).
