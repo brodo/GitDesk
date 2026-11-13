@@ -787,7 +787,7 @@ conventions on top of it:
 * **Forms.** Each form step has its own form id under `$.forms`, and its submit has
   `validForm: true`. The commit form is `CommitMessageForm` on `ChangesView`. The rules live in the
   core (see the format spec, section 9).
-* **Live state** is described by the `state` schema in the machine file:
+* **Live state** is described by the type `State` of the machine's types file:
   * `$.app.{welcomeCompleted, hasRepositories}`
   * `$.repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
     canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,

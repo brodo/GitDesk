@@ -355,8 +355,28 @@ class Machine:
             self._exclusive[key] = self._reaches_exclusive(spec["do"], spec.get("then"))
         return self._exclusive[key]
 
+    def _state_node(self, node: Any) -> Any:
+        """`node` of the state schema without its `$ref`s, which point into the machine's `$defs`,
+        and without the null of a `?T`, an `anyOf` of a schema and null."""
+        for _ in range(32):
+            if isinstance(node, dict) and isinstance(node.get("anyOf"), list):
+                rest = [s for s in node["anyOf"] if s != {"type": "null"}]
+                if len(rest) != 1:
+                    return node
+                node = rest[0]
+            elif isinstance(node, dict) and isinstance(node.get("$ref"), str):
+                try:
+                    node = _resolve_ref(self.doc, node["$ref"])
+                except MachineError:
+                    return None  # reported as a $ref that can't be resolved
+            else:
+                return node
+        return node
+
     def form_ids(self) -> set[str]:
-        forms = self.state_schema.get("properties", {}).get("forms", {})
+        """The forms: the fields of the state's `forms`."""
+        state = self._state_node(self.state_schema) or {}
+        forms = self._state_node(state.get("properties", {}).get("forms", {})) or {}
         return set(forms.get("properties", {}))
 
     # checks ─────────────────────────────────────────────────
@@ -371,22 +391,25 @@ class Machine:
         return f"$.views.{view}.actions.{action}" if action in self.views[view]["actions"] else f"$.global.{action}"
 
     def _state_path_exists(self, path: str) -> bool:
-        """Is the variable declared in the live-state schema? An object that doesn't list its
-        properties has every name, unless it forbids additional ones."""
+        """Is the variable declared in the state's type? A dictionary has every key, and `any`
+        every path; so does an object that doesn't list its properties, unless it forbids
+        additional ones."""
         node: Any = self.state_schema
         for key in path.split(".")[1:]:
-            for _ in range(32):
-                if not (isinstance(node, dict) and isinstance(node.get("$ref"), str)):
-                    break
-                try:
-                    node = _resolve_ref(self.state_schema, node["$ref"])
-                except MachineError:
-                    return False  # reported as a $ref that can't be resolved
+            node = self._state_node(node)
+            if node is True or node == {}:
+                return True
             if not isinstance(node, dict):
                 return False
             props = node.get("properties")
             if props is None:
-                return node.get("type") == "object" and node.get("additionalProperties", True) is not False
+                extra = node.get("additionalProperties", True)
+                if node.get("type") != "object" or extra is False:
+                    return False
+                if extra is True:
+                    return True
+                node = extra
+                continue
             if not isinstance(props, dict) or key not in props:
                 return False
             node = props[key]
@@ -407,10 +430,10 @@ class Machine:
                 if name in RESERVED_TARGETS:
                     p.append(f'$.{section}: "{name}" is a reserved word')
         forms = self.form_ids()
-        state_roots = set(self.state_schema.get("properties", {}))
+        state_roots = set((self._state_node(self.state_schema) or {}).get("properties", {}))
         for reserved in ("view", "params", "payload", "error"):
             if reserved in state_roots:
-                p.append(f'$.state.properties: "{reserved}" is reserved for the runtime')
+                p.append(f'$.state: "{reserved}" is reserved for the runtime')
 
         def target(where: str, t: Any) -> None:
             name = t["replace"] if isinstance(t, dict) else t
@@ -441,7 +464,7 @@ class Machine:
                     elif path[0] == "params" and params is not None and len(path) > 1 and path[1] not in params:
                         p.append(f"{where}: {var} is not a declared param of the view")
                 elif not self._state_path_exists(var):
-                    p.append(f"{where}: {var} is not in the state schema")
+                    p.append(f"{where}: {var} is not in the state's type")
 
         def actions(where: str, acts: dict, view: dict | None, params: set[str]) -> None:
             for name, spec in acts.items():
@@ -464,7 +487,7 @@ class Machine:
         for name, view in self.views.items():
             w = f"$.views.{name}"
             if view.get("form") and view["form"] not in forms:
-                p.append(f'{w}: form "{view["form"]}" is not declared under state.properties.forms.properties')
+                p.append(f'{w}: form "{view["form"]}" is not a field of the state\'s "forms"')
             if view["kind"] != "main" and not view["actions"]:
                 p.append(f"{w}: a {view['kind']} needs at least one action, so it can be left")
             actions(f"{w}.actions", view["actions"], view, declared([name]))
@@ -496,7 +519,7 @@ class Machine:
                 p.append(f"$.errorData: {err} is raised by the runtime or the host, without data")
         for form in self.form_fields:
             if form not in forms:
-                p.append(f'$.forms: form "{form}" is not declared under state.properties.forms.properties')
+                p.append(f'$.forms: form "{form}" is not a field of the state\'s "forms"')
         target("$.start", self.doc["start"])
         for name, task in self.tasks.items():
             if name in seen:
@@ -508,8 +531,7 @@ class Machine:
         for name, invariant in self.invariants.items():
             condition(f"$.invariants.{name}.holds", invariant["holds"], set())
         for where, schema in self._schemas():
-            p += [f"{where}: {e}" for e in self._unresolved_refs(schema, self.state_schema if where == "$.state"
-                                                                 else self.doc)]
+            p += [f"{where}: {e}" for e in self._unresolved_refs(schema, self.doc)]
         p += self._unsupported_keywords()
         if not p:
             p += [f'{self._where(n)}: can\'t be reached from "start" or a task'
@@ -1286,9 +1308,9 @@ class Runtime:
     def _live(self) -> dict:
         live = copy.deepcopy(self._hook("state"))
         if self.check_app:
-            problems = schema_errors(self.machine.state_schema, live)
+            problems = schema_errors(self.machine.state_schema, live, self.machine.doc)
             if problems:
-                raise _Broken("app state does not match the machine's state schema: " + "; ".join(problems[:5]))
+                raise _Broken("app state does not match the machine's state type: " + "; ".join(problems[:5]))
         return live
 
     def _unavailable_reason(self, action: str, live: dict | None = None) -> str | None:

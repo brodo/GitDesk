@@ -11,8 +11,9 @@ GitDesk uses it. Its sections have the same numbers as the library's, and each o
 library's section.
 
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine file format
-- [ux/gitdesk-ui.ziggy](ux/gitdesk-ui.ziggy): GitDesk's machine. `zig build fmt` lays it out with
-  `ziggy fmt`, and `zig build test` fails when it isn't laid out that way.
+- [ux/gitdesk-ui.ziggy](ux/gitdesk-ui.ziggy): GitDesk's machine, and
+  [ux/gitdesk-ui.ziggy-schema](ux/gitdesk-ui.ziggy-schema) its types. `zig build fmt` lays both
+  out with `ziggy fmt`, and `zig build test` fails when they aren't laid out that way.
   [ux/gitdesk-ui.json](ux/gitdesk-ui.json) is its JSON form, which the prototype reads;
   `zig build json` writes it, and `zig build test` fails when the two differ
 - [prototype/uim](../prototype/uim/README.md): The Python prototype, the executable reference for
@@ -139,9 +140,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   versions (§7.1) sort out results that arrive in an awkward order.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
   `gd_send`, `gd_slice` and so on. `zig build header` writes their C header, with the event
-  structs, the `GD_VIEW_*` and `GD_OP_*` constants and a struct for each schema of the machine,
-  to `zig-out/include/gitdesk.h`. It is not checked in. Every schema of GitDesk's machine becomes
-  a struct; `zig build test` compares the header's structs and constants with the Zig side
+  structs, the `GD_VIEW_*` and `GD_OP_*` constants and a struct for each type a value of the ABI
+  has, to `zig-out/include/gitdesk.h`. It is not checked in. Every value of GitDesk's machine
+  that crosses is a struct; `zig build test` compares the header's structs and constants with the Zig side
   ([ADR 0019](adr/0019-events-and-values-with-a-schema-cross-the-c-abi-as-structs.md),
   [ADR 0017](adr/0017-strings-across-the-c-abi.md)).
 - **Typed executors.** The same step writes `zig-out/include/gitdesk_types.zig`, the Zig types of
@@ -202,8 +203,8 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 
 ### 7.3 Typed requests and results
 
-GitDesk shares one `Status` schema (`$defs.Status`) across all git results. In the C header it is
-the struct `gd_Status`. Every value GitDesk's machine describes becomes a struct: its view models,
+GitDesk shares one `Status` type across all git results. In the C header it is the struct
+`gd_Status`. Every value GitDesk's machine describes becomes a struct: its view models,
 lists, payloads, requests, subjects, results, error data, notifications and form fields. A test
 checks that none crosses as JSON text.
 

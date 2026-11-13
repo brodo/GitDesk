@@ -340,7 +340,7 @@ class Requires(unittest.TestCase):
         bad({"holds": self.OK, "otherwise": "V"}, '"otherwise" can\'t be the view itself')
         bad({"holds": self.OK, "otherwise": "quit"}, '"otherwise" must be back, home or a view, not "quit"')
         bad({"holds": {"Variable": "$.nope", "BooleanEquals": True}, "otherwise": "Home"},
-            "$.views.V.requires.holds: $.nope is not in the state schema")
+            "$.views.V.requires.holds: $.nope is not in the state's type")
         bad({"holds": {"Variable": "$.params.id", "IsPresent": True}, "otherwise": "Home"},
             "$.views.V.requires.holds: $.params.id is not a declared param of the view")
 
@@ -362,7 +362,7 @@ class Checks(unittest.TestCase):
         self.bad(doc({"Home": main({"a": {"do": "Nowhere"}})}), '$.views.Home.actions.a.do: unknown target "Nowhere"')
         self.bad(doc({"Home": main({}), "Lost": main({})}), '$.views.Lost: can\'t be reached from "start" or a task')
         self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.nope", "IsPresent": True}}})}),
-                 "$.views.Home.actions.a.when: $.nope is not in the state schema")
+                 "$.views.Home.actions.a.when: $.nope is not in the state's type")
         self.bad(doc({"Home": main({"a": {"do": "back", "when": {"Variable": "$.payload.x", "IsPresent": True}}})}),
                  "$.payload.x is not available here")
         self.bad(doc({"Home": main({})}, operations={"Op.A": {"then": "stay"}}, global_={"all": {"do": "Op.A"}}),
@@ -373,18 +373,20 @@ class Checks(unittest.TestCase):
         def machine(variable):
             d = doc({"Home": main({"a": {"do": "back", "when": {"Variable": variable, "IsPresent": True}}})},
                     state_props={"ok": {"type": "boolean"}, "repo": {"type": "object"}, "any": True,
-                                 "user": {"$ref": "#/$defs/User"}})
-            d["state"]["$defs"] = {"User": user}
+                                 "user": {"anyOf": [{"$ref": "#/$defs/User"}, {"type": "null"}]},
+                                 "tags": {"type": "object", "additionalProperties": {"type": "string"}}})
+            d["$defs"] = {"User": user}
             return d
-        for variable in ("$.nope", "$.ok.deeper", "$.user.age", "$.any.deeper"):
-            self.bad(machine(variable), f"$.views.Home.actions.a.when: {variable} is not in the state schema")
-        # Through a $ref of the state schema; an object that doesn't list its properties has any.
-        for variable in ("$.ok", "$.user.name", "$.repo.any.thing", "$.any", "$.view"):
+        for variable in ("$.nope", "$.ok.deeper", "$.user.age", "$.tags.a.b"):
+            self.bad(machine(variable), f"$.views.Home.actions.a.when: {variable} is not in the state's type")
+        # Through a `?T` of a $ref; a dictionary has every key, and so has an object that doesn't
+        # list its properties; `any` has every path.
+        for variable in ("$.ok", "$.user.name", "$.repo.any.thing", "$.any", "$.any.deeper", "$.view", "$.tags.a"):
             Machine(machine(variable), FORMAT_SCHEMA)
         self.bad(doc({"Home": main({"a": {"do": "D"}}), "D": dialog({})}), "$.views.D: a dialog needs at least one action, so it can be left")
         self.bad(doc({"Home": main({"a": {"do": "back", "validForm": True}})}), '"validForm" is used on a view without a form')
         self.bad(doc({"Home": main({"a": {"do": "back", "then": "stay"}})}), '"then" is only allowed when "do" is an operation')
-        self.bad(doc({"Home": main({"a": {"do": "Home"}}, form="Nope")}), 'form "Nope" is not declared under state.properties.forms.properties')
+        self.bad(doc({"Home": main({"a": {"do": "Home"}}, form="Nope")}), 'form "Nope" is not a field of the state\'s "forms"')
         self.bad(doc({"Home": main({})}, operations={"Home": {"then": "back"}}), '$.operations: "Home" is already defined as a view')
         d = doc({"Home": main({"a": {"do": "Op.A"}})}, operations={"Op.A": {"then": "stay"}})
         d["tasks"] = {"Op.A": {"op": "Op.A"}}
@@ -838,7 +840,7 @@ class TheSchemasOfWhatCrossesTheAbi(unittest.TestCase):
                         '$.views.Home.lists.rows: "pattern" is not supported in schemas',
                         '$.operations.Op.A.subject: can\'t resolve $ref "#/$defs/Gone"',
                         '$.notifications.status: "maxLength" is not supported in schemas',
-                        '$.forms: form "G" is not declared under state.properties.forms.properties'):
+                        '$.forms: form "G" is not a field of the state\'s "forms"'):
             self.assertIn(problem, str(cm.exception))
         for key, bad in (("notifications", {"Status": {}}), ("forms", [])):
             d = doc({"Home": main({"q": {"do": "quit"}})})

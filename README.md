@@ -15,7 +15,8 @@ Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issue
 
 The UI is described by a **UI machine**: a file, [docs/ux/gitdesk-ui.ziggy](docs/ux/gitdesk-ui.ziggy),
 that declares the views, the actions available in each, the operations they start, where results
-and errors lead, background tasks and invariants. A runtime runs that machine against GitDesk's
+and errors lead, background tasks and invariants. The types of the values it describes are in a
+Ziggy schema beside it, [docs/ux/gitdesk-ui.ziggy-schema](docs/ux/gitdesk-ui.ziggy-schema). A runtime runs that machine against GitDesk's
 app core, which holds the model of repositories and builds requests, reducers, view models and
 form validators. The core is pure: git, the file system, the GitHub API and the clock are
 executors injected into it, and platform effects such as the clipboard or a folder picker are
@@ -44,8 +45,9 @@ and the Zig library the core will be built on.
   and random simulation with invariants. `demo.py` lets you click through the UI in a terminal.
 - **The uim library in Zig** is written and tested: the loader and checker, the runtime, the
   simulator, the host (the core thread with executors, shell effects, timers and cancelling) and
-  the C ABI. `uim-gen` turns a machine into Zig tables, a C header with a struct for every value
-  that crosses the ABI, typed Zig interfaces for executors, and the machine's JSON form.
+  the C ABI. `uim-gen` turns a machine and its types into Zig tables, a C header with a struct for
+  every value that crosses the ABI, typed Zig interfaces for executors, and the machine's JSON
+  form.
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h` and the executor types, and
   tests that they agree with each other and with the checked-in JSON.
 
@@ -55,14 +57,18 @@ Not there yet:
   `gd_*` functions yet.
 - **The shells.** None of the three exists.
 - **Several windows** ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
-  and **types in Ziggy schema** ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md))
   are decided but not implemented in the library.
+- **A typed core** ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md)). The
+  machine's types are written in Ziggy schema and the C structs are made of them, but the runtime,
+  the host and the executors still work on `std.json.Value` and check it against JSON Schema made
+  from the types.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
 
 ## Repository layout
 
-- `docs/`: GitDesk's architecture, ADRs and UX: the catalog, the machine file and its JSON copy
+- `docs/`: GitDesk's architecture, ADRs and UX: the catalog, the machine file, its types and its
+  JSON copy
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `prototype/uim/`: The Python prototype of the library and of GitDesk's app core
 - `test/`: Tests of GitDesk's machine, header and executor types

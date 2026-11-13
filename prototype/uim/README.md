@@ -56,7 +56,7 @@ Python 3.9+ standard library. The Zig core should behave the same way.
 
 ## Run
 
-After an edit to `docs/ux/gitdesk-ui.ziggy`:
+After an edit to `docs/ux/gitdesk-ui.ziggy` or its types, `docs/ux/gitdesk-ui.ziggy-schema`:
 
 ```bash
 zig build fmt

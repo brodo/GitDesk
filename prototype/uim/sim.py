@@ -397,7 +397,12 @@ class Simulator:
             return schema["const"]
         if "enum" in schema:
             return self.rng.choice(schema["enum"])
+        if "anyOf" in schema:  # `?T` of a named type: mostly a value of the type, sometimes null
+            options = schema["anyOf"]
+            return self._value(options[0] if self.rng.random() < 0.75 else self.rng.choice(options), name, shown)
         kind = schema.get("type")
+        if kind == "null":
+            return None
         if isinstance(kind, list):
             kind = kind[0]
         if kind == "object" or "properties" in schema:

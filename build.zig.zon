@@ -11,6 +11,7 @@
         "build.zig.zon",
         "docs/ux/gitdesk-ui.json",
         "docs/ux/gitdesk-ui.ziggy",
+        "docs/ux/gitdesk-ui.ziggy-schema",
         "test",
         "uim",
     },

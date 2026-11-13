@@ -28,472 +28,7 @@
     "SignInDialog": {"$ref": "#/$defs/SignInFields"},
     "CommitMessageForm": {"$ref": "#/$defs/CommitMessageFields"}
   },
-  "state": {
-    "type": "object",
-    "required": ["app", "repo", "selection", "history", "settings", "forms"],
-    "properties": {
-      "app": {
-        "type": "object",
-        "required": ["welcomeCompleted", "hasRepositories"],
-        "properties": {"welcomeCompleted": {"type": "boolean"}, "hasRepositories": {"type": "boolean"}}
-      },
-      "repo": {
-        "type": "object",
-        "required": [
-          "remoteStatus",
-          "hasChanges",
-          "hasIncludedChanges",
-          "allowEmptyCommit",
-          "amending",
-          "canUndoCommit",
-          "hasStash",
-          "operation",
-          "conflictedFiles",
-          "branchIsDefault",
-          "actsOnDefaultBranch",
-          "branchPublished",
-          "hasGitHubRemote"
-        ],
-        "properties": {
-          "remoteStatus": {
-            "enum": ["unpublishedRepository", "unpublishedBranch", "upToDate", "ahead", "behind", "diverged", "busy"]
-          },
-          "hasChanges": {"type": "boolean"},
-          "hasIncludedChanges": {"type": "boolean"},
-          "allowEmptyCommit": {"type": "boolean"},
-          "amending": {"type": "boolean"},
-          "canUndoCommit": {"type": "boolean"},
-          "hasStash": {"type": "boolean"},
-          "branchIsDefault": {"type": "boolean"},
-          "actsOnDefaultBranch": {
-            "type": "boolean",
-            "description": "The branch that branch actions act on (the one of the open BranchContextMenu, else the current one) is the default branch."
-          },
-          "branchPublished": {"type": "boolean"},
-          "hasGitHubRemote": {"type": "boolean"},
-          "operation": {"enum": [null, "merge", "rebase", "cherryPick"]},
-          "conflictedFiles": {"type": "integer", "minimum": 0}
-        }
-      },
-      "selection": {
-        "type": "object",
-        "required": ["file", "diffShown", "diffCanExpand", "commitIsHead", "commitPushed", "commitHasTag"],
-        "properties": {
-          "file": {"type": ["string", "null"]},
-          "diffShown": {"type": "boolean"},
-          "diffCanExpand": {"type": "boolean"},
-          "commitIsHead": {"type": "boolean"},
-          "commitPushed": {"type": "boolean"},
-          "commitHasTag": {"type": "boolean"}
-        }
-      },
-      "history": {
-        "type": "object",
-        "required": ["comparing", "hasMore"],
-        "properties": {"comparing": {"type": "boolean"}, "hasMore": {"type": "boolean"}}
-      },
-      "settings": {
-        "type": "object",
-        "required": ["prompts", "branchSwitchBehavior"],
-        "properties": {
-          "prompts": {
-            "type": "object",
-            "required": [
-              "removingRepositories",
-              "discardingChanges",
-              "discardingChangesPermanently",
-              "discardingStash",
-              "checkingOutCommit",
-              "forcePushing",
-              "undoCommit",
-              "overridingCommitMessage",
-              "removingWorktrees",
-              "committingHiddenChanges"
-            ],
-            "properties": {
-              "removingRepositories": {"type": "boolean"},
-              "discardingChanges": {"type": "boolean"},
-              "discardingChangesPermanently": {"type": "boolean"},
-              "discardingStash": {"type": "boolean"},
-              "checkingOutCommit": {"type": "boolean"},
-              "forcePushing": {"type": "boolean"},
-              "undoCommit": {"type": "boolean"},
-              "overridingCommitMessage": {"type": "boolean"},
-              "removingWorktrees": {"type": "boolean"},
-              "committingHiddenChanges": {"type": "boolean"}
-            }
-          },
-          "branchSwitchBehavior": {"enum": ["ask", "bring", "stash"]}
-        }
-      },
-      "forms": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "WelcomeConfigureGit": {"$ref": "#/$defs/Form"},
-          "CreateRepositoryDialog": {"$ref": "#/$defs/Form"},
-          "AddLocalRepositoryDialog": {"$ref": "#/$defs/Form"},
-          "CloneRepositoryDialog": {"$ref": "#/$defs/Form"},
-          "PublishRepositoryDialog": {"$ref": "#/$defs/Form"},
-          "RepositorySettingsDialog": {"$ref": "#/$defs/Form"},
-          "CreateAliasDialog": {"$ref": "#/$defs/Form"},
-          "AddWorktreeDialog": {"$ref": "#/$defs/Form"},
-          "CreateBranchDialog": {"$ref": "#/$defs/Form"},
-          "RenameBranchDialog": {"$ref": "#/$defs/Form"},
-          "MergeDialog": {"$ref": "#/$defs/Form"},
-          "RebaseDialog": {"$ref": "#/$defs/Form"},
-          "CreateTagDialog": {"$ref": "#/$defs/Form"},
-          "CherryPickDialog": {"$ref": "#/$defs/Form"},
-          "AppSettingsDialog": {"$ref": "#/$defs/Form"},
-          "SignInDialog": {"$ref": "#/$defs/Form"},
-          "CommitMessageForm": {"$ref": "#/$defs/Form"}
-        }
-      }
-    },
-    "$defs": {
-      "Form": {
-        "type": "object",
-        "required": ["valid", "errors", "hints", "values"],
-        "properties": {
-          "valid": {"type": "boolean"},
-          "errors": {"type": "object", "additionalProperties": {"type": "string"}},
-          "hints": {"type": "object", "additionalProperties": {"type": "string"}},
-          "values": {"type": "object"}
-        }
-      }
-    }
-  },
-  "$defs": {
-    "Path": {
-      "type": "object",
-      "required": ["path"],
-      "additionalProperties": false,
-      "properties": {"path": {"type": "string", "minLength": 1}}
-    },
-    "Branch": {
-      "type": "object",
-      "required": ["branch"],
-      "additionalProperties": false,
-      "properties": {"branch": {"type": "string", "minLength": 1}}
-    },
-    "Commit": {
-      "type": "object",
-      "required": ["sha"],
-      "additionalProperties": false,
-      "properties": {"sha": {"type": "string", "minLength": 1}}
-    },
-    "LineRange": {
-      "type": "object",
-      "required": ["path", "from", "to"],
-      "additionalProperties": false,
-      "properties": {
-        "path": {"type": "string", "minLength": 1},
-        "from": {"type": "integer", "minimum": 1},
-        "to": {"type": "integer", "minimum": 1}
-      }
-    },
-    "Hunk": {
-      "type": "object",
-      "required": ["path", "hunk"],
-      "additionalProperties": false,
-      "properties": {"path": {"type": "string", "minLength": 1}, "hunk": {"type": "integer", "minimum": 0}}
-    },
-    "CommitInfo": {
-      "type": "object",
-      "required": ["sha", "summary", "pushed", "tags"],
-      "additionalProperties": false,
-      "properties": {
-        "sha": {"type": "string", "minLength": 1},
-        "summary": {"type": "string"},
-        "pushed": {"type": "boolean"},
-        "tags": {"type": "array", "items": {"type": "string", "minLength": 1}}
-      }
-    },
-    "Status": {
-      "type": "object",
-      "description": "A git status snapshot. Executors return a fresh one with every result; a higher version is newer.",
-      "required": [
-        "version",
-        "repository",
-        "branch",
-        "defaultBranch",
-        "branches",
-        "published",
-        "remote",
-        "ahead",
-        "behind",
-        "unpushedTags",
-        "changes",
-        "stash",
-        "operation",
-        "conflicts",
-        "commits",
-        "totalCommits"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "version": {"type": "integer", "minimum": 0},
-        "repository": {"type": ["string", "null"], "description": "The path of the repository; this identifies it."},
-        "branch": {"type": "string", "minLength": 1},
-        "defaultBranch": {"type": "string", "minLength": 1},
-        "branches": {"type": "array", "items": {"type": "string", "minLength": 1}},
-        "published": {"type": "array", "items": {"type": "string", "minLength": 1}},
-        "remote": {"type": "boolean"},
-        "ahead": {"type": "integer", "minimum": 0},
-        "behind": {"type": "integer", "minimum": 0},
-        "unpushedTags": {"type": "integer", "minimum": 0},
-        "changes": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["path", "kind"],
-            "additionalProperties": false,
-            "properties": {"path": {"type": "string", "minLength": 1}, "kind": {"enum": ["new", "modified", "deleted"]}}
-          }
-        },
-        "stash": {"type": "boolean"},
-        "operation": {"enum": [null, "merge", "rebase", "cherryPick"]},
-        "conflicts": {"type": "array", "items": {"type": "string", "minLength": 1}},
-        "commits": {
-          "type": "array",
-          "description": "The newest commits (first page); commits[0] is HEAD.",
-          "items": {"$ref": "#/$defs/CommitInfo"}
-        },
-        "totalCommits": {"type": "integer", "minimum": 0}
-      }
-    },
-    "StatusResult": {"type": "object", "required": ["status"], "properties": {"status": {"$ref": "#/$defs/Status"}}},
-    "Subject": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {"repository": {"type": "string", "minLength": 1}}
-    },
-    "InFlight": {
-      "type": "object",
-      "required": ["id", "op", "task", "progress"],
-      "properties": {
-        "id": {"type": "integer"},
-        "op": {"type": "string"},
-        "task": {"type": ["string", "null"]},
-        "progress": {
-          "type": ["object", "null"],
-          "properties": {"phase": {"type": "string"}, "percent": {"type": "number"}}
-        }
-      }
-    },
-    "Notice": {
-      "type": "object",
-      "required": ["op", "task", "error", "cause"],
-      "properties": {
-        "op": {"type": "string"},
-        "task": {"type": ["string", "null"]},
-        "error": {"type": "string"},
-        "cause": {"type": "string"}
-      }
-    },
-    "ViewModel": {
-      "type": "object",
-      "properties": {
-        "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-        "notice": {"$ref": "#/$defs/Notice"}
-      }
-    },
-    "IdentityFields": {"type": "object", "properties": {"name": {"type": "string"}, "email": {"type": "string"}}},
-    "NameFields": {"type": "object", "properties": {"name": {"type": "string"}}},
-    "PathFields": {"type": "object", "properties": {"path": {"type": "string"}}},
-    "CloneFields": {"type": "object", "properties": {"source": {"type": "string"}, "path": {"type": "string"}}},
-    "RemoteFields": {"type": "object", "properties": {"remoteUrl": {"type": "string"}}},
-    "AliasFields": {"type": "object", "properties": {"alias": {"type": "string"}}},
-    "WorktreeFields": {
-      "type": "object",
-      "properties": {"name": {"type": "string"}, "path": {"type": "string"}, "branch": {"type": "string"}}
-    },
-    "CommitMessageFields": {"type": "object", "properties": {"summary": {"type": "string"}, "description": {"type": "string"}}},
-    "CreateRepositoryFields": {
-      "type": "object",
-      "properties": {
-        "name": {"type": "string"},
-        "path": {"type": "string"},
-        "description": {"type": "string"},
-        "readme": {"type": "boolean"}
-      }
-    },
-    "CreateRepositoryMessages": {
-      "type": "object",
-      "properties": {
-        "name": {"type": "string"},
-        "path": {"type": "string"},
-        "description": {"type": "string"},
-        "readme": {"type": "string"}
-      }
-    },
-    "PublishRepositoryFields": {
-      "type": "object",
-      "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "keepPrivate": {"type": "boolean"}}
-    },
-    "PublishRepositoryMessages": {
-      "type": "object",
-      "properties": {"name": {"type": "string"}, "description": {"type": "string"}, "keepPrivate": {"type": "string"}}
-    },
-    "BranchPickFields": {"type": "object", "properties": {"branch": {"type": ["string", "null"]}}},
-    "BranchPickMessages": {"type": "object", "properties": {"branch": {"type": "string"}}},
-    "MergeFields": {
-      "type": "object",
-      "properties": {"branch": {"type": ["string", "null"]}, "strategy": {"enum": ["merge", "squash"]}}
-    },
-    "MergeMessages": {"type": "object", "properties": {"branch": {"type": "string"}, "strategy": {"type": "string"}}},
-    "SignInFields": {"type": "object", "properties": {"enterprise": {"type": "boolean"}, "host": {"type": "string"}}},
-    "SignInMessages": {"type": "object", "properties": {"enterprise": {"type": "string"}, "host": {"type": "string"}}},
-    "IdentityForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/IdentityFields"},
-        "hints": {"$ref": "#/$defs/IdentityFields"},
-        "values": {"$ref": "#/$defs/IdentityFields"}
-      }
-    },
-    "NameForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/NameFields"},
-        "hints": {"$ref": "#/$defs/NameFields"},
-        "values": {"$ref": "#/$defs/NameFields"}
-      }
-    },
-    "PathForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/PathFields"},
-        "hints": {"$ref": "#/$defs/PathFields"},
-        "values": {"$ref": "#/$defs/PathFields"}
-      }
-    },
-    "CloneForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/CloneFields"},
-        "hints": {"$ref": "#/$defs/CloneFields"},
-        "values": {"$ref": "#/$defs/CloneFields"}
-      }
-    },
-    "RemoteForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/RemoteFields"},
-        "hints": {"$ref": "#/$defs/RemoteFields"},
-        "values": {"$ref": "#/$defs/RemoteFields"}
-      }
-    },
-    "AliasForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/AliasFields"},
-        "hints": {"$ref": "#/$defs/AliasFields"},
-        "values": {"$ref": "#/$defs/AliasFields"}
-      }
-    },
-    "WorktreeForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/WorktreeFields"},
-        "hints": {"$ref": "#/$defs/WorktreeFields"},
-        "values": {"$ref": "#/$defs/WorktreeFields"}
-      }
-    },
-    "CommitMessageForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/CommitMessageFields"},
-        "hints": {"$ref": "#/$defs/CommitMessageFields"},
-        "values": {"$ref": "#/$defs/CommitMessageFields"}
-      }
-    },
-    "CreateRepositoryForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/CreateRepositoryMessages"},
-        "hints": {"$ref": "#/$defs/CreateRepositoryMessages"},
-        "values": {"$ref": "#/$defs/CreateRepositoryFields"}
-      }
-    },
-    "PublishRepositoryForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/PublishRepositoryMessages"},
-        "hints": {"$ref": "#/$defs/PublishRepositoryMessages"},
-        "values": {"$ref": "#/$defs/PublishRepositoryFields"}
-      }
-    },
-    "BranchPickForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/BranchPickMessages"},
-        "hints": {"$ref": "#/$defs/BranchPickMessages"},
-        "values": {"$ref": "#/$defs/BranchPickFields"}
-      }
-    },
-    "MergeForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/MergeMessages"},
-        "hints": {"$ref": "#/$defs/MergeMessages"},
-        "values": {"$ref": "#/$defs/MergeFields"}
-      }
-    },
-    "SignInForm": {
-      "type": "object",
-      "required": ["valid", "errors", "hints", "values"],
-      "properties": {
-        "valid": {"type": "boolean"},
-        "errors": {"$ref": "#/$defs/SignInMessages"},
-        "hints": {"$ref": "#/$defs/SignInMessages"},
-        "values": {"$ref": "#/$defs/SignInFields"}
-      }
-    },
-    "Prompts": {
-      "type": "object",
-      "properties": {
-        "removingRepositories": {"type": "boolean"},
-        "discardingChanges": {"type": "boolean"},
-        "discardingChangesPermanently": {"type": "boolean"},
-        "discardingStash": {"type": "boolean"},
-        "checkingOutCommit": {"type": "boolean"},
-        "forcePushing": {"type": "boolean"},
-        "undoCommit": {"type": "boolean"},
-        "overridingCommitMessage": {"type": "boolean"},
-        "removingWorktrees": {"type": "boolean"},
-        "committingHiddenChanges": {"type": "boolean"}
-      }
-    },
-    "Settings": {
-      "type": "object",
-      "properties": {"prompts": {"$ref": "#/$defs/Prompts"}, "branchSwitchBehavior": {"enum": ["ask", "bring", "stash"]}}
-    }
-  },
+  "state": {"$ref": "#/$defs/State"},
   "global": {
     "app.settings.open": {"do": "AppSettingsDialog"},
     "app.about.open": {"do": "AboutDialog"},
@@ -612,13 +147,7 @@
       }
     },
     "commit.viewOnGitHub": {"do": "Op.OpenExternal", "when": {"Variable": "$.selection.commitPushed", "BooleanEquals": true}},
-    "help.open": {
-      "do": "Op.OpenExternal",
-      "payload": {
-        "properties": {"topic": {"enum": ["reportIssue", "contactSupport", "userGuides", "keyboardShortcuts", "logs"]}},
-        "required": ["topic"]
-      }
-    },
+    "help.open": {"do": "Op.OpenExternal", "payload": {"$ref": "#/$defs/HelpOpen"}},
     "repository.copyName": {"do": "Op.CopyToClipboard"},
     "repository.copyPath": {"do": "Op.CopyToClipboard"},
     "branch.copyName": {"do": "Op.CopyToClipboard"},
@@ -699,13 +228,7 @@
       "kind": "main",
       "comment": "† Onboarding step 2: Git author name and email.",
       "form": "WelcomeConfigureGit",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/IdentityForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/IdentityModel"},
       "actions": {
         "dialog.submit": {"do": "Op.CompleteWelcome", "validForm": true},
         "dialog.cancel": {"do": "WelcomeFlow"}
@@ -735,47 +258,7 @@
       "comment": "ChangesTab active. Main pane shows NoChangesView (with SuggestionCards) or WorkingDiffView.",
       "form": "CommitMessageForm",
       "global": true,
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "branch": {"type": "string"},
-          "files": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["path", "kind", "included", "selected"],
-              "properties": {
-                "path": {"type": "string"},
-                "kind": {"enum": ["new", "modified", "deleted"]},
-                "included": {"type": "boolean"},
-                "selected": {"type": "boolean"}
-              }
-            }
-          },
-          "diff": {
-            "type": ["object", "null"],
-            "required": ["path", "canExpand", "layout", "hideWhitespace"],
-            "properties": {
-              "path": {"type": ["string", "null"], "description": "Null for the diff of a commit."},
-              "canExpand": {"type": "boolean"},
-              "layout": {"enum": ["unified", "split"]},
-              "hideWhitespace": {"type": "boolean"}
-            }
-          },
-          "commitButton": {"type": "string"},
-          "lastCommit": {"type": ["string", "null"]},
-          "banner": {
-            "type": ["object", "null"],
-            "required": ["operation", "conflicts"],
-            "properties": {
-              "operation": {"enum": ["merge", "rebase", "cherryPick"]},
-              "conflicts": {"type": "integer", "minimum": 0}
-            }
-          },
-          "form": {"$ref": "#/$defs/CommitMessageForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/ChangesModel"},
       "actions": {
         "changes.file.select": {
           "do": "Op.LoadDiff",
@@ -797,10 +280,7 @@
         "diff.expand": {
           "do": "Op.LoadDiff",
           "when": {"Variable": "$.selection.diffCanExpand", "BooleanEquals": true},
-          "payload": {
-            "properties": {"hunk": {"type": "integer", "minimum": 0}, "direction": {"enum": ["up", "down"]}},
-            "required": ["hunk"]
-          }
+          "payload": {"$ref": "#/$defs/ExpandDiff"}
         },
         "diff.line.toggleInclude": {
           "do": "Op.UpdatePartialSelection",
@@ -833,7 +313,7 @@
               {"Variable": "$.repo.allowEmptyCommit", "BooleanEquals": true}
             ]
           },
-          "payload": {"properties": {"hasChangesHiddenByFilter": {"type": "boolean"}}},
+          "payload": {"$ref": "#/$defs/CommitSubmit"},
           "validForm": true
         },
         "commit.undo": {"do": "Prompt.UndoCommit", "when": {"Variable": "$.repo.canUndoCommit", "BooleanEquals": true}},
@@ -844,36 +324,7 @@
       "kind": "main",
       "comment": "HistoryTab active. Commit list (optionally comparing to a branch) and CommitDetailsView.",
       "global": true,
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "commits": {
-            "type": "object",
-            "required": ["total", "loaded", "items"],
-            "properties": {
-              "total": {"type": "integer", "minimum": 0},
-              "loaded": {"type": "integer", "minimum": 0},
-              "items": {
-                "type": "array",
-                "description": "The first page; slice reads the others.",
-                "items": {"$ref": "#/$defs/CommitInfo"}
-              }
-            }
-          },
-          "compare": {
-            "type": "object",
-            "required": ["comparing", "compareBranch", "tab", "ahead", "behind"],
-            "properties": {
-              "comparing": {"type": "boolean"},
-              "compareBranch": {"type": ["string", "null"]},
-              "tab": {"enum": ["ahead", "behind"]},
-              "ahead": {"type": "array", "items": {"type": "string"}},
-              "behind": {"type": "array", "items": {"type": "string"}}
-            }
-          }
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/HistoryModel"},
       "lists": {"commits": {"$ref": "#/$defs/CommitInfo"}},
       "actions": {
         "compare.branch.select": {"do": "Op.LoadCompare", "payload": {"$ref": "#/$defs/Branch"}},
@@ -882,37 +333,18 @@
         "compare.tab.ahead": {"do": "Op.LoadCompare", "when": {"Variable": "$.history.comparing", "BooleanEquals": true}},
         "compare.merge": {"do": "Op.Merge", "when": {"Variable": "$.history.comparing", "BooleanEquals": true}},
         "mergeStrategyMenu.open": {"do": "MergeStrategyMenu", "when": {"Variable": "$.history.comparing", "BooleanEquals": true}},
-        "commit.select": {
-          "do": "Op.LoadDiff",
-          "payload": {
-            "properties": {"shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}},
-            "required": ["shas"]
-          }
-        },
+        "commit.select": {"do": "Op.LoadDiff", "payload": {"$ref": "#/$defs/Shas"}},
         "commitFile.select": {"do": "Op.LoadDiff", "payload": {"$ref": "#/$defs/Path"}},
         "diff.expand": {
           "do": "Op.LoadDiff",
           "when": {"Variable": "$.selection.diffCanExpand", "BooleanEquals": true},
-          "payload": {
-            "properties": {"hunk": {"type": "integer", "minimum": 0}, "direction": {"enum": ["up", "down"]}},
-            "required": ["hunk"]
-          }
+          "payload": {"$ref": "#/$defs/ExpandDiff"}
         },
         "commit.contextMenu": {"do": "CommitContextMenu", "payload": {"$ref": "#/$defs/Commit"}},
         "commitFile.contextMenu": {"do": "CommittedFileContextMenu", "payload": {"$ref": "#/$defs/Path"}},
         "diff.text.contextMenu": {"do": "DiffTextContextMenu", "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true}},
         "diffSettings.open": {"do": "DiffSettingsPopover", "when": {"Variable": "$.selection.diffShown", "BooleanEquals": true}},
-        "commit.drag": {
-          "do": "Drag.Route",
-          "payload": {
-            "properties": {
-              "shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-              "dropTarget": {"enum": ["commitList", "commit", "branch"]},
-              "onto": {"type": "string", "minLength": 1}
-            },
-            "required": ["shas", "dropTarget"]
-          }
-        },
+        "commit.drag": {"do": "Drag.Route", "payload": {"$ref": "#/$defs/CommitDrag"}},
         "history.loadMore": {
           "do": "Op.LoadHistory",
           "when": {"Variable": "$.history.hasMore", "BooleanEquals": true},
@@ -925,14 +357,7 @@
       "comment": "StashView: stashed changes of the current branch.",
       "global": true,
       "requires": {"holds": {"Variable": "$.repo.hasStash", "BooleanEquals": true}, "otherwise": "ChangesView"},
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "branch": {"type": "string"},
-          "hasStash": {"type": "boolean"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/StashModel"},
       "actions": {
         "stashFile.select": {"do": "Op.LoadDiff", "payload": {"$ref": "#/$defs/Path"}},
         "stash.restore": {"do": "Op.RestoreStash"},
@@ -945,16 +370,7 @@
       "global": true,
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
-        "commit.drag": {
-          "do": "Op.ReorderCommits",
-          "payload": {
-            "properties": {
-              "shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-              "onto": {"type": "string", "minLength": 1}
-            },
-            "required": ["shas", "onto"]
-          }
-        },
+        "commit.drag": {"do": "Op.ReorderCommits", "payload": {"$ref": "#/$defs/ReorderDrag"}},
         "reorder.cancel": {"do": "HistoryView"}
       }
     },
@@ -962,31 +378,11 @@
       "kind": "foldout",
       "comment": "Repository picker under RepositoryButton.",
       "global": true,
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "repositories": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["path", "name"],
-              "properties": {"path": {"type": "string"}, "name": {"type": "string"}}
-            }
-          },
-          "current": {"type": ["string", "null"]}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/RepositoryListModel"},
       "actions": {
-        "repository.select": {
-          "do": "Op.SwitchRepository",
-          "payload": {"properties": {"repository": {"type": "string", "minLength": 1}}, "required": ["repository"]}
-        },
+        "repository.select": {"do": "Op.SwitchRepository", "payload": {"$ref": "#/$defs/Repository"}},
         "addRepositoryMenu.open": {"do": "AddRepositoryMenu"},
-        "repository.contextMenu": {
-          "do": "RepositoryContextMenu",
-          "payload": {"properties": {"repository": {"type": "string", "minLength": 1}}, "required": ["repository"]}
-        },
+        "repository.contextMenu": {"do": "RepositoryContextMenu", "payload": {"$ref": "#/$defs/Repository"}},
         "repositoryList.toggle": {"do": "back"},
         "dismiss": {"do": "back"}
       }
@@ -995,31 +391,10 @@
       "kind": "foldout",
       "comment": "Branches / Pull Requests picker under BranchButton.",
       "global": true,
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "branches": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["name", "current", "isDefault", "published"],
-              "properties": {
-                "name": {"type": "string"},
-                "current": {"type": "boolean"},
-                "isDefault": {"type": "boolean"},
-                "published": {"type": "boolean"}
-              }
-            }
-          }
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/BranchListModel"},
       "actions": {
         "branch.checkout": {"do": "Checkout.Route", "payload": {"$ref": "#/$defs/Branch"}},
-        "pullRequest.checkout": {
-          "do": "Op.CheckoutPullRequest",
-          "payload": {"properties": {"number": {"type": "integer", "minimum": 1}}, "required": ["number"]}
-        },
+        "pullRequest.checkout": {"do": "Op.CheckoutPullRequest", "payload": {"$ref": "#/$defs/PullRequest"}},
         "pullRequestList.refresh": {"do": "Op.RefreshPullRequests"},
         "branch.contextMenu": {"do": "BranchContextMenu", "payload": {"$ref": "#/$defs/Branch"}},
         "branchList.toggle": {"do": "back"},
@@ -1032,14 +407,8 @@
       "global": true,
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
-        "worktree.select": {
-          "do": "Op.SwitchWorktree",
-          "payload": {"properties": {"worktree": {"type": "string", "minLength": 1}}, "required": ["worktree"]}
-        },
-        "worktree.contextMenu": {
-          "do": "WorktreeContextMenu",
-          "payload": {"properties": {"worktree": {"type": "string", "minLength": 1}}, "required": ["worktree"]}
-        },
+        "worktree.select": {"do": "Op.SwitchWorktree", "payload": {"$ref": "#/$defs/Worktree"}},
+        "worktree.contextMenu": {"do": "WorktreeContextMenu", "payload": {"$ref": "#/$defs/Worktree"}},
         "worktreeList.toggle": {"do": "back"},
         "dismiss": {"do": "back"}
       }
@@ -1066,7 +435,7 @@
       "kind": "menu",
       "comment": "Right-click on a RepositoryRow (params: repository).",
       "global": true,
-      "params": {"required": ["repository"], "properties": {"repository": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Repository"},
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
         "repository.alias.create": {"do": "CreateAliasDialog"},
@@ -1086,7 +455,7 @@
       "kind": "menu",
       "comment": "† Right-click on a WorktreeRow (params: worktree).",
       "global": true,
-      "params": {"required": ["worktree"], "properties": {"worktree": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Worktree"},
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {"worktree.remove": {"do": "Prompt.RemoveWorktree"}, "dismiss": {"do": "back"}}
     },
@@ -1175,10 +544,7 @@
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
         "diffSettings.hideWhitespace.toggle": {"do": "Op.SaveDiffSettings"},
-        "diffSettings.layout.set": {
-          "do": "Op.SaveDiffSettings",
-          "payload": {"properties": {"layout": {"enum": ["unified", "split"]}}, "required": ["layout"]}
-        },
+        "diffSettings.layout.set": {"do": "Op.SaveDiffSettings", "payload": {"$ref": "#/$defs/DiffLayout"}},
         "diffSettings.close": {"do": "back"},
         "dismiss": {"do": "back"}
       }
@@ -1188,13 +554,7 @@
       "comment": "Commit options: bypass hooks, signed-off-by trailer, allow empty commit.",
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
-        "commitOptions.toggle": {
-          "do": "Op.SetCommitOption",
-          "payload": {
-            "properties": {"option": {"enum": ["bypassHooks", "signedOffBy", "allowEmpty"]}},
-            "required": ["option"]
-          }
-        },
+        "commitOptions.toggle": {"do": "Op.SetCommitOption", "payload": {"$ref": "#/$defs/CommitOptionToggle"}},
         "dismiss": {"do": "back"}
       }
     },
@@ -1203,10 +563,7 @@
       "comment": "Merge commit / Squash and merge / Rebase (History compare footer).",
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
-        "merge.strategy.select": {
-          "do": "Op.SetMergeStrategy",
-          "payload": {"properties": {"strategy": {"enum": ["merge", "squash", "rebase"]}}, "required": ["strategy"]}
-        },
+        "merge.strategy.select": {"do": "Op.SetMergeStrategy", "payload": {"$ref": "#/$defs/MergeStrategyChoice"}},
         "dismiss": {"do": "back"}
       }
     },
@@ -1214,26 +571,14 @@
       "kind": "dialog",
       "comment": "File › New Repository…: name, path, description, README, .gitignore, license.",
       "form": "CreateRepositoryDialog",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/CreateRepositoryForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/CreateRepositoryModel"},
       "actions": {"dialog.submit": {"do": "Op.CreateRepository", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "AddLocalRepositoryDialog": {
       "kind": "dialog",
       "comment": "File › Add Local Repository…: path picker.",
       "form": "AddLocalRepositoryDialog",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/PathForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/PathModel"},
       "actions": {
         "dialog.submit": {"do": "Op.AddLocalRepository", "validForm": true},
         "dialog.cancel": {"do": "back"},
@@ -1244,13 +589,7 @@
       "kind": "dialog",
       "comment": "File › Clone Repository…: GitHub.com / Enterprise / URL tabs and local path.",
       "form": "CloneRepositoryDialog",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/CloneForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/CloneModel"},
       "actions": {
         "dialog.submit": {"do": "Op.CloneRepository", "validForm": true},
         "dialog.cancel": {"do": "back"},
@@ -1262,13 +601,7 @@
       "kind": "dialog",
       "comment": "Publish a local-only repository: name, description, private, organization.",
       "form": "PublishRepositoryDialog",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/PublishRepositoryForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/PublishRepositoryModel"},
       "actions": {
         "dialog.submit": {"do": "Op.PublishRepository", "validForm": true},
         "dialog.cancel": {"do": "back"},
@@ -1279,13 +612,7 @@
       "kind": "dialog",
       "comment": "Remote URL, .gitignore editor, local/global git config.",
       "form": "RepositorySettingsDialog",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/RemoteForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/RemoteModel"},
       "actions": {
         "dialog.submit": {"do": "Op.SaveRepositorySettings", "validForm": true},
         "dialog.cancel": {"do": "back"}
@@ -1294,10 +621,10 @@
     "RemoveRepositoryDialog": {
       "kind": "dialog",
       "comment": "Remove from GitDesk, optionally move the folder to Trash.",
-      "params": {"properties": {"repository": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Subject"},
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
-        "dialog.submit": {"do": "Op.RemoveRepository", "payload": {"properties": {"moveToTrash": {"type": "boolean"}}}},
+        "dialog.submit": {"do": "Op.RemoveRepository", "payload": {"$ref": "#/$defs/RemoveRepositoryChoice"}},
         "dialog.cancel": {"do": "back"}
       }
     },
@@ -1305,54 +632,33 @@
       "kind": "dialog",
       "comment": "† Give a repository a display alias in the list.",
       "form": "CreateAliasDialog",
-      "params": {"required": ["repository"], "properties": {"repository": {"type": "string", "minLength": 1}}},
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/AliasForm"}
-        }
-      },
+      "params": {"$ref": "#/$defs/Repository"},
+      "viewModel": {"$ref": "#/$defs/AliasModel"},
       "actions": {"dialog.submit": {"do": "Op.SetRepositoryAlias", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "AddWorktreeDialog": {
       "kind": "dialog",
       "comment": "Worktree name, local path, branch name.",
       "form": "AddWorktreeDialog",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/WorktreeForm"}
-        }
-      },
+      "params": {"$ref": "#/$defs/MaybeBranch"},
+      "viewModel": {"$ref": "#/$defs/WorktreeModel"},
       "actions": {"dialog.submit": {"do": "Op.AddWorktree", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "CreateBranchDialog": {
       "kind": "dialog",
       "comment": "New branch from the current branch (or from a commit). The core sanitizes the name.",
       "form": "CreateBranchDialog",
-      "params": {"properties": {"sha": {"type": "string", "minLength": 1}}},
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/NameForm"}
-        }
-      },
+      "params": {"$ref": "#/$defs/MaybeSha"},
+      "viewModel": {"$ref": "#/$defs/NameModel"},
       "actions": {"dialog.submit": {"do": "Op.CreateBranch", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "SwitchBranchDialog": {
       "kind": "dialog",
       "comment": "Uncommitted changes: leave them on the current branch (stash) or bring them along.",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeBranch"},
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
-        "dialog.submit": {
-          "do": "SwitchBranch.Route",
-          "payload": {"properties": {"changes": {"enum": ["leave", "bring"]}}, "required": ["changes"]}
-        },
+        "dialog.submit": {"do": "SwitchBranch.Route", "payload": {"$ref": "#/$defs/SwitchBranchChoice"}},
         "dialog.cancel": {"do": "back"}
       }
     },
@@ -1360,23 +666,17 @@
       "kind": "dialog",
       "comment": "Rename the branch (warns that the remote branch is not renamed).",
       "form": "RenameBranchDialog",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/NameForm"}
-        }
-      },
+      "params": {"$ref": "#/$defs/MaybeBranch"},
+      "viewModel": {"$ref": "#/$defs/NameModel"},
       "actions": {"dialog.submit": {"do": "Op.RenameBranch", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "DeleteBranchDialog": {
       "kind": "dialog",
       "comment": "Delete the branch, optionally on the remote too.",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeBranch"},
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {
-        "dialog.submit": {"do": "Op.DeleteBranch", "payload": {"properties": {"deleteRemote": {"type": "boolean"}}}},
+        "dialog.submit": {"do": "Op.DeleteBranch", "payload": {"$ref": "#/$defs/DeleteBranchChoice"}},
         "dialog.cancel": {"do": "back"}
       }
     },
@@ -1384,30 +684,16 @@
       "kind": "dialog",
       "comment": "Pick a branch to merge into the current branch; split button picks the strategy (params: strategy).",
       "form": "MergeDialog",
-      "params": {
-        "properties": {"branch": {"type": "string", "minLength": 1}, "strategy": {"enum": ["merge", "squash"]}}
-      },
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/MergeForm"}
-        }
-      },
+      "params": {"$ref": "#/$defs/MergeParams"},
+      "viewModel": {"$ref": "#/$defs/MergeModel"},
       "actions": {"dialog.submit": {"do": "Op.Merge", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "RebaseDialog": {
       "kind": "dialog",
       "comment": "† Pick a base branch to rebase the current branch onto.",
       "form": "RebaseDialog",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/BranchPickForm"}
-        }
-      },
+      "params": {"$ref": "#/$defs/MaybeBranch"},
+      "viewModel": {"$ref": "#/$defs/BranchPickModel"},
       "actions": {"dialog.submit": {"do": "Rebase.Route", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "ConfirmRebaseForcePushDialog": {
@@ -1420,14 +706,8 @@
       "kind": "dialog",
       "comment": "Tag the selected commit.",
       "form": "CreateTagDialog",
-      "params": {"properties": {"sha": {"type": "string", "minLength": 1}}},
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/NameForm"}
-        }
-      },
+      "params": {"$ref": "#/$defs/MaybeSha"},
+      "viewModel": {"$ref": "#/$defs/NameModel"},
       "actions": {"dialog.submit": {"do": "Op.CreateTag", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "CherryPickDialog": {
@@ -1435,13 +715,7 @@
       "comment": "Pick the target branch for the selected commit(s).",
       "form": "CherryPickDialog",
       "params": {"$ref": "#/$defs/Commit"},
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/BranchPickForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/BranchPickModel"},
       "actions": {
         "dialog.submit": {"do": "Op.CherryPick", "validForm": true},
         "dialog.cancel": {"do": "back"},
@@ -1474,14 +748,7 @@
     "ConflictsDialog": {
       "kind": "dialog",
       "comment": "Resolve conflicts before Merge/Rebase/Cherry-pick. Closing leaves the operation in progress (banner).",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "operation": {"enum": [null, "merge", "rebase", "cherryPick"]},
-          "conflicts": {"type": "array", "items": {"type": "string"}}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/ConflictsModel"},
       "actions": {
         "conflict.useOurs": {"do": "Op.ResolveConflictedFile", "payload": {"$ref": "#/$defs/Path"}},
         "conflict.useTheirs": {"do": "Op.ResolveConflictedFile", "payload": {"$ref": "#/$defs/Path"}},
@@ -1506,13 +773,7 @@
       "kind": "dialog",
       "comment": "Settings: Accounts, Integrations, Copilot, Git, Appearance, Notifications, Prompts, Advanced, Accessibility.",
       "form": "AppSettingsDialog",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/IdentityForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/IdentityModel"},
       "actions": {
         "dialog.submit": {"do": "Op.SaveAppSettings", "validForm": true},
         "dialog.cancel": {"do": "back"},
@@ -1533,13 +794,7 @@
       "kind": "dialog",
       "comment": "† Sign in to GitHub.com (browser OAuth) or a GitHub Enterprise host.",
       "form": "SignInDialog",
-      "viewModel": {
-        "properties": {
-          "activity": {"type": "array", "items": {"$ref": "#/$defs/InFlight"}},
-          "notice": {"$ref": "#/$defs/Notice"},
-          "form": {"$ref": "#/$defs/SignInForm"}
-        }
-      },
+      "viewModel": {"$ref": "#/$defs/SignInModel"},
       "actions": {"dialog.submit": {"do": "Op.SignIn", "validForm": true}, "dialog.cancel": {"do": "back"}}
     },
     "ErrorDialog": {
@@ -1555,9 +810,7 @@
     "ConfirmDiscardChangesDialog": {
       "kind": "dialog",
       "comment": "Confirm discarding file/line/hunk changes (moved to Trash).",
-      "params": {
-        "properties": {"path": {"type": "string", "minLength": 1}, "from": {"type": "integer"}, "to": {"type": "integer"}}
-      },
+      "params": {"$ref": "#/$defs/DiscardParams"},
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {"dialog.submit": {"do": "Op.DiscardChanges"}, "dialog.cancel": {"do": "back"}}
     },
@@ -1601,7 +854,7 @@
     "ConfirmRemoveWorktreeDialog": {
       "kind": "dialog",
       "comment": "† Confirm removing a linked worktree.",
-      "params": {"required": ["worktree"], "properties": {"worktree": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Worktree"},
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {"dialog.submit": {"do": "Op.RemoveWorktree"}, "dialog.cancel": {"do": "back"}}
     },
@@ -1621,7 +874,7 @@
     "ConfirmDeleteTagDialog": {
       "kind": "dialog",
       "comment": "† Delete a local tag.",
-      "params": {"properties": {"sha": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeSha"},
       "viewModel": {"$ref": "#/$defs/ViewModel"},
       "actions": {"dialog.submit": {"do": "Op.DeleteTag"}, "dialog.cancel": {"do": "back"}}
     }
@@ -1843,16 +1096,7 @@
       "comment": "Load accounts, repositories, settings and the last selected repository.",
       "then": "App.Route",
       "errors": {"*": "StartErrorView"},
-      "result": {
-        "type": "object",
-        "required": ["welcomeCompleted", "repositories"],
-        "properties": {
-          "welcomeCompleted": {"type": "boolean"},
-          "repositories": {"type": "array", "items": {"type": "string", "minLength": 1}},
-          "current": {"type": ["string", "null"]},
-          "status": {"$ref": "#/$defs/Status"}
-        }
-      },
+      "result": {"$ref": "#/$defs/AppState"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.CompleteWelcome": {
@@ -1883,51 +1127,29 @@
     "Op.InstallCLI": {"comment": "Install the command-line helper.", "then": "back", "subject": {"$ref": "#/$defs/Subject"}},
     "Op.OpenExternal": {
       "comment": "Open in editor/terminal/Finder/browser/default program (target from params).",
-      "params": {
-        "properties": {
-          "path": {"type": "string", "minLength": 1},
-          "sha": {"type": "string", "minLength": 1},
-          "branch": {"type": "string", "minLength": 1},
-          "repository": {"type": "string", "minLength": 1},
-          "worktree": {"type": "string", "minLength": 1},
-          "topic": {"type": "string", "minLength": 1}
-        }
-      },
+      "params": {"$ref": "#/$defs/OpenExternalParams"},
       "then": "back",
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.CopyToClipboard": {
       "comment": "Copy a name, path, SHA, tag or diff text (what from params).",
-      "params": {
-        "properties": {
-          "path": {"type": "string", "minLength": 1},
-          "sha": {"type": "string", "minLength": 1},
-          "branch": {"type": "string", "minLength": 1},
-          "repository": {"type": "string", "minLength": 1},
-          "text": {"type": "string"}
-        }
-      },
+      "params": {"$ref": "#/$defs/CopyParams"},
       "then": "back",
-      "request": {
-        "type": "object",
-        "required": ["text"],
-        "additionalProperties": false,
-        "properties": {"text": {"type": "string"}}
-      },
+      "request": {"$ref": "#/$defs/ClipboardText"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.CreateRepository": {
       "comment": "git init + optional README/.gitignore/LICENSE + initial commit.",
       "then": "ChangesView",
       "errors": {"Form.Invalid": "stay"},
-      "result": {"$ref": "#/$defs/StatusResult"},
+      "result": {"$ref": "#/$defs/RepositoryResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.AddLocalRepository": {
       "comment": "Register an existing working tree.",
       "then": "ChangesView",
       "errors": {"Form.Invalid": "stay"},
-      "result": {"$ref": "#/$defs/StatusResult"},
+      "result": {"$ref": "#/$defs/RepositoryResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.CloneRepository": {
@@ -1935,7 +1157,7 @@
       "then": "ChangesView",
       "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"},
       "cancellable": true,
-      "result": {"$ref": "#/$defs/StatusResult"},
+      "result": {"$ref": "#/$defs/RepositoryResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.RefreshRemoteRepositories": {
@@ -1961,13 +1183,13 @@
     },
     "Op.RemoveRepository": {
       "comment": "Forget the repository (optionally trash the folder).",
-      "params": {"properties": {"repository": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Subject"},
       "then": "App.Route",
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.SetRepositoryAlias": {
       "comment": "Store a display alias.",
-      "params": {"required": ["repository"], "properties": {"repository": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Repository"},
       "then": "back",
       "errors": {"Form.Invalid": "stay"},
       "result": {"$ref": "#/$defs/StatusResult"},
@@ -1975,14 +1197,14 @@
     },
     "Op.SwitchRepository": {
       "comment": "Select another repository.",
-      "params": {"required": ["repository"], "properties": {"repository": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Repository"},
       "then": "ChangesView",
-      "result": {"$ref": "#/$defs/StatusResult"},
+      "result": {"$ref": "#/$defs/RepositoryResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.SwitchWorktree": {
       "comment": "Select another worktree of the repository.",
-      "params": {"required": ["worktree"], "properties": {"worktree": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Worktree"},
       "then": "ChangesView",
       "result": {"$ref": "#/$defs/StatusResult"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -1996,7 +1218,7 @@
     },
     "Op.RemoveWorktree": {
       "comment": "git worktree remove.",
-      "params": {"required": ["worktree"], "properties": {"worktree": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/Worktree"},
       "then": "back",
       "result": {"$ref": "#/$defs/StatusResult"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -2008,12 +1230,7 @@
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["branch"],
-        "additionalProperties": false,
-        "properties": {"branch": {"type": "string", "minLength": 1}}
-      },
+      "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.Pull": {
@@ -2023,12 +1240,7 @@
       "errors": {"Git.MergeConflict": "ConflictsDialog", "Auth.Required": "SignInDialog"},
       "cancellable": true,
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["branch"],
-        "additionalProperties": false,
-        "properties": {"branch": {"type": "string", "minLength": 1}}
-      },
+      "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.Push": {
@@ -2038,12 +1250,7 @@
       "errors": {"Git.PushRejected": "PushRejectedDialog", "Auth.Required": "SignInDialog"},
       "cancellable": true,
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["branch"],
-        "additionalProperties": false,
-        "properties": {"branch": {"type": "string", "minLength": 1}}
-      },
+      "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.ForcePush": {
@@ -2053,12 +1260,7 @@
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["branch"],
-        "additionalProperties": false,
-        "properties": {"branch": {"type": "string", "minLength": 1}}
-      },
+      "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.PublishBranch": {
@@ -2068,57 +1270,37 @@
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["branch"],
-        "additionalProperties": false,
-        "properties": {"branch": {"type": "string", "minLength": 1}}
-      },
+      "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.CreateBranch": {
       "comment": "git branch <name> [<commit>]; then check it out.",
-      "params": {"properties": {"sha": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeSha"},
       "then": {"replace": "Checkout.Route"},
       "errors": {"Form.Invalid": "stay"},
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["name", "from"],
-        "additionalProperties": false,
-        "properties": {"name": {"type": "string", "minLength": 1}, "from": {"type": ["string", "null"]}}
-      },
+      "request": {"$ref": "#/$defs/CreateBranchRequest"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.CheckoutBranch": {
       "comment": "git switch, carrying uncommitted changes.",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeBranch"},
       "then": "back",
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["branch", "stash"],
-        "additionalProperties": false,
-        "properties": {"branch": {"type": "string", "minLength": 1}, "stash": {"type": "boolean"}}
-      },
+      "request": {"$ref": "#/$defs/CheckoutRequest"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.StashAndCheckout": {
       "comment": "Stash changes on the current branch, then switch.",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeBranch"},
       "then": "back",
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["branch", "stash"],
-        "additionalProperties": false,
-        "properties": {"branch": {"type": "string", "minLength": 1}, "stash": {"type": "boolean"}}
-      },
+      "request": {"$ref": "#/$defs/CheckoutRequest"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.CheckoutPullRequest": {
       "comment": "Fetch and check out a pull request's head branch.",
-      "params": {"required": ["number"], "properties": {"number": {"type": "integer"}}},
+      "params": {"$ref": "#/$defs/PullRequestNumber"},
       "then": "back",
       "errors": {"Auth.Required": "SignInDialog"},
       "result": {"$ref": "#/$defs/StatusResult"},
@@ -2132,7 +1314,7 @@
     },
     "Op.RenameBranch": {
       "comment": "git branch -m.",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeBranch"},
       "then": "back",
       "errors": {"Form.Invalid": "stay"},
       "result": {"$ref": "#/$defs/StatusResult"},
@@ -2140,7 +1322,7 @@
     },
     "Op.DeleteBranch": {
       "comment": "git branch -D (+ optional remote delete).",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeBranch"},
       "then": "back",
       "errors": {"Auth.Required": "SignInDialog"},
       "result": {"$ref": "#/$defs/StatusResult"},
@@ -2148,16 +1330,11 @@
     },
     "Op.Merge": {
       "comment": "Merge / squash-merge / rebase-merge the chosen branch into the current one.",
-      "params": {"properties": {"from": {"const": "default"}}},
+      "params": {"$ref": "#/$defs/MergeFrom"},
       "then": "home",
       "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}},
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["branch", "strategy"],
-        "additionalProperties": false,
-        "properties": {"branch": {"type": "string", "minLength": 1}, "strategy": {"enum": ["merge", "squash", "rebase"]}}
-      },
+      "request": {"$ref": "#/$defs/MergeRequest"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.Rebase": {
@@ -2169,13 +1346,7 @@
     },
     "Op.CherryPick": {
       "comment": "Cherry-pick commit(s) onto a branch.",
-      "params": {
-        "properties": {
-          "sha": {"type": "string", "minLength": 1},
-          "shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-          "onto": {"type": "string", "minLength": 1}
-        }
-      },
+      "params": {"$ref": "#/$defs/CherryPickParams"},
       "then": "home",
       "errors": {"Form.Invalid": "stay", "Git.MergeConflict": {"replace": "ConflictsDialog"}},
       "result": {"$ref": "#/$defs/StatusResult"},
@@ -2186,17 +1357,12 @@
       "params": {"$ref": "#/$defs/Path"},
       "then": "stay",
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["path", "choice"],
-        "additionalProperties": false,
-        "properties": {"path": {"type": "string", "minLength": 1}, "choice": {"enum": ["ours", "theirs", "undo"]}}
-      },
+      "request": {"$ref": "#/$defs/ResolveConflictRequest"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.OpenConflictExternally": {
       "comment": "Open a conflicted file in an editor/Finder/terminal.",
-      "params": {"properties": {"path": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybePath"},
       "then": "stay",
       "subject": {"$ref": "#/$defs/Subject"}
     },
@@ -2222,67 +1388,36 @@
     "Op.LoadDiff": {
       "comment": "Load the diff for the selected file, commit(s) or stash file; expand context.",
       "mode": "concurrent",
-      "params": {
-        "properties": {
-          "path": {"type": "string", "minLength": 1},
-          "shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-          "hunk": {"type": "integer"},
-          "direction": {"type": "string"}
-        }
-      },
+      "params": {"$ref": "#/$defs/LoadDiffParams"},
       "then": "back",
-      "request": {
-        "type": "object",
-        "required": ["kind"],
-        "additionalProperties": false,
-        "properties": {
-          "kind": {"enum": ["working", "commit", "commits", "stash", "expand"]},
-          "path": {"type": ["string", "null"]},
-          "shas": {"type": "array", "items": {"type": "string", "minLength": 1}},
-          "hunk": {"type": ["integer", "null"]},
-          "direction": {"enum": [null, "up", "down"]},
-          "wholeFile": {"type": "boolean"}
-        }
-      },
-      "result": {
-        "type": "object",
-        "required": ["diff"],
-        "properties": {
-          "diff": {
-            "type": "object",
-            "required": ["canExpand"],
-            "additionalProperties": false,
-            "properties": {"path": {"type": ["string", "null"]}, "canExpand": {"type": "boolean"}}
-          },
-          "status": {"$ref": "#/$defs/Status"}
-        }
-      },
+      "request": {"$ref": "#/$defs/DiffRequest"},
+      "result": {"$ref": "#/$defs/DiffResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.LoadCompare": {
       "comment": "Compute ahead/behind commit lists against the compare branch.",
       "mode": "concurrent",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeBranch"},
       "then": "stay",
-      "result": {"$ref": "#/$defs/StatusResult"},
+      "result": {"$ref": "#/$defs/CompareResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.LoadPullRequestPreview": {
       "comment": "Compute the PR diff against the chosen base.",
       "mode": "concurrent",
-      "params": {"properties": {"branch": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeBranch"},
       "then": "stay",
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.UpdatePartialSelection": {
       "comment": "Update which files/hunks/lines are included in the next commit.",
       "mode": "concurrent",
-      "params": {"properties": {"path": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybePath"},
       "then": "stay"
     },
     "Op.SaveDiffSettings": {
       "comment": "Persist hide-whitespace and unified/split.",
-      "params": {"properties": {"layout": {"type": "string"}}},
+      "params": {"$ref": "#/$defs/SaveDiffSettingsParams"},
       "then": "stay",
       "result": {"$ref": "#/$defs/StatusResult"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -2290,20 +1425,18 @@
     "Op.SetCommitOption": {
       "comment": "Toggle a commit option (bypass hooks, signed-off-by, allow empty).",
       "mode": "concurrent",
-      "params": {"required": ["option"], "properties": {"option": {"type": "string"}}},
+      "params": {"$ref": "#/$defs/SetCommitOptionParams"},
       "then": "back"
     },
     "Op.SetMergeStrategy": {
       "comment": "Choose the strategy for the compare-view merge button.",
       "mode": "concurrent",
-      "params": {"required": ["strategy"], "properties": {"strategy": {"type": "string"}}},
+      "params": {"$ref": "#/$defs/SetMergeStrategyParams"},
       "then": "back"
     },
     "Op.DiscardChanges": {
       "comment": "Discard file/line/hunk changes, or all changes (to Trash).",
-      "params": {
-        "properties": {"path": {"type": "string", "minLength": 1}, "from": {"type": "integer"}, "to": {"type": "integer"}}
-      },
+      "params": {"$ref": "#/$defs/DiscardParams"},
       "then": "back",
       "result": {"$ref": "#/$defs/StatusResult"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -2326,18 +1459,7 @@
       "then": "back",
       "errors": {"Form.Invalid": "stay"},
       "result": {"$ref": "#/$defs/StatusResult"},
-      "request": {
-        "type": "object",
-        "required": ["summary", "description", "paths", "allowEmpty", "options"],
-        "additionalProperties": false,
-        "properties": {
-          "summary": {"type": "string", "minLength": 1},
-          "description": {"type": "string"},
-          "paths": {"type": "array", "items": {"type": "string", "minLength": 1}},
-          "allowEmpty": {"type": "boolean"},
-          "options": {"type": "array", "items": {"enum": ["bypassHooks", "signedOffBy"]}}
-        }
-      },
+      "request": {"$ref": "#/$defs/CommitRequest"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.AmendCommit": {
@@ -2356,7 +1478,7 @@
     "Op.UndoCommit": {
       "comment": "Soft-reset HEAD~1, restoring the message into the form.",
       "then": "back",
-      "result": {"$ref": "#/$defs/StatusResult"},
+      "result": {"$ref": "#/$defs/UndoCommitResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
     "Op.StashAll": {
@@ -2402,13 +1524,7 @@
     },
     "Op.ReorderCommits": {
       "comment": "Interactive rebase to move commits.",
-      "params": {
-        "required": ["shas"],
-        "properties": {
-          "shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-          "onto": {"type": "string", "minLength": 1}
-        }
-      },
+      "params": {"$ref": "#/$defs/CommitsOnto"},
       "then": "HistoryView",
       "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}},
       "result": {"$ref": "#/$defs/StatusResult"},
@@ -2416,13 +1532,7 @@
     },
     "Op.SquashCommits": {
       "comment": "Interactive rebase to squash commits.",
-      "params": {
-        "required": ["shas"],
-        "properties": {
-          "shas": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
-          "onto": {"type": "string", "minLength": 1}
-        }
-      },
+      "params": {"$ref": "#/$defs/CommitsOnto"},
       "then": "HistoryView",
       "errors": {"Git.MergeConflict": {"replace": "ConflictsDialog"}},
       "result": {"$ref": "#/$defs/StatusResult"},
@@ -2430,7 +1540,7 @@
     },
     "Op.CreateTag": {
       "comment": "git tag.",
-      "params": {"properties": {"sha": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeSha"},
       "then": "back",
       "errors": {"Form.Invalid": "stay"},
       "result": {"$ref": "#/$defs/StatusResult"},
@@ -2438,7 +1548,7 @@
     },
     "Op.DeleteTag": {
       "comment": "git tag -d.",
-      "params": {"properties": {"sha": {"type": "string", "minLength": 1}}},
+      "params": {"$ref": "#/$defs/MaybeSha"},
       "then": "back",
       "result": {"$ref": "#/$defs/StatusResult"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -2447,21 +1557,1157 @@
       "comment": "Load another page of commits for the history list.",
       "mode": "concurrent",
       "then": "stay",
-      "request": {
-        "type": "object",
-        "required": ["offset", "limit"],
-        "additionalProperties": false,
-        "properties": {"offset": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 1}}
+      "request": {"$ref": "#/$defs/HistoryPage"},
+      "result": {"$ref": "#/$defs/HistoryResult"},
+      "subject": {"$ref": "#/$defs/Subject"}
+    }
+  },
+  "$defs": {
+    "Path": {
+      "type": "object",
+      "properties": {"path": {"type": "string"}},
+      "required": ["path"],
+      "additionalProperties": false
+    },
+    "Branch": {
+      "type": "object",
+      "properties": {"branch": {"type": "string"}},
+      "required": ["branch"],
+      "additionalProperties": false
+    },
+    "Commit": {
+      "type": "object",
+      "properties": {"sha": {"type": "string"}},
+      "required": ["sha"],
+      "additionalProperties": false
+    },
+    "LineRange": {
+      "type": "object",
+      "properties": {"path": {"type": "string"}, "from": {"type": "integer"}, "to": {"type": "integer"}},
+      "required": ["path", "from", "to"],
+      "additionalProperties": false
+    },
+    "Hunk": {
+      "type": "object",
+      "properties": {"path": {"type": "string"}, "hunk": {"type": "integer"}},
+      "required": ["path", "hunk"],
+      "additionalProperties": false
+    },
+    "CommitInfo": {
+      "type": "object",
+      "properties": {
+        "sha": {"type": "string"},
+        "summary": {"type": "string"},
+        "pushed": {"type": "boolean"},
+        "tags": {"type": "array", "items": {"type": "string"}}
       },
-      "result": {
-        "type": "object",
-        "required": ["commits", "total"],
-        "properties": {
-          "commits": {"type": "array", "items": {"$ref": "#/$defs/CommitInfo"}},
-          "total": {"type": "integer", "minimum": 0}
+      "required": ["sha", "summary", "pushed", "tags"],
+      "additionalProperties": false
+    },
+    "ChangeKind": {"enum": ["new", "modified", "deleted"]},
+    "Change": {
+      "type": "object",
+      "properties": {"path": {"type": "string"}, "kind": {"$ref": "#/$defs/ChangeKind"}},
+      "required": ["path", "kind"],
+      "additionalProperties": false
+    },
+    "Operation": {"enum": ["merge", "rebase", "cherryPick"]},
+    "Status": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "description": "A git status snapshot is versioned: executors return a fresh one with every result, and a higher version is newer.",
+          "type": "integer"
+        },
+        "repository": {"description": "The path of the repository; this identifies it.", "type": ["string", "null"]},
+        "branch": {"type": "string"},
+        "defaultBranch": {"type": "string"},
+        "branches": {"type": "array", "items": {"type": "string"}},
+        "published": {"type": "array", "items": {"type": "string"}},
+        "remote": {"type": "boolean"},
+        "ahead": {"type": "integer"},
+        "behind": {"type": "integer"},
+        "unpushedTags": {"type": "integer"},
+        "changes": {"type": "array", "items": {"$ref": "#/$defs/Change"}},
+        "stash": {"type": "boolean"},
+        "operation": {"anyOf": [{"$ref": "#/$defs/Operation"}, {"type": "null"}]},
+        "conflicts": {"type": "array", "items": {"type": "string"}},
+        "commits": {
+          "description": "The newest commits (first page); commits[0] is HEAD.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/CommitInfo"}
+        },
+        "totalCommits": {"type": "integer"}
+      },
+      "required": [
+        "version",
+        "branch",
+        "defaultBranch",
+        "branches",
+        "published",
+        "remote",
+        "ahead",
+        "behind",
+        "unpushedTags",
+        "changes",
+        "stash",
+        "conflicts",
+        "commits",
+        "totalCommits"
+      ],
+      "additionalProperties": false
+    },
+    "StatusResult": {
+      "type": "object",
+      "properties": {"status": {"$ref": "#/$defs/Status"}},
+      "required": ["status"],
+      "additionalProperties": false
+    },
+    "RepositoryResult": {
+      "type": "object",
+      "properties": {
+        "status": {"$ref": "#/$defs/Status"},
+        "repository": {"description": "The path of the repository the operation made current.", "type": "string"}
+      },
+      "required": ["status", "repository"],
+      "additionalProperties": false
+    },
+    "CompareResult": {
+      "type": "object",
+      "properties": {
+        "status": {"$ref": "#/$defs/Status"},
+        "ahead": {
+          "description": "The commits the branch has that the compared one hasn't.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "behind": {
+          "description": "The commits the compared branch has that the branch hasn't.",
+          "type": "array",
+          "items": {"type": "string"}
         }
       },
-      "subject": {"$ref": "#/$defs/Subject"}
+      "required": ["status", "ahead", "behind"],
+      "additionalProperties": false
+    },
+    "UndoCommitResult": {
+      "type": "object",
+      "properties": {
+        "status": {"$ref": "#/$defs/Status"},
+        "message": {"description": "The message of the commit that was undone, for the commit form.", "type": "string"}
+      },
+      "required": ["status", "message"],
+      "additionalProperties": false
+    },
+    "Subject": {
+      "type": "object",
+      "properties": {"repository": {"type": ["string", "null"]}},
+      "additionalProperties": false
+    },
+    "Progress": {
+      "type": "object",
+      "properties": {"phase": {"type": ["string", "null"]}, "percent": {"type": ["number", "null"]}},
+      "additionalProperties": false
+    },
+    "InFlight": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "integer"},
+        "op": {"type": "string"},
+        "task": {"type": ["string", "null"]},
+        "progress": {"anyOf": [{"$ref": "#/$defs/Progress"}, {"type": "null"}]}
+      },
+      "required": ["id", "op"],
+      "additionalProperties": false
+    },
+    "Notice": {
+      "type": "object",
+      "properties": {
+        "op": {"type": "string"},
+        "task": {"type": ["string", "null"]},
+        "error": {"type": "string"},
+        "cause": {"type": "string"}
+      },
+      "required": ["op", "error", "cause"],
+      "additionalProperties": false
+    },
+    "ViewModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "IdentityFields": {
+      "type": "object",
+      "properties": {"name": {"type": ["string", "null"]}, "email": {"type": ["string", "null"]}},
+      "additionalProperties": false
+    },
+    "NameFields": {"type": "object", "properties": {"name": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "PathFields": {"type": "object", "properties": {"path": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "CloneFields": {
+      "type": "object",
+      "properties": {"source": {"type": ["string", "null"]}, "path": {"type": ["string", "null"]}},
+      "additionalProperties": false
+    },
+    "RemoteFields": {
+      "type": "object",
+      "properties": {"remoteUrl": {"type": ["string", "null"]}},
+      "additionalProperties": false
+    },
+    "AliasFields": {"type": "object", "properties": {"alias": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "WorktreeFields": {
+      "type": "object",
+      "properties": {
+        "name": {"type": ["string", "null"]},
+        "path": {"type": ["string", "null"]},
+        "branch": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "CommitMessageFields": {
+      "type": "object",
+      "properties": {"summary": {"type": ["string", "null"]}, "description": {"type": ["string", "null"]}},
+      "additionalProperties": false
+    },
+    "CreateRepositoryFields": {
+      "type": "object",
+      "properties": {
+        "name": {"type": ["string", "null"]},
+        "path": {"type": ["string", "null"]},
+        "description": {"type": ["string", "null"]},
+        "readme": {"type": ["boolean", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "CreateRepositoryMessages": {
+      "type": "object",
+      "properties": {
+        "name": {"type": ["string", "null"]},
+        "path": {"type": ["string", "null"]},
+        "description": {"type": ["string", "null"]},
+        "readme": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "PublishRepositoryFields": {
+      "type": "object",
+      "properties": {
+        "name": {"type": ["string", "null"]},
+        "description": {"type": ["string", "null"]},
+        "keepPrivate": {"type": ["boolean", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "PublishRepositoryMessages": {
+      "type": "object",
+      "properties": {
+        "name": {"type": ["string", "null"]},
+        "description": {"type": ["string", "null"]},
+        "keepPrivate": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "BranchPickFields": {"type": "object", "properties": {"branch": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "MergeOrSquash": {"enum": ["merge", "squash"]},
+    "MergeFields": {
+      "type": "object",
+      "properties": {
+        "branch": {"type": ["string", "null"]},
+        "strategy": {"anyOf": [{"$ref": "#/$defs/MergeOrSquash"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "MergeMessages": {
+      "type": "object",
+      "properties": {"branch": {"type": ["string", "null"]}, "strategy": {"type": ["string", "null"]}},
+      "additionalProperties": false
+    },
+    "SignInFields": {
+      "type": "object",
+      "properties": {"enterprise": {"type": ["boolean", "null"]}, "host": {"type": ["string", "null"]}},
+      "additionalProperties": false
+    },
+    "SignInMessages": {
+      "type": "object",
+      "properties": {"enterprise": {"type": ["string", "null"]}, "host": {"type": ["string", "null"]}},
+      "additionalProperties": false
+    },
+    "IdentityForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/IdentityFields"},
+        "hints": {"$ref": "#/$defs/IdentityFields"},
+        "values": {"$ref": "#/$defs/IdentityFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "NameForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/NameFields"},
+        "hints": {"$ref": "#/$defs/NameFields"},
+        "values": {"$ref": "#/$defs/NameFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "PathForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/PathFields"},
+        "hints": {"$ref": "#/$defs/PathFields"},
+        "values": {"$ref": "#/$defs/PathFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "CloneForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/CloneFields"},
+        "hints": {"$ref": "#/$defs/CloneFields"},
+        "values": {"$ref": "#/$defs/CloneFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "RemoteForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/RemoteFields"},
+        "hints": {"$ref": "#/$defs/RemoteFields"},
+        "values": {"$ref": "#/$defs/RemoteFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "AliasForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/AliasFields"},
+        "hints": {"$ref": "#/$defs/AliasFields"},
+        "values": {"$ref": "#/$defs/AliasFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "WorktreeForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/WorktreeFields"},
+        "hints": {"$ref": "#/$defs/WorktreeFields"},
+        "values": {"$ref": "#/$defs/WorktreeFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "CommitMessageForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/CommitMessageFields"},
+        "hints": {"$ref": "#/$defs/CommitMessageFields"},
+        "values": {"$ref": "#/$defs/CommitMessageFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "CreateRepositoryForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/CreateRepositoryMessages"},
+        "hints": {"$ref": "#/$defs/CreateRepositoryMessages"},
+        "values": {"$ref": "#/$defs/CreateRepositoryFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "PublishRepositoryForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/PublishRepositoryMessages"},
+        "hints": {"$ref": "#/$defs/PublishRepositoryMessages"},
+        "values": {"$ref": "#/$defs/PublishRepositoryFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "BranchPickForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/BranchPickFields"},
+        "hints": {"$ref": "#/$defs/BranchPickFields"},
+        "values": {"$ref": "#/$defs/BranchPickFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "MergeForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/MergeMessages"},
+        "hints": {"$ref": "#/$defs/MergeMessages"},
+        "values": {"$ref": "#/$defs/MergeFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "SignInForm": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"$ref": "#/$defs/SignInMessages"},
+        "hints": {"$ref": "#/$defs/SignInMessages"},
+        "values": {"$ref": "#/$defs/SignInFields"}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "Prompts": {
+      "type": "object",
+      "properties": {
+        "removingRepositories": {"type": ["boolean", "null"]},
+        "discardingChanges": {"type": ["boolean", "null"]},
+        "discardingChangesPermanently": {"type": ["boolean", "null"]},
+        "discardingStash": {"type": ["boolean", "null"]},
+        "checkingOutCommit": {"type": ["boolean", "null"]},
+        "forcePushing": {"type": ["boolean", "null"]},
+        "undoCommit": {"type": ["boolean", "null"]},
+        "overridingCommitMessage": {"type": ["boolean", "null"]},
+        "removingWorktrees": {"type": ["boolean", "null"]},
+        "committingHiddenChanges": {"type": ["boolean", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "BranchSwitchBehavior": {"enum": ["ask", "bring", "stash"]},
+    "Settings": {
+      "type": "object",
+      "properties": {
+        "prompts": {"anyOf": [{"$ref": "#/$defs/Prompts"}, {"type": "null"}]},
+        "branchSwitchBehavior": {"anyOf": [{"$ref": "#/$defs/BranchSwitchBehavior"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "Form": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errors": {"type": "object", "additionalProperties": {"type": "string"}},
+        "hints": {"type": "object", "additionalProperties": {"type": "string"}},
+        "values": {"type": "object", "additionalProperties": {}}
+      },
+      "required": ["valid", "errors", "hints", "values"],
+      "additionalProperties": false
+    },
+    "App": {
+      "type": "object",
+      "properties": {"welcomeCompleted": {"type": "boolean"}, "hasRepositories": {"type": "boolean"}},
+      "required": ["welcomeCompleted", "hasRepositories"],
+      "additionalProperties": false
+    },
+    "RemoteStatus": {
+      "enum": ["unpublishedRepository", "unpublishedBranch", "upToDate", "ahead", "behind", "diverged", "busy"]
+    },
+    "Repo": {
+      "type": "object",
+      "properties": {
+        "remoteStatus": {"$ref": "#/$defs/RemoteStatus"},
+        "hasChanges": {"type": "boolean"},
+        "hasIncludedChanges": {"type": "boolean"},
+        "allowEmptyCommit": {"type": "boolean"},
+        "amending": {"type": "boolean"},
+        "canUndoCommit": {"type": "boolean"},
+        "hasStash": {"type": "boolean"},
+        "branchIsDefault": {"type": "boolean"},
+        "actsOnDefaultBranch": {
+          "description": "The branch that branch actions act on (the one of the open BranchContextMenu, else the current one) is the default branch.",
+          "type": "boolean"
+        },
+        "branchPublished": {"type": "boolean"},
+        "hasGitHubRemote": {"type": "boolean"},
+        "operation": {"anyOf": [{"$ref": "#/$defs/Operation"}, {"type": "null"}]},
+        "conflictedFiles": {"type": "integer"}
+      },
+      "required": [
+        "remoteStatus",
+        "hasChanges",
+        "hasIncludedChanges",
+        "allowEmptyCommit",
+        "amending",
+        "canUndoCommit",
+        "hasStash",
+        "branchIsDefault",
+        "actsOnDefaultBranch",
+        "branchPublished",
+        "hasGitHubRemote",
+        "conflictedFiles"
+      ],
+      "additionalProperties": false
+    },
+    "Selection": {
+      "type": "object",
+      "properties": {
+        "file": {"type": ["string", "null"]},
+        "diffShown": {"type": "boolean"},
+        "diffCanExpand": {"type": "boolean"},
+        "commitIsHead": {"type": "boolean"},
+        "commitPushed": {"type": "boolean"},
+        "commitHasTag": {"type": "boolean"}
+      },
+      "required": ["diffShown", "diffCanExpand", "commitIsHead", "commitPushed", "commitHasTag"],
+      "additionalProperties": false
+    },
+    "History": {
+      "type": "object",
+      "properties": {"comparing": {"type": "boolean"}, "hasMore": {"type": "boolean"}},
+      "required": ["comparing", "hasMore"],
+      "additionalProperties": false
+    },
+    "StatePrompts": {
+      "type": "object",
+      "properties": {
+        "removingRepositories": {"type": "boolean"},
+        "discardingChanges": {"type": "boolean"},
+        "discardingChangesPermanently": {"type": "boolean"},
+        "discardingStash": {"type": "boolean"},
+        "checkingOutCommit": {"type": "boolean"},
+        "forcePushing": {"type": "boolean"},
+        "undoCommit": {"type": "boolean"},
+        "overridingCommitMessage": {"type": "boolean"},
+        "removingWorktrees": {"type": "boolean"},
+        "committingHiddenChanges": {"type": "boolean"}
+      },
+      "required": [
+        "removingRepositories",
+        "discardingChanges",
+        "discardingChangesPermanently",
+        "discardingStash",
+        "checkingOutCommit",
+        "forcePushing",
+        "undoCommit",
+        "overridingCommitMessage",
+        "removingWorktrees",
+        "committingHiddenChanges"
+      ],
+      "additionalProperties": false
+    },
+    "StateSettings": {
+      "type": "object",
+      "properties": {
+        "prompts": {"$ref": "#/$defs/StatePrompts"},
+        "branchSwitchBehavior": {"$ref": "#/$defs/BranchSwitchBehavior"}
+      },
+      "required": ["prompts", "branchSwitchBehavior"],
+      "additionalProperties": false
+    },
+    "Forms": {
+      "type": "object",
+      "properties": {
+        "WelcomeConfigureGit": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "CreateRepositoryDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "AddLocalRepositoryDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "CloneRepositoryDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "PublishRepositoryDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "RepositorySettingsDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "CreateAliasDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "AddWorktreeDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "CreateBranchDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "RenameBranchDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "MergeDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "RebaseDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "CreateTagDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "CherryPickDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "AppSettingsDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "SignInDialog": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]},
+        "CommitMessageForm": {"anyOf": [{"$ref": "#/$defs/Form"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "State": {
+      "type": "object",
+      "properties": {
+        "app": {"$ref": "#/$defs/App"},
+        "repo": {"$ref": "#/$defs/Repo"},
+        "selection": {"$ref": "#/$defs/Selection"},
+        "history": {"$ref": "#/$defs/History"},
+        "settings": {"$ref": "#/$defs/StateSettings"},
+        "forms": {"$ref": "#/$defs/Forms"}
+      },
+      "required": ["app", "repo", "selection", "history", "settings", "forms"],
+      "additionalProperties": false
+    },
+    "HelpTopic": {"enum": ["reportIssue", "contactSupport", "userGuides", "keyboardShortcuts", "logs"]},
+    "HelpOpen": {
+      "type": "object",
+      "properties": {"topic": {"$ref": "#/$defs/HelpTopic"}},
+      "required": ["topic"],
+      "additionalProperties": false
+    },
+    "IdentityModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/IdentityForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "FileChange": {
+      "type": "object",
+      "properties": {
+        "path": {"type": "string"},
+        "kind": {"$ref": "#/$defs/ChangeKind"},
+        "included": {"type": "boolean"},
+        "selected": {"type": "boolean"}
+      },
+      "required": ["path", "kind", "included", "selected"],
+      "additionalProperties": false
+    },
+    "Layout": {"enum": ["unified", "split"]},
+    "DiffView": {
+      "type": "object",
+      "properties": {
+        "path": {"description": "Null for the diff of a commit.", "type": ["string", "null"]},
+        "canExpand": {"type": "boolean"},
+        "layout": {"$ref": "#/$defs/Layout"},
+        "hideWhitespace": {"type": "boolean"}
+      },
+      "required": ["canExpand", "layout", "hideWhitespace"],
+      "additionalProperties": false
+    },
+    "Banner": {
+      "type": "object",
+      "properties": {"operation": {"$ref": "#/$defs/Operation"}, "conflicts": {"type": "integer"}},
+      "required": ["operation", "conflicts"],
+      "additionalProperties": false
+    },
+    "ChangesModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "branch": {"type": ["string", "null"]},
+        "files": {"type": ["array", "null"], "items": {"$ref": "#/$defs/FileChange"}},
+        "diff": {"anyOf": [{"$ref": "#/$defs/DiffView"}, {"type": "null"}]},
+        "commitButton": {"type": ["string", "null"]},
+        "lastCommit": {"type": ["string", "null"]},
+        "banner": {"anyOf": [{"$ref": "#/$defs/Banner"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/CommitMessageForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "Direction": {"enum": ["up", "down"]},
+    "ExpandDiff": {
+      "type": "object",
+      "properties": {"hunk": {"type": "integer"}, "direction": {"anyOf": [{"$ref": "#/$defs/Direction"}, {"type": "null"}]}},
+      "required": ["hunk"],
+      "additionalProperties": false
+    },
+    "CommitSubmit": {
+      "type": "object",
+      "properties": {"hasChangesHiddenByFilter": {"type": ["boolean", "null"]}},
+      "additionalProperties": false
+    },
+    "CommitList": {
+      "type": "object",
+      "properties": {
+        "total": {"type": "integer"},
+        "loaded": {"type": "integer"},
+        "items": {
+          "description": "The first page; slice reads the others.",
+          "type": "array",
+          "items": {"$ref": "#/$defs/CommitInfo"}
+        }
+      },
+      "required": ["total", "loaded", "items"],
+      "additionalProperties": false
+    },
+    "CompareTab": {"enum": ["ahead", "behind"]},
+    "Compare": {
+      "type": "object",
+      "properties": {
+        "comparing": {"type": "boolean"},
+        "compareBranch": {"type": ["string", "null"]},
+        "tab": {"$ref": "#/$defs/CompareTab"},
+        "ahead": {"type": "array", "items": {"type": "string"}},
+        "behind": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["comparing", "tab", "ahead", "behind"],
+      "additionalProperties": false
+    },
+    "HistoryModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "commits": {"anyOf": [{"$ref": "#/$defs/CommitList"}, {"type": "null"}]},
+        "compare": {"anyOf": [{"$ref": "#/$defs/Compare"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "Shas": {
+      "type": "object",
+      "properties": {"shas": {"type": "array", "items": {"type": "string"}}},
+      "required": ["shas"],
+      "additionalProperties": false
+    },
+    "DropTarget": {"enum": ["commitList", "commit", "branch"]},
+    "CommitDrag": {
+      "type": "object",
+      "properties": {
+        "shas": {"type": "array", "items": {"type": "string"}},
+        "dropTarget": {"$ref": "#/$defs/DropTarget"},
+        "onto": {"type": ["string", "null"]}
+      },
+      "required": ["shas", "dropTarget"],
+      "additionalProperties": false
+    },
+    "StashModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "branch": {"type": ["string", "null"]},
+        "hasStash": {"type": ["boolean", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "ReorderDrag": {
+      "type": "object",
+      "properties": {"shas": {"type": "array", "items": {"type": "string"}}, "onto": {"type": "string"}},
+      "required": ["shas", "onto"],
+      "additionalProperties": false
+    },
+    "RepositoryItem": {
+      "type": "object",
+      "properties": {"path": {"type": "string"}, "name": {"type": "string"}},
+      "required": ["path", "name"],
+      "additionalProperties": false
+    },
+    "RepositoryListModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "repositories": {"type": ["array", "null"], "items": {"$ref": "#/$defs/RepositoryItem"}},
+        "current": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "Repository": {
+      "type": "object",
+      "properties": {"repository": {"type": "string"}},
+      "required": ["repository"],
+      "additionalProperties": false
+    },
+    "BranchItem": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "current": {"type": "boolean"},
+        "isDefault": {"type": "boolean"},
+        "published": {"type": "boolean"}
+      },
+      "required": ["name", "current", "isDefault", "published"],
+      "additionalProperties": false
+    },
+    "BranchListModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "branches": {"type": ["array", "null"], "items": {"$ref": "#/$defs/BranchItem"}}
+      },
+      "additionalProperties": false
+    },
+    "PullRequest": {
+      "type": "object",
+      "properties": {"number": {"type": "integer"}},
+      "required": ["number"],
+      "additionalProperties": false
+    },
+    "Worktree": {
+      "type": "object",
+      "properties": {"worktree": {"type": "string"}},
+      "required": ["worktree"],
+      "additionalProperties": false
+    },
+    "DiffLayout": {
+      "type": "object",
+      "properties": {"layout": {"$ref": "#/$defs/Layout"}},
+      "required": ["layout"],
+      "additionalProperties": false
+    },
+    "CommitOption": {"enum": ["bypassHooks", "signedOffBy", "allowEmpty"]},
+    "CommitOptionToggle": {
+      "type": "object",
+      "properties": {"option": {"$ref": "#/$defs/CommitOption"}},
+      "required": ["option"],
+      "additionalProperties": false
+    },
+    "MergeStrategy": {"enum": ["merge", "squash", "rebase"]},
+    "MergeStrategyChoice": {
+      "type": "object",
+      "properties": {"strategy": {"$ref": "#/$defs/MergeStrategy"}},
+      "required": ["strategy"],
+      "additionalProperties": false
+    },
+    "CreateRepositoryModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/CreateRepositoryForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "PathModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/PathForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "CloneModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/CloneForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "PublishRepositoryModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/PublishRepositoryForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "RemoteModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/RemoteForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "RemoveRepositoryChoice": {
+      "type": "object",
+      "properties": {"moveToTrash": {"type": ["boolean", "null"]}},
+      "additionalProperties": false
+    },
+    "AliasModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/AliasForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "MaybeBranch": {"type": "object", "properties": {"branch": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "WorktreeModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/WorktreeForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "MaybeSha": {"type": "object", "properties": {"sha": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "NameModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/NameForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "LeaveOrBring": {"enum": ["leave", "bring"]},
+    "SwitchBranchChoice": {
+      "type": "object",
+      "properties": {"changes": {"$ref": "#/$defs/LeaveOrBring"}},
+      "required": ["changes"],
+      "additionalProperties": false
+    },
+    "DeleteBranchChoice": {
+      "type": "object",
+      "properties": {"deleteRemote": {"type": ["boolean", "null"]}},
+      "additionalProperties": false
+    },
+    "MergeParams": {
+      "type": "object",
+      "properties": {
+        "branch": {"type": ["string", "null"]},
+        "strategy": {"anyOf": [{"$ref": "#/$defs/MergeOrSquash"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "MergeModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/MergeForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "BranchPickModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/BranchPickForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "ConflictsModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "operation": {"anyOf": [{"$ref": "#/$defs/Operation"}, {"type": "null"}]},
+        "conflicts": {"type": ["array", "null"], "items": {"type": "string"}}
+      },
+      "additionalProperties": false
+    },
+    "SignInModel": {
+      "type": "object",
+      "properties": {
+        "activity": {"type": ["array", "null"], "items": {"$ref": "#/$defs/InFlight"}},
+        "notice": {"anyOf": [{"$ref": "#/$defs/Notice"}, {"type": "null"}]},
+        "form": {"anyOf": [{"$ref": "#/$defs/SignInForm"}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "DiscardParams": {
+      "type": "object",
+      "properties": {
+        "path": {"type": ["string", "null"]},
+        "from": {"type": ["integer", "null"]},
+        "to": {"type": ["integer", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "AppState": {
+      "type": "object",
+      "properties": {
+        "welcomeCompleted": {"type": "boolean"},
+        "repositories": {"type": "array", "items": {"type": "string"}},
+        "current": {"type": ["string", "null"]},
+        "status": {"anyOf": [{"$ref": "#/$defs/Status"}, {"type": "null"}]},
+        "account": {
+          "description": "The account signed in, if any.",
+          "anyOf": [{"$ref": "#/$defs/Account"}, {"type": "null"}]
+        },
+        "identity": {
+          "description": "The name and email of git's config.",
+          "anyOf": [{"$ref": "#/$defs/Identity"}, {"type": "null"}]
+        },
+        "settings": {
+          "description": "What is left out keeps its default.",
+          "anyOf": [{"$ref": "#/$defs/Settings"}, {"type": "null"}]
+        }
+      },
+      "required": ["welcomeCompleted", "repositories"],
+      "additionalProperties": false
+    },
+    "Account": {
+      "type": "object",
+      "properties": {"login": {"type": "string"}, "host": {"type": ["string", "null"]}},
+      "required": ["login"],
+      "additionalProperties": false
+    },
+    "Identity": {
+      "type": "object",
+      "properties": {"name": {"type": "string"}, "email": {"type": "string"}},
+      "required": ["name", "email"],
+      "additionalProperties": false
+    },
+    "OpenExternalParams": {
+      "type": "object",
+      "properties": {
+        "path": {"type": ["string", "null"]},
+        "sha": {"type": ["string", "null"]},
+        "branch": {"type": ["string", "null"]},
+        "repository": {"type": ["string", "null"]},
+        "worktree": {"type": ["string", "null"]},
+        "topic": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "CopyParams": {
+      "type": "object",
+      "properties": {
+        "path": {"type": ["string", "null"]},
+        "sha": {"type": ["string", "null"]},
+        "branch": {"type": ["string", "null"]},
+        "repository": {"type": ["string", "null"]},
+        "text": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "ClipboardText": {
+      "type": "object",
+      "properties": {"text": {"type": "string"}},
+      "required": ["text"],
+      "additionalProperties": false
+    },
+    "CreateBranchRequest": {
+      "type": "object",
+      "properties": {"name": {"type": "string"}, "from": {"type": ["string", "null"]}},
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "CheckoutRequest": {
+      "type": "object",
+      "properties": {"branch": {"type": "string"}, "stash": {"type": "boolean"}},
+      "required": ["branch", "stash"],
+      "additionalProperties": false
+    },
+    "PullRequestNumber": {
+      "type": "object",
+      "properties": {"number": {"type": "integer"}},
+      "required": ["number"],
+      "additionalProperties": false
+    },
+    "From": {"enum": ["default"]},
+    "MergeFrom": {
+      "type": "object",
+      "properties": {"from": {"anyOf": [{"$ref": "#/$defs/From"}, {"type": "null"}]}},
+      "additionalProperties": false
+    },
+    "MergeRequest": {
+      "type": "object",
+      "properties": {"branch": {"type": "string"}, "strategy": {"$ref": "#/$defs/MergeStrategy"}},
+      "required": ["branch", "strategy"],
+      "additionalProperties": false
+    },
+    "CherryPickParams": {
+      "type": "object",
+      "properties": {
+        "sha": {"type": ["string", "null"]},
+        "shas": {"type": ["array", "null"], "items": {"type": "string"}},
+        "onto": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "ConflictChoice": {"enum": ["ours", "theirs", "undo"]},
+    "ResolveConflictRequest": {
+      "type": "object",
+      "properties": {"path": {"type": "string"}, "choice": {"$ref": "#/$defs/ConflictChoice"}},
+      "required": ["path", "choice"],
+      "additionalProperties": false
+    },
+    "MaybePath": {"type": "object", "properties": {"path": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "LoadDiffParams": {
+      "type": "object",
+      "properties": {
+        "path": {"type": ["string", "null"]},
+        "shas": {"type": ["array", "null"], "items": {"type": "string"}},
+        "hunk": {"type": ["integer", "null"]},
+        "direction": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "DiffKind": {"enum": ["working", "commit", "commits", "stash", "expand"]},
+    "DiffRequest": {
+      "type": "object",
+      "properties": {
+        "kind": {"$ref": "#/$defs/DiffKind"},
+        "path": {"type": ["string", "null"]},
+        "shas": {"type": ["array", "null"], "items": {"type": "string"}},
+        "hunk": {"type": ["integer", "null"]},
+        "direction": {"anyOf": [{"$ref": "#/$defs/Direction"}, {"type": "null"}]},
+        "wholeFile": {"type": ["boolean", "null"]}
+      },
+      "required": ["kind"],
+      "additionalProperties": false
+    },
+    "LoadedDiff": {
+      "type": "object",
+      "properties": {"path": {"type": ["string", "null"]}, "canExpand": {"type": "boolean"}},
+      "required": ["canExpand"],
+      "additionalProperties": false
+    },
+    "DiffResult": {
+      "type": "object",
+      "properties": {
+        "diff": {"$ref": "#/$defs/LoadedDiff"},
+        "status": {"anyOf": [{"$ref": "#/$defs/Status"}, {"type": "null"}]}
+      },
+      "required": ["diff"],
+      "additionalProperties": false
+    },
+    "SaveDiffSettingsParams": {"type": "object", "properties": {"layout": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "SetCommitOptionParams": {
+      "type": "object",
+      "properties": {"option": {"type": "string"}},
+      "required": ["option"],
+      "additionalProperties": false
+    },
+    "SetMergeStrategyParams": {
+      "type": "object",
+      "properties": {"strategy": {"type": "string"}},
+      "required": ["strategy"],
+      "additionalProperties": false
+    },
+    "CommitFlag": {"enum": ["bypassHooks", "signedOffBy"]},
+    "CommitRequest": {
+      "type": "object",
+      "properties": {
+        "summary": {"type": "string"},
+        "description": {"type": "string"},
+        "paths": {"type": "array", "items": {"type": "string"}},
+        "allowEmpty": {"type": "boolean"},
+        "options": {"type": "array", "items": {"$ref": "#/$defs/CommitFlag"}}
+      },
+      "required": ["summary", "description", "paths", "allowEmpty", "options"],
+      "additionalProperties": false
+    },
+    "CommitsOnto": {
+      "type": "object",
+      "properties": {"shas": {"type": "array", "items": {"type": "string"}}, "onto": {"type": ["string", "null"]}},
+      "required": ["shas"],
+      "additionalProperties": false
+    },
+    "HistoryPage": {
+      "type": "object",
+      "properties": {"offset": {"type": "integer"}, "limit": {"type": "integer"}},
+      "required": ["offset", "limit"],
+      "additionalProperties": false
+    },
+    "HistoryResult": {
+      "type": "object",
+      "properties": {
+        "commits": {"type": "array", "items": {"$ref": "#/$defs/CommitInfo"}},
+        "total": {"type": "integer"},
+        "status": {"anyOf": [{"$ref": "#/$defs/Status"}, {"type": "null"}]}
+      },
+      "required": ["commits", "total"],
+      "additionalProperties": false
     }
   }
 }

@@ -300,7 +300,7 @@ class TypedRequestsAndResults(unittest.TestCase):
     def test_a_malformed_request_never_leaves_the_core(self):
         d = D().watcher(ahead=1)
         original = gitdesk_app.REQUESTS["Op.Push"]
-        gitdesk_app.REQUESTS["Op.Push"] = lambda app, call: {"branch": ""}  # an app-core bug
+        gitdesk_app.REQUESTS["Op.Push"] = lambda app, call: {"branch": 1}  # an app-core bug
         try:
             d.act("remote.push")
         finally:
