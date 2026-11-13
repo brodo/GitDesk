@@ -1,5 +1,9 @@
 # uim-gen writes the typed Zig interface of the executors
 
+Since [ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md) the runtime, the app core and
+the host work on the generated types too, so the adapter and its conversions go away; the
+generated file stays.
+
 `uim-gen` writes a Zig file from the machine at build time, as it writes the C header: a struct
 for each operation's `request` and `result` and for each error's data, and an adapter that turns
 a typed executor into an `Executor`. The adapter converts the job's `std.json.Value` payload into

@@ -2,7 +2,7 @@
 
 On the C ABI, events and the values the machine has a schema for are C structs since
 [ADR 0019](0019-events-and-values-with-a-schema-cross-the-c-abi-as-structs.md), and the embedded
-JSON Schemas are Ziggy schema types since
+JSON Schemas are Ziggy schema types and runtime data is typed since
 [ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md); the rest stands.
 
 A machine file is a [Ziggy](https://ziggy-lang.io) document. Objects whose keys the format defines

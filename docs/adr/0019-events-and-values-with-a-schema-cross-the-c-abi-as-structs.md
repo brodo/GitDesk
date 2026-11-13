@@ -1,5 +1,9 @@
 # Events and values with a schema cross the C ABI as structs generated from the machine
 
+Since [ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md) the core works on the
+generated types, not on JSON values, and every machine is compiled, so nothing is converted at
+the ABI and no value crosses as JSON text; the rest stands.
+
 An event reaches the shell as a C struct, not as JSON text. The values the machine has a schema
 for (the params of a view, the payload of an action, the payload of an effect and its result)
 cross as C structs too. `uim-gen` makes those structs of the schemas and writes one C header per

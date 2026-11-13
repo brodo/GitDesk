@@ -1,5 +1,10 @@
 # Every value that crosses the C ABI has a schema; the ones the core builds are checked in tests
 
+Since [ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md) these schemas are Ziggy types
+and the compiler checks the values the core builds, so the checks in debug builds, tests and
+simulations go away; values that come into the core are still checked for what a type can't
+hold.
+
 The machine file gets schemas for the values that still cross the C ABI as JSON text: a view's
 `view_model` and its `lists` (the item of each list window `slice` returns), an operation's
 `subject`, the data of each `notify` kind under a top-level `notifications`, and each form's

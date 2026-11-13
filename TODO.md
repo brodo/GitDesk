@@ -39,10 +39,18 @@ below them.
 
 - [ ] **Loader.** Read a `.ziggy-schema` file beside the machine; the machine names types where it
   embeds JSON Schema now. Reject unions with payloads.
-- [ ] **Validator.** Check JSON values against Ziggy types, in place of the JSON Schema validator.
 - [ ] **Checker.** Param compatibility and the state variables of conditions look types up.
-- [ ] **Generators.** The C header and the Zig types use the type names instead of inventing names
-  for inline objects.
+- [ ] **Generators.** One set of `extern struct`s for the header and the Zig side, named after the
+  types instead of invented for inline objects; conditions and invariants as Zig code.
+- [ ] **Typed runtime.** `Runtime(M)` generic over the generated machine, on Zig structs instead of
+  `std.json.Value`; drop the JSON Schema validator and the debug-build checks of the app core.
+- [ ] **Host and C ABI.** Pass the structs through without `cstruct.zig`'s conversion; check only
+  what a type can't hold (enum values out of range, `NULL` strings, invalid UTF-8).
+- [ ] **Typed executors.** Drop the adapter of `Executor.typed`; executors take and return the
+  generated types.
+- [ ] **Simulator.** Make random values from the types.
+- [ ] **Tests.** Generate the small machines of the tests at build time instead of loading them
+  from strings.
 - [ ] **`uim-gen --json`.** Write JSON Schema made from the types, for the Python prototype and for
   editors.
 - [ ] **Convert GitDesk's machine.** Name every inline schema, and keep each constraint as a

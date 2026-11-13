@@ -1,4 +1,4 @@
-# The machine's types are written in Ziggy schema
+# The machine's types are written in Ziggy schema, and the core works on them
 
 The values a machine describes (state, params, payloads, view models, list items, requests,
 subjects, results, error data, notification data and form fields) get their types from a
@@ -13,6 +13,13 @@ GitDesk's machine fits that limit. Ziggy schema's types (`bytes`, `int`, `float`
 `{:}T`, `?T`, closed structs, unions and named types) are that set, written natively. The
 `$ref`s, `required` lists, `additionalProperties: false`, `["string", "null"]` and `.defs`
 of the machine file go away, and doc comments replace `description`.
+
+A machine is always compiled; none is loaded at run time. So the core works on the Zig types
+`uim-gen` writes from the types file, not on `std.json.Value`: the runtime is generic over the
+generated machine, and the state, params, payloads, requests, results, view models and the rest
+are Zig structs from the app core through the runtime to the executors. The C structs of the
+header are the same `extern struct`s, so a value crosses the ABI without being converted. This
+replaces the `std.json.Value` that ADRs 0019 and 0021 kept inside the core.
 
 ## TODO: constraints
 
@@ -45,17 +52,31 @@ place.
   a language that holds much more.
 - **Ziggy schema inside the machine file.** It is its own language, not a Ziggy document, so it
   could only be embedded as strings, which `ziggy fmt` and the Ziggy language server don't read.
+- **Keep `std.json.Value` inside the core and validate it against the Ziggy types.** The runtime
+  stays one non-generic type and could run a machine loaded at run time, which no app needs. It
+  needs a validator for every type, conversions at the ABI and in every typed executor, and checks
+  in debug builds for what the app core builds, all of which the compiler does instead.
 
 ## Consequences
 
-- The runtime validates JSON values against Ziggy types with its own validator; Ziggy's validates
-  Ziggy documents only. It replaces the JSON Schema validator and is smaller.
-- Every type has a name, including view models and their nested objects, so the C and Zig
-  generators no longer invent names for inline objects.
-- `?T` can't tell null from left out, on the JSON side too. The C ABI already reads both as left
-  out.
-- A union whose cases carry no payload is a string in JSON. Unions with payloads are rejected until
-  a JSON form is chosen for them.
-- `uim-gen --json` writes JSON Schema made from the types, for the Python prototype and for
-  editors.
+- The compiler checks what the app core and the executors build. The debug-build checks of
+  [ADR 0022](0022-every-value-crossing-the-abi-has-a-schema.md) and the adapters of
+  [ADR 0021](0021-uim-gen-writes-typed-zig-executor-interfaces.md) go away.
+- The runtime checks only what a type can't hold: a value that comes in over the C ABI with an
+  enum value out of range, a `NULL` string or text that isn't UTF-8.
+- `uim-gen` turns conditions and invariants into Zig code over the typed state; it already checks
+  the paths they read.
+- The simulator makes random values from the types instead of from schemas.
+- Every type has a name, including view models and their nested objects, so the generators no
+  longer invent names for inline objects.
+- A field of type `any` is the only dynamic value left. Where GitDesk's machine has an open object,
+  such as a form's `values`, it becomes `{:}any` or a named struct.
+- `?T` can't tell null from left out. The C ABI already reads both as left out.
+- A union whose cases carry no payload is a C enum. Unions with payloads are rejected until a C
+  layout is chosen for them.
+- Tests generate their machines at build time instead of loading them from strings, and a machine
+  file can no longer be run without a build.
+- The runtime is generic over the machine, which costs compile time and binary size per machine.
+- `uim-gen --json` writes the machine as JSON with JSON Schema made from the types, for the Python
+  prototype and for editors.
 - The library depends on Ziggy's schema parser as well, at 0.3.0 and not yet stable.
