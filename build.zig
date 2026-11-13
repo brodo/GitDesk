@@ -36,7 +36,12 @@ pub fn build(b: *std.Build) void {
     const json_step = b.step("json", "Write " ++ machine_json ++ " from the machine file");
     json_step.dependOn(&update_json.step);
 
+    // The machine file as `ziggy fmt` lays it out.
+    const fmt_step = b.step("fmt", "Lay out the machine file with ziggy fmt");
+    fmt_step.dependOn(uim_build.addMachineFmt(b, uim_dep, &.{machine_file}, false));
+
     const test_step = b.step("test", "Run tests");
+    test_step.dependOn(uim_build.addMachineFmt(b, uim_dep, &.{machine_file}, true));
     const machine_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/gitdesk_machine_test.zig"),

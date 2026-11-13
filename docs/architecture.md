@@ -11,7 +11,8 @@ GitDesk uses it. Its sections have the same numbers as the library's, and each o
 library's section.
 
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine file format
-- [ux/gitdesk-ui.ziggy](ux/gitdesk-ui.ziggy): GitDesk's machine.
+- [ux/gitdesk-ui.ziggy](ux/gitdesk-ui.ziggy): GitDesk's machine. `zig build fmt` lays it out with
+  `ziggy fmt`, and `zig build test` fails when it isn't laid out that way.
   [ux/gitdesk-ui.json](ux/gitdesk-ui.json) is its JSON form, which the prototype reads;
   `zig build json` writes it, and `zig build test` fails when the two differ
 - [prototype/uim](../prototype/uim/README.md): The Python prototype, the executable reference for

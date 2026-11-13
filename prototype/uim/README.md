@@ -59,6 +59,10 @@ Python 3.9+ standard library. The Zig core should behave the same way.
 After an edit to `docs/ux/gitdesk-ui.ziggy`:
 
 ```bash
+zig build fmt
+```
+
+```bash
 zig build json
 ```
 
