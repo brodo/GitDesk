@@ -135,7 +135,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **Timers.** A timer starts `AutoFetch` every few minutes.
 - **The file watcher** posts `notify`. A shell also posts it when the app becomes active again.
 - **Git commands are serialized per repository** by the executors, so a fetch started by a task
-  and a commit started by the user never touch the same repository at once (how they queue is an open question in [todos.md](../todos.md)). Snapshot
+  and a commit started by the user never touch the same repository at once (how they queue is an open question in [TODO.md](../TODO.md)). Snapshot
   versions (§7.1) sort out results that arrive in an awkward order.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
   `gd_send`, `gd_slice` and so on. `zig build header` writes their C header, with the event
