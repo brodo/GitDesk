@@ -3,7 +3,9 @@
 The executable reference for the architecture of [the library](../../uim/docs/architecture.md)
 and of [GitDesk](../../docs/architecture.md), and for
 [the machine format](../../uim/docs/ui-machine-format.md). It runs
-[`docs/ux/gitdesk-ui.json`](../../docs/ux/gitdesk-ui.json) and checks it. It only needs the
+[`docs/ux/gitdesk-ui.json`](../../docs/ux/gitdesk-ui.json) and checks it. That file is the JSON
+form of GitDesk's machine, [`docs/ux/gitdesk-ui.ziggy`](../../docs/ux/gitdesk-ui.ziggy): the
+prototype doesn't read Ziggy, so `zig build json` writes the copy. It only needs the
 Python 3.9+ standard library. The Zig core should behave the same way.
 
 - `uim.py`
@@ -53,6 +55,12 @@ Python 3.9+ standard library. The Zig core should behave the same way.
     results, history paging (architecture.md §7)
 
 ## Run
+
+After an edit to `docs/ux/gitdesk-ui.ziggy`:
+
+```bash
+zig build json
+```
 
 ```bash
 python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json

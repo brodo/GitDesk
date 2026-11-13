@@ -10,6 +10,7 @@
         "build.zig",
         "build.zig.zon",
         "docs/ux/gitdesk-ui.json",
+        "docs/ux/gitdesk-ui.ziggy",
         "test",
         "uim",
     },

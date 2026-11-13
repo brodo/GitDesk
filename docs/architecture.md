@@ -11,7 +11,9 @@ GitDesk uses it. Its sections have the same numbers as the library's, and each o
 library's section.
 
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine file format
-- [ux/gitdesk-ui.json](ux/gitdesk-ui.json): GitDesk's machine
+- [ux/gitdesk-ui.ziggy](ux/gitdesk-ui.ziggy): GitDesk's machine.
+  [ux/gitdesk-ui.json](ux/gitdesk-ui.json) is its JSON form, which the prototype reads;
+  `zig build json` writes it, and `zig build test` fails when the two differ
 - [prototype/uim](../prototype/uim/README.md): The Python prototype, the executable reference for
   both documents
 - [adr/](adr/): The reasons behind the design, as architecture decision records
@@ -135,8 +137,12 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   and a commit started by the user never touch the same repository at once (§8). Snapshot
   versions (§7.1) sort out results that arrive in an awkward order.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
-  `gd_send`, `gd_slice` and so on. Types for Swift, C# and Vala are generated from the machine
-  file.
+  `gd_send`, `gd_slice` and so on. `zig build header` writes their C header, with the event
+  structs, the `GD_VIEW_*` and `GD_OP_*` constants and a struct for each schema of the machine,
+  to `zig-out/include/gitdesk.h`. It is not checked in. Every schema of GitDesk's machine becomes
+  a struct; `zig build test` compares the header's structs and constants with the Zig side
+  ([ADR 0019](adr/0019-events-and-values-with-a-schema-cross-the-c-abi-as-structs.md),
+  [ADR 0017](adr/0017-strings-across-the-c-abi.md)).
 - **In the prototype**, `uim.Host` stands in for the core thread. It turns `Requested` events
   into executor calls and resolves them synchronously, or later with `DEFER`. It doesn't model
   threads.
@@ -191,7 +197,8 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 
 ### 7.3 Typed requests and results
 
-GitDesk shares one `Status` schema (`$defs.Status`) across all git results.
+GitDesk shares one `Status` schema (`$defs.Status`) across all git results. In the C header it is
+the struct `gd_Status`.
 
 ### 7.4 Long lists: pages in the core, windows for the shell
 

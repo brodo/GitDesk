@@ -1,7 +1,10 @@
 # The UI is a declarative machine in GitDesk's own JSON format
 
-Navigation, availability, forms and error routing are described in a hand-edited JSON file
-([docs/ux/gitdesk-ui.json](../ux/gitdesk-ui.json)), which the core checks and runs. They are not
+The JSON syntax of the machine file is replaced by
+[ADR 0018](0018-the-machine-file-is-written-in-ziggy.md); the format and its concepts stand.
+
+Navigation, availability, forms and error routing are described in a hand-edited file
+([docs/ux/gitdesk-ui.ziggy](../ux/gitdesk-ui.ziggy)), which the core checks and runs. They are not
 coded in the shells or in core code. The format is GitDesk's own because the concepts the UI needs
 must be built in, not encoded as extra states. Those concepts are views and a view stack, actions
 with availability rules, payloads, forms and "go back".

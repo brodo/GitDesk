@@ -7,9 +7,18 @@ against the private test repository `brodo/gitdesk-ux-test`
 Items marked **†** exist in GitHub Desktop but are described from general knowledge of the app,
 not from that exploration. Check them before relying on the details.
 
-The state machine that wires these names together is [gitdesk-ui.json](gitdesk-ui.json). It is
-edited by hand, in the format specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). Check it
-after every edit:
+The state machine that wires these names together is [gitdesk-ui.ziggy](gitdesk-ui.ziggy). It is
+edited by hand, in the format specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md).
+[gitdesk-ui.json](gitdesk-ui.json) is a generated copy for the Python prototype. After every edit,
+write the copy again and check the machine with both checkers:
+
+```bash
+zig build json
+```
+
+```bash
+zig build test
+```
 
 ```bash
 python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json
@@ -743,7 +752,7 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
 - Help: Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs
   in Finder → `help.open` (with a `topic`)
 
-## 10. State machine conventions ([gitdesk-ui.json](gitdesk-ui.json))
+## 10. State machine conventions ([gitdesk-ui.ziggy](gitdesk-ui.ziggy))
 
 The format itself (views, the view stack, actions, routes, operations, conditions, forms) is
 specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). GitDesk's machine follows these
@@ -766,7 +775,7 @@ conventions on top of it:
   `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
   confirmation dialogs and operations.
 * **Error routes.** These apply on top of the top-level default `"*"` → `ErrorDialog`:
-  * `Git.MergeConflict` → `{"replace": "ConflictsDialog"}`, so the conflicts dialog takes the
+  * `Git.MergeConflict` → `.{ .replace = "ConflictsDialog" }`, so the conflicts dialog takes the
     place of the merge, rebase or cherry-pick dialog that caused it
   * `Git.PushRejected` → `PushRejectedDialog`
   * `Auth.Required` → `SignInDialog`

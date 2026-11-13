@@ -11,10 +11,30 @@ pub fn build(b: *std.Build) void {
     const uim = uim_dep.module("uim");
 
     // The GitDesk machine, generated from the machine file whenever it changes.
-    const machine = uim_build.addMachine(b, uim_dep, "gitdesk_machine", b.path("docs/ux/gitdesk-ui.json"));
+    const machine_file = b.path("docs/ux/gitdesk-ui.ziggy");
+    const machine = uim_build.addMachine(b, uim_dep, "gitdesk_machine", machine_file);
 
     const gen_step = b.step("gen", "Generate the GitDesk machine and install it to zig-out/src");
     gen_step.dependOn(&b.addInstallFile(machine.source, "src/gitdesk_machine.zig").step);
+
+    // The C header of the core's ABI, for the shells. It is not checked in.
+    const header = uim_build.addMachineHeader(b, uim_dep, "gitdesk.h", machine_file, "gd");
+    const header_step = b.step("header", "Write the C header of the core to zig-out/include/gitdesk.h");
+    header_step.dependOn(&b.addInstallHeaderFile(header, "gitdesk.h").step);
+
+    // The Python prototype reads the machine as JSON. That copy is checked in.
+    const machine_json = "docs/ux/gitdesk-ui.json";
+    const generated_json = uim_build.addMachineJson(
+        b,
+        uim_dep,
+        "gitdesk-ui.json",
+        machine_file,
+        "../../uim/docs/ui-machine.schema.json",
+    );
+    const update_json = b.addUpdateSourceFiles();
+    update_json.addCopyFileToSource(generated_json, machine_json);
+    const json_step = b.step("json", "Write " ++ machine_json ++ " from the machine file");
+    json_step.dependOn(&update_json.step);
 
     const test_step = b.step("test", "Run tests");
     const machine_tests = b.addTest(.{
@@ -25,8 +45,16 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine.module },
+                // The header as a C compiler reads it.
+                .{ .name = "gitdesk_h", .module = b.addTranslateC(.{
+                    .root_source_file = header,
+                    .target = target,
+                    .optimize = optimize,
+                }).createModule() },
             },
         }),
     });
+    machine_tests.root_module.addAnonymousImport("generated_json", .{ .root_source_file = generated_json });
+    machine_tests.root_module.addAnonymousImport("checked_in_json", .{ .root_source_file = b.path(machine_json) });
     test_step.dependOn(&b.addRunArtifact(machine_tests).step);
 }

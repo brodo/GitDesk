@@ -5,7 +5,10 @@ uim/docs/ui-machine.schema.json. This module is the executable reference for bot
 the Python 3.9+ standard library.
 
     python3 prototype/uim/uim.py check docs/ux/gitdesk-ui.json   # schema + semantic checks
-    python3 prototype/uim/uim.py fmt docs/ux/gitdesk-ui.json     # rewrite in canonical layout
+    python3 prototype/uim/uim.py fmt machine.json                # rewrite in canonical layout
+
+docs/ux/gitdesk-ui.json is generated from docs/ux/gitdesk-ui.ziggy by `zig build json`, already in
+that layout. Edit the .ziggy file, not the JSON.
 
 Runtime in short (pure: it never does IO itself):
 

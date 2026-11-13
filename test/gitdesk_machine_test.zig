@@ -1,10 +1,13 @@
-//! The machine generated from docs/ux/gitdesk-ui.json compiles and its
-//! tables line up with its enums.
+//! The machine generated from docs/ux/gitdesk-ui.ziggy compiles, its tables
+//! line up with its enums, docs/ux/gitdesk-ui.json is a copy of it, and the C
+//! header of its ABI compiles and agrees with the Zig side.
 
 const std = @import("std");
 const uim = @import("uim");
 const m = uim.machine;
 const g = @import("gitdesk_machine");
+/// gitdesk.h, as a C compiler reads it.
+const h = @import("gitdesk_h");
 
 test "enums and tables have the same order" {
     const mach = g.machine;
@@ -21,6 +24,16 @@ test "enums and tables have the same order" {
     }
     inline for (@typeInfo(g.Action).@"enum".field_names, 0..) |name, i|
         try std.testing.expectEqualStrings(name, mach.action_names[i]);
+}
+
+test "the checked-in JSON is what the machine file generates" {
+    if (std.mem.eql(u8, @embedFile("generated_json"), @embedFile("checked_in_json"))) return;
+    std.debug.print(
+        "docs/ux/gitdesk-ui.json differs from docs/ux/gitdesk-ui.ziggy. " ++
+            "Edit the .ziggy file, then run `zig build json`.\n",
+        .{},
+    );
+    return error.MachineJsonOutOfDate;
 }
 
 test "start is the app-state load" {
@@ -61,4 +74,24 @@ test "the machine starts by loading the app state" {
     const ev = try rt.start();
     try std.testing.expect(ev == .requested);
     try std.testing.expectEqualStrings("Op.LoadAppState", ev.requested.call.op_name);
+}
+
+test "the header declares every struct as Zig lays it out" {
+    var structs: usize = 0;
+    inline for (comptime std.meta.declarations(g.c)) |name| {
+        const declared = @field(g.c, name);
+        if (@typeInfo(declared) != .@"struct") continue;
+        const in_c = @field(h, "gd_" ++ name);
+        try std.testing.expectEqual(@sizeOf(declared), @sizeOf(in_c));
+        inline for (@typeInfo(declared).@"struct".field_names) |field|
+            try std.testing.expectEqual(@offsetOf(declared, field), @offsetOf(in_c, field));
+        structs += 1;
+    }
+    try std.testing.expect(structs > 0);
+    inline for (uim.abi.function_names) |name| try std.testing.expect(@hasDecl(h, "gd_" ++ name));
+}
+
+test "the header numbers views and operations as the machine does" {
+    try std.testing.expectEqual(@backingInt(g.View.ChangesView), h.GD_VIEW_ChangesView);
+    try std.testing.expectEqual(@backingInt(g.Operation.@"Op.Commit"), h.GD_OP_Op_Commit);
 }
