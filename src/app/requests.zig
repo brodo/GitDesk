@@ -7,6 +7,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
+const forms = @import("forms.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -25,6 +26,28 @@ pub fn build(a: Allocator, app: *App, call: *const OpCall) Built {
         inline .@"Op.Fetch", .@"Op.Pull", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => |op| .{
             .request = @unionInit(M.Request, @tagName(op), .{ .branch = dupe(a, app.st().branch) }),
         },
+        .@"Op.CreateBranch" => .{ .request = .{ .@"Op.CreateBranch" = .{
+            .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
+            .from = if (call.params.@"Op.CreateBranch".sha) |sha| dupe(a, sha) else null,
+        } } },
+        .@"Op.CheckoutBranch" => .{ .request = .{ .@"Op.CheckoutBranch" = .{
+            .branch = checkoutTarget(a, app, call.params.@"Op.CheckoutBranch".branch),
+            .stash = false,
+        } } },
+        .@"Op.StashAndCheckout" => .{ .request = .{ .@"Op.StashAndCheckout" = .{
+            .branch = checkoutTarget(a, app, call.params.@"Op.StashAndCheckout".branch),
+            .stash = true,
+        } } },
+        .@"Op.Merge" => merge(a, app, call),
+        .@"Op.ResolveConflictedFile" => .{ .request = .{ .@"Op.ResolveConflictedFile" = .{
+            .path = dupe(a, call.params.@"Op.ResolveConflictedFile".path),
+            .choice = if (is(call, .@"conflict.useOurs"))
+                .ours
+            else if (is(call, .@"conflict.useTheirs"))
+                .theirs
+            else
+                .undo,
+        } } },
         .@"Op.LoadDiff" => .{ .request = .{ .@"Op.LoadDiff" = loadDiff(a, app, call) } },
         .@"Op.Commit" => .{ .request = .{ .@"Op.Commit" = commit(a, app) } },
         else => empty(call.op),
@@ -37,6 +60,38 @@ fn is(call: *const OpCall, action: M.Action) bool {
 
 fn dupe(a: Allocator, text: []const u8) []const u8 {
     return must(a.dupe(u8, text));
+}
+
+/// The values of `form`, or those it starts with if it is not open.
+fn formValues(comptime form: M.Form, app: *App) forms.Values(form) {
+    return if (@field(app.forms, @tagName(form)).get()) |open| open.values else forms.initial(form);
+}
+
+/// The branch to check out: the one picked in the UI, or the one
+/// Op.CreateBranch just created, which continues with the checkout.
+fn checkoutTarget(a: Allocator, app: *App, picked: ?[]const u8) []const u8 {
+    return dupe(a, picked orelse app.created_branch.get() orelse app.st().branch);
+}
+
+/// What to merge into the current branch: the compared branch, the default
+/// branch, or what the merge dialog holds.
+fn merge(a: Allocator, app: *App, call: *const OpCall) Built {
+    if (is(call, .@"compare.merge")) {
+        const branch = app.history.compare_branch.get() orelse
+            return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "no branch is compared" } };
+        return .{ .request = .{ .@"Op.Merge" = .{ .branch = dupe(a, branch), .strategy = app.merge_strategy } } };
+    }
+    if (call.params.@"Op.Merge".mergeFrom != null) return .{ .request = .{ .@"Op.Merge" = .{
+        .branch = dupe(a, app.st().defaultBranch),
+        .strategy = .merge,
+    } } };
+    const values = formValues(.MergeDialog, app);
+    const branch = values.branch orelse
+        return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
+    return .{ .request = .{ .@"Op.Merge" = .{
+        .branch = dupe(a, branch),
+        .strategy = if (values.strategy == .squash) .squash else .merge,
+    } } };
 }
 
 /// The diff to load. A file the user selects is selected at once, before

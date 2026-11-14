@@ -31,6 +31,9 @@ pub fn of(a: Allocator, app: *App, frame: core.Rt.Frame) M.ViewModel {
 fn content(comptime Model: type, a: Allocator, app: *App) Model {
     return switch (Model) {
         t.ChangesModel => changes(a, app),
+        t.BranchListModel => .{ .branches = branches(a, app) },
+        t.ConflictsModel => .{ .operation = app.st().operation, .conflicts = app.st().conflicts },
+        t.StashModel => .{ .branch = app.st().branch, .hasStash = app.st().stash },
         else => .{},
     };
 }
@@ -68,6 +71,18 @@ fn changes(a: Allocator, app: *App) t.ChangesModel {
             .conflicts = @intCast(s.conflicts.len),
         } else null,
     };
+}
+
+fn branches(a: Allocator, app: *App) []const t.BranchItem {
+    const s = app.st();
+    const out = must(a.alloc(t.BranchItem, s.branches.len));
+    for (out, s.branches) |*item, name| item.* = .{
+        .name = name,
+        .current = core.eql(name, s.branch),
+        .isDefault = core.eql(name, s.defaultBranch),
+        .published = forms.contains(s.published, name),
+    };
+    return out;
 }
 
 fn activity(a: Allocator, app: *App) []const t.InFlight {

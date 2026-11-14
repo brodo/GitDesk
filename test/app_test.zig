@@ -5,4 +5,5 @@ test {
     _ = @import("journey_start.zig");
     _ = @import("journey_changes.zig");
     _ = @import("journey_remote.zig");
+    _ = @import("journey_branches.zig");
 }

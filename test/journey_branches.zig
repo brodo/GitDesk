@@ -1,0 +1,327 @@
+//! Journeys: branches. Creating, checking out, renaming and deleting them;
+//! merging, rebasing and cherry-picking, with the conflicts they leave
+//! behind; and the stash.
+
+const std = @import("std");
+const journey = @import("journey.zig");
+const Journey = journey.Journey;
+const t = journey.t;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+const no_changes: []const t.Change = &.{};
+
+test "the branch list shows what each branch is" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "local" } }) });
+    j.send(.@"branchList.toggle", .none);
+    const branches = (try j.shown()).view_model.BranchListFoldout.branches.?;
+    try expectEqual(3, branches.len);
+    try expect(branches[0].current and branches[0].isDefault and branches[0].published);
+    try expect(!branches[1].current and !branches[1].isDefault and branches[1].published);
+    try expect(!branches[2].published);
+    j.send(.@"branchList.toggle", .none);
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "a new branch is cleaned, created and checked out" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"branch.new.open", .none);
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .CreateBranchDialog = .{ .name = "hot fix" } });
+    const form = (try j.shown()).view_model.CreateBranchDialog.form.?;
+    try expectEqualStrings("Will be created as hot-fix", form.hints.name.?);
+
+    j.send(.@"dialog.submit", .none);
+    const create = (try j.request(.@"Op.CreateBranch")).payload.@"Op.CreateBranch";
+    try expectEqualStrings("hot-fix", create.name);
+    try expectEqual(null, create.from);
+    const branches: []const []const u8 = &.{ "main", "feature-x", "hot-fix" };
+    try j.finishWith(.@"Op.CreateBranch", j.status(.{ .changes = no_changes, .branches = branches }));
+
+    // Nothing to carry along, so the checkout follows at once.
+    const checkout = (try j.request(.@"Op.CheckoutBranch")).payload.@"Op.CheckoutBranch";
+    try expectEqualStrings("hot-fix", checkout.branch);
+    try expect(!checkout.stash);
+    try j.expectStack(&.{.ChangesView}); // the dialog is closed
+    const on_it = j.status(.{ .changes = no_changes, .branches = branches, .branch = "hot-fix" });
+    try j.finishWith(.@"Op.CheckoutBranch", on_it);
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("hot-fix", (try j.shown()).view_model.ChangesView.branch.?);
+    try expectEqual(null, j.app.created_branch.get());
+    try expect(!j.state().repo.branchIsDefault and !j.state().repo.branchPublished);
+}
+
+test "a new branch with uncommitted changes asks what to do with them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.new.open", .none);
+    j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
+    j.send(.@"dialog.submit", .none);
+    try j.finishWith(.@"Op.CreateBranch", j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }));
+    try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
+
+    j.send(.@"dialog.submit", .{ .SwitchBranchChoice = .{ .changes = .leave } });
+    const checkout = (try j.request(.@"Op.StashAndCheckout")).payload.@"Op.StashAndCheckout";
+    try expectEqualStrings("topic", checkout.branch);
+    try expect(checkout.stash);
+    try j.finishWith(.@"Op.StashAndCheckout", j.status(.{ .branch = "topic", .changes = no_changes, .stash = true }));
+    try j.expectStack(&.{.ChangesView});
+    try expect(j.state().repo.hasStash);
+}
+
+test "a checkout that is cancelled forgets the branch that was created" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.new.open", .none);
+    j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
+    j.send(.@"dialog.submit", .none);
+    try j.finishWith(.@"Op.CreateBranch", j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }));
+    try expectEqualStrings("topic", j.app.created_branch.get().?);
+    j.send(.@"dialog.cancel", .none);
+    try expectEqual(null, j.app.created_branch.get());
+
+    // The next checkout is of the branch that is picked.
+    j.send(.@"branchList.toggle", .none);
+    j.send(.@"branch.checkout", .{ .Branch = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", .{ .SwitchBranchChoice = .{ .changes = .bring } });
+    const checkout = (try j.request(.@"Op.CheckoutBranch")).payload.@"Op.CheckoutBranch";
+    try expectEqualStrings("feature-x", checkout.branch);
+}
+
+test "checking out brings the changes along when the settings say so" {
+    const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .bring } });
+    defer j.destroy();
+    j.send(.@"branchList.toggle", .none);
+    j.send(.@"branch.checkout", .{ .Branch = .{ .branch = "feature-x" } });
+    const checkout = (try j.request(.@"Op.CheckoutBranch")).payload.@"Op.CheckoutBranch";
+    try expectEqualStrings("feature-x", checkout.branch);
+    try expect(!checkout.stash);
+    try j.finishWith(.@"Op.CheckoutBranch", j.status(.{ .branch = "feature-x" }));
+    try j.expectStack(&.{.ChangesView}); // the list closes
+}
+
+test "an executor that disagrees leaves the dialog under the error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.new.open", .none);
+    j.edit(.{ .CreateBranchDialog = .{ .name = "hotfix" } });
+    j.send(.@"dialog.submit", .none);
+    try j.fail(.@"Op.CreateBranch", .{ .name = .@"Git.Failed", .cause = "a branch named hotfix exists" });
+    try j.expectStack(&.{ .ChangesView, .CreateBranchDialog, .ErrorDialog });
+    j.send(.@"dialog.submit", .none);
+    const form = (try j.shown()).view_model.CreateBranchDialog.form.?;
+    try expectEqualStrings("hotfix", form.values.name.?); // the input is kept
+}
+
+test "a branch created elsewhere makes the open form invalid" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.new.open", .none);
+    j.edit(.{ .CreateBranchDialog = .{ .name = "hotfix" } });
+    try expect(try j.can(.@"dialog.submit"));
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "hotfix" } }) }); // the file watcher
+    try expect(!try j.can(.@"dialog.submit"));
+    const form = (try j.shown()).view_model.CreateBranchDialog.form.?;
+    try expectEqualStrings("A branch named hotfix already exists", form.errors.name.?);
+}
+
+test "branch actions act on the branch of the context menu" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(!try j.can(.@"branch.delete.open")); // the default branch can't be deleted
+    j.send(.@"branchList.toggle", .none);
+    j.send(.@"branch.contextMenu", .{ .Branch = .{ .branch = "feature-x" } });
+    try expect(!j.state().repo.actsOnDefaultBranch and j.state().repo.branchIsDefault);
+    j.send(.@"branch.delete.open", .none);
+    try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog });
+    try expect(j.state().repo.actsOnDefaultBranch); // the menu is closed
+
+    j.send(.@"dialog.submit", .{ .DeleteBranchChoice = .{ .deleteRemote = true } });
+    const request = try j.request(.@"Op.DeleteBranch");
+    try expectEqualStrings("feature-x", request.call.params.@"Op.DeleteBranch".branch.?);
+    try expect(request.call.payload.DeleteBranchChoice.deleteRemote.?);
+    try j.finishWith(.@"Op.DeleteBranch", j.status(.{ .branches = &.{"main"}, .published = &.{"main"} }));
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "a branch can't be renamed to its own name" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.rename.open", .none);
+    j.edit(.{ .RenameBranchDialog = .{ .name = "main" } });
+    try expectEqualStrings("Enter a new name", (try j.shown()).view_model.RenameBranchDialog.form.?.errors.name.?);
+    j.edit(.{ .RenameBranchDialog = .{ .name = "trunk" } });
+    j.send(.@"dialog.submit", .none);
+    _ = try j.request(.@"Op.RenameBranch");
+    try j.finishWith(.@"Op.RenameBranch", j.status(.{ .branch = "trunk", .branches = &.{ "trunk", "feature-x" } }));
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "updating from the default branch merges it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(!try j.can(.@"branch.updateFromDefault")); // on the default branch
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
+    j.send(.@"branch.updateFromDefault", .none);
+    const request = (try j.request(.@"Op.Merge")).payload.@"Op.Merge";
+    try expectEqualStrings("main", request.branch);
+    try expectEqual(.merge, request.strategy);
+    try j.finishWith(.@"Op.Merge", j.status(.{ .branch = "feature-x", .ahead = 1 }));
+    try j.expectStack(&.{.ChangesView});
+}
+
+test "a merge that conflicts leaves the conflicts to resolve" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.merge.open", .none);
+    var form = (try j.shown()).view_model.MergeDialog.form.?;
+    try expectEqual(.merge, form.values.strategy.?);
+    try expectEqualStrings("Choose a branch", form.errors.branch.?);
+    j.edit(.{ .MergeDialog = .{ .branch = "main" } });
+    form = (try j.shown()).view_model.MergeDialog.form.?;
+    try expectEqualStrings("Already on main", form.errors.branch.?);
+    j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+
+    j.send(.@"dialog.submit", .none);
+    const request = (try j.request(.@"Op.Merge")).payload.@"Op.Merge";
+    try expectEqualStrings("feature-x", request.branch);
+    try expectEqual(.merge, request.strategy);
+    try j.fail(.@"Op.Merge", .{
+        .name = .@"Git.MergeConflict",
+        .cause = "1 file",
+        .data = .{ .@"Git.MergeConflict" = .{
+            .status = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} }),
+        } },
+    });
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog }); // in place of the merge dialog
+    const model = (try j.shown()).view_model.ConflictsDialog;
+    try expectEqual(.merge, model.operation.?);
+    try expectEqualStrings("app.js", model.conflicts.?[0]);
+    try expect(!try j.can(.@"operation.continue"));
+
+    j.send(.@"conflict.useTheirs", .{ .Path = .{ .path = "app.js" } });
+    const resolve = (try j.request(.@"Op.ResolveConflictedFile")).payload.@"Op.ResolveConflictedFile";
+    try expectEqualStrings("app.js", resolve.path);
+    try expectEqual(.theirs, resolve.choice);
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .merge }));
+    try expect(try j.can(.@"operation.continue"));
+
+    // Closing the dialog leaves the merge in progress, with a banner.
+    j.send(.@"dialog.cancel", .none);
+    const banner = (try j.shown()).view_model.ChangesView.banner.?;
+    try expectEqual(.merge, banner.operation);
+    try expectEqual(0, banner.conflicts);
+    j.send(.@"conflicts.view", .none);
+    j.send(.@"operation.continue", .none);
+    try j.finishWith(.@"Op.ContinueOperation", j.status(.{ .ahead = 1, .changes = no_changes }));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).view_model.ChangesView.banner);
+    try expect(!try j.can(.@"conflicts.view"));
+}
+
+test "a choice for a conflicted file can be undone, and the operation aborted" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .operation = .rebase, .conflicts = &.{"app.js"} }) });
+    j.send(.@"conflicts.view", .none);
+    j.send(.@"conflict.undo", .{ .Path = .{ .path = "app.js" } });
+    try expectEqual(.undo, (try j.request(.@"Op.ResolveConflictedFile")).payload.@"Op.ResolveConflictedFile".choice);
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .rebase, .conflicts = &.{"app.js"} }));
+    j.send(.@"operation.abort", .none);
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog, .ConfirmAbortOperationDialog });
+    j.send(.@"dialog.submit", .none);
+    try j.finishWith(.@"Op.AbortOperation", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, j.state().repo.operation);
+}
+
+test "a squash merge sends its strategy" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.squashMerge.open", .none);
+    j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", .none);
+    try expectEqual(.squash, (try j.request(.@"Op.Merge")).payload.@"Op.Merge".strategy);
+}
+
+test "rebasing a published branch warns about the force push first" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.rebase.open", .none);
+    j.edit(.{ .RebaseDialog = .{ .branch = "gone" } });
+    try expectEqualStrings(
+        "Branch gone no longer exists",
+        (try j.shown()).view_model.RebaseDialog.form.?.errors.branch.?,
+    );
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", .none);
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+    j.send(.@"dialog.submit", .none);
+    _ = try j.request(.@"Op.Rebase");
+    try j.finishWith(.@"Op.Rebase", j.status(.{ .ahead = 1, .behind = 1 }));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(.diverged, j.state().repo.remoteStatus);
+}
+
+test "a cherry-pick that conflicts shows the conflicts over the history" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"view.history", .none);
+    j.send(.@"commit.contextMenu", .{ .Commit = .{ .sha = "a1" } });
+    j.send(.@"commit.cherryPick", .none);
+    try j.expectStack(&.{ .HistoryView, .CherryPickDialog });
+    j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", .none);
+    const request = try j.request(.@"Op.CherryPick");
+    try expectEqualStrings("a1", request.call.params.@"Op.CherryPick".sha.?);
+    try j.fail(.@"Op.CherryPick", .{
+        .name = .@"Git.MergeConflict",
+        .data = .{ .@"Git.MergeConflict" = .{
+            .status = j.status(.{ .operation = .cherryPick, .conflicts = &.{"app.js"} }),
+        } },
+    });
+    try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
+    try expectEqual(.cherryPick, (try j.shown()).view_model.ConflictsDialog.operation.?);
+}
+
+test "changes go to the stash and come back" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(!try j.can(.@"stash.show"));
+    j.send(.@"changes.stashAll", .none);
+    _ = try j.request(.@"Op.StashAll");
+    try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true }));
+    try j.expectStack(&.{.ChangesView});
+
+    j.send(.@"stash.show", .none);
+    const model = (try j.shown()).view_model.StashView;
+    try expectEqualStrings("main", model.branch.?);
+    try expect(model.hasStash.?);
+    j.send(.@"stashFile.select", .{ .Path = .{ .path = "app.js" } });
+    try expectEqual(.stash, (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff".kind);
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{ .path = "app.js", .canExpand = false } } });
+    // A file of the stash stays selected though the working tree has no such change.
+    try expectEqualStrings("app.js", j.state().selection.file.?);
+
+    j.send(.@"stash.restore", .none);
+    try j.finishWith(.@"Op.RestoreStash", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+    try expect(!j.state().repo.hasStash);
+}
+
+test "the stash view closes when the stash is gone" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"stash.show", .none);
+    j.send(.@"stash.discard", .none);
+    try j.expectStack(&.{ .StashView, .ConfirmDiscardStashDialog });
+    j.send(.@"dialog.cancel", .none);
+    j.notify(.{ .status = j.status(.{}) }); // dropped in a terminal
+    try j.expectStack(&.{.ChangesView});
+}

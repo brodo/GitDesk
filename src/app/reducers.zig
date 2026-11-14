@@ -42,6 +42,14 @@ pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result, offset: u32) vo
             app.clearFileSelection();
             app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
         },
+        // The checkout that follows reads the branch that was created.
+        .@"Op.CreateBranch" => if (app.forms.CreateBranchDialog.get()) |form| {
+            var scratch: std.heap.ArenaAllocator = .init(app.gpa);
+            defer scratch.deinit();
+            app.created_branch.set(app.gpa, forms.sanitizeRef(scratch.allocator(), form.values.name orelse ""));
+        },
+        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
+        .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.@"Op.SetMergeStrategy".strategy,
         // A pushed commit can't be undone.
         .@"Op.Push", .@"Op.ForcePush" => app.can_undo_commit = false,
         // The message of the commit that was undone goes back into the form.
