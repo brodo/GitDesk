@@ -29,10 +29,44 @@ pub fn of(a: Allocator, app: *App, frame: core.Rt.Frame) M.ViewModel {
 
 /// What a view model of the type `Model` shows of the model.
 fn content(comptime Model: type, a: Allocator, app: *App) Model {
-    _ = app;
-    _ = a;
     return switch (Model) {
+        t.ChangesModel => changes(a, app),
         else => .{},
+    };
+}
+
+fn changes(a: Allocator, app: *App) t.ChangesModel {
+    const s = app.st();
+    const selection = &app.selection;
+    const selected: ?[]const u8 = if (selection.file_of == .working) selection.file.get() else null;
+    const files = must(a.alloc(t.FileChange, s.changes.len));
+    for (files, s.changes) |*file, change| file.* = .{
+        .path = change.path,
+        .kind = change.kind,
+        .included = !app.isExcluded(change.path),
+        .selected = if (selected) |path| core.eql(path, change.path) else false,
+    };
+    const included = app.includedCount();
+    return .{
+        .branch = s.branch,
+        .files = files,
+        .diff = if (selection.diff_shown) .{
+            .path = selection.file.get(),
+            .canExpand = selection.diff_can_expand,
+            .layout = app.layout,
+            .hideWhitespace = app.hide_whitespace,
+        } else null,
+        .commitButton = if (app.amending)
+            "Amend last commit"
+        else if (included == 0)
+            must(a.print("Commit to {s}", .{s.branch}))
+        else
+            must(a.print("Commit {d} {s} to {s}", .{ included, if (included == 1) "file" else "files", s.branch })),
+        .lastCommit = if (app.can_undo_commit and s.commits.len != 0) s.commits[0].summary else null,
+        .banner = if (s.operation) |operation| .{
+            .operation = operation,
+            .conflicts = @intCast(s.conflicts.len),
+        } else null,
     };
 }
 

@@ -18,6 +18,35 @@ const eql = core.eql;
 pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result, offset: u32) void {
     _ = offset;
     switch (call.op) {
+        .@"Op.LoadDiff" => if (result) |r| diffLoaded(app, call, r.@"Op.LoadDiff".diff),
+        .@"Op.UpdatePartialSelection" => partialSelection(app, call),
+        .@"Op.SetCommitOption" => switch (call.params.@"Op.SetCommitOption".option) {
+            .allowEmpty => app.allow_empty_commit = !app.allow_empty_commit,
+            .bypassHooks => app.bypass_hooks = !app.bypass_hooks,
+            .signedOffBy => app.signed_off_by = !app.signed_off_by,
+        },
+        // Amend mode starts with the message of the commit it amends.
+        .@"Op.BeginAmend" => {
+            app.amending = true;
+            const commits = app.st().commits;
+            app.editForm(.CommitMessageForm, .{ .summary = if (commits.len != 0) commits[0].summary else "" });
+        },
+        .@"Op.StopAmend" => {
+            app.amending = false;
+            app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
+        },
+        .@"Op.Commit", .@"Op.AmendCommit" => {
+            app.can_undo_commit = call.op == .@"Op.Commit";
+            app.amending = false;
+            app.excluded.clear();
+            app.clearFileSelection();
+            app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
+        },
+        // The message of the commit that was undone goes back into the form.
+        .@"Op.UndoCommit" => {
+            app.can_undo_commit = false;
+            if (result) |r| app.editForm(.CommitMessageForm, .{ .summary = r.@"Op.UndoCommit".message });
+        },
         .@"Op.LoadAppState" => if (result) |r| loadAppState(app, r.@"Op.LoadAppState"),
         .@"Op.CompleteWelcome" => {
             app.welcome_completed = true;
@@ -32,6 +61,33 @@ pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result, offset: u32) vo
         .@"Op.RemoveRepository" => repositoryRemoved(app, call.params.@"Op.RemoveRepository".repository),
         else => {},
     }
+}
+
+fn diffLoaded(app: *App, call: *const OpCall, diff: t.LoadedDiff) void {
+    const selection = &app.selection;
+    selection.diff_shown = true;
+    selection.diff_can_expand = diff.canExpand;
+    if (call.action == .@"commit.select") {
+        selection.file.clear();
+    } else if (diff.path) |path| selection.file.set(app.gpa, path);
+}
+
+/// Which files the next commit includes. Lines and hunks are not modelled.
+fn partialSelection(app: *App, call: *const OpCall) void {
+    const gpa = app.gpa;
+    const excluded = app.excluded.get() orelse &.{};
+    var next: std.ArrayList([]const u8) = .empty;
+    defer next.deinit(gpa);
+    if (call.action == .@"changes.includeAll.toggle") {
+        if (excluded.len == 0) for (app.st().changes) |change| must(next.append(gpa, change.path));
+    } else if (call.action == .@"changes.file.toggleInclude") {
+        const path = call.params.@"Op.UpdatePartialSelection".path orelse return;
+        for (excluded) |other| {
+            if (!eql(other, path)) must(next.append(gpa, other));
+        }
+        if (next.items.len == excluded.len) must(next.append(gpa, path));
+    } else return;
+    app.excluded.set(gpa, next.items);
 }
 
 fn loadAppState(app: *App, loaded: t.AppState) void {

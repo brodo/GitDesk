@@ -20,10 +20,67 @@ pub const Built = union(enum) {
 
 /// The request of `call`, which is not one the app core does itself.
 pub fn build(a: Allocator, app: *App, call: *const OpCall) Built {
-    _ = app;
-    _ = a;
     return switch (call.op) {
+        .@"Op.LoadDiff" => .{ .request = .{ .@"Op.LoadDiff" = loadDiff(a, app, call) } },
+        .@"Op.Commit" => .{ .request = .{ .@"Op.Commit" = commit(a, app) } },
         else => empty(call.op),
+    };
+}
+
+fn is(call: *const OpCall, action: M.Action) bool {
+    return call.action == action;
+}
+
+fn dupe(a: Allocator, text: []const u8) []const u8 {
+    return must(a.dupe(u8, text));
+}
+
+/// The diff to load. A file the user selects is selected at once, before
+/// its diff arrives, so its row is highlighted without waiting.
+fn loadDiff(a: Allocator, app: *App, call: *const OpCall) t.DiffRequest {
+    const p = call.params.@"Op.LoadDiff";
+    const selection = &app.selection;
+    if (is(call, .@"commit.select")) {
+        app.clearFileSelection();
+        return .{ .kind = .commits, .shas = must(uim.typed.clone(a, p.shas)) };
+    }
+    if (is(call, .@"diff.expand") or is(call, .@"diff.expandWholeFile")) return .{
+        .kind = .expand,
+        .path = if (selection.file.get()) |path| dupe(a, path) else null,
+        .hunk = p.hunk,
+        .direction = p.direction,
+        .wholeFile = is(call, .@"diff.expandWholeFile"),
+    };
+    const of: core.FileOf =
+        if (is(call, .@"commitFile.select")) .commit else if (is(call, .@"stashFile.select")) .stash else .working;
+    app.clearFileSelection();
+    selection.file.setMaybe(app.gpa, p.path);
+    selection.file_of = of;
+    return .{
+        .kind = switch (of) {
+            .working => .working,
+            .commit => .commit,
+            .stash => .stash,
+        },
+        .path = if (p.path) |path| dupe(a, path) else null,
+    };
+}
+
+fn commit(a: Allocator, app: *App) t.CommitRequest {
+    const message = app.forms.CommitMessageForm.get().?.values;
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (app.st().changes) |change| {
+        if (!app.isExcluded(change.path)) must(paths.append(a, dupe(a, change.path)));
+    }
+    var options: std.ArrayList(t.CommitFlag) = .empty;
+    if (app.bypass_hooks) must(options.append(a, .bypassHooks));
+    if (app.signed_off_by) must(options.append(a, .signedOffBy));
+    return .{
+        .summary = dupe(a, message.summary orelse ""),
+        .description = dupe(a, message.description orelse ""),
+        .paths = paths.items,
+        .allowEmpty = app.allow_empty_commit,
+        .options = options.items,
     };
 }
 

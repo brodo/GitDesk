@@ -12,12 +12,6 @@ below them.
   ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
 - [ ] **Simulate GitDesk.** A `World` with the values a user could pick and the invariants that
   need the world; `test/gitdesk_invariants.zig` has those about the live state.
-- [ ] **Validate what a type can't say.** A path, a name or a sha that must not be empty, a line
-  number or a page size that must be at least 1, a count that must not be negative and a list of
-  shas that must not be empty are not in the types. The app core checks them where a value comes
-  in: a payload, the fields of a form, a result.
-- [ ] **Highlight a selected file at once.** `selection.file` is set when the diff arrives, so
-  the row is highlighted only after `Op.LoadDiff` finishes.
 - [ ] **Show repository aliases.** `Op.SetRepositoryAlias` sends the alias to the executor, but
   the repository list still shows the last part of the path.
 

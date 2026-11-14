@@ -26,6 +26,28 @@ pub const Options = struct {
     aliases: []const t.RepositoryAlias = &.{},
 };
 
+/// A status snapshot without its version: `demo` with two changed files and two pushed commits.
+pub const Over = struct {
+    repository: ?[]const u8 = demo,
+    branch: []const u8 = "main",
+    defaultBranch: []const u8 = "main",
+    branches: []const []const u8 = &.{ "main", "feature-x" },
+    published: []const []const u8 = &.{ "main", "feature-x" },
+    remote: bool = true,
+    ahead: u32 = 0,
+    behind: u32 = 0,
+    unpushedTags: u32 = 0,
+    changes: []const t.Change = &.{ .{ .path = "app.js", .kind = .modified }, .{ .path = "notes.txt", .kind = .new } },
+    stash: bool = false,
+    operation: ?t.Operation = null,
+    conflicts: []const []const u8 = &.{},
+    commits: []const t.CommitInfo = &.{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    },
+    totalCommits: u32 = 2,
+};
+
 /// A request the runtime started and the journey has not resolved.
 const Started = struct {
     id: u64,
@@ -85,31 +107,13 @@ pub const Journey = struct {
         };
     }
 
-    /// A fresh status snapshot of `demo`, newer than every one before it,
-    /// with the fields of `over` in place of the usual ones.
-    pub fn status(j: *Journey, over: anytype) t.Status {
+    /// A fresh status snapshot, newer than every one before it: that of
+    /// `demo` as the journeys start in it, with the fields `over` names.
+    pub fn status(j: *Journey, over: Over) t.Status {
         j.version += 1;
-        var s: t.Status = .{
-            .version = j.version,
-            .repository = demo,
-            .branch = "main",
-            .defaultBranch = "main",
-            .branches = &.{ "main", "feature-x" },
-            .published = &.{ "main", "feature-x" },
-            .remote = true,
-            .ahead = 0,
-            .behind = 0,
-            .unpushedTags = 0,
-            .changes = &.{ .{ .path = "app.js", .kind = .modified }, .{ .path = "notes.txt", .kind = .new } },
-            .stash = false,
-            .conflicts = &.{},
-            .commits = &.{
-                .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
-                .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
-            },
-            .totalCommits = 2,
-        };
-        inline for (@typeInfo(@TypeOf(over)).@"struct".field_names) |name| @field(s, name) = @field(over, name);
+        var s: t.Status = undefined;
+        s.version = j.version;
+        inline for (@typeInfo(Over).@"struct".field_names) |name| @field(s, name) = @field(over, name);
         return s;
     }
 
