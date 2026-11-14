@@ -13,21 +13,20 @@ Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issue
 
 ## How it works
 
-The UI is described by a **UI machine**: a file, [docs/ux/gitdesk-ui.ziggy](docs/ux/gitdesk-ui.ziggy),
-that declares the views, the actions available in each, the operations they start, where results
-and errors lead, and background tasks. The types of the values it describes are in a
-Ziggy schema beside it, [docs/ux/gitdesk-ui.ziggy-schema](docs/ux/gitdesk-ui.ziggy-schema). A runtime runs that machine against GitDesk's
-app core, which holds the model of repositories and builds requests, reducers, view models and
+The UI is described by a **UI machine**: Zig data, [src/machine.zig](src/machine.zig), that
+declares the views, the actions available in each, the operations they start, where results and
+errors lead, and background tasks. The types of the values it describes are plain Zig types,
+[src/types.zig](src/types.zig). A runtime runs that machine against GitDesk's app core, which holds the model of repositories and builds requests, reducers, view models and
 form validators. The core is pure: git, the file system, the GitHub API and the clock are
 executors injected into it, and platform effects such as the clipboard or a folder picker are
 handed to the shell.
 
-The runtime, the machine format, its checker, the simulator, the core thread and the C ABI form a
+The runtime, the machine format, its checks, the simulator, the core thread and the C ABI form a
 reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is its first user.
 
 - [docs/architecture.md](docs/architecture.md): How GitDesk uses the library
 - [uim/docs/architecture.md](uim/docs/architecture.md): The library's architecture
-- [uim/docs/ui-machine-format.md](uim/docs/ui-machine-format.md): The machine file format
+- [uim/docs/ui-machine-format.md](uim/docs/ui-machine-format.md): The machine format
 - [docs/ux/ui-catalog.md](docs/ux/ui-catalog.md): GitHub Desktop's UI, and the names GitDesk
   gives its parts
 - [docs/adr/](docs/adr/): The reasons behind the design, as architecture decision records
@@ -38,17 +37,16 @@ GitDesk can't be run as an app yet. What exists is its design and the Zig librar
 core will be built on.
 
 - **The UI machine** of GitDesk is complete for the UI in the catalog: 62 views, 68 operations,
-  17 forms and one background task (`AutoFetch`). The checker accepts it.
-- **The uim library in Zig** is written and tested: the loader and checker, the runtime, the
-  simulator, the host (the core thread with executors, shell effects, timers and cancelling) and
-  the C ABI. `uim-gen` turns a machine and its types into Zig tables, the machine's Zig types and a
-  C header with a struct for every value that crosses the ABI. The
-  core works on those Zig types from the app core to the executors
-  ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md)); a value crosses the
-  ABI as the C struct of its type.
-- **GitDesk's Zig build** compiles the machine, writes `gitdesk.h` and the machine's Zig types,
-  and tests that they agree with each other, and that the runtime,
-  the C ABI and the simulator run the machine.
+  17 forms and one background task (`AutoFetch`). It compiles, so it passes the library's checks.
+- **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
+  compile time, the runtime, the simulator, the host (the core thread with executors, shell
+  effects, timers and cancelling) and the C ABI. `uim-gen` writes a C header with a struct for
+  every value that crosses the ABI. The core works on the machine's Zig types from the app core
+  to the executors; a value crosses the ABI as the C struct of its type
+  ([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md),
+  [ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
+- **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
+  agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
 
 Not there yet:
 
@@ -62,9 +60,10 @@ Not there yet:
 
 ## Repository layout
 
-- `docs/`: GitDesk's architecture, ADRs and UX: the catalog, the machine file and its types
+- `docs/`: GitDesk's architecture, ADRs and the UI catalog
+- `src/`: GitDesk's machine and its types
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
-- `test/`: Tests of GitDesk's machine, header and executor types
+- `test/`: Tests of GitDesk's machine and header, and its invariants
 - `build.zig`: Builds and tests GitDesk's Zig side
 
 ## Building and testing
@@ -82,5 +81,3 @@ cd uim; zig build test
 Other build steps:
 
 - `zig build header`: Writes `zig-out/include/gitdesk.h`
-- `zig build fmt`: Lays out the machine file with `ziggy fmt`
-- `zig build gen`: Writes the machine as Zig source to `zig-out/src`

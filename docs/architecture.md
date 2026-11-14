@@ -10,10 +10,9 @@ threads, the host, the C ABI, operation modes, cancelling and long lists. This d
 GitDesk uses it. Its sections have the same numbers as the library's, and each one assumes the
 library's section.
 
-- [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine file format
-- [ux/gitdesk-ui.ziggy](ux/gitdesk-ui.ziggy): GitDesk's machine, and
-  [ux/gitdesk-ui.ziggy-schema](ux/gitdesk-ui.ziggy-schema) its types. `zig build fmt` lays both
-  out with `ziggy fmt`, and `zig build test` fails when they aren't laid out that way
+- [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine format
+- [src/machine.zig](../src/machine.zig): GitDesk's machine and its conditions, and
+  [src/types.zig](../src/types.zig) its types. A machine with a mistake doesn't compile
 - [adr/](adr/): The reasons behind the design, as architecture decision records
 
 ## 1. Layers
@@ -122,11 +121,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   structs, the `GD_VIEW_*` and `GD_OP_*` constants and a struct for each type a value of the ABI
   has, to `zig-out/include/gitdesk.h`. It is not checked in. Every value of GitDesk's machine
   that crosses is a struct; `zig build test` compares the header's structs and constants with the Zig side
-  ([ADR 0019](adr/0019-events-and-values-with-a-schema-cross-the-c-abi-as-structs.md),
-  [ADR 0017](adr/0017-strings-across-the-c-abi.md)).
-- **Typed executors.** The generated machine file holds the Zig types of each operation's
-  request and result and of each error's data. GitDesk's executors are written
-  on them with `Executor.typed`, so one that returns the wrong shape doesn't compile
+  ([ADR 0017](adr/0017-how-a-value-crosses-the-c-abi.md)).
+- **Typed executors.** The machine names the Zig types of each operation's request and result
+  and of each error's data. GitDesk's executors are written on them with `Executor.typed`, so one that returns the wrong shape doesn't compile
   ([ADR 0021](adr/0021-uim-gen-writes-typed-zig-executor-interfaces.md)).
 
 ## 7. Requests beside the user, cancelling, typed requests and long lists
@@ -157,7 +154,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   outcome: status, result and error. It also ignores a snapshot of a repository that isn't
   current, such as a late report from a file watcher. Only the operations that change the current
   repository (open, create, clone, switch, remove) are exempt.
-- **Requests name their repository.** The `subject` of every request, `$defs.Subject`, holds the
+- **Requests name their repository.** The `subject` of every request, a `Subject`, holds the
   path of the repository that was current when it was made, if one was
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)).
 - **Repository identity.** A repository is identified by the path of its working tree,
@@ -184,8 +181,8 @@ checks that none crosses as JSON text.
 ### 7.4 Long lists: pages in the core, windows for the shell
 
 - **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
-  declares the list `commits` of `$defs.CommitInfo` items for `slice`. Near the end of what's
-  loaded, the shell sends `history.loadMore`, available while `$.history.hasMore`. That runs
+  declares the list `commits` of `CommitInfo` items for `slice`. Near the end of what's
+  loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
   `Op.LoadHistory {offset, limit}`.
 - **Keeping pages.** Status snapshots carry only the first page. Pages loaded so far are kept as
   long as that first page is unchanged. A new commit shifts every page, so loading starts over.

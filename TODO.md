@@ -5,9 +5,13 @@ below them.
 
 ## GitDesk app core
 
-- [ ] **Port the app core to Zig and export the C ABI.** The host and `uim.abi` are there, and
+- [ ] **Write the app core in Zig and export the C ABI.** The host and `uim.abi` are there, and
   `zig build header` writes the header, but nothing exports `gd_*` yet: there is no Zig app core
-  and no executor (architecture.md, section 6).
+  and no executor (architecture.md, section 6). The app core is ported from `gitdesk_app.py`,
+  which git's history has
+  ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
+- [ ] **Simulate GitDesk.** A `World` with the values a user could pick and the invariants that
+  need the world; `test/gitdesk_invariants.zig` has those about the live state.
 - [ ] **Validate what a type can't say.** A path, a name or a sha that must not be empty, a line
   number or a page size that must be at least 1, a count that must not be negative and a list of
   shas that must not be empty are not in the types. The app core checks them where a value comes
@@ -38,32 +42,13 @@ below them.
 - [ ] **One-window apps stay simple.** `start` opens the first window, so an app with one window,
   like GitDesk, needs no `open_window`; check that GitDesk's machine needs no other change.
 
-### Types in Ziggy schema ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md))
+### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 
-The machine's types are written in Ziggy schema. `uim-gen` makes Zig types and C structs of them,
-and the runtime, the host, the executors, the C ABI and the simulator work on those. The compiler
-is a module of its own, and the module an app links reads no Ziggy and holds no JSON.
-
-- [ ] **Doc comments on types.** Ziggy 0.3.0's schema parser refuses a doc comment above any
-  top-level type but the first (`unexpected token`), and Ziggy schema has no other comments, so
-  the types of GitDesk's machine have none; their fields do. Report it upstream, and document the
-  types once it is fixed.
-
-### Simpler core, fewer copies (ADRs 0030 to 0034)
-
-- [x] **One copy per value** ([ADR 0030](docs/adr/0030-the-runtime-and-the-host-copy-a-value-once.md)).
-  One copy of context and payload per request, frames freed when the next message begins,
-  counted requests in place of the job's copy, `slice` into the caller's arena, no `shown` in
-  `Rejected`.
-- [x] **`Payload` as a union** ([ADR 0031](docs/adr/0031-a-payload-is-a-union-of-the-payload-types.md)).
-  Generator, runtime, C ABI and simulator; `Schema` becomes a type's index.
-- [x] **Requests through `takeStarted` only** ([ADR 0032](docs/adr/0032-requests-leave-the-runtime-one-way.md)).
-- [x] **The compiler's own form of a machine** ([ADR 0033](docs/adr/0033-the-compiler-has-its-own-form-of-a-machine.md)).
-  It holds the type docs and the action constants; the tables shrink to what the runtime indexes.
-- [x] **Ids on the C ABI** ([ADR 0034](docs/adr/0034-the-c-abi-takes-ids-not-names.md)). Constants
-  for actions, forms, notification kinds and lists in the header; `sendFrom` goes.
-- [x] **Small things.** `Runtime.Options` is empty; the comment at the top of
-  `uim/src/compiler/main.zig` still speaks of notes about JSON text.
+- [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
+  read a doc comment at compile time, so a struct and a field of the header have none.
+- [ ] **Tests of what doesn't compile.** `test/check_test.zig` reads the problem of a machine
+  that the library's checks refuse. Nothing tests what Zig's compiler or the header refuse: an
+  unknown target, a type without a C layout, two things that need one C name.
 
 ### Open questions
 
