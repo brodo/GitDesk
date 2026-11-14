@@ -48,14 +48,15 @@ core will be built on.
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
 
-- **The app core** in Zig has begun: the model of repositories, the forms and their validators,
-  and the start of the app up to its first view, with journey tests that drive the runtime
-  without a host.
+- **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
+  builder and a reducer for every operation, a view model for every view and a validator for
+  every form. Journey tests drive it through the runtime without a host, and the simulator runs
+  random sessions of it against a fake git on every `zig build test`.
 
 Not there yet:
 
-- **The rest of the app core** and the **executors** (real git, files, GitHub API). Nothing
-  exports the `gd_*` functions yet.
+- **The executors** (real git, files, GitHub API), so nothing exports the `gd_*` functions.
+  Many operations don't yet send their executor what it needs.
 - **The shells.** None of the three exists.
 - **Several windows** ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
   are decided but not implemented in the library.
@@ -67,8 +68,8 @@ Not there yet:
 - `docs/`: GitDesk's architecture, ADRs and the UI catalog
 - `src/`: GitDesk's machine, its types and its app core
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
-- `test/`: Tests of GitDesk's machine and header, its invariants, and the journeys through its app
-  core
+- `test/`: Tests of GitDesk's machine and header, the journeys through its app core, and its
+  simulation with a fake git
 - `build.zig`: Builds and tests GitDesk's Zig side
 
 ## Building and testing

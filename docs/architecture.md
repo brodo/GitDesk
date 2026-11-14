@@ -13,6 +13,8 @@ library's section.
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine format
 - [src/machine.zig](../src/machine.zig): GitDesk's machine and its conditions, and
   [src/types.zig](../src/types.zig) its types. A machine with a mistake doesn't compile
+- [src/app.zig](../src/app.zig): GitDesk's app core, with its request builders, reducers, view
+  models and forms in `src/app/`
 - [adr/](adr/): The reasons behind the design, as architecture decision records
 
 ## 1. Layers
@@ -23,7 +25,7 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 
 - Runtime: the library, unchanged
 - App core: the model of repositories, the reducers, the git request builders, the view models
-  and form validators
+  and form validators (`src/app.zig`)
 - Host / bridge: the library, with GitDesk's routes and timers
 - Executors: Zig executors for git, files, the GitHub API and the clock
 - Shells: AppKit, WinUI 3 and GTK
@@ -40,6 +42,9 @@ The cycle is the library's. What GitDesk adds:
 - **Changes from outside**: the file watcher, or a terminal `git` command, reported with
   `notify`.
 - **Background work**: a periodic fetch, as the task `AutoFetch` (§7.1).
+- **Values a type can't rule out.** The app core checks a value where it comes in: an empty
+  path in a payload fails the operation with `Input.Invalid`, and a result that holds one is not
+  applied ([ADR 0038](adr/0038-the-app-core-checks-what-a-type-cant-say.md)).
 
 ## 3. Executors and routing
 
@@ -67,7 +72,8 @@ The library's rule, applied to GitDesk:
   - Why: Conditions and operations read them
 - Selection: the file, commits, compare branch
   - Owner: core
-  - Why: Operations act on it
+  - Why: Operations act on it. A file is selected when its diff is asked for, not when the diff
+    arrives, so its row is highlighted at once
 - Settings, last repository, recent branches
   - Owner: core
   - Why: They survive restarts
@@ -82,6 +88,8 @@ The levels are the library's. GitDesk's tests at each level:
 
 - App core
   - What: Journeys through GitDesk's machine: "pushing asks for `Op.Push {branch: main}`"
+  - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host; the journeys are in
+    `test/journey_*.zig`, one file per part of the app
 - Integration
   - Uses: `Host` + a fake git and a fake shell
 - Concurrency and scale
@@ -96,14 +104,18 @@ The levels are the library's. GitDesk's tests at each level:
 Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md).
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
-from GitDesk's `World`:
+from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` runs 30 seeds of 300 messages:
 
+- **A fake git** that answers each request from repositories in memory, with a fresh status
+  snapshot, on the repository the request names. It also changes a repository from outside, the
+  way a terminal `git` would.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the current repository. With nothing in flight, the core's status equals the repository's.
-  The app core and the runtime agree on what is in flight.
+  The app core and the runtime agree on what is in flight. No notice reports `Internal` or a
+  result that was refused.
 
 ## 6. Threads, the core actor and the C ABI
 
@@ -150,7 +162,8 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   finishes late can't undo newer facts. Executors still have to serialize git commands per
   repository; that's their job, not the runtime's.
 - **Switching repositories.** A request belongs to the repository that was current when it was
-  made. If another repository is current when its outcome arrives, the app core drops the whole
+  made. What the model holds of a repository (its status, the selection, the history) is
+  forgotten when another becomes current. If another repository is current when its outcome arrives, the app core drops the whole
   outcome: status, result and error. It also ignores a snapshot of a repository that isn't
   current, such as a late report from a file watcher. Only the operations that change the current
   repository (open, create, clone, switch, remove) are exempt.
@@ -158,8 +171,8 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   path of the repository that was current when it was made, if one was
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)).
 - **Repository identity.** A repository is identified by the path of its working tree,
-  everywhere: in the model, in snapshots, in params and requests. Its name in the UI is the last
-  part of the path, so two repositories may share a name
+  everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
+  alias, or the last part of the path, so two repositories may share a name
   ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)).
 - **File watching** stays `notify`, of the kind `status`. It needs no request and no result, only
   "something changed, here is the new status".
@@ -185,7 +198,8 @@ checks that none crosses as JSON text.
   loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
   `Op.LoadHistory {offset, limit}`.
 - **Keeping pages.** Status snapshots carry only the first page. Pages loaded so far are kept as
-  long as that first page is unchanged. A new commit shifts every page, so loading starts over.
+  long as that first page is unchanged. A new commit shifts every page, so loading starts over,
+  and a page that is still loading then is dropped.
 - **Diffs** follow the same pattern: a capped first window in the view model, `slice` for the
   lines already loaded, and an operation for more hunks. The executor caps huge diffs and reports
   that it did.
