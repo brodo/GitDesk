@@ -136,7 +136,7 @@ test "every condition compiles on the machine's types and runs on an empty state
         held += @intFromBool(c.requires(at, cx));
     }
     for (mach.routes, 0..) |r, i| for (0..r.cases.len) |k| {
-        const cx = .{ .state = state, .view = view, .params = g.Context{}, .payload = g.Payload{}, .@"error" = err };
+        const cx = .{ .state = state, .view = view, .params = g.Context{}, .payload = @as(g.Payload, .none), .@"error" = err };
         held += @intFromBool(c.routeCase(@fromBackingInt(@intCast(i)), k, cx));
     };
     for (0..mach.tasks.len) |i| {
@@ -192,7 +192,7 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     try std.testing.expect(shown.actions.len != 0);
     for (try rt.availableActions()) |action| try std.testing.expect(try rt.isAvailable(action));
     _ = try rt.violatedInvariants();
-    _ = try rt.send(shown.actions[0], .{}, shown.revision);
+    _ = try rt.send(shown.actions[0], .none, shown.revision);
     _ = try rt.takeStarted();
     _ = try rt.refresh();
     inline for (@typeInfo(g.Task).@"enum".field_names) |name| _ = try rt.startTask(@field(g.Task, name));
