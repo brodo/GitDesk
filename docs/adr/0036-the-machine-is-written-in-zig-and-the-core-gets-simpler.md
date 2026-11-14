@@ -12,6 +12,9 @@ nothing goes because GitDesk's machine doesn't use it.
   core is compiled. Its types are Zig structs and enums, and a condition is a Zig function of
   what it may read. The Ziggy machine file, the Ziggy schema, the loader, the generator of Zig
   types and the condition language go. `uim-gen` only writes the C header, from the Zig types.
+  A name in the machine is an enum literal, where it is defined and where it is used, a
+  condition's too: `.when = .isOpen`. A name that isn't a Zig identifier is quoted
+  (`.@"Op.Sync"`), and `.any` is the error route for every other error.
   The machine stays a declarative table of views, actions, routes and operations, as
   [ADR 0002](0002-own-ui-machine-format.md) decides; its syntax and its conditions change. This
   replaces the Ziggy syntax of [ADR 0018](0018-the-machine-file-is-written-in-ziggy.md), the

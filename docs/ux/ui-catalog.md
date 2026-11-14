@@ -760,14 +760,14 @@ conventions on top of it:
 * **Global actions.** The menu bar, toolbar and keyboard shortcuts are the top-level `global`
   actions. Main views, foldouts and most menus accept them; dialogs don't.
 * **Availability** is the condition an action names as its `when`, a function of `conditions`:
-  `diff.expand` names `selectionDiffCanExpand`, which reads `selection.diffCanExpand` of the
+  `diff.expand` names `diffCanExpand`, which reads `selection.diffCanExpand` of the
   state, and `view.history` names `notInHistoryView`, which reads the top view.
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
   `repository`, `worktree`, `number`, or a line range. Shared shapes are types of `types.zig`
   (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
   confirmation dialogs and operations.
-* **Error routes.** These apply on top of the top-level default `"*"` → `ErrorDialog`:
-  * `Git.MergeConflict` → `.replace("ConflictsDialog")`, so the conflicts dialog takes the
+* **Error routes.** These apply on top of the top-level default `.any` → `ErrorDialog`:
+  * `Git.MergeConflict` → `.replace(.ConflictsDialog)`, so the conflicts dialog takes the
     place of the merge, rebase or cherry-pick dialog that caused it
   * `Git.PushRejected` → `PushRejectedDialog`
   * `Auth.Required` → `SignInDialog`
