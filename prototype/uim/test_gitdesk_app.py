@@ -158,6 +158,11 @@ class ErrorsAndRaces(unittest.TestCase):
         self.assertEqual(j.app.state()["repo"]["remoteStatus"], "diverged")
         self.assertIn("remote.pull", j.shown.actions)
 
+    def test_update_from_default_merges_the_default_branch(self):
+        j = Journey(self, st=status(branch="feature-x"))
+        j.send("branch.updateFromDefault").expect("Op.Merge", {"branch": "main", "strategy": "merge"},
+                                                  result={"status": status(branch="feature-x")})
+
     def test_merge_conflict_status_comes_with_the_error(self):
         j = Journey(self)
         j.send("branch.merge.open")

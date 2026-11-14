@@ -42,15 +42,18 @@ executors' Zig types are made of them, and `uim-gen --json` writes JSON Schema m
 The runtime, the host and the executors still work on `std.json.Value` and check it against that
 JSON Schema.
 
-- [ ] **Checker.** Param compatibility looks the types up, not the JSON Schema made of them; one
-  type per param and payload name in the whole machine, for the `Context` struct below.
 - [ ] **Generators.** Conditions and invariants as Zig code over the typed state.
-- [ ] **Typed runtime.** `Runtime(M)` generic over the generated machine, on Zig structs instead of
-  `std.json.Value`; drop the JSON Schema validator and the debug-build checks of the app core.
-  The params of an action's context are one generated `Context` struct with a `?T` field for
-  every param and payload name, and a view or operation copies its fields from it by name.
-- [ ] **Host and C ABI.** Pass the structs through without `cstruct.zig`'s conversion; check only
-  what a type can't hold (enum values out of range, `NULL` strings, invalid UTF-8).
+- [ ] **Typed runtime** ([ADR 0025](docs/adr/0025-the-typed-core-has-one-context-and-no-dynamic-values.md)).
+  `Runtime(M)` generic over the generated machine, on Zig structs instead of `std.json.Value`;
+  drop the JSON Schema validator and the debug-build checks of the app core. `uim-gen` writes a
+  `Context` and a `Payload` struct with a `?T` field for every param and payload field name, and
+  the App hooks take and return tagged unions over the generated enums (`ViewModel =
+  union(View)`, `Result = union(Operation)`, …).
+- [ ] **Host and C ABI.** Pass the structs through without `cstruct.zig`'s conversion. `{:}T`
+  crosses as a pointer and a count of `{key, value}` entries, so every value with a type is a C
+  struct and JSON text leaves the ABI. `uim-gen` writes a copy function per C struct that copies a
+  value passed in into core-owned memory and checks what a type can't hold (enum values out of
+  range, `NULL` strings, invalid UTF-8).
 - [ ] **Typed executors.** Drop the adapter of `Executor.typed`; executors take and return the
   generated types.
 - [ ] **Simulator.** Make random values from the types.
@@ -65,5 +68,5 @@ JSON Schema.
 
 - Where the constraints of GitDesk's machine go: checks in the app core, a uim annotation on the
   field, or nowhere. The machine had `minLength: 1` ×88, `minimum` ×18, `minItems: 1` ×7 and
-  `const` ×1; types that were the same merged, so `grep -rn "constraint:" docs/ux` lists 76 lines
-  that hold all of them.
+  `const` ×1; types that were the same merged, so `grep -rn "constraint:" docs/ux` lists 75 lines
+  that hold all of them but one `minLength: 1`, on `topic`, which is now a union.

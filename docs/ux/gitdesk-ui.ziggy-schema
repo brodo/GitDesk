@@ -356,7 +356,6 @@ struct Form {
     valid: bool,
     errors: {:}bytes,
     hints: {:}bytes,
-    values: {:}any,
 }
 
 struct App {
@@ -731,7 +730,7 @@ struct DeleteBranchChoice {
 struct MergeParams {
     /// constraint: minLength 1
     branch: ?bytes,
-    strategy: ?MergeOrSquash,
+    strategy: ?MergeStrategy,
 }
 
 struct MergeModel {
@@ -801,8 +800,7 @@ struct OpenExternalParams {
     repository: ?bytes,
     /// constraint: minLength 1
     worktree: ?bytes,
-    /// constraint: minLength 1
-    topic: ?bytes,
+    topic: ?HelpTopic,
 }
 
 struct CopyParams {
@@ -843,7 +841,7 @@ union From {
 
 struct MergeFrom {
     /// constraint: const "default"
-    from: ?From,
+    mergeFrom: ?From,
 }
 
 struct MergeRequest {
@@ -886,7 +884,7 @@ struct LoadDiffParams {
     /// constraint: items minLength 1
     shas: ?[]bytes,
     hunk: ?int,
-    direction: ?bytes,
+    direction: ?Direction,
 }
 
 union DiffKind {
@@ -918,15 +916,15 @@ struct DiffResult {
 }
 
 struct SaveDiffSettingsParams {
-    layout: ?bytes,
+    layout: ?Layout,
 }
 
 struct SetCommitOptionParams {
-    option: bytes,
+    option: CommitOption,
 }
 
 struct SetMergeStrategyParams {
-    strategy: bytes,
+    strategy: MergeStrategy,
 }
 
 union CommitFlag {

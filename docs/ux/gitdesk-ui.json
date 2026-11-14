@@ -111,7 +111,7 @@
     "branch.updateFromDefault": {
       "do": "Op.Merge",
       "when": {"Variable": "$.repo.branchIsDefault", "BooleanEquals": false},
-      "params": {"from": "default"}
+      "params": {"mergeFrom": "default"}
     },
     "changes.discardAll": {"do": "ConfirmDiscardAllChangesDialog", "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true}},
     "changes.stashAll": {"do": "Op.StashAll", "when": {"Variable": "$.repo.hasChanges", "BooleanEquals": true}},
@@ -2007,10 +2007,9 @@
       "properties": {
         "valid": {"type": "boolean"},
         "errors": {"type": "object", "additionalProperties": {"type": "string"}},
-        "hints": {"type": "object", "additionalProperties": {"type": "string"}},
-        "values": {"type": "object", "additionalProperties": {}}
+        "hints": {"type": "object", "additionalProperties": {"type": "string"}}
       },
-      "required": ["valid", "errors", "hints", "values"],
+      "required": ["valid", "errors", "hints"],
       "additionalProperties": false
     },
     "App": {
@@ -2461,7 +2460,7 @@
       "type": "object",
       "properties": {
         "branch": {"type": ["string", "null"]},
-        "strategy": {"anyOf": [{"$ref": "#/$defs/MergeOrSquash"}, {"type": "null"}]}
+        "strategy": {"anyOf": [{"$ref": "#/$defs/MergeStrategy"}, {"type": "null"}]}
       },
       "additionalProperties": false
     },
@@ -2554,7 +2553,7 @@
         "branch": {"type": ["string", "null"]},
         "repository": {"type": ["string", "null"]},
         "worktree": {"type": ["string", "null"]},
-        "topic": {"type": ["string", "null"]}
+        "topic": {"anyOf": [{"$ref": "#/$defs/HelpTopic"}, {"type": "null"}]}
       },
       "additionalProperties": false
     },
@@ -2596,7 +2595,7 @@
     "From": {"enum": ["default"]},
     "MergeFrom": {
       "type": "object",
-      "properties": {"from": {"anyOf": [{"$ref": "#/$defs/From"}, {"type": "null"}]}},
+      "properties": {"mergeFrom": {"anyOf": [{"$ref": "#/$defs/From"}, {"type": "null"}]}},
       "additionalProperties": false
     },
     "MergeRequest": {
@@ -2628,7 +2627,7 @@
         "path": {"type": ["string", "null"]},
         "shas": {"type": ["array", "null"], "items": {"type": "string"}},
         "hunk": {"type": ["integer", "null"]},
-        "direction": {"type": ["string", "null"]}
+        "direction": {"anyOf": [{"$ref": "#/$defs/Direction"}, {"type": "null"}]}
       },
       "additionalProperties": false
     },
@@ -2661,16 +2660,20 @@
       "required": ["diff"],
       "additionalProperties": false
     },
-    "SaveDiffSettingsParams": {"type": "object", "properties": {"layout": {"type": ["string", "null"]}}, "additionalProperties": false},
+    "SaveDiffSettingsParams": {
+      "type": "object",
+      "properties": {"layout": {"anyOf": [{"$ref": "#/$defs/Layout"}, {"type": "null"}]}},
+      "additionalProperties": false
+    },
     "SetCommitOptionParams": {
       "type": "object",
-      "properties": {"option": {"type": "string"}},
+      "properties": {"option": {"$ref": "#/$defs/CommitOption"}},
       "required": ["option"],
       "additionalProperties": false
     },
     "SetMergeStrategyParams": {
       "type": "object",
-      "properties": {"strategy": {"type": "string"}},
+      "properties": {"strategy": {"$ref": "#/$defs/MergeStrategy"}},
       "required": ["strategy"],
       "additionalProperties": false
     },

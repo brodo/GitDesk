@@ -137,7 +137,8 @@ class GitDeskApp(App):
             "history": {"comparing": m["history"]["comparing"],
                         "hasMore": len(m["history"]["commits"]) < m["history"]["total"]},
             "settings": copy.deepcopy(m["settings"]),
-            "forms": copy.deepcopy(m["forms"]),
+            # A form publishes its validity, errors and hints; its values stay here (format section 8).
+            "forms": {f: {k: copy.deepcopy(v) for k, v in st.items() if k != "values"} for f, st in m["forms"].items()},
         }
 
     # ── forms ──────────────────────────────────────────────────
@@ -338,7 +339,7 @@ def _discard(app: GitDeskApp, call: OpCall) -> dict:
 def _merge(app: GitDeskApp, call: OpCall) -> dict:
     if call.action == "compare.merge":
         return {"branch": app.m["history"]["compareBranch"], "strategy": app.m["mergeStrategy"]}
-    if call.params.get("from") == "default":
+    if call.params.get("mergeFrom") == "default":
         return {"branch": app.status["defaultBranch"], "strategy": "merge"}
     return copy.deepcopy(app.form_values("MergeDialog"))
 
