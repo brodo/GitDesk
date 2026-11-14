@@ -50,8 +50,41 @@ pub fn build(a: Allocator, app: *App, call: *const OpCall) Built {
         } } },
         .@"Op.LoadDiff" => .{ .request = .{ .@"Op.LoadDiff" = loadDiff(a, app, call) } },
         .@"Op.Commit" => .{ .request = .{ .@"Op.Commit" = commit(a, app) } },
-        else => empty(call.op),
+        // The next page starts where the loaded commits end.
+        .@"Op.LoadHistory" => .{ .request = .{ .@"Op.LoadHistory" = .{
+            .offset = @intCast(app.loadedCommits().len),
+            .limit = core.page_size,
+        } } },
+        .@"Op.CopyToClipboard" => .{ .request = .{ .@"Op.CopyToClipboard" = .{
+            .text = clipboardText(a, app, call),
+        } } },
+        .@"Op.SetRepositoryAlias" => .{ .request = .{ .@"Op.SetRepositoryAlias" = .{
+            .repository = dupe(a, call.params.@"Op.SetRepositoryAlias".repository),
+            .alias = dupe(a, std.mem.trim(u8, formValues(.CreateAliasDialog, app).alias orelse "", " ")),
+        } } },
+        // An operation whose request has no type; one that has a type and no builder doesn't compile.
+        inline else => |op| .{ .request = @unionInit(M.Request, @tagName(op), {}) },
     };
+}
+
+/// What a copy action puts on the clipboard.
+fn clipboardText(a: Allocator, app: *App, call: *const OpCall) []const u8 {
+    const p = call.params.@"Op.CopyToClipboard";
+    const action = call.action orelse return "";
+    const repository = p.repository orelse app.current.get() orelse "";
+    return dupe(a, switch (action) {
+        .@"repository.copyName" => app.repositoryName(repository),
+        .@"repository.copyPath" => repository,
+        .@"branch.copyName" => p.branch orelse app.st().branch,
+        .@"commit.copySha" => p.sha orelse "",
+        .@"commit.copyTag" => if (app.selectedCommit()) |selected|
+            must(std.mem.join(a, ", ", selected.tags))
+        else
+            "",
+        .@"file.copyPath" => must(a.print("{s}/{s}", .{ repository, p.path orelse "" })),
+        .@"file.copyRelativePath" => p.path orelse "",
+        else => p.text orelse "",
+    });
 }
 
 fn is(call: *const OpCall, action: M.Action) bool {
@@ -141,15 +174,4 @@ fn commit(a: Allocator, app: *App) t.CommitRequest {
         .allowEmpty = app.allow_empty_commit,
         .options = options.items,
     };
-}
-
-/// The request of an operation whose request has no type.
-fn empty(op: M.Operation) Built {
-    switch (op) {
-        inline else => |o| {
-            if (@FieldType(M.Request, @tagName(o)) != void)
-                return .{ .fail = .{ .name = .Internal, .cause = "no builder for the request of " ++ @tagName(o) } };
-            return .{ .request = @unionInit(M.Request, @tagName(o), {}) };
-        },
-    }
 }

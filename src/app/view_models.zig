@@ -31,6 +31,8 @@ pub fn of(a: Allocator, app: *App, frame: core.Rt.Frame) M.ViewModel {
 fn content(comptime Model: type, a: Allocator, app: *App) Model {
     return switch (Model) {
         t.ChangesModel => changes(a, app),
+        t.HistoryModel => history(app),
+        t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
         t.BranchListModel => .{ .branches = branches(a, app) },
         t.ConflictsModel => .{ .operation = app.st().operation, .conflicts = app.st().conflicts },
         t.StashModel => .{ .branch = app.st().branch, .hasStash = app.st().stash },
@@ -71,6 +73,32 @@ fn changes(a: Allocator, app: *App) t.ChangesModel {
             .conflicts = @intCast(s.conflicts.len),
         } else null,
     };
+}
+
+fn history(app: *App) t.HistoryModel {
+    const h = &app.history;
+    const loaded = app.loadedCommits();
+    return .{
+        .commits = .{
+            .total = h.total,
+            .loaded = @intCast(loaded.len),
+            .items = loaded[0..@min(loaded.len, core.page_size)],
+        },
+        .compare = .{
+            .comparing = h.comparing,
+            .compareBranch = h.compare_branch.get(),
+            .tab = h.tab,
+            .ahead = h.ahead.get() orelse &.{},
+            .behind = h.behind.get() orelse &.{},
+        },
+    };
+}
+
+fn repositories(a: Allocator, app: *App) []const t.RepositoryItem {
+    const paths = app.repositoryList();
+    const out = must(a.alloc(t.RepositoryItem, paths.len));
+    for (out, paths) |*item, path| item.* = .{ .path = path, .name = app.repositoryName(path) };
+    return out;
 }
 
 fn branches(a: Allocator, app: *App) []const t.BranchItem {

@@ -6,4 +6,6 @@ test {
     _ = @import("journey_changes.zig");
     _ = @import("journey_remote.zig");
     _ = @import("journey_branches.zig");
+    _ = @import("journey_history.zig");
+    _ = @import("journey_dialogs.zig");
 }

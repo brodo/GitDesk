@@ -66,10 +66,8 @@ pub const Made = struct {
     /// The repository that was current when the request was made.
     repository: Held([]const u8) = .{},
     progress: Held(t.Progress) = .{},
-    /// The user has since given up what the request was for.
+    /// What the request was for has since been given up.
     abandoned: bool = false,
-    /// For a page of the history: how many commits were loaded when it was asked for.
-    offset: u32 = 0,
 
     fn deinit(made: *Made) void {
         made.repository.clear();
@@ -408,7 +406,6 @@ pub const App = struct {
         };
         var made: Made = .{ .op = call.op, .task = call.task };
         made.repository.setMaybe(app.gpa, app.current.get());
-        made.offset = @intCast(app.loadedCommits().len);
         must(app.inflight.put(app.gpa, call.id, made));
         return .{ .request = request };
     }
@@ -427,45 +424,38 @@ pub const App = struct {
 
     // ---- hooks: reducers ----
 
-    /// What became of the request of a call that ended.
-    const Ended = struct {
-        /// Its outcome says nothing about what is shown now.
-        dropped: bool = false,
-        offset: u32 = 0,
-    };
-
-    /// Takes the request of `call` off the requests in flight. Its outcome is
-    /// dropped if it was made for a repository that is no longer the current
-    /// one, or if the user has since given up what it was for. The operations
-    /// that change the current repository are exempt.
-    fn ended(app: *App, call: *const OpCall) Ended {
+    /// Takes the request of `call` off the requests in flight. True if its
+    /// outcome says nothing about what is shown now: it was made for a
+    /// repository that is no longer the current one, or what it was for has
+    /// since been given up. The operations that change the current
+    /// repository are exempt from the first.
+    fn dropped(app: *App, call: *const OpCall) bool {
         // No request was made; one of the same operation may still be in flight.
-        if (isLocal(call)) return .{};
-        var entry = app.inflight.fetchOrderedRemove(call.id) orelse return .{};
+        if (isLocal(call)) return false;
+        var entry = app.inflight.fetchOrderedRemove(call.id) orelse return false;
         defer entry.value.deinit();
         const made = &entry.value;
-        if (made.abandoned) return .{ .dropped = true };
-        if (isRepositoryOp(call.op)) return .{};
+        if (made.abandoned) return true;
+        if (isRepositoryOp(call.op)) return false;
         const current = app.current.get();
         const made_for = made.repository.get();
         const same = if (current) |c| (if (made_for) |f| eql(c, f) else false) else made_for == null;
-        return .{ .dropped = !same, .offset = made.offset };
+        return !same;
     }
 
     pub fn apply(app: *App, call: *const OpCall, result: ?M.Result) void {
-        const end = app.ended(call);
-        if (end.dropped) return;
+        if (app.dropped(call)) return;
         // It worked this time.
         if (app.notice.get()) |notice| if (eql(notice.op, @tagName(call.op))) app.notice.clear();
         if (result) |r| if (check.problem(r)) |why| return app.setNotice(call, "Result.Invalid", why);
         // The status of such a result belongs to the repository it makes current.
-        if (isRepositoryOp(call.op)) reducers.reduce(app, call, result, end.offset);
+        if (isRepositoryOp(call.op)) reducers.reduce(app, call, result);
         if (result) |r| if (statusOf(r)) |status| app.takeStatus(status);
-        if (!isRepositoryOp(call.op)) reducers.reduce(app, call, result, end.offset);
+        if (!isRepositoryOp(call.op)) reducers.reduce(app, call, result);
     }
 
     pub fn applyError(app: *App, call: *const OpCall, err: OpError) void {
-        if (app.ended(call).dropped) return;
+        if (app.dropped(call)) return;
         const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null;
         if (isCheckout(call.op) and !from_dialog) app.created_branch.clear();
         // No dialog shows the failure of a concurrent request.
@@ -528,7 +518,13 @@ pub const App = struct {
             const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ s.commits, loaded[s.commits.len..] }));
             defer app.gpa.free(merged);
             app.history.commits.set(app.gpa, merged);
-        } else app.history.commits.set(app.gpa, s.commits);
+        } else {
+            app.history.commits.set(app.gpa, s.commits);
+            // A page that is still loading continues a history that is gone.
+            for (app.inflight.values()) |*made| {
+                if (made.op == .@"Op.LoadHistory") made.abandoned = true;
+            }
+        }
         app.history.total = s.totalCommits;
 
         // A file that is no longer changed is neither excluded nor selected.

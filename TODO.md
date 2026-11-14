@@ -12,8 +12,6 @@ below them.
   ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
 - [ ] **Simulate GitDesk.** A `World` with the values a user could pick and the invariants that
   need the world; `test/gitdesk_invariants.zig` has those about the live state.
-- [ ] **Show repository aliases.** `Op.SetRepositoryAlias` sends the alias to the executor, but
-  the repository list still shows the last part of the path.
 
 ### Open questions
 

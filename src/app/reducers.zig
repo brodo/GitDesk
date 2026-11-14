@@ -13,11 +13,20 @@ const OpCall = core.OpCall;
 const must = uim.must;
 const eql = core.eql;
 
-/// Folds the outcome of `call` into the model. `offset` is how many commits
-/// were loaded when its request was made.
-pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result, offset: u32) void {
-    _ = offset;
+/// Folds the outcome of `call` into the model.
+pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result) void {
     switch (call.op) {
+        .@"Op.LoadHistory" => if (result) |r| historyLoaded(app, r.@"Op.LoadHistory"),
+        .@"Op.LoadCompare" => compare(app, call, result),
+        .@"Op.SetRepositoryAlias" => if (app.forms.CreateAliasDialog.get()) |form| {
+            const alias = std.mem.trim(u8, form.values.alias orelse "", " ");
+            setAlias(app, call.params.@"Op.SetRepositoryAlias".repository, alias);
+        },
+        .@"Op.SaveDiffSettings" => if (call.params.@"Op.SaveDiffSettings".layout) |layout| {
+            app.layout = layout;
+        } else {
+            app.hide_whitespace = !app.hide_whitespace;
+        },
         .@"Op.LoadDiff" => if (result) |r| diffLoaded(app, call, r.@"Op.LoadDiff".diff),
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
         .@"Op.SetCommitOption" => switch (call.params.@"Op.SetCommitOption".option) {
@@ -71,6 +80,57 @@ pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result, offset: u32) vo
         .@"Op.RemoveRepository" => repositoryRemoved(app, call.params.@"Op.RemoveRepository".repository),
         else => {},
     }
+}
+
+/// Adds a page to the commits loaded so far.
+fn historyLoaded(app: *App, page: t.HistoryResult) void {
+    const loaded = app.loadedCommits();
+    var more: std.ArrayList(t.CommitInfo) = .empty;
+    defer more.deinit(app.gpa);
+    must(more.appendSlice(app.gpa, loaded));
+    for (page.commits) |commit| {
+        const known = for (loaded) |old| {
+            if (eql(old.sha, commit.sha)) break true;
+        } else false;
+        if (!known) must(more.append(app.gpa, commit));
+    }
+    app.history.commits.set(app.gpa, more.items);
+    app.history.total = page.total;
+}
+
+fn compare(app: *App, call: *const OpCall, result: ?M.Result) void {
+    const history = &app.history;
+    if (call.action == .@"compare.branch.select") {
+        const compared = (result orelse return).@"Op.LoadCompare";
+        history.comparing = true;
+        history.compare_branch.setMaybe(app.gpa, call.params.@"Op.LoadCompare".branch);
+        history.ahead.set(app.gpa, compared.ahead);
+        history.behind.set(app.gpa, compared.behind);
+    } else if (call.action == .@"compare.clear") {
+        history.comparing = false;
+        history.compare_branch.clear();
+        history.ahead.clear();
+        history.behind.clear();
+        // A comparison that is still loading must not open it again.
+        for (app.inflight.values()) |*made| {
+            if (made.op == .@"Op.LoadCompare") made.abandoned = true;
+        }
+    } else if (call.action == .@"compare.tab.ahead") {
+        history.tab = .ahead;
+    } else if (call.action == .@"compare.tab.behind") {
+        history.tab = .behind;
+    }
+}
+
+/// `repository` is shown as `alias` from now on.
+fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
+    var next: std.ArrayList(t.RepositoryAlias) = .empty;
+    defer next.deinit(app.gpa);
+    for (app.aliases.get() orelse &.{}) |held| {
+        if (!eql(held.repository, repository)) must(next.append(app.gpa, held));
+    }
+    must(next.append(app.gpa, .{ .repository = repository, .alias = alias }));
+    app.aliases.set(app.gpa, next.items);
 }
 
 fn diffLoaded(app: *App, call: *const OpCall, diff: t.LoadedDiff) void {
