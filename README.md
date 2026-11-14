@@ -44,7 +44,9 @@ core will be built on.
   every value that crosses the ABI. The core works on the machine's Zig types from the app core
   to the executors; a value crosses the ABI as the C struct of its type
   ([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md),
-  [ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
+  [ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)). A hook
+  of an app core is called for one operation, view, list or form with the types of that one
+  ([ADR 0039](docs/adr/0039-a-hook-is-called-with-the-types-of-its-case.md)).
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
 

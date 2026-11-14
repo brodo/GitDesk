@@ -1047,6 +1047,8 @@ pub const machine: uim.Machine = .{
             .{ .when = .promptsRemovingRepositories, .do = .to(.RemoveRepositoryDialog) },
         }, .otherwise = .to(.@"Op.RemoveRepository") },
     },
+    // What a request acts on: the repository that was current when it was made.
+    .subject = t.Subject,
     .operations = &.{
         // Load accounts, repositories, settings and the last selected repository.
         .{
@@ -1054,46 +1056,46 @@ pub const machine: uim.Machine = .{
             .then = .to(.@"App.Route"),
             .errors = &.{.{ .name = .any, .do = .to(.StartErrorView) }},
             .result = t.AppState,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Write git user.name/user.email and mark onboarding complete.
         .{
             .name = .@"Op.CompleteWelcome",
             .then = .to(.@"App.Route"),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
-            .subject = t.Subject,
+            .subject = true,
         },
         // Authenticate (OAuth in browser or Enterprise host).
         .{
             .name = .@"Op.SignIn",
             .then = .to(.@"SignIn.Done"),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
-            .subject = t.Subject,
+            .subject = true,
         },
         // Remove the account token.
-        .{ .name = .@"Op.SignOut", .then = .stay, .subject = t.Subject },
+        .{ .name = .@"Op.SignOut", .then = .stay, .subject = true },
         // Persist application settings and global git config.
         .{
             .name = .@"Op.SaveAppSettings",
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
-            .subject = t.Subject,
+            .subject = true,
         },
         // Ask the OS for notification permission.
-        .{ .name = .@"Op.RequestNotificationPermission", .then = .stay, .subject = t.Subject },
+        .{ .name = .@"Op.RequestNotificationPermission", .then = .stay, .subject = true },
         // Check for a newer app version.
-        .{ .name = .@"Op.CheckForUpdates", .then = .stay, .subject = t.Subject },
+        .{ .name = .@"Op.CheckForUpdates", .then = .stay, .subject = true },
         // Install the command-line helper.
-        .{ .name = .@"Op.InstallCLI", .then = .back, .subject = t.Subject },
+        .{ .name = .@"Op.InstallCLI", .then = .back, .subject = true },
         // Open in editor/terminal/Finder/browser/default program (target from params).
-        .{ .name = .@"Op.OpenExternal", .then = .back, .params = t.OpenExternalParams, .subject = t.Subject },
+        .{ .name = .@"Op.OpenExternal", .then = .back, .params = t.OpenExternalParams, .subject = true },
         // Copy a name, path, SHA, tag or diff text (what from params).
         .{
             .name = .@"Op.CopyToClipboard",
             .then = .back,
             .params = t.CopyParams,
             .request = t.ClipboardText,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git init + optional README/.gitignore/LICENSE + initial commit.
         .{
@@ -1101,7 +1103,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .result = t.RepositoryResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Register an existing working tree.
         .{
@@ -1109,7 +1111,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .result = t.RepositoryResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git clone with progress.
         .{
@@ -1121,7 +1123,7 @@ pub const machine: uim.Machine = .{
             },
             .cancellable = true,
             .result = t.RepositoryResult,
-            .subject = t.Subject,
+            .subject = true,
             .progress = t.Progress,
         },
         // Reload the account's repository list.
@@ -1129,7 +1131,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.RefreshRemoteRepositories",
             .then = .stay,
             .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
-            .subject = t.Subject,
+            .subject = true,
         },
         // Create the GitHub repository, add origin, push.
         .{
@@ -1141,7 +1143,7 @@ pub const machine: uim.Machine = .{
             },
             .cancellable = true,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
             .progress = t.Progress,
         },
         // Write remote URL, .gitignore, local git config.
@@ -1150,10 +1152,10 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Forget the repository (optionally trash the folder).
-        .{ .name = .@"Op.RemoveRepository", .then = .to(.@"App.Route"), .params = t.Subject, .subject = t.Subject },
+        .{ .name = .@"Op.RemoveRepository", .then = .to(.@"App.Route"), .params = t.Subject, .subject = true },
         // Store a display alias.
         .{
             .name = .@"Op.SetRepositoryAlias",
@@ -1162,7 +1164,7 @@ pub const machine: uim.Machine = .{
             .params = t.Repository,
             .request = t.RepositoryAlias,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Select another repository.
         .{
@@ -1170,7 +1172,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .params = t.Repository,
             .result = t.RepositoryResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Select another worktree of the repository.
         .{
@@ -1178,7 +1180,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .params = t.Worktree,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git worktree add.
         .{
@@ -1186,7 +1188,7 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git worktree remove.
         .{
@@ -1194,7 +1196,7 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .params = t.Worktree,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git fetch the tracking remote.
         .{
@@ -1205,7 +1207,7 @@ pub const machine: uim.Machine = .{
             .cancellable = true,
             .request = t.Branch,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
             .progress = t.Progress,
         },
         // git pull (merge or rebase per config).
@@ -1220,7 +1222,7 @@ pub const machine: uim.Machine = .{
             .cancellable = true,
             .request = t.Branch,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
             .progress = t.Progress,
         },
         // git push (commits and tags).
@@ -1235,7 +1237,7 @@ pub const machine: uim.Machine = .{
             .cancellable = true,
             .request = t.Branch,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
             .progress = t.Progress,
         },
         // git push --force-with-lease.
@@ -1247,7 +1249,7 @@ pub const machine: uim.Machine = .{
             .cancellable = true,
             .request = t.Branch,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
             .progress = t.Progress,
         },
         // git push -u for a new branch.
@@ -1259,7 +1261,7 @@ pub const machine: uim.Machine = .{
             .cancellable = true,
             .request = t.Branch,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
             .progress = t.Progress,
         },
         // git branch <name> [<commit>]; then check it out.
@@ -1270,7 +1272,7 @@ pub const machine: uim.Machine = .{
             .params = t.MaybeSha,
             .request = t.CreateBranchRequest,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git switch, carrying uncommitted changes.
         .{
@@ -1279,7 +1281,7 @@ pub const machine: uim.Machine = .{
             .params = t.MaybeBranch,
             .request = t.CheckoutRequest,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Stash changes on the current branch, then switch.
         .{
@@ -1288,7 +1290,7 @@ pub const machine: uim.Machine = .{
             .params = t.MaybeBranch,
             .request = t.CheckoutRequest,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Fetch and check out a pull request's head branch.
         .{
@@ -1297,14 +1299,14 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
             .params = t.PullRequestNumber,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Reload open pull requests.
         .{
             .name = .@"Op.RefreshPullRequests",
             .then = .stay,
             .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
-            .subject = t.Subject,
+            .subject = true,
         },
         // git branch -m.
         .{
@@ -1313,7 +1315,7 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.MaybeBranch,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git branch -D (+ optional remote delete).
         .{
@@ -1322,7 +1324,7 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
             .params = t.MaybeBranch,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Merge / squash-merge / rebase-merge the chosen branch into the current one.
         .{
@@ -1335,7 +1337,7 @@ pub const machine: uim.Machine = .{
             .params = t.MergeFrom,
             .request = t.MergeRequest,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Rebase the current branch onto the chosen base.
         .{
@@ -1346,7 +1348,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
             },
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Cherry-pick commit(s) onto a branch.
         .{
@@ -1358,7 +1360,7 @@ pub const machine: uim.Machine = .{
             },
             .params = t.CherryPickParams,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Take ours/theirs for a file, or undo that choice.
         .{
@@ -1367,16 +1369,16 @@ pub const machine: uim.Machine = .{
             .params = t.Path,
             .request = t.ResolveConflictRequest,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Open a conflicted file in an editor/Finder/terminal.
-        .{ .name = .@"Op.OpenConflictExternally", .then = .stay, .params = t.MaybePath, .subject = t.Subject },
+        .{ .name = .@"Op.OpenConflictExternally", .then = .stay, .params = t.MaybePath, .subject = true },
         // Ask Copilot to resolve the conflicts.
         .{
             .name = .@"Op.ResolveConflictsWithCopilot",
             .then = .stay,
             .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
-            .subject = t.Subject,
+            .subject = true,
         },
         // Commit the merge / continue the rebase or cherry-pick.
         .{
@@ -1384,10 +1386,10 @@ pub const machine: uim.Machine = .{
             .then = .home,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Abort the merge/rebase/cherry-pick.
-        .{ .name = .@"Op.AbortOperation", .then = .home, .result = t.StatusResult, .subject = t.Subject },
+        .{ .name = .@"Op.AbortOperation", .then = .home, .result = t.StatusResult, .subject = true },
         // Load the diff for the selected file, commit(s) or stash file; expand context.
         .{
             .name = .@"Op.LoadDiff",
@@ -1396,7 +1398,7 @@ pub const machine: uim.Machine = .{
             .params = t.LoadDiffParams,
             .request = t.DiffRequest,
             .result = t.DiffResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Compute ahead/behind commit lists against the compare branch.
         .{
@@ -1405,7 +1407,7 @@ pub const machine: uim.Machine = .{
             .mode = .concurrent,
             .params = t.MaybeBranch,
             .result = t.CompareResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Compute the PR diff against the chosen base.
         .{
@@ -1413,7 +1415,7 @@ pub const machine: uim.Machine = .{
             .then = .stay,
             .mode = .concurrent,
             .params = t.MaybeBranch,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Update which files/hunks/lines are included in the next commit.
         .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
@@ -1423,7 +1425,7 @@ pub const machine: uim.Machine = .{
             .then = .stay,
             .params = t.SaveDiffSettingsParams,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Toggle a commit option (bypass hooks, signed-off-by, allow empty).
         .{ .name = .@"Op.SetCommitOption", .then = .back, .mode = .concurrent, .params = t.SetCommitOptionParams },
@@ -1435,16 +1437,16 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .params = t.DiscardParams,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Append a path or extension pattern to .gitignore.
-        .{ .name = .@"Op.IgnorePath", .then = .back, .params = t.Path, .result = t.StatusResult, .subject = t.Subject },
+        .{ .name = .@"Op.IgnorePath", .then = .back, .params = t.Path, .result = t.StatusResult, .subject = true },
         // Copilot: draft summary/description from the included diff.
         .{
             .name = .@"Op.GenerateCommitMessage",
             .then = .back,
             .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
-            .subject = t.Subject,
+            .subject = true,
         },
         // git commit with summary, description, co-author trailers and commit options.
         .{
@@ -1453,7 +1455,7 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.CommitRequest,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git commit --amend.
         .{
@@ -1461,33 +1463,33 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Enter amend mode: prefill the message from HEAD.
         .{ .name = .@"Op.BeginAmend", .then = .to(.ChangesView), .mode = .concurrent },
         // Leave amend mode.
         .{ .name = .@"Op.StopAmend", .then = .stay, .mode = .concurrent },
         // Soft-reset HEAD~1, restoring the message into the form.
-        .{ .name = .@"Op.UndoCommit", .then = .back, .result = t.UndoCommitResult, .subject = t.Subject },
+        .{ .name = .@"Op.UndoCommit", .then = .back, .result = t.UndoCommitResult, .subject = true },
         // git stash for the current branch.
-        .{ .name = .@"Op.StashAll", .then = .to(.ChangesView), .result = t.StatusResult, .subject = t.Subject },
+        .{ .name = .@"Op.StashAll", .then = .to(.ChangesView), .result = t.StatusResult, .subject = true },
         // git stash pop.
         .{
             .name = .@"Op.RestoreStash",
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git stash drop.
-        .{ .name = .@"Op.DiscardStash", .then = .to(.ChangesView), .result = t.StatusResult, .subject = t.Subject },
+        .{ .name = .@"Op.DiscardStash", .then = .to(.ChangesView), .result = t.StatusResult, .subject = true },
         // git reset --mixed to an unpushed commit.
         .{
             .name = .@"Op.ResetToCommit",
             .then = .to(.ChangesView),
             .params = t.Commit,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Detached checkout of a commit.
         .{
@@ -1495,7 +1497,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .params = t.Commit,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git revert.
         .{
@@ -1504,7 +1506,7 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.Commit,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Interactive rebase to move commits.
         .{
@@ -1513,7 +1515,7 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CommitsOnto,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Interactive rebase to squash commits.
         .{
@@ -1522,7 +1524,7 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CommitsOnto,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git tag.
         .{
@@ -1531,7 +1533,7 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.MaybeSha,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // git tag -d.
         .{
@@ -1539,7 +1541,7 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .params = t.MaybeSha,
             .result = t.StatusResult,
-            .subject = t.Subject,
+            .subject = true,
         },
         // Load another page of commits for the history list.
         .{
@@ -1548,7 +1550,7 @@ pub const machine: uim.Machine = .{
             .mode = .concurrent,
             .request = t.HistoryPage,
             .result = t.HistoryResult,
-            .subject = t.Subject,
+            .subject = true,
         },
     },
     .tasks = &.{

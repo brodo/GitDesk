@@ -68,7 +68,7 @@ test "the first request names no repository, and waits without a view" {
     defer j.destroy();
     try expect(j.ev == .waiting);
     const request = try j.request(.@"Op.LoadAppState");
-    try expectEqual(null, request.subject.@"Op.LoadAppState".repository);
+    try expectEqual(null, request.subject.?.repository);
     j.send(.@"app.quit", .none);
     try j.expectRejected(.busy);
 }
@@ -145,7 +145,7 @@ test "creating the first repository opens its changes" {
     const form = (try j.shown()).view_model.CreateRepositoryDialog.form.?;
     try expectEqualStrings("The repository will be created at /r/notes", form.hints.path.?);
     j.send(.@"dialog.submit", .none);
-    try expectEqual(null, (try j.request(.@"Op.CreateRepository")).subject.@"Op.CreateRepository".repository);
+    try expectEqual(null, (try j.request(.@"Op.CreateRepository")).subject.?.repository);
     const created = j.status(.{ .repository = "/r/notes", .remote = false, .changes = &.{}, .published = &.{} });
     const result: journey.t.RepositoryResult = .{ .status = created, .repository = "/r/notes" };
     try j.finish(.@"Op.CreateRepository", .{ .@"Op.CreateRepository" = result });
@@ -170,7 +170,7 @@ test "removing the last repository leads to the blank slate" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
     defer j.destroy();
     j.send(.@"repository.remove.open", .none);
-    try expectEqualStrings(demo, (try j.request(.@"Op.RemoveRepository")).subject.@"Op.RemoveRepository".repository.?);
+    try expectEqualStrings(demo, (try j.request(.@"Op.RemoveRepository")).subject.?.repository.?);
     try j.finishEmpty(.@"Op.RemoveRepository");
     try j.expectView(.NoRepositoriesView);
     try expectEqual(null, j.app.current.get());

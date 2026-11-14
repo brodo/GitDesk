@@ -1,7 +1,6 @@
 //! The request builders: what `prepare` makes of an operation that needs
-//! IO. A request is the case of its operation in `M.Request`, allocated in
-//! the arena of the request, since the model may change while it is in
-//! flight.
+//! IO. A request has the type its operation names, and is allocated in the
+//! arena of the request, since the model may change while it is in flight.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -11,65 +10,50 @@ const forms = @import("forms.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
-const OpCall = core.OpCall;
+const Rt = core.Rt;
 const must = uim.must;
 
-pub const Built = union(enum) {
-    request: M.Request,
-    fail: core.OpError,
-};
-
-/// The request of `call`, which is not one the app core does itself.
-pub fn build(a: Allocator, app: *App, call: *const OpCall) Built {
-    return switch (call.op) {
+/// The request of a call of `op`, which is not one the app core does itself.
+pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op)) Rt.Prepared(op) {
+    const request: M.RequestOf(op) = switch (op) {
         // A remote operation acts on the branch that is current when it is made.
-        inline .@"Op.Fetch", .@"Op.Pull", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => |op| .{
-            .request = @unionInit(M.Request, @tagName(op), .{ .branch = dupe(a, app.st().branch) }),
+        .@"Op.Fetch", .@"Op.Pull", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => .{
+            .branch = dupe(a, app.st().branch),
         },
-        .@"Op.CreateBranch" => .{ .request = .{ .@"Op.CreateBranch" = .{
+        .@"Op.CreateBranch" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
-            .from = if (call.params.@"Op.CreateBranch".sha) |sha| dupe(a, sha) else null,
-        } } },
-        .@"Op.CheckoutBranch" => .{ .request = .{ .@"Op.CheckoutBranch" = .{
-            .branch = checkoutTarget(a, app, call.params.@"Op.CheckoutBranch".branch),
-            .stash = false,
-        } } },
-        .@"Op.StashAndCheckout" => .{ .request = .{ .@"Op.StashAndCheckout" = .{
-            .branch = checkoutTarget(a, app, call.params.@"Op.StashAndCheckout".branch),
-            .stash = true,
-        } } },
-        .@"Op.Merge" => merge(a, app, call),
-        .@"Op.ResolveConflictedFile" => .{ .request = .{ .@"Op.ResolveConflictedFile" = .{
-            .path = dupe(a, call.params.@"Op.ResolveConflictedFile".path),
-            .choice = if (is(call, .@"conflict.useOurs"))
+            .from = if (call.params.sha) |sha| dupe(a, sha) else null,
+        },
+        .@"Op.CheckoutBranch" => .{ .branch = checkoutTarget(a, app, call.params.branch), .stash = false },
+        .@"Op.StashAndCheckout" => .{ .branch = checkoutTarget(a, app, call.params.branch), .stash = true },
+        .@"Op.Merge" => return merge(a, app, call),
+        .@"Op.ResolveConflictedFile" => .{
+            .path = dupe(a, call.params.path),
+            .choice = if (call.action == .@"conflict.useOurs")
                 .ours
-            else if (is(call, .@"conflict.useTheirs"))
+            else if (call.action == .@"conflict.useTheirs")
                 .theirs
             else
                 .undo,
-        } } },
-        .@"Op.LoadDiff" => .{ .request = .{ .@"Op.LoadDiff" = loadDiff(a, app, call) } },
-        .@"Op.Commit" => .{ .request = .{ .@"Op.Commit" = commit(a, app) } },
+        },
+        .@"Op.LoadDiff" => loadDiff(a, app, call),
+        .@"Op.Commit" => commit(a, app),
         // The next page starts where the loaded commits end.
-        .@"Op.LoadHistory" => .{ .request = .{ .@"Op.LoadHistory" = .{
-            .offset = @intCast(app.loadedCommits().len),
-            .limit = core.page_size,
-        } } },
-        .@"Op.CopyToClipboard" => .{ .request = .{ .@"Op.CopyToClipboard" = .{
-            .text = clipboardText(a, app, call),
-        } } },
-        .@"Op.SetRepositoryAlias" => .{ .request = .{ .@"Op.SetRepositoryAlias" = .{
-            .repository = dupe(a, call.params.@"Op.SetRepositoryAlias".repository),
+        .@"Op.LoadHistory" => .{ .offset = @intCast(app.loadedCommits().len), .limit = core.page_size },
+        .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
+        .@"Op.SetRepositoryAlias" => .{
+            .repository = dupe(a, call.params.repository),
             .alias = dupe(a, std.mem.trim(u8, formValues(.CreateAliasDialog, app).alias orelse "", " ")),
-        } } },
+        },
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
-        inline else => |op| .{ .request = @unionInit(M.Request, @tagName(op), {}) },
+        else => {},
     };
+    return .{ .request = request };
 }
 
 /// What a copy action puts on the clipboard.
-fn clipboardText(a: Allocator, app: *App, call: *const OpCall) []const u8 {
-    const p = call.params.@"Op.CopyToClipboard";
+fn clipboardText(a: Allocator, app: *App, call: Rt.Call(.@"Op.CopyToClipboard")) []const u8 {
+    const p = call.params;
     const action = call.action orelse return "";
     const repository = p.repository orelse app.current.get() orelse "";
     return dupe(a, switch (action) {
@@ -85,10 +69,6 @@ fn clipboardText(a: Allocator, app: *App, call: *const OpCall) []const u8 {
         .@"file.copyRelativePath" => p.path orelse "",
         else => p.text orelse "",
     });
-}
-
-fn is(call: *const OpCall, action: M.Action) bool {
-    return call.action == action;
 }
 
 fn dupe(a: Allocator, text: []const u8) []const u8 {
@@ -108,43 +88,44 @@ fn checkoutTarget(a: Allocator, app: *App, picked: ?[]const u8) []const u8 {
 
 /// What to merge into the current branch: the compared branch, the default
 /// branch, or what the merge dialog holds.
-fn merge(a: Allocator, app: *App, call: *const OpCall) Built {
-    if (is(call, .@"compare.merge")) {
+fn merge(a: Allocator, app: *App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op.Merge") {
+    if (call.action == .@"compare.merge") {
         const branch = app.history.compare_branch.get() orelse
             return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "no branch is compared" } };
-        return .{ .request = .{ .@"Op.Merge" = .{ .branch = dupe(a, branch), .strategy = app.merge_strategy } } };
+        return .{ .request = .{ .branch = dupe(a, branch), .strategy = app.merge_strategy } };
     }
-    if (call.params.@"Op.Merge".mergeFrom != null) return .{ .request = .{ .@"Op.Merge" = .{
+    if (call.params.mergeFrom != null) return .{ .request = .{
         .branch = dupe(a, app.st().defaultBranch),
         .strategy = .merge,
-    } } };
+    } };
     const values = formValues(.MergeDialog, app);
     const branch = values.branch orelse
         return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
-    return .{ .request = .{ .@"Op.Merge" = .{
+    return .{ .request = .{
         .branch = dupe(a, branch),
         .strategy = if (values.strategy == .squash) .squash else .merge,
-    } } };
+    } };
 }
 
 /// The diff to load. A file the user selects is selected at once, before
 /// its diff arrives, so its row is highlighted without waiting.
-fn loadDiff(a: Allocator, app: *App, call: *const OpCall) t.DiffRequest {
-    const p = call.params.@"Op.LoadDiff";
+fn loadDiff(a: Allocator, app: *App, call: Rt.Call(.@"Op.LoadDiff")) t.DiffRequest {
+    const p = call.params;
     const selection = &app.selection;
-    if (is(call, .@"commit.select")) {
+    const action = call.action;
+    if (action == .@"commit.select") {
         app.clearFileSelection();
-        return .{ .kind = .commits, .shas = must(uim.typed.clone(a, p.shas)) };
+        return .{ .kind = .commits, .shas = uim.typed.clone(a, p.shas) };
     }
-    if (is(call, .@"diff.expand") or is(call, .@"diff.expandWholeFile")) return .{
+    if (action == .@"diff.expand" or action == .@"diff.expandWholeFile") return .{
         .kind = .expand,
         .path = if (selection.file.get()) |path| dupe(a, path) else null,
         .hunk = p.hunk,
         .direction = p.direction,
-        .wholeFile = is(call, .@"diff.expandWholeFile"),
+        .wholeFile = action == .@"diff.expandWholeFile",
     };
     const of: core.FileOf =
-        if (is(call, .@"commitFile.select")) .commit else if (is(call, .@"stashFile.select")) .stash else .working;
+        if (action == .@"commitFile.select") .commit else if (action == .@"stashFile.select") .stash else .working;
     app.clearFileSelection();
     selection.file.setMaybe(app.gpa, p.path);
     selection.file_of = of;

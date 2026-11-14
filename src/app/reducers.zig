@@ -9,27 +9,27 @@ const forms = @import("forms.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
-const OpCall = core.OpCall;
+const Rt = core.Rt;
 const must = uim.must;
 const eql = core.eql;
 
-/// Folds the outcome of `call` into the model.
-pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result) void {
-    switch (call.op) {
-        .@"Op.LoadHistory" => if (result) |r| historyLoaded(app, r.@"Op.LoadHistory"),
+/// Folds the outcome of a call of `op` into the model.
+pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M.ResultOf(op)) void {
+    switch (op) {
+        .@"Op.LoadHistory" => if (result) |page| historyLoaded(app, page),
         .@"Op.LoadCompare" => compare(app, call, result),
         .@"Op.SetRepositoryAlias" => if (app.forms.CreateAliasDialog.get()) |form| {
             const alias = std.mem.trim(u8, form.values.alias orelse "", " ");
-            setAlias(app, call.params.@"Op.SetRepositoryAlias".repository, alias);
+            setAlias(app, call.params.repository, alias);
         },
-        .@"Op.SaveDiffSettings" => if (call.params.@"Op.SaveDiffSettings".layout) |layout| {
+        .@"Op.SaveDiffSettings" => if (call.params.layout) |layout| {
             app.layout = layout;
         } else {
             app.hide_whitespace = !app.hide_whitespace;
         },
-        .@"Op.LoadDiff" => if (result) |r| diffLoaded(app, call, r.@"Op.LoadDiff".diff),
+        .@"Op.LoadDiff" => if (result) |loaded| diffLoaded(app, call.action, loaded.diff),
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
-        .@"Op.SetCommitOption" => switch (call.params.@"Op.SetCommitOption".option) {
+        .@"Op.SetCommitOption" => switch (call.params.option) {
             .allowEmpty => app.allow_empty_commit = !app.allow_empty_commit,
             .bypassHooks => app.bypass_hooks = !app.bypass_hooks,
             .signedOffBy => app.signed_off_by = !app.signed_off_by,
@@ -45,7 +45,7 @@ pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result) void {
             app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
         },
         .@"Op.Commit", .@"Op.AmendCommit" => {
-            app.can_undo_commit = call.op == .@"Op.Commit";
+            app.can_undo_commit = op == .@"Op.Commit";
             app.amending = false;
             app.excluded.clear();
             app.clearFileSelection();
@@ -58,26 +58,27 @@ pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result) void {
             app.created_branch.set(app.gpa, forms.sanitizeRef(scratch.allocator(), form.values.name orelse ""));
         },
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
-        .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.@"Op.SetMergeStrategy".strategy,
+        .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
         // A pushed commit can't be undone.
         .@"Op.Push", .@"Op.ForcePush" => app.can_undo_commit = false,
         // The message of the commit that was undone goes back into the form.
         .@"Op.UndoCommit" => {
             app.can_undo_commit = false;
-            if (result) |r| app.editForm(.CommitMessageForm, .{ .summary = r.@"Op.UndoCommit".message });
+            if (result) |undone| app.editForm(.CommitMessageForm, .{ .summary = undone.message });
         },
-        .@"Op.LoadAppState" => if (result) |r| loadAppState(app, r.@"Op.LoadAppState"),
+        .@"Op.LoadAppState" => if (result) |loaded| loadAppState(app, loaded),
         .@"Op.CompleteWelcome" => {
             app.welcome_completed = true;
             identityFrom(app, app.forms.WelcomeConfigureGit.get());
         },
         .@"Op.SaveAppSettings" => identityFrom(app, app.forms.AppSettingsDialog.get()),
         .@"Op.SignOut" => app.account.clear(),
-        .@"Op.CreateRepository" => if (result) |r| repositoryAdded(app, r.@"Op.CreateRepository".repository),
-        .@"Op.AddLocalRepository" => if (result) |r| repositoryAdded(app, r.@"Op.AddLocalRepository".repository),
-        .@"Op.CloneRepository" => if (result) |r| repositoryAdded(app, r.@"Op.CloneRepository".repository),
-        .@"Op.SwitchRepository" => if (result) |r| repositoryAdded(app, r.@"Op.SwitchRepository".repository),
-        .@"Op.RemoveRepository" => repositoryRemoved(app, call.params.@"Op.RemoveRepository".repository),
+        .@"Op.CreateRepository",
+        .@"Op.AddLocalRepository",
+        .@"Op.CloneRepository",
+        .@"Op.SwitchRepository",
+        => if (result) |added| repositoryAdded(app, added.repository),
+        .@"Op.RemoveRepository" => repositoryRemoved(app, call.params.repository),
         else => {},
     }
 }
@@ -98,12 +99,12 @@ fn historyLoaded(app: *App, page: t.HistoryResult) void {
     app.history.total = page.total;
 }
 
-fn compare(app: *App, call: *const OpCall, result: ?M.Result) void {
+fn compare(app: *App, call: Rt.Call(.@"Op.LoadCompare"), result: ?t.CompareResult) void {
     const history = &app.history;
     if (call.action == .@"compare.branch.select") {
-        const compared = (result orelse return).@"Op.LoadCompare";
+        const compared = result orelse return;
         history.comparing = true;
-        history.compare_branch.setMaybe(app.gpa, call.params.@"Op.LoadCompare".branch);
+        history.compare_branch.setMaybe(app.gpa, call.params.branch);
         history.ahead.set(app.gpa, compared.ahead);
         history.behind.set(app.gpa, compared.behind);
     } else if (call.action == .@"compare.clear") {
@@ -112,9 +113,7 @@ fn compare(app: *App, call: *const OpCall, result: ?M.Result) void {
         history.ahead.clear();
         history.behind.clear();
         // A comparison that is still loading must not open it again.
-        for (app.inflight.values()) |*made| {
-            if (made.op == .@"Op.LoadCompare") made.abandoned = true;
-        }
+        history.compare_abandoned = true;
     } else if (call.action == .@"compare.tab.ahead") {
         history.tab = .ahead;
     } else if (call.action == .@"compare.tab.behind") {
@@ -133,17 +132,17 @@ fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
     app.aliases.set(app.gpa, next.items);
 }
 
-fn diffLoaded(app: *App, call: *const OpCall, diff: t.LoadedDiff) void {
+fn diffLoaded(app: *App, action: ?M.Action, diff: t.LoadedDiff) void {
     const selection = &app.selection;
     selection.diff_shown = true;
     selection.diff_can_expand = diff.canExpand;
-    if (call.action == .@"commit.select") {
+    if (action == .@"commit.select") {
         selection.file.clear();
     } else if (diff.path) |path| selection.file.set(app.gpa, path);
 }
 
 /// Which files the next commit includes. Lines and hunks are not modelled.
-fn partialSelection(app: *App, call: *const OpCall) void {
+fn partialSelection(app: *App, call: Rt.Call(.@"Op.UpdatePartialSelection")) void {
     const gpa = app.gpa;
     const excluded = app.excluded.get() orelse &.{};
     var next: std.ArrayList([]const u8) = .empty;
@@ -151,7 +150,7 @@ fn partialSelection(app: *App, call: *const OpCall) void {
     if (call.action == .@"changes.includeAll.toggle") {
         if (excluded.len == 0) for (app.st().changes) |change| must(next.append(gpa, change.path));
     } else if (call.action == .@"changes.file.toggleInclude") {
-        const path = call.params.@"Op.UpdatePartialSelection".path orelse return;
+        const path = call.params.path orelse return;
         for (excluded) |other| {
             if (!eql(other, path)) must(next.append(gpa, other));
         }

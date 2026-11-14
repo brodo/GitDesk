@@ -23,7 +23,7 @@ test "selecting a file highlights it at once and asks for its diff" {
     const request = try j.request(.@"Op.LoadDiff");
     try expectEqual(.working, request.payload.@"Op.LoadDiff".kind);
     try expectEqualStrings("app.js", request.payload.@"Op.LoadDiff".path.?);
-    try expectEqualStrings(journey.demo, request.subject.@"Op.LoadDiff".repository.?);
+    try expectEqualStrings(journey.demo, request.subject.?.repository.?);
     var model = (try j.shown()).view_model.ChangesView;
     try expect(model.files.?[0].selected and !model.files.?[1].selected); // before the diff arrives
     try expectEqual(null, model.diff);
@@ -52,7 +52,7 @@ test "the latest file selection wins" {
     j.send(.@"changes.file.select", .{ .Path = .{ .path = "notes.txt" } });
     const second = try j.idOf(.@"Op.LoadDiff");
     try expectEqual(1, (try j.shown()).running.len); // the newer request replaced the older one
-    try expectEqual(1, j.app.inflight.count());
+    try expectEqual(1, (try j.shown()).view_model.ChangesView.activity.?.len);
 
     j.resolve(first, .{ .result = diffOf("app.js", true) });
     try expectEqual(null, (try j.shown()).view_model.ChangesView.diff); // the late result is ignored
@@ -60,7 +60,7 @@ test "the latest file selection wins" {
     const model = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("notes.txt", model.diff.?.path.?);
     try expect(model.files.?[1].selected and !model.files.?[0].selected);
-    try expectEqual(0, j.app.inflight.count());
+    try expectEqual(null, model.activity);
 }
 
 test "a diff that can't be loaded is a notice, not a dialog" {
@@ -261,7 +261,7 @@ test "an outcome for a repository that is no longer current is dropped" {
     j.send(.@"repository.select", .{ .Repository = .{ .repository = "/r/other" } });
     // The switch itself was made for the repository it leaves, and is applied all the same.
     const switching = try j.request(.@"Op.SwitchRepository");
-    try expectEqualStrings(journey.demo, switching.subject.@"Op.SwitchRepository".repository.?);
+    try expectEqualStrings(journey.demo, switching.subject.?.repository.?);
     const other: t.RepositoryResult = .{
         .status = j.status(.{ .repository = "/r/other", .branch = "trunk", .changes = &.{} }),
         .repository = "/r/other",
@@ -277,7 +277,7 @@ test "an outcome for a repository that is no longer current is dropped" {
     } } });
     try expectEqual(null, (try j.shown()).view_model.ChangesView.diff);
     try expectEqualStrings("trunk", j.app.st().branch);
-    try expectEqual(0, j.app.inflight.count());
+    try expectEqual(null, (try j.shown()).view_model.ChangesView.activity);
     try expectEqual(2, j.app.repositoryList().len);
 }
 

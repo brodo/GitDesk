@@ -155,7 +155,7 @@ test "a comparison that is still loading doesn't come back after it was cleared"
     const late: t.CompareResult = .{ .status = j.status(.{}), .ahead = &.{"x"}, .behind = &.{} };
     try j.finish(.@"Op.LoadCompare", .{ .@"Op.LoadCompare" = late });
     try expect(!(try j.shown()).view_model.HistoryView.compare.?.comparing);
-    try expectEqual(0, j.app.inflight.count());
+    try expectEqual(null, (try j.shown()).view_model.HistoryView.activity);
 }
 
 test "selecting commits and a file of a commit loads their diffs" {

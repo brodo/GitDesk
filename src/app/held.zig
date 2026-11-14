@@ -23,7 +23,7 @@ pub fn Held(comptime T: type) type {
         /// Holds a copy of `value`, which may point into what was held before.
         pub fn set(h: *Self, gpa: Allocator, value: T) void {
             var arena: ArenaAllocator = .init(gpa);
-            const copy = uim.must(uim.typed.clone(arena.allocator(), value));
+            const copy = uim.typed.clone(arena.allocator(), value);
             h.clear();
             h.arena = arena;
             h.value = copy;

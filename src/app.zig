@@ -6,10 +6,14 @@
 //! - `state` projects the model to the live state the machine's conditions read
 //! - `prepare` turns an operation into one effect request, or into none
 //! - `subject` names the repository a request acts on
-//! - `apply`, `applyError`, `onProgress` and `onExternal` fold results,
-//!   errors, progress and changes from outside into the model
+//! - `apply`, `applyError` and `onExternal` fold results, errors and changes
+//!   from outside into the model
 //! - `viewModel` and `slice` say what each view renders
 //! - `edit`, `onOpen` and `onClose` keep the forms
+//!
+//! Each hook is called for one operation, view, form or list, known at
+//! compile time, with the types of that one. The requests in flight are the
+//! runtime's: `state` and `viewModel` are handed them.
 //!
 //! No IO happens here. Git facts arrive as data: a `Status` snapshot with
 //! every result of a git executor (types.zig). A repository is identified by
@@ -35,8 +39,9 @@ const must = uim.must;
 pub const M = gitdesk.M;
 pub const t = gitdesk.types;
 pub const Rt = uim.Runtime(M);
-pub const OpCall = Rt.OpCall;
 pub const OpError = Rt.OpError;
+/// A request in flight, as the runtime hands it to `state` and `viewModel`.
+pub const Running = Rt.Running;
 
 /// Commits per page of the history.
 pub const page_size = 50;
@@ -59,23 +64,6 @@ pub const empty_status: t.Status = .{
     .totalCommits = 0,
 };
 
-/// What the app core knows about a request in flight, kept under its id.
-pub const Made = struct {
-    op: M.Operation,
-    task: ?M.Task,
-    /// The repository that was current when the request was made.
-    repository: Held([]const u8) = .{},
-    progress: Held(t.Progress) = .{},
-    /// What the request was for has since been given up.
-    abandoned: bool = false,
-
-    fn deinit(made: *Made) void {
-        made.repository.clear();
-        made.progress.clear();
-        made.* = undefined;
-    }
-};
-
 /// What the selected file is a file of.
 pub const FileOf = enum { working, commit, stash };
 
@@ -92,7 +80,13 @@ pub const HistoryModel = struct {
     /// The commits loaded so far, newest first.
     commits: Held([]const t.CommitInfo) = .{},
     total: u32 = 0,
+    /// The page that is loading continues a history that is gone. Only the
+    /// latest request of a concurrent operation is in flight, so one flag
+    /// says it of the one there is; the next request clears it.
+    page_abandoned: bool = false,
     comparing: bool = false,
+    /// The comparison that is loading was cleared since.
+    compare_abandoned: bool = false,
     compare_branch: Held([]const u8) = .{},
     tab: t.CompareTab = .behind,
     ahead: Held([]const []const u8) = .{},
@@ -145,8 +139,6 @@ pub const App = struct {
     layout: t.Layout = .unified,
     hide_whitespace: bool = false,
 
-    /// The requests in flight, by id.
-    inflight: std.array_hash_map.Auto(u64, Made) = .empty,
     /// The last failure of a task or a concurrent operation, shown as a banner.
     notice: Held(t.Notice) = .{},
     forms: forms.Forms = .{},
@@ -174,8 +166,6 @@ pub const App = struct {
         app.history.behind.clear();
         app.created_branch.clear();
         app.menu_branch.clear();
-        for (app.inflight.values()) |*made| made.deinit();
-        app.inflight.deinit(app.gpa);
         app.notice.clear();
         app.forms.deinit();
         const gpa = app.gpa;
@@ -221,8 +211,8 @@ pub const App = struct {
         return forms.lastPart(path);
     }
 
-    pub fn remoteStatus(app: *const App) t.RemoteStatus {
-        for (app.inflight.values()) |made| if (isRemoteOp(made.op)) return .busy;
+    pub fn remoteStatus(app: *const App, running: []const Running) t.RemoteStatus {
+        for (running) |request| if (isRemoteOp(request.op)) return .busy;
         const s = app.st();
         if (!s.remote) return .unpublishedRepository;
         if (!forms.contains(s.published, s.branch)) return .unpublishedBranch;
@@ -243,7 +233,7 @@ pub const App = struct {
 
     // ---- hooks: the live state ----
 
-    pub fn state(app: *App, a: Allocator) t.State {
+    pub fn state(app: *App, a: Allocator, running: []const Running) t.State {
         const s = app.st();
         const commit = app.selectedCommit();
         const acts_on = app.menu_branch.get() orelse s.branch;
@@ -253,7 +243,7 @@ pub const App = struct {
                 .hasRepositories = app.repositoryList().len != 0,
             },
             .repo = .{
-                .remoteStatus = app.remoteStatus(),
+                .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,
                 .hasIncludedChanges = app.includedCount() != 0,
                 .allowEmptyCommit = app.allow_empty_commit,
@@ -287,10 +277,8 @@ pub const App = struct {
     // ---- hooks: forms ----
 
     /// Field edits from the shell. Reducers use `editForm` too.
-    pub fn edit(app: *App, fields: M.Fields) void {
-        switch (fields) {
-            inline else => |changed, form| app.editForm(form, changed),
-        }
+    pub fn edit(app: *App, comptime form: M.Form, fields: M.FieldsOf(form)) void {
+        app.editForm(form, fields);
     }
 
     /// Changes the fields of `form` that `changed` holds and checks the form again.
@@ -316,12 +304,15 @@ pub const App = struct {
         }
     }
 
-    /// Checks the form an operation submits again, because the model may have
-    /// changed since the last edit. The error to fail with, if it is not valid.
-    fn recheck(app: *App, a: Allocator, call: *const OpCall) ?OpError {
-        const action = call.action orelse return null;
-        if (action != .@"dialog.submit" and action != .@"commit.submit") return null;
-        const form = submittedForm(call.op) orelse return null;
+    /// Checks the form the call of `op` submits again, because the model may
+    /// have changed since the last edit. The error to fail with, if it is not
+    /// valid.
+    fn recheck(app: *App, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
+        const form = submitted orelse switch (op) {
+            // A commit confirmed in a dialog is still made from the commit message.
+            .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
+            else => return null,
+        };
         switch (form) {
             inline else => |f| {
                 const held = &@field(app.forms, @tagName(f));
@@ -334,33 +325,29 @@ pub const App = struct {
         }
     }
 
-    pub fn onOpen(app: *App, frame: Rt.Frame) void {
-        switch (frame.params) {
-            inline else => |params, view| {
-                if (comptime formOf(view)) |form| if (form != .CommitMessageForm) {
-                    var values = forms.initial(form);
-                    app.prefill(view, &values);
-                    // What the view was opened with fills the fields of the same name.
-                    if (@TypeOf(params) != void) inline for (@typeInfo(@TypeOf(values)).@"struct".field_names) |field| {
-                        if (comptime @hasField(@TypeOf(params), field) and
-                            @FieldType(@TypeOf(params), field) == @FieldType(@TypeOf(values), field))
-                        {
-                            if (@field(params, field)) |value| @field(values, field) = value;
-                        }
-                    };
-                    app.setForm(form, values);
-                };
-                switch (view) {
-                    .CommitContextMenu => app.selection.commit.set(app.gpa, params.sha),
-                    .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
-                    .MergeDialog => if (params.strategy) |strategy| switch (strategy) {
-                        .merge => app.editForm(.MergeDialog, .{ .strategy = .merge }),
-                        .squash => app.editForm(.MergeDialog, .{ .strategy = .squash }),
-                        .rebase => {},
-                    },
-                    else => {},
+    pub fn onOpen(app: *App, comptime view: M.View, params: M.ViewParamsOf(view)) void {
+        if (comptime formOf(view)) |form| if (form != .CommitMessageForm) {
+            var values = forms.initial(form);
+            app.prefill(view, &values);
+            // What the view was opened with fills the fields of the same name.
+            if (@TypeOf(params) != void) inline for (@typeInfo(@TypeOf(values)).@"struct".field_names) |field| {
+                if (comptime @hasField(@TypeOf(params), field) and
+                    @FieldType(@TypeOf(params), field) == @FieldType(@TypeOf(values), field))
+                {
+                    if (@field(params, field)) |value| @field(values, field) = value;
                 }
+            };
+            app.setForm(form, values);
+        };
+        switch (view) {
+            .CommitContextMenu => app.selection.commit.set(app.gpa, params.sha),
+            .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
+            .MergeDialog => if (params.strategy) |strategy| switch (strategy) {
+                .merge => app.editForm(.MergeDialog, .{ .strategy = .merge }),
+                .squash => app.editForm(.MergeDialog, .{ .strategy = .squash }),
+                .rebase => {},
             },
+            else => {},
         }
     }
 
@@ -379,13 +366,11 @@ pub const App = struct {
         }
     }
 
-    pub fn onClose(app: *App, frame: Rt.Frame) void {
-        switch (frame.view) {
-            inline else => |view| if (comptime formOf(view)) |form| {
-                if (form != .CommitMessageForm) @field(app.forms, @tagName(form)).clear();
-            },
+    pub fn onClose(app: *App, comptime view: M.View, _: M.ViewParamsOf(view)) void {
+        if (comptime formOf(view)) |form| {
+            if (form != .CommitMessageForm) @field(app.forms, @tagName(form)).clear();
         }
-        switch (frame.view) {
+        switch (view) {
             .BranchContextMenu => app.menu_branch.clear(),
             // The checkout it asked about is over, or was cancelled.
             .SwitchBranchDialog => app.created_branch.clear(),
@@ -395,97 +380,82 @@ pub const App = struct {
 
     // ---- hooks: operations become requests ----
 
-    pub fn prepare(app: *App, a: Allocator, call: *const OpCall) Rt.Prepared {
+    pub fn prepare(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
         if (check.problem(call.payload) orelse check.problem(call.params)) |why|
             return .{ .fail = .{ .name = .@"Input.Invalid", .cause = why } };
-        if (app.recheck(a, call)) |invalid| return .{ .fail = invalid };
-        if (isLocal(call)) return .none;
-        const request = switch (requests.build(a, app, call)) {
-            .request => |request| request,
-            .fail => |err| return .{ .fail = err },
+        if (app.recheck(a, op, call.form)) |invalid| return .{ .fail = invalid };
+        if (isLocal(op, call.action)) return .none;
+        const prepared = requests.build(a, op, app, call);
+        // What is loading from now on was asked for as the model is now.
+        if (prepared == .request) switch (op) {
+            .@"Op.LoadHistory" => app.history.page_abandoned = false,
+            .@"Op.LoadCompare" => app.history.compare_abandoned = false,
+            else => {},
         };
-        var made: Made = .{ .op = call.op, .task = call.task };
-        made.repository.setMaybe(app.gpa, app.current.get());
-        must(app.inflight.put(app.gpa, call.id, made));
-        return .{ .request = request };
+        return prepared;
     }
 
     /// Every request names the repository that was current when it was made, if any.
-    pub fn subject(app: *App, a: Allocator, call: *const OpCall) M.Subject {
-        switch (call.op) {
-            inline else => |op| {
-                const Case = @FieldType(M.Subject, @tagName(op));
-                if (Case == void) return @unionInit(M.Subject, @tagName(op), {});
-                const repository: ?[]const u8 = if (app.current.get()) |path| must(a.dupe(u8, path)) else null;
-                return @unionInit(M.Subject, @tagName(op), .{ .repository = repository });
-            },
-        }
+    pub fn subject(app: *App, a: Allocator, comptime op: M.Operation, _: Rt.Call(op)) t.Subject {
+        return .{ .repository = if (app.current.get()) |path| must(a.dupe(u8, path)) else null };
     }
 
     // ---- hooks: reducers ----
 
-    /// Takes the request of `call` off the requests in flight. True if its
-    /// outcome says nothing about what is shown now: it was made for a
-    /// repository that is no longer the current one, or what it was for has
-    /// since been given up. The operations that change the current
-    /// repository are exempt from the first.
-    fn dropped(app: *App, call: *const OpCall) bool {
-        // No request was made; one of the same operation may still be in flight.
-        if (isLocal(call)) return false;
-        var entry = app.inflight.fetchOrderedRemove(call.id) orelse return false;
-        defer entry.value.deinit();
-        const made = &entry.value;
-        if (made.abandoned) return true;
-        if (isRepositoryOp(call.op)) return false;
+    /// True if the outcome of a request of `op` says nothing about what is
+    /// shown now: it was made for a repository that is no longer the current
+    /// one, or what it was for has since been given up. The operations that
+    /// change the current repository are exempt from the first. `made_for`
+    /// is the subject of the request, null for a call that made none.
+    fn dropped(app: *App, comptime op: M.Operation, made_for: ?t.Subject) bool {
+        const about = made_for orelse return false;
+        switch (op) {
+            .@"Op.LoadHistory" => if (app.history.page_abandoned) return true,
+            .@"Op.LoadCompare" => if (app.history.compare_abandoned) return true,
+            else => {},
+        }
+        if (comptime isRepositoryOp(op)) return false;
         const current = app.current.get();
-        const made_for = made.repository.get();
-        const same = if (current) |c| (if (made_for) |f| eql(c, f) else false) else made_for == null;
+        const same = if (current) |c| (if (about.repository) |f| eql(c, f) else false) else about.repository == null;
         return !same;
     }
 
-    pub fn apply(app: *App, call: *const OpCall, result: ?M.Result) void {
-        if (app.dropped(call)) return;
+    pub fn apply(app: *App, comptime op: M.Operation, call: Rt.Call(op), result: ?M.ResultOf(op)) void {
+        if (app.dropped(op, call.subject)) return;
         // It worked this time.
-        if (app.notice.get()) |notice| if (eql(notice.op, @tagName(call.op))) app.notice.clear();
-        if (result) |r| if (check.problem(r)) |why| return app.setNotice(call, "Result.Invalid", why);
+        if (app.notice.get()) |notice| if (eql(notice.op, @tagName(op))) app.notice.clear();
+        if (result) |r| if (check.problem(r)) |why| return app.setNotice(op, call.task, "Result.Invalid", why);
         // The status of such a result belongs to the repository it makes current.
-        if (isRepositoryOp(call.op)) reducers.reduce(app, call, result);
+        if (comptime isRepositoryOp(op)) reducers.reduce(op, app, call, result);
         if (result) |r| if (statusOf(r)) |status| app.takeStatus(status);
-        if (!isRepositoryOp(call.op)) reducers.reduce(app, call, result);
+        if (comptime !isRepositoryOp(op)) reducers.reduce(op, app, call, result);
     }
 
-    pub fn applyError(app: *App, call: *const OpCall, err: OpError) void {
-        if (app.dropped(call)) return;
+    pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
+        if (app.dropped(op, call.subject)) return;
         const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null;
-        if (isCheckout(call.op) and !from_dialog) app.created_branch.clear();
+        if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
         // No dialog shows the failure of a concurrent request.
         if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
-            app.setNotice(call, @tagName(err.name), err.cause);
+            app.setNotice(op, call.task, @tagName(err.name), err.cause);
         if (err.data) |data| switch (data) {
             inline else => |d| if (check.problem(d) == null) app.takeStatus(d.status),
         };
     }
 
-    fn setNotice(app: *App, call: *const OpCall, name: []const u8, cause: []const u8) void {
+    fn setNotice(app: *App, op: M.Operation, task: ?M.Task, name: []const u8, cause: []const u8) void {
         app.notice.set(app.gpa, .{
-            .op = @tagName(call.op),
-            .task = if (call.task) |task| @tagName(task) else null,
+            .op = @tagName(op),
+            .task = if (task) |of| @tagName(of) else null,
             .@"error" = name,
             .cause = cause,
         });
     }
 
-    pub fn onProgress(app: *App, call: *const OpCall, data: M.Progress) void {
-        const made = app.inflight.getPtr(call.id) orelse return;
-        switch (data) {
-            inline else => |progress| if (@TypeOf(progress) != void) made.progress.set(app.gpa, progress),
-        }
-    }
-
-    pub fn onExternal(app: *App, notification: M.Notification) void {
-        switch (notification) {
-            .status => |status| if (check.problem(status) == null) app.takeStatus(status),
-            .settings => |settings| app.takeSettings(settings),
+    pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {
+        switch (kind) {
+            .status => if (check.problem(data) == null) app.takeStatus(data),
+            .settings => app.takeSettings(data),
         }
     }
 
@@ -521,9 +491,7 @@ pub const App = struct {
         } else {
             app.history.commits.set(app.gpa, s.commits);
             // A page that is still loading continues a history that is gone.
-            for (app.inflight.values()) |*made| {
-                if (made.op == .@"Op.LoadHistory") made.abandoned = true;
-            }
+            app.history.page_abandoned = true;
         }
         app.history.total = s.totalCommits;
 
@@ -571,34 +539,46 @@ pub const App = struct {
 
     // ---- hooks: view models ----
 
-    pub fn viewModel(app: *App, a: Allocator, frame: Rt.Frame) M.ViewModel {
-        return view_models.of(a, app, frame);
+    pub fn viewModel(
+        app: *App,
+        a: Allocator,
+        comptime view: M.View,
+        _: M.ViewParamsOf(view),
+        running: []const Running,
+    ) M.ViewModelOf(view) {
+        return view_models.of(a, view, app, running);
     }
 
     /// The commits loaded so far; the view model says how many there are and are loaded.
-    pub fn slice(app: *App, a: Allocator, frame: Rt.Frame, list: M.List, offset: usize, limit: usize) ?[]const M.Item {
-        if (frame.view != .HistoryView or list != .commits) return null;
+    pub fn slice(
+        app: *App,
+        _: Allocator,
+        comptime view: M.View,
+        comptime list: M.List,
+        _: M.ViewParamsOf(view),
+        offset: usize,
+        limit: usize,
+    ) ?[]const M.ItemOf(list) {
+        if (view != .HistoryView or list != .commits) return null;
         const loaded = app.loadedCommits();
         const from = @min(offset, loaded.len);
-        const window = loaded[from..@min(loaded.len, from +| limit)];
-        const items = must(a.alloc(M.Item, window.len));
-        for (items, window) |*item, commit| item.* = .{ .commits = commit };
-        return items;
+        return loaded[from..@min(loaded.len, from +| limit)];
     }
 };
 
 // ---- what the operations are ----
 
-/// The app core does this call itself: no request leaves the core.
-pub fn isLocal(call: *const OpCall) bool {
-    return switch (call.op) {
+/// The app core does a call of `op` that `action` led to itself: no request
+/// leaves the core.
+pub fn isLocal(op: M.Operation, action: ?M.Action) bool {
+    return switch (op) {
         .@"Op.UpdatePartialSelection",
         .@"Op.SetCommitOption",
         .@"Op.SetMergeStrategy",
         .@"Op.BeginAmend",
         .@"Op.StopAmend",
         => true,
-        .@"Op.LoadCompare" => call.action != .@"compare.branch.select",
+        .@"Op.LoadCompare" => action != .@"compare.branch.select",
         else => false,
     };
 }
@@ -638,30 +618,6 @@ fn isCheckout(op: M.Operation) bool {
     return op == .@"Op.CheckoutBranch" or op == .@"Op.StashAndCheckout";
 }
 
-/// The form an operation checks again when it is submitted.
-fn submittedForm(op: M.Operation) ?M.Form {
-    return switch (op) {
-        .@"Op.CompleteWelcome" => .WelcomeConfigureGit,
-        .@"Op.SaveAppSettings" => .AppSettingsDialog,
-        .@"Op.CreateRepository" => .CreateRepositoryDialog,
-        .@"Op.AddLocalRepository" => .AddLocalRepositoryDialog,
-        .@"Op.CloneRepository" => .CloneRepositoryDialog,
-        .@"Op.PublishRepository" => .PublishRepositoryDialog,
-        .@"Op.SaveRepositorySettings" => .RepositorySettingsDialog,
-        .@"Op.SetRepositoryAlias" => .CreateAliasDialog,
-        .@"Op.AddWorktree" => .AddWorktreeDialog,
-        .@"Op.CreateBranch" => .CreateBranchDialog,
-        .@"Op.RenameBranch" => .RenameBranchDialog,
-        .@"Op.CreateTag" => .CreateTagDialog,
-        .@"Op.Merge" => .MergeDialog,
-        .@"Op.Rebase" => .RebaseDialog,
-        .@"Op.CherryPick" => .CherryPickDialog,
-        .@"Op.SignIn" => .SignInDialog,
-        .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
-        else => null,
-    };
-}
-
 /// The form of a view, if it has one.
 pub fn formOf(comptime view: M.View) ?M.Form {
     const index = M.machine.views[@backingInt(view)].form orelse return null;
@@ -669,13 +625,9 @@ pub fn formOf(comptime view: M.View) ?M.Form {
 }
 
 /// The status snapshot a result carries, if it has one.
-fn statusOf(result: M.Result) ?t.Status {
-    switch (result) {
-        inline else => |r| {
-            if (@TypeOf(r) == void or !@hasField(@TypeOf(r), "status")) return null;
-            return r.status;
-        },
-    }
+fn statusOf(result: anytype) ?t.Status {
+    if (@TypeOf(result) == void or !@hasField(@TypeOf(result), "status")) return null;
+    return result.status;
 }
 
 fn isChanged(status: t.Status, path: []const u8) bool {

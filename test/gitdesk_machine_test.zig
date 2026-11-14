@@ -108,7 +108,7 @@ test "the header numbers views, operations, actions, forms, notification kinds a
 
 test "every operation has the types of its executor, and every type compiles" {
     const names = @typeInfo(g.Operation).@"enum".field_names;
-    inline for (.{ g.Request, g.Result, g.Subject, g.Progress }) |U|
+    inline for (.{ g.Request, g.Result, g.Progress }) |U|
         try std.testing.expectEqual(names.len, @typeInfo(U).@"union".field_names.len);
     inline for (@typeInfo(g.Failure).@"union".field_names) |name| try std.testing.expect(@hasField(g.Error, name));
     inline for (@typeInfo(types).@"struct".decl_names) |name| _ = @sizeOf(@field(types, name));
@@ -116,24 +116,33 @@ test "every operation has the types of its executor, and every type compiles" {
         g.Context, g.Payload, g.ViewParams, g.ViewModel,    g.OpParams, g.Request,
         g.Result,  g.Subject, g.Fields,     g.Notification, g.Item,
     }) |T| _ = @sizeOf(T);
+    // Every request names the repository it acts on, except the calls the app core does itself.
+    try std.testing.expectEqual(types.Subject, g.Subject);
+    var with_subject: usize = 0;
+    for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
+    try std.testing.expectEqual(63, with_subject);
     _ = g.actionConstants(null, 0);
 }
 
 test "every value the machine describes has a C type, and the header declares it" {
     @setEvalBranchQuota(100_000);
     inline for (.{
-        g.ViewParams, g.ViewModel, g.Request, g.Result, g.Subject, g.Fields, g.Notification, g.Item, g.Failure,
-    }) |U| inline for (@typeInfo(U).@"union".field_types) |Case| {
-        if (Case == void) continue;
-        _ = @sizeOf(uim.cabi.Held(Case));
-        if (@typeInfo(Case) == .@"struct" and @typeInfo(Case).@"struct".field_names.len != 0) {
-            const short = comptime blk: {
-                const name = @typeName(Case);
-                break :blk name[std.mem.lastIndexOfScalar(u8, name, '.').? + 1 ..];
-            };
-            try std.testing.expect(@hasDecl(h, "gd_" ++ short));
-        }
-    };
+        g.ViewParams, g.ViewModel, g.Request, g.Result, g.Fields, g.Notification, g.Item, g.Failure,
+    }) |U| inline for (@typeInfo(U).@"union".field_types) |Case| try expectCType(Case);
+    try expectCType(g.Subject);
+}
+
+/// `Case`, the type of a value that crosses the C ABI, has a C type, and the header declares it.
+fn expectCType(comptime Case: type) !void {
+    if (Case == void) return;
+    _ = @sizeOf(uim.cabi.Held(Case));
+    if (@typeInfo(Case) == .@"struct" and @typeInfo(Case).@"struct".field_names.len != 0) {
+        const short = comptime blk: {
+            const name = @typeName(Case);
+            break :blk name[std.mem.lastIndexOfScalar(u8, name, '.').? + 1 ..];
+        };
+        try std.testing.expect(@hasDecl(h, "gd_" ++ short));
+    }
 }
 
 test "every condition compiles on the machine's types and runs on an empty state" {
@@ -196,7 +205,7 @@ const World = struct {
         shown: *const EmptyApp.R.Shown,
         problems: *uim.sim.Problems,
     ) !void {
-        try invariants.check(w.app.state(problems.arena), shown.view, problems);
+        try invariants.check(w.app.state(problems.arena, shown.running), shown.view, problems);
     }
 };
 
@@ -204,20 +213,26 @@ const World = struct {
 const EmptyApp = struct {
     const R = uim.Runtime(g);
 
-    pub fn state(_: *EmptyApp, _: std.mem.Allocator) R.State {
+    pub fn state(_: *EmptyApp, _: std.mem.Allocator, _: []const R.Running) R.State {
         return std.mem.zeroes(R.State);
     }
 
-    pub fn prepare(_: *EmptyApp, _: std.mem.Allocator, call: *const R.OpCall) R.Prepared {
-        return .{ .request = zeroCase(g.Request, call.op) };
+    pub fn prepare(_: *EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) R.Prepared(op) {
+        return .{ .request = std.mem.zeroes(g.RequestOf(op)) };
     }
 
-    pub fn subject(_: *EmptyApp, _: std.mem.Allocator, call: *const R.OpCall) g.Subject {
-        return zeroCase(g.Subject, call.op);
+    pub fn subject(_: *EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) g.Subject {
+        return std.mem.zeroes(g.Subject);
     }
 
-    pub fn viewModel(_: *EmptyApp, _: std.mem.Allocator, frame: R.Frame) g.ViewModel {
-        return zeroCase(g.ViewModel, frame.view);
+    pub fn viewModel(
+        _: *EmptyApp,
+        _: std.mem.Allocator,
+        comptime view: g.View,
+        _: g.ViewParamsOf(view),
+        _: []const R.Running,
+    ) g.ViewModelOf(view) {
+        return std.mem.zeroes(g.ViewModelOf(view));
     }
 
     fn zeroCase(comptime U: type, tag: std.meta.Tag(U)) U {

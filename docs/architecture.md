@@ -114,8 +114,7 @@ from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` runs 30 seed
   of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the current repository. With nothing in flight, the core's status equals the repository's.
-  The app core and the runtime agree on what is in flight. No notice reports `Internal` or a
-  result that was refused.
+  No notice reports `Internal` or a result that was refused.
 
 ## 6. Threads, the core actor and the C ABI
 
@@ -169,7 +168,12 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   repository (open, create, clone, switch, remove) are exempt.
 - **Requests name their repository.** The `subject` of every request, a `Subject`, holds the
   path of the repository that was current when it was made, if one was
-  ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)).
+  ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)). `Subject` is the
+  machine's one subject type; the five operations the app core does itself have none.
+- **The requests in flight are the runtime's.** The app core keeps no table of them: the live
+  state reads `remoteStatus` and the view models read `activity` from the list the runtime
+  hands them, and a reducer reads the repository of its request from the call
+  ([ADR 0039](adr/0039-a-hook-is-called-with-the-types-of-its-case.md)).
 - **Repository identity.** A repository is identified by the path of its working tree,
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
   alias, or the last part of the path, so two repositories may share a name
@@ -179,7 +183,8 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 
 ### 7.2 Progress and cancelling
 
-- **Progress** shows in view models as `activity`.
+- **Progress** shows in view models as `activity`, from the latest progress data the runtime
+  keeps with each request.
 - **Cancellable operations**: clone, fetch, pull, push and publish.
 - **`Cancelled`** is routed to `stay`, so a cancelled clone leaves the dialog open with its
   input, and a cancelled fetch is silent.

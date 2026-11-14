@@ -76,56 +76,25 @@ below them.
 Where the library's API got in the way of GitDesk's app core. Each case is finished in the app
 core as it is; the list decides the next change to `uim/`.
 
-### A hook returns a union and can return the wrong case
-
-- **`prepare`.** A builder names its operation twice: once in the `switch` and once as the case
-  of `M.Request` (`src/app/requests.zig:23`). The wrong case compiles and is `Internal` at run
-  time (`uim/src/runtime.zig:1180`). Only the last arm is checked: an operation whose request
-  has a type and no builder doesn't compile (`src/app/requests.zig:66`).
-- **`subject`.** Every operation's subject is the same `Subject`, but the hook has to build the
-  case of the call's operation with `inline else` (`src/app.zig:414`); the wrong case fails the
-  machine (`uim/src/runtime.zig:1255`).
-- **`viewModel`.** The same for the view of the frame (`src/app/view_models.zig:17`,
-  `uim/src/runtime.zig:1040`).
-- **`slice`.** Each item is wrapped in the case of its list (`src/app.zig:579`), and the runtime
-  checks every item's case at run time (`uim/src/runtime.zig:609`).
-- **Reading a call.** A reducer and a builder read `call.params.@"Op.X"` and
-  `result.@"Op.X"` (`src/app/reducers.zig:30`). Naming another operation's case compiles and is
-  a panic at run time. A hook per operation with the operation's own types, as `Executor.typed`
-  has (`uim/src/host.zig:201`), would leave nothing to name.
-
 ### A check that only exists at run time
 
 - **Which action led to an operation.** `Op.LoadDiff`, `Op.CopyToClipboard`, `Op.Merge` and
   `Op.LoadCompare` do something else for each action that reaches them, so the app core
-  compares `call.action` (`src/app/requests.zig:71`, `src/app/requests.zig:132`,
-  `src/app/reducers.zig:101`). The machine knows which actions reach an operation; the app core
+  compares `call.action` (`src/app/requests.zig:57`, `src/app/requests.zig:116`,
+  `src/app/reducers.zig:104`). The machine knows which actions reach an operation; the app core
   gets the enum of every action of the machine, and an action it forgets falls into `else`.
 - **The payload of an action.** `send` takes any case of `M.Payload`, and the case is named by
   its type, not by the action (`test/journey_changes.zig`: `.{ .Path = .{ .path = … } }`). A
   payload of another type is `rejected` at run time.
-- **A result can't be refused.** `apply` returns nothing (`uim/src/runtime.zig:785`), so a
-  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:446`) and the machine
+- **A result can't be refused.** `apply` returns nothing (`uim/src/runtime.zig:940`), so a
+  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:427`) and the machine
   follows the operation's `then` as if it had worked.
-- **The form a submit checks.** `valid_form` reads `state.forms.<form>.valid`
-  (`uim/src/runtime.zig:1131`), and `prepare` checks the form again by a table of its own from
-  operation to form (`submittedForm` in `src/app.zig`). The machine knows the form of the view an
-  action is sent in, but the call doesn't carry it.
 - **A request made and then refused.** `prepare` is where the app core learns that a request is
-  made, and it records it there (`src/app.zig:398`). The runtime may still refuse it as `Busy`
-  (`uim/src/runtime.zig:931`); the record is only right because `applyError` follows.
-
-### A copy that can't be avoided
-
-- **The live state** is built for every check of availability, every route and every view
-  shown: five places call `state` (`uim/src/runtime.zig:1175`), several per message. Each call
-  builds the published forms again, with a list per form (`src/app/forms.zig:99`).
-- **The requests in flight.** A view model can't see `Shown.running`
-  (`uim/src/runtime.zig:196`, `:256`), so the app core keeps its own table of the requests in
-  flight for `activity` and for `remoteStatus` (`Made`, `src/app.zig:63`), and the simulation
-  has an invariant that the two agree.
-- **`typed.clone` can fail, a hook can't.** Every copy into the model is
-  `uim.must(uim.typed.clone(…))` (`src/app/held.zig:26`).
+  made, and it changes the model there: the file whose diff is loaded is selected
+  (`src/app/requests.zig:129`). The runtime may still refuse a blocking or detached request as
+  `Busy` (`uim/src/runtime.zig:1103`); the app core hears of that in `applyError`, for a call
+  without a subject. It works because GitDesk's builders that change the model are those of
+  concurrent operations, which are never refused.
 
 ### The simulator
 

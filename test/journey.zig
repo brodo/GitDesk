@@ -262,9 +262,9 @@ pub const Journey = struct {
         return std.mem.findScalar(M.Action, (try j.shown()).actions, action) != null;
     }
 
-    /// The live state, in the journey's arena.
+    /// The live state, valid until the next message.
     pub fn state(j: *Journey) t.State {
-        return j.app.state(j.arena.allocator());
+        return j.rt.state().*;
     }
 
     /// The operations of the requests in flight, as the view shown lists them.

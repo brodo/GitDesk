@@ -12,19 +12,15 @@ const M = core.M;
 const t = core.t;
 const must = uim.must;
 
-/// The view model of the view of `frame`: its own content, the requests in
-/// flight as `activity`, the notice, and the form of a view that has one.
-pub fn of(a: Allocator, app: *App, frame: core.Rt.Frame) M.ViewModel {
-    switch (frame.view) {
-        inline else => |view| {
-            const Model = @FieldType(M.ViewModel, @tagName(view));
-            var model: Model = content(Model, a, app);
-            if (app.inflight.count() != 0) model.activity = activity(a, app);
-            model.notice = app.notice.get();
-            if (comptime core.formOf(view)) |form| model.form = @field(app.forms, @tagName(form)).get();
-            return @unionInit(M.ViewModel, @tagName(view), model);
-        },
-    }
+/// The view model of `view`: its own content, the requests in flight as
+/// `activity`, the notice, and the form of a view that has one.
+pub fn of(a: Allocator, comptime view: M.View, app: *App, running: []const core.Running) M.ViewModelOf(view) {
+    const Model = M.ViewModelOf(view);
+    var model: Model = content(Model, a, app);
+    if (running.len != 0) model.activity = activity(a, running);
+    model.notice = app.notice.get();
+    if (comptime core.formOf(view)) |form| model.form = @field(app.forms, @tagName(form)).get();
+    return model;
 }
 
 /// What a view model of the type `Model` shows of the model.
@@ -113,13 +109,21 @@ fn branches(a: Allocator, app: *App) []const t.BranchItem {
     return out;
 }
 
-fn activity(a: Allocator, app: *App) []const t.InFlight {
-    const out = must(a.alloc(t.InFlight, app.inflight.count()));
-    for (out, app.inflight.keys(), app.inflight.values()) |*item, id, made| item.* = .{
-        .id = id,
-        .op = @tagName(made.op),
-        .task = if (made.task) |task| @tagName(task) else null,
-        .progress = made.progress.get(),
+/// The requests in flight, in the order they were made.
+fn activity(a: Allocator, running: []const core.Running) []const t.InFlight {
+    const out = must(a.alloc(t.InFlight, running.len));
+    for (out, running) |*item, request| item.* = .{
+        .id = request.id,
+        .op = @tagName(request.op),
+        .task = if (request.task) |task| @tagName(task) else null,
+        .progress = if (request.progress) |data| switch (data) {
+            inline else => |progress| if (@TypeOf(progress) == t.Progress) progress else null,
+        } else null,
     };
+    std.mem.sort(t.InFlight, out, {}, struct {
+        fn earlier(_: void, x: t.InFlight, y: t.InFlight) bool {
+            return x.id < y.id;
+        }
+    }.earlier);
     return out;
 }

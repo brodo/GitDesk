@@ -146,19 +146,16 @@ test "help opens what the payload names" {
     try j.expectStack(&.{.ChangesView});
 }
 
-test "every view has a view model of its own type" {
+test "every view has a view model, and a view with a form shows it while it is open" {
     const j = try Journey.start(.{});
     defer j.destroy();
     inline for (@typeInfo(M.View).@"enum".field_names) |name| {
         const view = @field(M.View, name);
-        const params = uim.typed.blank(@FieldType(M.ViewParams, name));
-        const frame: journey.Rt.Frame = .{ .view = view, .params = @unionInit(M.ViewParams, name, params) };
-        const model = j.app.viewModel(j.arena.allocator(), frame);
-        try expectEqual(view, std.meta.activeTag(model));
-        // A view with a form shows it while it is open.
-        j.app.onOpen(frame);
-        const open = j.app.viewModel(j.arena.allocator(), frame);
-        if (comptime @hasField(@TypeOf(@field(open, name)), "form")) try expect(@field(open, name).form != null);
-        j.app.onClose(frame);
+        const params = uim.typed.blank(M.ViewParamsOf(view));
+        _ = j.app.viewModel(j.arena.allocator(), view, params, &.{});
+        j.app.onOpen(view, params);
+        const open = j.app.viewModel(j.arena.allocator(), view, params, &.{});
+        if (comptime @hasField(@TypeOf(open), "form")) try expect(open.form != null);
+        j.app.onClose(view, params);
     }
 }

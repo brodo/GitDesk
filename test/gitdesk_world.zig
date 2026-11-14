@@ -210,10 +210,8 @@ pub const World = struct {
         return .{ .result = result };
     }
 
-    fn subjectOf(subject: M.Subject) ?[]const u8 {
-        switch (subject) {
-            inline else => |s| return if (@TypeOf(s) == void) null else s.repository,
-        }
+    fn subjectOf(subject: ?M.Subject) ?[]const u8 {
+        return if (subject) |s| s.repository else null;
     }
 
     fn run(world: *World, a: Allocator, request: *const Rt.Request) !M.Result {
@@ -611,7 +609,7 @@ pub const World = struct {
     /// GitDesk's invariants: those about the live state, and those that need the world.
     pub fn check(world: *World, quiet: bool, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
         const app = world.app;
-        try invariants.check(app.state(problems.arena), shown.view, problems);
+        try invariants.check(app.state(problems.arena, shown.running), shown.view, problems);
 
         const shown_status = app.status.get();
         if (shown_status) |s| {
@@ -619,15 +617,6 @@ pub const World = struct {
             const current = app.current.get() orelse "no repository";
             if (!eql(of, current)) try problems.add("the status of {s} is shown for {s}", .{ of, current });
         }
-
-        const tracked = app.inflight.count() == shown.running.len and for (shown.running) |running| {
-            const made = app.inflight.get(running.id) orelse break false;
-            if (made.op != running.op) break false;
-        } else true;
-        if (!tracked) try problems.add(
-            "the app core tracks {d} requests in flight, the runtime {d}",
-            .{ app.inflight.count(), shown.running.len },
-        );
 
         if (app.notice.get()) |notice| {
             if (eql(notice.@"error", "Internal") or eql(notice.@"error", "Result.Invalid"))

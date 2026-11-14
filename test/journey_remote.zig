@@ -176,6 +176,19 @@ test "progress shows as activity" {
     try j.expectRejected(.wrong_payload);
 }
 
+test "activity lists the requests in the order they were made" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
+    j.send(.@"remote.fetch", .none);
+    // The runtime lists the request the machine keeps a slot for first.
+    try j.expectRunning(&.{ .@"Op.Fetch", .@"Op.LoadDiff" });
+    const activity = (try j.shown()).view_model.ChangesView.activity.?;
+    try expectEqualStrings("Op.LoadDiff", activity[0].op);
+    try expectEqualStrings("Op.Fetch", activity[1].op);
+    try expectEqual(.busy, j.state().repo.remoteStatus);
+}
+
 test "a cancelled fetch is silent" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -187,7 +200,7 @@ test "a cancelled fetch is silent" {
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, (try j.shown()).view_model.ChangesView.notice);
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
-    try expectEqual(0, j.app.inflight.count());
+    try expectEqual(null, (try j.shown()).view_model.ChangesView.activity);
 }
 
 test "a cancelled clone leaves the dialog open with its input" {
