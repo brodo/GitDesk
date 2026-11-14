@@ -27,7 +27,9 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 - App core: the model of repositories, the reducers, the git request builders, the view models
   and form validators (`src/app.zig`)
 - Host / bridge: the library, with GitDesk's routes and timers
-- Executors: Zig executors for git, files, the GitHub API and the clock
+- Executors: Zig executors for git, files and the clock. GitDesk is a client for plain git, so
+  there is no executor for a hosting service's API and no account
+  ([ADR 0041](adr/0041-gitdesk-is-a-client-for-plain-git.md))
 - Shells: AppKit, WinUI 3 and GTK
 
 ## 2. The message cycle
@@ -35,6 +37,11 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 The cycle is the library's. What GitDesk adds:
 
 - **Operations without IO**: including or excluding a file, and entering amend mode.
+- **Requests that say everything.** An executor gets the request and its subject, never the
+  params of the call, its payload or the model. So every operation that reaches an executor and
+  needs more than the repository has a request type, and the request holds the values
+  themselves: the checked values of the form that was submitted, the branch, sha or path the
+  params stand for, the path a folder and a name make (§7.3).
 - **Errors with data.** A merge conflict comes with the repository status it left behind.
 - **Status snapshots.** Multi-step git work, such as writing the tree, committing and refreshing
   the status, happens inside one executor call. Git executors return a fresh **status snapshot**
@@ -49,12 +56,14 @@ The cycle is the library's. What GitDesk adds:
 ## 3. Executors and routing
 
 - core
-  - Operations: git, the file system, the GitHub API, sign-in token storage
+  - Operations: git, the file system
   - Runs in: Zig executors (thread pool)
 - shell
   - Operations: clipboard, open in browser, editor, terminal or Finder, notification permission,
     folder picker
   - Runs in: the shell, over the C ABI
+  - A request to open something names its target: a path, a help topic or the global git config.
+    It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
 - none
   - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
     amend mode
@@ -107,8 +116,8 @@ The simulator is the library's (`uim/src/sim.zig`). What it needs to know about 
 from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` runs 30 seeds of 300 messages:
 
 - **A fake git** that answers each request from repositories in memory, with a fresh status
-  snapshot, on the repository the request names. It also changes a repository from outside, the
-  way a terminal `git` would.
+  snapshot, on the repository the request names. Like an executor, it reads what to do from the
+  request alone. It also changes a repository from outside, the way a terminal `git` would.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
@@ -185,7 +194,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 
 - **Progress** shows in view models as `activity`, from the latest progress data the runtime
   keeps with each request.
-- **Cancellable operations**: clone, fetch, pull, push and publish.
+- **Cancellable operations**: clone, fetch, pull, push, force push and publishing a branch.
 - **`Cancelled`** is routed to `stay`, so a cancelled clone leaves the dialog open with its
   input, and a cancelled fetch is silent.
 
@@ -195,6 +204,26 @@ GitDesk shares one `Status` type across all git results. In the C header it is t
 `gd_Status`. Every value GitDesk's machine describes becomes a struct: its view models,
 lists, payloads, requests, subjects, results, error data, notifications and form fields. A test
 checks that none crosses as JSON text.
+
+- **Requests** are built in `src/app/requests.zig`. Operations of one shape share a type:
+  - `Branch`: the current branch for fetch, pull, push, force push and publishing a branch; the
+    base of a rebase; the branch to compare with.
+  - `Commit`, `Repository`, `Worktree`, `Path`: the commit to reset to, check out or revert, the
+    repository to switch to, the worktree to switch to or remove, the folder to add.
+  - `Identity`: the name and email of the onboarding and of the app settings.
+  - `CommitRequest`: a commit and an amended commit.
+  - `OpenRequest`: everything opened outside GitDesk, by its `target`.
+  - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
+    `CloneRequest` and `AddWorktreeRequest`.
+  - What a request can't hold makes no request: a squash without a commit to squash into, or a
+    file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
+- **Results beside the status.** `Op.UndoCommit` returns the message of the commit it undid,
+  which goes into the commit form. `Op.RemoveRepository` returns the status of the repository its request names as current
+  afterwards, so that one is shown with its status at once; without one left, the result holds
+  no status.
+- **The diff of a commit** is asked for with the commits that are selected: the request of a
+  file of theirs, and of more context for a diff, carries their shas and says which diff it
+  expands.
 
 ### 7.4 Long lists: pages in the core, windows for the shell
 

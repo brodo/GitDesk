@@ -93,6 +93,12 @@ pub const UndoCommitResult = struct {
     message: []const u8,
 };
 
+/// The result of an operation after which no repository may be current.
+pub const MaybeStatus = struct {
+    /// The status of the repository that is current now, if one is.
+    status: ?Status = null,
+};
+
 pub const Subject = struct {
     repository: ?[]const u8 = null,
 };
@@ -172,18 +178,6 @@ pub const CreateRepositoryMessages = struct {
     readme: ?[]const u8 = null,
 };
 
-pub const PublishRepositoryFields = struct {
-    name: ?[]const u8 = null,
-    description: ?[]const u8 = null,
-    keepPrivate: ?bool = null,
-};
-
-pub const PublishRepositoryMessages = struct {
-    name: ?[]const u8 = null,
-    description: ?[]const u8 = null,
-    keepPrivate: ?[]const u8 = null,
-};
-
 pub const BranchPickFields = struct {
     branch: ?[]const u8 = null,
 };
@@ -198,16 +192,6 @@ pub const MergeFields = struct {
 pub const MergeMessages = struct {
     branch: ?[]const u8 = null,
     strategy: ?[]const u8 = null,
-};
-
-pub const SignInFields = struct {
-    enterprise: ?bool = null,
-    host: ?[]const u8 = null,
-};
-
-pub const SignInMessages = struct {
-    enterprise: ?[]const u8 = null,
-    host: ?[]const u8 = null,
 };
 
 pub const IdentityForm = struct {
@@ -273,13 +257,6 @@ pub const CreateRepositoryForm = struct {
     values: CreateRepositoryFields,
 };
 
-pub const PublishRepositoryForm = struct {
-    valid: bool,
-    errors: PublishRepositoryMessages,
-    hints: PublishRepositoryMessages,
-    values: PublishRepositoryFields,
-};
-
 pub const BranchPickForm = struct {
     valid: bool,
     errors: BranchPickFields,
@@ -294,13 +271,6 @@ pub const MergeForm = struct {
     values: MergeFields,
 };
 
-pub const SignInForm = struct {
-    valid: bool,
-    errors: SignInMessages,
-    hints: SignInMessages,
-    values: SignInFields,
-};
-
 pub const Prompts = struct {
     removingRepositories: ?bool = null,
     discardingChanges: ?bool = null,
@@ -309,7 +279,6 @@ pub const Prompts = struct {
     checkingOutCommit: ?bool = null,
     forcePushing: ?bool = null,
     undoCommit: ?bool = null,
-    overridingCommitMessage: ?bool = null,
     removingWorktrees: ?bool = null,
     committingHiddenChanges: ?bool = null,
 };
@@ -332,7 +301,7 @@ pub const App = struct {
     hasRepositories: bool,
 };
 
-pub const RemoteStatus = enum { unpublishedRepository, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
+pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
 
 pub const Repo = struct {
     remoteStatus: RemoteStatus,
@@ -347,7 +316,7 @@ pub const Repo = struct {
     /// current one) is the default branch.
     actsOnDefaultBranch: bool,
     branchPublished: bool,
-    hasGitHubRemote: bool,
+    hasRemote: bool,
     operation: ?Operation = null,
     conflictedFiles: u32,
 };
@@ -374,7 +343,6 @@ pub const StatePrompts = struct {
     checkingOutCommit: bool,
     forcePushing: bool,
     undoCommit: bool,
-    overridingCommitMessage: bool,
     removingWorktrees: bool,
     committingHiddenChanges: bool,
 };
@@ -389,7 +357,6 @@ pub const Forms = struct {
     CreateRepositoryDialog: ?Form = null,
     AddLocalRepositoryDialog: ?Form = null,
     CloneRepositoryDialog: ?Form = null,
-    PublishRepositoryDialog: ?Form = null,
     RepositorySettingsDialog: ?Form = null,
     CreateAliasDialog: ?Form = null,
     AddWorktreeDialog: ?Form = null,
@@ -400,7 +367,6 @@ pub const Forms = struct {
     CreateTagDialog: ?Form = null,
     CherryPickDialog: ?Form = null,
     AppSettingsDialog: ?Form = null,
-    SignInDialog: ?Form = null,
     CommitMessageForm: ?Form = null,
 };
 
@@ -547,10 +513,6 @@ pub const BranchListModel = struct {
     branches: ?[]const BranchItem = null,
 };
 
-pub const PullRequest = struct {
-    number: u32,
-};
-
 pub const Worktree = struct {
     worktree: []const u8,
 };
@@ -587,12 +549,6 @@ pub const CloneModel = struct {
     activity: ?[]const InFlight = null,
     notice: ?Notice = null,
     form: ?CloneForm = null,
-};
-
-pub const PublishRepositoryModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?PublishRepositoryForm = null,
 };
 
 pub const RemoteModel = struct {
@@ -665,14 +621,22 @@ pub const ConflictsModel = struct {
     conflicts: ?[]const []const u8 = null,
 };
 
-pub const SignInModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?SignInForm = null,
-};
-
 pub const DiscardParams = struct {
     path: ?[]const u8 = null,
+    from: ?u32 = null,
+    to: ?u32 = null,
+    /// The whole hunk around the lines `from` to `to` is meant, not the lines alone.
+    wholeHunk: ?bool = null,
+};
+
+/// How much of the changes a discard throws away.
+pub const DiscardScope = enum { all, file, lines, hunk };
+
+pub const DiscardRequest = struct {
+    scope: DiscardScope,
+    /// The changed file, for every scope but `all`.
+    path: ?[]const u8 = null,
+    /// The lines of the diff, for `lines`; for `hunk`, lines of the hunk.
     from: ?u32 = null,
     to: ?u32 = null,
 };
@@ -682,8 +646,6 @@ pub const AppState = struct {
     repositories: []const []const u8,
     current: ?[]const u8 = null,
     status: ?Status = null,
-    /// The account signed in, if any.
-    account: ?Account = null,
     /// The name and email of git's config.
     identity: ?Identity = null,
     /// What is left out keeps its default.
@@ -698,11 +660,6 @@ pub const RepositoryAlias = struct {
     alias: []const u8,
 };
 
-pub const Account = struct {
-    login: []const u8,
-    host: ?[]const u8 = null,
-};
-
 pub const Identity = struct {
     name: []const u8,
     email: []const u8,
@@ -710,8 +667,6 @@ pub const Identity = struct {
 
 pub const OpenExternalParams = struct {
     path: ?[]const u8 = null,
-    sha: ?[]const u8 = null,
-    branch: ?[]const u8 = null,
     repository: ?[]const u8 = null,
     worktree: ?[]const u8 = null,
     topic: ?HelpTopic = null,
@@ -737,10 +692,6 @@ pub const CreateBranchRequest = struct {
 pub const CheckoutRequest = struct {
     branch: []const u8,
     stash: bool,
-};
-
-pub const PullRequestNumber = struct {
-    number: u32,
 };
 
 pub const From = enum { default };
@@ -782,7 +733,10 @@ pub const DiffKind = enum { working, commit, commits, stash, expand };
 
 pub const DiffRequest = struct {
     kind: DiffKind,
+    /// For `expand`: the kind of the diff that is shown, which gets more context.
+    of: ?DiffKind = null,
     path: ?[]const u8 = null,
+    /// The selected commits: for `commits`, for `commit` (a file of them) and for expanding either.
     shas: ?[]const []const u8 = null,
     hunk: ?u32 = null,
     direction: ?Direction = null,
@@ -835,6 +789,109 @@ pub const HistoryResult = struct {
     commits: []const CommitInfo,
     total: u32,
     status: ?Status = null,
+};
+
+// ---- requests: what an executor is handed, beside the repository of the subject ----
+
+pub const CreateRepositoryRequest = struct {
+    /// Where the repository is created: the folder of the form and the name in it.
+    path: []const u8,
+    description: []const u8,
+    readme: bool,
+};
+
+pub const CloneRequest = struct {
+    /// The URL git clones from.
+    source: []const u8,
+    /// Where the clone goes: the folder of the form and the last part of the source in it.
+    path: []const u8,
+};
+
+pub const RemoteSettings = struct {
+    /// The URL of origin; null leaves the remote as it is.
+    remoteUrl: ?[]const u8 = null,
+};
+
+pub const RemoveRepositoryRequest = struct {
+    /// The path of the repository GitDesk forgets.
+    repository: []const u8,
+    moveToTrash: bool,
+    /// The repository that is current afterwards, whose status the result carries; null if none is.
+    current: ?[]const u8 = null,
+};
+
+pub const AddWorktreeRequest = struct {
+    /// Where the worktree is created: the folder of the form and the name in it.
+    path: []const u8,
+    /// The branch it checks out.
+    branch: []const u8,
+};
+
+pub const RenameBranchRequest = struct {
+    branch: []const u8,
+    /// Its new name.
+    name: []const u8,
+};
+
+pub const DeleteBranchRequest = struct {
+    branch: []const u8,
+    deleteRemote: bool,
+};
+
+pub const CherryPickRequest = struct {
+    shas: []const []const u8,
+    /// The branch the commits are picked onto.
+    branch: []const u8,
+};
+
+pub const SquashRequest = struct {
+    shas: []const []const u8,
+    /// The commit they are squashed into.
+    onto: []const u8,
+};
+
+pub const TagRequest = struct {
+    name: []const u8,
+    /// The commit that is tagged.
+    sha: []const u8,
+};
+
+pub const Tags = struct {
+    tags: []const []const u8,
+};
+
+/// How a diff is shown.
+pub const DiffSettings = struct {
+    layout: Layout,
+    hideWhitespace: bool,
+};
+
+pub const IgnoreRequest = struct {
+    /// The line added to `.gitignore`: a path, or `*.ext`.
+    pattern: []const u8,
+};
+
+/// What is opened outside GitDesk, and with what
+/// (docs/adr/0040-an-open-request-names-its-target.md).
+pub const ExternalTarget = enum {
+    /// `path` in the editor, in a terminal, in the file manager (a file is revealed), with the
+    /// default program of its type, or with a program the user picks.
+    editor,
+    terminal,
+    fileManager,
+    defaultProgram,
+    chooser,
+    /// The help page or folder of `topic`.
+    help,
+    /// The global git config file, in the editor.
+    gitConfig,
+};
+
+pub const OpenRequest = struct {
+    target: ExternalTarget,
+    /// The folder or file, absolute.
+    path: ?[]const u8 = null,
+    topic: ?HelpTopic = null,
 };
 
 /// What a form says about one of its fields.

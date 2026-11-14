@@ -39,6 +39,8 @@ test "selecting a file highlights it at once and asks for its diff" {
     j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 2, .direction = .down } });
     const expand = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
     try expectEqual(.expand, expand.kind);
+    try expectEqual(.working, expand.of.?); // the diff that gets more context
+    try expectEqual(null, expand.shas);
     try expectEqualStrings("app.js", expand.path.?);
     try expectEqual(2, expand.hunk.?);
     try expectEqual(false, expand.wholeFile.?);
@@ -214,8 +216,12 @@ test "amending starts with the message of the last commit" {
     try expectEqualStrings("Amend last commit", model.commitButton.?);
     try expectEqualStrings("Add notes", model.form.?.values.summary.?);
 
+    j.edit(.{ .CommitMessageForm = .{ .description = "With the notes." } });
     j.send(.@"commit.submit", .{ .CommitSubmit = .{} });
-    _ = try j.request(.@"Op.AmendCommit");
+    const amend = (try j.request(.@"Op.AmendCommit")).payload.@"Op.AmendCommit";
+    try expectEqualStrings("Add notes", amend.summary); // what a commit sends
+    try expectEqualStrings("With the notes.", amend.description);
+    try expectEqual(2, amend.paths.len);
     try j.finishWith(.@"Op.AmendCommit", j.status(.{ .ahead = 1, .changes = &.{}, .commits = &.{head} }));
     model = (try j.shown()).view_model.ChangesView;
     try expect(!j.state().repo.amending and !j.state().repo.canUndoCommit);
@@ -246,6 +252,9 @@ test "the path of a context menu reaches the discard" {
     j.send(.@"dialog.submit", .none);
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
+    try expectEqual(.file, request.payload.@"Op.DiscardChanges".scope);
+    try expectEqualStrings("notes.txt", request.payload.@"Op.DiscardChanges".path.?);
+    try expectEqual(null, request.payload.@"Op.DiscardChanges".from);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }));
     try j.expectStack(&.{.ChangesView});
     try expectEqual(1, (try j.shown()).view_model.ChangesView.files.?.len);
@@ -261,6 +270,7 @@ test "an outcome for a repository that is no longer current is dropped" {
     j.send(.@"repository.select", .{ .Repository = .{ .repository = "/r/other" } });
     // The switch itself was made for the repository it leaves, and is applied all the same.
     const switching = try j.request(.@"Op.SwitchRepository");
+    try expectEqualStrings("/r/other", switching.payload.@"Op.SwitchRepository".repository);
     try expectEqualStrings(journey.demo, switching.subject.?.repository.?);
     const other: t.RepositoryResult = .{
         .status = j.status(.{ .repository = "/r/other", .branch = "trunk", .changes = &.{} }),
@@ -291,4 +301,57 @@ test "a payload that holds what its type can't rule out fails the operation" {
     try expectEqualStrings("path must not be empty", err.cause);
     try expectEqual(0, j.unresolved());
     try expectEqual(null, j.state().selection.file);
+}
+
+test "a discard says how much it throws away" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
+    try j.finish(.@"Op.LoadDiff", diffOf("app.js", true));
+    j.send(.@"diff.gutter.contextMenu", .{ .LineRange = .{ .path = "app.js", .from = 3, .to = 5 } });
+    j.send(.@"diff.line.discard", .none);
+    j.send(.@"dialog.submit", .none);
+    var discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
+    try expectEqual(.lines, discard.scope);
+    try expectEqualStrings("app.js", discard.path.?);
+    try expectEqual(3, discard.from.?);
+    try expectEqual(5, discard.to.?);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
+
+    // The whole hunk around the lines, through the dialog that asks first.
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
+    try j.finish(.@"Op.LoadDiff", diffOf("app.js", true));
+    j.send(.@"diff.gutter.contextMenu", .{ .LineRange = .{ .path = "app.js", .from = 3, .to = 5 } });
+    j.send(.@"diff.hunk.discard", .none);
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
+    j.send(.@"dialog.submit", .none);
+    discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
+    try expectEqual(.hunk, discard.scope);
+    try expectEqual(3, discard.from.?);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
+
+    j.send(.@"changes.discardAll", .none);
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardAllChangesDialog });
+    j.send(.@"dialog.submit", .none);
+    discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
+    try expectEqual(.all, discard.scope);
+    try expectEqual(null, discard.path);
+}
+
+test "ignoring a file or its extension sends the line for .gitignore" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "docs/notes.txt" } });
+    j.send(.@"changes.file.ignore", .none);
+    try expectEqualStrings("docs/notes.txt", (try j.request(.@"Op.IgnorePath")).payload.@"Op.IgnorePath".pattern);
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{}));
+    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "docs/notes.txt" } });
+    j.send(.@"changes.file.ignoreExtension", .none);
+    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).payload.@"Op.IgnorePath".pattern);
+    try j.finishWith(.@"Op.IgnorePath", j.status(.{}));
+
+    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "Makefile" } });
+    j.send(.@"changes.file.ignoreExtension", .none);
+    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name); // it has none
+    try expectEqual(0, j.unresolved());
 }

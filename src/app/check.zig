@@ -10,7 +10,7 @@
 const std = @import("std");
 
 /// Text fields that must not be empty where they are present.
-const texts = [_][]const u8{ "path", "sha", "branch", "defaultBranch", "repository", "worktree", "onto", "login" };
+const texts = [_][]const u8{ "path", "sha", "branch", "defaultBranch", "repository", "worktree", "onto" };
 /// Lists of text whose items must not be empty.
 const text_lists = [_][]const u8{
     "shas", "branches", "published", "conflicts", "repositories", "tags", "ahead", "behind",
@@ -18,7 +18,7 @@ const text_lists = [_][]const u8{
 /// Lists that must hold at least one item.
 const filled_lists = [_][]const u8{"shas"};
 /// Numbers that count from 1.
-const from_one = [_][]const u8{ "from", "to", "limit", "number" };
+const from_one = [_][]const u8{ "from", "to", "limit" };
 
 /// What is wrong with `value`, a value of the types of the machine; null if nothing is.
 pub fn problem(value: anytype) ?[]const u8 {

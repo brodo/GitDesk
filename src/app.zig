@@ -74,6 +74,8 @@ pub const Selection = struct {
     diff_can_expand: bool = false,
     /// The sha of the commit the open CommitContextMenu is for.
     commit: Held([]const u8) = .{},
+    /// The commits selected in the history: the diff of a file of theirs is asked for with them.
+    commits: Held([]const []const u8) = .{},
 };
 
 pub const HistoryModel = struct {
@@ -102,7 +104,6 @@ pub const App = struct {
     aliases: Held([]const t.RepositoryAlias) = .{},
     /// The path of the current repository.
     current: Held([]const u8) = .{},
-    account: Held(t.Account) = .{},
     identity: Held(t.Identity) = .{},
     settings: t.StateSettings = .{
         .prompts = .{
@@ -113,7 +114,6 @@ pub const App = struct {
             .checkingOutCommit = true,
             .forcePushing = true,
             .undoCommit = true,
-            .overridingCommitMessage = true,
             .removingWorktrees = true,
             .committingHiddenChanges = true,
         },
@@ -154,12 +154,12 @@ pub const App = struct {
         app.repositories.clear();
         app.aliases.clear();
         app.current.clear();
-        app.account.clear();
         app.identity.clear();
         app.status.clear();
         app.excluded.clear();
         app.selection.file.clear();
         app.selection.commit.clear();
+        app.selection.commits.clear();
         app.history.commits.clear();
         app.history.compare_branch.clear();
         app.history.ahead.clear();
@@ -205,6 +205,23 @@ pub const App = struct {
         return null;
     }
 
+    /// The repository that is current once `removed` is forgotten: the current
+    /// one, or the first of the others if that is the one removed.
+    pub fn currentWithout(app: *const App, removed: []const u8) ?[]const u8 {
+        if (app.current.get()) |current| if (!eql(current, removed)) return current;
+        for (app.repositoryList()) |known| if (!eql(known, removed)) return known;
+        return null;
+    }
+
+    /// How a diff is shown once the call of Op.SaveDiffSettings with `params`
+    /// is done: the layout it names, or hidden white space the other way round.
+    pub fn diffSettingsAfter(app: *const App, params: t.SaveDiffSettingsParams) t.DiffSettings {
+        return .{
+            .layout = params.layout orelse app.layout,
+            .hideWhitespace = if (params.layout == null) !app.hide_whitespace else app.hide_whitespace,
+        };
+    }
+
     /// What a repository is called in the UI: its alias, or the last part of its path.
     pub fn repositoryName(app: *const App, path: []const u8) []const u8 {
         for (app.aliases.get() orelse &.{}) |alias| if (eql(alias.repository, path)) return alias.alias;
@@ -214,7 +231,7 @@ pub const App = struct {
     pub fn remoteStatus(app: *const App, running: []const Running) t.RemoteStatus {
         for (running) |request| if (isRemoteOp(request.op)) return .busy;
         const s = app.st();
-        if (!s.remote) return .unpublishedRepository;
+        if (!s.remote) return .noRemote;
         if (!forms.contains(s.published, s.branch)) return .unpublishedBranch;
         const ahead = s.ahead > 0 or s.unpushedTags > 0;
         if (ahead and s.behind > 0) return .diverged;
@@ -253,7 +270,7 @@ pub const App = struct {
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
                 .branchPublished = forms.contains(s.published, s.branch),
-                .hasGitHubRemote = s.remote,
+                .hasRemote = s.remote,
                 .operation = s.operation,
                 .conflictedFiles = @intCast(s.conflicts.len),
             },
@@ -358,9 +375,6 @@ pub const App = struct {
             .WelcomeConfigureGit, .AppSettingsDialog => if (app.identity.get()) |identity| {
                 values.name = identity.name;
                 values.email = identity.email;
-            },
-            .PublishRepositoryDialog => if (app.current.get()) |path| {
-                values.name = forms.lastPart(path);
             },
             else => {},
         }
@@ -525,6 +539,7 @@ pub const App = struct {
         app.excluded.clear();
         app.clearFileSelection();
         app.selection.commit.clear();
+        app.selection.commits.clear();
         app.history.commits.clear();
         app.history.total = 0;
         app.history.comparing = false;
@@ -591,7 +606,6 @@ pub fn isRemoteOp(op: M.Operation) bool {
         .@"Op.Push",
         .@"Op.ForcePush",
         .@"Op.PublishBranch",
-        .@"Op.PublishRepository",
         .@"Op.CloneRepository",
         => true,
         else => false,

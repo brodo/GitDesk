@@ -16,7 +16,9 @@ with a mistake doesn't compile; after every edit, check it:
 zig build test
 ```
 
-Section 10 lists the GitDesk-specific conventions the machine follows.
+Section 10 lists the GitDesk-specific conventions the machine follows. GitDesk is a client for
+plain git ([ADR 0041](../adr/0041-gitdesk-is-a-client-for-plain-git.md)): the catalog names the
+parts GitDesk has, and section 11 lists what it leaves out of GitHub Desktop.
 
 ## 1. Naming conventions
 
@@ -44,7 +46,7 @@ MainWindow
 │  ├─ RepositoryButton          → RepositoryListFoldout
 │  ├─ WorktreeButton            → WorktreeListFoldout   (only shown when there are linked worktrees or "Always show worktree list" is on)
 │  ├─ BranchButton              → BranchListFoldout
-│  ├─ RemoteActionButton        (Publish / Fetch / Pull / Push; changes with the repo state)
+│  ├─ RemoteActionButton        (Add remote / Publish branch / Fetch / Pull / Push; changes with the repo state)
 │  └─ RemoteActionMenuButton    → RemoteActionMenu      (hidden while the mode is plain "Fetch")
 ├─ BannerSlot                   (MergeConflictsBanner | SuccessBanner | …)
 ├─ Sidebar (resizable, ⇔ ResizeHandle)
@@ -63,7 +65,7 @@ by dragging.
 - `RepositoryButton`
   - Kind: toolbar drop-down
   - Content and states: Caption "Current Repository", repository name, and a `RepositoryKindIcon`:
-    monitor (local only), lock (private), book (public), fork (fork)
+    monitor (no remote), book (has a remote)
   - Actions: `repositoryList.toggle`
 - `WorktreeButton`
   - Kind: toolbar drop-down
@@ -86,14 +88,14 @@ by dragging.
 
 One mode per value of `repo.remoteStatus` of the state:
 
-- `unpublishedRepository`
-  - Title: Publish repository
-  - Subtitle: Publish this repository to GitHub
+- `noRemote`
+  - Title: Add remote
+  - Subtitle: Enter the URL of this repository's remote
   - Icon: upload
-  - `remote.primary` resolves to: `PublishRepositoryDialog`
+  - `remote.primary` resolves to: `RepositorySettingsDialog`. This mode is GitDesk's own
 - `unpublishedBranch`
   - Title: Publish branch
-  - Subtitle: Publish this branch to GitHub
+  - Subtitle: Publish this branch to {remote}
   - Icon: upload
   - `remote.primary` resolves to: `Op.PublishBranch`
 - `upToDate`
@@ -166,16 +168,12 @@ as in "Fetch upstream/videotoolbox".
 
 `RepositoryContextMenu`: *Create Alias* (`repository.alias.create`†), *Show Worktrees*
 (`worktreeList.open`), *New Worktree…* (`worktree.new.open`), *Copy Repo Name*
-(`repository.copyName`), *Copy Repo Path* (`repository.copyPath`), *View on GitHub*
-(`repository.viewOnGitHub`), *Open in Terminal* (`repository.openInTerminal`), *Reveal in Finder*
+(`repository.copyName`), *Copy Repo Path* (`repository.copyPath`), *Open in Terminal* (`repository.openInTerminal`), *Reveal in Finder*
 (`repository.showInFinder`), *Open in {Editor}* (`repository.openInEditor`), *Remove…*
 (`repository.remove.open`).
 
 ### 4.2 `BranchListFoldout`
 
-- `BranchesTab` / `PullRequestsTab`
-  - Kind: tabs
-  - Actions: `branchList.tab.branches`, `branchList.tab.pullRequests`
 - `BranchFilterField`
   - Kind: search field
   - Actions: `branchList.filter`
@@ -193,22 +191,6 @@ as in "Fetch upstream/videotoolbox".
   - Kind: footer button
   - Notes: "Choose a branch to merge into **{current}**"
   - Actions: `branch.merge.open`
-- `PullRequestFilterField`
-  - Kind: search field
-  - Notes: PR tab
-  - Actions: `pullRequestList.filter`
-- `RefreshPullRequestsButton`
-  - Kind: icon button
-  - Notes: PR tab
-  - Actions: `pullRequestList.refresh`
-- `PullRequestRow`†
-  - Kind: row
-  - Notes: Title, number, author, CI status
-  - Actions: `pullRequest.checkout`
-- `PullRequestEmptyState`
-  - Kind: text and link
-  - Notes: "…create a new branch" link
-  - Actions: `branch.new.open`
 
 `BranchContextMenu`: *Rename…* (`branch.rename.open`), *Copy Branch Name* (`branch.copyName`),
 *Checkout in New Worktree…* (`branch.checkoutInWorktree`), *Delete…* (`branch.delete.open`).
@@ -264,12 +246,8 @@ GitHub Desktop shows the same menu for the default branch.
   - Actions: `commit.description.edit`
 - `AddCoAuthorsButton`
   - Kind: icon toggle
-  - Notes: Shows `CoAuthorsField` ("Co-Authors @username") above the commit button
+  - Notes: Shows `CoAuthorsField` ("Co-Authors", by name and email) above the commit button
   - Actions: `commit.coAuthors.toggle`
-- `CopilotCommitMessageButton`
-  - Kind: icon button with "New" pill
-  - Notes: Disabled when nothing is included
-  - Actions: `commit.message.generate`
 - `CommitOptionsButton`
   - Kind: gear
   - Notes: Opens `CommitOptionsMenu`
@@ -309,9 +287,10 @@ selected the labels become plural†.
 this repository. Here are some friendly suggestions for what to do next." It holds a stack of
 `SuggestionCard`s. The first card is highlighted and depends on the repo state:
 
-- `PublishRepositoryCard`
+- `AddRemoteCard`
   - Shown when: repo has no remote
-  - Button → action: Publish repository → `repository.publish.open`
+  - Button → action: Add remote → `remote.push`, which leads to `RepositorySettingsDialog`. This
+    card is GitDesk's own
   - Shortcut hint: ⌘P
 - `PublishBranchCard`
   - Shown when: branch not on remote
@@ -329,11 +308,6 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Shown when: remote commits behind
   - Button → action: Pull origin → `remote.pull`
   - Shortcut hint: ⌘⇧P
-- `PreviewPullRequestCard`
-  - Shown when: branch published, not default
-  - Button → action: Preview Pull Request (split button with ▾ → *Create Pull Request*) →
-    `pullRequest.preview` / `pullRequest.create`
-  - Shortcut hint: ⌘⌥P
 - `ViewStashCard`
   - Shown when: stash exists
   - Button → action: View stash → `stash.show`
@@ -346,10 +320,6 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Shown when: always
   - Button → action: Show in Finder → `repository.showInFinder`
   - Shortcut hint: ⌘⇧F
-- `ViewOnGitHubCard`
-  - Shown when: repo has a GitHub remote
-  - Button → action: View on GitHub → `repository.viewOnGitHub`
-  - Shortcut hint: ⌘⇧G
 
 **`WorkingDiffView`**: diff of the selected changed file.
 
@@ -444,7 +414,6 @@ dropped in a terminal, the view gives way to `ChangesView`.
 | Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
 | Copy SHA                  | `commit.copySha`      | –                          |
 | Copy Tag                  | `commit.copyTag`      | the commit has a tag       |
-| View on GitHub            | `commit.viewOnGitHub` | the commit is pushed       |
 
 ### 6.2 `CommitDetailsView` (main pane, History tab)
 
@@ -476,7 +445,7 @@ dropped in a terminal, the view gives way to `ChangesView`.
   - Actions: `diffSettings.open`
 
 `CommittedFileContextMenu`: *Reveal in Finder*, *Open in {Editor}*, *Open with Default Program*,
-*Copy File Path*, *Copy Relative File Path*, *View on GitHub*.
+*Copy File Path*, *Copy Relative File Path*.
 
 `CompareEmptyView`: illustration with "No commit selected".
 
@@ -501,22 +470,16 @@ form is valid. Below, only the fields and any extra actions are listed.
   - Primary: Add Repository
 - `CloneRepositoryDialog`
   - Title: Clone a Repository
-  - Fields / widgets: Tabs *GitHub.com* (filter, refresh, "Your Repositories" list), *GitHub
-    Enterprise* (Sign In), *URL* ("URL or username/repository", hint `hubot/cool-repo`). Local Path
-    + *Choose…*
+  - Fields / widgets: URL, Local Path + *Choose…*
   - Primary: Clone
 - `CloneProgressView`†
   - Fields / widgets: Progress bar while cloning
-- `PublishRepositoryDialog`
-  - Title: Publish Repository
-  - Fields / widgets: Tabs *GitHub.com* / *GitHub Enterprise*. Name, Description, ☑ Keep this code
-    private, Organization (popup). Inputs are disabled and a spinner shows while publishing
-  - Primary: Publish Repository
 - `RepositorySettingsDialog`
   - Title: Repository Settings
   - Fields / widgets: Side tabs: *Remote* (Primary Remote Repository (origin) URL), *Ignored Files*
     (`.gitignore` editor), *Git Config* (◉ Use my global Git config / ○ Use a local Git config,
-    Name, Email)
+    Name, Email). A repository without a remote gets one here: the remote button and Push open
+    this dialog
   - Primary: Save
 - `RemoveRepositoryDialog`
   - Title: Remove Repository
@@ -574,7 +537,7 @@ form is valid. Below, only the fields and any extra actions are listed.
     file(s)", and a `ConflictedFileRow` for each file: path, "N conflicts" in red or a green "Using
     the modified file from main" with an Undo button (`conflict.undo`) and ✓. Each row has a split
     button *Open in {Editor}* ▾ `ConflictedFileMenu`. Footer note "*Open in command line*, your tool
-    of choice, or close to resolve manually." "New" *Resolve with Copilot* button
+    of choice, or close to resolve manually."
   - Primary: Continue Merge (enabled when 0 conflicts), plus *Abort Merge*
 - `ConflictedFileMenu`
   - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, *Use the modified file from
@@ -583,7 +546,7 @@ form is valid. Below, only the fields and any extra actions are listed.
   - Title: Abort merge
   - Primary: Abort merge
 
-### 7.3 Commits, tags and pull requests
+### 7.3 Commits and tags
 
 - `CreateTagDialog`
   - Title: Create a Tag
@@ -598,13 +561,6 @@ form is valid. Below, only the fields and any extra actions are listed.
   - Title: Amend Will Require Force Push
   - Fields / widgets: Explanation, ☐ Do not show this message again
   - Primary: Begin Amend
-- `PreviewPullRequestDialog`
-  - Title: Open a Pull Request
-  - Fields / widgets: "Merge N commits into `base: main ▾` from `feature-x`." The base branch picker
-    is `PullRequestBaseBranchButton`. "+N added lines, −M removed lines". "Showing changes from all
-    commits", file list, diff with settings gear. Mergeability footer, e.g. "✕ **Can't automatically
-    merge.** Don't worry, you can still create the pull request."
-  - Primary: Create Pull Request (opens the browser)
 
 ### 7.4 Confirmation prompts
 
@@ -632,9 +588,6 @@ safe button (Cancel) is the default; the destructive button has the secondary st
 - `ConfirmUndoCommitDialog`†
   - Setting key: `undoCommit`
   - Primary: Undo
-- `ConfirmOverrideCommitMessageDialog`†
-  - Setting key: `overridingCommitMessage`
-  - Primary: Override
 - `ConfirmRemoveWorktreeDialog`†
   - Setting key: `removingWorktrees`
   - Primary: Remove
@@ -649,11 +602,7 @@ Others: `ConfirmDeleteTagDialog`†, `ConfirmResetToCommitDialog`†, `ConfirmDi
 
 The dialog has side tabs; Save writes all of them at once.
 
-- Accounts: GitHub.com: avatar, name, @login, *Sign Out*. GitHub Enterprise: *Sign Into GitHub
-  Enterprise*
 - Integrations: External Editor (popup), Shell (popup)
-- Copilot: Account, usage meters (Chat messages, Code completions), model list ("No Copilot models
-  available.")
 - Git: Sub-tabs *Author* (Name, Email popup, "edit your global Git config file" link), *Default
   branch* (default branch name for new repositories), *Hooks* (☐ Load Git hook environment variables
   from shell)
@@ -670,8 +619,8 @@ The dialog has side tabs; Save writes all of them at once.
 
 ### 7.6 Other†
 
-`WelcomeFlow` (Sign in to GitHub.com / Sign in to Enterprise / Skip, then Configure Git), `SignInDialog`,
-`NoRepositoriesView` (blank slate: Create / Clone / Add buttons plus a "Your repositories" list),
+`WelcomeConfigureGit` (the onboarding on the first run: the name and email of the Git author, with
+*Finish* and *Quit*), `NoRepositoriesView` (blank slate: Create / Clone / Add buttons),
 `AboutDialog` (version, *Check for Updates*, release notes), `InstallCLIResultDialog`,
 `ErrorDialog` (title "Error", message, optional *Open in Terminal* / *Retry*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*), and `UpdateAvailableBanner`.
@@ -683,19 +632,15 @@ error with *Try Again* (`start.retry`) and *Quit* (`app.quit`).
 
 These are in addition to `dialog.submit` and `dialog.cancel`.
 
-- `CloneRepositoryDialog`: `clone.list.refresh`, `signIn.enterprise`
-- `PublishRepositoryDialog`: `signIn.enterprise`
 - `AddLocalRepositoryDialog`: `repository.create.open` (from the "create a repository here" hint)
 - `CherryPickDialog`: `branch.new.open`
-- `PreviewPullRequestDialog`: `pullRequest.base.select`, `commitFile.select`
 - `ConflictsDialog`: `conflict.useOurs`, `conflict.useTheirs`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
-  `conflict.resolveWithCopilot`, `operation.abort`, `operation.continue`
-- `AppSettingsDialog`: `account.signIn`, `account.signOut`, `signIn.enterprise`,
-  `notifications.grantPermission`, `git.config.edit`
+  `operation.abort`, `operation.continue`
+- `AppSettingsDialog`: `notifications.grantPermission`, `git.config.edit`
 - `AboutDialog`†: `about.checkForUpdates`
 - `ErrorDialog`†: `error.openInTerminal`
-- `WelcomeFlow`†: `welcome.signIn`, `welcome.signInEnterprise`, `welcome.skip`
+- `WelcomeConfigureGit`†: `app.quit` in place of `dialog.cancel`
 
 ## 8. Banners and in-progress states
 
@@ -730,16 +675,14 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
   Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable
   (`view.resize`), Toggle Developer Tools
 - Repository: Push ⌘P (`remote.push`), Pull ⌘⇧P (`remote.pull`), Fetch (`remote.fetch`), Remove…
-  (`repository.remove.open`), View on GitHub ⌘⇧G, Open in Terminal, Show in Finder ⌘⇧F, Open in
-  {Editor} ⌘⇧A, Open With… (`repository.openWith`), Create Issue on GitHub (`issue.create`), New
-  Worktree… (`worktree.new.open`), Repository Settings… (`repository.settings.open`)
+  (`repository.remove.open`), Open in Terminal, Show in Finder ⌘⇧F, Open in {Editor} ⌘⇧A, Open
+  With… (`repository.openWith`), New Worktree… (`worktree.new.open`), Repository Settings…
+  (`repository.settings.open`)
 - Branch: New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Delete…
   (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes
   (`changes.stashAll`), Update from {upstream/default} (`branch.updateFromDefault`), Compare to
   Branch (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge
-  into Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`),
-  Compare on GitHub (`branch.compareOnGitHub`), View Branch on GitHub (`branch.viewOnGitHub`),
-  Preview Pull Request ⌘⌥P (`pullRequest.preview`), Create Pull Request (`pullRequest.create`)
+  into Current Branch… (`branch.squashMerge.open`), Rebase Current Branch… (`branch.rebase.open`)
 - Window: Standard macOS items
 - Help: Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs
   in Finder → `help.open` (with a `topic`)
@@ -751,8 +694,7 @@ specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). GitDes
 conventions on top of it:
 
 * **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `ReorderMode`, `NoRepositoriesView`,
-  `StartErrorView`
-  and the onboarding steps are `main` views. Toolbar drop-downs are `foldout`s. Context and
+  `StartErrorView` and the onboarding `WelcomeConfigureGit` are `main` views. Toolbar drop-downs are `foldout`s. Context and
   drop-down menus are `menu`s. The changes filter and diff settings are `popover`s. Everything
   modal is a `dialog`.
 * **Leaving a view.** Dialogs accept `dialog.cancel` → `back`. Foldouts, popovers and menus accept
@@ -763,14 +705,26 @@ conventions on top of it:
   `diff.expand` names `diffCanExpand`, which reads `selection.diffCanExpand` of the
   state, and `view.history` names `notInHistoryView`, which reads the top view.
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
-  `repository`, `worktree`, `number`, or a line range. Shared shapes are types of `types.zig`
+  `repository`, `worktree`, or a line range. Shared shapes are types of `types.zig`
   (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
   confirmation dialogs and operations.
+* **Requests.** An operation that needs more than the repository names the type of its
+  `request`, and the request holds the values themselves: what the form holds, checked and
+  cleaned (`CreateRepositoryRequest`, `RenameBranchRequest`, `TagRequest`), and what the params
+  and the payload stand for (`DeleteBranchRequest` with the branch by its name, `DiscardRequest`
+  with its `scope`: `all`, `file`, `lines` or `hunk`). `diff.hunk.discard` sets the param
+  `wholeHunk`, so the confirmation dialog passes on that the hunk is meant. Everything opened
+  outside GitDesk is an `OpenRequest` with a `target`: `editor`, `terminal`, `fileManager`,
+  `defaultProgram` or `chooser` for a path; `help` for a `topic`; `gitConfig`
+  ([ADR 0040](../adr/0040-an-open-request-names-its-target.md)).
+* **Results.** A git operation returns a `StatusResult`, or a type that holds a status and
+  more: `Op.UndoCommit` the message of the commit it undid, for the commit form, and
+  `Op.RemoveRepository` the status of the repository that is current afterwards,
+  a `MaybeStatus`.
 * **Error routes.** These apply on top of the top-level default `.any` → `ErrorDialog`:
   * `Git.MergeConflict` → `.replace(.ConflictsDialog)`, so the conflicts dialog takes the
     place of the merge, rebase or cherry-pick dialog that caused it
   * `Git.PushRejected` → `PushRejectedDialog`
-  * `Auth.Required` → `SignInDialog`
   * `Form.Invalid` → `.stay`
 * **Error data.** `Git.MergeConflict` and `Git.PushRejected` carry the repository status they left
   behind, a `StatusResult`, declared in `error_data`.
@@ -786,13 +740,33 @@ conventions on top of it:
   * `app.{welcomeCompleted, hasRepositories}`
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
     canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
-    hasGitHubRemote}`
+    hasRemote}`
   * `selection.{file, diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
   * `history.comparing`
   * `settings.{prompts.*, branchSwitchBehavior}`
   * `forms.<FormId>`
-* **Numbers.** A count, a line number, a page offset and the number of a pull request are `u32`,
+* **Numbers.** A count, a line number and a page offset are `u32`,
   and the version of a status snapshot and the id of a request `u64`: none is ever negative.
 * **Out of scope.** Background fetch, window chrome, and view-local state such as filter text, tab
   selection inside a foldout, and changes-filter checkboxes stay inside the view. They are not
   actions.
+
+## 11. What GitDesk leaves out of GitHub Desktop
+
+GitDesk has no account and nothing that needs a hosting service
+([ADR 0041](../adr/0041-gitdesk-is-a-client-for-plain-git.md)). These parts of GitHub Desktop have
+no name here and nothing in the machine:
+
+- Signing in and out: the sign-in step of the onboarding, the sign-in dialog, the *Accounts* tab
+  of the settings
+- Pull requests: the tab in the branch list, checking one out, *Preview Pull Request* and *Create
+  Pull Request*
+- Copilot: the generated commit message with its prompt, *Resolve with Copilot*, the *Copilot*
+  tab of the settings
+- Pages on GitHub: *View on GitHub* for a repository, a branch, a commit and a file, *Compare on
+  GitHub*, *Create Issue on GitHub*
+- The account's repositories: the *GitHub.com* and *GitHub Enterprise* tabs of the clone dialog,
+  `username/repository` as its source, the "Your repositories" list of the blank slate
+- *Publish Repository*, which creates the repository on GitHub. In GitDesk a repository gets its
+  remote as a URL in `RepositorySettingsDialog`
+- What only the API knows of a repository: whether it is private, public or a fork

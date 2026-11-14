@@ -1,7 +1,9 @@
 # GitDesk
 
 GitDesk is a native desktop Git client for macOS, Windows and Linux, modelled on GitHub Desktop.
-All of its logic lives in one Zig core with headless view models, reached through a small
+It is a client for plain git: it works with any remote git can reach, has no account and no
+sign-in, and uses no hosting service's API
+([ADR 0041](docs/adr/0041-gitdesk-is-a-client-for-plain-git.md)). All of its logic lives in one Zig core with headless view models, reached through a small
 message-passing C ABI. Each platform gets a thin native shell that only draws views and reports
 what the user does:
 
@@ -17,7 +19,7 @@ The UI is described by a **UI machine**: Zig data, [src/machine.zig](src/machine
 declares the views, the actions available in each, the operations they start, where results and
 errors lead, and background tasks. The types of the values it describes are plain Zig types,
 [src/types.zig](src/types.zig). A runtime runs that machine against GitDesk's app core, which holds the model of repositories and builds requests, reducers, view models and
-form validators. The core is pure: git, the file system, the GitHub API and the clock are
+form validators. The core is pure: git, the file system and the clock are
 executors injected into it, and platform effects such as the clipboard or a folder picker are
 handed to the shell.
 
@@ -27,8 +29,8 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 - [docs/architecture.md](docs/architecture.md): How GitDesk uses the library
 - [uim/docs/architecture.md](uim/docs/architecture.md): The library's architecture
 - [uim/docs/ui-machine-format.md](uim/docs/ui-machine-format.md): The machine format
-- [docs/ux/ui-catalog.md](docs/ux/ui-catalog.md): GitHub Desktop's UI, and the names GitDesk
-  gives its parts
+- [docs/ux/ui-catalog.md](docs/ux/ui-catalog.md): GitHub Desktop's UI, the names GitDesk
+  gives the parts it has, and the parts it leaves out
 - [docs/adr/](docs/adr/): The reasons behind the design, as architecture decision records
 
 ## State of the implementation
@@ -36,8 +38,8 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 GitDesk can't be run as an app yet. What exists is its design and the Zig library the
 core will be built on.
 
-- **The UI machine** of GitDesk is complete for the UI in the catalog: 62 views, 68 operations,
-  17 forms and one background task (`AutoFetch`). It compiles, so it passes the library's checks.
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 59 operations,
+  15 forms and one background task (`AutoFetch`). It compiles, so it passes the library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
   effects, timers and cancelling) and the C ABI. `uim-gen` writes a C header with a struct for
@@ -52,13 +54,13 @@ core will be built on.
 
 - **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
   builder and a reducer for every operation, a view model for every view and a validator for
-  every form. Journey tests drive it through the runtime without a host, and the simulator runs
+  every form. A request holds everything its executor needs
+  ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through the runtime without a host, and the simulator runs
   random sessions of it against a fake git on every `zig build test`.
 
 Not there yet:
 
-- **The executors** (real git, files, GitHub API), so nothing exports the `gd_*` functions.
-  Many operations don't yet send their executor what it needs.
+- **The executors** (real git, files), so nothing exports the `gd_*` functions.
 - **The shells.** None of the three exists.
 - **Several windows** ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
   are decided but not implemented in the library.

@@ -18,7 +18,7 @@ pub fn check(state: gitdesk.types.State, view: g.View, problems: *uim.sim.Proble
         "ConflictsNeedOperation: conflicted files exist only during a merge, rebase or cherry-pick",
         .{},
     );
-    if (repo.branchPublished and !repo.hasGitHubRemote)
+    if (repo.branchPublished and !repo.hasRemote)
         try problems.add("PublishedBranchNeedsRemote: a branch can only be published to a remote that exists", .{});
     const of_repository = switch (view) {
         .ChangesView, .HistoryView, .StashView, .ReorderMode => true,

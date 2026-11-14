@@ -120,7 +120,7 @@ test "every operation has the types of its executor, and every type compiles" {
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(63, with_subject);
+    try std.testing.expectEqual(54, with_subject);
     _ = g.actionConstants(null, 0);
 }
 
@@ -183,7 +183,7 @@ test "GitDesk's invariants hold on an empty state, except where a repository's v
     defer arena.deinit();
     var problems: uim.sim.Problems = .{ .arena = arena.allocator() };
     var state = std.mem.zeroes(types.State);
-    try invariants.check(state, .WelcomeFlow, &problems);
+    try invariants.check(state, .WelcomeConfigureGit, &problems);
     try std.testing.expectEqual(0, problems.list.items.len);
     try invariants.check(state, .ChangesView, &problems);
     try std.testing.expectEqual(1, problems.list.items.len);

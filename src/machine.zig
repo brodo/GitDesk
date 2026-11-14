@@ -30,7 +30,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .CreateRepositoryDialog, .type = t.CreateRepositoryFields },
         .{ .name = .AddLocalRepositoryDialog, .type = t.PathFields },
         .{ .name = .CloneRepositoryDialog, .type = t.CloneFields },
-        .{ .name = .PublishRepositoryDialog, .type = t.PublishRepositoryFields },
         .{ .name = .RepositorySettingsDialog, .type = t.RemoteFields },
         .{ .name = .CreateAliasDialog, .type = t.AliasFields },
         .{ .name = .AddWorktreeDialog, .type = t.WorktreeFields },
@@ -40,7 +39,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .MergeDialog, .type = t.MergeFields },
         .{ .name = .RebaseDialog, .type = t.BranchPickFields },
         .{ .name = .CherryPickDialog, .type = t.BranchPickFields },
-        .{ .name = .SignInDialog, .type = t.SignInFields },
         .{ .name = .CommitMessageForm, .type = t.CommitMessageFields },
     },
     .global = &.{
@@ -51,11 +49,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
         .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
         .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
-        .{
-            .name = .@"repository.publish.open",
-            .do = .to(.PublishRepositoryDialog),
-            .when = .repositoryUnpublished,
-        },
         .{ .name = .@"repository.remove.open", .do = .to(.@"Prompt.RemoveRepository") },
         .{ .name = .@"repository.settings.open", .do = .to(.RepositorySettingsDialog) },
         .{ .name = .@"view.changes", .do = .to(.ChangesView), .when = .notInChangesView },
@@ -93,11 +86,6 @@ pub const machine: uim.Machine = .{
         },
         .{ .name = .@"changes.discardAll", .do = .to(.ConfirmDiscardAllChangesDialog), .when = .hasChanges },
         .{ .name = .@"changes.stashAll", .do = .to(.@"Op.StashAll"), .when = .hasChanges },
-        .{
-            .name = .@"pullRequest.preview",
-            .do = .to(.PreviewPullRequestDialog),
-            .when = .branchPublishedAndNotDefault,
-        },
         .{ .name = .@"worktree.new.open", .do = .to(.AddWorktreeDialog) },
         .{ .name = .@"conflicts.view", .do = .to(.ConflictsDialog), .when = .operationInProgress },
         .{ .name = .@"repository.openInEditor", .do = .to(.@"Op.OpenExternal") },
@@ -107,16 +95,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
-        .{ .name = .@"repository.viewOnGitHub", .do = .to(.@"Op.OpenExternal"), .when = .hasGitHubRemote },
-        .{ .name = .@"issue.create", .do = .to(.@"Op.OpenExternal"), .when = .hasGitHubRemote },
-        .{ .name = .@"branch.compareOnGitHub", .do = .to(.@"Op.OpenExternal"), .when = .branchPublished },
-        .{ .name = .@"branch.viewOnGitHub", .do = .to(.@"Op.OpenExternal"), .when = .branchPublished },
-        .{
-            .name = .@"pullRequest.create",
-            .do = .to(.@"Op.OpenExternal"),
-            .when = .branchPublishedAndNotDefault,
-        },
-        .{ .name = .@"commit.viewOnGitHub", .do = .to(.@"Op.OpenExternal"), .when = .commitPushed },
         .{ .name = .@"help.open", .do = .to(.@"Op.OpenExternal"), .payload = t.HelpOpen },
         .{ .name = .@"repository.copyName", .do = .to(.@"Op.CopyToClipboard") },
         .{ .name = .@"repository.copyPath", .do = .to(.@"Op.CopyToClipboard") },
@@ -128,18 +106,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"commit.copyTag", .do = .to(.@"Op.CopyToClipboard"), .when = .commitHasTag },
     },
     .views = &.{
-        // † Onboarding: sign in to GitHub.com / Enterprise or skip.
-        .{
-            .name = .WelcomeFlow,
-            .kind = .main,
-            .view_model = t.ViewModel,
-            .actions = &.{
-                .{ .name = .@"welcome.signIn", .do = .to(.@"Op.SignIn") },
-                .{ .name = .@"welcome.signInEnterprise", .do = .to(.SignInDialog) },
-                .{ .name = .@"welcome.skip", .do = .to(.WelcomeConfigureGit) },
-            },
-        },
-        // † Onboarding step 2: Git author name and email.
+        // † Onboarding on the first run: Git author name and email.
         .{
             .name = .WelcomeConfigureGit,
             .kind = .main,
@@ -147,7 +114,7 @@ pub const machine: uim.Machine = .{
             .view_model = t.IdentityModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CompleteWelcome"), .valid_form = true },
-                .{ .name = .@"dialog.cancel", .do = .to(.WelcomeFlow) },
+                .{ .name = .@"app.quit", .do = .quit },
             },
         },
         // GitDesk's own: the app's state could not be loaded at start. Shows the error; the user
@@ -236,11 +203,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
                 .{ .name = .@"commitOptions.open", .do = .to(.CommitOptionsMenu) },
                 .{
-                    .name = .@"commit.message.generate",
-                    .do = .to(.@"Prompt.OverrideCommitMessage"),
-                    .when = .hasIncludedChanges,
-                },
-                .{
                     .name = .@"commit.submit",
                     .do = .to(.@"Commit.Route"),
                     .when = .canCommit,
@@ -320,7 +282,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Branches / Pull Requests picker under BranchButton.
+        // Branch picker under BranchButton.
         .{
             .name = .BranchListFoldout,
             .kind = .foldout,
@@ -328,8 +290,6 @@ pub const machine: uim.Machine = .{
             .view_model = t.BranchListModel,
             .actions = &.{
                 .{ .name = .@"branch.checkout", .do = .to(.@"Checkout.Route"), .payload = t.Branch },
-                .{ .name = .@"pullRequest.checkout", .do = .to(.@"Op.CheckoutPullRequest"), .payload = t.PullRequest },
-                .{ .name = .@"pullRequestList.refresh", .do = .to(.@"Op.RefreshPullRequests") },
                 .{ .name = .@"branch.contextMenu", .do = .to(.BranchContextMenu), .payload = t.Branch },
                 .{ .name = .@"branchList.toggle", .do = .back },
                 .{ .name = .dismiss, .do = .back },
@@ -441,7 +401,11 @@ pub const machine: uim.Machine = .{
             .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"diff.line.discard", .do = .to(.@"Prompt.DiscardChanges") },
-                .{ .name = .@"diff.hunk.discard", .do = .to(.@"Prompt.DiscardChanges") },
+                .{
+                    .name = .@"diff.hunk.discard",
+                    .do = .to(.@"Prompt.DiscardChanges"),
+                    .params = .of(.{ .wholeHunk = true }),
+                },
                 .{ .name = .dismiss, .do = .back },
             },
         },
@@ -555,7 +519,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
             },
         },
-        // File › Clone Repository…: GitHub.com / Enterprise / URL tabs and local path.
+        // File › Clone Repository…: URL and local path.
         .{
             .name = .CloneRepositoryDialog,
             .kind = .dialog,
@@ -564,20 +528,6 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CloneRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
-                .{ .name = .@"clone.list.refresh", .do = .to(.@"Op.RefreshRemoteRepositories") },
-                .{ .name = .@"signIn.enterprise", .do = .to(.SignInDialog) },
-            },
-        },
-        // Publish a local-only repository: name, description, private, organization.
-        .{
-            .name = .PublishRepositoryDialog,
-            .kind = .dialog,
-            .form = .PublishRepositoryDialog,
-            .view_model = t.PublishRepositoryModel,
-            .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.PublishRepository"), .valid_form = true },
-                .{ .name = .@"dialog.cancel", .do = .back },
-                .{ .name = .@"signIn.enterprise", .do = .to(.SignInDialog) },
             },
         },
         // Remote URL, .gitignore editor, local/global git config.
@@ -742,18 +692,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Open a Pull Request: base branch picker, file list and diff, mergeability.
-        .{
-            .name = .PreviewPullRequestDialog,
-            .kind = .dialog,
-            .view_model = t.ViewModel,
-            .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.OpenExternal") },
-                .{ .name = .@"dialog.cancel", .do = .back },
-                .{ .name = .@"pullRequest.base.select", .do = .to(.@"Op.LoadPullRequestPreview"), .payload = t.Branch },
-                .{ .name = .@"commitFile.select", .do = .to(.@"Op.LoadPullRequestPreview"), .payload = t.Path },
-            },
-        },
         // † Remote has newer commits; offer to fetch.
         .{
             .name = .PushRejectedDialog,
@@ -778,7 +716,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"conflict.openDefault", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
                 .{ .name = .@"conflict.reveal", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
                 .{ .name = .@"conflict.openCommandLine", .do = .to(.@"Op.OpenConflictExternally") },
-                .{ .name = .@"conflict.resolveWithCopilot", .do = .to(.@"Op.ResolveConflictsWithCopilot") },
                 .{ .name = .@"operation.abort", .do = .to(.ConfirmAbortOperationDialog) },
                 .{
                     .name = .@"operation.continue",
@@ -798,8 +735,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Settings: Accounts, Integrations, Copilot, Git, Appearance, Notifications, Prompts,
-        // Advanced, Accessibility.
+        // Settings: Integrations, Git, Appearance, Notifications, Prompts, Advanced, Accessibility.
         .{
             .name = .AppSettingsDialog,
             .kind = .dialog,
@@ -808,9 +744,6 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveAppSettings"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
-                .{ .name = .@"account.signOut", .do = .to(.@"Op.SignOut") },
-                .{ .name = .@"account.signIn", .do = .to(.SignInDialog) },
-                .{ .name = .@"signIn.enterprise", .do = .to(.SignInDialog) },
                 .{ .name = .@"notifications.grantPermission", .do = .to(.@"Op.RequestNotificationPermission") },
                 .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
             },
@@ -822,17 +755,6 @@ pub const machine: uim.Machine = .{
             .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"about.checkForUpdates", .do = .to(.@"Op.CheckForUpdates") },
-                .{ .name = .@"dialog.cancel", .do = .back },
-            },
-        },
-        // † Sign in to GitHub.com (browser OAuth) or a GitHub Enterprise host.
-        .{
-            .name = .SignInDialog,
-            .kind = .dialog,
-            .form = .SignInDialog,
-            .view_model = t.SignInModel,
-            .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.SignIn"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -909,16 +831,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // † Copilot message would replace the typed message.
-        .{
-            .name = .ConfirmOverrideCommitMessageDialog,
-            .kind = .dialog,
-            .view_model = t.ViewModel,
-            .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.GenerateCommitMessage") },
-                .{ .name = .@"dialog.cancel", .do = .back },
-            },
-        },
         // † Confirm removing a linked worktree.
         .{
             .name = .ConfirmRemoveWorktreeDialog,
@@ -966,7 +878,7 @@ pub const machine: uim.Machine = .{
     .routes = &.{
         // First run shows onboarding, then the blank slate until a repository exists.
         .{ .name = .@"App.Route", .cases = &.{
-            .{ .when = .welcomePending, .do = .to(.WelcomeFlow) },
+            .{ .when = .welcomePending, .do = .to(.WelcomeConfigureGit) },
             .{ .when = .noRepositories, .do = .to(.NoRepositoriesView) },
         }, .otherwise = .to(.ChangesView) },
         // Amend mode, filtered-out changes, or a normal commit.
@@ -982,14 +894,15 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.CherryPick") },
         // RemoteActionButton: what the toolbar's primary remote button does right now.
         .{ .name = .@"RemoteAction.Route", .cases = &.{
-            .{ .when = .repositoryUnpublished, .do = .to(.PublishRepositoryDialog) },
+            .{ .when = .hasNoRemote, .do = .to(.RepositorySettingsDialog) },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
             .{ .when = .remoteAhead, .do = .to(.@"Op.Push") },
             .{ .when = .canPull, .do = .to(.@"Op.Pull") },
         }, .otherwise = .to(.@"Op.Fetch") },
-        // Repository › Push (⌘P): publishes what is unpublished, otherwise pushes.
+        // Repository › Push (⌘P): asks for the remote if there is none, publishes an unpublished
+        // branch, otherwise pushes.
         .{ .name = .@"Push.Route", .cases = &.{
-            .{ .when = .repositoryUnpublished, .do = .to(.PublishRepositoryDialog) },
+            .{ .when = .hasNoRemote, .do = .to(.RepositorySettingsDialog) },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
         }, .otherwise = .to(.@"Op.Push") },
         // Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts).
@@ -1010,10 +923,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Rebase.Route", .cases = &.{
             .{ .when = .branchPublished, .do = .to(.ConfirmRebaseForcePushDialog) },
         }, .otherwise = .to(.@"Op.Rebase") },
-        // After sign-in: continue onboarding, or close the sign-in dialog.
-        .{ .name = .@"SignIn.Done", .cases = &.{
-            .{ .when = .welcomePending, .do = .to(.WelcomeConfigureGit) },
-        }, .otherwise = .back },
         // Settings › Prompts › discardingChanges: confirm first, or run straight away.
         .{ .name = .@"Prompt.DiscardChanges", .cases = &.{
             .{ .when = .promptsDiscardingChanges, .do = .to(.ConfirmDiscardChangesDialog) },
@@ -1034,10 +943,6 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Prompt.UndoCommit", .cases = &.{
             .{ .when = .promptsUndoCommit, .do = .to(.ConfirmUndoCommitDialog) },
         }, .otherwise = .to(.@"Op.UndoCommit") },
-        // Settings › Prompts › overridingCommitMessage: confirm first, or run straight away.
-        .{ .name = .@"Prompt.OverrideCommitMessage", .cases = &.{
-            .{ .when = .promptsOverridingCommitMessage, .do = .to(.ConfirmOverrideCommitMessageDialog) },
-        }, .otherwise = .to(.@"Op.GenerateCommitMessage") },
         // Settings › Prompts › removingWorktrees: confirm first, or run straight away.
         .{ .name = .@"Prompt.RemoveWorktree", .cases = &.{
             .{ .when = .promptsRemovingWorktrees, .do = .to(.ConfirmRemoveWorktreeDialog) },
@@ -1050,7 +955,7 @@ pub const machine: uim.Machine = .{
     // What a request acts on: the repository that was current when it was made.
     .subject = t.Subject,
     .operations = &.{
-        // Load accounts, repositories, settings and the last selected repository.
+        // Load repositories, settings and the last selected repository.
         .{
             .name = .@"Op.LoadAppState",
             .then = .to(.@"App.Route"),
@@ -1063,22 +968,15 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.CompleteWelcome",
             .then = .to(.@"App.Route"),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+            .request = t.Identity,
             .subject = true,
         },
-        // Authenticate (OAuth in browser or Enterprise host).
-        .{
-            .name = .@"Op.SignIn",
-            .then = .to(.@"SignIn.Done"),
-            .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
-            .subject = true,
-        },
-        // Remove the account token.
-        .{ .name = .@"Op.SignOut", .then = .stay, .subject = true },
         // Persist application settings and global git config.
         .{
             .name = .@"Op.SaveAppSettings",
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+            .request = t.Identity,
             .subject = true,
         },
         // Ask the OS for notification permission.
@@ -1087,8 +985,14 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Op.CheckForUpdates", .then = .stay, .subject = true },
         // Install the command-line helper.
         .{ .name = .@"Op.InstallCLI", .then = .back, .subject = true },
-        // Open in editor/terminal/Finder/browser/default program (target from params).
-        .{ .name = .@"Op.OpenExternal", .then = .back, .params = t.OpenExternalParams, .subject = true },
+        // Open in editor/terminal/Finder/browser/default program (what, from the action and params).
+        .{
+            .name = .@"Op.OpenExternal",
+            .then = .back,
+            .params = t.OpenExternalParams,
+            .request = t.OpenRequest,
+            .subject = true,
+        },
         // Copy a name, path, SHA, tag or diff text (what from params).
         .{
             .name = .@"Op.CopyToClipboard",
@@ -1102,6 +1006,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.CreateRepository",
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+            .request = t.CreateRepositoryRequest,
             .result = t.RepositoryResult,
             .subject = true,
         },
@@ -1110,6 +1015,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.AddLocalRepository",
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+            .request = t.Path,
             .result = t.RepositoryResult,
             .subject = true,
         },
@@ -1119,30 +1025,10 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
-                .{ .name = .@"Auth.Required", .do = .to(.SignInDialog) },
             },
             .cancellable = true,
+            .request = t.CloneRequest,
             .result = t.RepositoryResult,
-            .subject = true,
-            .progress = t.Progress,
-        },
-        // Reload the account's repository list.
-        .{
-            .name = .@"Op.RefreshRemoteRepositories",
-            .then = .stay,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
-            .subject = true,
-        },
-        // Create the GitHub repository, add origin, push.
-        .{
-            .name = .@"Op.PublishRepository",
-            .then = .back,
-            .errors = &.{
-                .{ .name = .@"Form.Invalid", .do = .stay },
-                .{ .name = .@"Auth.Required", .do = .to(.SignInDialog) },
-            },
-            .cancellable = true,
-            .result = t.StatusResult,
             .subject = true,
             .progress = t.Progress,
         },
@@ -1151,11 +1037,19 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.SaveRepositorySettings",
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+            .request = t.RemoteSettings,
             .result = t.StatusResult,
             .subject = true,
         },
         // Forget the repository (optionally trash the folder).
-        .{ .name = .@"Op.RemoveRepository", .then = .to(.@"App.Route"), .params = t.Subject, .subject = true },
+        .{
+            .name = .@"Op.RemoveRepository",
+            .then = .to(.@"App.Route"),
+            .params = t.Subject,
+            .request = t.RemoveRepositoryRequest,
+            .result = t.MaybeStatus,
+            .subject = true,
+        },
         // Store a display alias.
         .{
             .name = .@"Op.SetRepositoryAlias",
@@ -1171,6 +1065,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.SwitchRepository",
             .then = .to(.ChangesView),
             .params = t.Repository,
+            .request = t.Repository,
             .result = t.RepositoryResult,
             .subject = true,
         },
@@ -1179,6 +1074,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.SwitchWorktree",
             .then = .to(.ChangesView),
             .params = t.Worktree,
+            .request = t.Worktree,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1187,6 +1083,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.AddWorktree",
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+            .request = t.AddWorktreeRequest,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1195,6 +1092,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.RemoveWorktree",
             .then = .back,
             .params = t.Worktree,
+            .request = t.Worktree,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1202,7 +1100,6 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.Fetch",
             .then = .back,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
@@ -1216,7 +1113,6 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
-                .{ .name = .@"Auth.Required", .do = .to(.SignInDialog) },
             },
             .mode = .detached,
             .cancellable = true,
@@ -1231,7 +1127,6 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
-                .{ .name = .@"Auth.Required", .do = .to(.SignInDialog) },
             },
             .mode = .detached,
             .cancellable = true,
@@ -1244,7 +1139,6 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.ForcePush",
             .then = .back,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
@@ -1256,7 +1150,6 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.PublishBranch",
             .then = .back,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
@@ -1292,28 +1185,13 @@ pub const machine: uim.Machine = .{
             .result = t.StatusResult,
             .subject = true,
         },
-        // Fetch and check out a pull request's head branch.
-        .{
-            .name = .@"Op.CheckoutPullRequest",
-            .then = .back,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
-            .params = t.PullRequestNumber,
-            .result = t.StatusResult,
-            .subject = true,
-        },
-        // Reload open pull requests.
-        .{
-            .name = .@"Op.RefreshPullRequests",
-            .then = .stay,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
-            .subject = true,
-        },
         // git branch -m.
         .{
             .name = .@"Op.RenameBranch",
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.MaybeBranch,
+            .request = t.RenameBranchRequest,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1321,8 +1199,8 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.DeleteBranch",
             .then = .back,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
             .params = t.MaybeBranch,
+            .request = t.DeleteBranchRequest,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1347,6 +1225,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"Form.Invalid", .do = .stay },
                 .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
             },
+            .request = t.Branch,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1359,6 +1238,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
             },
             .params = t.CherryPickParams,
+            .request = t.CherryPickRequest,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1372,12 +1252,11 @@ pub const machine: uim.Machine = .{
             .subject = true,
         },
         // Open a conflicted file in an editor/Finder/terminal.
-        .{ .name = .@"Op.OpenConflictExternally", .then = .stay, .params = t.MaybePath, .subject = true },
-        // Ask Copilot to resolve the conflicts.
         .{
-            .name = .@"Op.ResolveConflictsWithCopilot",
+            .name = .@"Op.OpenConflictExternally",
             .then = .stay,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
+            .params = t.MaybePath,
+            .request = t.OpenRequest,
             .subject = true,
         },
         // Commit the merge / continue the rebase or cherry-pick.
@@ -1406,15 +1285,8 @@ pub const machine: uim.Machine = .{
             .then = .stay,
             .mode = .concurrent,
             .params = t.MaybeBranch,
+            .request = t.Branch,
             .result = t.CompareResult,
-            .subject = true,
-        },
-        // Compute the PR diff against the chosen base.
-        .{
-            .name = .@"Op.LoadPullRequestPreview",
-            .then = .stay,
-            .mode = .concurrent,
-            .params = t.MaybeBranch,
             .subject = true,
         },
         // Update which files/hunks/lines are included in the next commit.
@@ -1424,6 +1296,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.SaveDiffSettings",
             .then = .stay,
             .params = t.SaveDiffSettingsParams,
+            .request = t.DiffSettings,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1436,16 +1309,17 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.DiscardChanges",
             .then = .back,
             .params = t.DiscardParams,
+            .request = t.DiscardRequest,
             .result = t.StatusResult,
             .subject = true,
         },
         // Append a path or extension pattern to .gitignore.
-        .{ .name = .@"Op.IgnorePath", .then = .back, .params = t.Path, .result = t.StatusResult, .subject = true },
-        // Copilot: draft summary/description from the included diff.
         .{
-            .name = .@"Op.GenerateCommitMessage",
+            .name = .@"Op.IgnorePath",
             .then = .back,
-            .errors = &.{.{ .name = .@"Auth.Required", .do = .to(.SignInDialog) }},
+            .params = t.Path,
+            .request = t.IgnoreRequest,
+            .result = t.StatusResult,
             .subject = true,
         },
         // git commit with summary, description, co-author trailers and commit options.
@@ -1462,6 +1336,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.AmendCommit",
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+            .request = t.CommitRequest,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1488,6 +1363,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.ResetToCommit",
             .then = .to(.ChangesView),
             .params = t.Commit,
+            .request = t.Commit,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1496,6 +1372,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.CheckoutCommit",
             .then = .to(.ChangesView),
             .params = t.Commit,
+            .request = t.Commit,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1505,6 +1382,7 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.Commit,
+            .request = t.Commit,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1514,6 +1392,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CommitsOnto,
+            .request = t.CommitsOnto,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1523,6 +1402,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CommitsOnto,
+            .request = t.SquashRequest,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1532,6 +1412,7 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.MaybeSha,
+            .request = t.TagRequest,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1540,6 +1421,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.DeleteTag",
             .then = .back,
             .params = t.MaybeSha,
+            .request = t.Tags,
             .result = t.StatusResult,
             .subject = true,
         },
@@ -1556,7 +1438,7 @@ pub const machine: uim.Machine = .{
     .tasks = &.{
         // Fetch the tracking remote in the background (the host starts it on a timer). Never
         // navigates.
-        .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasGitHubRemoteAndRemoteIdle },
+        .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasRemoteAndRemoteIdle },
     },
 };
 
@@ -1583,8 +1465,8 @@ pub const conditions = struct {
         }
     }
 
-    pub fn repositoryUnpublished(s: *const State) bool {
-        return s.repo.remoteStatus == .unpublishedRepository;
+    pub fn hasNoRemote(s: *const State) bool {
+        return s.repo.remoteStatus == .noRemote;
     }
 
     pub fn notInChangesView(_: *const State, view: View) bool {
@@ -1604,7 +1486,7 @@ pub const conditions = struct {
     }
 
     pub fn canFetch(s: *const State) bool {
-        return !(s.repo.remoteStatus == .unpublishedRepository or s.repo.remoteStatus == .busy);
+        return !(s.repo.remoteStatus == .noRemote or s.repo.remoteStatus == .busy);
     }
 
     pub fn canPull(s: *const State) bool {
@@ -1613,7 +1495,7 @@ pub const conditions = struct {
 
     pub fn canPush(s: *const State) bool {
         return switch (s.repo.remoteStatus) {
-            .ahead, .unpublishedBranch, .unpublishedRepository => true,
+            .ahead, .unpublishedBranch, .noRemote => true,
             else => false,
         };
     }
@@ -1638,20 +1520,12 @@ pub const conditions = struct {
         return s.repo.hasChanges;
     }
 
-    pub fn branchPublishedAndNotDefault(s: *const State) bool {
-        return s.repo.branchPublished and !s.repo.branchIsDefault;
-    }
-
     pub fn operationInProgress(s: *const State) bool {
         return s.repo.operation != null;
     }
 
     pub fn hasPath(_: *const State, _: View, params: ViewParams) bool {
         return holds(params, .path);
-    }
-
-    pub fn hasGitHubRemote(s: *const State) bool {
-        return s.repo.hasGitHubRemote;
     }
 
     pub fn branchPublished(s: *const State) bool {
@@ -1676,10 +1550,6 @@ pub const conditions = struct {
 
     pub fn diffShown(s: *const State) bool {
         return s.selection.diffShown;
-    }
-
-    pub fn hasIncludedChanges(s: *const State) bool {
-        return s.repo.hasIncludedChanges;
     }
 
     pub fn canCommit(s: *const State) bool {
@@ -1794,10 +1664,6 @@ pub const conditions = struct {
         return s.settings.prompts.undoCommit;
     }
 
-    pub fn promptsOverridingCommitMessage(s: *const State) bool {
-        return s.settings.prompts.overridingCommitMessage;
-    }
-
     pub fn promptsRemovingWorktrees(s: *const State) bool {
         return s.settings.prompts.removingWorktrees;
     }
@@ -1806,7 +1672,7 @@ pub const conditions = struct {
         return s.settings.prompts.removingRepositories;
     }
 
-    pub fn hasGitHubRemoteAndRemoteIdle(s: *const State) bool {
-        return s.repo.hasGitHubRemote and s.repo.remoteStatus != .busy;
+    pub fn hasRemoteAndRemoteIdle(s: *const State) bool {
+        return s.repo.hasRemote and s.repo.remoteStatus != .busy;
     }
 };

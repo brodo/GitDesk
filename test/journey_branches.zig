@@ -145,6 +145,8 @@ test "branch actions act on the branch of the context menu" {
     const request = try j.request(.@"Op.DeleteBranch");
     try expectEqualStrings("feature-x", request.call.params.@"Op.DeleteBranch".branch.?);
     try expect(request.call.payload.DeleteBranchChoice.deleteRemote.?);
+    try expectEqualStrings("feature-x", request.payload.@"Op.DeleteBranch".branch);
+    try expect(request.payload.@"Op.DeleteBranch".deleteRemote);
     try j.finishWith(.@"Op.DeleteBranch", j.status(.{ .branches = &.{"main"}, .published = &.{"main"} }));
     try j.expectStack(&.{.ChangesView});
 }
@@ -157,7 +159,9 @@ test "a branch can't be renamed to its own name" {
     try expectEqualStrings("Enter a new name", (try j.shown()).view_model.RenameBranchDialog.form.?.errors.name.?);
     j.edit(.{ .RenameBranchDialog = .{ .name = "trunk" } });
     j.send(.@"dialog.submit", .none);
-    _ = try j.request(.@"Op.RenameBranch");
+    const rename = (try j.request(.@"Op.RenameBranch")).payload.@"Op.RenameBranch";
+    try expectEqualStrings("main", rename.branch); // the current branch, by its name
+    try expectEqualStrings("trunk", rename.name);
     try j.finishWith(.@"Op.RenameBranch", j.status(.{ .branch = "trunk", .branches = &.{ "trunk", "feature-x" } }));
     try j.expectStack(&.{.ChangesView});
 }
@@ -232,6 +236,18 @@ test "a choice for a conflicted file can be undone, and the operation aborted" {
     j.send(.@"conflict.undo", .{ .Path = .{ .path = "app.js" } });
     try expectEqual(.undo, (try j.request(.@"Op.ResolveConflictedFile")).payload.@"Op.ResolveConflictedFile".choice);
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .rebase, .conflicts = &.{"app.js"} }));
+
+    j.send(.@"conflict.openInEditor", .{ .Path = .{ .path = "app.js" } });
+    var open = (try j.request(.@"Op.OpenConflictExternally")).payload.@"Op.OpenConflictExternally";
+    try expectEqual(.editor, open.target);
+    try expectEqualStrings("/r/demo/app.js", open.path.?);
+    try j.finishEmpty(.@"Op.OpenConflictExternally");
+    j.send(.@"conflict.openCommandLine", .none);
+    open = (try j.request(.@"Op.OpenConflictExternally")).payload.@"Op.OpenConflictExternally";
+    try expectEqual(.terminal, open.target);
+    try expectEqualStrings(journey.demo, open.path.?);
+    try j.finishEmpty(.@"Op.OpenConflictExternally");
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     j.send(.@"operation.abort", .none);
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog, .ConfirmAbortOperationDialog });
     j.send(.@"dialog.submit", .none);
@@ -262,7 +278,8 @@ test "rebasing a published branch warns about the force push first" {
     j.send(.@"dialog.submit", .none);
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
     j.send(.@"dialog.submit", .none);
-    _ = try j.request(.@"Op.Rebase");
+    // The base is read from the dialog under the warning.
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).payload.@"Op.Rebase".branch);
     try j.finishWith(.@"Op.Rebase", j.status(.{ .ahead = 1, .behind = 1 }));
     try j.expectStack(&.{.ChangesView});
     try expectEqual(.diverged, j.state().repo.remoteStatus);
@@ -279,6 +296,9 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
     j.send(.@"dialog.submit", .none);
     const request = try j.request(.@"Op.CherryPick");
     try expectEqualStrings("a1", request.call.params.@"Op.CherryPick".sha.?);
+    try expectEqual(1, request.payload.@"Op.CherryPick".shas.len);
+    try expectEqualStrings("a1", request.payload.@"Op.CherryPick".shas[0]);
+    try expectEqualStrings("feature-x", request.payload.@"Op.CherryPick".branch);
     try j.fail(.@"Op.CherryPick", .{
         .name = .@"Git.MergeConflict",
         .data = .{ .@"Git.MergeConflict" = .{
@@ -324,4 +344,17 @@ test "the stash view closes when the stash is gone" {
     j.send(.@"dialog.cancel", .none);
     j.notify(.{ .status = j.status(.{}) }); // dropped in a terminal
     try j.expectStack(&.{.ChangesView});
+}
+
+test "a branch of a menu is renamed by its name" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branchList.toggle", .none);
+    j.send(.@"branch.contextMenu", .{ .Branch = .{ .branch = "feature-x" } });
+    j.send(.@"branch.rename.open", .none);
+    j.edit(.{ .RenameBranchDialog = .{ .name = "feature y" } });
+    j.send(.@"dialog.submit", .none);
+    const rename = (try j.request(.@"Op.RenameBranch")).payload.@"Op.RenameBranch";
+    try expectEqualStrings("feature-x", rename.branch);
+    try expectEqualStrings("feature-y", rename.name); // cleaned, as the form says it will be
 }

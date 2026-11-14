@@ -1,6 +1,11 @@
 //! The request builders: what `prepare` makes of an operation that needs
 //! IO. A request has the type its operation names, and is allocated in the
 //! arena of the request, since the model may change while it is in flight.
+//!
+//! An executor gets the request and its subject, the repository, and nothing
+//! else: not the params of the call, its payload or the model. So a request
+//! holds the values themselves, such as the name of the branch, not "the
+//! current one".
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -14,21 +19,92 @@ const Rt = core.Rt;
 const must = uim.must;
 
 /// The request of a call of `op`, which is not one the app core does itself.
+/// It holds what the executor needs beside the repository of the subject:
+/// the checked values of a form, and what the call's params and payload name,
+/// as the values they stand for.
 pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op)) Rt.Prepared(op) {
+    const p = call.params;
     const request: M.RequestOf(op) = switch (op) {
         // A remote operation acts on the branch that is current when it is made.
         .@"Op.Fetch", .@"Op.Pull", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => .{
             .branch = dupe(a, app.st().branch),
         },
+
+        // ---- the app and its repositories ----
+        .@"Op.CompleteWelcome" => identity(a, formValues(.WelcomeConfigureGit, app)),
+        .@"Op.SaveAppSettings" => identity(a, formValues(.AppSettingsDialog, app)),
+        .@"Op.CreateRepository" => create: {
+            const v = formValues(.CreateRepositoryDialog, app);
+            break :create .{
+                .path = forms.inFolder(a, v.path, forms.trimmed(v.name)),
+                .description = text(a, v.description),
+                .readme = v.readme orelse false,
+            };
+        },
+        .@"Op.AddLocalRepository" => .{ .path = text(a, formValues(.AddLocalRepositoryDialog, app).path) },
+        .@"Op.CloneRepository" => clone: {
+            const v = formValues(.CloneRepositoryDialog, app);
+            const source = text(a, v.source);
+            break :clone .{ .source = source, .path = forms.inFolder(a, v.path, forms.lastPart(source)) };
+        },
+        .@"Op.SaveRepositorySettings" => settings: {
+            const url = text(a, formValues(.RepositorySettingsDialog, app).remoteUrl);
+            break :settings .{ .remoteUrl = if (url.len != 0) url else null };
+        },
+        .@"Op.RemoveRepository" => remove: {
+            const repository = p.repository orelse app.current.get() orelse
+                return invalid(op, "no repository is open");
+            break :remove .{
+                .repository = dupe(a, repository),
+                .moveToTrash = switch (call.payload) {
+                    .RemoveRepositoryChoice => |choice| choice.moveToTrash orelse false,
+                    else => false,
+                },
+                .current = if (app.currentWithout(repository)) |next| dupe(a, next) else null,
+            };
+        },
+        .@"Op.SetRepositoryAlias" => .{
+            .repository = dupe(a, p.repository),
+            .alias = dupe(a, std.mem.trim(u8, formValues(.CreateAliasDialog, app).alias orelse "", " ")),
+        },
+        .@"Op.SwitchRepository" => .{ .repository = dupe(a, p.repository) },
+        .@"Op.SwitchWorktree", .@"Op.RemoveWorktree" => .{ .worktree = dupe(a, p.worktree) },
+        .@"Op.AddWorktree" => worktree: {
+            const v = formValues(.AddWorktreeDialog, app);
+            break :worktree .{
+                .path = forms.inFolder(a, v.path, forms.trimmed(v.name)),
+                .branch = text(a, v.branch),
+            };
+        },
+        .@"Op.OpenExternal" => return external(a, op, app, call.action, p),
+        .@"Op.OpenConflictExternally" => return external(a, op, app, call.action, .{ .path = p.path }),
+        .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
+
+        // ---- branches ----
         .@"Op.CreateBranch" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
-            .from = if (call.params.sha) |sha| dupe(a, sha) else null,
+            .from = if (p.sha) |sha| dupe(a, sha) else null,
         },
-        .@"Op.CheckoutBranch" => .{ .branch = checkoutTarget(a, app, call.params.branch), .stash = false },
-        .@"Op.StashAndCheckout" => .{ .branch = checkoutTarget(a, app, call.params.branch), .stash = true },
+        .@"Op.CheckoutBranch" => .{ .branch = checkoutTarget(a, app, p.branch), .stash = false },
+        .@"Op.StashAndCheckout" => .{ .branch = checkoutTarget(a, app, p.branch), .stash = true },
+        .@"Op.RenameBranch" => .{
+            .branch = dupe(a, p.branch orelse app.st().branch),
+            .name = forms.sanitizeRef(a, formValues(.RenameBranchDialog, app).name orelse ""),
+        },
+        .@"Op.DeleteBranch" => .{
+            .branch = dupe(a, p.branch orelse app.st().branch),
+            .deleteRemote = switch (call.payload) {
+                .DeleteBranchChoice => |choice| choice.deleteRemote orelse false,
+                else => false,
+            },
+        },
         .@"Op.Merge" => return merge(a, app, call),
+        // The dialog is still open under the one that warns about the force push.
+        .@"Op.Rebase" => .{ .branch = dupe(a, formValues(.RebaseDialog, app).branch orelse
+            return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } }) },
+        .@"Op.CherryPick" => return cherryPick(a, app, call),
         .@"Op.ResolveConflictedFile" => .{
-            .path = dupe(a, call.params.path),
+            .path = dupe(a, p.path),
             .choice = if (call.action == .@"conflict.useOurs")
                 .ours
             else if (call.action == .@"conflict.useTheirs")
@@ -36,18 +112,135 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
             else
                 .undo,
         },
+
+        // ---- the working tree and commits ----
         .@"Op.LoadDiff" => loadDiff(a, app, call),
-        .@"Op.Commit" => commit(a, app),
+        .@"Op.LoadCompare" => .{ .branch = dupe(a, p.branch orelse return invalid(op, "no branch is picked")) },
+        .@"Op.SaveDiffSettings" => app.diffSettingsAfter(p),
+        .@"Op.DiscardChanges" => .{
+            .scope = if (p.path == null)
+                .all
+            else if (p.from == null)
+                .file
+            else if (p.wholeHunk orelse false)
+                .hunk
+            else
+                .lines,
+            .path = if (p.path) |path| dupe(a, path) else null,
+            .from = if (p.path != null) p.from else null,
+            .to = if (p.path != null and p.from != null) p.to orelse p.from else null,
+        },
+        .@"Op.IgnorePath" => .{ .pattern = if (call.action == .@"changes.file.ignoreExtension")
+            must(a.print("*{s}", .{extension(p.path) orelse return invalid(op, "path has no extension")}))
+        else
+            dupe(a, p.path) },
+        .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
+        .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
+        .@"Op.ReorderCommits" => uim.typed.clone(a, p),
+        .@"Op.SquashCommits" => .{
+            .shas = uim.typed.clone(a, p.shas),
+            .onto = dupe(a, p.onto orelse return invalid(op, "no commit to squash into is named")),
+        },
+        .@"Op.CreateTag" => .{
+            .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
+            .sha = dupe(a, p.sha orelse head(app) orelse return invalid(op, "there is no commit to tag")),
+        },
+        .@"Op.DeleteTag" => .{ .tags = tagsOf(a, app, p.sha) orelse return invalid(op, "the commit has no tag") },
         // The next page starts where the loaded commits end.
         .@"Op.LoadHistory" => .{ .offset = @intCast(app.loadedCommits().len), .limit = core.page_size },
-        .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
-        .@"Op.SetRepositoryAlias" => .{
-            .repository = dupe(a, call.params.repository),
-            .alias = dupe(a, std.mem.trim(u8, formValues(.CreateAliasDialog, app).alias orelse "", " ")),
-        },
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
         else => {},
     };
+    return .{ .request = request };
+}
+
+/// The call can't be made into a request: what it names is not there.
+fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
+    return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
+}
+
+fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
+    return .{ .name = text(a, values.name), .email = text(a, values.email) };
+}
+
+/// The sha of HEAD, if the repository has a commit.
+fn head(app: *App) ?[]const u8 {
+    const commits = app.st().commits;
+    return if (commits.len != 0) commits[0].sha else null;
+}
+
+/// The tags of the commit `sha`, or of the commit of the open CommitContextMenu; null if it has none.
+fn tagsOf(a: Allocator, app: *App, sha: ?[]const u8) ?[]const []const u8 {
+    const wanted = sha orelse app.selection.commit.get() orelse return null;
+    for (app.loadedCommits()) |known| {
+        if (!core.eql(known.sha, wanted)) continue;
+        return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
+    }
+    return null;
+}
+
+/// The extension of the file at `path`, with its dot.
+fn extension(path: []const u8) ?[]const u8 {
+    const file = forms.lastPart(path);
+    const dot = std.mem.findScalarLast(u8, file, '.') orelse return null;
+    return if (dot == 0 or dot + 1 == file.len) null else file[dot..];
+}
+
+/// The commits to pick and the branch to pick them onto: what the dialog
+/// holds, or what a drag dropped on a branch.
+fn cherryPick(a: Allocator, app: *App, call: Rt.Call(.@"Op.CherryPick")) Rt.Prepared(.@"Op.CherryPick") {
+    const op = .@"Op.CherryPick";
+    const no_branch: Rt.Prepared(op) = .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
+    const p = call.params;
+    const branch = if (app.forms.CherryPickDialog.get()) |open|
+        open.values.branch orelse return no_branch
+    else
+        p.onto orelse return invalid(op, "no branch to pick onto is named");
+    const one: [1][]const u8 = .{p.sha orelse ""};
+    const shas: []const []const u8 = p.shas orelse &one;
+    if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
+    return .{ .request = .{ .shas = uim.typed.clone(a, shas), .branch = dupe(a, branch) } };
+}
+
+/// What an action opens outside GitDesk. The request names it and carries
+/// the values it needs; the executor knows where it is
+/// (docs/adr/0040-an-open-request-names-its-target.md).
+fn external(
+    a: Allocator,
+    comptime op: M.Operation,
+    app: *App,
+    action: ?M.Action,
+    p: t.OpenExternalParams,
+) Rt.Prepared(op) {
+    const Opened = struct { target: t.ExternalTarget, file: bool = false };
+    const opened: Opened = switch (action orelse return invalid(op, "no action names what to open")) {
+        .@"repository.openInEditor" => .{ .target = .editor },
+        .@"repository.showInFinder" => .{ .target = .fileManager },
+        .@"repository.openInTerminal",
+        .@"error.openInTerminal",
+        .@"conflict.openCommandLine",
+        => .{ .target = .terminal },
+        .@"repository.openWith" => .{ .target = .chooser },
+        .@"file.openInEditor", .@"conflict.openInEditor" => .{ .target = .editor, .file = true },
+        .@"file.reveal", .@"conflict.reveal" => .{ .target = .fileManager, .file = true },
+        .@"file.openDefault", .@"conflict.openDefault" => .{ .target = .defaultProgram, .file = true },
+        .@"help.open" => .{ .target = .help },
+        .@"git.config.edit" => .{ .target = .gitConfig },
+        else => return invalid(op, "the action opens nothing"),
+    };
+    var request: t.OpenRequest = .{ .target = opened.target };
+    switch (opened.target) {
+        .help => request.topic = p.topic orelse return invalid(op, "no help topic is named"),
+        .gitConfig => {},
+        .editor, .terminal, .fileManager, .defaultProgram, .chooser => {
+            const repository = p.repository orelse app.current.get() orelse
+                return invalid(op, "no repository is open");
+            request.path = if (opened.file)
+                must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
+            else
+                dupe(a, repository);
+        },
+    }
     return .{ .request = request };
 }
 
@@ -71,8 +264,13 @@ fn clipboardText(a: Allocator, app: *App, call: Rt.Call(.@"Op.CopyToClipboard"))
     });
 }
 
-fn dupe(a: Allocator, text: []const u8) []const u8 {
-    return must(a.dupe(u8, text));
+fn dupe(a: Allocator, value: []const u8) []const u8 {
+    return must(a.dupe(u8, value));
+}
+
+/// The text of a form field as it is sent: without the white space around it.
+fn text(a: Allocator, value: ?[]const u8) []const u8 {
+    return dupe(a, forms.trimmed(value));
 }
 
 /// The values of `form`, or those it starts with if it is not open.
@@ -108,50 +306,69 @@ fn merge(a: Allocator, app: *App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op
 }
 
 /// The diff to load. A file the user selects is selected at once, before
-/// its diff arrives, so its row is highlighted without waiting.
+/// its diff arrives, so its row is highlighted without waiting; so are the
+/// commits of the history, which the diff of a file of theirs is asked with.
 fn loadDiff(a: Allocator, app: *App, call: Rt.Call(.@"Op.LoadDiff")) t.DiffRequest {
     const p = call.params;
     const selection = &app.selection;
     const action = call.action;
     if (action == .@"commit.select") {
         app.clearFileSelection();
+        selection.commits.setMaybe(app.gpa, p.shas);
         return .{ .kind = .commits, .shas = uim.typed.clone(a, p.shas) };
     }
-    if (action == .@"diff.expand" or action == .@"diff.expandWholeFile") return .{
-        .kind = .expand,
-        .path = if (selection.file.get()) |path| dupe(a, path) else null,
-        .hunk = p.hunk,
-        .direction = p.direction,
-        .wholeFile = action == .@"diff.expandWholeFile",
-    };
+    if (action == .@"diff.expand" or action == .@"diff.expandWholeFile") {
+        // A diff without a file is the one of the selected commits.
+        const of: t.DiffKind = if (selection.file.get() == null) .commits else kindOf(selection.file_of);
+        return .{
+            .kind = .expand,
+            .of = of,
+            .path = if (selection.file.get()) |path| dupe(a, path) else null,
+            .shas = if (of == .commits or of == .commit) uim.typed.clone(a, selection.commits.get()) else null,
+            .hunk = p.hunk,
+            .direction = p.direction,
+            .wholeFile = action == .@"diff.expandWholeFile",
+        };
+    }
     const of: core.FileOf =
         if (action == .@"commitFile.select") .commit else if (action == .@"stashFile.select") .stash else .working;
     app.clearFileSelection();
     selection.file.setMaybe(app.gpa, p.path);
     selection.file_of = of;
     return .{
-        .kind = switch (of) {
-            .working => .working,
-            .commit => .commit,
-            .stash => .stash,
-        },
+        .kind = kindOf(of),
         .path = if (p.path) |path| dupe(a, path) else null,
+        .shas = if (of == .commit) uim.typed.clone(a, selection.commits.get()) else null,
     };
 }
 
-fn commit(a: Allocator, app: *App) t.CommitRequest {
-    const message = app.forms.CommitMessageForm.get().?.values;
+fn kindOf(of: core.FileOf) t.DiffKind {
+    return switch (of) {
+        .working => .working,
+        .commit => .commit,
+        .stash => .stash,
+    };
+}
+
+/// The changed files the next commit includes.
+fn includedPaths(a: Allocator, app: *App) []const []const u8 {
     var paths: std.ArrayList([]const u8) = .empty;
     for (app.st().changes) |change| {
         if (!app.isExcluded(change.path)) must(paths.append(a, dupe(a, change.path)));
     }
+    return paths.items;
+}
+
+/// A commit, or the amended last commit, from the commit form and the files that are included.
+fn commit(a: Allocator, app: *App) t.CommitRequest {
+    const message = app.forms.CommitMessageForm.get().?.values;
     var options: std.ArrayList(t.CommitFlag) = .empty;
     if (app.bypass_hooks) must(options.append(a, .bypassHooks));
     if (app.signed_off_by) must(options.append(a, .signedOffBy));
     return .{
         .summary = dupe(a, message.summary orelse ""),
         .description = dupe(a, message.description orelse ""),
-        .paths = paths.items,
+        .paths = includedPaths(a, app),
         .allowEmpty = app.allow_empty_commit,
         .options = options.items,
     };

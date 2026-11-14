@@ -22,10 +22,10 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
             const alias = std.mem.trim(u8, form.values.alias orelse "", " ");
             setAlias(app, call.params.repository, alias);
         },
-        .@"Op.SaveDiffSettings" => if (call.params.layout) |layout| {
-            app.layout = layout;
-        } else {
-            app.hide_whitespace = !app.hide_whitespace;
+        .@"Op.SaveDiffSettings" => {
+            const saved = app.diffSettingsAfter(call.params);
+            app.layout = saved.layout;
+            app.hide_whitespace = saved.hideWhitespace;
         },
         .@"Op.LoadDiff" => if (result) |loaded| diffLoaded(app, call.action, loaded.diff),
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
@@ -72,7 +72,6 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
             identityFrom(app, app.forms.WelcomeConfigureGit.get());
         },
         .@"Op.SaveAppSettings" => identityFrom(app, app.forms.AppSettingsDialog.get()),
-        .@"Op.SignOut" => app.account.clear(),
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
         .@"Op.CloneRepository",
@@ -163,7 +162,6 @@ fn loadAppState(app: *App, loaded: t.AppState) void {
     app.welcome_completed = loaded.welcomeCompleted;
     app.repositories.set(app.gpa, loaded.repositories);
     app.aliases.set(app.gpa, loaded.aliases);
-    app.account.setMaybe(app.gpa, loaded.account);
     app.identity.setMaybe(app.gpa, loaded.identity);
     if (loaded.settings) |settings| app.takeSettings(settings);
     app.setCurrent(loaded.current);
@@ -186,7 +184,8 @@ fn repositoryAdded(app: *App, path: []const u8) void {
 }
 
 /// GitDesk forgot the repository `removed`, or the current one. If it was
-/// the current one, the first of the others is.
+/// the current one, the first of the others is; its status comes with the
+/// result.
 fn repositoryRemoved(app: *App, removed: ?[]const u8) void {
     const path = removed orelse app.current.get() orelse return;
     var rest: std.ArrayList([]const u8) = .empty;
@@ -194,8 +193,7 @@ fn repositoryRemoved(app: *App, removed: ?[]const u8) void {
     for (app.repositoryList()) |known| {
         if (!eql(known, path)) must(rest.append(app.gpa, known));
     }
-    const was_current = if (app.current.get()) |current| eql(current, path) else false;
-    // `path` may point into what is replaced next.
-    if (was_current) app.setCurrent(if (rest.items.len != 0) rest.items[0] else null);
+    // What it returns, and `path`, may point into what is replaced next.
+    app.setCurrent(app.currentWithout(path));
     app.repositories.set(app.gpa, rest.items);
 }

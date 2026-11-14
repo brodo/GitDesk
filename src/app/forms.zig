@@ -22,7 +22,6 @@ pub const Forms = struct {
     CreateRepositoryDialog: Held(t.CreateRepositoryForm) = .{},
     AddLocalRepositoryDialog: Held(t.PathForm) = .{},
     CloneRepositoryDialog: Held(t.CloneForm) = .{},
-    PublishRepositoryDialog: Held(t.PublishRepositoryForm) = .{},
     RepositorySettingsDialog: Held(t.RemoteForm) = .{},
     CreateAliasDialog: Held(t.AliasForm) = .{},
     AddWorktreeDialog: Held(t.WorktreeForm) = .{},
@@ -33,7 +32,6 @@ pub const Forms = struct {
     CreateTagDialog: Held(t.NameForm) = .{},
     CherryPickDialog: Held(t.BranchPickForm) = .{},
     AppSettingsDialog: Held(t.IdentityForm) = .{},
-    SignInDialog: Held(t.SignInForm) = .{},
     CommitMessageForm: Held(t.CommitMessageForm) = .{},
 
     pub fn deinit(forms: *Forms) void {
@@ -52,7 +50,7 @@ pub fn Values(comptime form: M.Form) type {
     return @FieldType(FormOf(form), "values");
 }
 
-const default_folder = "~/Documents/GitHub";
+const default_folder = "~/Documents/GitDesk";
 
 /// The values a form starts with.
 pub fn initial(comptime form: M.Form) Values(form) {
@@ -61,14 +59,12 @@ pub fn initial(comptime form: M.Form) Values(form) {
         .CreateRepositoryDialog => .{ .name = "", .path = default_folder, .description = "", .readme = false },
         .AddLocalRepositoryDialog => .{ .path = "" },
         .CloneRepositoryDialog => .{ .source = "", .path = default_folder },
-        .PublishRepositoryDialog => .{ .name = "", .description = "", .keepPrivate = true },
         .RepositorySettingsDialog => .{ .remoteUrl = "" },
         .CreateAliasDialog => .{ .alias = "" },
         .AddWorktreeDialog => .{ .name = "", .path = default_folder, .branch = "" },
         .CreateBranchDialog, .RenameBranchDialog, .CreateTagDialog => .{ .name = "" },
         .MergeDialog => .{ .strategy = .merge },
         .RebaseDialog, .CherryPickDialog => .{},
-        .SignInDialog => .{ .enterprise = false, .host = "" },
         .CommitMessageForm => .{ .summary = "", .description = "" },
     };
 }
@@ -152,6 +148,11 @@ pub fn lastPart(path: []const u8) []const u8 {
     return whole[slash + 1 ..];
 }
 
+/// Where `name` is in `folder`: what a form with a folder and a name creates.
+pub fn inFolder(a: Allocator, folder: ?[]const u8, name: []const u8) []const u8 {
+    return must(a.print("{s}/{s}", .{ std.mem.trimEnd(u8, trimmed(folder), "/"), name }));
+}
+
 // ---- the rules ----
 
 /// Writes what is wrong with the values `v` of `form` to `errors`, and what
@@ -168,7 +169,7 @@ fn check(a: Allocator, comptime form: M.Form, facts: Facts, v: Values(form), err
             errors.name = required(v.name);
             errors.path = required(v.path);
             if (blank(v.name)) return;
-            const at = must(a.print("{s}/{s}", .{ v.path orelse "", trimmed(v.name) }));
+            const at = inFolder(a, v.path, trimmed(v.name));
             if (errors.path == null) errors.name = taken(a, facts, at);
             hints.path = must(a.print("The repository will be created at {s}", .{at}));
         },
@@ -177,10 +178,9 @@ fn check(a: Allocator, comptime form: M.Form, facts: Facts, v: Values(form), err
             errors.source = required(v.source);
             errors.path = required(v.path);
             if (errors.source != null or errors.path != null) return;
-            const at = must(a.print("{s}/{s}", .{ v.path.?, lastPart(trimmed(v.source)) }));
+            const at = inFolder(a, v.path, lastPart(trimmed(v.source)));
             errors.path = taken(a, facts, at);
         },
-        .PublishRepositoryDialog => errors.name = required(v.name),
         .RepositorySettingsDialog => {},
         .CreateAliasDialog => errors.alias = required(v.alias),
         .AddWorktreeDialog => {
@@ -194,9 +194,6 @@ fn check(a: Allocator, comptime form: M.Form, facts: Facts, v: Values(form), err
         },
         .CreateTagDialog => refName(a, facts, v, errors, hints, .{ .kind = "tag", .verb = "created" }),
         .MergeDialog, .RebaseDialog, .CherryPickDialog => errors.branch = branchPick(a, facts, v.branch),
-        .SignInDialog => if (v.enterprise orelse false) {
-            errors.host = required(v.host);
-        },
         .CommitMessageForm => {
             errors.summary = required(v.summary);
             const summary = v.summary orelse "";
@@ -249,7 +246,8 @@ fn hasTag(facts: Facts, tag: []const u8) bool {
     return false;
 }
 
-fn trimmed(text: ?[]const u8) []const u8 {
+/// `text` without the white space around it; "" for none.
+pub fn trimmed(text: ?[]const u8) []const u8 {
     return std.mem.trim(u8, text orelse "", &std.ascii.whitespace);
 }
 
@@ -282,6 +280,8 @@ test "a ref name is cleaned the way GitHub Desktop does" {
     try std.testing.expectEqualStrings("", sanitizeRef(a, " ~^ "));
     try std.testing.expectEqualStrings("demo", lastPart("/r/demo/"));
     try std.testing.expectEqualStrings("demo", lastPart("demo"));
+    try std.testing.expectEqualStrings("/r/demo", inFolder(a, " /r/ ", "demo"));
+    try std.testing.expectEqualStrings("/demo", inFolder(a, "/", "demo"));
 }
 
 test "a form is valid when no field has an error" {

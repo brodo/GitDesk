@@ -98,15 +98,18 @@ test "the primary remote button does what the remote needs" {
     try j.finishWith(.@"Op.PublishBranch", j.status(.{ .remote = false, .published = &.{} }));
 
     j.send(.@"remote.primary", .none);
-    try j.expectStack(&.{ .ChangesView, .PublishRepositoryDialog });
-    const form = (try j.shown()).view_model.PublishRepositoryDialog.form.?;
-    try expectEqualStrings("demo", form.values.name.?); // the last part of the path
-    try expect(form.valid and form.values.keepPrivate.?);
+    // Without a remote, the button leads to where its URL is entered.
+    try expectEqual(.noRemote, j.state().repo.remoteStatus);
+    try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
+    j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", .none);
-    try expectEqual(.@"Op.PublishRepository", (try j.shown()).busy.?);
-    try j.finishWith(.@"Op.PublishRepository", j.status(.{}));
+    try expectEqual(.@"Op.SaveRepositorySettings", (try j.shown()).busy.?);
+    const saved = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
+    try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
+    try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{ .published = &.{} }));
     try j.expectStack(&.{.ChangesView});
-    try expectEqual(.upToDate, j.state().repo.remoteStatus);
+    try expectEqual(.unpublishedBranch, j.state().repo.remoteStatus); // the branch is published next
+    try expect(try j.can(.@"branch.publish"));
 }
 
 test "a pushed commit can't be undone" {
@@ -211,6 +214,8 @@ test "a cancelled clone leaves the dialog open with its input" {
     j.send(.@"dialog.submit", .none);
     const request = try j.request(.@"Op.CloneRepository");
     try expect(request.cancellable);
+    try expectEqualStrings("https://example.com/ada/engine.git", request.payload.@"Op.CloneRepository".source);
+    try expectEqualStrings("/r/engine.git", request.payload.@"Op.CloneRepository".path);
     try expectEqual(.busy, j.state().repo.remoteStatus);
     j.progress(request.call.id, .{ .@"Op.CloneRepository" = .{ .percent = 10 } });
     j.cancel(request.call.id);
@@ -228,19 +233,4 @@ test "a cancelled clone leaves the dialog open with its input" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/engine.git", j.app.current.get().?);
     try expectEqual(2, j.app.repositoryList().len);
-}
-
-test "an operation that needs an account leads to the sign-in" {
-    const j = try Journey.start(.{});
-    defer j.destroy();
-    j.send(.@"remote.fetch", .none);
-    try j.fail(.@"Op.Fetch", .{ .name = .@"Auth.Required", .cause = "no token" });
-    try j.expectStack(&.{ .ChangesView, .SignInDialog });
-    try expect((try j.shown()).view_model.SignInDialog.form.?.valid);
-    j.edit(.{ .SignInDialog = .{ .enterprise = true } });
-    try expectEqualStrings("Required", (try j.shown()).view_model.SignInDialog.form.?.errors.host.?);
-    j.edit(.{ .SignInDialog = .{ .host = "git.example.com" } });
-    j.send(.@"dialog.submit", .none);
-    try j.finishEmpty(.@"Op.SignIn");
-    try j.expectStack(&.{.ChangesView});
 }
