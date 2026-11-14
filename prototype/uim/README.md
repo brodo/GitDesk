@@ -6,7 +6,11 @@ and of [GitDesk](../../docs/architecture.md), and for
 [`docs/ux/gitdesk-ui.json`](../../docs/ux/gitdesk-ui.json) and checks it. That file is the JSON
 form of GitDesk's machine, [`docs/ux/gitdesk-ui.ziggy`](../../docs/ux/gitdesk-ui.ziggy): the
 prototype doesn't read Ziggy, so `zig build json` writes the copy. It only needs the
-Python 3.9+ standard library. The Zig core should behave the same way.
+Python 3.9+ standard library.
+
+The prototype is frozen ([ADR 0029](../../docs/adr/0029-the-python-prototype-is-frozen.md)): the
+Zig library in [`uim/`](../../uim/README.md) is the reference for the format, and the prototype
+doesn't follow its changes. GitDesk's app core is ported to Zig from `gitdesk_app.py`.
 
 - `uim.py`
   - Layer: generic library
