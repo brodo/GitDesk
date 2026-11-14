@@ -8,4 +8,5 @@ test {
     _ = @import("journey_branches.zig");
     _ = @import("journey_history.zig");
     _ = @import("journey_dialogs.zig");
+    _ = @import("simulation_test.zig");
 }
