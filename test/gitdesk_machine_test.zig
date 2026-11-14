@@ -84,9 +84,24 @@ test "the header declares every struct as Zig lays it out" {
     inline for (uim.abi.function_names) |name| try std.testing.expect(@hasDecl(h, "gd_" ++ name));
 }
 
-test "the header numbers views and operations as the machine does" {
+test "the header numbers views, operations, actions, forms, notification kinds and lists as the machine does" {
     try std.testing.expectEqual(@backingInt(g.View.ChangesView), h.GD_VIEW_ChangesView);
     try std.testing.expectEqual(@backingInt(g.Operation.@"Op.Commit"), h.GD_OP_Op_Commit);
+    // An action's constant is its name with `_` for each `.`.
+    @setEvalBranchQuota(100_000);
+    inline for (@typeInfo(g.Action).@"enum".field_names) |name| {
+        comptime var c_name: [name.len]u8 = name[0..name.len].*;
+        comptime std.mem.replaceScalar(u8, &c_name, '.', '_');
+        try std.testing.expectEqual(@backingInt(@field(g.Action, name)), @field(h, "GD_ACTION_" ++ c_name));
+    }
+    inline for (@typeInfo(g.Form).@"enum".field_names) |name|
+        try std.testing.expectEqual(@backingInt(@field(g.Form, name)), @field(h, "GD_FORM_" ++ name));
+    inline for (@typeInfo(g.NotificationKind).@"enum".field_names) |name| try std.testing.expectEqual(
+        @backingInt(@field(g.NotificationKind, name)),
+        @field(h, "GD_NOTIFICATION_" ++ name),
+    );
+    inline for (@typeInfo(g.List).@"enum".field_names) |name|
+        try std.testing.expectEqual(@backingInt(@field(g.List, name)), @field(h, "GD_LIST_" ++ name));
 }
 
 test "every operation has the Zig types of its executor, and every type compiles" {
