@@ -15,7 +15,7 @@ Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issue
 
 The UI is described by a **UI machine**: a file, [docs/ux/gitdesk-ui.ziggy](docs/ux/gitdesk-ui.ziggy),
 that declares the views, the actions available in each, the operations they start, where results
-and errors lead, background tasks and invariants. The types of the values it describes are in a
+and errors lead, and background tasks. The types of the values it describes are in a
 Ziggy schema beside it, [docs/ux/gitdesk-ui.ziggy-schema](docs/ux/gitdesk-ui.ziggy-schema). A runtime runs that machine against GitDesk's
 app core, which holds the model of repositories and builds requests, reducers, view models and
 form validators. The core is pure: git, the file system, the GitHub API and the clock are
@@ -38,7 +38,7 @@ GitDesk can't be run as an app yet. What exists is its design and the Zig librar
 core will be built on.
 
 - **The UI machine** of GitDesk is complete for the UI in the catalog: 62 views, 68 operations,
-  17 forms, one background task (`AutoFetch`) and 5 invariants. The checker accepts it.
+  17 forms and one background task (`AutoFetch`). The checker accepts it.
 - **The uim library in Zig** is written and tested: the loader and checker, the runtime, the
   simulator, the host (the core thread with executors, shell effects, timers and cancelling) and
   the C ABI. `uim-gen` turns a machine and its types into Zig tables, the machine's Zig types and a

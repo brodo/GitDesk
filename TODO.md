@@ -8,6 +8,10 @@ below them.
 - [ ] **Port the app core to Zig and export the C ABI.** The host and `uim.abi` are there, and
   `zig build header` writes the header, but nothing exports `gd_*` yet: there is no Zig app core
   and no executor (architecture.md, section 6).
+- [ ] **Validate what a type can't say.** A path, a name or a sha that must not be empty, a line
+  number or a page size that must be at least 1, a count that must not be negative and a list of
+  shas that must not be empty are not in the types. The app core checks them where a value comes
+  in: a payload, the fields of a form, a result.
 - [ ] **Highlight a selected file at once.** `selection.file` is set when the diff arrives, so
   the row is highlighted only after `Op.LoadDiff` finishes.
 - [ ] **Show repository aliases.** `Op.SetRepositoryAlias` sends the alias to the executor, but
@@ -63,7 +67,4 @@ is a module of its own, and the module an app links reads no Ziggy and holds no 
 
 ### Open questions
 
-- Where the constraints of GitDesk's machine go: checks in the app core, a uim annotation on the
-  field, or nowhere. The machine had `minLength: 1` ×88, `minimum` ×18, `minItems: 1` ×7 and
-  `const` ×1; types that were the same merged, so `grep -rn "constraint:" docs/ux` lists 75 lines
-  that hold all of them but one `minLength: 1`, on `topic`, which is now a union.
+- None.

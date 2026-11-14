@@ -100,9 +100,9 @@ The simulator is the library's (`uim/src/sim.zig`). What it needs to know about 
 from GitDesk's `World`:
 
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now.
-- **Invariants about the live state**, in the machine file's `invariants`: conflicted files exist
-  only during a merge, rebase or cherry-pick.
-- **Invariants needing the world**, in the `check` hook of the `World`: the status shown belongs
+- **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
+  of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
+- **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the current repository. With nothing in flight, the core's status equals the repository's.
   The app core and the runtime agree on what is in flight.
 

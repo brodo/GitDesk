@@ -39,7 +39,9 @@ nothing goes because GitDesk's machine doesn't use it.
 - **Constraints in doc comments go,** which closes the TODO of ADR 0024. The app core validates
   what a type can't say.
 - **An action has no `drop`.** Two params that mean different things get different names, as
-  ADR 0025 already asks of two types. This removes a consequence of
+  ADR 0025 already asks of two types. Where a view must still not hand a param on, a constant
+  of the action that is null clears it, so clearing is a case of the action's `params` and
+  needs no key of its own. This removes a consequence of
   [ADR 0009](0009-views-and-operations-declare-their-params.md).
 - **Invariants are stated in two places.** The machine has no `invariants`; a project checks its
   own in the `check` hook of its simulation's `World`, beside the simulator's generic ones. This

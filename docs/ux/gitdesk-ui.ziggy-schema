@@ -1,42 +1,32 @@
 $ = any
 
 struct Path {
-    /// constraint: minLength 1
     path: bytes,
 }
 
 struct Branch {
-    /// constraint: minLength 1
     branch: bytes,
 }
 
 struct Commit {
-    /// constraint: minLength 1
     sha: bytes,
 }
 
 struct LineRange {
-    /// constraint: minLength 1
     path: bytes,
-    /// constraint: minimum 1
     from: int,
-    /// constraint: minimum 1
     to: int,
 }
 
 struct Hunk {
-    /// constraint: minLength 1
     path: bytes,
-    /// constraint: minimum 0
     hunk: int,
 }
 
 struct CommitInfo {
-    /// constraint: minLength 1
     sha: bytes,
     summary: bytes,
     pushed: bool,
-    /// constraint: items minLength 1
     tags: []bytes,
 }
 
@@ -47,7 +37,6 @@ union ChangeKind {
 }
 
 struct Change {
-    /// constraint: minLength 1
     path: bytes,
     kind: ChangeKind,
 }
@@ -61,33 +50,23 @@ union Operation {
 struct Status {
     /// A git status snapshot is versioned: executors return a fresh one with every result, and a
     /// higher version is newer.
-    /// constraint: minimum 0
     version: int,
     /// The path of the repository; this identifies it.
     repository: ?bytes,
-    /// constraint: minLength 1
     branch: bytes,
-    /// constraint: minLength 1
     defaultBranch: bytes,
-    /// constraint: items minLength 1
     branches: []bytes,
-    /// constraint: items minLength 1
     published: []bytes,
     remote: bool,
-    /// constraint: minimum 0
     ahead: int,
-    /// constraint: minimum 0
     behind: int,
-    /// constraint: minimum 0
     unpushedTags: int,
     changes: []Change,
     stash: bool,
     operation: ?Operation,
-    /// constraint: items minLength 1
     conflicts: []bytes,
     /// The newest commits (first page); commits[0] is HEAD.
     commits: []CommitInfo,
-    /// constraint: minimum 0
     totalCommits: int,
 }
 
@@ -98,7 +77,6 @@ struct StatusResult {
 struct RepositoryResult {
     status: Status,
     /// The path of the repository the operation made current.
-    /// constraint: minLength 1
     repository: bytes,
 }
 
@@ -117,7 +95,6 @@ struct UndoCommitResult {
 }
 
 struct Subject {
-    /// constraint: minLength 1
     repository: ?bytes,
 }
 
@@ -387,7 +364,6 @@ struct Repo {
     branchPublished: bool,
     hasGitHubRemote: bool,
     operation: ?Operation,
-    /// constraint: minimum 0
     conflictedFiles: int,
 }
 
@@ -492,7 +468,6 @@ struct DiffView {
 
 struct Banner {
     operation: Operation,
-    /// constraint: minimum 0
     conflicts: int,
 }
 
@@ -514,7 +489,6 @@ union Direction {
 }
 
 struct ExpandDiff {
-    /// constraint: minimum 0
     hunk: int,
     direction: ?Direction,
 }
@@ -524,9 +498,7 @@ struct CommitSubmit {
 }
 
 struct CommitList {
-    /// constraint: minimum 0
     total: int,
-    /// constraint: minimum 0
     loaded: int,
     /// The first page; slice reads the others.
     items: []CommitInfo,
@@ -553,8 +525,6 @@ struct HistoryModel {
 }
 
 struct Shas {
-    /// constraint: minItems 1
-    /// constraint: items minLength 1
     shas: []bytes,
 }
 
@@ -565,11 +535,8 @@ union DropTarget {
 }
 
 struct CommitDrag {
-    /// constraint: minItems 1
-    /// constraint: items minLength 1
     shas: []bytes,
     dropTarget: DropTarget,
-    /// constraint: minLength 1
     onto: ?bytes,
 }
 
@@ -581,10 +548,7 @@ struct StashModel {
 }
 
 struct ReorderDrag {
-    /// constraint: minItems 1
-    /// constraint: items minLength 1
     shas: []bytes,
-    /// constraint: minLength 1
     onto: bytes,
 }
 
@@ -601,7 +565,6 @@ struct RepositoryListModel {
 }
 
 struct Repository {
-    /// constraint: minLength 1
     repository: bytes,
 }
 
@@ -619,12 +582,10 @@ struct BranchListModel {
 }
 
 struct PullRequest {
-    /// constraint: minimum 1
     number: int,
 }
 
 struct Worktree {
-    /// constraint: minLength 1
     worktree: bytes,
 }
 
@@ -693,7 +654,6 @@ struct AliasModel {
 }
 
 struct MaybeBranch {
-    /// constraint: minLength 1
     branch: ?bytes,
 }
 
@@ -704,7 +664,6 @@ struct WorktreeModel {
 }
 
 struct MaybeSha {
-    /// constraint: minLength 1
     sha: ?bytes,
 }
 
@@ -728,7 +687,6 @@ struct DeleteBranchChoice {
 }
 
 struct MergeParams {
-    /// constraint: minLength 1
     branch: ?bytes,
     strategy: ?MergeStrategy,
 }
@@ -759,7 +717,6 @@ struct SignInModel {
 }
 
 struct DiscardParams {
-    /// constraint: minLength 1
     path: ?bytes,
     from: ?int,
     to: ?int,
@@ -767,7 +724,6 @@ struct DiscardParams {
 
 struct AppState {
     welcomeCompleted: bool,
-    /// constraint: items minLength 1
     repositories: []bytes,
     current: ?bytes,
     status: ?Status,
@@ -790,27 +746,18 @@ struct Identity {
 }
 
 struct OpenExternalParams {
-    /// constraint: minLength 1
     path: ?bytes,
-    /// constraint: minLength 1
     sha: ?bytes,
-    /// constraint: minLength 1
     branch: ?bytes,
-    /// constraint: minLength 1
     repository: ?bytes,
-    /// constraint: minLength 1
     worktree: ?bytes,
     topic: ?HelpTopic,
 }
 
 struct CopyParams {
-    /// constraint: minLength 1
     path: ?bytes,
-    /// constraint: minLength 1
     sha: ?bytes,
-    /// constraint: minLength 1
     branch: ?bytes,
-    /// constraint: minLength 1
     repository: ?bytes,
     text: ?bytes,
 }
@@ -820,13 +767,11 @@ struct ClipboardText {
 }
 
 struct CreateBranchRequest {
-    /// constraint: minLength 1
     name: bytes,
     from: ?bytes,
 }
 
 struct CheckoutRequest {
-    /// constraint: minLength 1
     branch: bytes,
     stash: bool,
 }
@@ -840,23 +785,17 @@ union From {
 }
 
 struct MergeFrom {
-    /// constraint: const "default"
     mergeFrom: ?From,
 }
 
 struct MergeRequest {
-    /// constraint: minLength 1
     branch: bytes,
     strategy: MergeStrategy,
 }
 
 struct CherryPickParams {
-    /// constraint: minLength 1
     sha: ?bytes,
-    /// constraint: minItems 1
-    /// constraint: items minLength 1
     shas: ?[]bytes,
-    /// constraint: minLength 1
     onto: ?bytes,
 }
 
@@ -867,21 +806,16 @@ union ConflictChoice {
 }
 
 struct ResolveConflictRequest {
-    /// constraint: minLength 1
     path: bytes,
     choice: ConflictChoice,
 }
 
 struct MaybePath {
-    /// constraint: minLength 1
     path: ?bytes,
 }
 
 struct LoadDiffParams {
-    /// constraint: minLength 1
     path: ?bytes,
-    /// constraint: minItems 1
-    /// constraint: items minLength 1
     shas: ?[]bytes,
     hunk: ?int,
     direction: ?Direction,
@@ -898,7 +832,6 @@ union DiffKind {
 struct DiffRequest {
     kind: DiffKind,
     path: ?bytes,
-    /// constraint: items minLength 1
     shas: ?[]bytes,
     hunk: ?int,
     direction: ?Direction,
@@ -933,33 +866,25 @@ union CommitFlag {
 }
 
 struct CommitRequest {
-    /// constraint: minLength 1
     summary: bytes,
     description: bytes,
-    /// constraint: items minLength 1
     paths: []bytes,
     allowEmpty: bool,
     options: []CommitFlag,
 }
 
 struct CommitsOnto {
-    /// constraint: minItems 1
-    /// constraint: items minLength 1
     shas: []bytes,
-    /// constraint: minLength 1
     onto: ?bytes,
 }
 
 struct HistoryPage {
-    /// constraint: minimum 0
     offset: int,
-    /// constraint: minimum 1
     limit: int,
 }
 
 struct HistoryResult {
     commits: []CommitInfo,
-    /// constraint: minimum 0
     total: int,
     status: ?Status,
 }

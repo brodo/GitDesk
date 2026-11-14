@@ -201,62 +201,6 @@
         .when = { "Variable": "$.selection.commitHasTag", "BooleanEquals": true },
     },
 },
-.invariants = {
-    "IncludedChangesAreChanges": .{
-        .comment = "Only a changed file can be included in a commit.",
-        .holds = {
-            "Or": [
-                { "Not": { "Variable": "$.repo.hasIncludedChanges", "BooleanEquals": true } },
-                { "Variable": "$.repo.hasChanges", "BooleanEquals": true },
-            ],
-        },
-    },
-    "ExpandNeedsDiff": .{
-        .comment = "A diff can only be expanded while it is shown.",
-        .holds = {
-            "Or": [
-                { "Not": { "Variable": "$.selection.diffCanExpand", "BooleanEquals": true } },
-                { "Variable": "$.selection.diffShown", "BooleanEquals": true },
-            ],
-        },
-    },
-    "ConflictsNeedOperation": .{
-        .comment = "Conflicted files exist only during a merge, rebase or cherry-pick.",
-        .holds = {
-            "Or": [
-                { "Not": { "Variable": "$.repo.conflictedFiles", "NumericGreaterThan": 0 } },
-                { "Not": { "Variable": "$.repo.operation", "IsNull": true } },
-            ],
-        },
-    },
-    "PublishedBranchNeedsRemote": .{
-        .comment = "A branch can only be published to a remote that exists.",
-        .holds = {
-            "Or": [
-                { "Not": { "Variable": "$.repo.branchPublished", "BooleanEquals": true } },
-                { "Variable": "$.repo.hasGitHubRemote", "BooleanEquals": true },
-            ],
-        },
-    },
-    "RepositoryViewsNeedRepository": .{
-        .comment = "The repository's main views are only shown while a repository is open.",
-        .holds = {
-            "Or": [
-                {
-                    "Not": {
-                        "Or": [
-                            { "Variable": "$.view", "StringEquals": "ChangesView" },
-                            { "Variable": "$.view", "StringEquals": "HistoryView" },
-                            { "Variable": "$.view", "StringEquals": "StashView" },
-                            { "Variable": "$.view", "StringEquals": "ReorderMode" },
-                        ],
-                    },
-                },
-                { "Variable": "$.app.hasRepositories", "BooleanEquals": true },
-            ],
-        },
-    },
-},
 .views = {
     "WelcomeFlow": .{
         .kind = "main",
@@ -868,7 +812,7 @@
         .actions = {
             "dialog.submit": .{ .do = "Op.CherryPick", .validForm = true },
             "dialog.cancel": .{ .do = "back" },
-            "branch.new.open": .{ .do = "CreateBranchDialog", .drop = ["sha"] },
+            "branch.new.open": .{ .do = "CreateBranchDialog", .params = { "sha": null } },
         },
     },
     "AmendRequiresForcePushDialog": .{

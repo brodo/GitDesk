@@ -7,6 +7,7 @@ const std = @import("std");
 const uim = @import("uim");
 const m = uim.machine;
 const g = @import("gitdesk_machine");
+const invariants = @import("gitdesk_invariants.zig");
 /// gitdesk.h, as a C compiler reads it.
 const h = @import("gitdesk_h");
 
@@ -17,7 +18,6 @@ test "enums and tables have the same order" {
         .{ g.Route, mach.routes },
         .{ g.Operation, mach.operations },
         .{ g.Task, mach.tasks },
-        .{ g.Invariant, mach.invariants },
     }) |pair| {
         const names = @typeInfo(pair[0]).@"enum".field_names;
         try std.testing.expectEqual(names.len, pair[1].len);
@@ -147,13 +147,39 @@ test "every condition compiles on the machine's types and runs on an empty state
     for (0..mach.tasks.len) |i| {
         held += @intFromBool(c.taskWhen(@fromBackingInt(@intCast(i)), .{ .state = state, .view = view }));
     }
-    // With no view open; an empty state shown in ChangesView breaks RepositoryViewsNeedRepository.
-    const no_view: ?g.View = null;
-    for (0..mach.invariants.len) |i|
-        try std.testing.expect(c.invariantHolds(@fromBackingInt(@intCast(i)), .{ .state = state, .view = no_view }));
-    try std.testing.expect(!c.invariantHolds(.RepositoryViewsNeedRepository, .{ .state = state, .view = view }));
     try std.testing.expect(held != 0);
 }
+
+test "GitDesk's invariants hold on an empty state, except where a repository's view is shown" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var problems: uim.sim.Problems = .{ .arena = arena.allocator() };
+    var state = std.mem.zeroes(g.types.State);
+    try invariants.check(state, .WelcomeFlow, &problems);
+    try std.testing.expectEqual(0, problems.list.items.len);
+    try invariants.check(state, .ChangesView, &problems);
+    try std.testing.expectEqual(1, problems.list.items.len);
+    try std.testing.expect(std.mem.startsWith(u8, problems.list.items[0], "RepositoryViewsNeedRepository"));
+    state.app.hasRepositories = true;
+    state.repo.conflictedFiles = 2;
+    state.repo.branchPublished = true;
+    try invariants.check(state, .ChangesView, &problems);
+    try std.testing.expectEqual(3, problems.list.items.len);
+}
+
+/// What the simulator needs to know about GitDesk: its invariants.
+const World = struct {
+    app: *EmptyApp,
+
+    pub fn check(
+        w: *World,
+        _: *const uim.sim.Simulation(g).Simulator,
+        shown: *const EmptyApp.R.Shown,
+        problems: *uim.sim.Problems,
+    ) !void {
+        try invariants.check(try w.app.state(problems.arena), shown.view, problems);
+    }
+};
 
 /// An app core whose state, requests, subjects and view models are all zero.
 const EmptyApp = struct {
@@ -196,7 +222,6 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     try std.testing.expectEqual(shown.view, rt.top().?.view);
     try std.testing.expect(shown.actions.len != 0);
     for (try rt.availableActions()) |action| try std.testing.expect(try rt.isAvailable(action));
-    _ = try rt.violatedInvariants();
     _ = try rt.send(shown.actions[0], .none, shown.revision);
     _ = try rt.takeStarted();
     _ = try rt.refresh();
@@ -273,11 +298,11 @@ test "the simulator makes values of every type of the machine" {
     @setEvalBranchQuota(1_000_000);
     const S = uim.sim.Simulation(g);
     var app: EmptyApp = .{};
-    var nothing: struct {} = .{};
+    var world: World = .{ .app = &app };
     for (0..3) |seed| {
         const rt = try EmptyApp.R.create(std.testing.allocator, .of(&app));
         defer rt.destroy();
-        var simulator: S.Simulator = .init(std.testing.allocator, rt, .of(&nothing), seed, .{});
+        var simulator: S.Simulator = .init(std.testing.allocator, rt, .of(&world), seed, .{});
         defer simulator.deinit();
         // An app core that does nothing may break an invariant; the run must only get that far.
         if (try simulator.run(80)) |violation| violation.deinit();
