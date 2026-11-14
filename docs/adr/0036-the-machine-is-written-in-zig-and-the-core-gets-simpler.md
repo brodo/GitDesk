@@ -23,10 +23,12 @@ nothing goes because GitDesk's machine doesn't use it.
   and the id of what it was about.
   The machine stays a declarative table of views, actions, routes and operations, as
   [ADR 0002](0002-own-ui-machine-format.md) decides; its syntax and its conditions change. This
-  replaces the Ziggy syntax of [ADR 0018](0018-the-machine-file-is-written-in-ziggy.md), the
-  types file of [ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md), the generated file
-  of [ADR 0021](0021-uim-gen-writes-typed-zig-executor-interfaces.md) and of what is now
-  [ADR 0017](0017-how-a-value-crosses-the-c-abi.md), and ADRs 0033 and 0035 as a whole.
+  replaces ADRs 0018 (the machine file in Ziggy), 0021 (the generated Zig file of the
+  executors), 0024 (the types file in Ziggy schema), 0033 and 0035 as a whole, and the generated
+  file of what is now [ADR 0017](0017-how-a-value-crosses-the-c-abi.md). What stands of the
+  first three: every value has a named type, the core works on those types and not on dynamic
+  values, a machine is always compiled, and an executor is written on the types of its
+  operation, so one that returns the wrong shape doesn't compile.
 - **The prototype goes.** `prototype/`, `docs/ux/gitdesk-ui.json` and
   `uim/docs/ui-machine.schema.json` are deleted, and no document names the prototype. This
   replaces ADR 0029.
@@ -116,8 +118,7 @@ Several windows stay planned ([ADR 0023](0023-windows-share-one-core-with-a-view
 - GitDesk's machine and its types are rewritten in Zig, and `docs/ux/ui-catalog.md` follows.
 - GitDesk's app core is ported from `gitdesk_app.py` as git's history has it.
 - The OOM tests of the compiler and the C ABI go; the runtime still returns `OutOfMemory`.
-- ADRs 0029, 0033 and 0035 are deleted: nothing of them stands, and only they name each other.
-  ADRs 0018, 0021 and 0024 get a note at their top that says what this one replaces, since
-  other ADRs build on what is left of them.
+- ADRs 0018, 0021, 0024, 0029, 0033 and 0035 are deleted. What stands of the first three is said
+  above; nothing of the others does.
 - ADRs 0017, 0019, 0022, 0026 and 0028 decide one thing between them, how a value crosses the
   C ABI, and become one: [ADR 0017](0017-how-a-value-crosses-the-c-abi.md).

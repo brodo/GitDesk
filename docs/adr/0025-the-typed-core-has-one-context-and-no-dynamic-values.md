@@ -1,7 +1,8 @@
 # The typed core has one context struct, hooks typed by unions, and no dynamic values
 
-[ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md) makes the runtime generic over the
-generated machine. This decides how the values it carries are typed.
+The runtime is generic over the compiled machine
+([ADR 0036](0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)). This decides how
+the values it carries are typed.
 
 - **One type per name.** A param or payload field has the same type wherever its name appears in
   the machine, up to `?`. The checker refuses a machine where it doesn't.

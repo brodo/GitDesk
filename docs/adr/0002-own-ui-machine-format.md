@@ -1,7 +1,8 @@
 # The UI is a declarative machine in GitDesk's own JSON format
 
 The JSON syntax of the machine file is replaced by
-[ADR 0018](0018-the-machine-file-is-written-in-ziggy.md); the format and its concepts stand.
+[ADR 0036](0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md); the format and its
+concepts stand.
 
 Navigation, availability, forms and error routing are described in a hand-edited file
 ([docs/ux/gitdesk-ui.ziggy](../ux/gitdesk-ui.ziggy)), which the core checks and runs. They are not

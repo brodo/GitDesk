@@ -42,6 +42,15 @@ below them.
 - [ ] **One-window apps stay simple.** `start` opens the first window, so an app with one window,
   like GitDesk, needs no `open_window`; check that GitDesk's machine needs no other change.
 
+### A smaller runtime ([ADR 0037](docs/adr/0037-the-runtime-aborts-without-memory-refuses-one-way-and-builds-nothing-at-run-time.md))
+
+- [ ] **Abort when memory runs out.** Hooks and message functions lose their error unions; the
+  OOM test and its machine go.
+- [ ] **Refuse with `rejected` only.** No error set in the runtime; a reason enum on `rejected`,
+  in the runtime, the host, the C ABI and the header; `cancel` returns an event.
+- [ ] **Tables complete at compile time.** The actions of each view with what the runtime
+  looks up; no `Runtime.compile`, no lists of names in `Tables`, one `reachesExclusive`.
+
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't

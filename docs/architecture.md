@@ -124,7 +124,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   ([ADR 0017](adr/0017-how-a-value-crosses-the-c-abi.md)).
 - **Typed executors.** The machine names the Zig types of each operation's request and result
   and of each error's data. GitDesk's executors are written on them with `Executor.typed`, so one that returns the wrong shape doesn't compile
-  ([ADR 0021](adr/0021-uim-gen-writes-typed-zig-executor-interfaces.md)).
+  ([ADR 0036](adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
 
 ## 7. Requests beside the user, cancelling, typed requests and long lists
 
