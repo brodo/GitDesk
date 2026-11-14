@@ -1,7 +1,12 @@
 # The machine file is written in Ziggy; JSON stays for schemas, runtime data and the C ABI
 
+> [ADR 0036](0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md) replaces the Ziggy
+> syntax: a machine is written in Zig, and the Ziggy loader is gone. What stands is that the
+> machine has a syntax of its own with comments, apart from JSON, and that the format's concepts
+> are those of [ADR 0002](0002-own-ui-machine-format.md).
+
 On the C ABI, events and the values the machine has a schema for are C structs since
-[ADR 0019](0019-events-and-values-with-a-schema-cross-the-c-abi-as-structs.md), and the embedded
+[ADR 0017](0017-how-a-value-crosses-the-c-abi.md), and the embedded
 JSON Schemas are Ziggy schema types and runtime data is typed since
 [ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md); the rest stands.
 

@@ -1,5 +1,10 @@
 # uim-gen writes the typed Zig interface of the executors
 
+> [ADR 0036](0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md) replaces the
+> generated Zig file: the types of the executors are the Zig types the machine names, and
+> `uim-gen` writes only the C header. What stands is that an executor is written on the types of
+> its operation, so one that returns the wrong shape doesn't compile.
+
 Since [ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md) the runtime, the app core and
 the host work on the generated types too, so the adapter and its conversions go away; the
 generated file stays.
@@ -22,4 +27,4 @@ and the host keep working on `std.json.Value`.
   `Internal` at run time. The runtime still checks restrictions a type can't hold, such as
   `minimum`.
 - The generated file isn't checked in; the build writes it next to the header.
-- Schemas outside the part that becomes a struct (ADR 0019) stay `std.json.Value` in Zig too.
+- Schemas outside the part that becomes a struct stay `std.json.Value` in Zig too.

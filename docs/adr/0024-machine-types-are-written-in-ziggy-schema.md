@@ -1,5 +1,10 @@
 # The machine's types are written in Ziggy schema, and the core works on them
 
+> [ADR 0036](0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md) replaces the types
+> file: a type is a plain Zig type, and the constraints that doc comments kept are gone. What
+> stands is that every value has a named type, that the core works on those types and not on
+> dynamic values, and that a machine is always compiled.
+
 The values a machine describes (state, params, payloads, view models, list items, requests,
 subjects, results, error data, notification data and form fields) get their types from a
 [Ziggy schema](https://ziggy-lang.io) file beside the machine file, not from JSON Schema embedded
@@ -7,7 +12,7 @@ in it. The machine names a type where it used to embed a schema, for example
 `.payload = "MergeFields"`. This replaces the JSON Schema that
 [ADR 0018](0018-the-machine-file-is-written-in-ziggy.md) kept.
 
-The values that cross the C ABI as structs (ADR 0019) are already limited to objects of strings,
+The values that cross the C ABI as structs ([ADR 0017](0017-how-a-value-crosses-the-c-abi.md)) are already limited to objects of strings,
 booleans, integers, numbers, string enums, nested objects, arrays and `$ref`s, and every schema of
 GitDesk's machine fits that limit. Ziggy schema's types (`bytes`, `int`, `float`, `bool`, `[]T`,
 `{:}T`, `?T`, closed structs, unions and named types) are that set, written natively. The
@@ -19,7 +24,7 @@ A machine is always compiled; none is loaded at run time. So the core works on t
 generated machine, and the state, params, payloads, requests, results, view models and the rest
 are Zig structs from the app core through the runtime to the executors. The C structs of the
 header are the same `extern struct`s, so a value crosses the ABI without being converted. This
-replaces the `std.json.Value` that ADRs 0019 and 0021 kept inside the core.
+replaces the `std.json.Value` that the first C structs and ADR 0021 kept inside the core.
 
 ## TODO: constraints
 
@@ -60,7 +65,7 @@ place.
 ## Consequences
 
 - The compiler checks what the app core and the executors build. The debug-build checks of
-  [ADR 0022](0022-every-value-crossing-the-abi-has-a-schema.md) and the adapters of
+  [ADR 0017](0017-how-a-value-crosses-the-c-abi.md) and the adapters of
   [ADR 0021](0021-uim-gen-writes-typed-zig-executor-interfaces.md) go away.
 - The runtime checks only what a type can't hold: a value that comes in over the C ABI with an
   enum value out of range, a `NULL` string or text that isn't UTF-8.

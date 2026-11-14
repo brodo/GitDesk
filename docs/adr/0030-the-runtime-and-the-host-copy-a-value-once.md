@@ -1,6 +1,6 @@
 # The runtime and the host copy a value once
 
-[ADR 0026](0026-the-core-works-on-zig-structs-and-the-abi-converts.md) copies a value once in
+[ADR 0017](0017-how-a-value-crosses-the-c-abi.md) copies a value once in
 each direction at the C ABI. Inside the core it was copied more often: an action's payload up to
 five times in one `send`, a request once more for its job, the items of a window twice, and a
 view's params for every `Shown`. This decides who owns a value, so that each copy that is left
@@ -24,11 +24,11 @@ has a reason.
 - **An error's name and cause are copied once,** into the memory that holds the error that led
   to a view. An executor builds the data of `job.fail` in the job's arena itself.
 
-The copy between a Zig struct and its C struct stays, as ADR 0026 decides it.
+The copy between a Zig struct and its C struct stays, as ADR 0017 decides it.
 
 ## Considered options
 
-- **The `extern struct`s in the core,** so that nothing is converted at the ABI. ADR 0026 refused
+- **The `extern struct`s in the core,** so that nothing is converted at the ABI. ADR 0017 refused
   it, and the copies removed here cost more than that one.
 - **Keep copying a request for its job.** Nothing to count, but every request is copied whether
   or not a newer one ever replaces it.
@@ -40,5 +40,5 @@ The copy between a Zig struct and its C struct stays, as ADR 0026 decides it.
 - An app core that keeps a value a hook was handed still copies it, as before.
 - A `slice` hook takes the arena of the query, not one of the runtime.
 - The simulator remembers the stack of the last `Shown` itself.
-- [ADR 0028](0028-every-type-has-a-c-struct.md)'s "a window of a list is still copied twice" no
+- [ADR 0017](0017-how-a-value-crosses-the-c-abi.md)'s earlier "a window of a list is still copied twice" no
   longer holds: a window is built once and converted once.

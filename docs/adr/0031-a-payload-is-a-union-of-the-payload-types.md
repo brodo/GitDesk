@@ -13,7 +13,7 @@ payload, and `none` for an action without one. This replaces the "Payload" point
   top view is rejected. Nothing is checked per field.
 - **`$.payload.x` reads the case.** A route or a condition reads `x` of whichever case the
   payload is, and finds nothing in a case without it, as `$.params.x` does for a view
-  ([ADR 0026](0026-the-core-works-on-zig-structs-and-the-abi-converts.md)).
+  ([ADR 0017](0017-how-a-value-crosses-the-c-abi.md)).
 - **The context stays a struct.** The fields of the payload's case are copied into the `Context`
   by name, as before.
 

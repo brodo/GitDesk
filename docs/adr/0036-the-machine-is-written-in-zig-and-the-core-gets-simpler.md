@@ -16,25 +16,23 @@ nothing goes because GitDesk's machine doesn't use it.
   [ADR 0002](0002-own-ui-machine-format.md) decides; its syntax and its conditions change. This
   replaces the Ziggy syntax of [ADR 0018](0018-the-machine-file-is-written-in-ziggy.md), the
   types file of [ADR 0024](0024-machine-types-are-written-in-ziggy-schema.md), the generated file
-  of ADRs [0021](0021-uim-gen-writes-typed-zig-executor-interfaces.md) and
-  [0026](0026-the-core-works-on-zig-structs-and-the-abi-converts.md), and ADRs
-  [0033](0033-the-compiler-has-its-own-form-of-a-machine.md) and
-  [0035](0035-uim-gen-has-no-json-form.md) as a whole.
+  of [ADR 0021](0021-uim-gen-writes-typed-zig-executor-interfaces.md) and of what is now
+  [ADR 0017](0017-how-a-value-crosses-the-c-abi.md), and ADRs 0033 and 0035 as a whole.
 - **The prototype goes.** `prototype/`, `docs/ux/gitdesk-ui.json` and
   `uim/docs/ui-machine.schema.json` are deleted, and no document names the prototype. This
-  replaces [ADR 0029](0029-the-python-prototype-is-frozen.md).
+  replaces ADR 0029.
 - **A type is a plain Zig type.** The library adds none of its own. What crosses the C ABI is
   a type the ABI can lay out: strings, ints, floats, bools, enums, structs, slices and `?T`, as
-  [ADR 0028](0028-every-type-has-a-c-struct.md) lays them out. Any other type is a compile
+  [ADR 0017](0017-how-a-value-crosses-the-c-abi.md) lays them out. Any other type is a compile
   error.
 - **An int keeps its width.** `i8`, `i16`, `i32` and `i64` and their unsigned kinds cross as
   the C type of the same width, `int32_t` for an `i32`, so a type can say that a number is
   never negative or fits in 32 bits. An int C has no such type for, such as `i128` or `u7`, is
-  a compile error. This replaces "`int` is an `int64_t`" of ADR 0028.
+  a compile error. This replaces "`int` is an `int64_t`" of what is now ADR 0017.
 - **The library has no maps.** `{:}T` was a slice of entries with a mark, so that the types
   file could write it and a condition could read `$.labels.key`. An app that needs a map declares
   a struct of a key and a value and holds a slice of it, which is a list like any other. This
-  replaces the maps of ADR 0028 and of
+  replaces the maps of what is now ADR 0017 and of
   [ADR 0025](0025-the-typed-core-has-one-context-and-no-dynamic-values.md).
 - **Constraints in doc comments go,** which closes the TODO of ADR 0024. The app core validates
   what a type can't say.
@@ -113,4 +111,4 @@ Several windows stay planned ([ADR 0023](0023-windows-share-one-core-with-a-view
   ADRs 0018, 0021 and 0024 get a note at their top that says what this one replaces, since
   other ADRs build on what is left of them.
 - ADRs 0017, 0019, 0022, 0026 and 0028 decide one thing between them, how a value crosses the
-  C ABI, and become one.
+  C ABI, and become one: [ADR 0017](0017-how-a-value-crosses-the-c-abi.md).
