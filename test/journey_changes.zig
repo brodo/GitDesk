@@ -260,9 +260,13 @@ test "an outcome for a repository that is no longer current is dropped" {
     j.send(.@"repositoryList.toggle", .none);
     j.send(.@"repository.select", .{ .Repository = .{ .repository = "/r/other" } });
     // The switch itself was made for the repository it leaves, and is applied all the same.
-    try expectEqualStrings(journey.demo, (try j.request(.@"Op.SwitchRepository")).subject.@"Op.SwitchRepository".repository.?);
-    const other = j.status(.{ .repository = "/r/other", .branch = "trunk", .changes = &.{} });
-    try j.finish(.@"Op.SwitchRepository", .{ .@"Op.SwitchRepository" = .{ .status = other, .repository = "/r/other" } });
+    const switching = try j.request(.@"Op.SwitchRepository");
+    try expectEqualStrings(journey.demo, switching.subject.@"Op.SwitchRepository".repository.?);
+    const other: t.RepositoryResult = .{
+        .status = j.status(.{ .repository = "/r/other", .branch = "trunk", .changes = &.{} }),
+        .repository = "/r/other",
+    };
+    try j.finish(.@"Op.SwitchRepository", .{ .@"Op.SwitchRepository" = other });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("trunk", (try j.shown()).view_model.ChangesView.branch.?);
     try expectEqual(null, j.state().selection.file); // what was selected belongs to the repository left

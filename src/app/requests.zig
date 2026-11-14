@@ -21,6 +21,10 @@ pub const Built = union(enum) {
 /// The request of `call`, which is not one the app core does itself.
 pub fn build(a: Allocator, app: *App, call: *const OpCall) Built {
     return switch (call.op) {
+        // A remote operation acts on the branch that is current when it is made.
+        inline .@"Op.Fetch", .@"Op.Pull", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => |op| .{
+            .request = @unionInit(M.Request, @tagName(op), .{ .branch = dupe(a, app.st().branch) }),
+        },
         .@"Op.LoadDiff" => .{ .request = .{ .@"Op.LoadDiff" = loadDiff(a, app, call) } },
         .@"Op.Commit" => .{ .request = .{ .@"Op.Commit" = commit(a, app) } },
         else => empty(call.op),

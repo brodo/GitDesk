@@ -42,6 +42,8 @@ pub fn reduce(app: *App, call: *const OpCall, result: ?M.Result, offset: u32) vo
             app.clearFileSelection();
             app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
         },
+        // A pushed commit can't be undone.
+        .@"Op.Push", .@"Op.ForcePush" => app.can_undo_commit = false,
         // The message of the commit that was undone goes back into the form.
         .@"Op.UndoCommit" => {
             app.can_undo_commit = false;

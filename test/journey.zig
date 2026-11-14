@@ -139,6 +139,16 @@ pub const Journey = struct {
         j.collect();
     }
 
+    /// An executor reports progress for the request `id`.
+    pub fn progress(j: *Journey, id: u64, data: M.Progress) void {
+        j.ev = j.rt.progress(id, data);
+    }
+
+    /// The user asks to cancel the request `id`.
+    pub fn cancel(j: *Journey, id: u64) void {
+        j.ev = j.rt.cancel(id);
+    }
+
     /// Shows the top view again.
     pub fn refresh(j: *Journey) void {
         j.ev = j.rt.refresh();
