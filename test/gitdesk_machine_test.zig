@@ -1,12 +1,12 @@
-//! The machine generated from docs/ux/gitdesk-ui.ziggy compiles, its tables
-//! line up with its enums, and the C header of its ABI compiles and agrees
-//! with the Zig side. Its Zig types
-//! compile.
+//! GitDesk's machine (src/machine.zig) compiles, its tables line up with its
+//! enums, and the C header of its ABI compiles and agrees with the Zig side.
 
 const std = @import("std");
 const uim = @import("uim");
 const m = uim.machine;
-const g = @import("gitdesk_machine");
+const gitdesk = @import("gitdesk_machine");
+const g = gitdesk.M;
+const types = gitdesk.types;
 const invariants = @import("gitdesk_invariants.zig");
 /// gitdesk.h, as a C compiler reads it.
 const h = @import("gitdesk_h");
@@ -58,20 +58,26 @@ fn checkTarget(t: m.Target) !void {
 }
 
 test "the header declares every struct as Zig lays it out" {
-    @setEvalBranchQuota(100_000);
+    @setEvalBranchQuota(1_000_000);
     var structs: usize = 0;
-    inline for (comptime std.meta.declarations(g.c)) |name| {
-        const declared = @field(g.c, name);
+    inline for (comptime std.meta.declarations(types)) |name| {
+        const T = @field(types, name);
+        if (@typeInfo(T) != .@"struct") continue;
         // The header leaves out what no value of the ABI uses, such as the state.
         if (!@hasDecl(h, "gd_" ++ name)) continue;
+        const declared = uim.cabi.Held(T);
         const in_c = @field(h, "gd_" ++ name);
         try std.testing.expectEqual(@sizeOf(declared), @sizeOf(in_c));
         inline for (@typeInfo(declared).@"struct".field_names) |field|
             try std.testing.expectEqual(@offsetOf(declared, field), @offsetOf(in_c, field));
         structs += 1;
     }
-    try std.testing.expect(structs > 0);
+    try std.testing.expect(structs > 100);
     inline for (uim.abi.function_names) |name| try std.testing.expect(@hasDecl(h, "gd_" ++ name));
+    // An int keeps its width, and the names of the ids are there for logging.
+    try std.testing.expectEqual(u32, @FieldType(h.gd_LineRange, "from"));
+    try std.testing.expectEqualStrings("ChangesView", std.mem.span(h.gd_view_names[h.GD_VIEW_ChangesView]));
+    try std.testing.expectEqualStrings("AutoFetch", std.mem.span(h.gd_task_names[h.GD_TASK_AutoFetch]));
 }
 
 test "the header numbers views, operations, actions, forms, notification kinds and lists as the machine does" {
@@ -94,12 +100,12 @@ test "the header numbers views, operations, actions, forms, notification kinds a
         try std.testing.expectEqual(@backingInt(@field(g.List, name)), @field(h, "GD_LIST_" ++ name));
 }
 
-test "every operation has the Zig types of its executor, and every type compiles" {
+test "every operation has the types of its executor, and every type compiles" {
     const names = @typeInfo(g.Operation).@"enum".field_names;
     inline for (.{ g.Request, g.Result, g.Subject, g.Progress }) |U|
         try std.testing.expectEqual(names.len, @typeInfo(U).@"union".field_names.len);
-    try std.testing.expectEqual(g.machine.error_data.len, @typeInfo(g.Failure).@"union".field_names.len);
-    inline for (@typeInfo(g.types).@"struct".decl_names) |name| _ = @sizeOf(@field(g.types, name));
+    try std.testing.expectEqual(g.machine.error_names.len, @typeInfo(g.Failure).@"union".field_names.len);
+    inline for (@typeInfo(types).@"struct".decl_names) |name| _ = @sizeOf(@field(types, name));
     inline for (.{
         g.Context, g.Payload, g.ViewParams, g.ViewModel,    g.OpParams, g.Request,
         g.Result,  g.Subject, g.Fields,     g.Notification, g.Item,
@@ -125,27 +131,34 @@ test "every value the machine describes has a C type, and the header declares it
 }
 
 test "every condition compiles on the machine's types and runs on an empty state" {
-    const state = std.mem.zeroes(g.types.State);
+    @setEvalBranchQuota(1_000_000);
+    const state = std.mem.zeroes(types.State);
     const c = g.conditions;
     const mach = g.machine;
-    const view: ?g.View = .ChangesView;
     const err: ?uim.runtime.ErrorInfo = .{ .name = "Git.Failed", .cause = "" };
-    // Each view with its own params, all zero.
+    // Each view on top, with its own params, all zero.
     var held: usize = 0;
     inline for (@typeInfo(g.View).@"enum".field_names, 0..) |name, i| {
         const at: g.View = @field(g.View, name);
         const params = @unionInit(g.ViewParams, name, std.mem.zeroes(@FieldType(g.ViewParams, name)));
-        const cx = .{ .state = state, .view = view, .params = params };
+        const cx = .{ .state = &state, .view = @as(?g.View, at), .params = params };
         for (0..mach.views[i].actions.len) |a| held += @intFromBool(c.when(at, a, cx));
         for (0..mach.global.len) |a| held += @intFromBool(c.when(null, a, cx));
         held += @intFromBool(c.requires(at, cx));
     }
+    const view: ?g.View = .ChangesView;
     for (mach.routes, 0..) |r, i| for (0..r.cases.len) |k| {
-        const cx = .{ .state = state, .view = view, .params = g.Context{}, .payload = @as(g.Payload, .none), .@"error" = err };
+        const cx = .{
+            .state = &state,
+            .view = view,
+            .params = g.Context{},
+            .payload = @as(g.Payload, .none),
+            .@"error" = err,
+        };
         held += @intFromBool(c.routeCase(@fromBackingInt(@intCast(i)), k, cx));
     };
     for (0..mach.tasks.len) |i| {
-        held += @intFromBool(c.taskWhen(@fromBackingInt(@intCast(i)), .{ .state = state, .view = view }));
+        held += @intFromBool(c.taskWhen(@fromBackingInt(@intCast(i)), .{ .state = &state, .view = view }));
     }
     try std.testing.expect(held != 0);
 }
@@ -154,7 +167,7 @@ test "GitDesk's invariants hold on an empty state, except where a repository's v
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var problems: uim.sim.Problems = .{ .arena = arena.allocator() };
-    var state = std.mem.zeroes(g.types.State);
+    var state = std.mem.zeroes(types.State);
     try invariants.check(state, .WelcomeFlow, &problems);
     try std.testing.expectEqual(0, problems.list.items.len);
     try invariants.check(state, .ChangesView, &problems);

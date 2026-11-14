@@ -3,11 +3,12 @@
 //! hook of its `World` (uim/docs/architecture.md, section 5.1).
 
 const uim = @import("uim");
-const g = @import("gitdesk_machine");
+const gitdesk = @import("gitdesk_machine");
+const g = gitdesk.M;
 
 /// Adds each invariant that doesn't hold for `state` while `view` is on top
 /// to `problems`.
-pub fn check(state: g.types.State, view: g.View, problems: *uim.sim.Problems) !void {
+pub fn check(state: gitdesk.types.State, view: g.View, problems: *uim.sim.Problems) !void {
     const repo = state.repo;
     if (repo.hasIncludedChanges and !repo.hasChanges)
         try problems.add("IncludedChangesAreChanges: only a changed file can be included in a commit", .{});

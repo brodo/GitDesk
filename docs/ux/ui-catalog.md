@@ -7,9 +7,10 @@ against the private test repository `brodo/gitdesk-ux-test`
 Items marked **†** exist in GitHub Desktop but are described from general knowledge of the app,
 not from that exploration. Check them before relying on the details.
 
-The state machine that wires these names together is [gitdesk-ui.ziggy](gitdesk-ui.ziggy). It is
-edited by hand, in the format specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md).
-After every edit, check the machine:
+The state machine that wires these names together is [src/machine.zig](../../src/machine.zig),
+with the types of its values in [src/types.zig](../../src/types.zig). It is written in Zig, in
+the format specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). A machine
+with a mistake doesn't compile; after every edit, check it:
 
 ```bash
 zig build test
@@ -83,7 +84,7 @@ by dragging.
 
 ### 3.1 `RemoteActionButton` modes
 
-One mode per value of `$.repo.remoteStatus`:
+One mode per value of `repo.remoteStatus` of the state:
 
 - `unpublishedRepository`
   - Title: Publish repository
@@ -743,7 +744,7 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
 - Help: Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs
   in Finder → `help.open` (with a `topic`)
 
-## 10. State machine conventions ([gitdesk-ui.ziggy](gitdesk-ui.ziggy))
+## 10. State machine conventions ([src/machine.zig](../../src/machine.zig))
 
 The format itself (views, the view stack, actions, routes, operations, conditions, forms) is
 specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). GitDesk's machine follows these
@@ -758,35 +759,40 @@ conventions on top of it:
   `dismiss` → `back` (Escape or a click outside), and foldouts also accept their toolbar toggle.
 * **Global actions.** The menu bar, toolbar and keyboard shortcuts are the top-level `global`
   actions. Main views, foldouts and most menus accept them; dialogs don't.
-* **Availability** is written as `when` on each action, e.g. `diff.expand` needs
-  `$.selection.diffCanExpand`, and `view.history` is unavailable while History is already shown
-  (`$.view`).
+* **Availability** is the condition an action names as its `when`, a function of `conditions`:
+  `diff.expand` names `selectionDiffCanExpand`, which reads `selection.diffCanExpand` of the
+  state, and `view.history` names `notInHistoryView`, which reads the top view.
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
-  `repository`, `worktree`, `number`, or a line range. Shared shapes live in `$defs` (`Path`,
-  `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
+  `repository`, `worktree`, `number`, or a line range. Shared shapes are types of `types.zig`
+  (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
   confirmation dialogs and operations.
 * **Error routes.** These apply on top of the top-level default `"*"` → `ErrorDialog`:
-  * `Git.MergeConflict` → `.{ .replace = "ConflictsDialog" }`, so the conflicts dialog takes the
+  * `Git.MergeConflict` → `.replace("ConflictsDialog")`, so the conflicts dialog takes the
     place of the merge, rebase or cherry-pick dialog that caused it
   * `Git.PushRejected` → `PushRejectedDialog`
   * `Auth.Required` → `SignInDialog`
-  * `Form.Invalid` → `stay`
+  * `Form.Invalid` → `.stay`
 * **Error data.** `Git.MergeConflict` and `Git.PushRejected` carry the repository status they left
-  behind, `$defs.StatusResult`, declared in `errorData`.
-* **Prompts.** The `Prompt.*` routes read `$.settings.prompts.<key>` and either show the
-  `Confirm…Dialog` or run the operation straight away.
-* **Forms.** Each form step has its own form id under `$.forms`, and its submit has
-  `validForm: true`. The commit form is `CommitMessageForm` on `ChangesView`. The rules live in the
+  behind, a `StatusResult`, declared in `error_data`.
+* **Prompts.** The `Prompt.*` routes read `settings.prompts.<key>` of the state and either show
+  the `Confirm…Dialog` or run the operation straight away.
+* **Clearing a param.** `CherryPickDialog` holds the `sha` of the commit to pick. Its
+  `branch.new.open` clears it with a null constant, so the branch `CreateBranchDialog` creates
+  starts at the current branch, not at that commit.
+* **Forms.** Each form step has its own form id, a field of the state's `forms`, and its submit
+  has `valid_form = true`. The commit form is `CommitMessageForm` on `ChangesView`. The rules live in the
   core (see the format spec, section 9).
-* **Live state** is described by the type `State` of the machine's types file:
-  * `$.app.{welcomeCompleted, hasRepositories}`
-  * `$.repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
+* **Live state** is the type `State` of `types.zig`:
+  * `app.{welcomeCompleted, hasRepositories}`
+  * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
     canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasGitHubRemote}`
-  * `$.selection.{file, diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
-  * `$.history.comparing`
-  * `$.settings.{prompts.*, branchSwitchBehavior}`
-  * `$.forms.<FormId>`
+  * `selection.{file, diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
+  * `history.comparing`
+  * `settings.{prompts.*, branchSwitchBehavior}`
+  * `forms.<FormId>`
+* **Numbers.** A count, a line number, a page offset and the number of a pull request are `u32`,
+  and the version of a status snapshot and the id of a request `u64`: none is ever negative.
 * **Out of scope.** Background fetch, window chrome, and view-local state such as filter text, tab
   selection inside a foldout, and changes-filter checkboxes stay inside the view. They are not
   actions.

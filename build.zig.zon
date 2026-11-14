@@ -9,8 +9,7 @@
     .paths = .{
         "build.zig",
         "build.zig.zon",
-        "docs/ux/gitdesk-ui.ziggy",
-        "docs/ux/gitdesk-ui.ziggy-schema",
+        "src",
         "test",
         "uim",
     },
