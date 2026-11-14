@@ -23,8 +23,14 @@ test "enums and tables have the same order" {
         try std.testing.expectEqual(names.len, pair[1].len);
         inline for (names, 0..) |name, i| try std.testing.expectEqualStrings(name, pair[1][i].name);
     }
-    inline for (@typeInfo(g.Action).@"enum".field_names, 0..) |name, i|
-        try std.testing.expectEqualStrings(name, mach.action_names[i]);
+    // What a view accepts is its own actions and the global ones it doesn't replace.
+    for (mach.views) |v| {
+        var own: usize = 0;
+        for (v.accepts) |a| {
+            if (a.source == null) try std.testing.expect(v.global) else own += 1;
+        }
+        try std.testing.expectEqual(v.actions.len, own);
+    }
 }
 
 test "start is the app-state load" {
@@ -190,7 +196,7 @@ const World = struct {
         shown: *const EmptyApp.R.Shown,
         problems: *uim.sim.Problems,
     ) !void {
-        try invariants.check(try w.app.state(problems.arena), shown.view, problems);
+        try invariants.check(w.app.state(problems.arena), shown.view, problems);
     }
 };
 
@@ -198,19 +204,19 @@ const World = struct {
 const EmptyApp = struct {
     const R = uim.Runtime(g);
 
-    pub fn state(_: *EmptyApp, _: std.mem.Allocator) !R.State {
+    pub fn state(_: *EmptyApp, _: std.mem.Allocator) R.State {
         return std.mem.zeroes(R.State);
     }
 
-    pub fn prepare(_: *EmptyApp, _: std.mem.Allocator, call: *const R.OpCall) !R.Prepared {
+    pub fn prepare(_: *EmptyApp, _: std.mem.Allocator, call: *const R.OpCall) R.Prepared {
         return .{ .request = zeroCase(g.Request, call.op) };
     }
 
-    pub fn subject(_: *EmptyApp, _: std.mem.Allocator, call: *const R.OpCall) !g.Subject {
+    pub fn subject(_: *EmptyApp, _: std.mem.Allocator, call: *const R.OpCall) g.Subject {
         return zeroCase(g.Subject, call.op);
     }
 
-    pub fn viewModel(_: *EmptyApp, _: std.mem.Allocator, frame: R.Frame) !g.ViewModel {
+    pub fn viewModel(_: *EmptyApp, _: std.mem.Allocator, frame: R.Frame) g.ViewModel {
         return zeroCase(g.ViewModel, frame.view);
     }
 
@@ -224,33 +230,33 @@ const EmptyApp = struct {
 test "the typed runtime runs the machine: start, a result, an action, a task, a notification and a query" {
     const R = EmptyApp.R;
     var app: EmptyApp = .{};
-    const rt = try R.create(std.testing.allocator, R.App.of(&app));
+    const rt = R.create(std.testing.allocator, R.App.of(&app));
     defer rt.destroy();
     // The machine starts with a blocking request and shows its first view when it ends.
-    try std.testing.expect(try rt.start() == .waiting);
-    const first = (try rt.takeStarted())[0];
+    try std.testing.expect(rt.start() == .waiting);
+    const first = (rt.takeStarted())[0];
     try std.testing.expectEqual(.@"Op.LoadAppState", first.call.op);
     const loaded = EmptyApp.zeroCase(g.Result, first.call.op);
-    const shown = (try rt.resolve(first.call.id, .{ .result = loaded })).shown;
+    const shown = (rt.resolve(first.call.id, .{ .result = loaded })).shown;
     try std.testing.expectEqual(shown.view, rt.top().?.view);
     try std.testing.expect(shown.actions.len != 0);
-    for (try rt.availableActions()) |action| try std.testing.expect(try rt.isAvailable(action));
-    _ = try rt.send(shown.actions[0], .none, shown.revision);
-    _ = try rt.takeStarted();
-    _ = try rt.refresh();
-    inline for (@typeInfo(g.Task).@"enum".field_names) |name| _ = try rt.startTask(@field(g.Task, name));
+    for (rt.availableActions()) |action| try std.testing.expect(rt.isAvailable(action));
+    _ = rt.send(shown.actions[0], .none, shown.revision);
+    _ = rt.takeStarted();
+    _ = rt.refresh();
+    inline for (@typeInfo(g.Task).@"enum".field_names) |name| _ = rt.startTask(@field(g.Task, name));
     inline for (@typeInfo(g.Notification).@"union".field_names) |name| {
         const data = std.mem.zeroes(@FieldType(g.Notification, name));
-        _ = try rt.notify(@unionInit(g.Notification, name, data));
+        _ = rt.notify(@unionInit(g.Notification, name, data));
     }
     inline for (@typeInfo(g.Fields).@"union".field_names) |name| {
         const fields = std.mem.zeroes(@FieldType(g.Fields, name));
-        _ = try rt.edit(@unionInit(g.Fields, name, fields), null);
+        _ = rt.edit(@unionInit(g.Fields, name, fields), null);
     }
     var window: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer window.deinit();
     inline for (@typeInfo(g.List).@"enum".field_names) |name| {
-        _ = rt.slice(window.allocator(), @field(g.List, name), 0, 1, null) catch |e| try std.testing.expectEqual(error.NoSuchList, e);
+        _ = rt.slice(window.allocator(), @field(g.List, name), 0, 1, null);
     }
 }
 
@@ -313,7 +319,7 @@ test "the simulator makes values of every type of the machine" {
     var app: EmptyApp = .{};
     var world: World = .{ .app = &app };
     for (0..3) |seed| {
-        const rt = try EmptyApp.R.create(std.testing.allocator, .of(&app));
+        const rt = EmptyApp.R.create(std.testing.allocator, .of(&app));
         defer rt.destroy();
         var simulator: S.Simulator = .init(std.testing.allocator, rt, .of(&world), seed, .{});
         defer simulator.deinit();
