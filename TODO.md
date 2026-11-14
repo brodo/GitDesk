@@ -57,7 +57,7 @@ is a module of its own, and the module an app links reads no Ziggy and holds no 
   `Rejected`.
 - [ ] **`Payload` as a union** ([ADR 0031](docs/adr/0031-a-payload-is-a-union-of-the-payload-types.md)).
   Generator, runtime, C ABI and simulator; `Schema` becomes a type's index.
-- [ ] **Requests through `takeStarted` only** ([ADR 0032](docs/adr/0032-requests-leave-the-runtime-one-way.md)).
+- [x] **Requests through `takeStarted` only** ([ADR 0032](docs/adr/0032-requests-leave-the-runtime-one-way.md)).
 - [ ] **The compiler's own form of a machine** ([ADR 0033](docs/adr/0033-the-compiler-has-its-own-form-of-a-machine.md)).
   It holds the type docs and the action constants; the tables shrink to what the runtime indexes.
 - [ ] **Ids on the C ABI** ([ADR 0034](docs/adr/0034-the-c-abi-takes-ids-not-names.md)). Constants

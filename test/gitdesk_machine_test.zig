@@ -183,7 +183,8 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     const rt = try R.create(std.testing.allocator, R.App.of(&app), .{});
     defer rt.destroy();
     // The machine starts with a blocking request and shows its first view when it ends.
-    const first = (try rt.start()).requested;
+    try std.testing.expect(try rt.start() == .waiting);
+    const first = (try rt.takeStarted())[0];
     try std.testing.expectEqual(.@"Op.LoadAppState", first.call.op);
     const loaded = EmptyApp.zeroCase(g.Result, first.call.op);
     const shown = (try rt.resolve(first.call.id, .{ .result = loaded })).shown;
