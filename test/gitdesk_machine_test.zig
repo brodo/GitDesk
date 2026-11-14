@@ -47,7 +47,7 @@ test "every target index is in range" {
     const mach = g.machine;
     for (mach.views) |v| for (v.actions) |a| try checkTarget(a.do);
     for (mach.routes) |r| {
-        for (r.cases) |c| try checkTarget(c.do);
+        for (r.cases) |do| try checkTarget(do);
         try checkTarget(r.otherwise);
     }
     for (mach.operations) |op| {
@@ -195,7 +195,7 @@ const EmptyApp = struct {
 test "the typed runtime runs the machine: start, a result, an action, a task, a notification and a query" {
     const R = EmptyApp.R;
     var app: EmptyApp = .{};
-    const rt = try R.create(std.testing.allocator, R.App.of(&app), .{});
+    const rt = try R.create(std.testing.allocator, R.App.of(&app));
     defer rt.destroy();
     // The machine starts with a blocking request and shows its first view when it ends.
     try std.testing.expect(try rt.start() == .waiting);
@@ -292,7 +292,7 @@ test "the simulator makes values of every type of the machine" {
     var app: EmptyApp = .{};
     var nothing: struct {} = .{};
     for (0..3) |seed| {
-        const rt = try EmptyApp.R.create(std.testing.allocator, .of(&app), .{});
+        const rt = try EmptyApp.R.create(std.testing.allocator, .of(&app));
         defer rt.destroy();
         var simulator: S.Simulator = .init(std.testing.allocator, rt, .of(&nothing), seed, .{});
         defer simulator.deinit();
