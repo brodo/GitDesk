@@ -211,10 +211,14 @@ def _glob(value: str, pattern: str) -> bool:
 
 
 def _lookup(ctx: Any, path: str) -> Any:
+    """The value at `path`, or _MISSING. A key left out of an object that exists is None, as in a `?T`."""
     cur = ctx
-    for key in path.split(".")[1:]:
-        if not isinstance(cur, dict) or key not in cur:
+    keys = path.split(".")[1:]
+    for i, key in enumerate(keys):
+        if not isinstance(cur, dict):
             return _MISSING
+        if key not in cur:
+            return None if i == len(keys) - 1 else _MISSING
         cur = cur[key]
     return cur
 
@@ -230,7 +234,7 @@ def evaluate(cond: dict, ctx: dict) -> bool:
     op, operand = next((k, v) for k, v in cond.items() if k != "Variable")
     value = _lookup(ctx, cond["Variable"])
     if op == "IsPresent":
-        return (value is not _MISSING) is operand
+        return (value is not _MISSING and value is not None) is operand
     return value is not _MISSING and _OPERATORS[op](value, operand)
 
 

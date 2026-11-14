@@ -96,7 +96,7 @@ python3 prototype/uim/demo.py
 
 Other build steps:
 
-- `zig build header`: Writes `zig-out/include/gitdesk.h` and `gitdesk_types.zig`
+- `zig build header`: Writes `zig-out/include/gitdesk.h`
 - `zig build json`: Writes `docs/ux/gitdesk-ui.json` from the machine file, after every edit to it
 - `zig build fmt`: Lays out the machine file with `ziggy fmt`
 - `zig build gen`: Writes the machine as Zig source to `zig-out/src`

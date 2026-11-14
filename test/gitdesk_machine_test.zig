@@ -1,13 +1,12 @@
 //! The machine generated from docs/ux/gitdesk-ui.ziggy compiles, its tables
 //! line up with its enums, docs/ux/gitdesk-ui.json is a copy of it, and the C
-//! header of its ABI compiles and agrees with the Zig side, as do the Zig
-//! types of its executors.
+//! header of its ABI compiles and agrees with the Zig side. Its Zig types
+//! compile.
 
 const std = @import("std");
 const uim = @import("uim");
 const m = uim.machine;
 const g = @import("gitdesk_machine");
-const types = @import("gitdesk_types");
 /// gitdesk.h, as a C compiler reads it.
 const h = @import("gitdesk_h");
 
@@ -99,17 +98,23 @@ test "the header numbers views and operations as the machine does" {
     try std.testing.expectEqual(@backingInt(g.Operation.@"Op.Commit"), h.GD_OP_Op_Commit);
 }
 
-test "every operation has the Zig types of its executor" {
-    const ops = @typeInfo(types.Op).@"struct".decl_names;
+test "every operation has the Zig types of its executor, and every type compiles" {
+    const ops = @typeInfo(g.Op).@"struct".decl_names;
     const names = @typeInfo(g.Operation).@"enum".field_names;
     try std.testing.expectEqual(names.len, ops.len);
     inline for (names) |name| {
-        const op = @field(types.Op, name);
+        const op = @field(g.Op, name);
         try std.testing.expectEqualStrings(name, op.name);
-        std.testing.refAllDecls(op.Request);
-        std.testing.refAllDecls(op.Result);
+        _ = @sizeOf(op.Request);
+        _ = @sizeOf(op.Result);
     }
-    try std.testing.expectEqual(g.machine.error_data.len, @typeInfo(types.Failure).@"union".field_names.len);
+    try std.testing.expectEqual(g.machine.error_data.len, @typeInfo(g.Failure).@"union".field_names.len);
+    inline for (@typeInfo(g.types).@"struct".decl_names) |name| _ = @sizeOf(@field(g.types, name));
+    inline for (.{
+        g.Context, g.Payload, g.ViewParams, g.ViewModel,    g.OpParams, g.Request,
+        g.Result,  g.Subject, g.Fields,     g.Notification, g.Item,
+    }) |T| _ = @sizeOf(T);
+    _ = g.actionConstants(null, 0);
 }
 
 test "every value the machine describes crosses the C ABI as a struct" {
@@ -127,4 +132,35 @@ test "every value the machine describes crosses the C ABI as a struct" {
     for (mach.error_data) |d| try std.testing.expect(d.schema.layout != null);
     for (mach.notifications) |n| try std.testing.expect(n.schema.layout != null);
     for (mach.form_fields) |f| try std.testing.expect(f.?.layout != null);
+}
+
+test "every condition compiles on the machine's types and runs on an empty state" {
+    const state = std.mem.zeroes(g.types.State);
+    const c = g.conditions;
+    const mach = g.machine;
+    const view: ?g.View = .ChangesView;
+    const err: ?uim.runtime.ErrorInfo = .{ .name = "Git.Failed", .cause = "" };
+    // Each view with its own params, all zero.
+    var held: usize = 0;
+    inline for (@typeInfo(g.View).@"enum".field_names, 0..) |name, i| {
+        const at: g.View = @field(g.View, name);
+        const params = @unionInit(g.ViewParams, name, std.mem.zeroes(@FieldType(g.ViewParams, name)));
+        const cx = .{ .state = state, .view = view, .params = params };
+        for (0..mach.views[i].actions.len) |a| held += @intFromBool(c.when(at, a, cx));
+        for (0..mach.global.len) |a| held += @intFromBool(c.when(null, a, cx));
+        held += @intFromBool(c.requires(at, cx));
+    }
+    for (mach.routes, 0..) |r, i| for (0..r.cases.len) |k| {
+        const cx = .{ .state = state, .view = view, .params = g.Context{}, .payload = g.Payload{}, .@"error" = err };
+        held += @intFromBool(c.routeCase(@fromBackingInt(@intCast(i)), k, cx));
+    };
+    for (0..mach.tasks.len) |i| {
+        held += @intFromBool(c.taskWhen(@fromBackingInt(@intCast(i)), .{ .state = state, .view = view }));
+    }
+    // With no view open; an empty state shown in ChangesView breaks RepositoryViewsNeedRepository.
+    const no_view: ?g.View = null;
+    for (0..mach.invariants.len) |i|
+        try std.testing.expect(c.invariantHolds(@fromBackingInt(@intCast(i)), .{ .state = state, .view = no_view }));
+    try std.testing.expect(!c.invariantHolds(.RepositoryViewsNeedRepository, .{ .state = state, .view = view }));
+    try std.testing.expect(held != 0);
 }

@@ -5,7 +5,7 @@ import json
 import unittest
 
 from uim import (SCHEMA_PATH, App, Failed, Finished, Host, Machine, MachineError, NoSuchList, NotRunning, OpError, Rejected,
-                 Requested, Runtime, Shown, schema_errors)
+                 Requested, Runtime, Shown, evaluate, schema_errors)
 
 FORMAT_SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
@@ -269,6 +269,20 @@ class Actions(unittest.TestCase):
 
     def test_then_override(self):
         self.assertEqual(self.s.send("override").view, "D")
+
+
+class Conditions(unittest.TestCase):
+    def test_a_null_field_and_one_left_out_are_the_same(self):
+        live = {"repo": {"operation": None}, "sync": {}}
+        def holds(path, op, operand):
+            return evaluate({"Variable": path, op: operand}, live)
+        for path in ("$.repo.operation", "$.sync.status"):
+            self.assertTrue(holds(path, "IsNull", True))
+            self.assertFalse(holds(path, "IsPresent", True))
+        # A missing parent: nothing is null, and the comparison is false.
+        self.assertFalse(holds("$.account.name", "IsNull", True))
+        self.assertFalse(holds("$.account.name", "IsNull", False))
+        self.assertTrue(holds("$.account.name", "IsPresent", False))
 
 
 class Requires(unittest.TestCase):
