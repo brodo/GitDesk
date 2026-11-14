@@ -104,7 +104,7 @@ test "every operation has the types of its executor, and every type compiles" {
     const names = @typeInfo(g.Operation).@"enum".field_names;
     inline for (.{ g.Request, g.Result, g.Subject, g.Progress }) |U|
         try std.testing.expectEqual(names.len, @typeInfo(U).@"union".field_names.len);
-    try std.testing.expectEqual(g.machine.error_names.len, @typeInfo(g.Failure).@"union".field_names.len);
+    inline for (@typeInfo(g.Failure).@"union".field_names) |name| try std.testing.expect(@hasField(g.Error, name));
     inline for (@typeInfo(types).@"struct".decl_names) |name| _ = @sizeOf(@field(types, name));
     inline for (.{
         g.Context, g.Payload, g.ViewParams, g.ViewModel,    g.OpParams, g.Request,
@@ -135,7 +135,7 @@ test "every condition compiles on the machine's types and runs on an empty state
     const state = std.mem.zeroes(types.State);
     const c = g.conditions;
     const mach = g.machine;
-    const err: ?uim.runtime.ErrorInfo = .{ .name = "Git.Failed", .cause = "" };
+    const err: ?g.ErrorInfo = .{ .name = .@"Git.Failed", .cause = "" };
     // Each view on top, with its own params, all zero.
     var held: usize = 0;
     inline for (@typeInfo(g.View).@"enum".field_names, 0..) |name, i| {

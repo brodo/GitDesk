@@ -12,6 +12,7 @@ const State = t.State;
 pub const machine: uim.Machine = .{
     .start = .to(.@"Op.LoadAppState"),
     .state = t.State,
+    .other_errors = &.{.@"Git.Failed"},
     .conditions = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
     .error_data = &.{

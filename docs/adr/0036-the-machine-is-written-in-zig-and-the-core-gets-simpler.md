@@ -15,6 +15,9 @@ nothing goes because GitDesk's machine doesn't use it.
   A name in the machine is an enum literal, where it is defined and where it is used, a
   condition's too: `.when = .isOpen`. A name that isn't a Zig identifier is quoted
   (`.@"Op.Sync"`), and `.any` is the error route for every other error.
+  The errors are a closed set as well: an executor and the app core fail an operation with a
+  case of the enum `Error`, built from the runtime's own errors, `error_data`, the error routes
+  and the machine's `other_errors`. Events and `resolve` carry the error's id.
   The machine stays a declarative table of views, actions, routes and operations, as
   [ADR 0002](0002-own-ui-machine-format.md) decides; its syntax and its conditions change. This
   replaces the Ziggy syntax of [ADR 0018](0018-the-machine-file-is-written-in-ziggy.md), the
