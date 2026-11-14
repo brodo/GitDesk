@@ -19,7 +19,8 @@ nothing goes because GitDesk's machine doesn't use it.
   case of the enum `Error`, built from the runtime's own errors, `error_data`, the error routes
   and the machine's `other_errors`. Events and `resolve` carry the error's id.
   The `failed` event says why the machine broke with a reason, an enum of the library, not a
-  name.
+  name, and the `rejected` event says which message was refused with the kind of the message
+  and the id of what it was about.
   The machine stays a declarative table of views, actions, routes and operations, as
   [ADR 0002](0002-own-ui-machine-format.md) decides; its syntax and its conditions change. This
   replaces the Ziggy syntax of [ADR 0018](0018-the-machine-file-is-written-in-ziggy.md), the
