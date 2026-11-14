@@ -1,6 +1,6 @@
 //! The machine generated from docs/ux/gitdesk-ui.ziggy compiles, its tables
-//! line up with its enums, docs/ux/gitdesk-ui.json is a copy of it, and the C
-//! header of its ABI compiles and agrees with the Zig side. Its Zig types
+//! line up with its enums, and the C header of its ABI compiles and agrees
+//! with the Zig side. Its Zig types
 //! compile.
 
 const std = @import("std");
@@ -25,16 +25,6 @@ test "enums and tables have the same order" {
     }
     inline for (@typeInfo(g.Action).@"enum".field_names, 0..) |name, i|
         try std.testing.expectEqualStrings(name, mach.action_names[i]);
-}
-
-test "the checked-in JSON is what the machine file generates" {
-    if (std.mem.eql(u8, @embedFile("generated_json"), @embedFile("checked_in_json"))) return;
-    std.debug.print(
-        "docs/ux/gitdesk-ui.json differs from docs/ux/gitdesk-ui.ziggy. " ++
-            "Edit the .ziggy file, then run `zig build json`.\n",
-        .{},
-    );
-    return error.MachineJsonOutOfDate;
 }
 
 test "start is the app-state load" {

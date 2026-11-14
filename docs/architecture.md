@@ -14,8 +14,8 @@ library's section.
 - [ux/gitdesk-ui.ziggy](ux/gitdesk-ui.ziggy): GitDesk's machine, and
   [ux/gitdesk-ui.ziggy-schema](ux/gitdesk-ui.ziggy-schema) its types. `zig build fmt` lays both
   out with `ziggy fmt`, and `zig build test` fails when they aren't laid out that way.
-  [ux/gitdesk-ui.json](ux/gitdesk-ui.json) is its JSON form, which the prototype reads;
-  `zig build json` writes it, and `zig build test` fails when the two differ
+  [ux/gitdesk-ui.json](ux/gitdesk-ui.json) is a JSON copy of the machine that the frozen
+  prototype reads. Nothing writes it, and it doesn't follow the machine file
 - [prototype/uim](../prototype/uim/README.md): The Python prototype, the executable reference for
   both documents
 - [adr/](adr/): The reasons behind the design, as architecture decision records

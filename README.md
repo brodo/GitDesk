@@ -46,13 +46,13 @@ and the Zig library the core will be built on.
   invariants. `demo.py` lets you click through the UI in a terminal.
 - **The uim library in Zig** is written and tested: the loader and checker, the runtime, the
   simulator, the host (the core thread with executors, shell effects, timers and cancelling) and
-  the C ABI. `uim-gen` turns a machine and its types into Zig tables, the machine's Zig types, a
-  C header with a struct for every value that crosses the ABI, and the machine's JSON form. The
+  the C ABI. `uim-gen` turns a machine and its types into Zig tables, the machine's Zig types and a
+  C header with a struct for every value that crosses the ABI. The
   core works on those Zig types from the app core to the executors
   ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md)); a value crosses the
   ABI as the C struct of its type.
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h` and the machine's Zig types,
-  and tests that they agree with each other and with the checked-in JSON, and that the runtime,
+  and tests that they agree with each other, and that the runtime,
   the C ABI and the simulator run the machine.
 
 Not there yet:
@@ -67,8 +67,8 @@ Not there yet:
 
 ## Repository layout
 
-- `docs/`: GitDesk's architecture, ADRs and UX: the catalog, the machine file, its types and its
-  JSON copy
+- `docs/`: GitDesk's architecture, ADRs and UX: the catalog, the machine file, its types and
+  the JSON copy of the machine that the frozen prototype reads
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `prototype/uim/`: The Python prototype of the library and of GitDesk's app core
 - `test/`: Tests of GitDesk's machine, header and executor types
@@ -97,6 +97,5 @@ python3 prototype/uim/demo.py
 Other build steps:
 
 - `zig build header`: Writes `zig-out/include/gitdesk.h`
-- `zig build json`: Writes `docs/ux/gitdesk-ui.json` from the machine file, after every edit to it
 - `zig build fmt`: Lays out the machine file with `ziggy fmt`
 - `zig build gen`: Writes the machine as Zig source to `zig-out/src`

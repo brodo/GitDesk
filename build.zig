@@ -22,20 +22,6 @@ pub fn build(b: *std.Build) void {
     const header_step = b.step("header", "Write the C header of the core to zig-out/include");
     header_step.dependOn(&b.addInstallHeaderFile(header, "gitdesk.h").step);
 
-    // The Python prototype reads the machine as JSON. That copy is checked in.
-    const machine_json = "docs/ux/gitdesk-ui.json";
-    const generated_json = uim_build.addMachineJson(
-        b,
-        uim_dep,
-        "gitdesk-ui.json",
-        machine_file,
-        "../../uim/docs/ui-machine.schema.json",
-    );
-    const update_json = b.addUpdateSourceFiles();
-    update_json.addCopyFileToSource(generated_json, machine_json);
-    const json_step = b.step("json", "Write " ++ machine_json ++ " from the machine file");
-    json_step.dependOn(&update_json.step);
-
     // The machine file as `ziggy fmt` lays it out.
     const fmt_step = b.step("fmt", "Lay out the machine file with ziggy fmt");
     fmt_step.dependOn(uim_build.addMachineFmt(b, uim_dep, &.{machine_file}, false));
@@ -59,7 +45,5 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    machine_tests.root_module.addAnonymousImport("generated_json", .{ .root_source_file = generated_json });
-    machine_tests.root_module.addAnonymousImport("checked_in_json", .{ .root_source_file = b.path(machine_json) });
     test_step.dependOn(&b.addRunArtifact(machine_tests).step);
 }
