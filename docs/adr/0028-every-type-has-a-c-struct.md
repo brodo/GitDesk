@@ -44,4 +44,3 @@ of them crosses, so that JSON text leaves the ABI.
 - A value crosses with one copy in each direction; a window of a list is still copied twice.
 - The header declares every struct before it defines any, so a struct can point to one that comes
   later.
-- The Python prototype refuses the same lists and maps in the types of a machine's JSON form.

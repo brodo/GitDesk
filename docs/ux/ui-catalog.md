@@ -9,8 +9,7 @@ not from that exploration. Check them before relying on the details.
 
 The state machine that wires these names together is [gitdesk-ui.ziggy](gitdesk-ui.ziggy). It is
 edited by hand, in the format specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md).
-[gitdesk-ui.json](gitdesk-ui.json) is a JSON copy for the frozen Python prototype; nothing writes
-it, and it doesn't follow the machine file. After every edit, check the machine:
+After every edit, check the machine:
 
 ```bash
 zig build test

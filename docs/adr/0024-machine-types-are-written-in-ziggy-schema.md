@@ -47,7 +47,7 @@ place.
 
 ## Considered options
 
-- **Keep JSON Schema.** It has the constraints, and the Python prototype and editors read it. The
+- **Keep JSON Schema.** It has the constraints, and editors read it. The
   machine file keeps most of its boilerplate, and the generators keep carving a type subset out of
   a language that holds much more.
 - **Ziggy schema inside the machine file.** It is its own language, not a Ziggy document, so it
@@ -77,6 +77,4 @@ place.
 - Tests generate their machines at build time instead of loading them from strings, and a machine
   file can no longer be run without a build.
 - The runtime is generic over the machine, which costs compile time and binary size per machine.
-- `uim-gen --json` writes the machine as JSON with JSON Schema made from the types, for the Python
-  prototype and for editors.
 - The library depends on Ziggy's schema parser as well, at 0.3.0 and not yet stable.

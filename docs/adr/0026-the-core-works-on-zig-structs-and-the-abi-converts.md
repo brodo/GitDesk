@@ -44,4 +44,3 @@ types the core uses and how the generated code reads them.
 - A value crosses the ABI with one copy in each direction. Events reuse their buffers as before.
 - A machine can only be run after a build. The tests of the runtime, the host and the simulator
   generate their machines at build time; the tests of the checker still read strings.
-- The JSON form and its JSON Schema stay for the Python prototype.

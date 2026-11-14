@@ -1,4 +1,4 @@
-// GitDesk's UI machine. gitdesk-ui.json is a copy of this file, written by `zig build json`.
+// GitDesk's UI machine.
 .format = "ui-machine/1",
 .comment = "GitDesk UI state machine, modelled on GitHub Desktop. Names: ui-catalog.md. Format: uim/docs/ui-machine-format.md.",
 .start = "Op.LoadAppState",

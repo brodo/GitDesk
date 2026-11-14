@@ -3,7 +3,7 @@
 Everything that is known and not done: small tasks as checkboxes, larger open questions
 below them.
 
-## GitDesk app core (`prototype/uim/gitdesk_app.py`)
+## GitDesk app core
 
 - [ ] **Port the app core to Zig and export the C ABI.** The host and `uim.abi` are there, and
   `zig build header` writes the header, but nothing exports `gd_*` yet: there is no Zig app core
@@ -32,8 +32,7 @@ below them.
 - [ ] **Simulation.** The simulator opens and closes windows and acts in any of them; a generic
   invariant: a blocking request blocks only its own window.
 - [ ] **One-window apps stay simple.** `start` opens the first window, so an app with one window,
-  like GitDesk, needs no `open_window`; check that GitDesk's machine and prototype need no other
-  change.
+  like GitDesk, needs no `open_window`; check that GitDesk's machine needs no other change.
 
 ### Types in Ziggy schema ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md))
 

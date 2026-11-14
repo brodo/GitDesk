@@ -34,16 +34,11 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 
 ## State of the implementation
 
-GitDesk can't be run as an app yet. What exists is its design, an executable prototype of it,
-and the Zig library the core will be built on.
+GitDesk can't be run as an app yet. What exists is its design and the Zig library the
+core will be built on.
 
 - **The UI machine** of GitDesk is complete for the UI in the catalog: 62 views, 68 operations,
-  17 forms, one background task (`AutoFetch`) and 5 invariants. Both checkers accept it.
-- **The Python prototype** in [prototype/uim](prototype/uim/README.md) runs the machine with a
-  Python app core against a fake git and a fake shell. It is frozen: the Zig library is the
-  reference for the format, and the prototype shows the architecture and GitDesk's app core:
-  app-core journeys, integration tests, concurrency and paging tests, and random simulation with
-  invariants. `demo.py` lets you click through the UI in a terminal.
+  17 forms, one background task (`AutoFetch`) and 5 invariants. The checker accepts it.
 - **The uim library in Zig** is written and tested: the loader and checker, the runtime, the
   simulator, the host (the core thread with executors, shell effects, timers and cancelling) and
   the C ABI. `uim-gen` turns a machine and its types into Zig tables, the machine's Zig types and a
@@ -67,16 +62,14 @@ Not there yet:
 
 ## Repository layout
 
-- `docs/`: GitDesk's architecture, ADRs and UX: the catalog, the machine file, its types and
-  the JSON copy of the machine that the frozen prototype reads
+- `docs/`: GitDesk's architecture, ADRs and UX: the catalog, the machine file and its types
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
-- `prototype/uim/`: The Python prototype of the library and of GitDesk's app core
 - `test/`: Tests of GitDesk's machine, header and executor types
 - `build.zig`: Builds and tests GitDesk's Zig side
 
 ## Building and testing
 
-It needs Zig 0.17.1 and, for the prototype, Python 3.9 or newer with only the standard library.
+It needs Zig 0.17.1.
 
 ```bash
 zig build test
@@ -84,14 +77,6 @@ zig build test
 
 ```bash
 cd uim; zig build test
-```
-
-```bash
-python3 -m unittest discover -s prototype/uim -t prototype/uim
-```
-
-```bash
-python3 prototype/uim/demo.py
 ```
 
 Other build steps:

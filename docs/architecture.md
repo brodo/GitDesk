@@ -13,11 +13,7 @@ library's section.
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine file format
 - [ux/gitdesk-ui.ziggy](ux/gitdesk-ui.ziggy): GitDesk's machine, and
   [ux/gitdesk-ui.ziggy-schema](ux/gitdesk-ui.ziggy-schema) its types. `zig build fmt` lays both
-  out with `ziggy fmt`, and `zig build test` fails when they aren't laid out that way.
-  [ux/gitdesk-ui.json](ux/gitdesk-ui.json) is a JSON copy of the machine that the frozen
-  prototype reads. Nothing writes it, and it doesn't follow the machine file
-- [prototype/uim](../prototype/uim/README.md): The Python prototype, the executable reference for
-  both documents
+  out with `ziggy fmt`, and `zig build test` fails when they aren't laid out that way
 - [adr/](adr/): The reasons behind the design, as architecture decision records
 
 ## 1. Layers
@@ -26,22 +22,12 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 [ADR 0003](adr/0003-pure-core-with-injected-io.md) (pure core, injected IO) and
 [ADR 0008](adr/0008-ui-machine-library-stays-in-gitdesk.md) (where the library lives).
 
-- Runtime
-  - In GitDesk: the library, unchanged
-  - Prototype: `uim.Runtime`
-- App core
-  - In GitDesk: the model of repositories, the reducers, the git request builders, the view models
-    and form validators
-  - Prototype: `gitdesk_app.GitDeskApp` (a `uim.App`)
-- Host / bridge
-  - In GitDesk: the library, with GitDesk's routes and timers
-  - Prototype: `uim.Host`
-- Executors
-  - In GitDesk: Zig executors for git, files, the GitHub API and the clock
-  - Prototype: `fake_executors.FakeGit`, `FakeShell`
-- Shells
-  - In GitDesk: AppKit, WinUI 3 and GTK
-  - Prototype: `demo.py` plays one
+- Runtime: the library, unchanged
+- App core: the model of repositories, the reducers, the git request builders, the view models
+  and form validators
+- Host / bridge: the library, with GitDesk's routes and timers
+- Executors: Zig executors for git, files, the GitHub API and the clock
+- Shells: AppKit, WinUI 3 and GTK
 
 ## 2. The message cycle
 
@@ -95,20 +81,13 @@ The library's rule, applied to GitDesk:
 
 The levels are the library's. GitDesk's tests at each level:
 
-- Runtime
-  - Prototype: `test_uim.py`
 - App core
   - What: Journeys through GitDesk's machine: "pushing asks for `Op.Push {branch: main}`"
-  - Prototype: `test_gitdesk_app.py`
 - Integration
-  - Uses: `Host` + `FakeGit` + `FakeShell`
-  - Prototype: `test_gitdesk_e2e.py`
-- Simulation
-  - Prototype: `sim.py`, `gitdesk_sim.py`, `test_simulation.py`
+  - Uses: `Host` + a fake git and a fake shell
 - Concurrency and scale
   - What: Operation modes, tasks, stale snapshots, progress, cancelling, typed checks, paging
-  - Uses: `Host` + fakes; `FakeGit.hold` keeps a request in flight
-  - Prototype: `test_gitdesk_concurrency_and_scale.py`
+  - Uses: `Host` + fakes; the fake git keeps a request in flight
 - Executors
   - What: Real git against temporary repositories
   - Uses: Zig tests
@@ -117,13 +96,13 @@ The levels are the library's. GitDesk's tests at each level:
 
 Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md).
 
-The simulator is the library's, in Python (`prototype/uim/sim.py`) and in Zig
-(`uim/src/sim.zig`). What it needs to know about GitDesk is in `gitdesk_sim.py`, in Python only:
+The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
+from GitDesk's `World`:
 
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now.
 - **Invariants about the live state**, in the machine file's `invariants`: conflicted files exist
   only during a merge, rebase or cherry-pick.
-- **Invariants needing the world**, in `gitdesk_sim.GitDeskSim.check`: the status shown belongs
+- **Invariants needing the world**, in the `check` hook of the `World`: the status shown belongs
   to the current repository. With nothing in flight, the core's status equals the repository's.
   The app core and the runtime agree on what is in flight.
 
@@ -149,14 +128,8 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   request and result and of each error's data. GitDesk's executors are written
   on them with `Executor.typed`, so one that returns the wrong shape doesn't compile
   ([ADR 0021](adr/0021-uim-gen-writes-typed-zig-executor-interfaces.md)).
-- **In the prototype**, `uim.Host` stands in for the core thread. It turns `Requested` events
-  into executor calls and resolves them synchronously, or later with `DEFER`. It doesn't model
-  threads.
 
 ## 7. Requests beside the user, cancelling, typed requests and long lists
-
-The prototype tests all of this against the fake executors in
-`test_gitdesk_concurrency_and_scale.py`.
 
 ### 7.1 Operation modes and tasks
 

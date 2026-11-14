@@ -25,5 +25,3 @@ report that doesn't match is `Rejected` and reaches no hook.
 ## Consequences
 
 - GitDesk's cancellable operations declare `progress: "Progress"`.
-- The Python prototype checks the data of an operation that declares `progress`, and passes the
-  data of one that doesn't on as it is.

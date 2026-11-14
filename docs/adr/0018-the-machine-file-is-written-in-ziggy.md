@@ -17,8 +17,7 @@ JSON text.
 
 ## Considered options
 
-- **Staying with JSON.** It needs no dependency and every tool reads it, the Python prototype
-  included. It has no comments, no trailing commas and no multi-line strings, and a view looks the
+- **Staying with JSON.** It needs no dependency and every tool reads it. It has no comments, no trailing commas and no multi-line strings, and a view looks the
   same as a map of views.
 - **ZON.** Zig's standard library parses it, and it has comments. It has structs only: a name such
   as `dialog.submit` or `$ref` is written `.@"dialog.submit"`, and a key the format defines looks
@@ -33,9 +32,6 @@ JSON text.
 - The library depends on the Ziggy package, which is at 0.3.0 and not yet stable.
 - A struct key can't contain `$`, so the root's `$defs` is written `.defs`. `$ref`s still say
   `#/$defs/Name`.
-- The Python prototype has no Ziggy parser. `uim-gen --json` writes a JSON copy of a machine;
-  GitDesk checks its copy in as `docs/ux/gitdesk-ui.json`, `zig build json` writes it and
-  `zig build test` fails when it differs from the machine file.
 - Ziggy 0.3.0's dynamic value doesn't say whether a struct or a dictionary was written, so the
   loader can't enforce the convention. It is kept by hand.
 - The loader rejects what the JSON tree can't hold: enum literals, tagged unions, `nan` and `inf`.
