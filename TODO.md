@@ -40,9 +40,6 @@ The machine's types are written in Ziggy schema. `uim-gen` makes Zig types and C
 and the runtime, the host, the executors, the C ABI and the simulator work on those. The compiler
 is a module of its own, and the module an app links reads no Ziggy and holds no JSON.
 
-- [ ] **Out of memory in the host and the C ABI.** `test/oom_test.zig` fails each allocation in
-  turn on a session of the runtime, and `test/typed_test.zig` runs one session of the C ABI out
-  of memory. Nothing fails each allocation of the host in turn.
 - [ ] **Doc comments on types.** Ziggy 0.3.0's schema parser refuses a doc comment above any
   top-level type but the first (`unexpected token`), and Ziggy schema has no other comments, so
   the types of GitDesk's machine have none; their fields do. Report it upstream, and document the

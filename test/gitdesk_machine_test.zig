@@ -249,14 +249,7 @@ const FirstEffect = struct {
 
     fn onEvent(_: ?*anyopaque, _: *const uim.abi.Event) callconv(.c) void {}
 
-    fn onEffect(
-        ctx: ?*anyopaque,
-        _: u64,
-        op_id: u32,
-        _: [*:0]const u8,
-        _: uim.abi.Shaped,
-        _: uim.abi.Shaped,
-    ) callconv(.c) void {
+    fn onEffect(ctx: ?*anyopaque, _: u64, op_id: u32, _: uim.abi.Shaped, _: uim.abi.Shaped) callconv(.c) void {
         const first: *FirstEffect = @ptrCast(@alignCast(ctx.?));
         first.op_id.store(op_id, .release);
         first.seen.set(first.io);
