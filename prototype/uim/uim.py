@@ -537,6 +537,7 @@ class Machine:
         for where, schema in self._schemas():
             p += [f"{where}: {e}" for e in self._unresolved_refs(schema, self.doc)]
         p += self._unsupported_keywords()
+        p += self._without_c_layout()
         if not p:
             p += [f'{self._where(n)}: can\'t be reached from "start" or a task'
                   for n in seen if n not in self._reachable()]
@@ -553,7 +554,7 @@ class Machine:
                 (f"$.views.{v}.actions", view["actions"]) for v, view in self.views.items()]:
             found += [(f"{where}.{a}.payload", spec["payload"]) for a, spec in acts.items() if "payload" in spec]
         for section, keys in (("views", ("params", "viewModel")),
-                              ("operations", ("params", "request", "result", "subject"))):
+                              ("operations", ("params", "request", "result", "subject", "progress"))):
             for name, spec in self.doc[section].items():
                 found += [(f"$.{section}.{name}.{key}", spec[key]) for key in keys if key in spec]
         for name, view in self.views.items():
@@ -706,6 +707,34 @@ class Machine:
         for where, schema in schemas[:1] + [(f"$.$defs.{n}", s) for n, s in self.doc.get("$defs", {}).items()] \
                 + schemas[1:]:
             walk(schema, where)
+        return found
+
+    def _without_c_layout(self) -> list[str]:
+        """A type of the types file (`$defs`) crosses the C ABI as a struct, so an item of a list and
+        a value of a map is a string, a number, a boolean or a type by its name: not a list, a map
+        or a value that may be null (types.zig refuses the same)."""
+        found: list[str] = []
+
+        def plain(schema: Any) -> bool:
+            return isinstance(schema, dict) and ("$ref" in schema or "enum" in schema or
+                                                 schema.get("type") in ("string", "integer", "number", "boolean"))
+
+        def walk(schema: Any, where: str) -> None:
+            if not isinstance(schema, dict):
+                return
+            for name, sub in schema.get("properties", {}).items():
+                walk(sub, f"{where}.{name}")
+            for sub in schema.get("anyOf", []):
+                walk(sub, where)
+            for key, what in (("items", "an item of a list"), ("additionalProperties", "a value of a map")):
+                child = schema.get(key)
+                if isinstance(child, dict):
+                    if not plain(child):
+                        found.append(f"{where}: {what} must be a string, a number, a boolean or a named type")
+                    walk(child, where)
+
+        for name, schema in self.doc.get("$defs", {}).items():
+            walk(schema, f"$.$defs.{name}")
         return found
 
     def _unresolved_refs(self, schema: Any, root: Any = None) -> list[str]:
@@ -1082,9 +1111,9 @@ class Runtime:
         if reason is not None:
             return self._reject(action, reason)
         self.error = None
-        payload = {**spec.get("params", {}), **payload}
         kept = {k: v for k, v in self.top.params.items() if k not in spec.get("drop", [])}
-        params = {**kept, **payload}
+        # `$.payload` is the payload alone: a constant is a param.
+        params = {**kept, **spec.get("params", {}), **payload}
         return self._resolve(spec["do"], action, payload, params, spec.get("then"))
 
     @_guarded
@@ -1152,6 +1181,12 @@ class Runtime:
             return done
         request = self._in_flight(request_id)
         if request is not None:
+            schema = self.machine.operations[request.op].get("progress")
+            if schema is not None:
+                problems = schema_errors(schema, data, self.machine.doc, "data")
+                if problems:
+                    return Rejected(f"progress:{request.op}", "invalid data: " + "; ".join(problems[:3]),
+                                    self._last_shown)
             self._hook("on_progress", request.call, data)
         return self._snapshot()
 

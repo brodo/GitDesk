@@ -1157,6 +1157,7 @@
       "then": "ChangesView",
       "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"},
       "cancellable": true,
+      "progress": {"$ref": "#/$defs/Progress"},
       "result": {"$ref": "#/$defs/RepositoryResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
@@ -1171,6 +1172,7 @@
       "then": "back",
       "errors": {"Form.Invalid": "stay", "Auth.Required": "SignInDialog"},
       "cancellable": true,
+      "progress": {"$ref": "#/$defs/Progress"},
       "result": {"$ref": "#/$defs/StatusResult"},
       "subject": {"$ref": "#/$defs/Subject"}
     },
@@ -1229,6 +1231,7 @@
       "then": "back",
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
+      "progress": {"$ref": "#/$defs/Progress"},
       "result": {"$ref": "#/$defs/StatusResult"},
       "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -1239,6 +1242,7 @@
       "then": "back",
       "errors": {"Git.MergeConflict": "ConflictsDialog", "Auth.Required": "SignInDialog"},
       "cancellable": true,
+      "progress": {"$ref": "#/$defs/Progress"},
       "result": {"$ref": "#/$defs/StatusResult"},
       "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -1249,6 +1253,7 @@
       "then": "back",
       "errors": {"Git.PushRejected": "PushRejectedDialog", "Auth.Required": "SignInDialog"},
       "cancellable": true,
+      "progress": {"$ref": "#/$defs/Progress"},
       "result": {"$ref": "#/$defs/StatusResult"},
       "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -1259,6 +1264,7 @@
       "then": "back",
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
+      "progress": {"$ref": "#/$defs/Progress"},
       "result": {"$ref": "#/$defs/StatusResult"},
       "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}
@@ -1269,6 +1275,7 @@
       "then": "back",
       "errors": {"Auth.Required": "SignInDialog"},
       "cancellable": true,
+      "progress": {"$ref": "#/$defs/Progress"},
       "result": {"$ref": "#/$defs/StatusResult"},
       "request": {"$ref": "#/$defs/Branch"},
       "subject": {"$ref": "#/$defs/Subject"}

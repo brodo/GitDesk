@@ -67,22 +67,13 @@ fn checkTarget(t: m.Target) !void {
     }
 }
 
-test "the machine starts by loading the app state" {
-    // An app core without hooks: every operation becomes an empty request.
-    var app: struct {} = .{};
-    const rt = try uim.Runtime.create(std.testing.allocator, &g.machine, uim.App.of(&app), .{ .check_app = false });
-    defer rt.destroy();
-    const ev = try rt.start();
-    try std.testing.expect(ev == .requested);
-    try std.testing.expectEqualStrings("Op.LoadAppState", ev.requested.call.op_name);
-}
-
 test "the header declares every struct as Zig lays it out" {
     @setEvalBranchQuota(100_000);
     var structs: usize = 0;
     inline for (comptime std.meta.declarations(g.c)) |name| {
         const declared = @field(g.c, name);
-        if (@typeInfo(declared) != .@"struct") continue;
+        // The header leaves out what no value of the ABI uses, such as the state.
+        if (!@hasDecl(h, "gd_" ++ name)) continue;
         const in_c = @field(h, "gd_" ++ name);
         try std.testing.expectEqual(@sizeOf(declared), @sizeOf(in_c));
         inline for (@typeInfo(declared).@"struct".field_names) |field|
@@ -99,15 +90,9 @@ test "the header numbers views and operations as the machine does" {
 }
 
 test "every operation has the Zig types of its executor, and every type compiles" {
-    const ops = @typeInfo(g.Op).@"struct".decl_names;
     const names = @typeInfo(g.Operation).@"enum".field_names;
-    try std.testing.expectEqual(names.len, ops.len);
-    inline for (names) |name| {
-        const op = @field(g.Op, name);
-        try std.testing.expectEqualStrings(name, op.name);
-        _ = @sizeOf(op.Request);
-        _ = @sizeOf(op.Result);
-    }
+    inline for (.{ g.Request, g.Result, g.Subject, g.Progress }) |U|
+        try std.testing.expectEqual(names.len, @typeInfo(U).@"union".field_names.len);
     try std.testing.expectEqual(g.machine.error_data.len, @typeInfo(g.Failure).@"union".field_names.len);
     inline for (@typeInfo(g.types).@"struct".decl_names) |name| _ = @sizeOf(@field(g.types, name));
     inline for (.{
@@ -117,21 +102,21 @@ test "every operation has the Zig types of its executor, and every type compiles
     _ = g.actionConstants(null, 0);
 }
 
-test "every value the machine describes crosses the C ABI as a struct" {
-    const mach = g.machine;
-    for (mach.views) |v| {
-        try std.testing.expect(v.view_model.?.layout != null);
-        if (v.params) |s| try std.testing.expect(s.layout != null);
-        for (v.lists) |l| try std.testing.expect(l.item.layout != null);
-        for (v.actions) |a| if (a.payload) |s| try std.testing.expect(s.layout != null);
-    }
-    for (mach.global) |a| if (a.payload) |s| try std.testing.expect(s.layout != null);
-    for (mach.operations) |op| inline for (.{ "request", "result", "subject" }) |key| {
-        if (@field(op, key)) |s| try std.testing.expect(s.layout != null);
+test "every value the machine describes has a C type, and the header declares it" {
+    @setEvalBranchQuota(100_000);
+    inline for (.{
+        g.ViewParams, g.ViewModel, g.Request, g.Result, g.Subject, g.Fields, g.Notification, g.Item, g.Failure,
+    }) |U| inline for (@typeInfo(U).@"union".field_types) |Case| {
+        if (Case == void) continue;
+        _ = @sizeOf(uim.cabi.Held(Case));
+        if (@typeInfo(Case) == .@"struct" and @typeInfo(Case).@"struct".field_names.len != 0) {
+            const short = comptime blk: {
+                const name = @typeName(Case);
+                break :blk name[std.mem.lastIndexOfScalar(u8, name, '.').? + 1 ..];
+            };
+            try std.testing.expect(@hasDecl(h, "gd_" ++ short));
+        }
     };
-    for (mach.error_data) |d| try std.testing.expect(d.schema.layout != null);
-    for (mach.notifications) |n| try std.testing.expect(n.schema.layout != null);
-    for (mach.form_fields) |f| try std.testing.expect(f.?.layout != null);
 }
 
 test "every condition compiles on the machine's types and runs on an empty state" {
@@ -163,4 +148,137 @@ test "every condition compiles on the machine's types and runs on an empty state
         try std.testing.expect(c.invariantHolds(@fromBackingInt(@intCast(i)), .{ .state = state, .view = no_view }));
     try std.testing.expect(!c.invariantHolds(.RepositoryViewsNeedRepository, .{ .state = state, .view = view }));
     try std.testing.expect(held != 0);
+}
+
+/// An app core whose state, requests, subjects and view models are all zero.
+const EmptyApp = struct {
+    const R = uim.Runtime(g);
+
+    pub fn state(_: *EmptyApp, _: std.mem.Allocator) !R.State {
+        return std.mem.zeroes(R.State);
+    }
+
+    pub fn prepare(_: *EmptyApp, _: std.mem.Allocator, call: *const R.OpCall) !R.Prepared {
+        return .{ .request = zeroCase(g.Request, call.op) };
+    }
+
+    pub fn subject(_: *EmptyApp, _: std.mem.Allocator, call: *const R.OpCall) !g.Subject {
+        return zeroCase(g.Subject, call.op);
+    }
+
+    pub fn viewModel(_: *EmptyApp, _: std.mem.Allocator, frame: R.Frame) !g.ViewModel {
+        return zeroCase(g.ViewModel, frame.view);
+    }
+
+    fn zeroCase(comptime U: type, tag: std.meta.Tag(U)) U {
+        switch (tag) {
+            inline else => |t| return @unionInit(U, @tagName(t), std.mem.zeroes(@FieldType(U, @tagName(t)))),
+        }
+    }
+};
+
+test "the typed runtime runs the machine: start, a result, an action, a task, a notification and a query" {
+    const R = EmptyApp.R;
+    var app: EmptyApp = .{};
+    const rt = try R.create(std.testing.allocator, R.App.of(&app), .{});
+    defer rt.destroy();
+    // The machine starts with a blocking request and shows its first view when it ends.
+    const first = (try rt.start()).requested;
+    try std.testing.expectEqual(.@"Op.LoadAppState", first.call.op);
+    const loaded = EmptyApp.zeroCase(g.Result, first.call.op);
+    const shown = (try rt.resolve(first.call.id, .{ .result = loaded })).shown;
+    try std.testing.expectEqual(shown.view, rt.top().?.view);
+    try std.testing.expect(shown.actions.len != 0);
+    for (try rt.availableActions()) |action| try std.testing.expect(try rt.isAvailable(action));
+    _ = try rt.violatedInvariants();
+    _ = try rt.send(shown.actions[0], .{}, shown.revision);
+    _ = try rt.takeStarted();
+    _ = try rt.refresh();
+    inline for (@typeInfo(g.Task).@"enum".field_names) |name| _ = try rt.startTask(@field(g.Task, name));
+    inline for (@typeInfo(g.Notification).@"union".field_names) |name| {
+        const data = std.mem.zeroes(@FieldType(g.Notification, name));
+        _ = try rt.notify(@unionInit(g.Notification, name, data));
+    }
+    inline for (@typeInfo(g.Fields).@"union".field_names) |name| {
+        const fields = std.mem.zeroes(@FieldType(g.Fields, name));
+        _ = try rt.edit(@unionInit(g.Fields, name, fields), null);
+    }
+    inline for (@typeInfo(g.List).@"enum".field_names) |name| {
+        _ = rt.slice(@field(g.List, name), 0, 1, null) catch |e| try std.testing.expectEqual(error.NoSuchList, e);
+    }
+}
+
+/// A core of GitDesk's machine without an app behind it, for the C ABI.
+const Project = struct {
+    app_core: EmptyApp = .{},
+
+    pub const machine = g;
+
+    pub fn allocator() std.mem.Allocator {
+        return std.testing.allocator;
+    }
+
+    pub fn create(gpa: std.mem.Allocator, _: std.Io) !*Project {
+        const p = try gpa.create(Project);
+        p.* = .{};
+        return p;
+    }
+
+    pub fn destroy(p: *Project) void {
+        std.testing.allocator.destroy(p);
+    }
+
+    pub fn app(p: *Project) EmptyApp.R.App {
+        return .of(&p.app_core);
+    }
+};
+
+/// The first effect the shell is asked to run.
+const FirstEffect = struct {
+    io: std.Io,
+    op_id: std.atomic.Value(u32) = .init(std.math.maxInt(u32)),
+    seen: std.Io.Event = .unset,
+
+    fn onEvent(_: ?*anyopaque, _: *const uim.abi.Event) callconv(.c) void {}
+
+    fn onEffect(
+        ctx: ?*anyopaque,
+        _: u64,
+        op_id: u32,
+        _: [*:0]const u8,
+        _: uim.abi.Shaped,
+        _: uim.abi.Shaped,
+    ) callconv(.c) void {
+        const first: *FirstEffect = @ptrCast(@alignCast(ctx.?));
+        first.op_id.store(op_id, .release);
+        first.seen.set(first.io);
+    }
+};
+
+test "the C ABI runs the machine: the shell is asked to load the app state" {
+    @setEvalBranchQuota(100_000);
+    const C = uim.abi.Abi(Project);
+    // Every function of the ABI compiles on the machine's types.
+    inline for (uim.abi.function_names) |name| _ = &@field(C, name);
+    var first: FirstEffect = .{ .io = std.testing.io };
+    const core = C.create(FirstEffect.onEvent, FirstEffect.onEffect, &first).?;
+    defer C.destroy(core);
+    C.start(core);
+    try first.seen.waitTimeout(first.io, .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } });
+    try std.testing.expectEqual(@backingInt(g.Operation.@"Op.LoadAppState"), first.op_id.load(.acquire));
+}
+
+test "the simulator makes values of every type of the machine" {
+    @setEvalBranchQuota(1_000_000);
+    const S = uim.sim.Simulation(g);
+    var app: EmptyApp = .{};
+    var nothing: struct {} = .{};
+    for (0..3) |seed| {
+        const rt = try EmptyApp.R.create(std.testing.allocator, .of(&app), .{});
+        defer rt.destroy();
+        var simulator: S.Simulator = .init(std.testing.allocator, rt, .of(&nothing), seed, .{});
+        defer simulator.deinit();
+        // An app core that does nothing may break an invariant; the run must only get that far.
+        if (try simulator.run(80)) |violation| violation.deinit();
+    }
 }

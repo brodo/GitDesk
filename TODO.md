@@ -37,37 +37,33 @@ below them.
 
 ### Types in Ziggy schema ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md))
 
-The machine's types are written in Ziggy schema, the loader reads them, the C structs and the
-machine's Zig types are made of them, and `uim-gen --json` writes JSON Schema made of them.
-The runtime and the host still work on `std.json.Value` and check it against that
-JSON Schema.
+The machine's types are written in Ziggy schema. `uim-gen` makes Zig types and C structs of them,
+and the runtime, the host, the executors, the C ABI and the simulator work on those. The compiler
+is a module of its own, and the module an app links reads no Ziggy and holds no JSON.
 
-- [ ] **Typed runtime** ([ADR 0025](docs/adr/0025-the-typed-core-has-one-context-and-no-dynamic-values.md)).
-  `Runtime(M)` generic over the generated machine, on Zig structs instead of `std.json.Value`;
-  drop the JSON Schema validator and the debug-build checks of the app core. Actions build a
-  `Context` and a `Payload` (`typed.merge`, `actionConstants`), views and operations take their
-  params from it (`typed.pick`), the App hooks take and return the generated unions (`ViewModel`,
-  `Result`, …), and conditions are the generated `conditions`
-  ([ADR 0026](docs/adr/0026-the-core-works-on-zig-structs-and-the-abi-converts.md)).
-- [ ] **Host and C ABI.** Replace `cstruct.zig`'s conversion with generated functions. `{:}T`
-  crosses as a pointer and a count of `{key, value}` entries, so every value with a type is a C
-  struct and JSON text leaves the ABI. `uim-gen` writes a copy function per C struct that copies a
-  value passed in into core-owned memory and checks what a type can't hold (enum values out of
-  range, `NULL` strings, invalid UTF-8) and turns it into the core's Zig struct, and one that
-  writes a Zig struct as a C struct into an event's buffers (ADR 0026).
-- [ ] **Typed executors.** Drop the adapter of `Executor.typed`; executors take and return the
-  generated types.
-- [ ] **Simulator.** Make random values from the types.
-- [ ] **Tests.** Generate the small machines of the tests at build time instead of loading them
-  from strings.
-- [ ] **The compiler apart from the runtime** (ADR 0026). `load`, `check`, `types` and `gen*` go
-  into a module of `uim-gen` and the checker tests. The `uim` module an app links keeps the
-  tables, the runtime, the host, the C ABI and the simulator, without Ziggy, and `m.Machine` drops
-  what only a loaded machine needs (the JSON text of `Schema`, `defs`, `doc`).
+- [ ] **Out of memory in the host and the C ABI.** `test/oom_test.zig` fails each allocation in
+  turn on a session of the runtime, and `test/typed_test.zig` runs one session of the C ABI out
+  of memory. Nothing fails each allocation of the host in turn.
 - [ ] **Doc comments on types.** Ziggy 0.3.0's schema parser refuses a doc comment above any
   top-level type but the first (`unexpected token`), and Ziggy schema has no other comments, so
   the types of GitDesk's machine have none; their fields do. Report it upstream, and document the
   types once it is fixed.
+
+### Simpler core, fewer copies (ADRs 0030 to 0034)
+
+- [ ] **One copy per value** ([ADR 0030](docs/adr/0030-the-runtime-and-the-host-copy-a-value-once.md)).
+  One copy of context and payload per request, frames freed when the next message begins,
+  counted requests in place of the job's copy, `slice` into the caller's arena, no `shown` in
+  `Rejected`.
+- [ ] **`Payload` as a union** ([ADR 0031](docs/adr/0031-a-payload-is-a-union-of-the-payload-types.md)).
+  Generator, runtime, C ABI and simulator; `Schema` becomes a type's index.
+- [ ] **Requests through `takeStarted` only** ([ADR 0032](docs/adr/0032-requests-leave-the-runtime-one-way.md)).
+- [ ] **The compiler's own form of a machine** ([ADR 0033](docs/adr/0033-the-compiler-has-its-own-form-of-a-machine.md)).
+  It holds the type docs and the action constants; the tables shrink to what the runtime indexes.
+- [ ] **Ids on the C ABI** ([ADR 0034](docs/adr/0034-the-c-abi-takes-ids-not-names.md)). Constants
+  for actions, forms, notification kinds and lists in the header; `sendFrom` goes.
+- [ ] **Small things.** `Runtime.Options` is empty; the comment at the top of
+  `uim/src/compiler/main.zig` still speaks of notes about JSON text.
 
 ### Open questions
 

@@ -1036,6 +1036,28 @@ class SchemaSubset(unittest.TestCase):
                                     '$.$defs.Name: "maxLength" is not supported in schemas',
                                     '$.views.Home.actions.a.payload.list: "oneOf" is not supported in schemas'])
 
+    def test_a_type_holds_lists_and_maps_of_what_has_a_c_layout(self):
+        d = doc({"Home": main({"a": {"do": "back"}})})
+        item = {"$ref": "#/$defs/Item"}
+        d["$defs"] = {
+            "Item": {"type": "object", "properties": {"tags": {"type": "array", "items": {"type": "string"}}}},
+            "Fine": {"type": "object", "properties": {
+                "items": {"type": "array", "items": item},
+                "labels": {"anyOf": [{"type": "object", "additionalProperties": {"type": "integer"}},
+                                     {"type": "null"}]}}},
+            "Bad": {"type": "object", "properties": {
+                "nested": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}},
+                "nullable": {"type": "array", "items": {"type": ["string", "null"]}},
+                "lists": {"type": "object", "additionalProperties": {"type": "array", "items": item}}}},
+        }
+        with self.assertRaises(MachineError) as cm:
+            Machine(d, FORMAT_SCHEMA)
+        rest = " must be a string, a number, a boolean or a named type"
+        self.assertEqual(str(cm.exception).split("\n  ")[1:],
+                         ["$.$defs.Bad.nested: an item of a list" + rest,
+                          "$.$defs.Bad.nullable: an item of a list" + rest,
+                          "$.$defs.Bad.lists: a value of a map" + rest])
+
 
 if __name__ == "__main__":
     unittest.main()

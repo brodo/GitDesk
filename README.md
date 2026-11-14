@@ -40,16 +40,20 @@ and the Zig library the core will be built on.
 - **The UI machine** of GitDesk is complete for the UI in the catalog: 62 views, 68 operations,
   17 forms, one background task (`AutoFetch`) and 5 invariants. Both checkers accept it.
 - **The Python prototype** in [prototype/uim](prototype/uim/README.md) runs the machine with a
-  Python app core against a fake git and a fake shell. It is the executable reference for the
-  architecture and the format: app-core journeys, integration tests, concurrency and paging tests,
-  and random simulation with invariants. `demo.py` lets you click through the UI in a terminal.
+  Python app core against a fake git and a fake shell. It is frozen: the Zig library is the
+  reference for the format, and the prototype shows the architecture and GitDesk's app core:
+  app-core journeys, integration tests, concurrency and paging tests, and random simulation with
+  invariants. `demo.py` lets you click through the UI in a terminal.
 - **The uim library in Zig** is written and tested: the loader and checker, the runtime, the
   simulator, the host (the core thread with executors, shell effects, timers and cancelling) and
-  the C ABI. `uim-gen` turns a machine and its types into Zig tables, a C header with a struct for
-  every value that crosses the ABI, typed Zig interfaces for executors, and the machine's JSON
-  form.
-- **GitDesk's Zig build** compiles the machine, writes `gitdesk.h` and the executor types, and
-  tests that they agree with each other and with the checked-in JSON.
+  the C ABI. `uim-gen` turns a machine and its types into Zig tables, the machine's Zig types, a
+  C header with a struct for every value that crosses the ABI, and the machine's JSON form. The
+  core works on those Zig types from the app core to the executors
+  ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md)); a value crosses the
+  ABI as the C struct of its type.
+- **GitDesk's Zig build** compiles the machine, writes `gitdesk.h` and the machine's Zig types,
+  and tests that they agree with each other and with the checked-in JSON, and that the runtime,
+  the C ABI and the simulator run the machine.
 
 Not there yet:
 
@@ -58,10 +62,6 @@ Not there yet:
 - **The shells.** None of the three exists.
 - **Several windows** ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
   are decided but not implemented in the library.
-- **A typed core** ([ADR 0024](docs/adr/0024-machine-types-are-written-in-ziggy-schema.md)). The
-  machine's types are written in Ziggy schema and the C structs are made of them, but the runtime,
-  the host and the executors still work on `std.json.Value` and check it against JSON Schema made
-  from the types.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
 
