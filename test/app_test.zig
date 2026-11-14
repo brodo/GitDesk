@@ -1,0 +1,6 @@
+//! The journeys through GitDesk's app core, by slice of the app, and the
+//! simulation of it.
+
+test {
+    _ = @import("journey_start.zig");
+}

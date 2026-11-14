@@ -12,7 +12,8 @@ const State = t.State;
 pub const machine: uim.Machine = .{
     .start = .to(.@"Op.LoadAppState"),
     .state = t.State,
-    .other_errors = &.{.@"Git.Failed"},
+    // `Input.Invalid`: the app core refuses a payload that holds what its type can't rule out.
+    .other_errors = &.{ .@"Git.Failed", .@"Input.Invalid" },
     .conditions = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
     .error_data = &.{
@@ -1159,6 +1160,7 @@ pub const machine: uim.Machine = .{
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.Repository,
+            .request = t.RepositoryAlias,
             .result = t.StatusResult,
             .subject = t.Subject,
         },

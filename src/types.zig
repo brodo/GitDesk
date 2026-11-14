@@ -688,6 +688,14 @@ pub const AppState = struct {
     identity: ?Identity = null,
     /// What is left out keeps its default.
     settings: ?Settings = null,
+    /// The repositories that are shown under another name than the last part of their path.
+    aliases: []const RepositoryAlias = &.{},
+};
+
+pub const RepositoryAlias = struct {
+    /// The path of the repository.
+    repository: []const u8,
+    alias: []const u8,
 };
 
 pub const Account = struct {

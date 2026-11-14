@@ -43,4 +43,31 @@ pub fn build(b: *std.Build) void {
         }),
     });
     test_step.dependOn(&b.addRunArtifact(machine_tests).step);
+
+    // GitDesk's app core: the pure part of the core the runtime runs the machine against.
+    const app = b.createModule(.{
+        .root_source_file = b.path("src/app.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "uim", .module = uim },
+            .{ .name = "gitdesk_machine", .module = machine },
+        },
+    });
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
+
+    // The journeys through the app core and its simulation, with no host and no executor.
+    const app_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/app_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "uim", .module = uim },
+                .{ .name = "gitdesk_machine", .module = machine },
+                .{ .name = "gitdesk_app", .module = app },
+            },
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(app_tests).step);
 }
