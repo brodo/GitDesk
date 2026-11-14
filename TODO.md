@@ -51,7 +51,7 @@ is a module of its own, and the module an app links reads no Ziggy and holds no 
 
 ### Simpler core, fewer copies (ADRs 0030 to 0034)
 
-- [ ] **One copy per value** ([ADR 0030](docs/adr/0030-the-runtime-and-the-host-copy-a-value-once.md)).
+- [x] **One copy per value** ([ADR 0030](docs/adr/0030-the-runtime-and-the-host-copy-a-value-once.md)).
   One copy of context and payload per request, frames freed when the next message begins,
   counted requests in place of the job's copy, `slice` into the caller's arena, no `shown` in
   `Rejected`.

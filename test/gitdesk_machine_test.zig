@@ -203,8 +203,10 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
         const fields = std.mem.zeroes(@FieldType(g.Fields, name));
         _ = try rt.edit(@unionInit(g.Fields, name, fields), null);
     }
+    var window: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer window.deinit();
     inline for (@typeInfo(g.List).@"enum".field_names) |name| {
-        _ = rt.slice(@field(g.List, name), 0, 1, null) catch |e| try std.testing.expectEqual(error.NoSuchList, e);
+        _ = rt.slice(window.allocator(), @field(g.List, name), 0, 1, null) catch |e| try std.testing.expectEqual(error.NoSuchList, e);
     }
 }
 
