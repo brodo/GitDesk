@@ -291,7 +291,8 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
   is done, the repositories, the current one, their aliases and how a diff is shown. The
   executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
-  …), to a temporary file that then takes its place. It lives in the folder the shell names in
+  …), to a temporary file that is synced to the disk and then takes its place. It lives in the
+  folder the shell names in
   `gd_settings`, which must be absolute. At the start the app core reads it, then the identity,
   then the status of the repository that was current, then of each other one until one opens: a
   repository whose folder is gone stays in the list.

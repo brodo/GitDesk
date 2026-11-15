@@ -4,7 +4,7 @@
 //! is given (docs/adr/0042-executors-run-the-git-command-line.md).
 //!
 //! The file is read once and written whole after every change, to a
-//! temporary file that then takes its place. A file that is missing is a
+//! temporary file that is synced to the disk and then takes its place. A file that is missing is a
 //! fresh state; one that can't be read fails the start.
 
 const std = @import("std");
@@ -35,7 +35,7 @@ pub const Error = error{
     /// The file is there and is not what GitDesk wrote.
     StateUnreadable,
 } || Allocator.Error || Io.Cancelable || Io.Dir.ReadFileAllocError || Io.Dir.WriteFileError ||
-    Io.Dir.RenameError || Io.Dir.CreateDirPathError;
+    Io.File.SyncError || Io.Dir.RenameError || Io.Dir.CreateDirPathError;
 
 pub const Store = struct {
     gpa: Allocator,
@@ -107,7 +107,14 @@ pub const Store = struct {
         try cwd.createDirPath(io, store.dir);
         const path = try std.fs.path.join(arena, &.{ store.dir, file_name });
         const temporary = try std.fs.path.join(arena, &.{ store.dir, file_name ++ ".tmp" });
-        try cwd.writeFile(io, .{ .sub_path = temporary, .data = text });
+        {
+            // The text is on the disk before the file takes the place of the old one: a crash
+            // in between leaves the old state, not an empty file that fails the next start.
+            var file = try cwd.createFile(io, temporary, .{});
+            defer file.close(io);
+            try file.writeStreamingAll(io, text);
+            try file.sync(io);
+        }
         try cwd.rename(temporary, cwd, path, io);
         if (store.text) |old| store.gpa.free(old);
         store.text = text;
