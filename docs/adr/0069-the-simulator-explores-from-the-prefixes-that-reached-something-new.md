@@ -1,0 +1,96 @@
+# The simulator explores from the prefixes that reached something new
+
+A random session starts at the first view every time
+([ADR 0012](0012-invariants-checked-by-simulation.md)). A view behind four right choices is
+reached by few seeds, and each of them spends its messages near the start. Nothing says what a
+run of seeds never reached, so a part of the machine no session entered looks the same as one
+that holds its invariants.
+
+The machine's tables are complete at compile time, so what there is to reach can be counted, and
+a session is already kept as steps that replay without the seed.
+
+- **The machine has points, and the simulator counts the ones a session reached.** A point is
+  one thing of the tables that happened, `Simulation(M).Point`, a union named with the machine's
+  enums:
+  - a view was shown,
+  - an action a view accepts was sent there while available,
+  - a case of a route was taken, or its `otherwise`,
+  - an effect was asked for, ended with a result, or ended with an error,
+  - an operation ended, or took one of its error routes, or one of the machine's,
+  - a task was started,
+  - a notification of a kind was sent.
+
+  `Simulation(M).points` lists them all, built at compile time from the tables.
+- **The runtime says which way it went.** A view, an action, an effect and its outcome are seen
+  from outside. A case of a route and an error route are not, so a runtime takes an optional
+  `probe`, which it tells each case and each error route it takes. A runtime without one tells
+  nothing: a host and the C ABI set none.
+- **A prefix is the steps that first reached a point.** When a message reaches a point no
+  session reached before, the simulator keeps the steps up to that message, with their
+  deferral decisions, as a prefix. A point has one prefix; a shorter session that reaches it
+  later takes its place. The start alone is the first prefix, so the corpus holds at most one
+  prefix per point.
+- **A round replays a prefix and goes on from its end.** `explore(gpa, maker, seed, budget)`
+  runs rounds. Each makes a fresh core, replays one prefix, sends `budget.messages` random
+  messages after it and lets every request finish, with the invariants checked after every
+  message as in a random session. `budget.rounds` bounds the rounds; the exploration ends
+  before that when every point is reached.
+- **The choices follow what is left.** A prefix is chosen by weight: more for one whose last
+  view has an action that was never sent, less each time it was chosen and found nothing. After
+  the prefix, among the available actions those never sent in their view come first, and an
+  effect is failed first with an error it has not ended with. The rest stays random, so the
+  order of results, the edits and the changes from outside vary as before.
+- **A prefix that replays differently is a violation.** Every step of a prefix applies when it
+  is replayed, and its last message reaches its point again: the core is deterministic. A step
+  that is skipped, or a point that is not reached, is reported as two runs that differ are.
+- **One seed drives the exploration.** The choice of prefixes and every message after them come
+  from the seed, so the same seed and budget give the same rounds, the same corpus and the same
+  result. A violation carries the steps of its round, the prefix and what followed, and
+  `shrink` and `replay` take it as they take one of `simulate`.
+- **The result says what was not reached.** `explore` returns the violation, if there is one,
+  and a `Coverage`: the points reached, with the prefix of each, and the points not reached. A
+  project's test says which points it accepts as not reached, as values of `Point`, and fails
+  on any other, and on an accepted one that was reached.
+- **`simulate` stays.** A random session from the start is a round with the first prefix.
+  `simulate`, `replay` and `shrink` keep their signatures.
+
+## Considered options
+
+- **More seeds, or longer sessions.** The messages still spread evenly over the views near the
+  start, and still nothing says what was never reached.
+- **Points seen from outside only.** Views, actions and effects need no probe. A route and an
+  error route are where a machine branches, and a case nobody took is what the count is for.
+- **Coverage of the code,** as a fuzzer instruments branches. It follows the compiler and the
+  build, not the machine, and a branch says nothing a reader of the machine file can look up.
+- **A prefix per state of the core.** The live state and the world are unbounded, so the corpus
+  is too, and two states that differ in a commit message count as two places. The tables are
+  finite and name what a reader knows.
+- **Points of the project,** from a hook of its `World`, such as a repository in a conflict.
+  What the world can be is not part of the machine, and a project that needs such a state
+  reached states it as an invariant's precondition or writes a journey.
+- **A snapshot of the core in place of a replay.** A core, its app core and its world would
+  each need a copy that shares nothing. A replay costs the length of the prefix, in a core that
+  runs a message in microseconds, and checks that the core is deterministic on the way.
+- **Shrink a prefix when it is kept.** Each shrink replays the prefix many times, for every new
+  point. A shorter session that reaches the point replaces the prefix for nothing.
+- **Fail the test below a share of the points.** A number hides which points are missing, and
+  a new view lowers it without anyone deciding to leave the view out.
+- **Only weights for the actions, no prefixes.** A session that prefers what is new still
+  starts at the first view and has to find its way back with every seed.
+
+## Consequences
+
+- `uim/src/sim.zig` gets `Point`, `points`, `Coverage`, `Budget` and `explore`, and
+  `uim/src/runtime.zig` the `probe`. `uim/test/sim_test.zig` explores a test machine with a
+  view behind several choices, which random sessions of the same number of messages don't
+  reach, and one whose core answers a prefix differently the second time.
+- `test/simulation_test.zig` explores GitDesk with one seed and a budget in place of 30 seeds of
+  300 messages, lists the points it accepts as not reached, and prints the others with the
+  violation's steps when it fails.
+- A point GitDesk's fake git can't reach is listed in the test until the world can: the list
+  is what the simulation leaves out.
+- A new view, action, route case or effect fails the test until a round reaches it or the test
+  accepts it.
+- `uim/docs/architecture.md` §5.1 and `docs/architecture.md` §5.1 describe points, prefixes and
+  rounds, and [ADR 0012](0012-invariants-checked-by-simulation.md) names exploration beside
+  the random session.
