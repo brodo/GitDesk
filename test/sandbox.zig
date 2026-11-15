@@ -1,11 +1,13 @@
 //! A place for tests with real git: a temporary folder outside every
-//! repository, with an environment in which git reads no config of the
-//! user or of the system and never looks for a repository above the folder.
-//! It holds the executors as a core has them, and runs one on a test job
-//! of the library, without a host. A test that needs git is skipped if there is none on
-//! the `PATH`.
+//! repository, with settings in which git's home and config home are in the
+//! folder, so git reads and writes no global config of the user. It holds
+//! the executors as a core has them, and runs one on a test job of the
+//! library, without a host. The harness finds git on the `PATH` of the test
+//! process, as a shell would; a test that needs git is skipped if there is
+//! none.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Environ = std.process.Environ;
@@ -14,6 +16,23 @@ pub const exec = core.exec;
 pub const M = exec.M;
 pub const t = exec.t;
 pub const Host = exec.Host;
+
+/// Where git keeps the global config in the sandbox: in its home.
+pub const global_config = "home/.gitconfig";
+
+/// The first file named `git` (`git.exe` on Windows) in a folder of
+/// `search_path` that can be run, the way a shell looks for it.
+pub fn findGit(arena: Allocator, io: Io, search_path: []const u8) !?[]const u8 {
+    const windows = builtin.os.tag == .windows;
+    var folders = std.mem.tokenizeScalar(u8, search_path, if (windows) ';' else ':');
+    while (folders.next()) |folder| {
+        if (!std.fs.path.isAbsolute(folder)) continue;
+        const file = try std.fs.path.join(arena, &.{ folder, if (windows) "git.exe" else "git" });
+        Io.Dir.cwd().access(io, file, .{ .execute = !windows }) catch continue;
+        return file;
+    }
+    return null;
+}
 
 pub const Sandbox = struct {
     gpa: Allocator,
@@ -24,7 +43,14 @@ pub const Sandbox = struct {
     root: []const u8,
     /// Where the app's state lives.
     state_dir: []const u8,
-    env: Environ.Map,
+    /// The git program the harness found.
+    git_program: []const u8,
+    /// What git runs with: the `PATH` of the test process, and a home, a
+    /// config home and a folder for temporary files in the sandbox.
+    git_environment: t.GitEnvironment,
+    /// What the commands of the harness run with: git's, without a
+    /// repository above the sandbox.
+    harness_env: Environ.Map,
     executors: *exec.Executors,
     /// Why the last call of an executor failed.
     failure: ?Host.OpError = null,
@@ -41,11 +67,12 @@ pub const Sandbox = struct {
             .arena_state = .init(gpa),
             .root = undefined,
             .state_dir = undefined,
-            .env = .init(gpa),
+            .git_program = undefined,
+            .git_environment = .{},
+            .harness_env = undefined,
             .executors = undefined,
         };
         errdefer s.arena_state.deinit();
-        errdefer s.env.deinit();
         const a = s.arena();
 
         var process_env = try std.testing.environ.createMap(gpa);
@@ -64,31 +91,31 @@ pub const Sandbox = struct {
         s.root = try a.dupe(u8, buffer[0..try dir.realPath(io, &buffer)]);
         s.state_dir = try s.path("state");
 
-        // Nothing of the user's environment but the PATH git is found on.
-        try s.env.put("PATH", process_env.get("PATH") orelse "/usr/local/bin:/usr/bin:/bin");
-        try s.env.put("HOME", try s.path("home"));
-        try s.env.put("XDG_CONFIG_HOME", try s.path("home/.config"));
-        try s.env.put("GIT_CONFIG_GLOBAL", try s.path("gitconfig"));
-        try s.env.put("GIT_CONFIG_NOSYSTEM", "1");
-        try s.env.put("GIT_CEILING_DIRECTORIES", s.root);
-        try s.env.put("TMPDIR", s.root);
-        try cwd.createDirPath(io, try s.path("home"));
-        try s.write("gitconfig", "[init]\n\tdefaultBranch = main\n");
-
-        s.executors = try exec.Executors.create(gpa, .{ .env = &s.env, .state_dir = s.state_dir });
-        errdefer s.executors.destroy();
-        var version: exec.git.Run = .{ .git = &s.executors.git, .io = io, .arena = a, .cwd = s.root };
-        _ = version.out(&.{"--version"}) catch |e| switch (e) {
-            error.GitNotFound => return error.SkipZigTest,
-            else => return e,
+        // Nothing of the user's environment but the PATH git and its helpers are found on.
+        const search_path = try a.dupe(u8, process_env.get("PATH") orelse "/usr/local/bin:/usr/bin:/bin");
+        s.git_program = try findGit(a, io, search_path) orelse return error.SkipZigTest;
+        s.git_environment = .{
+            .searchPath = search_path,
+            .home = try s.path("home"),
+            .xdgConfigHome = try s.path("home/.config"),
+            .tempDir = s.root,
         };
+        try s.write(global_config, "[init]\n\tdefaultBranch = main\n");
+
+        s.executors = try exec.Executors.create(gpa, s.options());
+        errdefer s.executors.destroy();
+        s.harness_env = try s.executors.git.env.clone(gpa);
+        errdefer s.harness_env.deinit();
+        try s.harness_env.put("GIT_CEILING_DIRECTORIES", s.root);
+        var version: exec.git.Run = .{ .git = &s.executors.git, .io = io, .arena = a, .cwd = s.root };
+        _ = try version.out(&.{"--version"});
         return s;
     }
 
     pub fn destroy(s: *Sandbox) void {
         s.executors.destroy();
         s.clean(s.root);
-        s.env.deinit();
+        s.harness_env.deinit();
         s.arena_state.deinit();
         s.gpa.destroy(s);
     }
@@ -106,7 +133,12 @@ pub const Sandbox = struct {
     /// The executors again, as after a restart of the app: with the state the file holds.
     pub fn restart(s: *Sandbox) !void {
         s.executors.destroy();
-        s.executors = try exec.Executors.create(s.gpa, .{ .env = &s.env, .state_dir = s.state_dir });
+        s.executors = try exec.Executors.create(s.gpa, s.options());
+    }
+
+    /// What the executors are created with, as a core creates them from its settings.
+    pub fn options(s: *Sandbox) exec.Options {
+        return .{ .git = s.git_program, .git_environment = s.git_environment, .state_dir = s.state_dir };
     }
 
     /// The absolute path of `sub` in the sandbox.
@@ -142,6 +174,7 @@ pub const Sandbox = struct {
             .io = s.io,
             .arena = s.arena(),
             .cwd = try s.path(sub),
+            .env = &s.harness_env,
         };
         return run.out(args) catch |e| {
             std.debug.print("git {s} in {s} failed: {s}\n", .{ args[0], sub, run.cause });
@@ -156,6 +189,7 @@ pub const Sandbox = struct {
             .io = s.io,
             .arena = s.arena(),
             .cwd = try s.path(sub),
+            .env = &s.harness_env,
         };
         try std.testing.expectError(error.GitFailed, run.out(args));
     }

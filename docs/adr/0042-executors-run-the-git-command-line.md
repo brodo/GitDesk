@@ -12,8 +12,8 @@ names.
   `git for-each-ref` and `git log` with a format GitDesk spells out, `git push --porcelain`,
   exit codes. What git prints for people is passed on as the cause of an error and never read.
 - **The environment keeps git quiet and the same everywhere.** `GIT_TERMINAL_PROMPT=0`,
-  `LC_ALL=C`, no pager and no editor are set on top of the environment the shell hands the core
-  ([ADR 0051](0051-a-shell-hands-a-core-its-environment-and-the-host-says-its-rules-in-types.md)). A status
+  `LC_ALL=C`, no pager and no editor are set beside the variables the settings name
+  ([ADR 0056](0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)). A status
   is read with `--no-optional-locks`, so it never takes the lock of the index from a command the
   user runs in a terminal.
 - **git looks for a repository in the working tree and not above it.** A command runs with
@@ -29,10 +29,8 @@ names.
   `busy`, which the machine checks. A fetch that does start waits for its turn like any other
   work, behind a commit for example.
 - **The app's state is `state.json`** in the folder the shell names in `gd_settings`
-  ([ADR 0048](0048-a-core-gets-settings-and-the-environment-and-a-job-needs-no-host.md)), or
-  else in GitDesk's folder where the platform keeps the data of an app: `~/Library/Application
-  Support/GitDesk`, `%APPDATA%\GitDesk`, `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk`.
-  It holds whether the onboarding is done, the repositories, the current one, their aliases and
+  ([ADR 0048](0048-a-core-gets-settings-and-a-job-needs-no-host.md)), where the shell's platform
+  keeps the data of an app, such as `~/Library/Application Support/GitDesk` on macOS. It holds whether the onboarding is done, the repositories, the current one, their aliases and
   how a diff is shown. The executors read it once and write it whole after each change. The
   identity is not in it: it is `user.name` and `user.email` of git's global config.
 
@@ -59,12 +57,12 @@ names.
 
 ## Consequences
 
-- git must be installed and on the `PATH`. Without it every operation fails as `Git.Failed`
-  with a cause that says so.
+- git must be installed where the shell looks for it. Without it every operation fails as
+  `Git.Failed` with a cause that says so.
 - A status snapshot costs seven short git commands. A repository with a very large working tree
   pays for them after every operation.
-- The executors are tested against real git in temporary repositories, with an environment in
-  which git reads no config of the user.
+- The executors are tested against real git in temporary repositories, with a home and a
+  config home in which git reads no config of the user.
 - A test, or a shell that wants its own place, names the folder in `gd_settings`.
 - Snapshot versions start again when the core is created, as the model does.
 - A command of the user in a terminal is not in the queue. git's own locks decide between it and

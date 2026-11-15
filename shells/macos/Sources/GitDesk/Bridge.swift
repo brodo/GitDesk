@@ -32,19 +32,54 @@ final class Core {
     /// The edits of each form sent and not refused, by the form's id. Main thread only.
     private var edits: [UInt32: UInt64] = [:]
 
-    /// Nil if the core can't be created. The app's state lives in the folder `GITDESK_STATE_DIR`
-    /// names, for a test or a run during development, else in GitDesk's folder where macOS keeps
-    /// the data of an app. The core gets the environment of the process, Darwin's `environ`, which
-    /// it copies: git and the programs it starts run in it.
+    /// Nil if the core can't be created. The core reads nothing of the process: the bridge fills
+    /// its settings from the environment of the shell (`Core.create`).
     init?() {
-        func create(_ stateDir: UnsafePointer<CChar>?) -> OpaquePointer? {
-            var settings = gd_settings(has_stateDir: stateDir == nil ? 0 : 1, stateDir: stateDir)
-            let environment = UnsafeRawPointer(environ).map { $0.assumingMemoryBound(to: UnsafePointer<CChar>?.self) }
-            return gd_create(&settings, environment)
-        }
-        let stateDir = ProcessInfo.processInfo.environment["GITDESK_STATE_DIR"]
-        guard let core = stateDir.map({ $0.withCString(create) }) ?? create(nil) else { return nil }
+        guard let core = Core.create(ProcessInfo.processInfo.environment) else { return nil }
         self.core = core
+    }
+
+    /// A core, with settings filled from `environment`, the shell's:
+    /// - The app's state lives in the folder `GITDESK_STATE_DIR` names, for a test or a run during
+    ///   development, else in `GitDesk` in the Application Support folder of the user.
+    /// - git is the first executable `git` in a folder of the shell's `PATH`, else `/usr/bin/git`.
+    /// - git runs with the shell's `PATH`, `HOME`, `USER`, `TMPDIR`, `SSH_AUTH_SOCK` and
+    ///   `XDG_CONFIG_HOME`, each left out if the shell has none.
+    private static func create(_ environment: [String: String]) -> OpaquePointer? {
+        guard let stateDir = environment["GITDESK_STATE_DIR"] ?? FileManager.default
+            .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("GitDesk").path
+        else { return nil }
+        var owned: [UnsafeMutablePointer<CChar>] = []
+        defer { owned.forEach { free($0) } }
+        func text(_ value: String) -> UnsafePointer<CChar> {
+            let copy = strdup(value)!
+            owned.append(copy)
+            return UnsafePointer(copy)
+        }
+        func variable(_ name: String) -> (UInt8, UnsafePointer<CChar>?) {
+            guard let value = environment[name] else { return (0, nil) }
+            return (1, text(value))
+        }
+        var git = gd_GitEnvironment()
+        (git.has_searchPath, git.searchPath) = variable("PATH")
+        (git.has_home, git.home) = variable("HOME")
+        (git.has_user, git.user) = variable("USER")
+        (git.has_tempDir, git.tempDir) = variable("TMPDIR")
+        (git.has_sshAgentSocket, git.sshAgentSocket) = variable("SSH_AUTH_SOCK")
+        (git.has_xdgConfigHome, git.xdgConfigHome) = variable("XDG_CONFIG_HOME")
+        var settings = gd_settings(
+            stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])), gitEnvironment: git)
+        return gd_create(&settings)
+    }
+
+    /// The first executable `git` in an absolute folder of `searchPath`, else `/usr/bin/git`.
+    private static func program(searchPath: String?) -> String {
+        for folder in (searchPath ?? "").split(separator: ":") where folder.hasPrefix("/") {
+            let candidate = URL(fileURLWithPath: String(folder)).appendingPathComponent("git").path
+            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+        }
+        return "/usr/bin/git"
     }
 
     /// What the callbacks are handed: the core holds the bridge from `start` until `destroy`.

@@ -107,11 +107,49 @@ pub const Subject = struct {
     repository: ?[]const u8 = null,
 };
 
-/// What a shell creates the core with; not the app's settings, which are `Settings`.
+/// What a shell creates the core with; not the app's settings, which are
+/// `Settings`. The core reads nothing of the process it runs in: what it uses
+/// of the shell's environment is a field here (docs/architecture.md, section 6).
 pub const CoreSettings = struct {
-    /// The folder of the app's state, absolute; null for GitDesk's folder
-    /// where the platform keeps the data of an app.
-    stateDir: ?[]const u8 = null,
+    /// The folder of the app's state, absolute: where the shell's platform
+    /// keeps the data of an app.
+    stateDir: []const u8,
+    /// The git program, by its absolute path. The core starts this file and
+    /// searches no path for it.
+    git: []const u8,
+    /// What git and the programs it starts run with.
+    gitEnvironment: GitEnvironment,
+};
+
+/// The variables git and the programs it starts get, each from a variable of
+/// the shell's environment. A field that is null leaves its variable out. A
+/// field of one platform only is ignored on the others; the comment of each
+/// says which variable of which platform it is, and the core sets the same.
+pub const GitEnvironment = struct {
+    /// `PATH`, on every platform: where git finds the programs it starts,
+    /// such as ssh, a credential helper, gpg and hooks.
+    searchPath: ?[]const u8 = null,
+    /// `HOME`, on every platform: where git finds the global config.
+    home: ?[]const u8 = null,
+    /// The user's login name: `USER` on macOS and Linux, `USERNAME` on Windows.
+    user: ?[]const u8 = null,
+    /// The folder for temporary files: `TMPDIR` on macOS and Linux, `TEMP`
+    /// and `TMP` on Windows.
+    tempDir: ?[]const u8 = null,
+    /// `SSH_AUTH_SOCK`, on every platform: the socket of the SSH agent.
+    sshAgentSocket: ?[]const u8 = null,
+    /// `XDG_CONFIG_HOME`, on every platform: the other place of the global config.
+    xdgConfigHome: ?[]const u8 = null,
+    /// `USERPROFILE`, on Windows only: the user's folder.
+    userProfile: ?[]const u8 = null,
+    /// `APPDATA`, on Windows only.
+    appData: ?[]const u8 = null,
+    /// `LOCALAPPDATA`, on Windows only.
+    localAppData: ?[]const u8 = null,
+    /// `SYSTEMROOT`, on Windows only: the folder of Windows.
+    systemRoot: ?[]const u8 = null,
+    /// `PROGRAMDATA`, on Windows only: where Git for Windows keeps a config.
+    programData: ?[]const u8 = null,
 };
 
 pub const Progress = struct {

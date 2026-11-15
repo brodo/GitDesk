@@ -69,8 +69,11 @@ below them.
   askpass helper: a remote that needs a password works only through a credential helper or an
   SSH agent.
 - [ ] **The cost of a status.** A snapshot is up to seven git commands after every operation.
-- [ ] **Windows.** The executors are written for it (the environment, `git.exe`, `%APPDATA%`)
-  but have only run on macOS, and the test through the C functions is skipped there.
+- [ ] **Windows.** The executors are written for it (the variables of `gitEnvironment`,
+  `git.exe`) but have only run on macOS, and the test through the C functions is skipped there.
+- [ ] **The system config of git in tests.** No field of `gd_settings` turns it off, so the
+  tests and `shells/macos/smoke.sh` read the system config of the git they find, such as
+  `credential.helper=osxkeychain` of Apple's git (`test/sandbox.zig:97`).
 
 ## macOS shell (`shells/macos`)
 
@@ -133,9 +136,10 @@ the macOS shell. Each case is decided in an ADR and not implemented, unless it s
   ([ADR 0054](docs/adr/0054-the-library-builds-the-store-of-an-app-cores-forms.md)).
 - [ ] **The `view_id` of a send** (open). An action has one payload type, so the `view_id` of
   `<p>_send` and of every `<p>_send_<action>` says nothing any more: it is checked to be a view
-  and read for nothing else (`uim/src/abi.zig:570`), yet every shell passes it.
-- [ ] **The environment on Windows** (open). The `Io.Threaded` of Zig's standard library holds
-  the process's environment or none (`std.process.Environ.Block` is a `GlobalBlock` there), so
-  a core's holds none (`uim/src/abi.zig:489`): a child gets the shell's environment only through
-  `environ_map`, and the standard library looks a program up on the process's `PATH`, not on
-  the one the shell passed. Not run on Windows yet.
+  and read for nothing else (`uim/src/abi.zig:548`), yet every shell passes it.
+- [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
+  names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
+  ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
+- [ ] **Optional text from Swift** (open). Each optional field of `gd_settings` is a `has_` flag
+  and a pointer that must outlive `gd_create`, so the bridge copies every string with `strdup`
+  and frees it after the call (`shells/macos/Sources/GitDesk/Bridge.swift:56`).

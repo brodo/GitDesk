@@ -8,17 +8,23 @@
 //! on as the cause of a failure and never read.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Environ = std.process.Environ;
+pub const GitEnvironment = @import("gitdesk_machine").types.GitEnvironment;
 
-/// What the commands of git inherit. git is started by its name, and the
-/// `Io` finds it on the `PATH` of its environment.
+/// The git program and what its commands get. git is started by the path
+/// the shell named, and no path is searched for it.
 pub const Git = struct {
-    /// The environment of every command outside a repository.
+    gpa: Allocator,
+    /// The git program, absolute.
+    program: []const u8,
+    /// The environment of every command outside a repository: the variables
+    /// of the settings and `fixed`, and nothing else.
     env: Environ.Map,
 
-    /// What is set on top of the environment git is given.
+    /// What GitDesk sets on purpose.
     const fixed = [_][2][]const u8{
         // Never ask for a password or a passphrase on a terminal nobody sees.
         .{ "GIT_TERMINAL_PROMPT", "0" },
@@ -31,16 +37,54 @@ pub const Git = struct {
         .{ "GIT_MERGE_AUTOEDIT", "no" },
     };
 
-    /// `env` is the environment the shell gave the core, or what a test puts
-    /// in its place; it is copied.
-    pub fn init(gpa: Allocator, env: *const Environ.Map) Allocator.Error!Git {
-        var map = try env.clone(gpa);
+    /// The variables of each field of `GitEnvironment` on the platform the
+    /// core runs on. A field without one is ignored there.
+    pub const variables: VariablesOf = if (builtin.os.tag == .windows) .{
+        .searchPath = &.{"PATH"},
+        .home = &.{"HOME"},
+        .user = &.{"USERNAME"},
+        .tempDir = &.{ "TEMP", "TMP" },
+        .sshAgentSocket = &.{"SSH_AUTH_SOCK"},
+        .xdgConfigHome = &.{"XDG_CONFIG_HOME"},
+        .userProfile = &.{"USERPROFILE"},
+        .appData = &.{"APPDATA"},
+        .localAppData = &.{"LOCALAPPDATA"},
+        .systemRoot = &.{"SYSTEMROOT"},
+        .programData = &.{"PROGRAMDATA"},
+    } else .{
+        .searchPath = &.{"PATH"},
+        .home = &.{"HOME"},
+        .user = &.{"USER"},
+        .tempDir = &.{"TMPDIR"},
+        .sshAgentSocket = &.{"SSH_AUTH_SOCK"},
+        .xdgConfigHome = &.{"XDG_CONFIG_HOME"},
+    };
+
+    /// A list of variable names for each field of `GitEnvironment`, none by default.
+    const VariablesOf = blk: {
+        const names = @typeInfo(GitEnvironment).@"struct".field_names;
+        const T = []const []const u8;
+        const none: T = &.{};
+        const Attributes = std.lang.Type.Struct.FieldAttributes;
+        const attrs: [names.len]Attributes = @splat(.{ .default_value_ptr = @ptrCast(&none) });
+        const types: [names.len]type = @splat(T);
+        break :blk @Struct(.auto, null, names, &types, &attrs);
+    };
+
+    /// `program` is the absolute path of git, and `given` what its commands
+    /// run with; both are copied.
+    pub fn init(gpa: Allocator, program: []const u8, given: GitEnvironment) Allocator.Error!Git {
+        var map: Environ.Map = .init(gpa);
         errdefer map.deinit();
+        inline for (@typeInfo(GitEnvironment).@"struct".field_names) |field| {
+            if (@field(given, field)) |value| for (@field(variables, field)) |name| try map.put(name, value);
+        }
         for (fixed) |pair| try map.put(pair[0], pair[1]);
-        return .{ .env = map };
+        return .{ .gpa = gpa, .program = try gpa.dupe(u8, program), .env = map };
     }
 
     pub fn deinit(git: *Git) void {
+        git.gpa.free(git.program);
         git.env.deinit();
         git.* = undefined;
     }
@@ -67,7 +111,7 @@ pub const Output = struct {
 pub const Error = error{
     /// git ended with an exit code that says it failed; `Run.cause` says why.
     GitFailed,
-    /// There is no git on the `PATH`.
+    /// There is no git at the path the shell named.
     GitNotFound,
     /// The command was told to stop.
     Canceled,
@@ -138,10 +182,12 @@ pub const Run = struct {
     /// Like `exec`, and fails as `OutputTooLong` once stdout holds more than `limit` bytes.
     pub fn execLimited(r: *Run, args: []const []const u8, limit: usize) Error!Output {
         const argv = try r.arena.alloc([]const u8, args.len + 1);
-        argv[0] = "git";
+        argv[0] = r.git.program;
         @memcpy(argv[1..], args);
 
         var child = std.process.spawn(r.io, .{
+            // `argv[0]` is the file to start, and no path is searched.
+            .exe = .{ .path = Io.Dir.cwd() },
             .argv = argv,
             .cwd = .{ .path = r.cwd },
             .environ_map = r.env orelse &r.git.env,
@@ -153,7 +199,7 @@ pub const Run = struct {
             error.Canceled => return error.Canceled,
             // Either git or the folder is missing.
             error.FileNotFound => if (Io.Dir.cwd().access(r.io, r.cwd, .{})) |_| {
-                r.cause = "git was not found on the PATH";
+                r.cause = try r.arena.print("git was not found at {s}", .{r.git.program});
                 return error.GitNotFound;
             } else |_| return r.fail("git could not be started in {s}: it doesn't exist", .{r.cwd}),
             else => return r.fail("git could not be started in {s}: {t}", .{ r.cwd, e }),
@@ -272,4 +318,35 @@ test "a progress line of git has a phase and a percentage" {
     try expectEqual(null, parseProgress("From /tmp/origin"));
     try expectEqual(null, parseProgress("remote: Enumerating objects: 5, done."));
     try expectEqual(null, parseProgress(""));
+}
+
+test "git gets the variables the settings name, and those GitDesk sets, and nothing else" {
+    const gpa = std.testing.allocator;
+    const windows = builtin.os.tag == .windows;
+    var git: Git = try .init(gpa, if (windows) "C:\\Git\\cmd\\git.exe" else "/usr/bin/git", .{
+        .searchPath = "/bin",
+        .home = "/home/ada",
+        .tempDir = "/tmp",
+        .appData = "C:\\Users\\ada\\AppData\\Roaming",
+    });
+    defer git.deinit();
+    const expected: []const [2][]const u8 = if (windows) &.{
+        .{ "PATH", "/bin" },                                .{ "HOME", "/home/ada" },
+        .{ "TEMP", "/tmp" },                                .{ "TMP", "/tmp" },
+        .{ "APPDATA", "C:\\Users\\ada\\AppData\\Roaming" },
+    } else &.{
+        // A field of Windows only is ignored here.
+        .{ "PATH", "/bin" }, .{ "HOME", "/home/ada" }, .{ "TMPDIR", "/tmp" },
+    };
+    try std.testing.expectEqual(expected.len + Git.fixed.len, git.env.count());
+    for (expected) |pair| try std.testing.expectEqualStrings(pair[1], git.env.get(pair[0]).?);
+    for (Git.fixed) |pair| try std.testing.expectEqualStrings(pair[1], git.env.get(pair[0]).?);
+    // A field that is null leaves its variable out.
+    try std.testing.expectEqual(null, git.env.get("SSH_AUTH_SOCK"));
+    try std.testing.expectEqual(null, git.env.get(if (windows) "USERNAME" else "USER"));
+
+    var confined = try git.confinedTo(gpa, if (windows) "C:\\r\\one" else "/r/one");
+    defer confined.deinit();
+    try std.testing.expectEqual(git.env.count() + 1, confined.count());
+    try std.testing.expectEqualStrings(if (windows) "C:\\r" else "/r", confined.get("GIT_CEILING_DIRECTORIES").?);
 }

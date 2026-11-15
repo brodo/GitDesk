@@ -113,7 +113,8 @@ Not there yet:
 ## Building and testing
 
 It needs Zig 0.17.1, and `git` on the `PATH` for the tests that run it; without git they are
-skipped.
+skipped. The tests give git a home of their own in a temporary folder, so they never read or
+write your global git config.
 
 ```bash
 zig build test
@@ -133,10 +134,12 @@ zig build run
 
 `zig build shell` builds it without running it, as `shells/macos/.build/GitDesk.app`. To try it
 without touching the state of an installed GitDesk or your global git config, give it a folder
-and a config file of its own:
+for its state and a home of its own, where git keeps the global config:
 
 ```bash
-GITDESK_STATE_DIR=/tmp/gitdesk/state GIT_CONFIG_GLOBAL=/tmp/gitdesk/gitconfig zig build run
+mkdir -p /tmp/gitdesk/home
+GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp/gitdesk/home/.config \
+  shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
 `shells/macos/smoke.sh` runs a first session of the built app without a person, in a temporary
@@ -161,11 +164,11 @@ cc shell.c -Izig-out/include zig-out/lib/libgitdesk.a -o shell
 cc shell.c -Izig-out/include -Lzig-out/lib -lgitdesk -Wl,-rpath,zig-out/lib -o shell
 ```
 
-A shell creates the core with `gd_create`, whose `gd_settings` name the folder of the app's
-state. Without one, that is `~/Library/Application Support/GitDesk` on macOS,
-`%APPDATA%\GitDesk` on Windows, and `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk`
-elsewhere, as the environment the shell passes beside the settings says: an array of
-`NAME=value` strings, the shape of C's `environ`, which git runs in too. The core reads nothing
-of the process itself. The macOS shell passes its `environ`, and the folder the environment
-variable `GITDESK_STATE_DIR` names, if it is set. The callbacks come with `gd_start`; a message
-sent before it is dropped.
+A shell creates the core with `gd_create`, whose `gd_settings` are all the core gets: the
+folder of the app's state and the git program, both absolute paths, and in `gitEnvironment`
+what git runs with, field by field: the search path, the home folder and the others, each from
+a variable of the shell's environment (docs/architecture.md, section 6, has the table). The
+core reads nothing of the process itself, and git gets only those variables and the ones
+GitDesk sets. The macOS shell names the folder `GITDESK_STATE_DIR` names, if it is set, else
+`~/Library/Application Support/GitDesk`, and the first `git` on its `PATH`, else
+`/usr/bin/git`. The callbacks come with `gd_start`; a message sent before it is dropped.

@@ -215,7 +215,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         _ = try c.edit(.{ .WelcomeConfigureGit = .{ .name = "Ada Lovelace", .email = "ada@example.com" } });
         const blank = try c.send(.@"dialog.submit", {});
         try expectEqual(.NoRepositoriesView, blank.view);
-        try expect(std.mem.find(u8, try s.read("gitconfig"), "ada@example.com") != null);
+        try expect(std.mem.find(u8, try s.read(sandbox.global_config), "ada@example.com") != null);
 
         // Adding the repository shows its changes.
         const added = try c.addRepository(repo);

@@ -10,7 +10,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
-const Environ = std.process.Environ;
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 pub const git = @import("git.zig");
@@ -58,13 +57,15 @@ pub const routed = [_]M.Operation{
 };
 
 pub const Options = struct {
-    /// The environment the shell gave the core, which git runs in; it is copied.
-    env: *const Environ.Map,
+    /// The git program, absolute; it is copied.
+    git: []const u8,
+    /// What git runs with; it is copied.
+    git_environment: t.GitEnvironment,
     /// The folder of the app's state, absolute.
     state_dir: []const u8,
 };
 
-/// What the executors share: what git inherits, the queues of the
+/// What the executors share: git and what it runs with, the queues of the
 /// repositories with the environment of git in each, and the app's state. It
 /// is the implementation of every operation of `routed`.
 pub const Executors = struct {
@@ -77,7 +78,7 @@ pub const Executors = struct {
     pub fn create(gpa: Allocator, options: Options) Allocator.Error!*Executors {
         const x = try gpa.create(Executors);
         errdefer gpa.destroy(x);
-        var inherited = try git.Git.init(gpa, options.env);
+        var inherited = try git.Git.init(gpa, options.git, options.git_environment);
         errdefer inherited.deinit();
         x.* = .{
             .gpa = gpa,

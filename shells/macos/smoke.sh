@@ -1,15 +1,14 @@
 #!/bin/sh
 # Runs GitDesk through its first session without a person: the onboarding, adding a
 # repository, the diff of a changed file and a commit, in a temporary folder with a state and
-# a global git config of its own. It drives the app with its UI script (Sources/GitDesk/
+# a home of its own: git, the app's and that of this script, finds its global config there. It drives the app with its UI script (Sources/GitDesk/
 # UIScript.swift) and leaves PNGs of each step in the folder it prints.
 # Build first: `zig build shell`.
 set -e
 app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
 tmp="$(cd "$(mktemp -d)" && pwd -P)"
-mkdir "$tmp/state" "$tmp/repo"
-: > "$tmp/gitconfig"
-export GITDESK_STATE_DIR="$tmp/state" GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
+mkdir "$tmp/state" "$tmp/repo" "$tmp/home"
+export GITDESK_STATE_DIR="$tmp/state" HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config"
 
 cd "$tmp/repo"
 git init -q -b main .
@@ -57,4 +56,6 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 
 test "$(git log -1 --format='%an <%ae> %s')" = "Ada Lovelace <ada@example.com> Spell a number"
 test "$(git status --porcelain)" = "?? new.txt"
+# The onboarding wrote the identity into the global config in the home of the test.
+grep -q "name = Ada Lovelace" "$tmp/home/.gitconfig"
 echo "ok: $tmp"

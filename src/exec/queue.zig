@@ -185,10 +185,7 @@ test "a repository keeps the environment of git in it, built once" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const gpa = std.testing.allocator;
     const io = std.testing.io;
-    var env: Environ.Map = .init(gpa);
-    defer env.deinit();
-    try env.put("PATH", "/bin");
-    var git: Git = try .init(gpa, &env);
+    var git: Git = try .init(gpa, "/usr/bin/git", .{ .searchPath = "/bin" });
     defer git.deinit();
     var queues: Queues = .init(gpa, &git);
     defer queues.deinit();

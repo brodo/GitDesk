@@ -1,10 +1,9 @@
 //! GitDesk through its C ABI, as a shell reaches it: the functions the
 //! core exports under `gd_`, called through the header `uim-gen` writes,
 //! with the real executors and a real repository. The core is created the
-//! way a shell creates it: with the folder of its state in `gd_settings`,
-//! and with an environment as an array of `NAME=value` strings, which is
-//! what git reads. The test builds that array; it sets nothing in the
-//! environment of the process.
+//! way a shell creates it: with the folder of its state, the git program
+//! and what git runs with in `gd_settings`. The test fills the settings; it
+//! sets nothing in the environment of the process.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -144,17 +143,44 @@ const Shell = struct {
     }
 };
 
-/// The environment of the sandbox as a shell passes it to `gd_create`: an
-/// array of `NAME=value` strings that ends with null, in the sandbox's arena.
-/// It has the `PATH` git is found on, a `HOME` in the sandbox, git's global
-/// config in the sandbox, no system config, and no repository above it.
-fn environOf(s: *Sandbox) ![*:null]const ?[*:0]const u8 {
+/// The settings of the sandbox as a shell passes them to `gd_create`, in
+/// the sandbox's arena: its folder of the state, the git the harness found,
+/// and what git runs with, a home and a config home in the sandbox among it.
+fn settingsOf(s: *Sandbox) !h.gd_settings {
     const a = s.arena();
-    const entries = try a.allocSentinel(?[*:0]const u8, s.env.count(), null);
-    for (entries, s.env.keys(), s.env.values()) |*entry, name, value| {
-        entry.* = (try std.fmt.allocPrintSentinel(a, "{s}={s}", .{ name, value }, 0)).ptr;
+    const given = s.git_environment;
+    var environment: h.gd_GitEnvironment = std.mem.zeroes(h.gd_GitEnvironment);
+    inline for (@typeInfo(@TypeOf(given)).@"struct".field_names) |field| {
+        if (@field(given, field)) |value| {
+            @field(environment, "has_" ++ field) = 1;
+            @field(environment, field) = try a.dupeSentinel(u8, value, 0);
+        }
     }
-    return entries.ptr;
+    return .{
+        .stateDir = try a.dupeSentinel(u8, s.state_dir, 0),
+        .git = try a.dupeSentinel(u8, s.git_program, 0),
+        .gitEnvironment = environment,
+    };
+}
+
+test "a core is not created without the folder of its state or git" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const complete = try settingsOf(s);
+    var no_state = complete;
+    no_state.stateDir = null;
+    try expectEqual(null, h.gd_create(&no_state));
+    var relative_state = complete;
+    relative_state.stateDir = "state";
+    try expectEqual(null, h.gd_create(&relative_state));
+    var no_git = complete;
+    no_git.git = null;
+    try expectEqual(null, h.gd_create(&no_git));
+    var git_by_name = complete;
+    git_by_name.git = "git";
+    try expectEqual(null, h.gd_create(&git_by_name));
+    h.gd_destroy(h.gd_create(&complete) orelse return error.NoCore);
+    try expect(!try s.exists("state/state.json")); // nothing happens until gd_start
 }
 
 test "a shell reaches the changes of a real repository through the gd_ functions" {
@@ -168,10 +194,9 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     var shell: Shell = .{ .gpa = std.testing.allocator, .io = s.io, .arena = .init(std.testing.allocator) };
     defer shell.arena.deinit();
-    // The core copies the environment when it is created.
-    const state_dir = try s.arena().dupeSentinel(u8, s.state_dir, 0);
-    const settings: h.gd_settings = .{ .has_stateDir = 1, .stateDir = state_dir };
-    const gd = h.gd_create(&settings, try environOf(s)) orelse return error.NoCore;
+    // The core copies the settings when it is created.
+    const settings = try settingsOf(s);
+    const gd = h.gd_create(&settings) orelse return error.NoCore;
     defer h.gd_destroy(gd);
 
     // The first start: the onboarding, whose form the shell fills.
@@ -190,7 +215,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
     try expect(try s.exists("state/state.json")); // where the settings say
-    try expect(std.mem.find(u8, try s.read("gitconfig"), "Ada Lovelace") != null);
+    try expect(std.mem.find(u8, try s.read(sandbox.global_config), "Ada Lovelace") != null);
 
     // The dialog that adds a repository, with the path a folder picker would give.
     h.gd_send_repository_addLocal_open(gd, seen.revision, seen.view);

@@ -3,6 +3,7 @@
 //! does.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
@@ -479,7 +480,7 @@ test "the first start has no state; the onboarding writes git's config and is re
     try expect(!try s.exists("state/state.json")); // reading writes nothing
 
     try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Grace Hopper", .email = "grace@example.com" });
-    try expect(std.mem.find(u8, try s.read("gitconfig"), "name = Grace Hopper") != null);
+    try expect(std.mem.find(u8, try s.read(sandbox.global_config), "name = Grace Hopper") != null);
     try s.restart();
     const welcomed = try s.call(.@"Op.LoadAppState", null, {});
     try expect(welcomed.welcomeCompleted);
@@ -660,4 +661,79 @@ test "fetch, pull and push report the progress git prints" {
     try std.testing.expectError(error.OpFailed, s.runJob(.@"Op.Fetch", cancelled));
     try expectEqual(.Cancelled, s.failure.?.name);
     try expectEqual(0, cancelled.reported.items.len);
+}
+
+test "a child of the core gets the variables of the settings, those GitDesk sets, and nothing else" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    // `env` in the place of git prints what it was started with.
+    const env_program = "/usr/bin/env";
+    std.Io.Dir.cwd().access(s.io, env_program, .{ .execute = true }) catch return error.SkipZigTest;
+    var printer: sandbox.exec.git.Git = try .init(s.gpa, env_program, s.git_environment);
+    defer printer.deinit();
+    var run: sandbox.exec.git.Run = .{ .git = &printer, .io = s.io, .arena = s.arena(), .cwd = s.root };
+
+    const expected = [_][2][]const u8{
+        // What GitDesk sets on purpose.
+        .{ "GIT_TERMINAL_PROMPT", "0" },
+        .{ "LC_ALL", "C" },
+        .{ "LANGUAGE", "C" },
+        .{ "GIT_PAGER", "cat" },
+        .{ "GIT_EDITOR", "true" },
+        .{ "GIT_MERGE_AUTOEDIT", "no" },
+        // What the settings of the sandbox name.
+        .{ "PATH", s.git_environment.searchPath.? },
+        .{ "HOME", try s.path("home") },
+        .{ "XDG_CONFIG_HOME", try s.path("home/.config") },
+        .{ "TMPDIR", s.root },
+    };
+    try expectVariables(&expected, try run.out(&.{}));
+
+    // In a repository, git looks for none above its working tree.
+    var repository = try printer.confinedTo(s.gpa, try s.path("work"));
+    defer repository.deinit();
+    var confined = run.confined(s.root, &repository);
+    const ceiling = expected ++ [_][2][]const u8{.{ "GIT_CEILING_DIRECTORIES", s.root }};
+    try expectVariables(&ceiling, try confined.out(&.{}));
+}
+
+/// `printed`, as `env` prints it, holds `expected` and nothing else.
+fn expectVariables(expected: []const [2][]const u8, printed: []const u8) !void {
+    var count: usize = 0;
+    var lines = std.mem.tokenizeScalar(u8, printed, '\n');
+    while (lines.next()) |line| : (count += 1) {
+        const eq = std.mem.findScalar(u8, line, '=').?;
+        const known = for (expected) |pair| {
+            if (std.mem.eql(u8, pair[0], line[0..eq])) break pair;
+        } else {
+            std.debug.print("a child got {s}\n", .{line});
+            return error.UnexpectedVariable;
+        };
+        try expectEqualStrings(known[1], line[eq + 1 ..]);
+    }
+    try expectEqual(expected.len, count);
+}
+
+test "a git that is not at the path the settings name is not found" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    var missing: sandbox.exec.git.Git = try .init(s.gpa, try s.path("nowhere/git"), s.git_environment);
+    defer missing.deinit();
+    var run: sandbox.exec.git.Run = .{ .git = &missing, .io = s.io, .arena = s.arena(), .cwd = s.root };
+    try std.testing.expectError(error.GitNotFound, run.out(&.{"--version"}));
+    try expect(std.mem.find(u8, run.cause, "nowhere") != null);
+    // A folder that is missing is not git that is.
+    var elsewhere = run.in(try s.path("gone"));
+    try std.testing.expectError(error.GitFailed, elsewhere.out(&.{"--version"}));
+    try expect(std.mem.find(u8, elsewhere.cause, "doesn't exist") != null);
+
+    // An executor fails as `Git.Failed`, with the same cause.
+    const repo = try s.init("work");
+    s.executors.destroy();
+    var options = s.options();
+    options.git = try s.path("nowhere/git");
+    s.executors = try sandbox.exec.Executors.create(s.gpa, options);
+    const cause = try s.expectFailure(.@"Op.RefreshStatus", repo, .{});
+    try expect(std.mem.find(u8, cause, "nowhere") != null);
 }

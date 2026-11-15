@@ -305,7 +305,7 @@ const Project = struct {
         return std.testing.allocator;
     }
 
-    pub fn create(gpa: std.mem.Allocator, _: std.Io, _: *const std.process.Environ.Map, _: g.Settings) !*Project {
+    pub fn create(gpa: std.mem.Allocator, _: std.Io, _: g.Settings) !*Project {
         const p = try gpa.create(Project);
         p.* = .{};
         return p;
@@ -348,9 +348,9 @@ test "the C ABI runs the machine: the shell is asked to load the app state" {
     var first: FirstEffect = .{ .io = std.testing.io };
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const nowhere: g.Settings = .{ .stateDir = "/nowhere" };
+    const nowhere: g.Settings = .{ .stateDir = "/nowhere", .git = "/nowhere/git", .gitEnvironment = .{} };
     const settings = try uim.cabi.write(arena.allocator(), nowhere);
-    const core = C.create(&settings, null).?;
+    const core = C.create(&settings).?;
     defer C.destroy(core);
     C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, &first);
     try first.seen.waitTimeout(first.io, .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } });
