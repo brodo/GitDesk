@@ -157,16 +157,18 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   that shows the progress of whatever call blocks tries the function of each effect whose
   progress has that type (`shells/macos/Sources/GitDesk/Values.swift`, `busyProgress`), and an
   effect added to the machine is one more to try.
-- [ ] **The request of a step as one of all effects** (open). `call.effect` is the effect of
+- [ ] **The request of a step as one of all effects**
+  ([ADR 0067](docs/adr/0067-the-call-of-a-step-has-its-request-and-reads-as-the-call-of-the-other-hooks.md)).
+  `call.effect` is the effect of
   `call.step` as an `M.Effect`, but nothing gives its request as an `M.Request`, so words common
   to the effects of every operation build it with `@unionInit` (`requestOf`, `src/app/steps.zig`).
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
-- [ ] **A helper of `step` and of another hook of a call** (open). `step` gets the call as
+- [ ] **A helper of `step` and of another hook of a call** (ADR 0067). `step` gets the call as
   `StepCall(op)` and the other hooks as `Call(op)`, two types with the same fields but `kept`
   and `keep`, so a function both call takes `call: anytype` (`failed`, `src/app.zig:442`).
-- [ ] **`call.request` in `step`** (open). `StepCall(op).request` is optional as in `Call(op)`,
+- [ ] **`call.request` in `step`** (ADR 0067). `StepCall(op).request` is optional as in `Call(op)`,
   though `prepare` has made it by the first step, so each step reads `call.request.?`
   (`src/app/steps.zig`).
 - [ ] **Optional text from Swift** (open). Each optional field of `gd_settings` is a `has_` flag
