@@ -157,12 +157,6 @@ below them.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **The progress of a call, whatever its effect**
-  ([ADR 0068](docs/adr/0068-the-header-reads-the-progress-of-a-call-by-its-type-too.md)).
-  The header reads a progress per effect, so a shell
-  that shows the progress of whatever call blocks tries the function of each effect whose
-  progress has that type (`shells/macos/Sources/GitDesk/Values.swift`, `busyProgress`), and an
-  effect added to the machine is one more to try.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

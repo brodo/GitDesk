@@ -366,8 +366,10 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `running` is blocking, which `gd_blocking` finds. The overlay says what the call is
   doing: the `doing` of that entry, the words of the app core's `doing` hook, whatever the
   view. Once the call's effect reports progress, it shows the phase and the percent of that
-  entry's `progress`, which `gd_progress_<Effect>` reads
-  ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
+  entry's `progress`, which `gd_progress_as_Progress` reads for every effect that reports a
+  `gd_Progress`, naming none
+  ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md),
+  [ADR 0068](adr/0068-the-header-reads-the-progress-of-a-call-by-its-type-too.md)).
   It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Any other view is a sheet that
   can only be closed.

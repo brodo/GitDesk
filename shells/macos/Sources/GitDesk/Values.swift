@@ -48,12 +48,10 @@ final class Shown {
         gd_blocking(event.c).map { text($0.pointee.doing) }
     }
     /// The latest progress of the blocking request, or nil if it reported none: the phase and the
-    /// percent its effect reports, each read with the header's `gd_progress_<Effect>`.
+    /// percent of any effect that reports a `gd_Progress`, read with the header's
+    /// `gd_progress_as_Progress`.
     var busyProgress: (phase: String?, percent: Double?)? {
-        guard let running = gd_blocking(event.c),
-              let progress = gd_progress_Git_Clone(running) ?? gd_progress_Git_Fetch(running)
-              ?? gd_progress_Git_Pull(running) ?? gd_progress_Git_Push(running)
-        else { return nil }
+        guard let progress = gd_progress_as_Progress(gd_blocking(event.c)) else { return nil }
         let p = progress.pointee
         return (optional(p.has_phase, p.phase), optional(p.has_percent, p.percent))
     }

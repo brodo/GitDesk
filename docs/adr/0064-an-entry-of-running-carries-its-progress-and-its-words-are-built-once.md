@@ -17,7 +17,9 @@ alone, and repeats the id, the operation and the task of each. The runtime also 
   `<p>_progress_<Effect>(running)`, `static inline`, which returns the data as its struct, and
   NULL for an entry that waits for another effect or has no progress
   ([ADR 0046](0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)). The
-  entry's `effect` says which it is.
+  entry's `effect` says which it is. The header reads a progress by its type too,
+  `<p>_progress_as_<Type>(running)` for every effect that reports the type
+  ([ADR 0068](0068-the-header-reads-the-progress-of-a-call-by-its-type-too.md)).
 - **The words are the event's.** The `Running` the runtime hands to `state` and `viewModel` is
   data: the id, the operation, the mode, the task, the subject, the effect and its progress.
   It has no `doing`. The runtime asks the `doing` hook once per call, when it builds the event,
@@ -45,7 +47,8 @@ alone, and repeats the id, the operation and the task of each. The runtime also 
 
 - GitDesk's `InFlight`, the `activity` of every view model and `activity` in
   `src/app/view_models.zig` go. `t.ViewModel` holds a `notice` alone.
-- The macOS shell reads the phase and the percent of a call with `gd_progress_<Effect>`.
+- The macOS shell reads the phase and the percent of a call with `gd_progress_as_Progress`
+  ([ADR 0068](0068-the-header-reads-the-progress-of-a-call-by-its-type-too.md)).
 - An event is larger by the progress data of each call that reported some.
 - The tests of the header read a progress through the new functions in C99 and C++17, and
   compare the layout of `<p>_running` with the Zig side.
