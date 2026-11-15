@@ -17,9 +17,10 @@ only draws views and reports what the user does, and nothing of git failed.
   Its `cause` holds what the platform itself said, as the platform words it, and is empty
   where it said nothing. A shell writes no sentence.
 - **The core words the failure.** `step` is handed the failed effect, and fails the operation
-  with the same error and a cause from `src/texts.zig`, made of the error, the effect and the
-  request of the call, which holds the path: "Couldn't open …: it is not there any more." What
-  the platform said follows it, if there is any.
+  with the same error and a cause from `src/app/texts.zig`, where the texts with values in them
+  are, made of the error, the effect and the request of the call, which holds the path:
+  "Couldn't open …: it is not there any more." What the platform said follows it, if there is
+  any.
 - **The error dialog and a notice show the cause as they show git's.** The routes of the
   machine's errors stay as they are.
 

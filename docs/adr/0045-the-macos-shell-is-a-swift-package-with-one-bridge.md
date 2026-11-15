@@ -33,7 +33,8 @@ a storyboard, on the core as `zig build` writes it.
   field; the button beside it opens an `NSOpenPanel` and sends the folder as an edit of the form.
 - **Effects** it runs: the clipboard, and opening a path in Finder, the default program, the
   editor for plain text or Terminal. Any other effect is resolved at once as failed, with
-  `Git.Failed` and a cause that says the shell can't do it yet.
+  `Shell.Unsupported`, and the core words it
+  ([ADR 0065](0065-a-shell-fails-an-effect-with-an-error-of-the-machine-and-the-core-words-it.md)).
 - **The app drives itself for a check.** With `GITDESK_UI_SCRIPT` set, `UIScript.swift` clicks
   by posting mouse events to the app's own queue, types through the delegate of a field and
   writes the window as a PNG. `shells/macos/smoke.sh` runs a first session this way.

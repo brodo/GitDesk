@@ -17,6 +17,7 @@ const gitdesk = @import("gitdesk_machine");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const check = @import("check.zig");
+const texts = @import("texts.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -96,9 +97,17 @@ fn succeeded(
     return command(op, call, kept.taken) orelse status(op, call) orelse .done;
 }
 
-/// A step ended with `err`. A command's error waits until the status it left is read.
-fn stepFailed(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect, err: OpError) M.Next(op) {
+/// A step ended with `failed`. A command's error waits until the status it
+/// left is read, if the operation reads one. A failure of the platform is
+/// worded here, from the effect's request and what the platform said
+/// (ADR 0065); only `Git.Failed` skips a repository that is gone or becomes
+/// a conflict.
+fn stepFailed(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect, failed: OpError) M.Next(op) {
     const kept = call.kept;
+    const err: OpError = if (texts.byPlatform(failed.name)) .{
+        .name = failed.name,
+        .cause = texts.shellFailure(call.keep, failed.name, requestOf(op, call, effect), failed.cause),
+    } else failed;
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
         if (op == .@"Op.LoadAppState" and err.name == .@"Git.Failed") {
@@ -110,6 +119,11 @@ fn stepFailed(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: 
     if (kept.status_read) return .{ .fail = err };
     kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
     return status(op, call) orelse .{ .fail = err };
+}
+
+/// The request of the step that ended, the effect's, as one of all effects.
+fn requestOf(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect) M.Request {
+    return @unionInit(M.Request, @tagName(effect), @field(call.step.?, @tagName(effect)));
 }
 
 /// The error a call fails with after the status `after` was read: a conflict

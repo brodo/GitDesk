@@ -1,27 +1,35 @@
 // The shell effects: what the core asks the platform to do. An effect this shell doesn't
-// implement fails; none is left without an answer.
+// implement fails; none is left without an answer. A failure is an error of the machine and
+// what the platform said, if anything: the core words it (ADR 0065).
 
 import AppKit
 import CGitDesk
 import UniformTypeIdentifiers
 
+/// Why an effect failed: the error, and what the platform said, as it worded it, or "".
+struct Failure {
+    var error: gd_error_id
+    var said = ""
+}
+
 enum Effects {
     /// Runs `effect` and reports to `core` that it is done, or why it isn't.
     static func run(_ effect: Effect, on core: Core) {
         if let request = gd_effect_External_Open(effect.c)?.pointee {
-            return core.finish(effect, failure: open(request), gd_resolve_External_Open)
+            return open(request) { core.finish(effect, failure: $0, gd_resolve_External_Open) }
         }
         if let copy = gd_effect_Clipboard_Copy(effect.c)?.pointee {
             NSPasteboard.general.clearContents()
             let copied = NSPasteboard.general.setString(text(copy.text), forType: .string)
-            return core.finish(effect, failure: copied ? nil : "The clipboard refused the text.",
+            return core.finish(effect, failure: copied ? nil : Failure(error: GD_ERROR_Shell_Refused),
                                gd_resolve_Clipboard_Copy)
         }
-        core.fail(effect, "GitDesk for macOS can't do this yet (\(text(gd_effect_name(effect.c.pointee.effect_id)))).")
+        core.fail(effect, Failure(error: GD_ERROR_Shell_Unsupported))
     }
 
-    /// Opens what `request` names. The case its tag names holds the path; the others are NULL.
-    private static func open(_ request: gd_OpenRequest) -> String? {
+    /// Opens what `request` names, and calls `done` on the main thread with why it couldn't, or nil.
+    /// The case its tag names holds the path; the others are NULL.
+    private static func open(_ request: gd_OpenRequest, _ done: @escaping (Failure?) -> Void) {
         let named: UnsafePointer<CChar>? = switch request.tag {
         case GD_OpenRequest_fileManager: request.fileManager
         case GD_OpenRequest_defaultProgram: request.defaultProgram
@@ -29,36 +37,42 @@ enum Effects {
         case GD_OpenRequest_terminal: request.terminal
         default: nil
         }
-        guard let named else { return "GitDesk for macOS can't open this yet." }
+        guard let named else { return done(Failure(error: GD_ERROR_Shell_Unsupported)) }
         let path = text(named)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+            return done(Failure(error: GD_ERROR_Path_Missing))
+        }
         let url = URL(fileURLWithPath: path)
         let workspace = NSWorkspace.shared
+        let refused = Failure(error: GD_ERROR_Shell_Refused)
         switch request.tag {
         case GD_OpenRequest_fileManager:
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
-                return "\(path) is not there any more."
-            }
             // A file is revealed in its folder; a folder is opened.
-            if isDirectory.boolValue {
-                return workspace.open(url) ? nil : "Finder can't open \(path)."
-            }
+            if isDirectory.boolValue { return done(workspace.open(url) ? nil : refused) }
             workspace.activateFileViewerSelecting([url])
-            return nil
+            done(nil)
         case GD_OpenRequest_defaultProgram:
-            return workspace.open(url) ? nil : "No program opens \(path)."
+            done(workspace.open(url) ? nil : refused)
         case GD_OpenRequest_editor:
-            guard let editor = workspace.urlForApplication(toOpen: .plainText) else { return "No editor was found." }
-            workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
-            return nil
+            guard let editor = workspace.urlForApplication(toOpen: .plainText) else { return done(refused) }
+            open(url, with: editor, done)
         case GD_OpenRequest_terminal:
             guard let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
-                return "Terminal was not found."
+                return done(refused)
             }
-            workspace.open([url], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
-            return nil
+            open(url, with: terminal, done)
         default:
-            return "GitDesk for macOS can't open this yet."
+            done(Failure(error: GD_ERROR_Shell_Unsupported))
+        }
+    }
+
+    /// Opens `url` with the application at `application`; `done` gets what the platform said if it couldn't.
+    private static func open(_ url: URL, with application: URL, _ done: @escaping (Failure?) -> Void) {
+        NSWorkspace.shared.open([url], withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration()) {
+            _, error in
+            let failure = error.map { Failure(error: GD_ERROR_Shell_Refused, said: $0.localizedDescription) }
+            DispatchQueue.main.async { done(failure) }
         }
     }
 }

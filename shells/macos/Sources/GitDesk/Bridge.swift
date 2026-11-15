@@ -188,15 +188,15 @@ final class Core {
     }
 
     /// Reports that an effect is done with `resolve`, the typed function of the effect, which
-    /// has no result; or that it failed because of `failure`.
-    func finish(_ effect: Effect, failure: String?, _ resolve: (OpaquePointer?, UInt64) -> Void) {
+    /// has no result; or that it failed with `failure`.
+    func finish(_ effect: Effect, failure: Failure?, _ resolve: (OpaquePointer?, UInt64) -> Void) {
         guard let failure else { return resolve(core, effect.c.pointee.request_id) }
         fail(effect, failure)
     }
 
-    /// Reports that an effect failed because of `cause`.
-    func fail(_ effect: Effect, _ cause: String) {
-        cause.withCString { gd_fail(core, effect.c.pointee.request_id, GD_ERROR_Git_Failed, $0) }
+    /// Reports that an effect failed with the error of `failure`, and what the platform said.
+    func fail(_ effect: Effect, _ failure: Failure) {
+        failure.said.withCString { gd_fail(core, effect.c.pointee.request_id, failure.error, $0) }
     }
 
     // ---- queries ----

@@ -42,6 +42,45 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
     return must(a.print("{s}: {s}", .{ what, cause }));
 }
 
+/// Whether a shell fails an effect with `err` because of the platform, which
+/// `shellFailure` words.
+pub fn byPlatform(err: M.Error) bool {
+    return switch (err) {
+        .@"Shell.Unsupported", .@"Path.Missing", .@"Shell.Refused" => true,
+        else => false,
+    };
+}
+
+/// Why the effect `request` asked for failed with `err`, one that
+/// `byPlatform` names: what couldn't be done and why, then what the
+/// platform said, if `said` is not empty. The text is allocated in `a`.
+pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, said: []const u8) []const u8 {
+    const why = switch (err) {
+        .@"Shell.Unsupported" => "GitDesk can't do this here.",
+        .@"Path.Missing" => "it is not there any more.",
+        .@"Shell.Refused" => "the system didn't do it.",
+        else => unreachable,
+    };
+    const what = switch (request) {
+        .@"External.Open" => |open| switch (open) {
+            .editor => |path| must(a.print("open {s} in an editor", .{path})),
+            .terminal => |path| must(a.print("open {s} in a terminal", .{path})),
+            .fileManager => |path| must(a.print("show {s}", .{path})),
+            .defaultProgram => |path| must(a.print("open {s}", .{path})),
+            .chooser => |path| must(a.print("open {s} with another program", .{path})),
+            .help => "open the help",
+            .gitConfig => "open git's config file",
+        },
+        .@"Clipboard.Copy" => "copy to the clipboard",
+        .@"Notifications.RequestPermission" => "ask to show notifications",
+        .@"Updates.Check" => "check for updates",
+        .@"CLI.Install" => "install the command-line tool",
+        else => "do this",
+    };
+    if (said.len == 0) return must(a.print("Couldn't {s}: {s}", .{ what, why }));
+    return must(a.print("Couldn't {s}: {s} {s}", .{ what, why, said }));
+}
+
 /// What a call of `op` is doing while it waits for `effect`, null while it
 /// waits for a call of its subject: the `doing` of its entry in the event's
 /// `running`, which a shell shows while the machine waits for it.
@@ -103,6 +142,28 @@ test "a notice says what failed in the app's words, and why if it is known" {
     try std.testing.expectEqualStrings("Couldn't load the diff: unreadable", notice(a, .@"Op.LoadDiff", "unreadable"));
     try std.testing.expectEqualStrings("Couldn't fetch", notice(a, .@"Op.Fetch", ""));
     try std.testing.expectEqualStrings("Something went wrong: no", notice(a, .@"Op.SetCommitOption", "no"));
+}
+
+test "a failure of the platform says what couldn't be done, why, and what the platform said" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const shown: M.Request = .{ .@"External.Open" = .{ .fileManager = "/r/demo/notes.txt" } };
+    try expectEqualStrings(
+        "Couldn't show /r/demo/notes.txt: it is not there any more.",
+        shellFailure(a, .@"Path.Missing", shown, ""),
+    );
+    const copy: M.Request = .{ .@"Clipboard.Copy" = .{ .text = "main" } };
+    try expectEqualStrings(
+        "Couldn't copy to the clipboard: the system didn't do it. The pasteboard is locked.",
+        shellFailure(a, .@"Shell.Refused", copy, "The pasteboard is locked."),
+    );
+    const help: M.Request = .{ .@"External.Open" = .{ .help = .logs } };
+    try expectEqualStrings(
+        "Couldn't open the help: GitDesk can't do this here.",
+        shellFailure(a, .@"Shell.Unsupported", help, ""),
+    );
 }
 
 test "what a call is doing is its operation's, its status read's, or the wait for its subject" {

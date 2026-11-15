@@ -237,6 +237,74 @@ test "what is opened outside is named, with the path it is at" {
     try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
 }
 
+/// Expects the error dialog to show `name`, with `cause` the app core worded, and closes it.
+fn expectFailure(j: *Journey, name: M.Error, cause: []const u8) !void {
+    const shown = (try j.shown()).@"error".?;
+    try expectEqual(name, shown.name);
+    try expectEqualStrings(cause, shown.cause);
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqual(0, j.unresolved()); // the platform's effects are the whole call: no status is read
+    j.send(.@"dialog.submit", {});
+}
+
+test "a shell fails an effect of the platform with an error, and the core words it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"file.reveal", {});
+    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Path.Missing" });
+    try expectFailure(j, .@"Path.Missing", "Couldn't show /r/demo/notes.txt: it is not there any more.");
+
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"file.openDefault", {});
+    // What the platform said follows, as the platform words it.
+    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Shell.Refused", .cause = "The application can't be opened." });
+    try expectFailure(
+        j,
+        .@"Shell.Refused",
+        "Couldn't open /r/demo/notes.txt: the system didn't do it. The application can't be opened.",
+    );
+
+    j.send(.@"repository.openWith", {});
+    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Shell.Unsupported" });
+    const unsupported = "Couldn't open /r/demo with another program: GitDesk can't do this here.";
+    try expectFailure(j, .@"Shell.Unsupported", unsupported);
+
+    j.send(.@"repository.copyPath", {});
+    try j.fail(.@"Op.CopyToClipboard", .{ .name = .@"Shell.Refused" });
+    try expectFailure(j, .@"Shell.Refused", "Couldn't copy to the clipboard: the system didn't do it.");
+
+    j.send(.@"repository.copyName", {});
+    try j.fail(.@"Op.CopyToClipboard", .{ .name = .@"Shell.Unsupported", .cause = "No pasteboard." });
+    const no_pasteboard = "Couldn't copy to the clipboard: GitDesk can't do this here. No pasteboard.";
+    try expectFailure(j, .@"Shell.Unsupported", no_pasteboard);
+
+    j.send(.@"repository.openInEditor", {});
+    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Path.Missing", .cause = "The folder doesn't exist." });
+    try expectFailure(
+        j,
+        .@"Path.Missing",
+        "Couldn't open /r/demo in an editor: it is not there any more. The folder doesn't exist.",
+    );
+}
+
+test "a command of git the shell doesn't run reads the status after it, and is no conflict" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.merge.open", {});
+    j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try j.failWith(
+        .@"Op.Merge",
+        .{ .name = .@"Shell.Unsupported" },
+        j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} }),
+    );
+    const shown = (try j.shown()).@"error".?;
+    try expectEqual(.@"Shell.Unsupported", shown.name);
+    try expectEqualStrings("Couldn't do this: GitDesk can't do this here.", shown.cause);
+    try j.expectStack(&.{ .ChangesView, .MergeDialog, .ErrorDialog });
+}
+
 test "the repository settings leave the remote alone unless a URL is entered" {
     const j = try Journey.start(.{});
     defer j.destroy();

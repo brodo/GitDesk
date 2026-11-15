@@ -62,7 +62,8 @@ below them.
   `Git.CheckoutDetached`, `Git.Revert`, `Git.Reorder`, `Git.Squash`, `Git.Tag` and
   `Git.TagDelete`. Each is one effect for now: deleting a branch and its remote branch, and
   continuing or aborting what waits (which differs for a merge, a rebase and a cherry-pick),
-  may want two steps or a request each.
+  may want two steps or a request each. A shell fails each with `Shell.Unsupported`, which the
+  core words as "Couldn't do this: GitDesk can't do this here.": the words name no command.
 - [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
   when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
   operation. A refresh made while an expansion is in flight waits for it, and asks for the
@@ -114,8 +115,6 @@ below them.
 - [ ] **Activity.** A request beside the user (a diff that loads, a refresh, a fetch) shows
   nothing; only a blocking operation has an overlay, which shows the phase and the percent of
   its progress. The progress of a detached call, and cancelling, have no view.
-- [ ] **A failed effect is `Git.Failed`** (ADR 0065, not built). The machine has no error for "the shell could not do
-  it", so an effect this shell doesn't run fails with a git error and a cause that says so.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on. The UI script is part of the app in every build.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`.
@@ -157,12 +156,9 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   that shows the progress of whatever call blocks tries the function of each effect whose
   progress has that type (`shells/macos/Sources/GitDesk/Values.swift`, `busyProgress`), and an
   effect added to the machine is one more to try.
-- [ ] **The causes of a shell effect**
-  ([ADR 0065](docs/adr/0065-a-shell-fails-an-effect-with-an-error-of-the-machine-and-the-core-words-it.md)).
-  The macOS shell words the cause of an effect
-  of the platform that failed around its path (`shells/macos/Sources/GitDesk/Effects.swift:32`,
-  `:36`, `:41`): the error dialog shows it as it shows what git said, and no text of the core
-  covers a cause a shell finds.
+- [ ] **The request of a step as one of all effects** (open). `call.effect` is the effect of
+  `call.step` as an `M.Effect`, but nothing gives its request as an `M.Request`, so words common
+  to the effects of every operation build it with `@unionInit` (`requestOf`, `src/app/steps.zig`).
 - [ ] **A form preset from its view's params**
   ([ADR 0066](docs/adr/0066-a-form-opens-with-the-params-of-its-view.md)). `onOpen` copies each param of the view
   into the field of the same name and type by hand (`src/app.zig:335`), a loop any app core

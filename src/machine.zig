@@ -13,7 +13,11 @@ pub const machine: uim.Machine = .{
     .start = .to(.@"Op.LoadAppState"),
     .state = t.State,
     .texts = texts,
-    .other_errors = &.{.@"Git.Failed"},
+    // `Git.Failed`: a command of git failed. What a shell fails an effect of the platform with
+    // (ADR 0065), which the app core words: `Shell.Unsupported`, the shell doesn't run the effect;
+    // `Path.Missing`, what it is to open or show is not there; `Shell.Refused`, the platform was
+    // asked and didn't do it.
+    .other_errors = &.{ .@"Git.Failed", .@"Shell.Unsupported", .@"Path.Missing", .@"Shell.Refused" },
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
     // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts.

@@ -93,9 +93,10 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
   - An effect without an executor is the shell's: that is the host's rule. The git commands that
     have none yet reach the shell this way, one effect each and followed by `Git.Status`, and a
-    shell fails them with `gd_fail`. They are cloning (`Git.Clone`), the remote's URL, worktrees,
-    branches, merging, rebasing, cherry-picking, conflicts, comparing, the stash, resetting,
-    checking out and reverting a commit, reordering and squashing commits, and tags
+    shell fails them with `gd_fail` and `Shell.Unsupported`. They are cloning (`Git.Clone`), the
+    remote's URL, worktrees, branches, merging, rebasing, cherry-picking, conflicts, comparing,
+    the stash, resetting, checking out and reverting a commit, reordering and squashing commits,
+    and tags
     ([TODO.md](../TODO.md)).
 - none
   - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
@@ -127,6 +128,28 @@ How an executor works:
   by asking it.
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push the
   remote refuses is `Git.PushRejected`.
+- **A failure of the platform** is one of three errors without data, which a shell fails an
+  effect with, and its cause is what the platform said, as the platform words it, or nothing
+  ([ADR 0065](adr/0065-a-shell-fails-an-effect-with-an-error-of-the-machine-and-the-core-words-it.md)).
+  `step` fails the operation with the same error, and words the cause from the error, the
+  effect and its request (`shellFailure` in `src/app/texts.zig`), with what the platform said
+  after it:
+  - `Shell.Unsupported`, the shell doesn't run the effect: "Couldn't open /r/demo with another
+    program: GitDesk can't do this here."
+  - `Path.Missing`, what the effect is to open or show is not there: "Couldn't show
+    /r/demo/notes.txt: it is not there any more."
+  - `Shell.Refused`, the platform was asked and didn't do it: "Couldn't copy to the clipboard:
+    the system didn't do it."
+
+  What couldn't be done is "open *path*", "show *path*" (in the file manager), "open *path* in an
+  editor", "in a terminal" or "with another program", "open the help", "open git's config file",
+  "copy to the clipboard", "ask to show notifications", "check for updates", "install the
+  command-line tool", and "do this" for a command of git the shell is handed. The error goes its
+  route like any other: to the error dialog, or for a concurrent call to a notice. Only
+  `Git.Failed` is read as more: a status read after it that has conflicts makes it
+  `Git.MergeConflict`, and a repository whose status fails with it at the start is skipped. A
+  command that fails with one of the three is followed by the status read as after any other,
+  where the operation reads one.
 - **A commit** holds the files its request names and nothing else: the app core asks for the
   index to be set back to the last commit and the files to be added to it. While a merge,
   rebase or cherry-pick waits, the index holds its result and is kept: the app core asks for no
@@ -225,7 +248,8 @@ from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` runs 30 seed
   one read or one change of the saved state, on the repository of the call's subject or the one
   the effect names. Like an executor, it reads what to do from the effect's request alone, and
   fails an effect with `Git.Failed` or `Git.PushRejected`; a merge of the branch `side` stops at
-  a conflict. The simulator fails any step, holds any in flight and changes the world between
+  a conflict. The simulator fails any step with any error an effect can end with, those of a
+  shell's platform among them, holds any in flight and changes the world between
   two. The fake also changes a repository from outside, the way a terminal `git` would. It never
   reports an error only the app core raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid`
   and `Git.MergeConflict` are the machine's `core_errors`.
@@ -361,20 +385,24 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   labels, placeholders and buttons of the views, and the items of the menu of a changed file
   that are the app's own. A case of an enum or a union has its text (`DiffArea.text`). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
-  commit just made and a notice, which the view model carries, and what a call in flight
+  commit just made and a notice, which the view model carries, the cause of a failure of the
+  platform, which the error carries, and what a call in flight
   is doing, which its entry in the event's `running` carries. The shell keeps the words of its platform: the
   app and Edit menus, Finder and the default program in the file menu, the standard buttons
-  (OK, Cancel, Choose…), its alerts when the core can't start or stops, and the causes it gives
-  for an effect of the platform that failed, the path it failed for among them. It also says
-  that a view or an effect is not built yet, with the name of its id.
+  (OK, Cancel, Choose…) and its alerts when the core can't start or stops. It also says that a
+  view is not built yet, with the name of its id. An effect that failed it reports with an error
+  of the machine and what the platform said, and writes no sentence of its own.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
   refuses too. It reads the error of a field with `gd_<Form>_error`.
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
   Finder, the default program, the editor for plain text or Terminal (`External.Open`), and
-  resolves each with `gd_resolve_<Effect>`. It fails every other effect at once with `gd_fail`,
-  naming it with `gd_effect_name`.
+  resolves each with `gd_resolve_<Effect>`. It fails one with `gd_fail` and `Path.Missing` where
+  the path is not there, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
+  failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
+  fails every other effect, and a case of `External.Open` it doesn't run, at once with
+  `Shell.Unsupported` and no cause.
 - **Becoming active.** The shell sends `app.activated` when the app becomes active and the
   event lists the action.
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
