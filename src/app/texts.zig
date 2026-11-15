@@ -42,9 +42,24 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
     return must(a.print("{s}: {s}", .{ what, cause }));
 }
 
-/// What a request of `op` is doing: the `doing` of its entry in the event's
+/// What a call of `op` is doing while it waits for `effect`, null while it
+/// waits for a call of its subject: the `doing` of its entry in the event's
 /// `running`, which a shell shows while the machine waits for it.
-pub fn doing(op: M.Operation) []const u8 {
+pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
+    const waits_for = effect orelse return "Waiting for another operation\u{2026}";
+    // The status read after the commands of an operation that changes the repository.
+    if (waits_for == .@"Git.Status") switch (op) {
+        .@"Op.LoadAppState",
+        .@"Op.AddLocalRepository",
+        .@"Op.CreateRepository",
+        .@"Op.CloneRepository",
+        .@"Op.SwitchRepository",
+        .@"Op.LoadDiff",
+        .@"Op.LoadHistory",
+        .@"Op.LoadCompare",
+        => {},
+        else => return "Reading the changes\u{2026}",
+    };
     return switch (op) {
         .@"Op.Commit" => "Committing\u{2026}",
         .@"Op.AmendCommit" => "Amending the last commit\u{2026}",
@@ -88,6 +103,14 @@ test "a notice says what failed in the app's words, and why if it is known" {
     try std.testing.expectEqualStrings("Couldn't load the diff: unreadable", notice(a, .@"Op.LoadDiff", "unreadable"));
     try std.testing.expectEqualStrings("Couldn't fetch", notice(a, .@"Op.Fetch", ""));
     try std.testing.expectEqualStrings("Something went wrong: no", notice(a, .@"Op.SetCommitOption", "no"));
+}
+
+test "what a call is doing is its operation's, its status read's, or the wait for its subject" {
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("Committing\u{2026}", doing(.@"Op.Commit", .@"Git.Add"));
+    try expectEqualStrings("Reading the changes\u{2026}", doing(.@"Op.Commit", .@"Git.Status"));
+    try expectEqualStrings("Starting\u{2026}", doing(.@"Op.LoadAppState", .@"Git.Status"));
+    try expectEqualStrings("Waiting for another operation\u{2026}", doing(.@"Op.Fetch", null));
 }
 
 test "the labels of the changes view" {

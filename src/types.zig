@@ -1,8 +1,8 @@
 //! The types of the values GitDesk's machine describes (machine.zig): the
 //! live state, the params and the view model of a view, the items of its
-//! lists, the payload of an action, the request, the subject, the result and
-//! the progress of an operation, the data of an error and of a notification,
-//! and the fields of a form.
+//! lists, the payload of an action, the request and the subject of an
+//! operation, the request, the result and the progress of an effect, the
+//! data of a notification, and the fields of a form.
 //!
 //! What a type can't say, such as a path that must not be empty, the app core
 //! checks.
@@ -51,8 +51,8 @@ pub const Operation = enum { merge, rebase, cherryPick };
 pub const page_size = 50;
 
 pub const Status = struct {
-    /// A git status snapshot is versioned: executors return a fresh one with every result, and a
-    /// higher version is newer.
+    /// A git status snapshot is versioned: the executor of `Git.Status` numbers the snapshots it
+    /// reads, and a higher version is newer.
     version: u64,
     /// The path of the repository; this identifies it.
     repository: ?[]const u8 = null,
@@ -73,38 +73,21 @@ pub const Status = struct {
     totalCommits: u32,
 };
 
-pub const StatusResult = struct {
-    status: Status,
-};
-
-pub const RepositoryResult = struct {
-    status: Status,
-    /// The path of the repository the operation made current.
-    repository: []const u8,
-};
-
-pub const CompareResult = struct {
-    status: Status,
+pub const Compared = struct {
     /// The commits the branch has that the compared one hasn't.
     ahead: []const []const u8,
     /// The commits the compared branch has that the branch hasn't.
     behind: []const []const u8,
 };
 
-pub const UndoCommitResult = struct {
-    status: Status,
-    /// The message of the commit that was undone, for the commit form.
-    message: []const u8,
-};
-
-/// The result of an operation after which no repository may be current.
-pub const MaybeStatus = struct {
-    /// The status of the repository that is current now, if one is.
-    status: ?Status = null,
-};
-
+/// What a call acts on. The runtime runs the calls of one subject one at a
+/// time, so the steps of one call never interleave with those of another of
+/// its subject.
 pub const Subject = struct {
+    /// The working tree of the repository, which identifies it.
     repository: ?[]const u8 = null,
+    /// The call reads or writes git's global config, which is no repository's.
+    globalConfig: bool = false,
 };
 
 /// What a shell creates the core with; not the app's settings, which are
@@ -554,6 +537,11 @@ pub const Repository = struct {
     repository: []const u8,
 };
 
+/// The repository a view or a call is about, or none for the current one.
+pub const MaybeRepository = struct {
+    repository: ?[]const u8 = null,
+};
+
 pub const BranchItem = struct {
     name: []const u8,
     current: bool,
@@ -649,19 +637,40 @@ pub const DiscardRequest = struct {
     /// The lines of the diff, for `lines`; for `hunk`, lines of the hunk.
     from: ?u32 = null,
     to: ?u32 = null,
+    /// The last commit has the file: it is restored from there, not deleted.
+    committed: bool = false,
 };
 
-pub const AppState = struct {
+/// The app's state that survives a restart, as `State.Read` reads it.
+pub const SavedState = struct {
     welcomeCompleted: bool,
+    /// The working trees GitDesk knows, in the order they were added.
     repositories: []const []const u8,
+    /// The repository that was current when the app was left.
     current: ?[]const u8 = null,
-    status: ?Status = null,
-    /// The name and email of git's config.
-    identity: ?Identity = null,
-    /// What is left out keeps its default.
-    settings: ?Settings = null,
     /// The repositories that are shown under another name than the last part of their path.
     aliases: []const RepositoryAlias = &.{},
+    diff: DiffSettings,
+};
+
+/// The name and email of git's global config, if it has either.
+pub const MaybeIdentity = struct {
+    identity: ?Identity = null,
+};
+
+/// A value of git's global config GitDesk writes.
+pub const ConfigKey = enum { userName, userEmail };
+
+pub const ConfigValue = struct {
+    key: ConfigKey,
+    value: []const u8,
+};
+
+/// GitDesk forgets a repository.
+pub const ForgetRepository = struct {
+    repository: []const u8,
+    /// The repository that is current afterwards; null if none is.
+    current: ?[]const u8 = null,
 };
 
 pub const RepositoryAlias = struct {
@@ -697,11 +706,6 @@ pub const ClipboardText = struct {
 pub const CreateBranchRequest = struct {
     name: []const u8,
     from: ?[]const u8 = null,
-};
-
-pub const CheckoutRequest = struct {
-    branch: []const u8,
-    stash: bool,
 };
 
 pub const MergeRequest = struct {
@@ -767,17 +771,6 @@ pub const RefreshRequest = struct {
     diff: ?DiffRequest = null,
 };
 
-pub const RefreshResult = struct {
-    status: Status,
-    /// The diff the request asked for, if its file is still a change.
-    diff: ?LoadedDiff = null,
-};
-
-pub const DiffResult = struct {
-    diff: LoadedDiff,
-    status: ?Status = null,
-};
-
 pub const SaveDiffSettingsParams = struct {
     layout: ?Layout = null,
 };
@@ -798,6 +791,56 @@ pub const CommitRequest = struct {
     paths: []const []const u8,
     allowEmpty: bool,
     options: []const CommitFlag,
+    /// A merge, rebase or cherry-pick waits: the index holds its result, and is not set back.
+    keepIndex: bool = false,
+};
+
+/// What `Git.Commit` commits: the index, with this message.
+pub const CommitMessage = struct {
+    summary: []const u8,
+    description: []const u8,
+    /// The last commit is replaced.
+    amend: bool,
+    allowEmpty: bool,
+    options: []const CommitFlag,
+};
+
+pub const Paths = struct {
+    paths: []const []const u8,
+};
+
+/// A file of the working tree of the call's subject, and all it holds.
+pub const FileText = struct {
+    /// Relative to the top of the working tree.
+    path: []const u8,
+    text: []const u8,
+};
+
+/// A line to add at the end of a file of the working tree of the call's subject.
+pub const FileLine = struct {
+    /// Relative to the top of the working tree.
+    path: []const u8,
+    line: []const u8,
+};
+
+/// What undoing the last commit puts back into the commit form.
+pub const UndoCommitRequest = struct {
+    /// The summary of the commit that is undone.
+    message: []const u8,
+};
+
+/// How a push goes beside pushing the branch and the tags of its commits.
+pub const PushKind = enum {
+    plain,
+    /// Over what the remote has, if it is what was fetched last.
+    force,
+    /// The branch is new on the remote, and tracks it from now on.
+    publish,
+};
+
+pub const PushRequest = struct {
+    branch: []const u8,
+    kind: PushKind,
 };
 
 pub const CommitsOnto = struct {
@@ -813,10 +856,9 @@ pub const HistoryPage = struct {
 pub const HistoryResult = struct {
     commits: []const CommitInfo,
     total: u32,
-    status: ?Status = null,
 };
 
-// ---- requests: what an executor is handed, beside the repository of the subject ----
+// ---- requests: what a call is to do, and what an effect is asked for ----
 
 pub const CreateRepositoryRequest = struct {
     /// Where the repository is created: the folder of the form and the name in it.
@@ -841,7 +883,7 @@ pub const RemoveRepositoryRequest = struct {
     /// The path of the repository GitDesk forgets.
     repository: []const u8,
     moveToTrash: bool,
-    /// The repository that is current afterwards, whose status the result carries; null if none is.
+    /// The repository that is current afterwards, whose status is read; null if none is.
     current: ?[]const u8 = null,
 };
 

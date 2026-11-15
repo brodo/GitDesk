@@ -1,7 +1,6 @@
 //! The executors of the working tree and of commits: the diff of a file,
-//! committing, discarding, ignoring, undoing a commit and the pages of the
-//! history. Each runs in the turn of its repository and ends with a fresh
-//! status snapshot.
+//! the pages of the history, the index, a commit, throwing changes away and
+//! writing a file. Each runs in the working tree of the call's subject.
 
 const std = @import("std");
 const Io = std.Io;
@@ -39,38 +38,14 @@ fn patch(
     try args.appendSlice(a, what);
 }
 
-/// Loads the diff the request names, with a fresh status.
-pub fn loadDiff(work: *Work, request: t.DiffRequest) !t.DiffResult {
-    try work.enterSubject();
-    return .{
-        .diff = try readDiff(work, request),
-        .status = try work.freshStatus(),
-    };
-}
-
-/// Reads the status again, and the diff the request names if its file is
-/// still a change.
-pub fn refresh(work: *Work, request: t.RefreshRequest) !t.RefreshResult {
-    try work.enterSubject();
-    const status = try work.freshStatus();
-    const diff: ?t.LoadedDiff = read: {
-        const wanted = request.diff orelse break :read null;
-        const path = wanted.path orelse break :read null;
-        for (status.changes) |change| {
-            if (std.mem.eql(u8, change.path, path)) break :read try readDiff(work, wanted);
-        }
-        break :read null;
-    };
-    return .{ .status = status, .diff = diff };
-}
-
-/// Reads the diff the request names, in the repository the work is in:
-/// the hunks of its file, and whether more context can be asked for. A
-/// diff of commits without a file has no hunks: it is of several files.
+/// Reads the diff the request names: the hunks of its file, and whether
+/// more context can be asked for. A diff of commits without a file has no
+/// hunks: it is of several files.
 ///
 /// An expanded diff is cut out of the patch of the whole file: the changes,
 /// the context around them and the lines the request names.
-fn readDiff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
+pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
+    try work.inSubject();
     const r = &work.run;
     const whole = request.wholeFile orelse false;
     const expand = request.kind == .expand;
@@ -143,118 +118,119 @@ fn hasHead(r: *git.Run) !bool {
     return r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
 }
 
-// ---- commits ----
+// ---- history ----
 
-/// Commits the files of `request.paths`, and nothing else that is changed:
-/// the index is set back to the last commit and the files are added to it.
-/// While a merge, rebase or cherry-pick waits, the index holds its result
-/// and is kept.
-pub fn commit(work: *Work, request: t.CommitRequest, amend: bool) !t.StatusResult {
-    try work.enterSubject();
+/// A page of the commits of the current branch.
+pub fn log(work: *Work, request: t.HistoryPage) !t.HistoryResult {
+    try work.inSubject();
     const r = &work.run;
+    const unborn = !try hasHead(r);
+    const remote_refs = try r.out(&.{ "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes" });
+    const history = try status_of.History.read(r, unborn, std.mem.trim(u8, remote_refs, " \r\n").len != 0);
+    return .{ .commits = try history.page(r, request.offset, request.limit), .total = history.total };
+}
+
+// ---- the index and commits ----
+
+/// Sets the index of `path`, or of every file, back to what the last
+/// commit has: nothing, on a branch without one.
+pub fn resetIndex(work: *Work, path: ?[]const u8) !void {
+    try work.inSubject();
+    const r = &work.run;
+    const head = try hasHead(r);
+    var args: std.ArrayList([]const u8) = .empty;
+    // Every file is the pathspec `.`; a file is named as it is, not as a pattern.
+    if (path != null) try args.append(work.arena, literal);
+    try args.appendSlice(work.arena, if (head)
+        &.{ "reset", "--quiet", "--" }
+    else
+        &.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--" });
+    try args.append(work.arena, path orelse ".");
+    _ = try r.out(args.items);
+}
+
+/// Adds the files of `paths` to the index as they are in the working tree, deleted ones too.
+pub fn add(work: *Work, paths: []const []const u8) !void {
+    try work.inSubject();
+    var args: std.ArrayList([]const u8) = .empty;
+    try args.appendSlice(work.arena, &.{ literal, "add", "--all", "--" });
+    try args.appendSlice(work.arena, paths);
+    _ = try work.run.out(args.items);
+}
+
+/// Commits the index with the message, or replaces the last commit with it.
+pub fn commit(work: *Work, request: t.CommitMessage) !void {
+    try work.inSubject();
     const a = work.arena;
-    if (try status_of.operation(r) == null) {
-        if (try hasHead(r)) {
-            _ = try r.out(&.{ "reset", "--quiet", "--", "." });
-        } else {
-            _ = try r.out(&.{ "rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", "." });
-        }
-    }
-    if (request.paths.len != 0) {
-        var add: std.ArrayList([]const u8) = .empty;
-        try add.appendSlice(a, &.{ literal, "add", "--all", "--" });
-        try add.appendSlice(a, request.paths);
-        _ = try r.out(add.items);
-    }
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(a, &.{ "commit", "--quiet", "-m", request.summary });
     if (request.description.len != 0) try args.appendSlice(a, &.{ "-m", request.description });
-    if (amend) try args.append(a, "--amend");
+    if (request.amend) try args.append(a, "--amend");
     if (request.allowEmpty) try args.append(a, "--allow-empty");
     for (request.options) |option| try args.append(a, switch (option) {
         .bypassHooks => "--no-verify",
         .signedOffBy => "--signoff",
     });
-    _ = try r.out(args.items);
-    return .{ .status = try work.freshStatus() };
+    _ = try work.run.out(args.items);
 }
 
-/// Takes back the last commit: its changes are changes of the working tree
-/// again. The message is the summary of the commit, for the commit form.
-pub fn undoCommit(work: *Work) !t.UndoCommitResult {
-    try work.enterSubject();
-    const r = &work.run;
-    if (!try r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD~1^{commit}" }))
-        return r.fail("there is no commit to undo", .{});
-    const message = try r.line(&.{ "log", "-1", "--format=%s", "HEAD" });
-    _ = try r.out(&.{ "reset", "--quiet", "--soft", "HEAD~1" });
-    return .{ .status = try work.freshStatus(), .message = message };
+/// Takes back the last commit: its changes are changes of the working tree again.
+pub fn resetSoft(work: *Work) !void {
+    try work.inSubject();
+    _ = try work.run.out(&.{ "reset", "--quiet", "--soft", "HEAD~1" });
 }
 
-// ---- discarding and ignoring ----
+// ---- discarding ----
 
-/// Throws changes away for good: all of them, or those of one file.
-pub fn discard(work: *Work, request: t.DiscardRequest) !t.StatusResult {
-    try work.enterSubject();
+/// Sets the index and the tracked files back to the last commit: nothing is
+/// tracked on a branch without one.
+pub fn resetHard(work: *Work) !void {
+    try work.inSubject();
     const r = &work.run;
-    const head = try hasHead(r);
-    switch (request.scope) {
-        .all => {
-            if (head) {
-                _ = try r.out(&.{ "reset", "--quiet", "--hard", "HEAD" });
-            } else {
-                _ = try r.out(&.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", "." });
-            }
-            _ = try r.out(&.{ "clean", "--force", "-d", "--quiet" });
-        },
-        .file => {
-            const path = request.path orelse return r.fail("no file is named", .{});
-            // The file leaves the index as the last commit has it; then the working tree follows.
-            const committed = head and try r.succeeds(&.{
-                "cat-file", "-e", try work.arena.print("HEAD:{s}", .{path}),
-            });
-            if (head) {
-                _ = try r.out(&.{ literal, "reset", "--quiet", "--", path });
-            } else {
-                _ = try r.out(&.{ literal, "rm", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", path });
-            }
-            if (committed) {
-                _ = try r.out(&.{ literal, "checkout", "--quiet", "HEAD", "--", path });
-            } else {
-                _ = try r.out(&.{ literal, "clean", "--force", "-d", "--quiet", "--", path });
-            }
-        },
-        .lines, .hunk => return r.fail("discarding single lines of a file is not implemented", .{}),
+    if (try hasHead(r)) {
+        _ = try r.out(&.{ "reset", "--quiet", "--hard", "HEAD" });
+    } else {
+        _ = try r.out(&.{ "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", "." });
     }
-    return .{ .status = try work.freshStatus() };
 }
 
-/// Adds the line `request.pattern` to the `.gitignore` at the top of the working tree.
-pub fn ignore(work: *Work, request: t.IgnoreRequest) !t.StatusResult {
-    try work.enterSubject();
-    const r = &work.run;
+/// Deletes the files git doesn't track: the one at `path`, or all of them.
+pub fn clean(work: *Work, path: ?[]const u8) !void {
+    try work.inSubject();
+    if (path) |file| {
+        _ = try work.run.out(&.{ literal, "clean", "--force", "-d", "--quiet", "--", file });
+    } else {
+        _ = try work.run.out(&.{ "clean", "--force", "-d", "--quiet" });
+    }
+}
+
+/// The file at `path` as the last commit has it.
+pub fn restoreFile(work: *Work, path: []const u8) !void {
+    try work.inSubject();
+    _ = try work.run.out(&.{ literal, "checkout", "--quiet", "HEAD", "--", path });
+}
+
+// ---- files ----
+
+/// Writes the file `request.path` of the working tree.
+pub fn writeFile(work: *Work, request: t.FileText) !void {
+    try work.inSubject();
+    const path = try std.fs.path.join(work.arena, &.{ work.repository.?, request.path });
+    Io.Dir.cwd().writeFile(work.io, .{ .sub_path = path, .data = request.text }) catch |e|
+        return work.run.fail("{s} can't be written: {t}", .{ request.path, e });
+}
+
+/// Adds the line `request.line` at the end of the file `request.path` of the working tree.
+pub fn appendLine(work: *Work, request: t.FileLine) !void {
+    try work.inSubject();
     const cwd = Io.Dir.cwd();
-    const path = try std.fs.path.join(work.arena, &.{ work.repository.?, ".gitignore" });
+    const path = try std.fs.path.join(work.arena, &.{ work.repository.?, request.path });
     const old = cwd.readFileAlloc(work.io, path, work.arena, .limited(16 * 1024 * 1024)) catch |e| switch (e) {
         error.FileNotFound => "",
-        else => return r.fail(".gitignore can't be read: {t}", .{e}),
+        else => return work.run.fail("{s} can't be read: {t}", .{ request.path, e }),
     };
     const gap = if (old.len != 0 and old[old.len - 1] != '\n') "\n" else "";
-    const text = try std.mem.concat(work.arena, u8, &.{ old, gap, request.pattern, "\n" });
+    const text = try std.mem.concat(work.arena, u8, &.{ old, gap, request.line, "\n" });
     cwd.writeFile(work.io, .{ .sub_path = path, .data = text }) catch |e|
-        return r.fail(".gitignore can't be written: {t}", .{e});
-    return .{ .status = try work.freshStatus() };
-}
-
-// ---- history ----
-
-/// A page of the commits of the current branch, with the status it was read with.
-pub fn loadHistory(work: *Work, request: t.HistoryPage) !t.HistoryResult {
-    try work.enterSubject();
-    const snapshot = try work.snapshot();
-    return .{
-        .commits = try snapshot.history.page(&work.run, request.offset, request.limit),
-        .total = snapshot.history.total,
-        .status = snapshot.status,
-    };
+        return work.run.fail("{s} can't be written: {t}", .{ request.path, e });
 }

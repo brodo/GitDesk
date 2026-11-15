@@ -18,9 +18,13 @@ Issues come from [git-native-issuez](https://github.com/EuroZig/git-native-issue
 The UI is described by a **UI machine**: Zig data, [src/machine.zig](src/machine.zig), that
 declares the views, the actions available in each, the operations they start, where results and
 errors lead, and background tasks. The types of the values it describes are plain Zig types,
-[src/types.zig](src/types.zig). A runtime runs that machine against GitDesk's app core, which holds the model of repositories and builds requests, reducers, view models and
-form validators. The app core is pure: git and the file system are
-executors injected into it, which run the `git` command line
+[src/types.zig](src/types.zig). A runtime runs that machine against GitDesk's app core, which
+holds the model of repositories and builds requests, the steps of each operation, view models
+and form validators. An operation is steps the app core orders, each asking for one effect: one
+git command, one read such as the status, or one change of the saved state
+([ADR 0060](docs/adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+The app core is pure: git and the file system are executors injected into it, one per effect,
+which run the `git` command line
 ([ADR 0042](docs/adr/0042-executors-run-the-git-command-line.md)), and platform effects such as
 the clipboard or a folder picker are handed to the shell.
 
@@ -41,7 +45,8 @@ files, the diff of a file and a commit. Its core, a library with a C ABI that a 
 further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 60 operations,
-  15 forms and one background task (`AutoFetch`). It compiles, so it passes the library's checks.
+  56 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
+  library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
   effects, timers and cancelling) and the C ABI. `uim-gen` writes a C header with a struct for
@@ -61,7 +66,8 @@ further along than the shell.
   of an app core is called for one operation, view, list or form with the types of that one
   ([ADR 0039](docs/adr/0039-a-hook-is-called-with-the-types-of-its-case.md)); a call carries
   its request and the action behind it, as one of the actions that can reach its operation,
-  and a reducer may refuse a result. `send` in Zig takes the payload of its action
+  and `step` is handed each effect that ended and may refuse its result. The calls of one
+  subject run one at a time. `send` in Zig takes the payload of its action
   ([ADR 0047](docs/adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)),
   which has one payload type in the whole machine and reaches the app core in the case of its
   action ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
@@ -72,17 +78,17 @@ further along than the shell.
   ([ADR 0059](docs/adr/0059-a-test-checks-the-layers-from-the-source.md)).
 
 - **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
-  builder and a reducer for every operation, a view model for every view and a validator for
-  every form. A request holds everything its executor needs
-  ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through the runtime without a host, and the simulator runs
-  random sessions of it against a fake git on every `zig build test`.
-- **The executors** (`src/exec/`) run real git for the first slice of the app: loading and
-  saving the app's state, the onboarding, creating, adding, switching and removing a
-  repository, the status of a repository and reading it again, the diff of a file with its
-  lines, expanding it hunk by hunk, committing, amending and undoing
-  a commit, discarding changes, ignoring a path, the pages of the history, and fetch, pull,
-  push and publishing a branch with progress and cancelling. They are tested against real git
-  in temporary repositories.
+  builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
+  and a validator for every form. A request holds everything its steps need
+  ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through
+  the runtime without a host and state the steps of each call, and the simulator runs random
+  sessions of it against a fake git that answers each effect on every `zig build test`.
+- **The executors** (`src/exec/`) run real git for the first slice of the app, one effect each:
+  the app's saved state, the identity in git's global config, the status of a repository, the
+  top of a working tree, a new repository, a file of the working tree, the diff of a file with
+  its lines, expanded hunk by hunk, the pages of the history, the index, a commit, throwing
+  changes away, undoing a commit, and fetch, pull and push with progress and cancelling. They
+  are tested against real git in temporary repositories.
 - **The core as a library** (`src/core.zig`) exports the `gd_*` functions. `zig build` writes
   `libgitdesk.a`, a dynamic library and `gitdesk.h`. Tests drive it from the first start to a
   commit through the host, and to the changes of a real repository through the C functions.
@@ -97,8 +103,9 @@ further along than the shell.
 Not there yet:
 
 - **Executors for the other git operations**: cloning, branches, merging, rebasing, conflicts,
-  the stash, tags, worktrees and the rest of the history. Such an operation reaches the shell
-  as an effect it can only fail.
+  the stash, tags, worktrees and the rest of the history. The steps of such an operation are
+  ordered in the app core, but its git command is an effect without an executor, which reaches
+  the shell, and the shell can only fail it.
 - **A file watcher.** A change made outside GitDesk shows when the shell says the app became
   active again ([ADR 0044](docs/adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)),
   or after the next operation.

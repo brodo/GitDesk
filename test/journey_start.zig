@@ -18,13 +18,22 @@ test "the first run shows the onboarding, then the blank slate" {
     try expectEqualStrings("ada@example.com", form.fields.email.?);
     try expect((try j.shown()).form.?.valid);
 
+    // Completing it writes the name, then the email, to git's global config, and saves that it is done.
     j.send(.@"dialog.submit", {});
-    const identity = (try j.request(.@"Op.CompleteWelcome")).payload.@"Op.CompleteWelcome";
-    try expectEqualStrings("Ada", identity.name); // the executor gets what the form holds
-    try expectEqualStrings("ada@example.com", identity.email);
+    const request = try j.request(.@"Op.CompleteWelcome");
+    try expect(request.subject.?.globalConfig);
+    const name = try j.step(.@"Op.CompleteWelcome", .@"Git.SetGlobalConfig");
+    try expectEqual(.userName, name.key);
+    try expectEqualStrings("Ada", name.value); // what the form holds
     try expectEqual(.@"Op.CompleteWelcome", (try j.shown()).blocking().?.op);
     try expectEqualStrings("Saving your name and email\u{2026}", (try j.busy()).?);
-    try j.finishEmpty(.@"Op.CompleteWelcome");
+    try j.answer(.@"Op.CompleteWelcome", .{ .@"Git.SetGlobalConfig" = {} });
+    const email = try j.step(.@"Op.CompleteWelcome", .@"Git.SetGlobalConfig");
+    try expectEqual(.userEmail, email.key);
+    try expectEqualStrings("ada@example.com", email.value);
+    try j.answer(.@"Op.CompleteWelcome", .{ .@"Git.SetGlobalConfig" = {} });
+    try j.answer(.@"Op.CompleteWelcome", .{ .@"State.Welcomed" = {} });
+    try j.expectSteps(&.{ .@"Git.SetGlobalConfig", .@"Git.SetGlobalConfig", .@"State.Welcomed" });
     try j.expectView(.NoRepositoriesView);
     try expect(j.state().app.welcomeCompleted);
     try expect(!j.state().app.hasRepositories);
@@ -52,9 +61,11 @@ test "a form that is not valid can't be submitted, and says why" {
     try expectEqual(null, j.app.forms.get(.WelcomeConfigureGit)); // a closed form is forgotten
 }
 
-test "the last repository opens in its changes" {
-    const j = try Journey.start(.{});
+test "starting reads the saved state, the identity, and the status of the last repository" {
+    const j = try Journey.begin();
     defer j.destroy();
+    try j.load(.{});
+    try j.expectSteps(&.{ .@"State.Read", .@"Git.Identity", .@"Git.Status" });
     try j.expectView(.ChangesView);
     const state = j.state();
     try expect(state.app.hasRepositories and state.repo.hasChanges and state.repo.hasIncludedChanges);
@@ -65,12 +76,31 @@ test "the last repository opens in its changes" {
     try expectEqual(0, j.unresolved());
 }
 
-test "the first request names no repository, and waits without a view" {
+test "a repository that is gone stays in the list, and the next one that opens is current" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", demo };
+    saved.current = "/r/gone";
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
+    try expectEqualStrings(demo, (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings(demo, j.app.current.get().?);
+    try expectEqual(2, j.app.repositoryList().len);
+    try expectEqual(null, j.app.identity.get()); // git's config has none
+}
+
+test "the first call acts on git's global config, and waits without a view" {
     const j = try Journey.begin();
     defer j.destroy();
     try expect(j.ev == .waiting);
     const request = try j.request(.@"Op.LoadAppState");
     try expectEqual(null, request.subject.?.repository);
+    try expect(request.subject.?.globalConfig);
     j.send(.@"app.quit", {});
     try j.expectRejected(.busy);
 }
@@ -88,16 +118,16 @@ test "a failed start shows the error and can be tried again" {
     j.send(.@"start.retry", {});
     try expectEqual(.@"Op.LoadAppState", (try j.shown()).blocking().?.op);
     try expectEqual(1, (try j.shown()).view_model.StartErrorView.activity.?.len);
-    try j.finish(.@"Op.LoadAppState", .{ .@"Op.LoadAppState" = j.appState(.{}) });
+    try j.load(.{});
     try j.expectView(.ChangesView);
 }
 
 test "a result that holds what its type can't rule out is refused, and goes the way of a failure" {
     const j = try Journey.begin();
     defer j.destroy();
-    var loaded = j.appState(.{});
-    loaded.repositories = &.{""};
-    try j.finish(.@"Op.LoadAppState", .{ .@"Op.LoadAppState" = loaded });
+    var saved = j.saved(.{});
+    saved.repositories = &.{""};
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try expect(!j.state().app.hasRepositories);
     try j.expectView(.StartErrorView);
     const shown = try j.shown();
@@ -105,11 +135,11 @@ test "a result that holds what its type can't rule out is refused, and goes the 
     try expectEqualStrings("an item of repositories must not be empty", shown.@"error".?.cause);
 }
 
-test "a refused result of a concurrent request is a notice" {
+test "a refused result of a concurrent call is a notice" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"app.activated", {});
-    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{ .status = j.status(.{ .branch = "" }) } });
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .branch = "" }) });
     try j.expectView(.ChangesView);
     try expectEqualStrings("main", j.app.st().branch); // the status is not taken
     const notice = (try j.shown()).view_model.ChangesView.notice.?;
@@ -125,7 +155,7 @@ test "a status snapshot older than the one held is ignored" {
     const old = j.status(.{ .branch = "old" });
     const new = j.status(.{ .branch = "new" });
     j.notify(.{ .status = new });
-    j.notify(.{ .status = old }); // a slow request that finished late
+    j.notify(.{ .status = old }); // a watcher that reported late
     try expectEqualStrings("new", j.app.st().branch);
 }
 
@@ -157,18 +187,31 @@ test "creating the first repository opens its changes" {
     try j.expectStack(&.{ .NoRepositoriesView, .CreateRepositoryDialog });
     try expect(!try j.can(.@"dialog.submit")); // it has no name yet
 
-    j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r" } });
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r", .readme = true } });
     const form = try j.form(.CreateRepositoryDialog);
     try expectEqualStrings("The repository will be created at /r/notes", form.hints.path.?);
     j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.CreateRepository");
-    try expectEqual(null, request.subject.?.repository);
-    try expectEqualStrings("/r/notes", request.payload.@"Op.CreateRepository".path);
-    try expectEqualStrings("", request.payload.@"Op.CreateRepository".description);
-    try expect(!request.payload.@"Op.CreateRepository".readme);
+    try expectEqualStrings("/r/notes", request.subject.?.repository.?); // the call acts on the new one
+    try expectEqualStrings("/r/notes", request.request.@"Op.CreateRepository".path);
+    try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"Git.Init")).path);
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });
+    // A README, which the app core writes, and its first commit.
+    const readme = try j.step(.@"Op.CreateRepository", .@"File.Write");
+    try expectEqualStrings("README.md", readme.path);
+    try expectEqualStrings("# notes\n", readme.text);
+    try j.answer(.@"Op.CreateRepository", .{ .@"File.Write" = {} });
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Add" = {} });
+    try expectEqualStrings("Initial commit", (try j.step(.@"Op.CreateRepository", .@"Git.Commit")).summary);
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Commit" = {} });
+    try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"State.Open")).repository);
+    try j.answer(.@"Op.CreateRepository", .{ .@"State.Open" = {} });
+    try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"Git.Status")).repository);
     const created = j.status(.{ .repository = "/r/notes", .remote = false, .changes = &.{}, .published = &.{} });
-    const result: journey.t.RepositoryResult = .{ .status = created, .repository = "/r/notes" };
-    try j.finish(.@"Op.CreateRepository", .{ .@"Op.CreateRepository" = result });
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Status" = created });
+    try j.expectSteps(&.{
+        .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"State.Open", .@"Git.Status",
+    });
 
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/notes", j.app.current.get().?);
@@ -192,45 +235,52 @@ test "removing the last repository leads to the blank slate" {
     j.send(.@"repository.remove.open", {});
     const request = try j.request(.@"Op.RemoveRepository");
     try expectEqualStrings(demo, request.subject.?.repository.?);
-    const remove = request.payload.@"Op.RemoveRepository";
-    try expectEqualStrings(demo, remove.repository);
-    try expect(!remove.moveToTrash);
-    try expectEqual(null, remove.current); // none is left
-    try j.finish(.@"Op.RemoveRepository", .{ .@"Op.RemoveRepository" = .{} });
+    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings(demo, forget.repository);
+    try expectEqual(null, forget.current); // none is left
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try j.expectSteps(&.{.@"State.Forget"}); // no status: no repository is current
     try j.expectView(.NoRepositoriesView);
     try expectEqual(null, j.app.current.get());
     try expectEqual(null, j.app.status.get());
 }
 
-test "removing the current repository shows the next one with its status at once" {
+test "removing the current repository shows the next one with its status" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.addLocal.open", {});
-    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/other " } });
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/other/src " } });
     j.send(.@"dialog.submit", {});
-    const add = (try j.request(.@"Op.AddLocalRepository")).payload.@"Op.AddLocalRepository";
-    try expectEqualStrings("/r/other", add.path);
-    const added: journey.t.RepositoryResult = .{
-        .status = j.status(.{ .repository = "/r/other", .changes = &.{} }),
-        .repository = "/r/other",
-    };
-    try j.finish(.@"Op.AddLocalRepository", .{ .@"Op.AddLocalRepository" = added });
+    // git says where the top of the working tree around the folder is.
+    try expectEqualStrings("/r/other/src", (try j.step(.@"Op.AddLocalRepository", .@"Git.TopLevel")).path);
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/other" } });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"State.Open")).repository);
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"Git.Status")).repository);
+    const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
     try expectEqualStrings("/r/other", j.app.current.get().?);
 
     j.send(.@"repository.remove.open", {});
     try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog }); // Settings › Prompts asks first
+    // Moving the folder to the trash is not done yet: it fails before any step.
     j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
-    const remove = (try j.request(.@"Op.RemoveRepository")).payload.@"Op.RemoveRepository";
-    try expectEqualStrings("/r/other", remove.repository);
-    try expect(remove.moveToTrash);
-    try expectEqualStrings(demo, remove.current.?); // the executor returns the status of this one
+    try expectEqualStrings("moving a repository to the trash is not implemented", (try j.shown()).@"error".?.cause);
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog });
+    j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
+    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings("/r/other", forget.repository);
+    try expectEqualStrings(demo, forget.current.?);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try expectEqualStrings(demo, (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
 
     const next = j.status(.{ .branch = "trunk", .branches = &.{"trunk"}, .published = &.{"trunk"} });
-    try j.finish(.@"Op.RemoveRepository", .{ .@"Op.RemoveRepository" = .{ .status = next } });
+    try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = next });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(1, j.app.repositoryList().len);
-    try expectEqualStrings("trunk", (try j.shown()).view_model.ChangesView.branch.?); // not an empty status
+    try expectEqualStrings("trunk", (try j.shown()).view_model.ChangesView.branch.?);
     try expect(j.state().repo.hasChanges);
 }
 
@@ -240,10 +290,10 @@ test "removing a repository that is not the current one leaves the current one" 
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.contextMenu", .{ .repository = "/r/gone" });
     j.send(.@"repository.remove.open", {});
-    const remove = (try j.request(.@"Op.RemoveRepository")).payload.@"Op.RemoveRepository";
-    try expectEqualStrings("/r/gone", remove.repository);
-    try expectEqualStrings(demo, remove.current.?);
-    try j.finish(.@"Op.RemoveRepository", .{ .@"Op.RemoveRepository" = .{ .status = j.status(.{ .ahead = 3 }) } });
+    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings("/r/gone", forget.repository);
+    try expectEqualStrings(demo, forget.current.?);
+    try j.finishWith(.@"Op.RemoveRepository", j.status(.{ .ahead = 3 }));
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(.ahead, j.state().repo.remoteStatus);
 }

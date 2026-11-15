@@ -10,8 +10,22 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-fn diffOf(path: ?[]const u8, can_expand: bool) journey.M.Result {
-    return .{ .@"Op.LoadDiff" = .{ .diff = .{ .path = path, .canExpand = can_expand } } };
+fn diffOf(path: ?[]const u8, can_expand: bool) t.LoadedDiff {
+    return .{ .path = path, .canExpand = can_expand };
+}
+
+/// The newest Op.LoadDiff reads `diff`, then the status of `demo`, unchanged.
+fn showDiff(j: *Journey, diff: t.LoadedDiff) !void {
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
+}
+
+/// The newest Op.RefreshStatus reads `status`, then `diff` if it asks for the diff that is shown.
+fn refreshWith(j: *Journey, status: t.Status, diff: ?t.LoadedDiff) !void {
+    const id = try j.idOf(.@"Op.RefreshStatus");
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = status });
+    const asks = if (j.rt.request(id)) |r| r.waitsFor() == .@"Git.Diff" else false;
+    if (asks) try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = diff orelse return error.TestDiffAskedFor });
 }
 
 test "selecting a file highlights it at once and asks for its diff" {
@@ -21,16 +35,20 @@ test "selecting a file highlights it at once and asks for its diff" {
     j.send(.@"changes.file.select", .{ .path = "app.js" });
 
     const request = try j.request(.@"Op.LoadDiff");
-    try expectEqual(.working, request.payload.@"Op.LoadDiff".kind);
-    try expectEqualStrings("app.js", request.payload.@"Op.LoadDiff".path.?);
+    try expectEqual(.working, request.request.@"Op.LoadDiff".kind);
+    try expectEqualStrings("app.js", request.request.@"Op.LoadDiff".path.?);
     try expectEqualStrings(journey.demo, request.subject.?.repository.?);
+    // The diff the call asks for is the one its request names.
+    try expectEqualStrings("app.js", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).path.?);
     var model = (try j.shown()).view_model.ChangesView;
     try expect(model.files.?[0].selected and !model.files.?[1].selected); // before the diff arrives
     try expectEqual(null, model.diff);
     try expectEqualStrings("Op.LoadDiff", model.activity.?[0].op);
     try expectEqualStrings("app.js", j.state().selection.file.?);
 
-    try j.finish(.@"Op.LoadDiff", diffOf("app.js", true));
+    // Loading a diff asks for `Git.Diff`, then `Git.Status`.
+    try showDiff(j, diffOf("app.js", true));
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status" });
     model = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("app.js", model.diff.?.path.?);
     try expect(model.diff.?.canExpand and model.activity == null);
@@ -77,7 +95,7 @@ test "the lines of a diff are kept, and the view lists them as rows" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    try showDiff(j, two_hunks);
     const diff = (try j.shown()).view_model.ChangesView.diff.?;
     try expectEqual(.text, diff.content);
     try expectEqual(12, diff.lines.total); // two headers and ten lines
@@ -103,9 +121,7 @@ test "the lines of a diff are kept, and the view lists them as rows" {
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try expectEqual(null, (try j.shown()).view_model.ChangesView.diff);
     try expectEqual(null, j.rt.slice(a, .diffLines, 0, 5, null));
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{
-        .diff = .{ .path = "notes.txt", .canExpand = false, .content = .binary },
-    } });
+    try showDiff(j, .{ .path = "notes.txt", .canExpand = false, .content = .binary });
     const binary = (try j.shown()).view_model.ChangesView.diff.?;
     try expectEqual(.binary, binary.content);
     try expectEqual(0, binary.lines.total);
@@ -124,12 +140,12 @@ test "the view model says what the diff area shows" {
     try expectEqualStrings("Select a file to see its changes", (try area(j)).text());
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try expectEqual(.nothingSelected, try area(j)); // until the diff arrives
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    try showDiff(j, two_hunks);
     try expectEqual(.lines, try area(j));
     try expectEqualStrings("", (try area(j)).text()); // the rows say it
 
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try j.finish(.@"Op.LoadDiff", diffOf("notes.txt", false));
+    try showDiff(j, diffOf("notes.txt", false));
     try expectEqual(.noLinesChanged, try area(j));
     try expectEqualStrings("No lines changed", (try area(j)).text());
 
@@ -139,9 +155,7 @@ test "the view model says what the diff area shows" {
     };
     for (kinds) |kind| {
         j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-        try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{
-            .diff = .{ .path = "notes.txt", .canExpand = false, .content = kind[0] },
-        } });
+        try showDiff(j, .{ .path = "notes.txt", .canExpand = false, .content = kind[0] });
         try expectEqual(kind[1], try area(j));
         try expectEqualStrings(kind[2], (try area(j)).text());
     }
@@ -159,7 +173,7 @@ test "a long diff shows its first rows, and the list has the rest" {
     const lines = try a.alloc(t.DiffLine, 500);
     for (lines, 1..) |*line, n| line.* = .{ .kind = .added, .newLine = @intCast(n), .text = "line" };
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{
+    try showDiff(j, .{
         .path = "notes.txt",
         .canExpand = false,
         .hunks = &.{.{
@@ -170,7 +184,7 @@ test "a long diff shows its first rows, and the list has the rest" {
             .newLines = 500,
             .lines = lines,
         }},
-    } } });
+    });
     const diff = (try j.shown()).view_model.ChangesView.diff.?;
     try expectEqual(501, diff.lines.total);
     try expectEqual(200, diff.lines.items.len);
@@ -184,10 +198,10 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    try showDiff(j, two_hunks);
 
     j.send(.@"diff.expand", .{ .hunk = 1, .direction = .down });
-    var expand = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+    var expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqual(.expand, expand.kind);
     try expectEqual(.working, expand.of.?); // the diff that gets more context
     try expectEqual(null, expand.shas);
@@ -205,21 +219,21 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     var hunks = two_hunks.hunks[0..2].*;
     hunks[1].newLines = 28;
     grown.hunks = &hunks;
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = grown } });
+    try showDiff(j, grown);
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
-    expand = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+    expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try std.testing.expectEqualSlices(
         t.LineSpan,
         &.{ .{ .from = 1, .to = 13 }, .{ .from = 50, .to = 77 } },
         expand.shown.?,
     );
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = grown } });
+    try showDiff(j, grown);
 
     // Without a direction it grows both ways; a hunk the diff doesn't have is refused.
     j.send(.@"diff.expand", .{ .hunk = 1 });
-    expand = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+    expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqual(.{ 30, 97 }, .{ expand.shown.?[1].from, expand.shown.?[1].to });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = grown } });
+    try showDiff(j, grown);
     j.send(.@"diff.expand", .{ .hunk = 2 });
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
@@ -233,29 +247,31 @@ test "the app became active: the status is read again, and the diff that is show
     // Nothing is selected: the status alone.
     j.send(.@"app.activated", {});
     var request = try j.request(.@"Op.RefreshStatus");
-    try expectEqual(null, request.payload.@"Op.RefreshStatus".diff);
+    try expectEqual(null, request.request.@"Op.RefreshStatus".diff);
     try expectEqualStrings(journey.demo, request.subject.?.repository.?);
     const more: []const t.Change = &.{
         .{ .path = "app.js", .kind = .modified },
         .{ .path = "notes.txt", .kind = .new },
         .{ .path = "todo.md", .kind = .new },
     };
-    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{ .status = j.status(.{ .changes = more }) } });
+    try refreshWith(j, j.status(.{ .changes = more }), null);
+    try j.expectSteps(&.{.@"Git.Status"});
     try j.expectView(.ChangesView);
     try expectEqual(3, (try j.shown()).view_model.ChangesView.files.?.len);
 
     // A diff is shown and was expanded: it is asked for again as it is shown.
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    try showDiff(j, two_hunks);
     j.send(.@"app.activated", {});
     request = try j.request(.@"Op.RefreshStatus");
-    try expectEqual(.working, request.payload.@"Op.RefreshStatus".diff.?.kind);
-    try expectEqualStrings("app.js", request.payload.@"Op.RefreshStatus".diff.?.path.?);
-    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{ .status = j.status(.{ .changes = more }) } });
+    try expectEqual(.working, request.request.@"Op.RefreshStatus".diff.?.kind);
+    try expectEqualStrings("app.js", request.request.@"Op.RefreshStatus".diff.?.path.?);
+    try refreshWith(j, j.status(.{ .changes = more }), two_hunks);
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Status", .@"Git.Diff" });
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    try showDiff(j, two_hunks);
     j.send(.@"app.activated", {});
-    const again = (try j.request(.@"Op.RefreshStatus")).payload.@"Op.RefreshStatus".diff.?;
+    const again = (try j.request(.@"Op.RefreshStatus")).request.@"Op.RefreshStatus".diff.?;
     try expectEqual(.expand, again.kind);
     try expectEqual(2, again.shown.?.len);
 
@@ -263,85 +279,71 @@ test "the app became active: the status is read again, and the diff that is show
     var edited = two_hunks;
     edited.hunks = two_hunks.hunks[0..1];
     edited.canExpand = false;
-    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{
-        .status = j.status(.{ .changes = more }),
-        .diff = edited,
-    } });
+    try refreshWith(j, j.status(.{ .changes = more }), edited);
     var diff = (try j.shown()).view_model.ChangesView.diff.?;
     try expectEqual(9, diff.lines.total);
     try expect(!diff.canExpand);
 
-    // A fresh diff of a file that is not the selected one any more is dropped.
+    // A fresh diff of a file that is not the selected one any more is dropped. The selection
+    // waits for the refresh: the calls of one repository run one at a time.
     j.send(.@"app.activated", {});
-    const id = try j.idOf(.@"Op.RefreshStatus");
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try j.finish(.@"Op.LoadDiff", diffOf("notes.txt", false));
-    j.resolve(id, .{ .result = .{ .@"Op.RefreshStatus" = .{
-        .status = j.status(.{ .changes = more }),
-        .diff = two_hunks,
-    } } });
+    try expectEqual(null, (try j.request(.@"Op.LoadDiff")).waitsFor());
+    try refreshWith(j, j.status(.{ .changes = more }), two_hunks);
+    try showDiff(j, diffOf("notes.txt", false));
     diff = (try j.shown()).view_model.ChangesView.diff.?;
     try expectEqualStrings("notes.txt", diff.path.?);
     try expectEqual(0, diff.lines.total);
 
-    // The selected file is no change any more: nothing is selected, and no diff is shown.
+    // The selected file is no change any more: nothing is selected, no diff is shown or read.
     j.send(.@"app.activated", {});
-    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{
-        .status = j.status(.{ .changes = more[0..1] }),
-    } });
+    try refreshWith(j, j.status(.{ .changes = more[0..1] }), null);
     try expectEqual(null, (try j.shown()).view_model.ChangesView.diff);
     try expectEqual(null, j.state().selection.file);
 }
 
-test "a refresh asked for before an expansion of the same diff leaves it alone when it finishes after it" {
+test "an expansion asked for while a refresh runs waits for it, and comes after it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    try showDiff(j, two_hunks);
     var first = two_hunks;
     first.hunks = two_hunks.hunks[0..1];
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = first } });
+    try showDiff(j, first);
     try expectEqual(9, (try j.shown()).view_model.ChangesView.diff.?.lines.total);
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Diff", .@"Git.Status" });
 
-    // The refresh asks for the expanded diff as it is shown now; then it is expanded further.
+    // The refresh asks for the expanded diff as it is shown now; the next expansion waits for it.
     j.send(.@"app.activated", {});
-    const refresh = try j.idOf(.@"Op.RefreshStatus");
-    try expectEqual(.expand, (try j.request(.@"Op.RefreshStatus")).payload.@"Op.RefreshStatus".diff.?.kind);
+    try expectEqual(.expand, (try j.request(.@"Op.RefreshStatus")).request.@"Op.RefreshStatus".diff.?.kind);
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .down });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
-    const further = (try j.shown()).view_model.ChangesView.diff.?.lines.total;
-    try expect(further > 9);
-
-    // The refresh is older than the expansion: its diff is dropped, its status taken.
-    j.resolve(refresh, .{ .result = .{ .@"Op.RefreshStatus" = .{
-        .status = j.status(.{ .branch = "fresh" }),
-        .diff = first,
-    } } });
+    try expectEqual(null, (try j.request(.@"Op.LoadDiff")).waitsFor());
+    try expectEqual(.waiting, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
+    try refreshWith(j, j.status(.{ .branch = "fresh" }), first);
     try expectEqualStrings("fresh", j.app.st().branch);
-    try expectEqual(further, (try j.shown()).view_model.ChangesView.diff.?.lines.total);
-
-    // A refresh asked for after the expansion replaces it.
-    j.send(.@"app.activated", {});
-    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{ .status = j.status(.{}), .diff = first } });
     try expectEqual(9, (try j.shown()).view_model.ChangesView.diff.?.lines.total);
+
+    // Then the expansion takes its steps.
+    try showDiff(j, two_hunks);
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Diff", .@"Git.Diff", .@"Git.Status" });
+    try expect((try j.shown()).view_model.ChangesView.diff.?.lines.total > 9);
 }
 
 test "a refresh that finishes after an expansion it didn't ask for as expanded leaves the diff alone" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    try showDiff(j, two_hunks);
 
     // The expansion is in flight when the refresh is asked for, so the refresh is newer
-    // but asks for the diff as it was shown before.
+    // but asks for the diff as it was shown before. It waits for the expansion.
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     j.send(.@"app.activated", {});
-    const refresh = try j.idOf(.@"Op.RefreshStatus");
     var grown = two_hunks;
     grown.hunks = two_hunks.hunks[0..1];
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = grown } });
-    j.resolve(refresh, .{ .result = .{ .@"Op.RefreshStatus" = .{ .status = j.status(.{}), .diff = two_hunks } } });
+    try showDiff(j, grown);
+    try refreshWith(j, j.status(.{}), two_hunks);
     try expectEqual(9, (try j.shown()).view_model.ChangesView.diff.?.lines.total);
 }
 
@@ -360,12 +362,10 @@ test "a diff that comes with a status in which its file is no change is not show
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    // The change was taken back outside the app; the executor's status says so.
+    // The change was taken back outside the app; the status read after the diff says so.
     const only_notes: []const t.Change = &.{.{ .path = "notes.txt", .kind = .new }};
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{
-        .diff = .{ .path = "app.js", .canExpand = false },
-        .status = j.status(.{ .changes = only_notes }),
-    } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .changes = only_notes }) });
     const model = (try j.shown()).view_model.ChangesView;
     try expectEqual(1, model.files.?.len);
     try expect(!model.files.?[0].selected);
@@ -381,12 +381,16 @@ test "the latest file selection wins" {
     const first = try j.idOf(.@"Op.LoadDiff");
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     const second = try j.idOf(.@"Op.LoadDiff");
-    try expectEqual(1, (try j.shown()).running.len); // the newer request replaced the older one
+    try expectEqual(1, (try j.shown()).running.len); // the newer call replaced the older one
     try expectEqual(1, (try j.shown()).view_model.ChangesView.activity.?.len);
+    // The older one's effect still holds the repository: the newer one waits for it.
+    try expectEqual(null, (try j.request(.@"Op.LoadDiff")).waitsFor());
 
-    j.resolve(first, .{ .result = diffOf("app.js", true) });
+    j.resolve(first, .{ .result = .{ .@"Git.Diff" = diffOf("app.js", true) } });
     try expectEqual(null, (try j.shown()).view_model.ChangesView.diff); // the late result is ignored
-    j.resolve(second, .{ .result = diffOf("notes.txt", false) });
+    try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).path.?);
+    j.resolve(second, .{ .result = .{ .@"Git.Diff" = diffOf("notes.txt", false) } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
     const model = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("notes.txt", model.diff.?.path.?);
     try expect(model.files.?[1].selected and !model.files.?[0].selected);
@@ -397,7 +401,7 @@ test "a diff that can't be loaded is a notice, not a dialog" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.fail(.@"Op.LoadDiff", .{ .name = .@"Git.Failed", .cause = "unreadable" });
+    try j.failWith(.@"Op.LoadDiff", .{ .name = .@"Git.Failed", .cause = "unreadable" }, j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     const shown = try j.shown();
     try expectEqual(null, shown.@"error");
@@ -408,7 +412,7 @@ test "a diff that can't be loaded is a notice, not a dialog" {
     try expectEqualStrings("Couldn't load the diff: unreadable", notice.text); // what a shell shows
 
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", diffOf("app.js", true));
+    try showDiff(j, diffOf("app.js", true));
     try expectEqual(null, (try j.shown()).view_model.ChangesView.notice); // the next load that works clears it
 }
 
@@ -416,7 +420,7 @@ test "a selected file that is no longer changed is not selected" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try j.finish(.@"Op.LoadDiff", diffOf("notes.txt", true));
+    try showDiff(j, diffOf("notes.txt", true));
     j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }) });
     const state = j.state();
     try expectEqual(null, state.selection.file);
@@ -436,7 +440,7 @@ test "leaving a file out needs no request and shapes the commit" {
     try expect(!try j.can(.@"commit.submit")); // no summary yet
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
     j.send(.@"commit.submit", .{});
-    const request = (try j.request(.@"Op.Commit")).payload.@"Op.Commit";
+    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
     try expectEqualStrings("Update app.js", request.summary);
     try expectEqualStrings("", request.description);
     try expectEqual(1, request.paths.len);
@@ -444,11 +448,25 @@ test "leaving a file out needs no request and shapes the commit" {
     try expect(!request.allowEmpty and request.options.len == 0);
     try expectEqualStrings("Committing\u{2026}", (try j.busy()).?); // the words of the busy overlay
 
-    try j.finishWith(.@"Op.Commit", j.status(.{
+    // Committing asks for Git.ResetIndex, then Git.Add {paths}, then Git.Commit {message}, then Git.Status.
+    try expectEqual(null, (try j.step(.@"Op.Commit", .@"Git.ResetIndex")).path); // the whole index
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    const add = try j.step(.@"Op.Commit", .@"Git.Add");
+    try expectEqual(1, add.paths.len);
+    try expectEqualStrings("app.js", add.paths[0]);
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    const message = try j.step(.@"Op.Commit", .@"Git.Commit");
+    try expectEqualStrings("Update app.js", message.summary);
+    try expect(!message.amend);
+    try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.Commit", .@"Git.Status")).repository);
+    try expectEqualStrings("Reading the changes\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{
         .ahead = 1,
         .changes = &.{.{ .path = "notes.txt", .kind = .new }},
         .commits = &.{.{ .sha = "c3", .summary = "Update app.js", .pushed = false, .tags = &.{} }},
-    }));
+    }) });
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
     const after = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?); // the form is cleared
     try expectEqualStrings("Committed: Update app.js", after.lastCommit.?); // the words of the label
@@ -492,7 +510,7 @@ test "commit options allow an empty commit and reach the request" {
     try expect(try j.can(.@"commit.submit"));
 
     j.send(.@"commit.submit", .{});
-    const request = (try j.request(.@"Op.Commit")).payload.@"Op.Commit";
+    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
     try expect(request.allowEmpty and request.paths.len == 0);
     try expectEqualStrings("Nothing changed.", request.description);
     try expectEqual(1, request.options.len);
@@ -507,7 +525,7 @@ test "a commit that hides changes behind the filter asks first" {
     try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
     try expectEqual(0, j.unresolved());
     j.send(.@"dialog.submit", {});
-    try expectEqual(2, (try j.request(.@"Op.Commit")).payload.@"Op.Commit".paths.len);
+    try expectEqual(2, (try j.request(.@"Op.Commit")).request.@"Op.Commit".paths.len);
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
     try j.expectStack(&.{.ChangesView});
 }
@@ -517,13 +535,23 @@ test "undoing a commit puts its message back into the form" {
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
     j.send(.@"commit.submit", .{});
-    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
+    try j.finishWith(.@"Op.Commit", j.status(.{
+        .changes = &.{},
+        .ahead = 1,
+        .commits = &.{
+            .{ .sha = "c3", .summary = "Update app.js", .pushed = false, .tags = &.{} },
+            .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+        },
+        .totalCommits = 3,
+    }));
 
     j.send(.@"commit.undo", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmUndoCommitDialog }); // Settings › Prompts asks first
     j.send(.@"dialog.submit", {});
-    _ = try j.request(.@"Op.UndoCommit");
-    try j.finish(.@"Op.UndoCommit", .{ .@"Op.UndoCommit" = .{ .status = j.status(.{}), .message = "Update app.js" } });
+    // The message comes from the commit the model holds; git sets the branch back.
+    try expectEqualStrings("Update app.js", (try j.request(.@"Op.UndoCommit")).request.@"Op.UndoCommit".message);
+    _ = try j.step(.@"Op.UndoCommit", .@"Git.ResetSoft");
+    try j.finishWith(.@"Op.UndoCommit", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     const model = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("Update app.js", (try j.form(.CommitMessageForm)).fields.summary.?);
@@ -550,7 +578,7 @@ test "amending starts with the message of the last commit" {
 
     j.edit(.{ .CommitMessageForm = .{ .description = "With the notes." } });
     j.send(.@"commit.submit", .{});
-    const amend = (try j.request(.@"Op.AmendCommit")).payload.@"Op.AmendCommit";
+    const amend = (try j.request(.@"Op.AmendCommit")).request.@"Op.AmendCommit";
     try expectEqualStrings("Add notes", amend.summary); // what a commit sends
     try expectEqualStrings("With the notes.", amend.description);
     try expectEqual(2, amend.paths.len);
@@ -584,12 +612,41 @@ test "the path of a context menu reaches the discard" {
     j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
-    try expectEqual(.file, request.payload.@"Op.DiscardChanges".scope);
-    try expectEqualStrings("notes.txt", request.payload.@"Op.DiscardChanges".path.?);
-    try expectEqual(null, request.payload.@"Op.DiscardChanges".from);
+    try expectEqual(.file, request.request.@"Op.DiscardChanges".scope);
+    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".path.?);
+    try expectEqual(null, request.request.@"Op.DiscardChanges".from);
+    // A new file: it leaves the index, and is deleted.
+    try expectEqualStrings("notes.txt", (try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex")).path.?);
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
+    try expectEqualStrings("notes.txt", (try j.step(.@"Op.DiscardChanges", .@"Git.Clean")).path.?);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }));
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Clean", .@"Git.Status" });
     try j.expectStack(&.{.ChangesView});
     try expectEqual(1, (try j.shown()).view_model.ChangesView.files.?.len);
+
+    // A file the last commit has comes back from it.
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"changes.file.discard", {});
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
+    try expectEqualStrings("app.js", (try j.step(.@"Op.DiscardChanges", .@"Git.RestoreFile")).path);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
+}
+
+test "a failed step is followed by the status it left, and then the operation fails" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", .{});
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    // A hook refuses the commit; the files were added all the same.
+    try j.failWith(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the hook said no" }, j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("the hook said no", (try j.shown()).@"error".?.cause);
+    try expectEqualStrings("Update", j.app.forms.get(.CommitMessageForm).?.summary.?); // the message stays
 }
 
 test "an outcome for a repository that is no longer current is dropped" {
@@ -600,23 +657,20 @@ test "an outcome for a repository that is no longer current is dropped" {
 
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.select", .{ .repository = "/r/other" });
-    // The switch itself was made for the repository it leaves, and is applied all the same.
+    // The switch acts on the repository it opens, so it doesn't wait for the diff of the one it leaves.
     const switching = try j.request(.@"Op.SwitchRepository");
-    try expectEqualStrings("/r/other", switching.payload.@"Op.SwitchRepository".repository);
-    try expectEqualStrings(journey.demo, switching.subject.?.repository.?);
-    const other: t.RepositoryResult = .{
-        .status = j.status(.{ .repository = "/r/other", .branch = "trunk", .changes = &.{} }),
-        .repository = "/r/other",
-    };
-    try j.finish(.@"Op.SwitchRepository", .{ .@"Op.SwitchRepository" = other });
+    try expectEqualStrings("/r/other", switching.request.@"Op.SwitchRepository".repository);
+    try expectEqualStrings("/r/other", switching.subject.?.repository.?);
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"State.Open")).repository);
+    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+    const other = j.status(.{ .repository = "/r/other", .branch = "trunk", .changes = &.{} });
+    try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = other });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("trunk", (try j.shown()).view_model.ChangesView.branch.?);
     try expectEqual(null, j.state().selection.file); // what was selected belongs to the repository left
 
-    j.resolve(diff, .{ .result = .{ .@"Op.LoadDiff" = .{
-        .diff = .{ .path = "app.js", .canExpand = true },
-        .status = j.status(.{ .branch = "late" }),
-    } } });
+    j.resolve(diff, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = true } } });
+    j.resolve(diff, .{ .result = .{ .@"Git.Status" = j.status(.{ .branch = "late" }) } });
     try expectEqual(null, (try j.shown()).view_model.ChangesView.diff);
     try expectEqualStrings("trunk", j.app.st().branch);
     try expectEqual(null, (try j.shown()).view_model.ChangesView.activity);
@@ -639,35 +693,34 @@ test "a discard says how much it throws away" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", diffOf("app.js", true));
+    try showDiff(j, diffOf("app.js", true));
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 5 });
     j.send(.@"diff.line.discard", {});
+    // Single lines and hunks can't be thrown away yet: the call fails before any step.
     j.send(.@"dialog.submit", {});
-    var discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
-    try expectEqual(.lines, discard.scope);
-    try expectEqualStrings("app.js", discard.path.?);
-    try expectEqual(3, discard.from.?);
-    try expectEqual(5, discard.to.?);
-    try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog, .ErrorDialog });
+    try expectEqualStrings("discarding single lines of a file is not implemented", (try j.shown()).@"error".?.cause);
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.cancel", {});
 
-    // The whole hunk around the lines, through the dialog that asks first.
-    j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", diffOf("app.js", true));
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 5 });
     j.send(.@"diff.hunk.discard", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
     j.send(.@"dialog.submit", {});
-    discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
-    try expectEqual(.hunk, discard.scope);
-    try expectEqual(3, discard.from.?);
-    try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog, .ErrorDialog });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.cancel", {});
 
+    // All of them: the index and the tracked files, then the files git doesn't track.
     j.send(.@"changes.discardAll", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardAllChangesDialog });
     j.send(.@"dialog.submit", {});
-    discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
+    const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges";
     try expectEqual(.all, discard.scope);
     try expectEqual(null, discard.path);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.ResetHard", .@"Git.Clean", .@"Git.Status" });
 }
 
 test "ignoring a file or its extension sends the line for .gitignore" {
@@ -675,11 +728,14 @@ test "ignoring a file or its extension sends the line for .gitignore" {
     defer j.destroy();
     j.send(.@"changes.file.contextMenu", .{ .path = "docs/notes.txt" });
     j.send(.@"changes.file.ignore", {});
-    try expectEqualStrings("docs/notes.txt", (try j.request(.@"Op.IgnorePath")).payload.@"Op.IgnorePath".pattern);
+    try expectEqualStrings("docs/notes.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
+    const line = try j.step(.@"Op.IgnorePath", .@"File.AppendLine");
+    try expectEqualStrings(".gitignore", line.path);
+    try expectEqualStrings("docs/notes.txt", line.line);
     try j.finishWith(.@"Op.IgnorePath", j.status(.{}));
     j.send(.@"changes.file.contextMenu", .{ .path = "docs/notes.txt" });
     j.send(.@"changes.file.ignoreExtension", {});
-    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).payload.@"Op.IgnorePath".pattern);
+    try expectEqualStrings("*.txt", (try j.request(.@"Op.IgnorePath")).request.@"Op.IgnorePath".pattern);
     try j.finishWith(.@"Op.IgnorePath", j.status(.{}));
 
     j.send(.@"changes.file.contextMenu", .{ .path = "Makefile" });

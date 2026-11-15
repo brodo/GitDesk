@@ -32,10 +32,15 @@ fn inLongHistory() !*Journey {
     return j;
 }
 
+/// The status of the long history, unchanged.
+fn longStatus(j: *Journey) t.Status {
+    return j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70 });
+}
+
 fn loadSecondPage(j: *Journey) !void {
     j.send(.@"history.loadMore", {});
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
-    try j.finish(.@"Op.LoadHistory", .{ .@"Op.LoadHistory" = page });
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
 }
 
 test "the history loads in pages, and a window reads what is loaded" {
@@ -48,12 +53,14 @@ test "the history loads in pages, and a window reads what is loaded" {
     try expect(j.state().history.hasMore);
 
     j.send(.@"history.loadMore", {});
-    const request = (try j.request(.@"Op.LoadHistory")).payload.@"Op.LoadHistory";
+    const request = (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory";
     try expectEqual(50, request.offset);
     try expectEqual(50, request.limit);
     try j.expectStack(&.{.HistoryView}); // the user goes on meanwhile
+    try expectEqual(50, (try j.step(.@"Op.LoadHistory", .@"Git.Log")).offset);
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
-    try j.finish(.@"Op.LoadHistory", .{ .@"Op.LoadHistory" = page });
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
+    try j.expectSteps(&.{ .@"Git.Log", .@"Git.Status" });
 
     list = (try j.shown()).view_model.HistoryView.commits.?;
     try expectEqual(70, list.loaded);
@@ -98,26 +105,24 @@ test "a page that was asked for before the history started over is not added" {
     const j = try inLongHistory();
     defer j.destroy();
     j.send(.@"history.loadMore", {});
-    j.notify(.{ .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }) });
+    const started_over = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 });
+    j.notify(.{ .status = started_over });
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
-    try j.finish(.@"Op.LoadHistory", .{ .@"Op.LoadHistory" = page });
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
     const list = (try j.shown()).view_model.HistoryView.commits.?;
     try expectEqual(50, list.loaded);
     try expectEqual(71, list.total);
     try expectEqualStrings("c71", list.items[0].sha);
 }
 
-test "a page that comes with a status of a history that started over is not added" {
+test "a page followed by a status of a history that started over is not kept" {
     const j = try inLongHistory();
     defer j.destroy();
     j.send(.@"history.loadMore", {});
-    // The executor read the page and the status in one turn: a commit was made since the request.
-    const page: t.HistoryResult = .{
-        .commits = commits(j, 21, 2),
-        .total = 71,
-        .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }),
-    };
-    try j.finish(.@"Op.LoadHistory", .{ .@"Op.LoadHistory" = page });
+    // A commit was made since the call: the page and the status after it say so.
+    const page: t.HistoryResult = .{ .commits = commits(j, 21, 2), .total = 71 };
+    const started_over = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 });
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
     const list = (try j.shown()).view_model.HistoryView.commits.?;
     try expectEqual(50, list.loaded); // the first page of the new history, without a gap after it
     try expectEqual(71, list.total);
@@ -126,13 +131,10 @@ test "a page that comes with a status of a history that started over is not adde
 
     // The next page continues the new history.
     j.send(.@"history.loadMore", {});
-    try expectEqual(50, (try j.request(.@"Op.LoadHistory")).payload.@"Op.LoadHistory".offset);
-    const next: t.HistoryResult = .{
-        .commits = commits(j, 21, 1),
-        .total = 71,
-        .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }),
-    };
-    try j.finish(.@"Op.LoadHistory", .{ .@"Op.LoadHistory" = next });
+    try expectEqual(50, (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory".offset);
+    const next: t.HistoryResult = .{ .commits = commits(j, 21, 1), .total = 71 };
+    const same = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 });
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = next }, same);
     try expectEqual(71, (try j.shown()).view_model.HistoryView.commits.?.loaded);
 }
 
@@ -145,9 +147,10 @@ test "comparing a branch, picking a strategy and merging it" {
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const request = try j.request(.@"Op.LoadCompare");
     try expectEqualStrings("feature-x", request.call.params.@"Op.LoadCompare".branch.?);
-    try expectEqualStrings("feature-x", request.payload.@"Op.LoadCompare".branch);
-    const compared: t.CompareResult = .{ .status = j.status(.{}), .ahead = &.{"b2"}, .behind = &.{ "f1", "f2" } };
-    try j.finish(.@"Op.LoadCompare", .{ .@"Op.LoadCompare" = compared });
+    try expectEqualStrings("feature-x", request.request.@"Op.LoadCompare".branch.?);
+    try expectEqualStrings("feature-x", (try j.step(.@"Op.LoadCompare", .@"Git.Compare")).branch);
+    const compared: t.Compared = .{ .ahead = &.{"b2"}, .behind = &.{ "f1", "f2" } };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
 
     var compare = (try j.shown()).view_model.HistoryView.compare.?;
     try expect(compare.comparing);
@@ -162,7 +165,7 @@ test "comparing a branch, picking a strategy and merging it" {
     j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
     try j.expectStack(&.{.HistoryView});
     j.send(.@"compare.merge", {});
-    const merge = (try j.request(.@"Op.Merge")).payload.@"Op.Merge";
+    const merge = (try j.request(.@"Op.Merge")).request.@"Op.Merge";
     try expectEqualStrings("feature-x", merge.branch);
     try expectEqual(.rebase, merge.strategy);
     try j.finishWith(.@"Op.Merge", j.status(.{ .ahead = 2 }));
@@ -177,13 +180,15 @@ test "a comparison that is still loading doesn't come back after it was cleared"
     defer j.destroy();
     j.send(.@"view.history", {});
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
-    const first: t.CompareResult = .{ .status = j.status(.{}), .ahead = &.{}, .behind = &.{"f1"} };
-    try j.finish(.@"Op.LoadCompare", .{ .@"Op.LoadCompare" = first });
+    const first: t.Compared = .{ .ahead = &.{}, .behind = &.{"f1"} };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, j.status(.{}));
     j.send(.@"compare.branch.select", .{ .branch = "main" });
+    const late_id = try j.idOf(.@"Op.LoadCompare");
     j.send(.@"compare.clear", {});
     try j.expectRunning(&.{.@"Op.LoadCompare"});
-    const late: t.CompareResult = .{ .status = j.status(.{}), .ahead = &.{"x"}, .behind = &.{} };
-    try j.finish(.@"Op.LoadCompare", .{ .@"Op.LoadCompare" = late });
+    // The clearing replaced the comparison in flight, which takes no further step.
+    const late: t.Compared = .{ .ahead = &.{"x"}, .behind = &.{} };
+    j.resolve(late_id, .{ .result = .{ .@"Git.Compare" = late } });
     try expect(!(try j.shown()).view_model.HistoryView.compare.?.comparing);
     try expectEqual(null, (try j.shown()).view_model.HistoryView.activity);
 }
@@ -193,20 +198,20 @@ test "selecting commits and a file of a commit loads their diffs" {
     defer j.destroy();
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{ "b2", "a1" } });
-    var request = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+    var request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqual(.commits, request.kind);
     try expectEqualStrings("a1", request.shas.?[1]);
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{ .canExpand = false } } });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false } }, j.status(.{}));
     try expect(j.state().selection.diffShown and j.state().selection.file == null);
 
     j.send(.@"commitFile.select", .{ .path = "app.js" });
-    request = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+    request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqual(.commit, request.kind);
     try expectEqualStrings("app.js", request.path.?);
     try expectEqual(2, request.shas.?.len); // a file of the commits that are selected
     try expectEqualStrings("b2", request.shas.?[0]);
     try expectEqualStrings("app.js", j.state().selection.file.?);
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
         .canExpand = true,
         .hunks = &.{.{
@@ -217,9 +222,9 @@ test "selecting commits and a file of a commit loads their diffs" {
             .newLines = 1,
             .lines = &.{},
         }},
-    } } });
+    } }, j.status(.{}));
     j.send(.@"diff.expand", .{ .hunk = 0 });
-    request = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+    request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqual(.expand, request.kind);
     try expectEqual(.commit, request.of.?); // what is expanded: a file of these commits
     try expectEqualStrings("a1", request.shas.?[1]);
@@ -248,13 +253,13 @@ test "what a commit's menu offers depends on the commit" {
     try expect(!try j.can(.@"commit.amend") and !try j.can(.@"commit.reset"));
     try expect(try j.can(.@"commit.checkout") and try j.can(.@"tag.delete"));
     j.send(.@"commit.copyTag", {});
-    try expectEqualStrings("v1, stable", (try j.request(.@"Op.CopyToClipboard")).payload.@"Op.CopyToClipboard".text);
+    try expectEqualStrings("v1, stable", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
     try j.finishEmpty(.@"Op.CopyToClipboard");
     try j.expectStack(&.{.HistoryView});
 
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.copySha", {});
-    try expectEqualStrings("b2", (try j.request(.@"Op.CopyToClipboard")).payload.@"Op.CopyToClipboard".text);
+    try expectEqualStrings("b2", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
     try j.finishEmpty(.@"Op.CopyToClipboard");
 
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
@@ -265,7 +270,7 @@ test "what a commit's menu offers depends on the commit" {
     j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha.?);
-    const tag = (try j.request(.@"Op.CreateTag")).payload.@"Op.CreateTag";
+    const tag = (try j.request(.@"Op.CreateTag")).request.@"Op.CreateTag";
     try expectEqualStrings("v2", tag.name);
     try expectEqualStrings("b2", tag.sha);
     try j.finishWith(.@"Op.CreateTag", j.status(.{ .ahead = 1, .totalCommits = 3, .commits = tagged }));
@@ -274,7 +279,7 @@ test "what a commit's menu offers depends on the commit" {
     j.send(.@"tag.delete", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmDeleteTagDialog });
     j.send(.@"dialog.submit", {});
-    const tags = (try j.request(.@"Op.DeleteTag")).payload.@"Op.DeleteTag".tags;
+    const tags = (try j.request(.@"Op.DeleteTag")).request.@"Op.DeleteTag".tags;
     try expectEqual(2, tags.len); // the tags of the commit, by their names
     try expectEqualStrings("v1", tags[0]);
     try expectEqualStrings("stable", tags[1]);
@@ -288,23 +293,23 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     const squash = try j.request(.@"Op.SquashCommits");
     try expectEqualStrings("b2", squash.call.params.@"Op.SquashCommits".shas[0]);
     try expectEqualStrings("a1", squash.call.params.@"Op.SquashCommits".onto.?);
-    try expectEqualStrings("b2", squash.payload.@"Op.SquashCommits".shas[0]);
-    try expectEqualStrings("a1", squash.payload.@"Op.SquashCommits".onto);
+    try expectEqualStrings("b2", squash.request.@"Op.SquashCommits".shas[0]);
+    try expectEqualStrings("a1", squash.request.@"Op.SquashCommits".onto);
     try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 1, .behind = 2 }));
     try j.expectStack(&.{.HistoryView});
 
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .branch, .onto = "feature-x" });
     const pick = try j.request(.@"Op.CherryPick");
     try expectEqualStrings("feature-x", pick.call.params.@"Op.CherryPick".onto.?);
-    try expectEqualStrings("b2", pick.payload.@"Op.CherryPick".shas[0]);
-    try expectEqualStrings("feature-x", pick.payload.@"Op.CherryPick".branch); // where it was dropped
+    try expectEqualStrings("b2", pick.request.@"Op.CherryPick".shas[0]);
+    try expectEqualStrings("feature-x", pick.request.@"Op.CherryPick".branch); // where it was dropped
     try j.finishWith(.@"Op.CherryPick", j.status(.{}));
 
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.reorder", {});
     try j.expectStack(&.{.ReorderMode});
     j.send(.@"reorder.drag", .{ .shas = &.{"b2"}, .onto = "a1" });
-    const reorder = (try j.request(.@"Op.ReorderCommits")).payload.@"Op.ReorderCommits";
+    const reorder = (try j.request(.@"Op.ReorderCommits")).request.@"Op.ReorderCommits";
     try expectEqualStrings("b2", reorder.shas[0]);
     try expectEqualStrings("a1", reorder.onto.?);
     try j.finishWith(.@"Op.ReorderCommits", j.status(.{}));
@@ -334,19 +339,19 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     j.send(.@"commit.reset", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmResetToCommitDialog });
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("c3", (try j.request(.@"Op.ResetToCommit")).payload.@"Op.ResetToCommit".sha);
+    try expectEqualStrings("c3", (try j.request(.@"Op.ResetToCommit")).request.@"Op.ResetToCommit".sha);
     try j.finishWith(.@"Op.ResetToCommit", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
 
     j.send(.@"view.history", {});
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.revert", {});
-    try expectEqualStrings("a1", (try j.request(.@"Op.RevertCommit")).payload.@"Op.RevertCommit".sha);
+    try expectEqualStrings("a1", (try j.request(.@"Op.RevertCommit")).request.@"Op.RevertCommit".sha);
     try j.finishWith(.@"Op.RevertCommit", j.status(.{ .ahead = 1 }));
 
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.checkout", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmCheckoutCommitDialog }); // Settings › Prompts asks first
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("a1", (try j.request(.@"Op.CheckoutCommit")).payload.@"Op.CheckoutCommit".sha);
+    try expectEqualStrings("a1", (try j.request(.@"Op.CheckoutCommit")).request.@"Op.CheckoutCommit".sha);
 }

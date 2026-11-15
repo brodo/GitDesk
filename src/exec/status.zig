@@ -1,14 +1,13 @@
-//! The status snapshot of a repository: what every git result carries
-//! (docs/architecture.md, section 2). It is read with a handful of git
-//! commands whose output is made for programs, during the turn of the
-//! repository, and numbered there.
+//! The status snapshot of a repository: what `Git.Status` reads after the
+//! commands of an operation (docs/architecture.md, section 2). It is read
+//! with a handful of git commands whose output is made for programs, and
+//! numbered by the executors.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const gitdesk = @import("gitdesk_machine");
 const git = @import("git.zig");
-const Queues = @import("queue.zig").Queues;
 const t = gitdesk.types;
 const Run = git.Run;
 
@@ -21,13 +20,13 @@ pub const Snapshot = struct {
     history: History,
 };
 
-/// A fresh snapshot of the repository `r` runs in, with the first
-/// `first_page` commits. `repository` is the path that identifies it.
-pub fn snapshot(r: *Run, turn: Queues.Turn, repository: []const u8, first_page: u32) git.Error!t.Status {
-    return (try read(r, turn, repository, first_page)).status;
+/// A fresh snapshot of the repository `r` runs in, numbered `version`, with
+/// the first `first_page` commits. `repository` is the path that identifies it.
+pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) git.Error!t.Status {
+    return (try read(r, version, repository, first_page)).status;
 }
 
-pub fn read(r: *Run, turn: Queues.Turn, repository: []const u8, first_page: u32) git.Error!Snapshot {
+pub fn read(r: *Run, version: u64, repository: []const u8, first_page: u32) git.Error!Snapshot {
     const a = r.arena;
     // A status must not take the lock of the index from a command the user runs elsewhere.
     const tree = try parseStatus(a, try r.out(&.{
@@ -53,7 +52,7 @@ pub fn read(r: *Run, turn: Queues.Turn, repository: []const u8, first_page: u32)
     return .{
         .history = history,
         .status = .{
-            .version = turn.nextVersion(),
+            .version = version,
             .repository = repository,
             .branch = branch,
             .defaultBranch = refs.default orelse localDefault(branches, if (is_detached) null else branch),

@@ -8,17 +8,17 @@ import UniformTypeIdentifiers
 enum Effects {
     /// Runs `effect` and reports to `core` that it is done, or why it isn't.
     static func run(_ effect: Effect, on core: Core) {
-        if let request = gd_effect_Op_OpenExternal(effect.c)?.pointee {
+        if let request = gd_effect_External_Open(effect.c)?.pointee {
             let failure = open(target: request.target, path: optional(request.has_path, request.path))
-            return core.finish(effect, failure: failure, gd_resolve_Op_OpenExternal)
+            return core.finish(effect, failure: failure, gd_resolve_External_Open)
         }
-        if let copy = gd_effect_Op_CopyToClipboard(effect.c)?.pointee {
+        if let copy = gd_effect_Clipboard_Copy(effect.c)?.pointee {
             NSPasteboard.general.clearContents()
             let copied = NSPasteboard.general.setString(text(copy.text), forType: .string)
             return core.finish(effect, failure: copied ? nil : "The clipboard refused the text.",
-                               gd_resolve_Op_CopyToClipboard)
+                               gd_resolve_Clipboard_Copy)
         }
-        core.fail(effect, "GitDesk for macOS can't do this yet (\(text(gd_op_name(effect.c.pointee.op_id)))).")
+        core.fail(effect, "GitDesk for macOS can't do this yet (\(text(gd_effect_name(effect.c.pointee.effect_id)))).")
     }
 
     private static func open(target: gd_ExternalTarget, path: String?) -> String? {

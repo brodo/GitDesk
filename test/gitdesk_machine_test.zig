@@ -90,7 +90,8 @@ test "the header declares every struct as Zig lays it out" {
     inline for (.{
         "gd_send_dialog_submit",             "gd_send_changes_file_select",      "gd_send_diff_expand",
         "gd_edit_CommitMessageForm_summary", "gd_form_CommitMessageForm",        "gd_shown_ChangesView",
-        "gd_effect_Op_CopyToClipboard",      "gd_effect_subject",                "gd_items_diffLines",
+        "gd_effect_Clipboard_Copy",          "gd_effect_subject",                "gd_items_diffLines",
+        "gd_resolve_Clipboard_Copy",         "gd_resolve_Git_Compare",           "gd_effect_name",
         "gd_notify_status",                  "gd_send_repository_remove_submit", "gd_send_reorder_drag",
         "gd_settings",
     }) |name| try std.testing.expect(@hasDecl(h, name));
@@ -133,11 +134,22 @@ test "the header has the app's texts and the text of each diff area" {
     try std.testing.expectEqual(null, h.gd_DiffArea_text(99));
 }
 
-test "every operation has the types of its executor, and every type compiles" {
-    const names = @typeInfo(g.Operation).@"enum".field_names;
+test "every effect has the types of its executor, every operation lists effects, and every type compiles" {
+    const effects = @typeInfo(g.Effect).@"enum".field_names;
     inline for (.{ g.Request, g.Result, g.Progress }) |U|
-        try std.testing.expectEqual(names.len, @typeInfo(U).@"union".field_names.len);
-    inline for (@typeInfo(g.Failure).@"union".field_names) |name| try std.testing.expect(@hasField(g.Error, name));
+        try std.testing.expectEqual(effects.len, @typeInfo(U).@"union".field_names.len);
+    const ops = @typeInfo(g.Operation).@"enum".field_names;
+    try std.testing.expectEqual(ops.len, @typeInfo(g.OpRequest).@"union".field_names.len);
+    // A commit asks for the effects of its git commands and the status after them.
+    try std.testing.expectEqualSlices(
+        []const u8,
+        &.{ "Git.ResetIndex", "Git.Add", "Git.Commit", "Git.Status" },
+        comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
+    );
+    try std.testing.expectEqual(types.CommitMessage, @FieldType(g.Next(.@"Op.Commit"), "Git.Commit"));
+    try std.testing.expectEqual(types.Status, @FieldType(@FieldType(g.Last(.@"Op.Commit"), "Git.Status"), "result"));
+    // No error carries data: the app core reads the status a failed step left.
+    try std.testing.expectEqual(0, @typeInfo(g.DataError).@"enum".field_names.len);
     inline for (@typeInfo(types).@"struct".decl_names) |name| {
         if (@TypeOf(@field(types, name)) == type) _ = @sizeOf(@field(types, name));
     }
@@ -156,7 +168,7 @@ test "every operation has the types of its executor, and every type compiles" {
 test "every value the machine describes has a C type, and the header declares it" {
     @setEvalBranchQuota(100_000);
     inline for (.{
-        g.ViewParams, g.ViewModel, g.Request, g.Result, g.Fields, g.Notification, g.Item, g.Failure,
+        g.ViewParams, g.ViewModel, g.Request, g.Result, g.Progress, g.Fields, g.Notification, g.Item,
     }) |U| inline for (@typeInfo(U).@"union".field_types) |Case| try expectCType(Case);
     try expectCType(g.Subject);
 }
@@ -229,13 +241,8 @@ const World = struct {
     app: *EmptyApp,
 
     /// A result with nothing in it.
-    pub fn execute(_: *World, _: std.mem.Allocator, comptime op: g.Operation, _: anytype) !g.ResultOf(op) {
-        return uim.typed.blank(g.ResultOf(op));
-    }
-
-    /// Data with nothing in it.
-    pub fn fail(_: *World, _: std.mem.Allocator, comptime err: g.DataError, _: anytype) !?g.DataOf(err) {
-        return uim.typed.blank(g.DataOf(err));
+    pub fn execute(_: *World, _: std.mem.Allocator, comptime effect: g.Effect, _: anytype) !g.ResultOf(effect) {
+        return uim.typed.blank(g.ResultOf(effect));
     }
 
     pub fn check(
@@ -257,7 +264,21 @@ const EmptyApp = struct {
     }
 
     pub fn prepare(_: *EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) R.Prepared(op) {
-        return .{ .request = std.mem.zeroes(g.RequestOf(op)) };
+        return .{ .request = std.mem.zeroes(g.OpRequestOf(op)) };
+    }
+
+    /// The first effect the operation lists, with a request of zeroes; then done.
+    pub fn step(
+        _: *EmptyApp,
+        _: std.mem.Allocator,
+        comptime op: g.Operation,
+        _: R.Call(op),
+        last: ?g.Last(op),
+    ) g.Next(op) {
+        const effects = comptime uim.compile.tagNames(g.EffectOf(op));
+        if (last != null or effects.len == 0) return .done;
+        const Request = g.RequestOf(@field(g.Effect, effects[0]));
+        return @unionInit(g.Next(op), effects[0], std.mem.zeroes(Request));
     }
 
     pub fn subject(_: *EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) g.Subject {
@@ -294,7 +315,8 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     try std.testing.expect(rt.start() == .waiting);
     const first = (rt.takeStarted())[0];
     try std.testing.expectEqual(.@"Op.LoadAppState", first.call.op);
-    const loaded = EmptyApp.zeroCase(g.Result, first.call.op);
+    try std.testing.expectEqual(.@"State.Read", first.waitsFor().?);
+    const loaded = EmptyApp.zeroCase(g.Result, first.waitsFor().?);
     const shown = (rt.resolve(first.call.id, .{ .result = loaded })).shown;
     try std.testing.expectEqual(shown.view, rt.top().?.view);
     try std.testing.expect(shown.actions.len != 0);
@@ -346,7 +368,7 @@ const Project = struct {
 /// The first effect the shell is asked to run.
 const FirstEffect = struct {
     io: std.Io,
-    op_id: std.atomic.Value(u32) = .init(std.math.maxInt(u32)),
+    effect_id: std.atomic.Value(u32) = .init(std.math.maxInt(u32)),
     seen: std.Io.Event = .unset,
 
     fn onEvent(_: ?*anyopaque, event: *const uim.abi.Event) callconv(.c) void {
@@ -357,13 +379,13 @@ const FirstEffect = struct {
         const first: *FirstEffect = @ptrCast(@alignCast(ctx.?));
         defer uim.abi.releaseEffect(effect);
         // Only the first is noted; the core is destroyed with the others unanswered.
-        if (first.op_id.load(.acquire) != std.math.maxInt(u32)) return;
-        first.op_id.store(effect.op_id, .release);
+        if (first.effect_id.load(.acquire) != std.math.maxInt(u32)) return;
+        first.effect_id.store(effect.effect_id, .release);
         first.seen.set(first.io);
     }
 };
 
-test "the C ABI runs the machine: the shell is asked to load the app state" {
+test "the C ABI runs the machine: the shell is asked to read the saved state" {
     @setEvalBranchQuota(100_000);
     const C = uim.abi.Abi(Project);
     // Every function of the ABI compiles on the machine's types.
@@ -377,7 +399,8 @@ test "the C ABI runs the machine: the shell is asked to load the app state" {
     defer C.destroy(core);
     C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, &first);
     try first.seen.waitTimeout(first.io, .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } });
-    try std.testing.expectEqual(@backingInt(g.Operation.@"Op.LoadAppState"), first.op_id.load(.acquire));
+    // Without routes, every effect is the shell's: the first is the first step of loading the app's state.
+    try std.testing.expectEqual(@backingInt(g.Effect.@"State.Read"), first.effect_id.load(.acquire));
 }
 
 test "the simulator makes values of every type of the machine" {

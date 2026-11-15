@@ -13,7 +13,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
 fn copied(j: *Journey) ![]const u8 {
-    const text = (try j.request(.@"Op.CopyToClipboard")).payload.@"Op.CopyToClipboard".text;
+    const text = (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text;
     const kept = try j.arena.allocator().dupe(u8, text);
     try j.finishEmpty(.@"Op.CopyToClipboard");
     return kept;
@@ -33,7 +33,7 @@ test "a repository is shown under its alias" {
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateAliasDialog = .{ .alias = " Demo app " } });
     j.send(.@"dialog.submit", {});
-    const request = (try j.request(.@"Op.SetRepositoryAlias")).payload.@"Op.SetRepositoryAlias";
+    const request = (try j.request(.@"Op.SetRepositoryAlias")).request.@"Op.SetRepositoryAlias";
     try expectEqualStrings(journey.demo, request.repository);
     try expectEqualStrings("Demo app", request.alias);
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
@@ -79,7 +79,7 @@ test "the app settings start with git's identity and keep what is saved" {
     try expectEqualStrings("Ada", (try j.form(.AppSettingsDialog)).fields.name.?);
     j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace" } });
     j.send(.@"dialog.submit", {});
-    const saved = (try j.request(.@"Op.SaveAppSettings")).payload.@"Op.SaveAppSettings";
+    const saved = (try j.request(.@"Op.SaveAppSettings")).request.@"Op.SaveAppSettings";
     try expectEqualStrings("Ada Lovelace", saved.name);
     try expectEqualStrings("ada@example.com", saved.email);
     try j.finishEmpty(.@"Op.SaveAppSettings");
@@ -95,16 +95,16 @@ test "the diff settings change how the diff is shown" {
     defer j.destroy();
     try expect(!try j.can(.@"diffSettings.open")); // no diff is shown
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{ .path = "app.js", .canExpand = true } } });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = true } }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
-    var settings = (try j.request(.@"Op.SaveDiffSettings")).payload.@"Op.SaveDiffSettings";
+    var settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
     try expectEqual(.split, settings.layout); // the request holds the settings as they will be
     try expect(!settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .DiffSettingsPopover });
     j.send(.@"diffSettings.hideWhitespace.toggle", {});
-    settings = (try j.request(.@"Op.SaveDiffSettings")).payload.@"Op.SaveDiffSettings";
+    settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
     try expectEqual(.split, settings.layout);
     try expect(settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
@@ -121,8 +121,8 @@ test "a prompt that is turned off runs the operation straight away" {
     j.send(.@"changes.file.discard", {});
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
-    try expectEqual(.file, request.payload.@"Op.DiscardChanges".scope);
-    try expectEqualStrings("notes.txt", request.payload.@"Op.DiscardChanges".path.?);
+    try expectEqual(.file, request.request.@"Op.DiscardChanges".scope);
+    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".path.?);
     try j.expectStack(&.{ .ChangesView, .ChangedFileContextMenu }); // no dialog asked
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
@@ -139,7 +139,7 @@ test "a worktree for the branch of a menu starts with that branch" {
     try expectEqualStrings("Required", form.errors.name.?);
     j.edit(.{ .AddWorktreeDialog = .{ .name = "review" } });
     j.send(.@"dialog.submit", {});
-    const request = (try j.request(.@"Op.AddWorktree")).payload.@"Op.AddWorktree";
+    const request = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
     try expectEqualStrings("~/Documents/GitDesk/review", request.path); // the folder and the name in it
     try expectEqualStrings("feature-x", request.branch);
 }
@@ -151,9 +151,9 @@ test "help opens what the payload names" {
     const request = try j.request(.@"Op.OpenExternal");
     try expectEqual(.keyboardShortcuts, request.call.params.@"Op.OpenExternal".topic.?);
     try expectEqual(.@"help.open", request.call.action.?);
-    try expectEqual(.help, request.payload.@"Op.OpenExternal".target);
-    try expectEqual(.keyboardShortcuts, request.payload.@"Op.OpenExternal".topic.?);
-    try expectEqual(null, request.payload.@"Op.OpenExternal".path);
+    try expectEqual(.help, request.request.@"Op.OpenExternal".target);
+    try expectEqual(.keyboardShortcuts, request.request.@"Op.OpenExternal".topic.?);
+    try expectEqual(null, request.request.@"Op.OpenExternal".path);
     try j.finishEmpty(.@"Op.OpenExternal");
     try j.expectStack(&.{.ChangesView});
 }
@@ -176,7 +176,7 @@ test "every view has a view model, and a view with a form holds its values while
 
 /// The request of the last action, which opens something outside GitDesk.
 fn opened(j: *Journey) !t.OpenRequest {
-    const request = (try j.request(.@"Op.OpenExternal")).payload.@"Op.OpenExternal";
+    const request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
     const kept = uim.typed.clone(j.arena.allocator(), request);
     try j.finishEmpty(.@"Op.OpenExternal");
     return kept;
@@ -233,13 +233,13 @@ test "the repository settings leave the remote alone unless a URL is entered" {
     defer j.destroy();
     j.send(.@"repository.settings.open", {});
     j.send(.@"dialog.submit", {});
-    const unchanged = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
+    const unchanged = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
     try expectEqual(null, unchanged.remoteUrl);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
     j.send(.@"repository.settings.open", {});
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = " https://example.com/ada/demo.git " } });
     j.send(.@"dialog.submit", {});
-    const saved = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
+    const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
     try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
 }
 
@@ -248,7 +248,7 @@ test "a worktree is switched to and removed by what the list names it" {
     defer j.destroy();
     j.send(.@"worktreeList.toggle", {});
     j.send(.@"worktree.select", .{ .worktree = "/r/demo-review" });
-    const to = (try j.request(.@"Op.SwitchWorktree")).payload.@"Op.SwitchWorktree";
+    const to = (try j.request(.@"Op.SwitchWorktree")).request.@"Op.SwitchWorktree";
     try expectEqualStrings("/r/demo-review", to.worktree);
     try j.finishWith(.@"Op.SwitchWorktree", j.status(.{}));
 
@@ -257,6 +257,6 @@ test "a worktree is switched to and removed by what the list names it" {
     j.send(.@"worktree.remove", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmRemoveWorktreeDialog }); // Settings › Prompts asks first
     j.send(.@"dialog.submit", {});
-    const removed = (try j.request(.@"Op.RemoveWorktree")).payload.@"Op.RemoveWorktree";
+    const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
     try expectEqualStrings("/r/demo-review", removed.worktree);
 }

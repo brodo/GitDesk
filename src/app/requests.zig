@@ -1,11 +1,10 @@
-//! The request builders: what `prepare` makes of an operation that needs
-//! IO. A request has the type its operation names, and is allocated in the
-//! arena of the request, since the model may change while it is in flight.
+//! The request builders: what `prepare` makes of a call, once. A request has
+//! the type its operation names, and is allocated in the arena of the call,
+//! since the model may change while the call runs.
 //!
-//! An executor gets the request and its subject, the repository, and nothing
-//! else: not the params of the call, its payload or the model. So a request
-//! holds the values themselves, such as the name of the branch, not "the
-//! current one".
+//! No executor gets it: every step of the call reads it to make the request
+//! of its effect (steps.zig). So a request holds the values themselves, such
+//! as the name of the branch, not "the current one".
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -19,13 +18,12 @@ const t = core.t;
 const Rt = core.Rt;
 const must = uim.must;
 
-/// The request of a call of `op`, which is not one the app core does itself.
-/// It holds what the executor needs beside the repository of the subject:
-/// the checked values of a form, and what the call's params and payload name,
-/// as the values they stand for.
+/// The request of a call of `op`. It holds what its steps need beside the
+/// repository of the subject: the checked values of a form, and what the
+/// call's params and payload name, as the values they stand for.
 pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op)) Rt.Prepared(op) {
     const p = call.params;
-    const request: M.RequestOf(op) = switch (op) {
+    const request: M.OpRequestOf(op) = switch (op) {
         // A remote operation acts on the branch that is current when it is made.
         .@"Op.Fetch", .@"Op.Pull", .@"Op.Push", .@"Op.ForcePush", .@"Op.PublishBranch" => .{
             .branch = dupe(a, app.st().branch),
@@ -55,12 +53,14 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         .@"Op.RemoveRepository" => remove: {
             const repository = p.repository orelse app.current.get() orelse
                 return invalid(op, "no repository is open");
+            const to_trash = switch (call.action) {
+                .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
+                .@"repository.remove.open" => false,
+            };
+            if (to_trash) return cannot(op, "moving a repository to the trash is not implemented");
             break :remove .{
                 .repository = dupe(a, repository),
-                .moveToTrash = switch (call.action) {
-                    .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
-                    .@"repository.remove.open" => false,
-                },
+                .moveToTrash = false,
                 .current = if (currentWithout(app, repository)) |next| dupe(a, next) else null,
             };
         },
@@ -86,8 +86,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
             .from = if (p.startPoint) |start| dupe(a, start) else null,
         },
-        .@"Op.CheckoutBranch" => .{ .branch = checkoutTarget(a, app, p.branch), .stash = false },
-        .@"Op.StashAndCheckout" => .{ .branch = checkoutTarget(a, app, p.branch), .stash = true },
+        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => .{ .branch = checkoutTarget(a, app, p.branch) },
         .@"Op.RenameBranch" => .{
             .branch = dupe(a, p.branch orelse app.st().branch),
             .name = forms.sanitizeRef(a, formValues(.RenameBranchDialog, app).name orelse ""),
@@ -116,24 +115,32 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         .@"Op.LoadDiff" => return loadDiff(a, app, call),
         // What is shown of the working tree is read again.
         .@"Op.RefreshStatus" => .{ .diff = shownWorkingDiff(a, app) },
-        .@"Op.LoadCompare" => .{ .branch = dupe(a, p.branch orelse return invalid(op, "no branch is picked")) },
+        // Only picking a branch compares; the other actions change what is shown of it.
+        .@"Op.LoadCompare" => .{ .branch = switch (call.action) {
+            .@"compare.branch.select" => dupe(a, p.branch orelse return invalid(op, "no branch is picked")),
+            .@"compare.clear", .@"compare.tab.ahead", .@"compare.tab.behind" => null,
+        } },
         // The layout it names, or hidden white space the other way round.
         .@"Op.SaveDiffSettings" => .{
             .layout = p.layout orelse app.layout,
             .hideWhitespace = if (p.layout == null) !app.hide_whitespace else app.hide_whitespace,
         },
-        .@"Op.DiscardChanges" => .{
-            .scope = if (p.path == null)
+        .@"Op.DiscardChanges" => discard: {
+            const scope: t.DiscardScope = if (p.path == null)
                 .all
             else if (p.from == null)
                 .file
             else if (p.wholeHunk orelse false)
                 .hunk
             else
-                .lines,
-            .path = if (p.path) |path| dupe(a, path) else null,
-            .from = if (p.path != null) p.from else null,
-            .to = if (p.path != null and p.from != null) p.to orelse p.from else null,
+                .lines;
+            if (scope == .lines or scope == .hunk)
+                return cannot(op, "discarding single lines of a file is not implemented");
+            break :discard .{
+                .scope = scope,
+                .path = if (p.path) |path| dupe(a, path) else null,
+                .committed = if (p.path) |path| committed(app, path) else false,
+            };
         },
         .@"Op.IgnorePath" => .{ .pattern = switch (call.action) {
             .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
@@ -142,6 +149,12 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
             .@"changes.file.ignore" => dupe(a, p.path),
         } },
         .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
+        // The commit before the last is where the branch goes back to; its message goes into the form.
+        .@"Op.UndoCommit" => undo: {
+            const s = app.st();
+            if (s.totalCommits < 2 or s.commits.len == 0) return cannot(op, "there is no commit to undo");
+            break :undo .{ .message = dupe(a, s.commits[0].summary) };
+        },
         .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
         .@"Op.ReorderCommits" => uim.typed.clone(a, p),
         .@"Op.SquashCommits" => .{
@@ -164,6 +177,20 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
 /// The call can't be made into a request: what it names is not there.
 fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
     return .{ .fail = .{ .name = .@"Input.Invalid", .cause = cause } };
+}
+
+/// The call asks for what git can't do here: it fails before any step.
+fn cannot(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
+    return .{ .fail = .{ .name = .@"Git.Failed", .cause = cause } };
+}
+
+/// Whether the last commit has the file at `path`, as the status the model
+/// holds says: a new file is in none.
+fn committed(app: *App, path: []const u8) bool {
+    const s = app.st();
+    if (s.totalCommits == 0) return false;
+    for (s.changes) |change| if (core.eql(change.path, path)) return change.kind != .new;
+    return true;
 }
 
 fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
@@ -423,5 +450,6 @@ fn commit(a: Allocator, app: *App) t.CommitRequest {
         .paths = includedPaths(a, app),
         .allowEmpty = app.allow_empty_commit,
         .options = options.items,
+        .keepIndex = app.st().operation != null,
     };
 }

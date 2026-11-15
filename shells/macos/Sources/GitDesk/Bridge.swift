@@ -187,7 +187,7 @@ final class Core {
         form.edits >= edits[form.form_id.rawValue, default: 0]
     }
 
-    /// Reports that an effect is done with `resolve`, the typed function of its operation, which
+    /// Reports that an effect is done with `resolve`, the typed function of the effect, which
     /// has no result; or that it failed because of `failure`.
     func finish(_ effect: Effect, failure: String?, _ resolve: (OpaquePointer?, UInt64) -> Void) {
         guard let failure else { return resolve(core, effect.c.pointee.request_id) }

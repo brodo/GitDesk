@@ -1,0 +1,576 @@
+//! The steps of each operation: the effect a call asks for first, the one
+//! that follows each, and what the model takes from each
+//! (docs/adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md).
+//!
+//! Most operations run their commands in order and end with `Git.Status`,
+//! the status they leave behind. A command that fails does not end the call
+//! at once: the status it left is read, and then the operation fails with the
+//! command's error, as `Git.MergeConflict` where the status has conflicts and
+//! the operation can stop at them. What a step asks for is read from
+//! `call.request`, which `prepare` made once, and from what the call found on
+//! the way (`Kept`), never from a model that changed while it ran.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const core = @import("../app.zig");
+const forms = @import("forms.zig");
+const check = @import("check.zig");
+const App = core.App;
+const M = core.M;
+const t = core.t;
+const Rt = core.Rt;
+const OpError = Rt.OpError;
+const must = uim.must;
+const eql = core.eql;
+
+/// What a call keeps between its steps, until it ends.
+pub const Kept = struct {
+    arena: std.heap.ArenaAllocator,
+    /// How many of its commands ended with a result.
+    taken: u32 = 0,
+    /// The status that ends the call was read.
+    status_read: bool = false,
+    /// The error a command failed with: the operation fails with it once the status is read.
+    failure: ?OpError = null,
+    /// The working tree the call found or made: the top of a folder, a new repository.
+    top: ?[]const u8 = null,
+    /// Op.LoadAppState: the repositories that may still open, the first of them being read.
+    candidates: []const []const u8 = &.{},
+
+    fn dupe(kept: *Kept, text: []const u8) []const u8 {
+        return must(kept.arena.allocator().dupe(u8, text));
+    }
+};
+
+/// The next step of a call of `op`, once `last` ended (null for the first).
+pub fn next(app: *App, comptime op: M.Operation, call: Rt.Call(op), last: ?M.Last(op)) M.Next(op) {
+    const ended = last orelse return first(app, op, call);
+    const kept = app.kept(call.id);
+    switch (ended) {
+        inline else => |outcome, tag| {
+            const effect = @field(M.Effect, @tagName(tag));
+            switch (outcome) {
+                .result => |result| {
+                    if (check.problem(result)) |why| return .{ .fail = .{ .name = .@"Result.Invalid", .cause = why } };
+                    return succeeded(app, op, call, kept, effect, result);
+                },
+                .failure => |err| return stepFailed(op, call, kept, effect, err),
+            }
+        },
+    }
+}
+
+/// The first step: the first command, or the status, or nothing at all.
+fn first(app: *App, comptime op: M.Operation, call: Rt.Call(op)) M.Next(op) {
+    if (comptime @typeInfo(M.EffectOf(op)).@"enum".field_names.len == 0) return .done;
+    if (comptime actsOnCurrent(op)) {
+        const subject = call.subject orelse return noRepository(op);
+        if (subject.repository == null) return noRepository(op);
+    }
+    // Only picking a branch compares; the other actions change what is shown of it.
+    if (op == .@"Op.LoadCompare") {
+        if (call.request.?.branch == null) return .done;
+    }
+    const kept = app.kept(call.id);
+    return command(op, call, kept, 0) orelse status(op, call, kept) orelse .done;
+}
+
+fn noRepository(comptime op: M.Operation) M.Next(op) {
+    return .{ .fail = .{ .name = .@"Git.Failed", .cause = "no repository is open" } };
+}
+
+/// A step ended with `result`: the model takes it, and the call goes on.
+fn succeeded(
+    app: *App,
+    comptime op: M.Operation,
+    call: Rt.Call(op),
+    kept: *Kept,
+    comptime effect: M.Effect,
+    result: M.ResultOf(effect),
+) M.Next(op) {
+    const dropped = app.dropped(op, call.subject);
+    if (effect == .@"Git.Status") {
+        kept.status_read = true;
+        if (!dropped) takeStatus(app, op, call, kept, result);
+        if (kept.failure) |failure| return .{ .fail = conflictOr(op, failure, result) };
+        // What a refresh reads beside the status: the diff that is shown, if its file is still a change.
+        if (op == .@"Op.RefreshStatus") if (!dropped) if (call.request.?.diff) |diff| if (diff.path) |path| {
+            for (result.changes) |change| if (eql(change.path, path)) return .{ .@"Git.Diff" = diff };
+        };
+        return .done;
+    }
+    if (!dropped) fold(app, op, call, kept, effect, result);
+    if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call, kept) orelse .done;
+    kept.taken += 1;
+    if (kept.status_read) return .done;
+    return command(op, call, kept, kept.taken) orelse status(op, call, kept) orelse .done;
+}
+
+/// A step ended with `err`. A command's error waits until the status it left is read.
+fn stepFailed(
+    comptime op: M.Operation,
+    call: Rt.Call(op),
+    kept: *Kept,
+    comptime effect: M.Effect,
+    err: OpError,
+) M.Next(op) {
+    if (effect == .@"Git.Status") {
+        // A repository that is gone stays in the list; the next one that opens is the current one.
+        if (op == .@"Op.LoadAppState" and err.name == .@"Git.Failed") {
+            kept.candidates = kept.candidates[1..];
+            return status(op, call, kept) orelse .done;
+        }
+        return .{ .fail = kept.failure orelse err };
+    }
+    if (kept.status_read) return .{ .fail = err };
+    kept.failure = .{ .name = err.name, .cause = kept.dupe(err.cause) };
+    return status(op, call, kept) orelse .{ .fail = err };
+}
+
+/// The error a call fails with after the status `after` was read: a conflict
+/// if the command stopped at one, and the operation can.
+fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status) OpError {
+    if (comptime !canConflict(op)) return failure;
+    if (failure.name != .@"Git.Failed" or after.conflicts.len == 0) return failure;
+    return .{ .name = .@"Git.MergeConflict", .cause = failure.cause };
+}
+
+// ---- what each operation asks for ----
+
+/// The `i`-th command of a call of `op`, beside the status that ends it;
+/// null once there are no more.
+fn command(comptime op: M.Operation, call: Rt.Call(op), kept: *Kept, i: u32) ?M.Next(op) {
+    const N = M.Next(op);
+    const r = call.request.?;
+    const steps: []const ?N = switch (op) {
+        .@"Op.LoadAppState" => &.{ .@"State.Read", .@"Git.Identity" },
+        .@"Op.CompleteWelcome" => &.{
+            if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+            if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
+            .@"State.Welcomed",
+        },
+        .@"Op.SaveAppSettings" => &.{
+            if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
+            if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
+        },
+        .@"Op.RequestNotificationPermission" => &.{.@"Notifications.RequestPermission"},
+        .@"Op.CheckForUpdates" => &.{.@"Updates.Check"},
+        .@"Op.InstallCLI" => &.{.@"CLI.Install"},
+        .@"Op.OpenExternal", .@"Op.OpenConflictExternally" => &.{.{ .@"External.Open" = r }},
+        .@"Op.CopyToClipboard" => &.{.{ .@"Clipboard.Copy" = r }},
+
+        // ---- repositories ----
+        // git init, then a README and a first commit if the form asks for one.
+        .@"Op.CreateRepository" => &.{
+            .{ .@"Git.Init" = .{ .path = r.path } },
+            if (r.readme) .{ .@"File.Write" = .{ .path = "README.md", .text = readme(kept, r) } } else null,
+            if (r.readme) .{ .@"Git.Add" = .{ .paths = &.{"README.md"} } } else null,
+            if (r.readme) .{ .@"Git.Commit" = .{
+                .summary = "Initial commit",
+                .description = "",
+                .amend = false,
+                .allowEmpty = false,
+                .options = &.{},
+            } } else null,
+            if (kept.top) |top| .{ .@"State.Open" = .{ .repository = top } } else null,
+        },
+        // The folder may be inside the working tree: git says where its top is.
+        .@"Op.AddLocalRepository" => &.{
+            .{ .@"Git.TopLevel" = .{ .path = r.path } },
+            if (kept.top) |top| .{ .@"State.Open" = .{ .repository = top } } else null,
+        },
+        .@"Op.CloneRepository" => &.{ .{ .@"Git.Clone" = r }, .{ .@"State.Open" = .{ .repository = r.path } } },
+        .@"Op.SwitchRepository" => &.{.{ .@"State.Open" = r }},
+        .@"Op.RemoveRepository" => &.{.{ .@"State.Forget" = .{ .repository = r.repository, .current = r.current } }},
+        .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = r }},
+        .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
+        .@"Op.SaveRepositorySettings" => &.{.{ .@"Git.SetRemote" = r }},
+        .@"Op.SwitchWorktree" => &.{.{ .@"Worktree.Open" = r }},
+        .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
+        .@"Op.RemoveWorktree" => &.{.{ .@"Git.WorktreeRemove" = r }},
+
+        // ---- the remote ----
+        .@"Op.Fetch" => &.{.{ .@"Git.Fetch" = r }},
+        .@"Op.Pull" => &.{.{ .@"Git.Pull" = r }},
+        .@"Op.Push" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .plain } }},
+        .@"Op.ForcePush" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .force } }},
+        .@"Op.PublishBranch" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .publish } }},
+
+        // ---- branches and conflicts ----
+        .@"Op.CreateBranch" => &.{.{ .@"Git.Branch" = r }},
+        .@"Op.CheckoutBranch" => &.{.{ .@"Git.Switch" = r }},
+        .@"Op.StashAndCheckout" => &.{ .@"Git.StashPush", .{ .@"Git.Switch" = r } },
+        .@"Op.RenameBranch" => &.{.{ .@"Git.BranchRename" = r }},
+        .@"Op.DeleteBranch" => &.{.{ .@"Git.BranchDelete" = r }},
+        .@"Op.Merge" => &.{.{ .@"Git.Merge" = r }},
+        .@"Op.Rebase" => &.{.{ .@"Git.Rebase" = r }},
+        .@"Op.CherryPick" => &.{.{ .@"Git.CherryPick" = r }},
+        .@"Op.ResolveConflictedFile" => &.{.{ .@"Git.ResolveFile" = r }},
+        .@"Op.ContinueOperation" => &.{.@"Git.Continue"},
+        .@"Op.AbortOperation" => &.{.@"Git.Abort"},
+
+        // ---- the working tree and commits ----
+        .@"Op.LoadDiff" => &.{.{ .@"Git.Diff" = r }},
+        .@"Op.RefreshStatus" => &.{},
+        .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
+        .@"Op.LoadHistory" => &.{.{ .@"Git.Log" = r }},
+        // The index is set back to the last commit, and the files are added to it; while a merge,
+        // rebase or cherry-pick waits, the index holds its result and is kept.
+        .@"Op.Commit", .@"Op.AmendCommit" => &.{
+            if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
+            if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,
+            .{ .@"Git.Commit" = .{
+                .summary = r.summary,
+                .description = r.description,
+                .amend = op == .@"Op.AmendCommit",
+                .allowEmpty = r.allowEmpty,
+                .options = r.options,
+            } },
+        },
+        // All changes, or those of one file: it leaves the index as the last commit has it, and
+        // the working tree follows, from the last commit or by deleting a file it doesn't have.
+        .@"Op.DiscardChanges" => switch (r.scope) {
+            .all => &.{ .@"Git.ResetHard", .{ .@"Git.Clean" = .{} } },
+            .file, .lines, .hunk => &.{
+                .{ .@"Git.ResetIndex" = .{ .path = r.path } },
+                if (r.committed)
+                    .{ .@"Git.RestoreFile" = .{ .path = r.path.? } }
+                else
+                    .{ .@"Git.Clean" = .{ .path = r.path } },
+            },
+        },
+        .@"Op.IgnorePath" => &.{.{ .@"File.AppendLine" = .{ .path = ".gitignore", .line = r.pattern } }},
+        .@"Op.UndoCommit" => &.{.@"Git.ResetSoft"},
+        .@"Op.StashAll" => &.{.@"Git.StashPush"},
+        .@"Op.RestoreStash" => &.{.@"Git.StashPop"},
+        .@"Op.DiscardStash" => &.{.@"Git.StashDrop"},
+        .@"Op.ResetToCommit" => &.{.{ .@"Git.ResetMixed" = r }},
+        .@"Op.CheckoutCommit" => &.{.{ .@"Git.CheckoutDetached" = r }},
+        .@"Op.RevertCommit" => &.{.{ .@"Git.Revert" = r }},
+        .@"Op.ReorderCommits" => &.{.{ .@"Git.Reorder" = r }},
+        .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
+        .@"Op.CreateTag" => &.{.{ .@"Git.Tag" = r }},
+        .@"Op.DeleteTag" => &.{.{ .@"Git.TagDelete" = r }},
+        // The app core does these itself.
+        .@"Op.UpdatePartialSelection",
+        .@"Op.SetCommitOption",
+        .@"Op.SetMergeStrategy",
+        .@"Op.BeginAmend",
+        .@"Op.StopAmend",
+        => &.{},
+    };
+    var at: u32 = 0;
+    for (steps) |maybe| if (maybe) |s| {
+        if (at == i) return s;
+        at += 1;
+    };
+    return null;
+}
+
+/// The status that ends a call of `op`, once its commands ended: of the
+/// repository it acts on or makes current. Null for an operation without one,
+/// and once it was read.
+fn status(comptime op: M.Operation, call: Rt.Call(op), kept: *Kept) ?M.Next(op) {
+    if (comptime !@hasField(M.Next(op), "Git.Status")) return null;
+    if (kept.status_read) return null;
+    const repository: ?[]const u8 = switch (op) {
+        .@"Op.LoadAppState" => if (kept.candidates.len != 0) kept.candidates[0] else null,
+        .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top,
+        .@"Op.CloneRepository" => call.request.?.path,
+        .@"Op.SwitchRepository" => call.request.?.repository,
+        .@"Op.RemoveRepository" => call.request.?.current,
+        else => (call.subject orelse return null).repository,
+    };
+    return .{ .@"Git.Status" = .{ .repository = repository orelse return null } };
+}
+
+/// The README of a new repository: its name, and the description of the form.
+fn readme(kept: *Kept, r: t.CreateRepositoryRequest) []const u8 {
+    const a = kept.arena.allocator();
+    const name = std.fs.path.basename(kept.top orelse r.path);
+    if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
+    return must(a.print("# {s}\n", .{name}));
+}
+
+// ---- what the model takes from each step ----
+
+fn fold(
+    app: *App,
+    comptime op: M.Operation,
+    call: Rt.Call(op),
+    kept: *Kept,
+    comptime effect: M.Effect,
+    result: M.ResultOf(effect),
+) void {
+    switch (effect) {
+        .@"State.Read" => {
+            const saved: t.SavedState = result;
+            app.welcome_completed = saved.welcomeCompleted;
+            app.repositories.set(app.gpa, saved.repositories);
+            app.aliases.set(app.gpa, saved.aliases);
+            app.layout = saved.diff.layout;
+            app.hide_whitespace = saved.diff.hideWhitespace;
+            // The repository that was current is tried first, then the others in their order.
+            var candidates: std.ArrayList([]const u8) = .empty;
+            const ka = kept.arena.allocator();
+            if (saved.current) |last| must(candidates.append(ka, kept.dupe(last)));
+            for (saved.repositories) |path| {
+                if (saved.current == null or !eql(saved.current.?, path)) must(candidates.append(ka, kept.dupe(path)));
+            }
+            kept.candidates = candidates.items;
+        },
+        .@"Git.Identity" => app.identity.setMaybe(app.gpa, result.identity),
+        .@"Git.TopLevel", .@"Git.Init" => kept.top = kept.dupe(result.path),
+        .@"State.Forget" => if (op == .@"Op.RemoveRepository") repositoryRemoved(app, call.request.?),
+        .@"State.Rename" => if (op == .@"Op.SetRepositoryAlias") {
+            setAlias(app, call.request.?.repository, call.request.?.alias);
+        },
+        .@"State.ShowDiffs" => if (op == .@"Op.SaveDiffSettings") {
+            app.layout = call.request.?.layout;
+            app.hide_whitespace = call.request.?.hideWhitespace;
+        },
+        .@"Git.Diff" => switch (op) {
+            .@"Op.LoadDiff" => diffLoaded(app, call.id, call.request.?, result),
+            .@"Op.RefreshStatus" => diffRefreshed(app, call.id, call.request.?.diff.?, result),
+            else => {},
+        },
+        .@"Git.Log" => historyLoaded(app, result),
+        .@"Git.Compare" => if (op == .@"Op.LoadCompare") {
+            const history = &app.history;
+            history.comparing = true;
+            history.compare_branch.setMaybe(app.gpa, call.request.?.branch);
+            history.ahead.set(app.gpa, result.ahead);
+            history.behind.set(app.gpa, result.behind);
+        },
+        else => {},
+    }
+}
+
+/// The status that ends a call. An operation that makes a repository
+/// current makes it so first, unless a command of it failed.
+fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.Call(op), kept: *Kept, s: t.Status) void {
+    const read = call.step.?.@"Git.Status".repository;
+    if (kept.failure == null) switch (op) {
+        .@"Op.LoadAppState" => app.setCurrent(read),
+        .@"Op.CreateRepository",
+        .@"Op.AddLocalRepository",
+        .@"Op.CloneRepository",
+        .@"Op.SwitchRepository",
+        => repositoryAdded(app, read),
+        else => {},
+    };
+    app.takeStatus(s);
+}
+
+/// What a call that is done changes in the model beside what its steps brought.
+pub fn finished(app: *App, comptime op: M.Operation, call: Rt.Call(op)) void {
+    switch (op) {
+        .@"Op.LoadCompare" => switch (call.action) {
+            .@"compare.branch.select" => {},
+            .@"compare.clear" => {
+                const history = &app.history;
+                history.comparing = false;
+                history.compare_branch.clear();
+                history.ahead.clear();
+                history.behind.clear();
+                // A comparison that is still loading must not open it again.
+                history.compare_abandoned = true;
+            },
+            .@"compare.tab.ahead" => app.history.tab = .ahead,
+            .@"compare.tab.behind" => app.history.tab = .behind,
+        },
+        .@"Op.UpdatePartialSelection" => partialSelection(app, call),
+        .@"Op.SetCommitOption" => switch (call.params.option) {
+            .allowEmpty => app.allow_empty_commit = !app.allow_empty_commit,
+            .bypassHooks => app.bypass_hooks = !app.bypass_hooks,
+            .signedOffBy => app.signed_off_by = !app.signed_off_by,
+        },
+        // Amend mode starts with the message of the commit it amends.
+        .@"Op.BeginAmend" => {
+            app.amending = true;
+            const commits = app.st().commits;
+            app.forms.edit(.CommitMessageForm, .{ .summary = if (commits.len != 0) commits[0].summary else "" });
+        },
+        .@"Op.StopAmend" => {
+            app.amending = false;
+            app.forms.open(.CommitMessageForm);
+        },
+        .@"Op.Commit", .@"Op.AmendCommit" => {
+            app.can_undo_commit = op == .@"Op.Commit";
+            app.amending = false;
+            app.excluded.clear();
+            app.clearFileSelection();
+            app.forms.open(.CommitMessageForm);
+        },
+        // The checkout that follows reads the branch that was created.
+        .@"Op.CreateBranch" => app.created_branch.set(app.gpa, call.request.?.name),
+        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
+        .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
+        // A pushed commit can't be undone.
+        .@"Op.Push", .@"Op.ForcePush" => app.can_undo_commit = false,
+        // The message of the commit that was undone goes back into the form.
+        .@"Op.UndoCommit" => {
+            app.can_undo_commit = false;
+            app.forms.edit(.CommitMessageForm, .{ .summary = call.request.?.message });
+        },
+        .@"Op.CompleteWelcome" => {
+            app.welcome_completed = true;
+            app.identity.set(app.gpa, call.request.?);
+        },
+        .@"Op.SaveAppSettings" => app.identity.set(app.gpa, call.request.?),
+        else => {},
+    }
+}
+
+// ---- what the operations are ----
+
+/// Operations that act on the repository that is current when they are made:
+/// without one, they fail at their first step.
+fn actsOnCurrent(comptime op: M.Operation) bool {
+    return switch (op) {
+        .@"Op.LoadAppState",
+        .@"Op.CompleteWelcome",
+        .@"Op.SaveAppSettings",
+        .@"Op.RequestNotificationPermission",
+        .@"Op.CheckForUpdates",
+        .@"Op.InstallCLI",
+        .@"Op.OpenExternal",
+        .@"Op.CopyToClipboard",
+        .@"Op.OpenConflictExternally",
+        => false,
+        else => !core.isRepositoryOp(op),
+    };
+}
+
+/// Operations that can stop at conflicts and say so with `Git.MergeConflict`.
+fn canConflict(comptime op: M.Operation) bool {
+    return switch (op) {
+        .@"Op.Pull",
+        .@"Op.Merge",
+        .@"Op.Rebase",
+        .@"Op.CherryPick",
+        .@"Op.ContinueOperation",
+        .@"Op.RestoreStash",
+        .@"Op.RevertCommit",
+        .@"Op.ReorderCommits",
+        .@"Op.SquashCommits",
+        => true,
+        else => false,
+    };
+}
+
+// ---- the folds ----
+
+/// Adds a page to the commits loaded so far.
+fn historyLoaded(app: *App, page: t.HistoryResult) void {
+    // A status since the request said the history changed: the page continues one that is gone.
+    if (app.history.page_abandoned) return;
+    const loaded = app.loadedCommits();
+    var more: std.ArrayList(t.CommitInfo) = .empty;
+    defer more.deinit(app.gpa);
+    must(more.appendSlice(app.gpa, loaded));
+    for (page.commits) |commit| {
+        const known = for (loaded) |old| {
+            if (eql(old.sha, commit.sha)) break true;
+        } else false;
+        if (!known) must(more.append(app.gpa, commit));
+    }
+    app.history.commits.set(app.gpa, more.items);
+    app.history.total = page.total;
+}
+
+/// `repository` is shown as `alias` from now on.
+fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
+    var others: std.ArrayList(t.RepositoryAlias) = .empty;
+    defer others.deinit(app.gpa);
+    for (app.aliases.get() orelse &.{}) |held| {
+        if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
+    }
+    must(others.append(app.gpa, .{ .repository = repository, .alias = alias }));
+    app.aliases.set(app.gpa, others.items);
+}
+
+/// The diff the call `id` asked for arrived. Only the latest call of
+/// Op.LoadDiff takes steps, so it is the one to show.
+fn diffLoaded(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
+    const selection = &app.selection;
+    if (asked.kind == .commits) {
+        selection.file.clear();
+    } else if (asked.path) |path| {
+        // The status the model holds says the file is no change any more.
+        if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
+        selection.file.set(app.gpa, path);
+    }
+    selection.diff_shown = true;
+    selection.diff_can_expand = diff.canExpand;
+    selection.diff.set(app.gpa, diff);
+    selection.diff_id = id;
+    // A diff that was expanded stays so until another is selected.
+    if (asked.kind == .expand) {
+        if (asked.wholeFile orelse false) selection.whole_file = true else selection.expanded = true;
+    }
+}
+
+/// The diff that is shown was read again by the call `id`. It replaces the
+/// one shown only if it was asked for as that one is shown: of the same file,
+/// expanded as far, and by a call newer than the one that read it.
+fn diffRefreshed(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
+    const selection = &app.selection;
+    if (!selection.diff_shown or selection.file_of != .working) return;
+    if (id < selection.diff_id) return;
+    const shown = selection.file.get() orelse return;
+    if (!eql(shown, asked.path orelse return)) return;
+    const whole = asked.wholeFile orelse false;
+    const expanded = asked.kind == .expand;
+    if (expanded != (selection.expanded or selection.whole_file) or whole != selection.whole_file) return;
+    selection.diff_can_expand = diff.canExpand;
+    selection.diff.set(app.gpa, diff);
+    selection.diff_id = id;
+}
+
+/// Which files the next commit includes. Lines and hunks are not modelled.
+fn partialSelection(app: *App, call: Rt.Call(.@"Op.UpdatePartialSelection")) void {
+    const gpa = app.gpa;
+    const excluded = app.excluded.get() orelse &.{};
+    var left_out: std.ArrayList([]const u8) = .empty;
+    defer left_out.deinit(gpa);
+    switch (call.action) {
+        .@"changes.includeAll.toggle" => {
+            if (excluded.len == 0) for (app.st().changes) |change| must(left_out.append(gpa, change.path));
+        },
+        .@"changes.file.toggleInclude" => {
+            const path = call.params.path orelse return;
+            for (excluded) |other| {
+                if (!eql(other, path)) must(left_out.append(gpa, other));
+            }
+            if (left_out.items.len == excluded.len) must(left_out.append(gpa, path));
+        },
+        // Lines and hunks are not modelled.
+        .@"diff.line.toggleInclude", .@"diff.hunk.toggleInclude" => return,
+    }
+    app.excluded.set(gpa, left_out.items);
+}
+
+/// `path` is the current repository now, and one GitDesk knows.
+fn repositoryAdded(app: *App, path: []const u8) void {
+    const known = app.repositoryList();
+    if (!forms.contains(known, path)) {
+        const more = must(std.mem.concat(app.gpa, []const u8, &.{ known, &.{path} }));
+        defer app.gpa.free(more);
+        app.repositories.set(app.gpa, more);
+    }
+    app.setCurrent(path);
+}
+
+/// GitDesk forgot a repository, and the one the request named is current;
+/// its status is read next.
+fn repositoryRemoved(app: *App, removed: t.RemoveRepositoryRequest) void {
+    var rest: std.ArrayList([]const u8) = .empty;
+    defer rest.deinit(app.gpa);
+    for (app.repositoryList()) |known| {
+        if (!eql(known, removed.repository)) must(rest.append(app.gpa, known));
+    }
+    app.setCurrent(removed.current);
+    app.repositories.set(app.gpa, rest.items);
+}

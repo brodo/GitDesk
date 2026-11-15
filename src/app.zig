@@ -4,22 +4,24 @@
 //! (`uim.Runtime(M).App.of(&app)`):
 //!
 //! - `state` projects the model to the live state the machine's conditions read
-//! - `prepare` turns an operation into one effect request, or into none
-//! - `subject` names the repository a request acts on
-//! - `apply`, `applyError` and `onExternal` fold results, errors and changes
-//!   from outside into the model; a reducer reads its request from the call,
-//!   and `apply` refuses a result that breaks a rule of `app/check.zig`
-//! - `viewModel` and `slice` say what each view renders
+//! - `prepare` makes the request of a call from the model, once
+//! - `subject` names what a call acts on: a repository, or git's global config
+//! - `step` orders the steps of a call and folds what each brought into the
+//!   model (app/steps.zig); it refuses a result that breaks a rule of
+//!   `app/check.zig`. `applyError` and `onExternal` fold the errors no step
+//!   saw and the changes from outside
+//! - `viewModel` and `slice` say what each view renders, and `doing` what a
+//!   call is doing
 //! - `edit`, `onOpen` and `onClose` keep the values of the forms in a
 //!   `uim.FormStore`, and `validate` checks them
 //!
 //! Each hook is called for one operation, view, form or list, known at
-//! compile time, with the types of that one. The requests in flight are the
+//! compile time, with the types of that one. The calls in flight are the
 //! runtime's: `state` and `viewModel` are handed them.
 //!
-//! No IO happens here. Git facts arrive as data: a `Status` snapshot with
-//! every result of a git executor (types.zig). A repository is identified by
-//! the path of its working tree.
+//! No IO happens here. Git facts arrive as data: a `Status` snapshot from the
+//! `Git.Status` that ends most operations (types.zig). A repository is
+//! identified by the path of its working tree.
 //!
 //! The model owns its values: a hook copies what it keeps (`Held`), and a
 //! view model points into the model, which stays as it is until the next
@@ -35,7 +37,7 @@ pub const forms = @import("app/forms.zig");
 pub const diffs = @import("app/diffs.zig");
 pub const Held = @import("app/held.zig").Held;
 const requests = @import("app/requests.zig");
-const reducers = @import("app/reducers.zig");
+const steps = @import("app/steps.zig");
 const view_models = @import("app/view_models.zig");
 const texts = @import("app/texts.zig");
 const must = uim.must;
@@ -152,6 +154,8 @@ pub const App = struct {
     notice: Held(t.Notice) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
+    /// What each call that has taken a step keeps until it ends, by its id.
+    calls: std.AutoHashMapUnmanaged(u64, *steps.Kept) = .empty,
 
     pub fn create(gpa: Allocator) *App {
         const app = must(gpa.create(App));
@@ -179,6 +183,9 @@ pub const App = struct {
         app.menu_branch.clear();
         app.notice.clear();
         app.forms.deinit();
+        var calls = app.calls.valueIterator();
+        while (calls.next()) |of_call| app.freeKept(of_call.*);
+        app.calls.deinit(app.gpa);
         const gpa = app.gpa;
         gpa.destroy(app);
     }
@@ -297,7 +304,7 @@ pub const App = struct {
 
     // ---- hooks: forms ----
 
-    /// Field edits from the shell. Reducers edit the forms too.
+    /// Field edits from the shell. The steps of a call edit the forms too.
     pub fn edit(app: *App, comptime form: M.Form, fields: M.FieldsOf(form)) void {
         app.forms.edit(form, fields);
     }
@@ -374,13 +381,12 @@ pub const App = struct {
         }
     }
 
-    // ---- hooks: operations become requests ----
+    // ---- hooks: a call's request, and what it acts on ----
 
     pub fn prepare(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
         if (check.problem(call.action) orelse check.problem(call.params)) |why|
             return .{ .fail = .{ .name = .@"Input.Invalid", .cause = why } };
         if (app.recheck(a, op, call.form)) |invalid| return .{ .fail = invalid };
-        if (isLocal(op, call)) return .none;
         const prepared = requests.build(a, op, app, call);
         // What is loading from now on was asked for as the model is now.
         if (prepared == .request) switch (op) {
@@ -391,19 +397,48 @@ pub const App = struct {
         return prepared;
     }
 
-    /// Every request names the repository that was current when it was made, if any.
-    pub fn subject(app: *App, a: Allocator, comptime op: M.Operation, _: Rt.Call(op)) t.Subject {
-        return .{ .repository = if (app.current.get()) |path| must(a.dupe(u8, path)) else null };
+    /// A call acts on the repository that was current when it was made, if
+    /// any. One that opens, makes or forgets a repository acts on that one,
+    /// and one that reads or writes git's global config on that config.
+    pub fn subject(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
+        const named: ?[]const u8 = switch (op) {
+            .@"Op.LoadAppState", .@"Op.CompleteWelcome", .@"Op.SaveAppSettings" => return .{ .globalConfig = true },
+            .@"Op.SwitchRepository", .@"Op.RemoveRepository" => call.request.?.repository,
+            .@"Op.AddLocalRepository", .@"Op.CreateRepository", .@"Op.CloneRepository" => call.request.?.path,
+            else => app.current.get(),
+        };
+        return .{ .repository = if (named) |path| must(a.dupe(u8, path)) else null };
     }
 
-    // ---- hooks: reducers ----
+    // ---- hooks: the steps of a call ----
 
-    /// True if the outcome of a request of `op` says nothing about what is
-    /// shown now: it was made for a repository that is no longer the current
+    /// What the call `id` keeps between its steps, made at its first.
+    pub fn kept(app: *App, id: u64) *steps.Kept {
+        const entry = must(app.calls.getOrPut(app.gpa, id));
+        if (!entry.found_existing) {
+            const made = must(app.gpa.create(steps.Kept));
+            made.* = .{ .arena = .init(app.gpa) };
+            entry.value_ptr.* = made;
+        }
+        return entry.value_ptr.*;
+    }
+
+    fn freeKept(app: *App, of: *steps.Kept) void {
+        of.arena.deinit();
+        app.gpa.destroy(of);
+    }
+
+    /// The call `id` ended: what it kept goes.
+    fn forget(app: *App, id: u64) void {
+        if (app.calls.fetchRemove(id)) |entry| app.freeKept(entry.value);
+    }
+
+    /// True if the outcome of a step of `op` says nothing about what is shown
+    /// now: the call was made for a repository that is no longer the current
     /// one, or what it was for has since been given up. The operations that
-    /// change the current repository are exempt from the first. `made_for`
-    /// is the subject of the request, null for a call that made none.
-    fn dropped(app: *App, comptime op: M.Operation, made_for: ?t.Subject) bool {
+    /// change the current repository, and those of git's global config, are
+    /// exempt from the first. `made_for` is the subject of the call.
+    pub fn dropped(app: *App, comptime op: M.Operation, made_for: ?t.Subject) bool {
         const about = made_for orelse return false;
         switch (op) {
             .@"Op.LoadHistory" => if (app.history.page_abandoned) return true,
@@ -411,36 +446,47 @@ pub const App = struct {
             else => {},
         }
         if (comptime isRepositoryOp(op)) return false;
+        if (about.globalConfig) return false;
         const current = app.current.get();
         const same = if (current) |c| (if (about.repository) |f| eql(c, f) else false) else about.repository == null;
         return !same;
     }
 
-    /// Folds a result into the model. A result that holds what its type
-    /// can't rule out is refused with `Result.Invalid`, and goes the way of
-    /// a failure (ADR 0038).
-    pub fn apply(app: *App, comptime op: M.Operation, call: Rt.Call(op), result: ?M.ResultOf(op)) ?OpError {
-        if (app.dropped(op, call.subject)) return null;
-        if (result) |r| if (check.problem(r)) |why| return .{ .name = .@"Result.Invalid", .cause = why };
-        // It worked this time.
-        if (app.notice.get()) |notice| if (eql(notice.op, @tagName(op))) app.notice.clear();
-        // The status of such a result belongs to the repository it makes current.
-        if (comptime isRepositoryOp(op)) reducers.reduce(op, app, call, result);
-        if (result) |r| if (statusOf(r)) |status| app.takeStatus(status);
-        if (comptime !isRepositoryOp(op)) reducers.reduce(op, app, call, result);
-        return null;
+    /// Orders the steps of a call, and folds what each brought into the
+    /// model (app/steps.zig). A result that holds what its type can't rule
+    /// out is refused with `Result.Invalid` (ADR 0038).
+    pub fn step(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op), last: ?M.Last(op)) M.Next(op) {
+        var asked = steps.next(app, op, call, last);
+        if (asked == .done) {
+            if (!app.dropped(op, call.subject)) {
+                // It worked this time.
+                if (app.notice.get()) |notice| if (eql(notice.op, @tagName(op))) app.notice.clear();
+                steps.finished(app, op, call);
+            }
+            app.forget(call.id);
+        } else if (asked == .fail) {
+            // What the call kept goes; the cause lives as long as the answer.
+            asked.fail.cause = must(a.dupe(u8, asked.fail.cause));
+            app.failed(op, call, asked.fail);
+            app.forget(call.id);
+        }
+        return asked;
     }
 
+    /// An error no step saw: the slot was taken (`Busy`), or a newer call replaced this one.
     pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
+        app.forget(call.id);
+        app.failed(op, call, err);
+    }
+
+    /// The call of `op` failed with `err`.
+    fn failed(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
         if (app.dropped(op, call.subject)) return;
         const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null;
         if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
-        // No dialog shows the failure of a concurrent request.
+        // No dialog shows the failure of a concurrent call.
         if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
             app.setNotice(op, call.task, @tagName(err.name), err.cause);
-        if (err.data) |data| switch (data) {
-            inline else => |d| if (check.problem(d) == null) app.takeStatus(d.status),
-        };
     }
 
     fn setNotice(app: *App, op: M.Operation, task: ?M.Task, name: []const u8, cause: []const u8) void {
@@ -545,10 +591,13 @@ pub const App = struct {
 
     // ---- hooks: view models ----
 
-    /// What a request in flight is doing, in the app's words: the `doing` of
-    /// its entry in the event's `running`.
-    pub fn doing(_: *App, _: Allocator, comptime op: M.Operation, _: Rt.Call(op)) []const u8 {
-        return texts.doing(op);
+    /// What a call in flight is doing, in the app's words: the `doing` of
+    /// its entry in the event's `running`. `call.step` is the effect it waits for.
+    pub fn doing(_: *const App, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
+        const effect: ?M.Effect = if (call.step) |s| switch (s) {
+            inline else => |_, tag| @field(M.Effect, @tagName(tag)),
+        } else null;
+        return texts.doing(op, effect);
     }
 
     pub fn viewModel(
@@ -589,24 +638,6 @@ pub const App = struct {
 
 // ---- what the operations are ----
 
-/// The app core does the call of `op` itself: no request leaves the core.
-pub fn isLocal(comptime op: M.Operation, call: Rt.Call(op)) bool {
-    return switch (op) {
-        .@"Op.UpdatePartialSelection",
-        .@"Op.SetCommitOption",
-        .@"Op.SetMergeStrategy",
-        .@"Op.BeginAmend",
-        .@"Op.StopAmend",
-        => true,
-        // Only picking a branch compares; the other actions change what is shown of it.
-        .@"Op.LoadCompare" => switch (call.action) {
-            .@"compare.branch.select" => false,
-            .@"compare.clear", .@"compare.tab.ahead", .@"compare.tab.behind" => true,
-        },
-        else => false,
-    };
-}
-
 /// Operations that talk to the remote: while one runs, `remoteStatus` is `busy`.
 pub fn isRemoteOp(op: M.Operation) bool {
     return switch (op) {
@@ -621,9 +652,9 @@ pub fn isRemoteOp(op: M.Operation) bool {
     };
 }
 
-/// Operations that change which repository is current. Their reducer runs
-/// before the status of their result is taken, and their outcome is never
-/// dropped for the repository it was made for.
+/// Operations that change which repository is current. They make it current
+/// before its status is taken, and their outcome is never dropped for the
+/// repository it was made for.
 pub fn isRepositoryOp(op: M.Operation) bool {
     return switch (op) {
         .@"Op.LoadAppState",
@@ -641,12 +672,6 @@ fn isCheckout(op: M.Operation) bool {
     return op == .@"Op.CheckoutBranch" or op == .@"Op.StashAndCheckout";
 }
 
-/// The status snapshot a result carries, if it has one.
-fn statusOf(result: anytype) ?t.Status {
-    if (@TypeOf(result) == void or !@hasField(@TypeOf(result), "status")) return null;
-    return result.status;
-}
-
 pub fn eql(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
 }
@@ -656,5 +681,6 @@ test {
     _ = forms;
     _ = diffs;
     _ = @import("app/held.zig");
+    _ = steps;
     _ = @import("app/texts.zig");
 }

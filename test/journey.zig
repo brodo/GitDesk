@@ -1,7 +1,7 @@
 //! Drives GitDesk's app core through `uim.Runtime(M)` with no host: a test
-//! sends an action, checks the request it makes, resolves it with a prepared
-//! result, and checks the view, the view model and the state. The test is
-//! the shell and the executor.
+//! sends an action, checks each effect its call asks for, resolves it with a
+//! prepared result, and checks the view, the view model and the state. The
+//! test is the shell and the executors.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -22,6 +22,7 @@ pub const Options = struct {
     blank: bool = false,
     /// The status of `demo`; `Journey.status(.{})` if null.
     status: ?t.Status = null,
+    /// What the shell notifies once the state has loaded.
     settings: ?t.Settings = null,
     aliases: []const t.RepositoryAlias = &.{},
 };
@@ -48,10 +49,11 @@ pub const Over = struct {
     totalCommits: u32 = 2,
 };
 
-/// A request the runtime started and the journey has not resolved.
-const Started = struct {
+/// An effect a call asked for.
+pub const Asked = struct {
     id: u64,
     op: M.Operation,
+    effect: M.Effect,
 };
 
 pub const Journey = struct {
@@ -61,7 +63,8 @@ pub const Journey = struct {
     rt: *Rt,
     /// What the last message led to.
     ev: Rt.Event = .waiting,
-    started: std.ArrayList(Started) = .empty,
+    /// The effects asked for since `expectSteps` read them last.
+    asked: std.ArrayList(Asked) = .empty,
     /// Counts the status snapshots, as an executor does.
     version: u64 = 0,
 
@@ -69,11 +72,12 @@ pub const Journey = struct {
     pub fn start(options: Options) !*Journey {
         const j = try begin();
         errdefer j.destroy();
-        try j.finish(.@"Op.LoadAppState", .{ .@"Op.LoadAppState" = j.appState(options) });
+        try j.load(options);
+        j.asked.clearRetainingCapacity();
         return j;
     }
 
-    /// A session whose first request, for the app's state, is in flight.
+    /// A session whose first call, which loads the app's state, asks for its first step.
     pub fn begin() !*Journey {
         const gpa = std.testing.allocator;
         const j = try gpa.create(Journey);
@@ -87,21 +91,30 @@ pub const Journey = struct {
     pub fn destroy(j: *Journey) void {
         j.rt.destroy();
         j.app.destroy();
-        j.started.deinit(j.gpa);
+        j.asked.deinit(j.gpa);
         j.arena.deinit();
         j.gpa.destroy(j);
     }
 
-    /// What an executor loads at start.
-    pub fn appState(j: *Journey, options: Options) t.AppState {
+    /// The steps of Op.LoadAppState, answered as the executors do with the state `options` say.
+    pub fn load(j: *Journey, options: Options) !void {
+        try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
+        const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
+        try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
+        if (!options.blank) {
+            try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
+        }
+        if (options.settings) |settings| j.notify(.{ .settings = settings });
+    }
+
+    /// What `State.Read` reads at start.
+    pub fn saved(_: *Journey, options: Options) t.SavedState {
         return .{
             .welcomeCompleted = options.welcome_completed,
             .repositories = if (options.blank) &.{} else &.{demo},
             .current = if (options.blank) null else demo,
-            .status = if (options.blank) null else options.status orelse j.status(.{}),
-            .identity = .{ .name = "Ada", .email = "ada@example.com" },
-            .settings = options.settings,
             .aliases = options.aliases,
+            .diff = .{ .layout = .unified, .hideWhitespace = false },
         };
     }
 
@@ -138,12 +151,12 @@ pub const Journey = struct {
         j.collect();
     }
 
-    /// An executor reports progress for the request `id`.
+    /// An executor reports progress for the effect the call `id` waits for.
     pub fn progress(j: *Journey, id: u64, data: M.Progress) void {
         j.ev = j.rt.progress(id, data);
     }
 
-    /// The user asks to cancel the request `id`.
+    /// The user asks to cancel the call `id`.
     pub fn cancel(j: *Journey, id: u64) void {
         j.ev = j.rt.cancel(id);
     }
@@ -155,77 +168,121 @@ pub const Journey = struct {
 
     fn collect(j: *Journey) void {
         for (j.rt.takeStarted()) |r|
-            must(j.started.append(j.gpa, .{ .id = r.call.id, .op = r.call.op }));
+            must(j.asked.append(j.gpa, .{ .id = r.call.id, .op = r.call.op, .effect = r.waitsFor().? }));
     }
 
-    // ---- requests ----
+    // ---- calls and their steps ----
 
-    fn newest(j: *Journey, op: M.Operation) !usize {
-        var i = j.started.items.len;
+    /// The newest call of `op` the runtime holds: in flight, waiting for its
+    /// subject, or replaced with an effect in flight.
+    pub fn idOf(j: *Journey, op: M.Operation) !u64 {
+        const calls = j.rt.calls(j.arena.allocator());
+        var i = calls.len;
         while (i > 0) {
             i -= 1;
-            if (j.started.items[i].op == op) return i;
+            if (calls[i].request.call.op == op) return calls[i].request.call.id;
         }
-        std.debug.print("expected a request for {t}; the last event was {t}\n", .{ op, j.ev });
+        std.debug.print("expected a call of {t}; the last event was {t}\n", .{ op, j.ev });
         if (j.ev == .rejected) std.debug.print("  {t}: {s}\n", .{ j.ev.rejected.reason, j.ev.rejected.detail });
-        return error.TestExpectedRequest;
+        return error.TestExpectedCall;
     }
 
-    /// The newest request for `op` that the journey has not resolved. It must
-    /// be in flight; it is valid until the next message.
+    /// The newest call of `op`, which must be in flight. Its `request` is
+    /// the operation's, its `effect` that of the step it waits for. It is
+    /// valid until the next message.
     pub fn request(j: *Journey, op: M.Operation) !*const Rt.Request {
-        const made = j.started.items[try j.newest(op)];
-        return j.rt.request(made.id) orelse error.TestRequestNotInFlight;
+        return j.rt.request(try j.idOf(op)) orelse error.TestCallNotInFlight;
     }
 
-    /// The id of the newest unresolved request for `op`, in flight or replaced.
-    pub fn idOf(j: *Journey, op: M.Operation) !u64 {
-        return j.started.items[try j.newest(op)].id;
-    }
-
-    /// How many requests the journey has not resolved.
-    pub fn unresolved(j: *const Journey) usize {
-        return j.started.items.len;
-    }
-
-    /// Resolves the request `id` the way an executor reports its outcome.
-    pub fn resolve(j: *Journey, id: u64, outcome: Rt.Outcome) void {
-        for (j.started.items, 0..) |made, i| if (made.id == id) {
-            _ = j.started.orderedRemove(i);
-            break;
+    /// The request of the effect `effect` the newest call of `op` waits for.
+    pub fn step(j: *Journey, op: M.Operation, comptime effect: M.Effect) !M.RequestOf(effect) {
+        const r = try j.request(op);
+        const waits = r.waitsFor() orelse {
+            std.debug.print("{t} waits for a call of its subject, not for {t}\n", .{ op, effect });
+            return error.TestExpectedStep;
         };
+        if (waits != effect) {
+            std.debug.print("{t} waits for {t}, not for {t}\n", .{ op, waits, effect });
+            return error.TestExpectedStep;
+        }
+        return @field(r.effect.?, @tagName(effect));
+    }
+
+    /// The effects asked for since the last time, in their order, are `effects`.
+    pub fn expectSteps(j: *Journey, effects: []const M.Effect) !void {
+        defer j.asked.clearRetainingCapacity();
+        const got = try j.arena.allocator().alloc(M.Effect, j.asked.items.len);
+        for (got, j.asked.items) |*e, a| e.* = a.effect;
+        std.testing.expectEqualSlices(M.Effect, effects, got) catch |e| {
+            for (j.asked.items) |a| std.debug.print("  asked: {d} {t} {t}\n", .{ a.id, a.op, a.effect });
+            return e;
+        };
+    }
+
+    /// How many calls the runtime holds.
+    pub fn unresolved(j: *Journey) usize {
+        return j.rt.calls(j.arena.allocator()).len;
+    }
+
+    /// Resolves the effect the call `id` waits for the way an executor reports its outcome.
+    pub fn resolve(j: *Journey, id: u64, outcome: Rt.Outcome) void {
         j.ev = j.rt.resolve(id, outcome);
         j.collect();
     }
 
-    /// The newest request for `op` ends with `result`.
-    pub fn finish(j: *Journey, op: M.Operation, result: M.Result) !void {
-        j.resolve(try j.idOf(op), .{ .result = result });
+    /// The step the newest call of `op` waits for ends with `result`.
+    pub fn answer(j: *Journey, op: M.Operation, result: M.Result) !void {
+        const id = try j.idOf(op);
+        if (!j.rt.awaits(id)) return error.TestCallWaitsForItsSubject;
+        j.resolve(id, .{ .result = result });
     }
 
-    /// The newest request for `op` ends with a result that holds nothing but `snapshot`.
-    pub fn finishWith(j: *Journey, op: M.Operation, snapshot: t.Status) !void {
-        switch (op) {
-            inline else => |o| {
-                if (@FieldType(M.Result, @tagName(o)) != t.StatusResult) return error.TestNotAStatusResult;
-                try j.finish(op, @unionInit(M.Result, @tagName(o), .{ .status = snapshot }));
-            },
-        }
+    /// The newest call of `op` reads `result`, then the status `after`: how a read ends.
+    pub fn finishRead(j: *Journey, op: M.Operation, result: M.Result, after: t.Status) !void {
+        try j.answer(op, result);
+        _ = try j.step(op, .@"Git.Status");
+        try j.answer(op, .{ .@"Git.Status" = after });
     }
 
-    /// The newest request for `op`, whose result has no type, ends.
-    pub fn finishEmpty(j: *Journey, op: M.Operation) !void {
-        switch (op) {
-            inline else => |o| {
-                if (@FieldType(M.Result, @tagName(o)) != void) return error.TestResultHasAType;
-                try j.finish(op, @unionInit(M.Result, @tagName(o), {}));
-            },
-        }
-    }
-
-    /// The newest request for `op` fails.
+    /// The step the newest call of `op` waits for fails.
     pub fn fail(j: *Journey, op: M.Operation, err: Rt.OpError) !void {
         j.resolve(try j.idOf(op), .{ .failure = err });
+    }
+
+    /// The step the newest call of `op` waits for fails, and the status it left is `left`.
+    pub fn failWith(j: *Journey, op: M.Operation, err: Rt.OpError, left: t.Status) !void {
+        try j.fail(op, err);
+        _ = try j.step(op, .@"Git.Status");
+        try j.answer(op, .{ .@"Git.Status" = left });
+    }
+
+    /// The newest call of `op` takes its steps to the end: each effect
+    /// without a result ends, and `Git.Status` reads `snapshot`.
+    pub fn finishWith(j: *Journey, op: M.Operation, snapshot: t.Status) !void {
+        try j.run(op, snapshot);
+    }
+
+    /// The newest call of `op`, whose effects have no result and which reads no status, ends.
+    pub fn finishEmpty(j: *Journey, op: M.Operation) !void {
+        try j.run(op, null);
+    }
+
+    fn run(j: *Journey, op: M.Operation, snapshot: ?t.Status) !void {
+        const id = try j.idOf(op);
+        while (j.rt.awaits(id)) {
+            const r = j.rt.request(id) orelse return error.TestCallNotInFlight;
+            const result: M.Result = switch (r.waitsFor().?) {
+                inline else => |effect| if (effect == .@"Git.Status")
+                    .{ .@"Git.Status" = snapshot orelse return error.TestStatusNotExpected }
+                else if (M.ResultOf(effect) == void)
+                    @unionInit(M.Result, @tagName(effect), {})
+                else {
+                    std.debug.print("{t} has a result: answer it\n", .{effect});
+                    return error.TestStepHasAResult;
+                },
+            };
+            j.resolve(id, .{ .result = result });
+        }
     }
 
     // ---- what is shown ----
@@ -271,8 +328,8 @@ pub const Journey = struct {
     }
 
     /// What a shell's busy overlay says while the machine waits for a
-    /// blocking request: the `doing` of that request in the event's
-    /// `running`. Null while nothing blocks.
+    /// blocking call: the `doing` of that call in the event's `running`.
+    /// Null while nothing blocks.
     pub fn busy(j: *const Journey) !?[]const u8 {
         const blocking = (try j.shown()).blocking() orelse return null;
         return blocking.doing;
@@ -288,7 +345,7 @@ pub const Journey = struct {
         return j.rt.state().*;
     }
 
-    /// The operations of the requests in flight, as the view shown lists them.
+    /// The operations of the calls in flight, as the view shown lists them.
     pub fn expectRunning(j: *const Journey, ops: []const M.Operation) !void {
         const running = (try j.shown()).running;
         try std.testing.expectEqual(ops.len, running.len);

@@ -13,8 +13,8 @@ library's section.
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine format
 - [src/machine.zig](../src/machine.zig): GitDesk's machine and its conditions, and
   [src/types.zig](../src/types.zig) its types. A machine with a mistake doesn't compile
-- [src/app.zig](../src/app.zig): GitDesk's app core, with its request builders, reducers, view
-  models and forms in `src/app/`
+- [src/app.zig](../src/app.zig): GitDesk's app core, with its request builders, the steps of
+  each operation, view models and forms in `src/app/`
 - [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
   `src/exec/`
 - [adr/](adr/): The reasons behind the design, as architecture decision records
@@ -26,10 +26,11 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 [ADR 0008](adr/0008-ui-machine-library-stays-in-gitdesk.md) (where the library lives).
 
 - Runtime: the library, unchanged
-- App core: the model of repositories, the reducers, the git request builders, the view models
-  and form validators (`src/app.zig`)
+- App core: the model of repositories, the request builders, the steps of each operation, the
+  view models and form validators (`src/app.zig`)
 - Host / bridge: the library, with GitDesk's routes and timers
-- Executors: Zig executors for git and files (`src/exec/`). They run the `git` command line
+- Executors: Zig executors for git, files and the app's saved state (`src/exec/`), one per
+  effect. They run the `git` command line
   ([ADR 0042](adr/0042-executors-run-the-git-command-line.md)). GitDesk is a client for plain
   git, so there is no executor for a hosting service's API and no account
   ([ADR 0041](adr/0041-gitdesk-is-a-client-for-plain-git.md))
@@ -41,15 +42,24 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 The cycle is the library's. What GitDesk adds:
 
 - **Operations without IO**: including or excluding a file, and entering amend mode.
-- **Requests that say everything.** An executor gets the request and its subject, never the
-  params of the call, its payload or the model. So every operation that reaches an executor and
-  needs more than the repository has a request type, and the request holds the values
-  themselves: the checked values of the form that was submitted, the branch, sha or path the
-  params stand for, the path a folder and a name make (§7.3).
-- **Errors with data.** A merge conflict comes with the repository status it left behind.
-- **Status snapshots.** Multi-step git work, such as writing the tree, committing and refreshing
-  the status, happens inside one executor call. Git executors return a fresh **status snapshot**
-  with every result, the way GitHub Desktop re-reads `git status` after each operation.
+- **An operation is steps** the app core orders (`src/app/steps.zig`,
+  [ADR 0060](adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+  Each step asks for one effect: one git command, one read of several such as the status, or one
+  change of the app's saved state. Committing asks for `Git.ResetIndex`, then
+  `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`. The model takes what each
+  step brought as it ends.
+- **Requests that say everything.** `prepare` makes a call's request from the model once: the
+  checked values of the form that was submitted, the branch, sha or path the params stand for,
+  the path a folder and a name make (§7.3). Every step reads it to make the request of its
+  effect, so no step reads a model that changed while the call ran. No executor gets it.
+- **The status after every operation.** An operation that changes a repository ends with
+  `Git.Status`, a fresh **status snapshot**, the way GitHub Desktop re-reads `git status` after
+  each operation.
+- **What follows a failed step.** A command that fails doesn't end the call at once: the status
+  it left is read, and then the operation fails with the command's error. Where the status has
+  conflicts and the operation can stop at them (a pull, a merge, a rebase, a cherry-pick, a
+  revert, restoring the stash, continuing), the error is `Git.MergeConflict`, which only the app
+  core raises. No error carries data: the status is the model's already.
 - **Changes from outside**, such as a terminal `git` command. GitDesk has no file watcher. A
   shell sends the action `app.activated` when the app becomes active again, which runs
   `Op.RefreshStatus`: the status is read again, and the diff that is shown with it
@@ -66,43 +76,47 @@ The cycle is the library's. What GitDesk adds:
 Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
 
 - core
-  - Operations with an executor (`routed` in `src/exec/executors.zig`):
-    - the app's state and its repositories: `Op.LoadAppState`, `Op.CompleteWelcome`,
-      `Op.SaveAppSettings`, `Op.CreateRepository`, `Op.AddLocalRepository`,
-      `Op.SwitchRepository`, `Op.RemoveRepository`, `Op.SetRepositoryAlias`,
-      `Op.SaveDiffSettings`
-    - the working tree and commits: `Op.LoadDiff`, `Op.RefreshStatus`, `Op.Commit`, `Op.AmendCommit`,
-      `Op.DiscardChanges`, `Op.IgnorePath`, `Op.UndoCommit`, `Op.LoadHistory`
-    - the remote: `Op.Fetch`, `Op.Pull`, `Op.Push`, `Op.ForcePush`, `Op.PublishBranch`
+  - Effects with an executor (`routed` in `src/exec/executors.zig`):
+    - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
+      `State.Rename`, `State.ShowDiffs`
+    - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
+    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`
+    - changes of a working tree: `Git.Init`, `File.Write`, `File.AppendLine`, `Git.ResetIndex`,
+      `Git.Add`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
+    - the remote: `Git.Fetch`, `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
 - shell
-  - Operations: clipboard, open in browser, editor, terminal or Finder, notification permission,
-    checking for updates, installing the command-line helper
+  - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
+    `Notifications.RequestPermission`, `Updates.Check`, `CLI.Install`
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, a help topic or the global git config.
     It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
-  - An operation without an executor is a shell effect too: that is the host's rule. The git
-    operations that have none yet reach the shell this way, and a shell fails them with
-    `gd_resolve`. They are cloning, the repository settings, worktrees, branches, merging,
-    rebasing, cherry-picking, conflicts, comparing, the stash, resetting, checking out and
-    reverting a commit, reordering and squashing commits, and tags ([TODO.md](../TODO.md)).
+  - An effect without an executor is the shell's: that is the host's rule. The git commands that
+    have none yet reach the shell this way, one effect each and followed by `Git.Status`, and a
+    shell fails them with `gd_fail`. They are cloning (`Git.Clone`), the remote's URL, worktrees,
+    branches, merging, rebasing, cherry-picking, conflicts, comparing, the stash, resetting,
+    checking out and reverting a commit, reordering and squashing commits, and tags
+    ([TODO.md](../TODO.md)).
 - none
   - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
-    amend mode
-  - Runs in: the app core itself (`prepare` returns `None`)
+    amend mode, clearing a comparison
+  - Runs in: the app core itself (the first step is `done`)
 
 How an executor works:
 
-- **It is written on the types of its operation**: it gets the request and returns the
+- **It is written on the types of its effect**: it gets the effect's request and returns its
   result, and one that returns the wrong shape doesn't compile. One `Executors` value, with git
-  and what it runs with, the queues and the app's state, is the implementation of every
-  operation it routes: its `run` takes the operation at compile time, and `Host.routesOf` makes the routes
+  and what it runs with, the environment of git in each repository and the app's state, is the
+  implementation of every effect it routes: its `run` takes the effect at compile time, and
+  `Host.routesOf` makes the routes
   ([ADR 0048](adr/0048-a-core-gets-settings-and-a-job-needs-no-host.md),
   [ADR 0051](adr/0051-a-core-reads-nothing-of-its-process-and-the-host-says-its-rules-in-types.md)).
-- **It gets the request and its subject**, the path of the repository, and reads nothing else.
-  The operations that make a repository current name it in the request instead.
-- **It takes the turn of its repository**, runs its git commands in the working tree and ends
-  with a status snapshot, all within the turn (§6).
+- **It runs one effect and decides nothing.** Which step follows which, and what a failed step
+  leaves to do, is the app core's.
+- **It acts on the call's subject.** A git command runs in the working tree of the repository
+  the subject names, and in no repository around it. `Git.Status` names the repository it
+  reads, `Git.TopLevel` the folder whose working tree it looks for, and `Git.Init` the folder it
+  makes a repository; the commands of git's global config run in no repository.
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
   `git for-each-ref`, `git remote`, `git rev-list` and `git log` with a format of GitDesk's
   own. It holds the branch, the default branch (the one `origin/HEAD` names, else `main` or
@@ -111,16 +125,17 @@ How an executor works:
   first page of commits with their tags. A detached HEAD is the branch `HEAD`. A renamed file is
   a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
   by asking it.
-- **A failure of git** is the error `Git.Failed` with what git printed as its cause. A pull that
-  stops at conflicts is `Git.MergeConflict` and a push the remote refuses is `Git.PushRejected`,
-  each with the status it left behind.
-- **A commit** holds the files its request names and nothing else: the index is set back to the
-  last commit and the files are added to it. While a merge, rebase or cherry-pick waits, the
-  index holds its result and is kept.
-- **Discarding** throws the changes away for good; nothing is moved to the trash. Single lines
-  and hunks can't be discarded yet.
-- **The remote operations** run git with `--progress`, report the phase and the percentage it
-  prints, and kill git when their request is cancelled. They use the remote of the branch's
+- **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push the
+  remote refuses is `Git.PushRejected`.
+- **A commit** holds the files its request names and nothing else: the app core asks for the
+  index to be set back to the last commit and the files to be added to it. While a merge,
+  rebase or cherry-pick waits, the index holds its result and is kept: the app core asks for no
+  `Git.ResetIndex`.
+- **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
+  last commit has is restored from it, and a new one deleted, as the status the model holds
+  says. Single lines and hunks can't be discarded yet.
+- **The remote effects** run git with `--progress`, report the phase and the percentage it
+  prints, and kill git when their call is cancelled. They use the remote of the branch's
   upstream, else `origin`.
 
 ## 4. Where state lives
@@ -144,9 +159,9 @@ The library's rule, applied to GitDesk:
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
     fields type (`src/types.zig`); the app core presets it from the model and the view's params,
-    and sets it in a reducer: the summary after an undone commit or when amending starts. The
-    commit message outlives `ChangesView`; another form is forgotten when its view closes
-  - Why: Request builders and reducers read them. Whether the form is valid, its errors, hints
+    and sets it when a call is done: the summary after an undone commit or when amending starts.
+    The commit message outlives `ChangesView`; another form is forgotten when its view closes
+  - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
     and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them
 - Expanded or collapsed sections, the changes-filter text
   - Owner: shell
@@ -163,13 +178,15 @@ The levels are the library's. GitDesk's tests at each level:
     reads the process ([ADR 0059](adr/0059-a-test-checks-the-layers-from-the-source.md))
   - Uses: `test/layers_test.zig`, which lists every file of `src/` with its layer
 - App core
-  - What: Journeys through GitDesk's machine: "pushing asks for `Op.Push {branch: main}`"
-  - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host; the journeys are in
-    `test/journey_*.zig`, one file per part of the app
+  - What: Journeys through GitDesk's machine, with the steps of each call: "committing asks for
+    `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"
+  - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host and answers each effect;
+    the journeys are in `test/journey_*.zig`, one file per part of the app
 - Executors
-  - What: Each executor against real git in temporary repositories: the status it returns, what
-    it leaves in the repository and in the app's state, and how it fails
-  - Uses: `test/exec_test.zig`, which calls an executor the way a host does, without one
+  - What: The executor of each effect against real git in temporary repositories: what it
+    reads, what it leaves in the repository and in the app's state, and how it fails
+  - Uses: `test/exec_test.zig`, which calls an executor the way a host does, without one, and
+    the effects of a commit one after the other as the app core asks for them
     (`test/sandbox.zig`). The parsers of git's output have unit tests beside them in `src/exec/`
 - Integration
   - What: From the first start to a commit, failures, and fetch, pull and push against a bare
@@ -182,9 +199,10 @@ The levels are the library's. GitDesk's tests at each level:
   - What: The macOS app through a first session: the onboarding, a repository, a diff, a commit
   - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script. It is
     not part of `zig build test`
-- Concurrency
-  - What: The work of one repository runs one piece at a time, that of two at the same time
-  - Uses: The tests in `src/exec/queue.zig`
+- The order of calls
+  - What: A call of a repository waits for the call of that repository before it: a diff asked
+    for while a refresh runs, the newer diff behind the one it replaced
+  - Uses: The journeys; the runtime's order is the library's and tested there
 
 A test with git runs in a temporary folder outside every repository, with the app's state in a
 folder of its own. Its settings give git a home and a config home in the folder, so git reads
@@ -192,7 +210,7 @@ and writes a global config of the test's and never the user's; it still reads th
 config. The commands the harness runs itself have `GIT_CEILING_DIRECTORIES`, which keeps git
 inside the folder. The harness finds git on the `PATH` of the test process, as a shell would,
 and a test is skipped if there is none. A test of one executor runs it on the library's
-`TestJob(op)`, which records the progress it reports; the tests of fetch, pull and push read
+`TestJob(effect)`, which records the progress it reports; the tests of fetch, pull and push read
 it. The tests through the C functions fill `gd_settings`, and set nothing in the environment
 of the process.
 
@@ -203,19 +221,24 @@ Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md).
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` runs 30 seeds of 300 messages:
 
-- **A fake git** that answers each request from repositories in memory, with a fresh status
-  snapshot, on the repository the request names. Like an executor, it reads what to do from the
-  request alone, and fails a request with `Git.Failed` or `Git.PushRejected`. It also changes a
-  repository from outside, the way a terminal `git` would. It never reports an error only the
-  app core raises: `Form.Invalid`, `Input.Invalid` and `Result.Invalid` are the machine's
-  `core_errors`.
+- **A fake git** that answers each effect from repositories in memory, each about one command,
+  one read or one change of the saved state, on the repository of the call's subject or the one
+  the effect names. Like an executor, it reads what to do from the effect's request alone, and
+  fails an effect with `Git.Failed` or `Git.PushRejected`; a merge of the branch `side` stops at
+  a conflict. The simulator fails any step, holds any in flight and changes the world between
+  two. The fake also changes a repository from outside, the way a terminal `git` would. It never
+  reports an error only the app core raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid`
+  and `Git.MergeConflict` are the machine's `core_errors`.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now, by
   where the value goes: the `path` of a form is a folder, that of a payload a changed file.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
-  to the current repository. With nothing in flight, the core's status equals the repository's.
-  No notice and no error view reports `Internal` or a result that was refused.
+  to the current repository, which is one on disk. With nothing in flight, the core keeps
+  nothing of a call, and its status equals the repository's unless the repository changed since
+  its last status was read: a step that fails after a command leaves the core with the status
+  before it, until the next. No notice and no error view reports `Internal` or a result that was
+  refused.
 
 ## 6. Threads, the core actor and the C ABI
 
@@ -228,23 +251,24 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **Timers.** A timer starts `AutoFetch` every five minutes.
 - **Changes from outside.** There is no file watcher. The status is fresh after each
   operation, and after `Op.RefreshStatus`, which a shell starts with the action `app.activated`
-  when the app becomes active again. It takes the turn of the current repository like any other
-  work.
-- **Git commands are serialized per repository** by the executors, so a fetch started by a task
-  and a commit started by the user never touch the same repository at once. Each repository has
-  a queue (`src/exec/queue.zig`): an executor waits for the turn of its repository, and the
-  work of different repositories runs at the same time. The commands that write git's global
-  config have a queue of their own. Finding the working tree of a folder that is added, and
-  `git init` for a new one, run before the repository has a queue. Snapshot versions (§7.1)
-  sort out results that arrive in an awkward order.
+  when the app becomes active again. It waits for the call of the repository before it like
+  any other call.
+- **The calls of one subject run one at a time**, in the runtime's order, so a fetch started by
+  a task never comes between the add and the commit of another call. A call acts on the
+  repository that was current when it was made; one that opens, makes or forgets a repository
+  acts on that one, and the calls that read or write git's global config have the subject
+  `{globalConfig: true}`. The calls of different subjects run at the same time. The executors
+  hold no lock for it.
 - **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when` reads
-  `remoteStatus`. A fetch that starts waits for the turn of its repository like any other work.
+  `remoteStatus`. A fetch that starts waits for the call of its repository before it like any
+  other call.
 - **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
   is done, the repositories, the current one, their aliases and how a diff is shown. The
-  executors read it once and write it whole after each change, to a temporary file that then
-  takes its place. It lives in the folder the shell names in `gd_settings`, which must be
-  absolute. A repository whose
-  folder is gone stays in the list, and the first one that still opens is current at the start.
+  executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
+  …), to a temporary file that then takes its place. It lives in the folder the shell names in
+  `gd_settings`, which must be absolute. At the start the app core reads it, then the identity,
+  then the status of the repository that was current, then of each other one until one opens: a
+  repository whose folder is gone stays in the list.
   The identity is `user.name` and `user.email` of git's global config.
 - **What git runs with** is named in `gd_settings`
   ([ADR 0056](adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)): the
@@ -272,24 +296,24 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 
   A field that is unset leaves its variable out. The
   map for the commands in a repository, with `GIT_CEILING_DIRECTORIES` beside those, is built
-  once, when the queue of the repository is made, and kept beside its turn
-  (`src/exec/queue.zig`); it never changes after, so concurrent pieces of work read it without
-  a lock and it lives as long as the executors.
+  once, when a command first runs there (`Environments` in `src/exec/git.zig`); it never
+  changes after, so concurrent effects read it without a lock and it lives as long as the
+  executors.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
   which takes a `gd_settings` (the machine's `CoreSettings`) and nothing else, `gd_start`,
   which takes the callbacks and before which every message is dropped, `gd_send`,
   `gd_slice`, `gd_release_event` and so on. `zig build` writes the core as
   `zig-out/lib/libgitdesk.a` and as a dynamic library, and their C header, with the event
-  structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_op_id`, …), a
+  structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_effect_id`, …), a
   struct for each type a value of the ABI has and the typed inline functions for GitDesk's
   machine (`gd_send_commit_submit`, `gd_edit_CommitMessageForm_summary`, `gd_shown_ChangesView`,
   …), as `zig-out/include/gitdesk.h`. None of them is checked in. Every value of GitDesk's
   machine that crosses is a struct; `zig build test` compares the header's structs and constants
   with the Zig side ([ADR 0017](adr/0017-how-a-value-crosses-the-c-abi.md),
   [ADR 0046](adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
-- **Typed executors.** The machine names the Zig types of each operation's request and result
-  and of each error's data. GitDesk's executors are written on them, so one that returns the
-  wrong shape doesn't compile
+- **Typed executors.** The machine names the Zig types of each effect's request, result and
+  progress. GitDesk's executors are written on them, so one that returns the wrong shape doesn't
+  compile
   ([ADR 0036](adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
 
 ### 6.6 The macOS shell
@@ -312,8 +336,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `gd_edit_<Form>_<field>` with the revision of the `shown` delivered last.
   `gd_slice` is called on the main thread, and a window is kept like an event.
 - **Views.** `Shell.swift` shows the main view of the last event, a sheet for a dialog, an
-  `NSMenu` for the menu of a changed file, and an overlay while a request in the event's
-  `running` is blocking, which `gd_blocking` finds. The overlay says what the request is
+  `NSMenu` for the menu of a changed file, and an overlay while a call in the event's
+  `running` is blocking, which `gd_blocking` finds. The overlay says what the call is
   doing: the `doing` of that entry, the words of the app core's `doing` hook, whatever the
   view. It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Any other view is a sheet that
@@ -332,7 +356,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   labels, placeholders and buttons of the views, and the items of the menu of a changed file
   that are the app's own. A case of an enum has its text (`DiffArea.text`). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
-  commit just made and a notice, which the view model carries, and what a request in flight
+  commit just made and a notice, which the view model carries, and what a call in flight
   is doing, which its entry in the event's `running` carries. The shell keeps the words of its platform: the
   app and Edit menus, Finder and the default program in the file menu, the standard buttons
   (OK, Cancel, Choose…), its alerts when the core can't start or stops, and the causes it gives
@@ -342,14 +366,15 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
   refuses too. It reads the error of a field with `gd_<Form>_error`.
-- **Effects.** The shell copies text to the clipboard and opens a path in Finder, the default
-  program, the editor for plain text or Terminal, and resolves each with `gd_resolve_<Op>`. It
-  fails every other effect at once with `gd_fail`.
+- **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
+  Finder, the default program, the editor for plain text or Terminal (`External.Open`), and
+  resolves each with `gd_resolve_<Effect>`. It fails every other effect at once with `gd_fail`,
+  naming it with `gd_effect_name`.
 - **Becoming active.** The shell sends `app.activated` when the app becomes active and the
   event lists the action.
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
 
-## 7. Requests beside the user, cancelling, typed requests and long lists
+## 7. Calls beside the user, cancelling, typed steps and long lists
 
 ### 7.1 Operation modes and tasks
 
@@ -359,65 +384,73 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 - `blocking`: Commit, checkout, merge, clone: work with a dialog or a view that waits for it
 - `detached`: Fetch, pull, push
 - `concurrent`: Loading diffs, history and comparisons; reading the status again; operations
-  that need no request
+  that need no IO
 
 - **One slot** means two git operations that change the repository never run at once.
-- **Latest wins.** Selecting three files in a row starts three diff requests, and only the last
-  result is applied.
+- **Latest wins.** Selecting three files in a row makes three diff calls, and only the last
+  takes its steps. A replaced call's effect in flight holds the repository until it ends, so the
+  newest waits for it.
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`. Its errors become a notice such as "Couldn't
   fetch: offline".
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
   `AutoFetch` from starting during a push.
-- **Ordering.** Executors number the status snapshots of each repository (`version`). The app
-  core ignores a snapshot older than the one it holds for that repository, so a slow request that
-  finishes late can't undo newer facts. Executors still have to serialize git commands per
-  repository; that's their job, not the runtime's.
-- **Switching repositories.** A request belongs to the repository that was current when it was
+- **Ordering.** The executor of `Git.Status` numbers the snapshots it reads (`version`), and
+  the runtime runs the calls of one repository one at a time, so they reach the app core in the
+  order they were read. The app core ignores a snapshot older than the one it holds, such as a
+  `notify` that arrives late.
+- **Switching repositories.** A call belongs to the repository that was current when it was
   made. What the model holds of a repository (its status, the selection, the history) is
-  forgotten when another becomes current. If another repository is current when its outcome arrives, the app core drops the whole
-  outcome: status, result and error. It also ignores a snapshot of a repository that isn't
-  current, such as a `notify` that arrives late. Only the operations that change the current
-  repository (open, create, clone, switch, remove) are exempt.
-- **Requests name their repository.** The `subject` of every request, a `Subject`, holds the
-  path of the repository that was current when it was made, if one was
+  forgotten when another becomes current. If another repository is current when a step of it
+  ends, the app core takes nothing of the step, and nothing of its failure; the call still takes
+  its steps. It also ignores a snapshot of a repository that isn't current. Only the operations
+  that change the current repository (open, create, clone, switch, remove) are exempt, and those
+  of git's global config.
+- **Calls name their subject.** The `subject` of every call, a `Subject`, holds the path of the
+  repository it acts on, or says that it acts on git's global config
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)). `Subject` is the
   machine's one subject type; the five operations the app core does itself have none.
-- **The requests in flight are the runtime's.** The app core keeps no table of them: the live
+- **The calls in flight are the runtime's.** The app core keeps no table of them: the live
   state reads `remoteStatus` and the view models read `activity` from the list the runtime
-  hands them, the `doing` hook words each request for that list, and a reducer reads its request and the repository of it from the call
+  hands them, and the `doing` hook words each call and its step for that list. `step` reads the
+  request and the subject from the call
   ([ADR 0039](adr/0039-a-hook-is-called-with-the-types-of-its-case.md),
-  [ADR 0047](adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
-  A reducer takes what the request said, such as the alias that was set, the repository that is
+  [ADR 0060](adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+  It takes what the request said, such as the alias that was set, the repository that is
   current after a removal or how a diff is shown after its settings are saved, and doesn't work
-  it out again from the model, which may have changed while the request was in flight.
+  it out again from the model, which may have changed while the call ran. What a call found on
+  the way, such as the top of the working tree of a folder or the error a command failed with,
+  the app core keeps by the call's id until the call ends.
 - **Which action led to an operation** is `call.action`, an enum of the actions that can
-  reach that operation. The request builders and the reducers switch over it without an
-  `else`, so an action that newly reaches an operation doesn't compile until it is handled.
+  reach that operation. The request builders and the steps switch over it without an `else`,
+  so an action that newly reaches an operation doesn't compile until it is handled.
 - **Repository identity.** A repository is identified by the path of its working tree,
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
   alias, or the last part of the path, so two repositories may share a name
   ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)).
 - **A change from outside** that a watcher inside the core sees is a `notify` of the kind
-  `status`. It needs no request and no result, only "something changed, here is the new
-  status". A shell has no status to report: it asks for one with `app.activated`.
+  `status`. It needs no call and no effect, only "something changed, here is the new status". A
+  shell has no status to report: it asks for one with `app.activated`.
 
 ### 7.2 Progress and cancelling
 
 - **Progress** shows in view models as `activity`, from the latest progress data the runtime
-  keeps with each request: the requests in flight in the order they were made, each with its
-  id, operation, task and progress. What a request is doing is not there but in the event's
-  `running`.
+  keeps with each call, that of its effect in flight: the calls in order they were made, each
+  with its id, operation, task and progress. What a call is doing is not there but in the
+  event's `running`.
 - **Cancellable operations**: clone, fetch, pull, push, force push and publishing a branch.
+  Cancelling tells the executor of the effect in flight; the status is read after it, and the
+  operation ends with `Cancelled`.
 - **`Cancelled`** is routed to `stay`, so a cancelled clone leaves the dialog open with its
   input, and a cancelled fetch is silent.
 
-### 7.3 Typed requests and results
+### 7.3 Typed requests, effects and results
 
-GitDesk shares one `Status` type across all git results. In the C header it is the struct
-`gd_Status`. Every value GitDesk's machine describes becomes a struct: its view models,
-lists, payloads, requests, subjects, results, error data, notifications and form fields. A test
-checks that none crosses as JSON text.
+GitDesk shares one `Status` type, the result of `Git.Status`. In the C header it is the struct
+`gd_Status`. Every value GitDesk's machine describes that crosses becomes a struct: its view
+models, lists, payloads, the requests, results and progress of the effects, subjects,
+notifications and form fields. An operation's request stays in the core. A test checks that
+none crosses as JSON text.
 
 - **Requests** are built in `src/app/requests.zig`. Operations of one shape share a type:
   - `Branch`: the current branch for fetch, pull, push, force push and publishing a branch; the
@@ -425,29 +458,33 @@ checks that none crosses as JSON text.
   - `Commit`, `Repository`, `Worktree`, `Path`: the commit to reset to, check out or revert, the
     repository to switch to, the worktree to switch to or remove, the folder to add.
   - `Identity`: the name and email of the onboarding and of the app settings.
-  - `CommitRequest`: a commit and an amended commit.
+  - `CommitRequest`: a commit and an amended commit, with whether the index is kept; each step
+    takes what its effect needs of it, such as `Git.Commit {message}`.
   - `OpenRequest`: everything opened outside GitDesk, by its `target`.
   - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
     `CloneRequest` and `AddWorktreeRequest`.
   - What a request can't hold makes no request: a squash without a commit to squash into, or a
     file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
-- **Results beside the status.** `Op.UndoCommit` returns the message of the commit it undid,
-  which goes into the commit form. `Op.RemoveRepository` returns the status of the repository its request names as current
-  afterwards, so that one is shown with its status at once; without one left, the result holds
-  no status.
+    What git can't do here fails before any step with `Git.Failed`: moving a repository to the
+    trash, discarding single lines, undoing the first commit.
+- **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
+  and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
+  undoes from the model, which goes into the commit form once the call is done.
+  `Op.RemoveRepository` reads the status of the repository its request names as current
+  afterwards, so that one is shown with its status at once; without one left, it reads none.
 - **The diff of a commit** is asked for with the commits that are selected: the request of a
   file of theirs, and of more context for a diff, carries their shas and says which diff it
   expands.
 - **An expanded diff** is asked for with the lines of the new file it shows: `shown` in the
   request. The app core works them out from the hunks it holds, the hunk the action names and
   its direction (`src/app/diffs.zig`).
-- **A refresh** asks for the status and for the diff of the working tree that is shown, with
-  the request that would load it as it is shown. Its diff replaces the one shown only if it
-  was asked for as that one is shown, of the same file and expanded as far, by a request newer
-  than the one that read the diff shown: the model keeps that request's id.
-- **A result that breaks a rule** of `src/app/check.zig` is refused: `apply` returns
-  `Result.Invalid`, and the operation goes the way of a failure, to its error route or, for a
-  concurrent request, to a notice
+- **A refresh** asks for the status, then for the diff of the working tree that is shown if its
+  file is still a change, with the request that would load it as it is shown. Its diff replaces
+  the one shown only if it was asked for as that one is shown, of the same file and expanded as
+  far, by a call newer than the one that read the diff shown: the model keeps that call's id.
+- **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
+  with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
+  concurrent call, to a notice
   ([ADR 0038](adr/0038-the-app-core-checks-what-a-type-cant-say.md)).
 
 ### 7.4 Long lists: pages in the core, windows for the shell
@@ -455,14 +492,14 @@ checks that none crosses as JSON text.
 - **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
   declares the list `commits` of `CommitInfo` items for `slice`. Near the end of what's
   loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
-  `Op.LoadHistory {offset, limit}`.
+  `Op.LoadHistory {offset, limit}`, which asks for `Git.Log {offset, limit}`, then `Git.Status`.
 - **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
-  (`src/types.zig`). Status snapshots carry only the first page, which the executors read with
-  it, and the app core asks for the next pages with it. Pages loaded so far are kept as long as
-  that first page is unchanged. A new commit shifts every page, so loading starts over, and a
-  page that is still loading then is dropped.
-- **A page comes with a status.** The executor reads both in one turn. If that status starts
-  the history over, the page continues a history that is gone and is not added.
+  (`src/types.zig`). Status snapshots carry only the first page, which the executor reads with
+  it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as
+  long as that first page is unchanged. A new commit shifts every page, so loading starts over,
+  and a page that is still loading then is dropped.
+- **A page is followed by a status.** If that status starts the history over, the page
+  continues a history that is gone, and loading starts over from the first page.
 - **Diffs.** Why: [ADR 0043](adr/0043-a-diff-is-hunks-of-lines-and-a-view-lists-rows.md). A
   diff is of one file. The executor reads its patch up to a cap of 4 MiB into hunks of lines
   (`src/exec/patch.zig`): each line with its kind and its numbers in the old and the new file.
@@ -475,4 +512,4 @@ checks that none crosses as JSON text.
   diff can be expanded while a line of its file is not shown: not a file that is new or
   deleted, not a binary one, not a diff of the whole file, and not one beyond the cap. The diff
   of commits without a file is of several files: it has no lines and can't be expanded.
-- A diff that comes with a status in which its file is no change any more is not shown.
+- A diff followed by a status in which its file is no change any more is not shown.

@@ -1,6 +1,7 @@
 //! The executors against real git: each test makes repositories in a
-//! temporary folder (sandbox.zig) and runs executors on them the way a host
-//! does.
+//! temporary folder (sandbox.zig) and runs the executor of each effect on
+//! them the way a host does, one effect after the other as the app core asks
+//! for them.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -15,6 +16,11 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 /// Twenty lines, so that a change of one of them leaves lines no diff shows.
 const ten_lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n";
 
+/// A commit with `summary` and nothing else to it.
+fn message(summary: []const u8) t.CommitMessage {
+    return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
+}
+
 test "a repository without a commit has a branch, its changes and no history" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -23,9 +29,9 @@ test "a repository without a commit has a branch, its changes and no history" {
     try s.write("fresh/src/main.zig", "pub fn main() void {}\n");
 
     // A folder inside the working tree names the repository around it.
-    const added = try s.call(.@"Op.AddLocalRepository", null, .{ .path = try s.path("fresh/src") });
-    try expectEqualStrings(repo, added.repository);
-    const status = added.status;
+    const top = try s.call(.@"Git.TopLevel", null, .{ .path = try s.path("fresh/src") });
+    try expectEqualStrings(repo, top.path);
+    const status = try s.status(repo);
     try expectEqualStrings(repo, status.repository.?);
     try expectEqual(1, status.version);
     try expectEqualStrings("main", status.branch);
@@ -40,30 +46,25 @@ test "a repository without a commit has a branch, its changes and no history" {
         .{ .path = "src/main.zig", .kind = .new },
     }, status.changes);
 
-    // The first commit of a repository.
-    const committed = try s.call(.@"Op.Commit", repo, .{
-        .summary = "Add notes",
-        .description = "",
-        .paths = &.{"notes.txt"},
-        .allowEmpty = false,
-        .options = &.{},
-    });
-    try expectEqual(2, committed.status.version);
-    try expectChanges(&.{.{ .path = "src/main.zig", .kind = .new }}, committed.status.changes);
-    try expectEqual(1, committed.status.totalCommits);
-    try expectEqualStrings("Add notes", committed.status.commits[0].summary);
-    try expect(!committed.status.commits[0].pushed);
+    // The first commit of a repository: the index is emptied, the file added and committed.
+    const committed = try s.commit(repo, message("Add notes"), &.{"notes.txt"});
+    try expectEqual(2, committed.version);
+    try expectChanges(&.{.{ .path = "src/main.zig", .kind = .new }}, committed.changes);
+    try expectEqual(1, committed.totalCommits);
+    try expectEqualStrings("Add notes", committed.commits[0].summary);
+    try expect(!committed.commits[0].pushed);
 }
 
-test "a folder that is no repository can't be added" {
+test "a folder that is no repository has no top and no status" {
     const s = try Sandbox.create();
     defer s.destroy();
     try s.write("plain/file.txt", "x\n");
-    const cause = try s.expectFailure(.@"Op.AddLocalRepository", null, .{ .path = try s.path("plain") });
+    const cause = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("plain") });
     try expect(std.mem.find(u8, cause, "not a git repository") != null);
-    const gone = try s.expectFailure(.@"Op.AddLocalRepository", null, .{ .path = try s.path("nowhere") });
+    const gone = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("nowhere") });
     try expect(gone.len != 0);
-    const state = try s.call(.@"Op.LoadAppState", null, {});
+    _ = try s.expectFailure(.@"Git.Status", null, .{ .repository = try s.path("plain") });
+    const state = try s.call(.@"State.Read", null, {});
     try expectEqual(0, state.repositories.len);
 }
 
@@ -82,49 +83,52 @@ test "a commit holds the files it names, and only those" {
     // What a user staged in a terminal is not committed unless it is named.
     _ = try s.git("work", &.{ "add", "--", "b.txt" });
 
-    const before = try s.call(.@"Op.LoadHistory", repo, .{ .offset = 0, .limit = 50 });
+    const before = try s.status(repo);
     try expectChanges(&.{
         .{ .path = "a.txt", .kind = .modified },
         .{ .path = "b.txt", .kind = .modified },
         .{ .path = "old name.txt", .kind = .deleted },
         .{ .path = "new file.txt", .kind = .new },
-    }, before.status.?.changes);
+    }, before.changes);
 
-    const committed = try s.call(.@"Op.Commit", repo, .{
-        .summary = "Change a, add and delete a file",
-        .description = "The body\nof the message.",
-        .paths = &.{ "a.txt", "new file.txt", "old name.txt" },
-        .allowEmpty = false,
-        .options = &.{.signedOffBy},
-    });
-    try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, committed.status.changes);
-    try expectEqual(4, committed.status.totalCommits);
-    try expect(committed.status.version > before.status.?.version);
-    try expectEqualStrings("Change a, add and delete a file", committed.status.commits[0].summary);
-    const message = try s.git("work", &.{ "log", "-1", "--format=%B" });
-    try expect(std.mem.find(u8, message, "\n\nThe body\nof the message.\n") != null);
-    try expect(std.mem.find(u8, message, "Signed-off-by: Ada Lovelace <ada@example.com>") != null);
+    var request = message("Change a, add and delete a file");
+    request.description = "The body\nof the message.";
+    request.options = &.{.signedOffBy};
+    const committed = try s.commit(repo, request, &.{ "a.txt", "new file.txt", "old name.txt" });
+    try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, committed.changes);
+    try expectEqual(4, committed.totalCommits);
+    try expect(committed.version > before.version);
+    try expectEqualStrings("Change a, add and delete a file", committed.commits[0].summary);
+    const log = try s.git("work", &.{ "log", "-1", "--format=%B" });
+    try expect(std.mem.find(u8, log, "\n\nThe body\nof the message.\n") != null);
+    try expect(std.mem.find(u8, log, "Signed-off-by: Ada Lovelace <ada@example.com>") != null);
     const files = try s.git("work", &.{ "show", "--format=", "--name-status", "HEAD" });
     try expectEqualStrings("M\ta.txt\nA\tnew file.txt\nD\told name.txt\n", files);
 
     // A commit of nothing fails with what git says, unless it may be empty.
-    const cause = try s.expectFailure(.@"Op.Commit", repo, .{
-        .summary = "Nothing",
-        .description = "",
-        .paths = &.{},
-        .allowEmpty = false,
-        .options = &.{},
-    });
+    try s.call(.@"Git.ResetIndex", repo, .{});
+    const cause = try s.expectFailure(.@"Git.Commit", repo, message("Nothing"));
     try expect(cause.len != 0);
-    const empty = try s.call(.@"Op.Commit", repo, .{
-        .summary = "Nothing",
-        .description = "",
-        .paths = &.{},
-        .allowEmpty = true,
-        .options = &.{},
-    });
-    try expectEqual(5, empty.status.totalCommits);
-    try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, empty.status.changes);
+    var empty = message("Nothing");
+    empty.allowEmpty = true;
+    const after = try s.commit(repo, empty, &.{});
+    try expectEqual(5, after.totalCommits);
+    try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, after.changes);
+}
+
+test "the index of one file is set back, on a branch with a commit and on one without" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("work/a.txt", "a\n");
+    _ = try s.git("work", &.{ "add", "--", "a.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .path = "a.txt" });
+    try expectEqualStrings("?? a.txt\n", try s.git("work", &.{ "status", "--porcelain" }));
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.write("work/b.txt", "changed\n");
+    _ = try s.git("work", &.{ "add", "--", "a.txt", "b.txt" });
+    try s.call(.@"Git.ResetIndex", repo, .{ .path = "b.txt" });
+    try expectEqualStrings("A  a.txt\n M b.txt\n", try s.git("work", &.{ "status", "--porcelain" }));
 }
 
 test "amending replaces the last commit, and undoing a commit brings its changes back" {
@@ -133,38 +137,30 @@ test "amending replaces the last commit, and undoing a commit brings its changes
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.write("work/b.txt", "b\n");
-    const request: t.CommitRequest = .{
-        .summary = "Add b",
-        .description = "",
-        .paths = &.{"b.txt"},
-        .allowEmpty = false,
-        .options = &.{},
-    };
-    const committed = try s.call(.@"Op.Commit", repo, request);
-    try expectEqual(2, committed.status.totalCommits);
+    const committed = try s.commit(repo, message("Add b"), &.{"b.txt"});
+    try expectEqual(2, committed.totalCommits);
 
     try s.write("work/c.txt", "c\n");
-    var amended_request = request;
-    amended_request.summary = "Add b and c";
-    amended_request.paths = &.{"c.txt"};
-    const amended = try s.call(.@"Op.AmendCommit", repo, amended_request);
-    try expectEqual(2, amended.status.totalCommits);
-    try expectEqualStrings("Add b and c", amended.status.commits[0].summary);
-    try expect(!std.mem.eql(u8, amended.status.commits[0].sha, committed.status.commits[0].sha));
-    try expectEqual(0, amended.status.changes.len);
+    var amend = message("Add b and c");
+    amend.amend = true;
+    const amended = try s.commit(repo, amend, &.{"c.txt"});
+    try expectEqual(2, amended.totalCommits);
+    try expectEqualStrings("Add b and c", amended.commits[0].summary);
+    try expect(!std.mem.eql(u8, amended.commits[0].sha, committed.commits[0].sha));
+    try expectEqual(0, amended.changes.len);
 
-    const undone = try s.call(.@"Op.UndoCommit", repo, {});
-    try expectEqualStrings("Add b and c", undone.message);
-    try expectEqual(1, undone.status.totalCommits);
-    try expectEqualStrings("Add a", undone.status.commits[0].summary);
+    try s.call(.@"Git.ResetSoft", repo, {});
+    const undone = try s.status(repo);
+    try expectEqual(1, undone.totalCommits);
+    try expectEqualStrings("Add a", undone.commits[0].summary);
     try expectChanges(&.{
         .{ .path = "b.txt", .kind = .new },
         .{ .path = "c.txt", .kind = .new },
-    }, undone.status.changes);
+    }, undone.changes);
 
     // The first commit has nothing before it to go back to.
-    const cause = try s.expectFailure(.@"Op.UndoCommit", repo, {});
-    try expectEqualStrings("there is no commit to undo", cause);
+    const cause = try s.expectFailure(.@"Git.ResetSoft", repo, {});
+    try expect(cause.len != 0);
 }
 
 test "the diff of a file has its hunks and lines, and says whether it can be expanded" {
@@ -177,14 +173,13 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try s.write("work/image.bin", "\x00\x01\x02\x00binary");
 
     // A change in the middle of a file leaves lines the diff doesn't show.
-    const modified = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .working, .path = "a.txt" });
-    try expectEqualStrings("a.txt", modified.diff.path.?);
-    try expect(modified.diff.canExpand);
-    try expectEqual(.text, modified.diff.content);
-    try expectEqual(3, modified.status.?.changes.len);
+    const modified = try s.call(.@"Git.Diff", repo, .{ .kind = .working, .path = "a.txt" });
+    try expectEqualStrings("a.txt", modified.path.?);
+    try expect(modified.canExpand);
+    try expectEqual(.text, modified.content);
     // One hunk: the changed line with three lines of context on each side.
-    try expectEqual(1, modified.diff.hunks.len);
-    const hunk = modified.diff.hunks[0];
+    try expectEqual(1, modified.hunks.len);
+    const hunk = modified.hunks[0];
     try expectEqualStrings("@@ -7,7 +7,7 @@", hunk.header);
     try expectEqual(.{ 7, 7, 7, 7 }, .{ hunk.oldStart, hunk.oldLines, hunk.newStart, hunk.newLines });
     try expectEqual(8, hunk.lines.len);
@@ -197,94 +192,63 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try expectEqual(13, hunk.lines[7].newLine.?);
 
     // Expanded upwards by some lines: the hunk begins earlier, and lines are still left.
-    const up = try s.call(.@"Op.LoadDiff", repo, .{
+    const up = try s.call(.@"Git.Diff", repo, .{
         .kind = .expand,
         .of = .working,
         .path = "a.txt",
         .shown = &.{.{ .from = 4, .to = 13 }},
         .wholeFile = false,
     });
-    try expect(up.diff.canExpand);
-    try expectEqual(1, up.diff.hunks.len);
-    try expectEqualStrings("@@ -4,10 +4,10 @@", up.diff.hunks[0].header);
-    try expectEqualStrings("4", up.diff.hunks[0].lines[0].text);
-    try expectEqual(11, up.diff.hunks[0].lines.len);
+    try expect(up.canExpand);
+    try expectEqual(1, up.hunks.len);
+    try expectEqualStrings("@@ -4,10 +4,10 @@", up.hunks[0].header);
+    try expectEqualStrings("4", up.hunks[0].lines[0].text);
+    try expectEqual(11, up.hunks[0].lines.len);
     // Up to the first line there is nothing left to show.
-    const top = try s.call(.@"Op.LoadDiff", repo, .{
+    const top = try s.call(.@"Git.Diff", repo, .{
         .kind = .expand,
         .of = .working,
         .path = "a.txt",
         .shown = &.{.{ .from = 1, .to = 40 }},
     });
-    try expect(!top.diff.canExpand);
-    try expectEqualStrings("@@ -1,20 +1,20 @@", top.diff.hunks[0].header);
+    try expect(!top.canExpand);
+    try expectEqualStrings("@@ -1,20 +1,20 @@", top.hunks[0].header);
 
     // Expanded to the whole file, it shows them all.
-    const whole = try s.call(.@"Op.LoadDiff", repo, .{
+    const whole = try s.call(.@"Git.Diff", repo, .{
         .kind = .expand,
         .of = .working,
         .path = "a.txt",
         .wholeFile = true,
     });
-    try expect(!whole.diff.canExpand);
-    try expectEqual(21, whole.diff.hunks[0].lines.len);
-    try expect(whole.status.?.version > modified.status.?.version);
+    try expect(!whole.canExpand);
+    try expectEqual(21, whole.hunks[0].lines.len);
 
     // A file that is new is shown whole, and a binary file has no lines.
-    const new = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .working, .path = "new.txt" });
-    try expectEqualStrings("new.txt", new.diff.path.?);
-    try expect(!new.diff.canExpand);
-    try expectEqual(2, new.diff.hunks[0].lines.len);
+    const new = try s.call(.@"Git.Diff", repo, .{ .kind = .working, .path = "new.txt" });
+    try expectEqualStrings("new.txt", new.path.?);
+    try expect(!new.canExpand);
+    try expectEqual(2, new.hunks[0].lines.len);
     try expectEqual(.{ .added, 2, true }, .{
-        new.diff.hunks[0].lines[1].kind, new.diff.hunks[0].lines[1].newLine.?, new.diff.hunks[0].lines[1].noNewline,
+        new.hunks[0].lines[1].kind, new.hunks[0].lines[1].newLine.?, new.hunks[0].lines[1].noNewline,
     });
-    const binary = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .working, .path = "image.bin" });
-    try expect(!binary.diff.canExpand);
-    try expectEqual(.binary, binary.diff.content);
-    try expectEqual(0, binary.diff.hunks.len);
+    const binary = try s.call(.@"Git.Diff", repo, .{ .kind = .working, .path = "image.bin" });
+    try expect(!binary.canExpand);
+    try expectEqual(.binary, binary.content);
+    try expectEqual(0, binary.hunks.len);
 
     // The diff of a commit is of all its files and has no lines; that of a file of it has.
     const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
-    const commit = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .commits, .shas = &.{head} });
-    try expectEqual(null, commit.diff.path);
-    try expectEqual(0, commit.diff.hunks.len);
-    const file = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .commit, .shas = &.{head}, .path = "a.txt" });
-    try expectEqualStrings("a.txt", file.diff.path.?);
-    try expectEqual(20, file.diff.hunks[0].lines.len);
+    const commit = try s.call(.@"Git.Diff", repo, .{ .kind = .commits, .shas = &.{head} });
+    try expectEqual(null, commit.path);
+    try expectEqual(0, commit.hunks.len);
+    const file = try s.call(.@"Git.Diff", repo, .{ .kind = .commit, .shas = &.{head}, .path = "a.txt" });
+    try expectEqualStrings("a.txt", file.path.?);
+    try expectEqual(20, file.hunks[0].lines.len);
 
-    const cause = try s.expectFailure(.@"Op.LoadDiff", repo, .{ .kind = .commits, .shas = &.{"0000000"} });
+    const cause = try s.expectFailure(.@"Git.Diff", repo, .{ .kind = .commits, .shas = &.{"0000000"} });
     try expect(cause.len != 0);
-}
-
-test "a refresh reads the status again, and the diff that is shown" {
-    const s = try Sandbox.create();
-    defer s.destroy();
-    const repo = try s.init("work");
-    try s.commitFile("work", "a.txt", ten_lines, "Add a");
-    const clean = try s.call(.@"Op.RefreshStatus", repo, .{});
-    try expectEqual(0, clean.status.changes.len);
-    try expectEqual(null, clean.diff);
-
-    // The working tree changes behind the app's back.
-    try s.write("work/a.txt", "1\n2\n3\n4\nfive\n6\n7\n8\n9\n10\n");
-    try s.write("work/b.txt", "b\n");
-    const changed = try s.call(.@"Op.RefreshStatus", repo, .{ .diff = .{ .kind = .working, .path = "a.txt" } });
-    try sandbox.expectChanges(&.{
-        .{ .path = "a.txt", .kind = .modified },
-        .{ .path = "b.txt", .kind = .new },
-    }, changed.status.changes);
-    try expect(changed.status.version > clean.status.version);
-    try expectEqualStrings("a.txt", changed.diff.?.path.?);
-    try expectEqualStrings("five", changed.diff.?.hunks[0].lines[4].text);
-
-    // The file of the diff is no change any more: the status comes without a diff.
-    try s.write("work/a.txt", ten_lines);
-    const reverted = try s.call(.@"Op.RefreshStatus", repo, .{ .diff = .{ .kind = .working, .path = "a.txt" } });
-    try expectEqual(1, reverted.status.changes.len);
-    try expectEqual(null, reverted.diff);
-
-    const cause = try s.expectFailure(.@"Op.RefreshStatus", null, .{});
-    try expectEqualStrings("no repository is open", cause);
+    try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.Diff", null, .{ .kind = .working }));
 }
 
 test "a diff that is longer than the cap is cut off" {
@@ -297,11 +261,10 @@ test "a diff that is longer than the cap is cut off" {
     for (0..text.len / line.len) |i| @memcpy(text[i * line.len ..][0..line.len], line);
     @memset(text[text.len / line.len * line.len ..], '\n');
     try s.write("work/big.txt", text);
-    const capped = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .working, .path = "big.txt" });
-    try expect(!capped.diff.canExpand);
-    try expectEqual(.tooLong, capped.diff.content);
-    try expectEqual(0, capped.diff.hunks.len);
-    try expectEqual(1, capped.status.?.changes.len);
+    const capped = try s.call(.@"Git.Diff", repo, .{ .kind = .working, .path = "big.txt" });
+    try expect(!capped.canExpand);
+    try expectEqual(.tooLong, capped.content);
+    try expectEqual(0, capped.hunks.len);
 }
 
 test "discarding throws the changes of a file away, or all of them" {
@@ -316,35 +279,48 @@ test "discarding throws the changes of a file away, or all of them" {
     try s.write("work/staged.txt", "staged\n");
     _ = try s.git("work", &.{ "add", "--", "staged.txt", "a.txt" });
 
-    const modified = try s.call(.@"Op.DiscardChanges", repo, .{ .scope = .file, .path = "a.txt" });
+    // A file the last commit has comes back from it.
+    try s.call(.@"Git.ResetIndex", repo, .{ .path = "a.txt" });
+    try s.call(.@"Git.RestoreFile", repo, .{ .path = "a.txt" });
     try expectEqualStrings("a\n", try s.read("work/a.txt"));
-    try expectEqual(3, modified.status.changes.len);
-    const deleted = try s.call(.@"Op.DiscardChanges", repo, .{ .scope = .file, .path = "b.txt" });
+    try expectEqual(3, (try s.status(repo)).changes.len);
+    try s.call(.@"Git.ResetIndex", repo, .{ .path = "b.txt" });
+    try s.call(.@"Git.RestoreFile", repo, .{ .path = "b.txt" });
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
-    try expectEqual(2, deleted.status.changes.len);
-    const untracked = try s.call(.@"Op.DiscardChanges", repo, .{ .scope = .file, .path = "new.txt" });
+    try expectEqual(2, (try s.status(repo)).changes.len);
+    // A new file leaves the index, and is deleted.
+    try s.call(.@"Git.ResetIndex", repo, .{ .path = "new.txt" });
+    try s.call(.@"Git.Clean", repo, .{ .path = "new.txt" });
     try expect(!try s.exists("work/new.txt"));
-    try expectChanges(&.{.{ .path = "staged.txt", .kind = .new }}, untracked.status.changes);
-    const staged = try s.call(.@"Op.DiscardChanges", repo, .{ .scope = .file, .path = "staged.txt" });
+    try expectChanges(&.{.{ .path = "staged.txt", .kind = .new }}, (try s.status(repo)).changes);
+    try s.call(.@"Git.ResetIndex", repo, .{ .path = "staged.txt" });
+    try s.call(.@"Git.Clean", repo, .{ .path = "staged.txt" });
     try expect(!try s.exists("work/staged.txt"));
-    try expectEqual(0, staged.status.changes.len);
+    try expectEqual(0, (try s.status(repo)).changes.len);
 
+    // All of them: the tracked files, then those git doesn't track, folders too.
     try s.write("work/a.txt", "changed again\n");
     try s.write("work/folder/deep.txt", "deep\n");
-    const all = try s.call(.@"Op.DiscardChanges", repo, .{ .scope = .all });
-    try expectEqual(0, all.status.changes.len);
+    try s.call(.@"Git.ResetHard", repo, {});
+    try s.call(.@"Git.Clean", repo, .{});
+    try expectEqual(0, (try s.status(repo)).changes.len);
     try expectEqualStrings("a\n", try s.read("work/a.txt"));
     try expect(!try s.exists("work/folder"));
-
-    // Single lines can't be discarded yet, and nothing is thrown away for trying.
-    try s.write("work/a.txt", "kept\n");
-    const lines: t.DiscardRequest = .{ .scope = .lines, .path = "a.txt", .from = 1, .to = 1 };
-    const cause = try s.expectFailure(.@"Op.DiscardChanges", repo, lines);
-    try expect(std.mem.find(u8, cause, "not implemented") != null);
-    try expectEqualStrings("kept\n", try s.read("work/a.txt"));
 }
 
-test "ignoring a path adds a line to .gitignore" {
+test "discarding all changes of a branch without a commit empties the index" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("fresh");
+    try s.write("fresh/a.txt", "a\n");
+    _ = try s.git("fresh", &.{ "add", "--", "a.txt" });
+    try s.call(.@"Git.ResetHard", repo, {});
+    try s.call(.@"Git.Clean", repo, .{});
+    try expect(!try s.exists("fresh/a.txt"));
+    try expectEqual(0, (try s.status(repo)).changes.len);
+}
+
+test "a line is added to a file of the working tree, and a file is written" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -353,46 +329,50 @@ test "ignoring a path adds a line to .gitignore" {
     try s.write("work/debug.log", "log\n");
     try s.write("work/trace.log", "log\n");
 
-    const one = try s.call(.@"Op.IgnorePath", repo, .{ .pattern = "build/out.o" });
+    try s.call(.@"File.AppendLine", repo, .{ .path = ".gitignore", .line = "build/out.o" });
     try expectEqualStrings("build/out.o\n", try s.read("work/.gitignore"));
-    try expectEqual(3, one.status.changes.len);
-    // A file that doesn't end with a line end gets one before the next pattern.
+    try expectEqual(3, (try s.status(repo)).changes.len);
+    // A file that doesn't end with a line end gets one before the next line.
     try s.write("work/.gitignore", "build/out.o");
-    const logs = try s.call(.@"Op.IgnorePath", repo, .{ .pattern = "*.log" });
+    try s.call(.@"File.AppendLine", repo, .{ .path = ".gitignore", .line = "*.log" });
     try expectEqualStrings("build/out.o\n*.log\n", try s.read("work/.gitignore"));
-    try expectChanges(&.{.{ .path = ".gitignore", .kind = .new }}, logs.status.changes);
+    try expectChanges(&.{.{ .path = ".gitignore", .kind = .new }}, (try s.status(repo)).changes);
+
+    try s.call(.@"File.Write", repo, .{ .path = "NOTES.md", .text = "# Notes\n" });
+    try expectEqualStrings("# Notes\n", try s.read("work/NOTES.md"));
 }
 
 test "the history comes in pages, with the tags of its commits" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
+    try expectEqual(0, (try s.call(.@"Git.Log", repo, .{ .offset = 0, .limit = 50 })).total);
     try s.commitFile("work", "a.txt", "1\n", "First");
     _ = try s.git("work", &.{ "tag", "v1" });
     _ = try s.git("work", &.{ "tag", "first" });
     try s.commitFile("work", "a.txt", "2\n", "Second, with: punctuation");
     try s.commitFile("work", "a.txt", "3\n", "Third");
 
-    const page = try s.call(.@"Op.LoadHistory", repo, .{ .offset = 1, .limit = 1 });
+    const page = try s.call(.@"Git.Log", repo, .{ .offset = 1, .limit = 1 });
     try expectEqual(3, page.total);
     try expectEqual(1, page.commits.len);
     try expectEqualStrings("Second, with: punctuation", page.commits[0].summary);
     try expectEqual(40, page.commits[0].sha.len);
     try expectEqual(0, page.commits[0].tags.len);
-    // The status that comes with a page holds the first page.
-    try expectEqual(3, page.status.?.commits.len);
-    try expectEqualStrings("Third", page.status.?.commits[0].summary);
-    try expectEqualStrings(page.commits[0].sha, page.status.?.commits[1].sha);
+    // The status holds the first page.
+    const status = try s.status(repo);
+    try expectEqual(3, status.commits.len);
+    try expectEqualStrings("Third", status.commits[0].summary);
+    try expectEqualStrings(page.commits[0].sha, status.commits[1].sha);
 
-    const rest = try s.call(.@"Op.LoadHistory", repo, .{ .offset = 2, .limit = 50 });
+    const rest = try s.call(.@"Git.Log", repo, .{ .offset = 2, .limit = 50 });
     try expectEqual(1, rest.commits.len);
     try expectEqualStrings("First", rest.commits[0].summary);
     try expectEqual(2, rest.commits[0].tags.len);
     try expectEqualStrings("first", rest.commits[0].tags[0]);
     try expectEqualStrings("v1", rest.commits[0].tags[1]);
-    const beyond = try s.call(.@"Op.LoadHistory", repo, .{ .offset = 3, .limit = 50 });
+    const beyond = try s.call(.@"Git.Log", repo, .{ .offset = 3, .limit = 50 });
     try expectEqual(0, beyond.commits.len);
-    try expect(beyond.status.?.version > rest.status.?.version);
 }
 
 test "the status knows a stash, a detached HEAD, a merge that waits and its conflicts" {
@@ -407,7 +387,7 @@ test "the status knows a stash, a detached HEAD, a merge that waits and its conf
 
     try s.write("work/a.txt", "stashed\n");
     _ = try s.git("work", &.{ "stash", "--quiet" });
-    const stashed = (try s.call(.@"Op.LoadHistory", repo, .{ .offset = 0, .limit = 1 })).status.?;
+    const stashed = try s.status(repo);
     try expect(stashed.stash);
     try expectEqual(0, stashed.changes.len);
     try expectEqual(2, stashed.branches.len);
@@ -416,28 +396,24 @@ test "the status knows a stash, a detached HEAD, a merge that waits and its conf
     try expectEqual(0, stashed.published.len);
 
     try s.gitFails("work", &.{ "merge", "--quiet", "feature/x" });
-    const merging = (try s.call(.@"Op.LoadHistory", repo, .{ .offset = 0, .limit = 1 })).status.?;
+    const merging = try s.status(repo);
     try expectEqual(.merge, merging.operation.?);
     try expectEqual(1, merging.conflicts.len);
     try expectEqualStrings("a.txt", merging.conflicts[0]);
     try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, merging.changes);
 
-    // The merge is committed with the index as it is resolved.
+    // The merge is committed with the index as it is resolved: the app core keeps the index.
     try s.write("work/a.txt", "both\n");
-    const merged = try s.call(.@"Op.Commit", repo, .{
-        .summary = "Merge feature/x",
-        .description = "",
-        .paths = &.{"a.txt"},
-        .allowEmpty = false,
-        .options = &.{},
-    });
-    try expectEqual(null, merged.status.operation);
-    try expectEqual(0, merged.status.conflicts.len);
-    try expectEqual(4, merged.status.totalCommits);
+    try s.call(.@"Git.Add", repo, .{ .paths = &.{"a.txt"} });
+    try s.call(.@"Git.Commit", repo, message("Merge feature/x"));
+    const merged = try s.status(repo);
+    try expectEqual(null, merged.operation);
+    try expectEqual(0, merged.conflicts.len);
+    try expectEqual(4, merged.totalCommits);
     try expectEqualStrings("1\n", try s.git("work", &.{ "rev-list", "--count", "--merges", "HEAD" }));
 
     _ = try s.git("work", &.{ "checkout", "--quiet", "--detach", "HEAD~1" });
-    const detached = (try s.call(.@"Op.LoadHistory", repo, .{ .offset = 0, .limit = 1 })).status.?;
+    const detached = try s.status(repo);
     try expectEqualStrings("HEAD", detached.branch);
     try expectEqual(2, detached.branches.len);
     try expectEqual(2, detached.totalCommits);
@@ -451,163 +427,107 @@ test "an executor acts on the repository of its subject, and on no repository ar
     // A folder inside a working tree that is no repository of its own, as one that was deleted and made again.
     try s.write("outer/inner/file.txt", "x\n");
     const inner = try s.path("outer/inner");
-    const cause = try s.expectFailure(.@"Op.DiscardChanges", inner, .{ .scope = .all });
+    const cause = try s.expectFailure(.@"Git.ResetHard", inner, {});
     try expect(std.mem.find(u8, cause, "not a git repository") != null);
+    _ = try s.expectFailure(.@"Git.Clean", inner, .{});
     try expect(try s.exists("outer/inner/file.txt"));
-    _ = try s.expectFailure(.@"Op.SwitchRepository", null, .{ .repository = inner });
-    _ = try s.expectFailure(.@"Op.Commit", try s.path("nowhere"), .{
-        .summary = "x",
-        .description = "",
-        .paths = &.{},
-        .allowEmpty = true,
-        .options = &.{},
-    });
-    try expectEqualStrings("no repository is open", try s.expectFailure(.@"Op.UndoCommit", null, {}));
-    try expectEqual(1, (try s.call(.@"Op.LoadHistory", outer, .{ .offset = 0, .limit = 1 })).total);
+    _ = try s.expectFailure(.@"Git.Status", null, .{ .repository = inner });
+    var empty = message("x");
+    empty.allowEmpty = true;
+    _ = try s.expectFailure(.@"Git.Commit", try s.path("nowhere"), empty);
+    try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.ResetSoft", null, {}));
+    try expectEqual(1, (try s.call(.@"Git.Log", outer, .{ .offset = 0, .limit = 1 })).total);
 }
 
-// ---- the app's state ----
+// ---- the app's state and git's global config ----
 
-test "the first start has no state; the onboarding writes git's config and is remembered" {
+test "the first start has no state; the identity is written to git's global config" {
     const s = try Sandbox.create();
     defer s.destroy();
-    const fresh = try s.call(.@"Op.LoadAppState", null, {});
+    const fresh = try s.call(.@"State.Read", null, {});
     try expect(!fresh.welcomeCompleted);
     try expectEqual(.{ 0, 0 }, .{ fresh.repositories.len, fresh.aliases.len });
     try expectEqual(null, fresh.current);
-    try expectEqual(null, fresh.status);
-    try expectEqual(null, fresh.identity);
+    try expectEqual(.unified, fresh.diff.layout);
+    try expectEqual(null, (try s.call(.@"Git.Identity", null, {})).identity);
     try expect(!try s.exists("state/state.json")); // reading writes nothing
 
-    try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Grace Hopper", .email = "grace@example.com" });
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userName, .value = "Grace Hopper" });
+    try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userEmail, .value = "grace@example.com" });
+    try s.call(.@"State.Welcomed", null, {});
     try expect(std.mem.find(u8, try s.read(sandbox.global_config), "name = Grace Hopper") != null);
     try s.restart();
-    const welcomed = try s.call(.@"Op.LoadAppState", null, {});
-    try expect(welcomed.welcomeCompleted);
-    try expectEqualStrings("Grace Hopper", welcomed.identity.?.name);
-    try expectEqualStrings("grace@example.com", welcomed.identity.?.email);
-
-    try s.call(.@"Op.SaveAppSettings", null, .{ .name = "Grace B. Hopper", .email = "grace@example.com" });
-    try expectEqualStrings("Grace B. Hopper", (try s.call(.@"Op.LoadAppState", null, {})).identity.?.name);
+    try expect((try s.call(.@"State.Read", null, {})).welcomeCompleted);
+    const identity = (try s.call(.@"Git.Identity", null, {})).identity.?;
+    try expectEqualStrings("Grace Hopper", identity.name);
+    try expectEqualStrings("grace@example.com", identity.email);
 }
 
-test "the repositories, the current one and the aliases survive a restart" {
+test "the repositories, the current one, the aliases and the diff settings survive a restart" {
     const s = try Sandbox.create();
     defer s.destroy();
     const one = try s.init("one");
     const two = try s.init("two");
-    try s.commitFile("two", "a.txt", "a\n", "Add a");
-    _ = try s.call(.@"Op.AddLocalRepository", null, .{ .path = one });
-    _ = try s.call(.@"Op.AddLocalRepository", one, .{ .path = two });
-    _ = try s.call(.@"Op.AddLocalRepository", two, .{ .path = two }); // twice is once
-    _ = try s.call(.@"Op.SetRepositoryAlias", two, .{ .repository = one, .alias = "first" });
-    _ = try s.call(.@"Op.SaveDiffSettings", two, .{ .layout = .split, .hideWhitespace = true });
+    try s.call(.@"State.Open", null, .{ .repository = one });
+    try s.call(.@"State.Open", null, .{ .repository = two });
+    try s.call(.@"State.Open", null, .{ .repository = two }); // twice is once
+    try s.call(.@"State.Rename", null, .{ .repository = one, .alias = "first" });
+    try s.call(.@"State.ShowDiffs", null, .{ .layout = .split, .hideWhitespace = true });
 
     try s.restart();
-    const loaded = try s.call(.@"Op.LoadAppState", null, {});
+    const loaded = try s.call(.@"State.Read", null, {});
     try expectEqual(2, loaded.repositories.len);
     try expectEqualStrings(one, loaded.repositories[0]);
     try expectEqualStrings(two, loaded.current.?);
-    try expectEqualStrings(two, loaded.status.?.repository.?);
-    try expectEqual(1, loaded.status.?.totalCommits);
     try expectEqual(1, loaded.aliases.len);
     try expectEqualStrings("first", loaded.aliases[0].alias);
-    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"split\"") != null);
+    try expectEqual(.split, loaded.diff.layout);
+    try expect(loaded.diff.hideWhitespace);
 
-    const switched = try s.call(.@"Op.SwitchRepository", two, .{ .repository = one });
-    try expectEqualStrings(one, switched.repository);
-    try expectEqual(0, switched.status.totalCommits);
+    // Forgetting a repository forgets its alias, and names the current one.
+    try s.call(.@"State.Forget", null, .{ .repository = one, .current = two });
     try s.restart();
-    try expectEqualStrings(one, (try s.call(.@"Op.LoadAppState", null, {})).current.?);
-
-    // Forgetting the current repository makes the other one current, with its status.
-    const forget: t.RemoveRepositoryRequest = .{ .repository = one, .moveToTrash = false, .current = two };
-    const removed = try s.call(.@"Op.RemoveRepository", one, forget);
-    try expectEqualStrings(two, removed.status.?.repository.?);
-    try s.restart();
-    const left = try s.call(.@"Op.LoadAppState", null, {});
+    const left = try s.call(.@"State.Read", null, {});
     try expectEqual(1, left.repositories.len);
     try expectEqual(0, left.aliases.len);
     try expectEqualStrings(two, left.current.?);
     try expect(try s.exists("one/.git")); // forgotten, not deleted
-
-    const none = try s.call(.@"Op.RemoveRepository", two, .{ .repository = two, .moveToTrash = false });
-    try expectEqual(null, none.status);
-    try expectEqual(0, (try s.call(.@"Op.LoadAppState", null, {})).repositories.len);
-    _ = try s.expectFailure(.@"Op.RemoveRepository", null, .{ .repository = one, .moveToTrash = true });
+    try s.call(.@"State.Forget", null, .{ .repository = two });
+    const none = try s.call(.@"State.Read", null, {});
+    try expectEqual(0, none.repositories.len);
+    try expectEqual(null, none.current);
 }
 
-test "a repository that is gone stays in the list, and another one opens" {
-    const s = try Sandbox.create();
-    defer s.destroy();
-    const one = try s.init("one");
-    const two = try s.init("two");
-    _ = try s.call(.@"Op.AddLocalRepository", null, .{ .path = one });
-    _ = try s.call(.@"Op.AddLocalRepository", one, .{ .path = two });
-    try s.remove("two");
-    try s.restart();
-    const loaded = try s.call(.@"Op.LoadAppState", null, {});
-    try expectEqual(2, loaded.repositories.len);
-    try expectEqualStrings(one, loaded.current.?);
-    try expectEqualStrings(one, loaded.status.?.repository.?);
-
-    try s.remove("one");
-    const nothing = try s.call(.@"Op.LoadAppState", null, {});
-    try expectEqual(2, nothing.repositories.len);
-    try expectEqual(null, nothing.current);
-    try expectEqual(null, nothing.status);
-}
-
-test "a state file that is not GitDesk's fails the start, and one of another version reads" {
+test "a state file that is not GitDesk's can't be read, and one of another version reads" {
     const s = try Sandbox.create();
     defer s.destroy();
     try s.write("state/state.json", "not json");
-    const cause = try s.expectFailure(.@"Op.LoadAppState", null, {});
+    const cause = try s.expectFailure(.@"State.Read", null, {});
     try expect(std.mem.find(u8, cause, "state") != null);
     // The file is read again on the next try.
     try s.write("state/state.json", "{\"welcomeCompleted\": true, \"somethingNew\": [1, 2]}");
-    const loaded = try s.call(.@"Op.LoadAppState", null, {});
+    const loaded = try s.call(.@"State.Read", null, {});
     try expect(loaded.welcomeCompleted);
     try expectEqual(0, loaded.repositories.len);
 }
 
-test "a created repository has a README and a first commit, if it is asked for" {
+test "a new repository is made in its folder, where there is none yet" {
     const s = try Sandbox.create();
     defer s.destroy();
-    try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Ada Lovelace", .email = "ada@example.com" });
-    const with = try s.call(.@"Op.CreateRepository", null, .{
-        .path = try s.path("projects/engine"),
-        .description = "An analytical engine",
-        .readme = true,
-    });
-    try expectEqualStrings(try s.path("projects/engine"), with.repository);
-    try expectEqualStrings("# engine\n\nAn analytical engine\n", try s.read("projects/engine/README.md"));
-    try expectEqual(1, with.status.totalCommits);
-    try expectEqualStrings("Initial commit", with.status.commits[0].summary);
-    try expectEqual(0, with.status.changes.len);
-    try expectEqualStrings("main", with.status.branch);
+    const folder = try s.path("projects/engine");
+    const top = try s.call(.@"Git.Init", null, .{ .path = folder });
+    try expectEqualStrings(folder, top.path);
+    try expect(try s.exists("projects/engine/.git"));
+    const status = try s.status(top.path);
+    try expectEqual(0, status.totalCommits);
+    try expectEqualStrings("main", status.branch);
 
-    const without = try s.call(.@"Op.CreateRepository", with.repository, .{
-        .path = try s.path("projects/empty"),
-        .description = "",
-        .readme = false,
-    });
-    try expectEqual(0, without.status.totalCommits);
-    try expect(!try s.exists("projects/empty/README.md"));
-
-    const cause = try s.expectFailure(.@"Op.CreateRepository", null, .{
-        .path = try s.path("projects/engine"),
-        .description = "",
-        .readme = false,
-    });
+    const cause = try s.expectFailure(.@"Git.Init", null, .{ .path = folder });
     try expect(std.mem.find(u8, cause, "already holds a repository") != null);
-    const state = try s.call(.@"Op.LoadAppState", null, {});
-    try expectEqual(2, state.repositories.len);
-    try expectEqualStrings(without.repository, state.current.?);
 }
 
 /// Expects `job` to have reported progress, the last report at 100% of a phase git names.
-fn expectProgress(comptime op: sandbox.M.Operation, job: *const sandbox.Host.TestJob(op)) !void {
+fn expectProgress(comptime effect: sandbox.M.Effect, job: *const sandbox.Host.TestJob(effect)) !void {
     const reported = job.reported.items;
     errdefer for (reported) |p| std.debug.print("  {?s} {?d}\n", .{ p.phase, p.percent });
     try expect(reported.len != 0);
@@ -632,35 +552,67 @@ test "fetch, pull and push report the progress git prints" {
 
     // Push: git writes the objects of the commit to the remote.
     try s.commitFile("work", "b.txt", "b\n", "Add b");
-    const push = s.job(.@"Op.Push", repo, main);
-    const pushed = try s.runJob(.@"Op.Push", push);
-    try expectEqual(.{ 0, 0 }, .{ pushed.status.ahead, pushed.status.behind });
-    try expectProgress(.@"Op.Push", push);
+    const push = s.job(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
+    try s.runJob(.@"Git.Push", push);
+    const pushed = try s.status(repo);
+    try expectEqual(.{ 0, 0 }, .{ pushed.ahead, pushed.behind });
+    try expectProgress(.@"Git.Push", push);
     try expectEqualStrings("Add b\n", try s.git("origin.git", &.{ "log", "-1", "--format=%s", "main" }));
 
     // Someone else pushes: a fetch receives the commit, a pull merges it.
     _ = try s.git("other", &.{ "pull", "--quiet", "--no-rebase", "origin", "main" });
     try s.commitFile("other", "c.txt", "c\n", "Add c");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    const fetch = s.job(.@"Op.Fetch", repo, main);
-    const fetched = try s.runJob(.@"Op.Fetch", fetch);
-    try expectEqual(.{ 0, 1 }, .{ fetched.status.ahead, fetched.status.behind });
-    try expectProgress(.@"Op.Fetch", fetch);
+    const fetch = s.job(.@"Git.Fetch", repo, main);
+    try s.runJob(.@"Git.Fetch", fetch);
+    const fetched = try s.status(repo);
+    try expectEqual(.{ 0, 1 }, .{ fetched.ahead, fetched.behind });
+    try expectProgress(.@"Git.Fetch", fetch);
+
+    // A push of a branch behind its remote is refused as such.
+    try s.commitFile("work", "e.txt", "e\n", "Add e");
+    try std.testing.expectError(error.OpFailed, s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain }));
+    try expectEqual(.@"Git.PushRejected", s.failure.?.name);
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard", "HEAD~1" });
 
     try s.commitFile("other", "d.txt", "d\n", "Add d");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    const pull = s.job(.@"Op.Pull", repo, main);
-    const pulled = try s.runJob(.@"Op.Pull", pull);
-    try expectEqual(.{ 0, 0 }, .{ pulled.status.ahead, pulled.status.behind });
+    const pull = s.job(.@"Git.Pull", repo, main);
+    try s.runJob(.@"Git.Pull", pull);
+    const pulled = try s.status(repo);
+    try expectEqual(.{ 0, 0 }, .{ pulled.ahead, pulled.behind });
     try expect(try s.exists("work/d.txt"));
-    try expectProgress(.@"Op.Pull", pull);
+    try expectProgress(.@"Git.Pull", pull);
 
-    // A fetch whose request was cancelled runs no git command, and fails as `Cancelled`.
-    const cancelled = s.job(.@"Op.Fetch", repo, main);
-    cancelled.cancel(try s.executor(.@"Op.Fetch"));
-    try std.testing.expectError(error.OpFailed, s.runJob(.@"Op.Fetch", cancelled));
+    // A fetch whose call was cancelled runs no git command, and fails as `Cancelled`.
+    const cancelled = s.job(.@"Git.Fetch", repo, main);
+    cancelled.cancel(try s.executor(.@"Git.Fetch"));
+    try std.testing.expectError(error.OpFailed, s.runJob(.@"Git.Fetch", cancelled));
     try expectEqual(.Cancelled, s.failure.?.name);
     try expectEqual(0, cancelled.reported.items.len);
+}
+
+test "a pull that stops at a conflict fails, and the status it left has the conflict" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "a\n", "Add a");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("other", "a.txt", "theirs\n", "Theirs");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Ours");
+
+    const cause = try s.expectFailure(.@"Git.Pull", repo, .{ .branch = "main" });
+    try expect(cause.len != 0);
+    const left = try s.status(repo);
+    try expectEqual(.merge, left.operation.?);
+    try expectEqualStrings("a.txt", left.conflicts[0]);
 }
 
 test "a child of the core gets the variables of the settings, those GitDesk sets, and nothing else" {
@@ -734,6 +686,6 @@ test "a git that is not at the path the settings name is not found" {
     var options = s.options();
     options.git = try s.path("nowhere/git");
     s.executors = try sandbox.exec.Executors.create(s.gpa, options);
-    const cause = try s.expectFailure(.@"Op.RefreshStatus", repo, .{});
+    const cause = try s.expectFailure(.@"Git.Status", null, .{ .repository = repo });
     try expect(std.mem.find(u8, cause, "nowhere") != null);
 }

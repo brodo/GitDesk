@@ -1,7 +1,7 @@
 //! The executors that talk to a remote: fetch, pull and push. They report
-//! the progress git prints and stop when their request is cancelled. A pull
-//! that ends in conflicts and a push the remote refuses fail with the
-//! status they leave behind.
+//! the progress git prints and stop when their call is cancelled. A push
+//! the remote refuses fails as `Git.PushRejected`; what the status says
+//! after a failure is the app core's to read.
 
 const std = @import("std");
 const executors = @import("executors.zig");
@@ -9,9 +9,7 @@ const Work = executors.Work;
 const t = executors.t;
 
 pub const Error = error{
-    /// The pull stopped at conflicts; the work's `failure_status` holds the status.
-    Conflict,
-    /// The remote refused the push; the work's `failure_status` holds the status.
+    /// The remote refused the push.
     Rejected,
 };
 
@@ -32,17 +30,17 @@ fn remoteOf(work: *Work, branch: []const u8) ![]const u8 {
     return first orelse r.fail("the repository has no remote", .{});
 }
 
-pub fn fetch(work: *Work, request: t.Branch) !t.StatusResult {
-    try work.enterSubject();
+/// Fetches the remote of `request.branch`.
+pub fn fetch(work: *Work, request: t.Branch) !void {
+    try work.inSubject();
     work.watch();
     const remote = try remoteOf(work, request.branch);
     _ = try work.run.out(&.{ "fetch", "--progress", "--prune", remote });
-    return .{ .status = try work.freshStatus() };
 }
 
 /// Pulls the upstream of the current branch: a rebase if git's config asks for one, else a merge.
-pub fn pull(work: *Work, request: t.Branch) !t.StatusResult {
-    try work.enterSubject();
+pub fn pull(work: *Work, request: t.Branch) !void {
+    try work.inSubject();
     work.watch();
     const r = &work.run;
     const remote = try remoteOf(work, request.branch);
@@ -51,47 +49,28 @@ pub fn pull(work: *Work, request: t.Branch) !t.StatusResult {
     // Without a setting, git refuses to pull branches that have diverged.
     if (!try r.succeeds(&.{ "config", "--get", "pull.rebase" })) try args.append(work.arena, "--no-rebase");
     try args.append(work.arena, remote);
-    const output = try r.exec(args.items);
-    if (output.code != 0) {
-        const failure = r.failed(args.items, output);
-        if (failure != error.GitFailed) return failure;
-        const cause = r.cause;
-        const status = try work.freshStatus();
-        r.cause = cause;
-        if (status.conflicts.len == 0) return failure;
-        work.failure_status = status;
-        return error.Conflict;
-    }
-    return .{ .status = try work.freshStatus() };
+    _ = try r.out(args.items);
 }
 
-pub const PushKind = enum { plain, force, publish };
-
 /// Pushes `request.branch` and the tags of its commits to its remote.
-pub fn push(work: *Work, request: t.Branch, kind: PushKind) !t.StatusResult {
-    try work.enterSubject();
+pub fn push(work: *Work, request: t.PushRequest) !void {
+    try work.inSubject();
     work.watch();
     const r = &work.run;
     const remote = try remoteOf(work, request.branch);
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(work.arena, &.{ "push", "--porcelain", "--progress", "--follow-tags" });
-    switch (kind) {
+    switch (request.kind) {
         .plain => {},
         .force => try args.append(work.arena, "--force-with-lease"),
         .publish => try args.append(work.arena, "--set-upstream"),
     }
     try args.appendSlice(work.arena, &.{ remote, request.branch });
     const output = try r.exec(args.items);
-    if (output.code != 0) {
-        const failure = r.failed(args.items, output);
-        if (failure != error.GitFailed or !rejected(output.stdout)) return failure;
-        const cause = r.cause;
-        const status = try work.freshStatus();
-        r.cause = cause;
-        work.failure_status = status;
-        return error.Rejected;
-    }
-    return .{ .status = try work.freshStatus() };
+    if (output.code == 0) return;
+    const failure = r.failed(args.items, output);
+    if (failure == error.GitFailed and rejected(output.stdout)) return error.Rejected;
+    return failure;
 }
 
 /// Whether the output of `git push --porcelain` holds a ref the remote

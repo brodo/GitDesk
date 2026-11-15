@@ -10,11 +10,12 @@ below them.
   the About dialog. `HistoryView` and `StashView` have no view model for the diff they load, so
   its lines reach only `ChangesView`. Including single lines and hunks in a commit changes
   nothing in the model. `Op.CheckForUpdates` returns nothing.
-- [ ] **Worktrees.** `Op.SwitchWorktree` returns the status of the worktree, whose path is not
-  the current repository's, so it is ignored. Nothing says whether a `worktree` is named by its
-  path; `Op.OpenExternal` ignores the one of its params and opens the repository.
-- [ ] **Forms that hold less than their dialog.** A request carries what its form holds, so the
-  executor is not told: the `.gitignore` and the license of `CreateRepositoryDialog`, the
+- [ ] **Worktrees.** `Op.SwitchWorktree` asks the shell for `Worktree.Open`, then reads the
+  status of the current repository: nothing makes the worktree current. Nothing says whether a
+  `worktree` is named by its path; `Op.OpenExternal` ignores the one of its params and opens the
+  repository.
+- [ ] **Forms that hold less than their dialog.** A request carries what its form holds, so no
+  step asks for the rest: the `.gitignore` and the license of `CreateRepositoryDialog`, the
   ignored files and the git config of `RepositorySettingsDialog`. That dialog doesn't start with
   the remote's URL, which no status carries, so a blank URL leaves the remote as it is.
 - [ ] **A repository without a remote.** The remote button and Push open
@@ -22,20 +23,18 @@ below them.
   why it opened, and the branch is published in a second step.
 - [ ] **Tags of a commit.** `Op.DeleteTag` deletes every tag of its commit; the machine has no
   way to pick one of several.
-- [ ] **The message of a commit.** `Op.UndoCommit` returns one `message`, which goes into the
-  summary of the commit form, and amend mode starts with the summary alone: a `CommitInfo` has
-  no description.
+- [ ] **The message of a commit.** `Op.UndoCommit` puts the summary of the commit it undoes
+  back into the commit form, from the commits the model holds, and amend mode starts with the
+  summary alone: a `CommitInfo` has no description.
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
   through `uim.Host` with the fake git on threads yet.
-- [ ] **The steps of an operation in the app core**
-  ([ADR 0060](docs/adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
-  An operation makes one request and its executor does every step, so no journey and no seed
-  runs the order of a commit: the fake git of `test/gitdesk_world.zig` does it a second time.
-  The library has no effects, no `step` hook and no order of calls by subject. Spike the types
-  of `step` on a small machine in `uim/test/` first. The older ADRs say it already; the docs
-  follow when it is built.
-
+- [ ] **A status read that fails after a command.** The command happened, but the core keeps
+  the status from before it until the next one, and the saved state may already name another
+  current repository than the core shows (`State.Open` done, `Git.Status` failed). The
+  simulation's invariant skips a repository changed since its last status was read
+  (`test/gitdesk_world.zig`, `unread`). Whether to read the status again, or to say that what
+  is shown is old, is open.
 ### Open questions
 
 - Whether leaving amend mode, the commit options and the message of the commit form belong to a
@@ -43,24 +42,28 @@ below them.
 
 ## GitDesk executors (`src/exec/`)
 
-- [ ] **Executors for the other git operations.** These make a request and have no executor, so
-  they reach the shell as an effect it can only fail: `Op.CloneRepository`,
-  `Op.SaveRepositorySettings`, `Op.SwitchWorktree`, `Op.AddWorktree`, `Op.RemoveWorktree`,
-  `Op.CreateBranch`, `Op.CheckoutBranch`, `Op.StashAndCheckout`, `Op.RenameBranch`,
-  `Op.DeleteBranch`, `Op.Merge`, `Op.Rebase`, `Op.CherryPick`, `Op.ResolveConflictedFile`,
-  `Op.ContinueOperation`, `Op.AbortOperation`, `Op.LoadCompare`, `Op.StashAll`,
-  `Op.RestoreStash`, `Op.DiscardStash`, `Op.ResetToCommit`, `Op.CheckoutCommit`,
-  `Op.RevertCommit`, `Op.ReorderCommits`, `Op.SquashCommits`, `Op.CreateTag` and `Op.DeleteTag`.
+- [ ] **Executors for the other git operations.** Their steps are ordered in the app core, but
+  these effects have no executor, so they reach the shell, which can only fail them:
+  `Git.Clone`, `Git.SetRemote`, `Worktree.Open`, `Git.WorktreeAdd`, `Git.WorktreeRemove`,
+  `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, `Git.Merge`,
+  `Git.Rebase`, `Git.CherryPick`, `Git.ResolveFile`, `Git.Continue`, `Git.Abort`,
+  `Git.Compare`, `Git.StashPush`, `Git.StashPop`, `Git.StashDrop`, `Git.ResetMixed`,
+  `Git.CheckoutDetached`, `Git.Revert`, `Git.Reorder`, `Git.Squash`, `Git.Tag` and
+  `Git.TagDelete`. Each is one effect for now: deleting a branch and its remote branch, and
+  continuing or aborting what waits (which differs for a merge, a rebase and a cherry-pick),
+  may want two steps or a request each.
 - [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
   when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
-  operation. A refresh made while an expansion is in flight asks for the diff as it was shown
-  before, so its diff is dropped and the expansion's result is what shows.
+  operation. A refresh made while an expansion is in flight waits for it, and asks for the
+  diff as it was shown before, so its diff is dropped and the expansion's result is what shows.
+- [ ] **A diff waits behind a fetch.** A read waits for the call of its repository before it,
+  so the diff of a file selected while a fetch or a push runs loads when that ends.
 - [ ] **Discarding.** Single lines and hunks can't be discarded (`Git.Failed`). What is discarded
   is gone, not moved to the trash, and `Op.RemoveRepository` fails if it is asked to move the
   folder there: the trash is the platform's.
 - [ ] **Settings are not kept.** The prompts and the branch-switch behavior come from a `notify`
-  and are in no request, so `state.json` doesn't hold them. How a diff is shown is saved, but
-  `AppState` has no field to load it with.
+  and are in no request, so `state.json` doesn't hold them. How a diff is shown is saved and
+  loaded.
 - [ ] **Diffs.** `canExpand` is of the whole diff: nothing says whether one hunk can still grow
   up or down, so an expansion at the first line of a file changes nothing. A diff of commits
   without a file has no lines. An expansion reads the patch of the whole file. Hidden white
@@ -161,6 +164,16 @@ the macOS shell. Each case is open: no ADR decides it yet.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
+- [ ] **What a call keeps between its steps** (open). `step` is handed the step that just ended,
+  and nothing of those before it, so the app core keeps what a call found on the way (the top of
+  a working tree, the error a command failed with, the repositories left to try at the start,
+  how many commands ended) in a table by the call's id (`src/app/steps.zig`, `Kept`), and frees
+  it when the call ends or `applyError` hears it was replaced. The runtime already keeps the
+  call; a slot of the app core's on it would make the table go.
+- [ ] **The effect of a step as an `M.Effect`** (open). `call.step` and `last` are unions of
+  `EffectOf(op)`, an enum of their own, so naming the effect for words common to every
+  operation (`doing`, `src/app.zig`) or comparing it with an `M.Effect` takes an inline switch
+  that maps the tag by its name.
 - [ ] **Optional text from Swift** (open). Each optional field of `gd_settings` is a `has_` flag
   and a pointer that must outlive `gd_create`, so the bridge copies every string with `strdup`
   and frees it after the call (`shells/macos/Sources/GitDesk/Bridge.swift:56`).

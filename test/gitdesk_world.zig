@@ -1,13 +1,15 @@
 //! GitDesk's `World` for the simulator (uim/docs/architecture.md, section
-//! 5.1): a fake git that answers the app core's requests from repositories
-//! in memory, the values a user could pick right now, changes from outside
-//! the app, and the invariants that need the world.
+//! 5.1): a fake git that answers the effects the app core's steps ask for
+//! from repositories in memory, the values a user could pick right now,
+//! changes from outside the app, and the invariants that need the world.
 //!
-//! The fake git stands in for the executors. It answers each request with a
-//! fresh status snapshot, numbered per repository, and acts on the
-//! repository the request names, not on the current one. Like an executor,
-//! it reads what to do from the request alone, never from the params or the
-//! payload of the call.
+//! The fake git stands in for the executors. It answers each effect, each
+//! about one git command, one read or one change of the saved state, and
+//! acts on the repository of the call's subject or the one the effect
+//! names, never on the current one. Like an executor, it reads what to do
+//! from the effect's request alone, never from the call's request, params or
+//! payload, and decides nothing that follows: which step comes next is the
+//! app core's.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -44,13 +46,16 @@ const Repo = struct {
     remote_ahead: u32 = 0,
     unpushed_tags: u32 = 0,
     changes: std.ArrayList(t.Change) = .empty,
+    /// The changed paths in the index.
+    staged: std.ArrayList([]const u8) = .empty,
     stash: std.ArrayList(t.Change) = .empty,
     operation: ?t.Operation = null,
     conflicts: std.ArrayList([]const u8) = .empty,
     /// Newest first.
     commits: std.ArrayList(Commit) = .empty,
-    /// Counts the status snapshots.
-    version: u64 = 0,
+    /// An effect changed it since the last status of it was read: a call whose status read failed
+    /// leaves the core with an older one, until the next.
+    unread: bool = false,
 };
 
 const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
@@ -58,26 +63,30 @@ const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" 
 /// Where a user could make or find a repository: one the world holds, a new one, and none.
 const folders = [_][]const u8{ "/r/gitdesk-ux-test", "/work/new", "" };
 
+/// The branch whose merge stops at a conflict.
+const conflicting = "side";
+
 /// The fake git, with the app core it is checked against.
 pub const World = struct {
     /// Holds the repositories; freed with the world.
     arena: std.heap.ArenaAllocator,
     app: *App,
+    /// The repositories on disk.
     repos: std.ArrayList(*Repo) = .empty,
+    /// The saved state: the repositories GitDesk knows, and the current one.
+    known: std.ArrayList([]const u8) = .empty,
     current: ?*Repo = null,
     welcome_completed: bool = true,
     identity: t.Identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" },
     next_sha: u32 = 0x4e99f16,
-    /// Why the request that runs failed.
+    /// The number of the last status snapshot.
+    version: u64 = 0,
+    /// Why the effect that runs failed.
     cause: []const u8 = "",
-    // What a handler found for the result of its operation.
-    diff: t.LoadedDiff = .{ .canExpand = false },
-    message: []const u8 = "",
-    page: t.HistoryResult = .{ .commits = &.{}, .total = 0 },
 
     const Failed = error{ Failed, Rejected };
 
-    /// Two repositories, the first with a history long enough to page.
+    /// Two repositories, both known, the first with a history long enough to page.
     pub fn init(gpa: Allocator, app: *App) !World {
         var world: World = .{ .arena = .init(gpa), .app = app };
         errdefer world.arena.deinit();
@@ -90,7 +99,8 @@ pub const World = struct {
             const summary = try world.w().print("Commit {d}", .{n + 1});
             try first.commits.insert(world.w(), 0, .{ .sha = try world.sha(), .summary = summary, .pushed = true });
         }
-        _ = try world.add("/work/other", true);
+        const other = try world.add("/work/other", true);
+        try world.known.appendSlice(world.w(), &.{ first.path, other.path });
         world.current = first;
         return world;
     }
@@ -131,6 +141,7 @@ pub const World = struct {
 
     /// A new repository at `path`, where there must be none yet.
     fn addNew(world: *World, path: []const u8, remote: bool) !*Repo {
+        if (path.len == 0) return world.fail("no folder is named", .{});
         if (world.find(path) != null) return world.fail("{s} already holds a repository", .{path});
         return world.add(path, remote);
     }
@@ -140,18 +151,15 @@ pub const World = struct {
         return error.Failed;
     }
 
-    fn open(world: *World) Failed!*Repo {
-        return world.current orelse world.fail("no repository is open", .{});
-    }
-
     /// A fresh status snapshot of `repo`, in `a`.
-    pub fn status(a: Allocator, repo: *Repo) !t.Status {
-        repo.version += 1;
+    pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
+        world.version += 1;
+        repo.unread = false;
         const first_page = repo.commits.items[0..@min(repo.commits.items.len, t.page_size)];
         const commits = try a.alloc(t.CommitInfo, first_page.len);
         for (commits, first_page) |*info, commit| info.* = try infoOf(a, commit);
         return .{
-            .version = repo.version,
+            .version = world.version,
             .repository = repo.path,
             .branch = repo.branch,
             .defaultBranch = repo.default,
@@ -192,168 +200,241 @@ pub const World = struct {
 
     // ---- the executor ----
 
-    /// Runs the request of `job` the way the executors do: on the repository it names.
-    pub fn execute(world: *World, a: Allocator, comptime op: M.Operation, job: *S.Job) !M.ResultOf(op) {
-        const request = job.request;
-        const before = world.current;
-        const moves = comptime gitdesk_app.isRepositoryOp(op);
-        if (!moves) world.current = if (subjectOf(request.subject)) |path| world.find(path) else null;
-        defer if (!moves) {
-            world.current = before;
+    /// Runs the effect `job` waits for, the way its executor does.
+    pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
+        const request = @field(job.request.effect.?, @tagName(effect));
+        const reads = switch (effect) {
+            .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
+            else => false,
         };
-        if (!moves and world.current == null) if (subjectOf(request.subject)) |path|
-            return job.fail(.@"Git.Failed", try a.print("{s} is no longer open", .{path}));
-        return world.run(a, op, request) catch |e| return switch (e) {
+        if (!reads) if (job.request.subject) |subject| if (subject.repository) |path| if (world.find(path)) |repo| {
+            repo.unread = true;
+        };
+        return world.run(a, effect, request, job.request.subject) catch |e| return switch (e) {
             error.Failed => job.fail(.@"Git.Failed", world.cause),
-            error.Rejected => job.fail(
-                M.Failure{ .@"Git.PushRejected" = .{ .status = try status(a, world.current.?) } },
-                "the remote has newer commits",
-            ),
+            error.Rejected => job.fail(.@"Git.PushRejected", "the remote has newer commits"),
             else => |other| other,
         };
     }
 
-    fn subjectOf(subject: ?M.Subject) ?[]const u8 {
-        return if (subject) |s| s.repository else null;
+    /// The repository of the call's subject, which must be on disk.
+    fn subjectRepo(world: *World, subject: ?M.Subject) Failed!*Repo {
+        const path = (subject orelse return world.fail("no repository is open", .{})).repository orelse
+            return world.fail("no repository is open", .{});
+        return world.find(path) orelse world.fail("{s} is no longer there", .{path});
     }
 
-    fn run(world: *World, a: Allocator, comptime op: M.Operation, request: *const Rt.Request) !M.ResultOf(op) {
-        try world.handle(a, request);
-        const Case = M.ResultOf(op);
-        return switch (Case) {
-            void => {},
-            t.AppState => try world.appState(a),
-            t.MaybeStatus => .{ .status = if (world.current) |repo| try status(a, repo) else null },
-            t.StatusResult => .{ .status = try status(a, try world.open()) },
-            t.RepositoryResult => .{
-                .status = try status(a, try world.open()),
-                .repository = (try world.open()).path,
+    fn run(
+        world: *World,
+        a: Allocator,
+        comptime effect: M.Effect,
+        request: M.RequestOf(effect),
+        subject: ?M.Subject,
+    ) (Failed || Allocator.Error)!M.ResultOf(effect) {
+        switch (effect) {
+            // ---- the saved state and git's global config ----
+            .@"State.Read" => return .{
+                .welcomeCompleted = world.welcome_completed,
+                .repositories = try a.dupe([]const u8, world.known.items),
+                .current = if (world.current) |repo| repo.path else null,
+                .diff = .{ .layout = .unified, .hideWhitespace = false },
             },
-            t.DiffResult => .{ .diff = world.diff, .status = try status(a, try world.open()) },
-            t.RefreshResult => .{ .status = try status(a, try world.open()) },
-            t.CompareResult => try world.compare(a),
-            t.UndoCommitResult => .{ .status = try status(a, try world.open()), .message = world.message },
-            t.HistoryResult => world.page,
-            else => @compileError("the fake git has no result of the type " ++ @typeName(Case)),
-        };
-    }
+            .@"State.Welcomed" => world.welcome_completed = true,
+            .@"State.Open" => {
+                const repo = world.find(request.repository) orelse
+                    return world.fail("{s} is not a repository", .{request.repository});
+                if (!has(world.known.items, repo.path)) try world.known.append(world.w(), repo.path);
+                world.current = repo;
+            },
+            .@"State.Forget" => {
+                remove(&world.known, request.repository);
+                world.current = if (request.current) |next| world.find(next) else null;
+            },
+            .@"State.Rename", .@"State.ShowDiffs" => {},
+            .@"Git.Identity" => return .{ .identity = world.identity },
+            .@"Git.SetGlobalConfig" => switch (request.key) {
+                .userName => world.identity.name = try world.keep(request.value),
+                .userEmail => world.identity.email = try world.keep(request.value),
+            },
 
-    fn appState(world: *World, a: Allocator) !t.AppState {
-        const paths = try a.alloc([]const u8, world.repos.items.len);
-        for (paths, world.repos.items) |*path, repo| path.* = repo.path;
-        return .{
-            .welcomeCompleted = world.welcome_completed,
-            .repositories = paths,
-            .current = if (world.current) |repo| repo.path else null,
-            .status = if (world.current) |repo| try status(a, repo) else null,
-            .identity = world.identity,
-        };
-    }
-
-    fn compare(world: *World, a: Allocator) !t.CompareResult {
-        const repo = try world.open();
-        var ahead: std.ArrayList([]const u8) = .empty;
-        for (repo.commits.items) |c| {
-            if (!c.pushed) try ahead.append(a, c.sha);
-        }
-        return .{ .status = try status(a, repo), .ahead = ahead.items, .behind = &.{} };
-    }
-
-    /// What the operation of `request` does to the world. It reads the
-    /// request, as an executor does.
-    fn handle(world: *World, a: Allocator, request: *const Rt.Request) !void {
-        switch (request.payload) {
-            .@"Op.LoadAppState" => {},
-            .@"Op.CompleteWelcome", .@"Op.SaveAppSettings" => |payload| {
-                world.identity = .{ .name = try world.keep(payload.name), .email = try world.keep(payload.email) };
-                if (request.payload == .@"Op.CompleteWelcome") world.welcome_completed = true;
+            // ---- reads ----
+            .@"Git.Status" => {
+                const repo = world.find(request.repository) orelse
+                    return world.fail("{s} is not a repository", .{request.repository});
+                return world.status(a, repo);
+            },
+            .@"Git.TopLevel" => {
+                if (request.path.len == 0) return world.fail("no folder is named", .{});
+                const repo = world.find(request.path) orelse try world.add(request.path, false);
+                return .{ .path = repo.path };
+            },
+            .@"Git.Diff" => {
+                _ = try world.subjectRepo(subject);
+                return .{ .path = request.path, .canExpand = !(request.wholeFile orelse false) };
+            },
+            .@"Git.Log" => {
+                const all = (try world.subjectRepo(subject)).commits.items;
+                const from = @min(request.offset, all.len);
+                const to = @min(all.len, from + request.limit);
+                const commits = try a.alloc(t.CommitInfo, to - from);
+                for (commits, all[from..to]) |*info, c| info.* = try infoOf(a, c);
+                return .{ .commits = commits, .total = @intCast(all.len) };
+            },
+            .@"Git.Compare" => {
+                const repo = try world.subjectRepo(subject);
+                var ahead: std.ArrayList([]const u8) = .empty;
+                for (repo.commits.items) |c| {
+                    if (!c.pushed) try ahead.append(a, c.sha);
+                }
+                return .{ .ahead = ahead.items, .behind = &.{} };
             },
 
             // ---- repositories ----
-            .@"Op.CreateRepository" => |payload| world.current = try world.addNew(payload.path, false),
-            .@"Op.AddLocalRepository" => |payload| {
-                world.current = world.find(payload.path) orelse try world.add(payload.path, false);
-            },
-            .@"Op.CloneRepository" => |payload| world.current = try world.addNew(payload.path, true),
-            .@"Op.SwitchRepository" => |payload| {
-                const path = payload.repository;
-                world.current = world.find(path) orelse return world.fail("{s} is not a repository", .{path});
-            },
-            .@"Op.RemoveRepository" => |payload| {
-                const repo = world.find(payload.repository) orelse
-                    return world.fail("{s} is not a repository", .{payload.repository});
-                const index = std.mem.findScalar(*Repo, world.repos.items, repo).?;
-                _ = world.repos.orderedRemove(index);
-                world.current = if (payload.current) |next|
-                    world.find(next) orelse return world.fail("{s} is not a repository", .{next})
-                else
-                    null;
-            },
+            .@"Git.Init" => return .{ .path = (try world.addNew(request.path, false)).path },
+            .@"Git.Clone" => _ = try world.addNew(request.path, true),
             // A URL gives the repository its remote; no branch is published to it yet.
-            .@"Op.SaveRepositorySettings" => |payload| if (payload.remoteUrl != null) {
-                (try world.open()).remote = true;
+            .@"Git.SetRemote" => if (request.remoteUrl != null) {
+                (try world.subjectRepo(subject)).remote = true;
+            },
+            .@"Worktree.Open", .@"Git.WorktreeAdd", .@"Git.WorktreeRemove" => _ = try world.subjectRepo(subject),
+
+            // ---- the working tree and commits ----
+            .@"File.Write" => {
+                const repo = try world.subjectRepo(subject);
+                if (!changed(repo, request.path)) try repo.changes.append(world.w(), .{
+                    .path = try world.keep(request.path),
+                    .kind = .new,
+                });
+            },
+            .@"File.AppendLine" => {
+                const repo = try world.subjectRepo(subject);
+                var i: usize = 0;
+                while (i < repo.changes.items.len) {
+                    if (ignores(request.line, repo.changes.items[i].path)) {
+                        _ = repo.changes.orderedRemove(i);
+                    } else i += 1;
+                }
+                if (!changed(repo, request.path))
+                    try repo.changes.append(world.w(), .{ .path = try world.keep(request.path), .kind = .modified });
+            },
+            .@"Git.ResetIndex" => {
+                const repo = try world.subjectRepo(subject);
+                if (request.path) |path| remove(&repo.staged, path) else repo.staged.clearRetainingCapacity();
+            },
+            .@"Git.Add" => {
+                const repo = try world.subjectRepo(subject);
+                for (request.paths) |path| {
+                    if (changed(repo, path) and !has(repo.staged.items, path))
+                        try repo.staged.append(world.w(), try world.keep(path));
+                }
+            },
+            .@"Git.Commit" => {
+                const repo = try world.subjectRepo(subject);
+                var committed: std.ArrayList(t.Change) = .empty;
+                var i: usize = 0;
+                while (i < repo.changes.items.len) {
+                    if (!has(repo.staged.items, repo.changes.items[i].path)) {
+                        i += 1;
+                        continue;
+                    }
+                    try committed.append(a, repo.changes.orderedRemove(i));
+                }
+                repo.staged.clearRetainingCapacity();
+                if (request.amend) {
+                    const head = &repo.commits.items[0];
+                    if (head.pushed) {
+                        head.pushed = false;
+                        repo.ahead = 1;
+                        repo.behind = 1;
+                    }
+                    head.summary = try world.keep(request.summary);
+                } else try world.record(repo, request.summary, committed.items);
+            },
+            .@"Git.ResetHard" => {
+                const repo = try world.subjectRepo(subject);
+                repo.staged.clearRetainingCapacity();
+                var i: usize = 0;
+                while (i < repo.changes.items.len) {
+                    if (repo.changes.items[i].kind != .new) _ = repo.changes.orderedRemove(i) else i += 1;
+                }
+            },
+            .@"Git.Clean" => {
+                const repo = try world.subjectRepo(subject);
+                if (request.path) |path| return unchange(repo, path);
+                var i: usize = 0;
+                while (i < repo.changes.items.len) {
+                    if (repo.changes.items[i].kind == .new) _ = repo.changes.orderedRemove(i) else i += 1;
+                }
+            },
+            .@"Git.RestoreFile" => unchange(try world.subjectRepo(subject), request.path),
+            .@"Git.ResetSoft" => {
+                const repo = try world.subjectRepo(subject);
+                if (repo.commits.items.len < 2) return world.fail("there is no commit before HEAD", .{});
+                const head = repo.commits.orderedRemove(0);
+                for (head.files) |file| {
+                    if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
+                }
+                repo.ahead -|= 1;
             },
 
             // ---- the remote ----
-            .@"Op.Fetch" => fetch(try world.open()),
-            .@"Op.Pull" => {
-                const repo = try world.open();
+            .@"Git.Fetch" => fetch(try world.subjectRepo(subject)),
+            .@"Git.Pull" => {
+                const repo = try world.subjectRepo(subject);
                 fetch(repo);
                 repo.behind = 0;
             },
-            .@"Op.Push" => {
-                const repo = try world.open();
-                fetch(repo);
-                if (repo.behind != 0) return error.Rejected;
+            .@"Git.Push" => {
+                const repo = try world.subjectRepo(subject);
+                switch (request.kind) {
+                    .plain => {
+                        fetch(repo);
+                        if (repo.behind != 0) return error.Rejected;
+                    },
+                    .force => {
+                        repo.remote_ahead = 0;
+                        repo.behind = 0;
+                    },
+                    .publish => {
+                        if (!repo.remote) return world.fail("{s} has no remote", .{repo.path});
+                        if (!has(repo.branches.items, request.branch))
+                            return world.fail("no branch {s}", .{request.branch});
+                        if (!has(repo.published.items, request.branch))
+                            try repo.published.append(world.w(), try world.keep(request.branch));
+                        return;
+                    },
+                }
                 pushed(repo);
-            },
-            .@"Op.ForcePush" => {
-                const repo = try world.open();
-                repo.remote_ahead = 0;
-                repo.behind = 0;
-                pushed(repo);
-            },
-            .@"Op.PublishBranch" => |payload| {
-                const repo = try world.open();
-                if (!repo.remote) return world.fail("{s} has no remote", .{repo.path});
-                if (!has(repo.branches.items, payload.branch)) return world.fail("no branch {s}", .{payload.branch});
-                if (!has(repo.published.items, payload.branch))
-                    try repo.published.append(world.w(), try world.w().dupe(u8, payload.branch));
             },
 
             // ---- branches ----
-            .@"Op.CreateBranch" => |payload| {
-                const repo = try world.open();
-                if (has(repo.branches.items, payload.name))
-                    return world.fail("a branch named {s} already exists", .{payload.name});
-                try repo.branches.append(world.w(), try world.w().dupe(u8, payload.name));
+            .@"Git.Branch" => {
+                const repo = try world.subjectRepo(subject);
+                if (has(repo.branches.items, request.name))
+                    return world.fail("a branch named {s} already exists", .{request.name});
+                try repo.branches.append(world.w(), try world.keep(request.name));
             },
-            .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => |payload| {
-                const repo = try world.open();
-                const branch = held(repo.branches.items, payload.branch) orelse
-                    return world.fail("there is no branch named {s}", .{payload.branch});
-                if (payload.stash) {
-                    try repo.stash.appendSlice(world.w(), repo.changes.items);
-                    repo.changes.clearRetainingCapacity();
-                }
-                repo.branch = branch;
+            .@"Git.Switch" => {
+                const repo = try world.subjectRepo(subject);
+                repo.branch = held(repo.branches.items, request.branch) orelse
+                    return world.fail("there is no branch named {s}", .{request.branch});
             },
-            .@"Op.RenameBranch" => |payload| {
-                const repo = try world.open();
-                const from = payload.branch;
+            .@"Git.BranchRename" => {
+                const repo = try world.subjectRepo(subject);
+                const from = request.branch;
                 const index = indexOf(repo.branches.items, from) orelse
                     return world.fail("there is no branch named {s}", .{from});
-                if (has(repo.branches.items, payload.name))
-                    return world.fail("a branch named {s} already exists", .{payload.name});
-                const to = try world.keep(payload.name);
+                if (has(repo.branches.items, request.name))
+                    return world.fail("a branch named {s} already exists", .{request.name});
+                const to = try world.keep(request.name);
                 if (eql(repo.branch, from)) repo.branch = to;
                 if (eql(repo.default, from)) repo.default = to;
                 repo.branches.items[index] = to;
                 remove(&repo.published, from);
             },
-            .@"Op.DeleteBranch" => |payload| {
-                const repo = try world.open();
-                const branch = payload.branch;
+            .@"Git.BranchDelete" => {
+                const repo = try world.subjectRepo(subject);
+                const branch = request.branch;
                 if (eql(branch, repo.default)) return world.fail("{s} is the default branch", .{branch});
                 if (!has(repo.branches.items, branch)) return world.fail("there is no branch named {s}", .{branch});
                 // GitHub Desktop switches to the default branch first.
@@ -361,138 +442,93 @@ pub const World = struct {
                 remove(&repo.branches, branch);
                 remove(&repo.published, branch);
             },
-            .@"Op.Merge" => |payload| {
-                const repo = try world.open();
+            .@"Git.Merge" => {
+                const repo = try world.subjectRepo(subject);
+                // The merge stops at a conflict, and leaves the repository in the middle of it.
+                if (eql(request.branch, conflicting) and repo.operation == null) {
+                    repo.operation = .merge;
+                    repo.conflicts.clearRetainingCapacity();
+                    try repo.conflicts.append(world.w(), "app.js");
+                    if (!changed(repo, "app.js"))
+                        try repo.changes.append(world.w(), .{ .path = "app.js", .kind = .modified });
+                    return world.fail("CONFLICT (content): Merge conflict in app.js", .{});
+                }
                 const into = repo.branch;
-                try world.record(repo, try a.print("Merge branch '{s}' into {s}", .{ payload.branch, into }), &.{});
+                try world.record(repo, try a.print("Merge branch '{s}' into {s}", .{ request.branch, into }), &.{});
             },
-            .@"Op.Rebase" => |payload| {
-                const repo = try world.open();
-                if (!has(repo.branches.items, payload.branch))
-                    return world.fail("there is no branch named {s}", .{payload.branch});
+            .@"Git.Rebase" => {
+                const repo = try world.subjectRepo(subject);
+                if (!has(repo.branches.items, request.branch))
+                    return world.fail("there is no branch named {s}", .{request.branch});
                 repo.ahead += 1;
             },
-            .@"Op.CherryPick" => |payload| {
-                const repo = try world.open();
-                for (payload.shas) |picked| {
+            .@"Git.CherryPick" => {
+                const repo = try world.subjectRepo(subject);
+                for (request.shas) |picked| {
                     const summary = if (commitOf(repo, picked)) |c| c.summary else "Cherry-picked commit";
                     try world.record(repo, summary, &.{});
                 }
             },
-            .@"Op.RevertCommit" => |payload| {
-                const repo = try world.open();
-                const reverted = commitOf(repo, payload.sha) orelse
-                    return world.fail("there is no commit {s}", .{payload.sha});
+            .@"Git.Revert" => {
+                const repo = try world.subjectRepo(subject);
+                const reverted = commitOf(repo, request.sha) orelse
+                    return world.fail("there is no commit {s}", .{request.sha});
                 try world.record(repo, try a.print("Revert \"{s}\"", .{reverted.summary}), &.{});
             },
-            .@"Op.ResolveConflictedFile" => |payload| {
-                const repo = try world.open();
+            .@"Git.ResolveFile" => {
+                const repo = try world.subjectRepo(subject);
                 if (repo.operation == null) return;
-                remove(&repo.conflicts, payload.path);
-                if (payload.choice == .undo) try repo.conflicts.append(world.w(), try world.w().dupe(u8, payload.path));
+                remove(&repo.conflicts, request.path);
+                if (request.choice == .undo) try repo.conflicts.append(world.w(), try world.keep(request.path));
             },
-            .@"Op.ContinueOperation" => {
-                const repo = try world.open();
+            .@"Git.Continue" => {
+                const repo = try world.subjectRepo(subject);
                 if (repo.operation == null) return;
+                if (repo.conflicts.items.len != 0) return world.fail("the conflicts are not resolved", .{});
                 over(repo);
                 try world.record(repo, "Merge", &.{});
             },
-            .@"Op.AbortOperation" => over(try world.open()),
+            .@"Git.Abort" => over(try world.subjectRepo(subject)),
+            .@"Git.ResetMixed", .@"Git.CheckoutDetached", .@"Git.Reorder", .@"Git.Squash" => {
+                _ = try world.subjectRepo(subject);
+            },
 
-            // ---- the working tree and commits ----
-            .@"Op.LoadDiff" => |payload| {
-                _ = try world.open();
-                world.diff = .{ .path = payload.path, .canExpand = !(payload.wholeFile orelse false) };
-            },
-            .@"Op.LoadHistory" => |payload| {
-                const all = (try world.open()).commits.items;
-                const from = @min(payload.offset, all.len);
-                const to = @min(all.len, from + payload.limit);
-                const commits = try a.alloc(t.CommitInfo, to - from);
-                for (commits, all[from..to]) |*info, c| info.* = try infoOf(a, c);
-                world.page = .{ .commits = commits, .total = @intCast(all.len) };
-            },
-            .@"Op.Commit" => |payload| {
-                const repo = try world.open();
-                var committed: std.ArrayList(t.Change) = .empty;
-                var i: usize = 0;
-                while (i < repo.changes.items.len) {
-                    if (!has(payload.paths, repo.changes.items[i].path)) {
-                        i += 1;
-                        continue;
-                    }
-                    try committed.append(a, repo.changes.orderedRemove(i));
-                }
-                try world.record(repo, payload.summary, committed.items);
-            },
-            .@"Op.AmendCommit" => |payload| {
-                const repo = try world.open();
-                const head = &repo.commits.items[0];
-                if (head.pushed) {
-                    head.pushed = false;
-                    repo.ahead = 1;
-                    repo.behind = 1;
-                }
-                head.summary = try world.keep(payload.summary);
-                for (payload.paths) |path| unchange(repo, path);
-            },
-            .@"Op.UndoCommit" => {
-                const repo = try world.open();
-                if (repo.commits.items.len < 2) return world.fail("there is no commit to undo", .{});
-                const head = repo.commits.orderedRemove(0);
-                for (head.files) |file| {
-                    if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
-                }
-                repo.ahead -|= 1;
-                world.message = head.summary;
-            },
-            .@"Op.StashAll" => {
-                const repo = try world.open();
+            // ---- the stash and tags ----
+            .@"Git.StashPush" => {
+                const repo = try world.subjectRepo(subject);
                 try repo.stash.appendSlice(world.w(), repo.changes.items);
                 repo.changes.clearRetainingCapacity();
+                repo.staged.clearRetainingCapacity();
             },
-            .@"Op.RestoreStash" => {
-                const repo = try world.open();
+            .@"Git.StashPop" => {
+                const repo = try world.subjectRepo(subject);
                 for (repo.stash.items) |file| {
                     if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
                 }
                 repo.stash.clearRetainingCapacity();
             },
-            .@"Op.DiscardStash" => (try world.open()).stash.clearRetainingCapacity(),
-            .@"Op.DiscardChanges" => |payload| {
-                const repo = try world.open();
-                switch (payload.scope) {
-                    .all => repo.changes.clearRetainingCapacity(),
-                    .file => unchange(repo, payload.path orelse return world.fail("no file is named", .{})),
-                    .lines, .hunk => {}, // lines are not modelled
-                }
-            },
-            .@"Op.IgnorePath" => |payload| {
-                const repo = try world.open();
-                var i: usize = 0;
-                while (i < repo.changes.items.len) {
-                    if (ignores(payload.pattern, repo.changes.items[i].path)) {
-                        _ = repo.changes.orderedRemove(i);
-                    } else i += 1;
-                }
-                if (changed(repo, ".gitignore")) return;
-                try repo.changes.append(world.w(), .{ .path = ".gitignore", .kind = .modified });
-            },
-            .@"Op.CreateTag" => |payload| {
-                const repo = try world.open();
-                const target = commitOf(repo, payload.sha) orelse
-                    return world.fail("there is no commit {s}", .{payload.sha});
-                for (repo.commits.items) |c| if (has(c.tags.items, payload.name))
-                    return world.fail("a tag named {s} already exists", .{payload.name});
-                try target.tags.append(world.w(), try world.keep(payload.name));
+            .@"Git.StashDrop" => (try world.subjectRepo(subject)).stash.clearRetainingCapacity(),
+            .@"Git.Tag" => {
+                const repo = try world.subjectRepo(subject);
+                const target = commitOf(repo, request.sha) orelse
+                    return world.fail("there is no commit {s}", .{request.sha});
+                for (repo.commits.items) |c| if (has(c.tags.items, request.name))
+                    return world.fail("a tag named {s} already exists", .{request.name});
+                try target.tags.append(world.w(), try world.keep(request.name));
                 repo.unpushed_tags += 1;
             },
-            .@"Op.DeleteTag" => |payload| {
-                const repo = try world.open();
-                for (repo.commits.items) |*c| for (payload.tags) |tag| remove(&c.tags, tag);
+            .@"Git.TagDelete" => {
+                const repo = try world.subjectRepo(subject);
+                for (repo.commits.items) |*c| for (request.tags) |tag| remove(&c.tags, tag);
             },
-            // Nothing the model holds changes.
-            else => {},
+
+            // ---- the platform: nothing the world holds changes ----
+            .@"Notifications.RequestPermission",
+            .@"Updates.Check",
+            .@"CLI.Install",
+            .@"External.Open",
+            .@"Clipboard.Copy",
+            => {},
         }
     }
 
@@ -512,6 +548,7 @@ pub const World = struct {
         repo.operation = null;
         repo.conflicts.clearRetainingCapacity();
         repo.changes.clearRetainingCapacity();
+        repo.staged.clearRetainingCapacity();
     }
 
     fn commitOf(repo: *Repo, wanted: []const u8) ?*Commit {
@@ -525,6 +562,7 @@ pub const World = struct {
     }
 
     fn unchange(repo: *Repo, path: []const u8) void {
+        remove(&repo.staged, path);
         for (repo.changes.items, 0..) |change, i| if (eql(change.path, path)) {
             _ = repo.changes.orderedRemove(i);
             return;
@@ -561,11 +599,7 @@ pub const World = struct {
             return .{ .bytes = shas };
         }
         if (eql(field, "branch")) return .{ .bytes = try a.dupe([]const u8, repo.branches.items) };
-        if (eql(field, "repository")) {
-            const paths = try a.alloc([]const u8, world.repos.items.len);
-            for (paths, world.repos.items) |*path, r| path.* = r.path;
-            return .{ .bytes = paths };
-        }
+        if (eql(field, "repository")) return .{ .bytes = try a.dupe([]const u8, world.known.items) };
         if (eql(field, "worktree")) return .{ .bytes = &.{"wt-1"} };
         if (eql(field, "from")) return .{ .int = &.{ 1, 2 } };
         if (eql(field, "to")) return .{ .int = &.{ 3, 4 } };
@@ -598,33 +632,16 @@ pub const World = struct {
                 if (!changed(repo, path)) try repo.changes.append(world.w(), .{ .path = path, .kind = .modified });
             },
             1 => if (repo.operation == null and repo.changes.items.len != 0) {
-                _ = repo.changes.orderedRemove(random.uintLessThan(usize, repo.changes.items.len));
+                const gone = repo.changes.orderedRemove(random.uintLessThan(usize, repo.changes.items.len));
+                remove(&repo.staged, gone.path);
             },
             2 => if (repo.remote) {
                 repo.remote_ahead += 1;
             },
-            3 => if (!has(repo.branches.items, "side")) try repo.branches.append(world.w(), "side"),
+            3 => if (!has(repo.branches.items, conflicting)) try repo.branches.append(world.w(), conflicting),
             else => repo.stash.clearRetainingCapacity(),
         }
-        return .{ .status = try status(a, repo) };
-    }
-
-    /// The data of the error `err` an executor reports for `request`: the status it left
-    /// behind. Null without a repository, whose status it would be.
-    pub fn failure(world: *World, a: Allocator, comptime err: M.DataError, request: *const Rt.Request) !?M.DataOf(err) {
-        const repo = (if (subjectOf(request.subject)) |path| world.find(path) else world.current) orelse return null;
-        switch (err) {
-            // It leaves the repository in the middle of the operation.
-            .@"Git.MergeConflict" => {
-                repo.operation = .merge;
-                repo.conflicts.clearRetainingCapacity();
-                try repo.conflicts.append(world.w(), "app.js");
-                repo.changes.clearRetainingCapacity();
-                try repo.changes.append(world.w(), .{ .path = "app.js", .kind = .modified });
-            },
-            .@"Git.PushRejected" => {},
-        }
-        return .{ .status = try status(a, repo) };
+        return .{ .status = try world.status(a, repo) };
     }
 
     /// GitDesk's invariants: those about the live state, and those that need the world.
@@ -645,23 +662,25 @@ pub const World = struct {
         }
         if (shown.@"error") |err| if (err.name == .Internal or err.name == .@"Result.Invalid")
             try problems.add("{t} is shown: {s}", .{ err.name, err.cause });
-        // A shell's busy overlay says what the event says a request is doing.
-        for (shown.running) |request| if (request.doing.len == 0)
-            try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{request.op});
+        // A shell's busy overlay says what the event says a call is doing.
+        for (shown.running) |call| if (call.doing.len == 0)
+            try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;
-        const theirs_path = if (world.current) |repo| repo.path else "no repository";
-        const mine_path = app.current.get() orelse "no repository";
-        if (!eql(mine_path, theirs_path)) return problems.add(
-            "nothing is in flight, but {s} is current in the core and {s} in the world",
-            .{ mine_path, theirs_path },
-        );
+        if (app.calls.count() != 0)
+            try problems.add("nothing is in flight, but the app core keeps what {d} calls found", .{app.calls.count()});
+        const mine_path = app.current.get() orelse return;
+        // A step that failed after the saved state changed may leave them apart; the repository the
+        // core shows is one on disk, and its status is that of the repository.
+        const theirs = world.find(mine_path) orelse
+            return problems.add("nothing is in flight, but {s} is current and not a repository", .{mine_path});
         const mine = shown_status orelse return;
-        const theirs = try status(problems.arena, world.current orelse return);
+        if (theirs.unread) return;
+        const fresh = try world.status(problems.arena, theirs);
         const converged = .{ "branch", "branches", "changes", "stash", "operation", "conflicts", "ahead", "behind" };
         inline for (converged) |field| {
-            if (!uim.typed.eql(@field(mine, field), @field(theirs, field))) try problems.add(
+            if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(
                 "nothing is in flight, but the core's status differs from the repository in " ++ field,
                 .{},
             );
@@ -718,8 +737,8 @@ pub const Core = struct {
         core.gpa.destroy(core);
     }
 
-    pub fn execute(core: *Core, a: Allocator, comptime op: M.Operation, job: *S.Job) !M.ResultOf(op) {
-        return core.git.execute(a, op, job);
+    pub fn execute(core: *Core, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
+        return core.git.execute(a, effect, job);
     }
 
     pub fn candidates(
@@ -734,10 +753,6 @@ pub const Core = struct {
 
     pub fn disturb(core: *Core, a: Allocator, random: std.Random) !?M.Notification {
         return core.git.disturb(a, random);
-    }
-
-    pub fn fail(core: *Core, a: Allocator, comptime err: M.DataError, request: *const Rt.Request) !?M.DataOf(err) {
-        return core.git.failure(a, err, request);
     }
 
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {

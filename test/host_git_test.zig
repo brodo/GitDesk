@@ -171,8 +171,7 @@ const Core = struct {
 
     /// Reports the status of `repository` as it is now, as a file watcher does.
     fn refresh(c: *Core, repository: []const u8) !*const Seen {
-        const page = try c.s.call(.@"Op.LoadHistory", repository, .{ .offset = 0, .limit = 1 });
-        c.host.notify(.{ .status = page.status.? });
+        c.host.notify(.{ .status = try c.s.status(repository) });
         return c.recorder.settle();
     }
 
@@ -290,7 +289,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.write("work/a.txt", "changed\n");
-    _ = try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Ada Lovelace", .email = "ada@example.com" });
+    try s.welcome("Ada Lovelace", "ada@example.com");
     const c = try Core.create(s);
     defer c.destroy();
     try expectEqual(.NoRepositoriesView, (try c.start()).view);
@@ -356,7 +355,7 @@ test "fetch, pull and push against a remote, with a push the remote refuses" {
     const repo = try s.path("work");
     try s.commitFile("work", "b.txt", "b\n", "Add b");
 
-    _ = try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Ada Lovelace", .email = "ada@example.com" });
+    try s.welcome("Ada Lovelace", "ada@example.com");
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();
@@ -431,7 +430,7 @@ test "a pull that ends in conflicts opens the conflicts, with the status git lef
     try s.commitFile("work", "a.txt", "ours\n", "Change a here");
     _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
 
-    _ = try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Ada Lovelace", .email = "ada@example.com" });
+    try s.welcome("Ada Lovelace", "ada@example.com");
     const c = try Core.create(s);
     defer c.destroy();
     _ = try c.start();

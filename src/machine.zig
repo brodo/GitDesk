@@ -16,14 +16,10 @@ pub const machine: uim.Machine = .{
     .other_errors = &.{.@"Git.Failed"},
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
-    // result does.
-    .core_errors = &.{ .@"Form.Invalid", .@"Input.Invalid", .@"Result.Invalid" },
+    // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts.
+    .core_errors = &.{ .@"Form.Invalid", .@"Input.Invalid", .@"Result.Invalid", .@"Git.MergeConflict" },
     .conditions = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
-    .error_data = &.{
-        .{ .name = .@"Git.MergeConflict", .type = t.StatusResult },
-        .{ .name = .@"Git.PushRejected", .type = t.StatusResult },
-    },
     .notifications = &.{
         .{ .name = .status, .type = t.Status },
         .{ .name = .settings, .type = t.Settings },
@@ -555,7 +551,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .RemoveRepositoryDialog,
             .kind = .dialog,
-            .params = t.Subject,
+            .params = t.MaybeRepository,
             .view_model = t.ViewModel,
             .actions = &.{
                 .{
@@ -970,21 +966,24 @@ pub const machine: uim.Machine = .{
             .{ .when = .promptsRemovingRepositories, .do = .to(.RemoveRepositoryDialog) },
         }, .otherwise = .to(.@"Op.RemoveRepository") },
     },
-    // What a request acts on: the repository that was current when it was made.
+    // What a call acts on: a repository, or git's global config. The calls of one subject run
+    // one at a time.
     .subject = t.Subject,
     .settings = t.CoreSettings,
+    // An operation lists the effects its steps ask for; the app core orders them (src/app/steps.zig).
     .operations = &.{
         // Load repositories, settings and the last selected repository.
         .{
             .name = .@"Op.LoadAppState",
             .then = .to(.@"App.Route"),
             .errors = &.{.{ .name = .any, .do = .to(.StartErrorView) }},
-            .result = t.AppState,
             .subject = true,
+            .effects = &.{ .@"State.Read", .@"Git.Identity", .@"Git.Status" },
         },
         // Write git user.name/user.email and mark onboarding complete.
         .{
             .name = .@"Op.CompleteWelcome",
+            .effects = &.{ .@"Git.SetGlobalConfig", .@"State.Welcomed" },
             .then = .to(.@"App.Route"),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.Identity,
@@ -993,20 +992,27 @@ pub const machine: uim.Machine = .{
         // Persist application settings and global git config.
         .{
             .name = .@"Op.SaveAppSettings",
+            .effects = &.{.@"Git.SetGlobalConfig"},
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.Identity,
             .subject = true,
         },
         // Ask the OS for notification permission.
-        .{ .name = .@"Op.RequestNotificationPermission", .then = .stay, .subject = true },
+        .{
+            .name = .@"Op.RequestNotificationPermission",
+            .then = .stay,
+            .subject = true,
+            .effects = &.{.@"Notifications.RequestPermission"},
+        },
         // Check for a newer app version.
-        .{ .name = .@"Op.CheckForUpdates", .then = .stay, .subject = true },
+        .{ .name = .@"Op.CheckForUpdates", .then = .stay, .subject = true, .effects = &.{.@"Updates.Check"} },
         // Install the command-line helper.
-        .{ .name = .@"Op.InstallCLI", .then = .back, .subject = true },
+        .{ .name = .@"Op.InstallCLI", .then = .back, .subject = true, .effects = &.{.@"CLI.Install"} },
         // Open in editor/terminal/Finder/browser/default program (what, from the action and params).
         .{
             .name = .@"Op.OpenExternal",
+            .effects = &.{.@"External.Open"},
             .then = .back,
             .params = t.OpenExternalParams,
             .request = t.OpenRequest,
@@ -1015,6 +1021,7 @@ pub const machine: uim.Machine = .{
         // Copy a name, path, SHA, tag or diff text (what from params).
         .{
             .name = .@"Op.CopyToClipboard",
+            .effects = &.{.@"Clipboard.Copy"},
             .then = .back,
             .params = t.CopyParams,
             .request = t.ClipboardText,
@@ -1023,112 +1030,111 @@ pub const machine: uim.Machine = .{
         // git init + optional README/.gitignore/LICENSE + initial commit.
         .{
             .name = .@"Op.CreateRepository",
+            .effects = &.{ .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"State.Open", .@"Git.Status" },
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.CreateRepositoryRequest,
-            .result = t.RepositoryResult,
             .subject = true,
         },
         // Register an existing working tree.
         .{
             .name = .@"Op.AddLocalRepository",
+            .effects = &.{ .@"Git.TopLevel", .@"State.Open", .@"Git.Status" },
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.Path,
-            .result = t.RepositoryResult,
             .subject = true,
         },
         // git clone with progress.
         .{
             .name = .@"Op.CloneRepository",
+            .effects = &.{ .@"Git.Clone", .@"State.Open", .@"Git.Status" },
             .then = .to(.ChangesView),
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
             },
             .cancellable = true,
             .request = t.CloneRequest,
-            .result = t.RepositoryResult,
             .subject = true,
-            .progress = t.Progress,
         },
         // Write remote URL, .gitignore, local git config.
         .{
             .name = .@"Op.SaveRepositorySettings",
+            .effects = &.{ .@"Git.SetRemote", .@"Git.Status" },
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.RemoteSettings,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Forget the repository (optionally trash the folder).
         .{
             .name = .@"Op.RemoveRepository",
             .then = .to(.@"App.Route"),
-            .params = t.Subject,
+            .params = t.MaybeRepository,
             .request = t.RemoveRepositoryRequest,
-            .result = t.MaybeStatus,
             .subject = true,
+            .effects = &.{ .@"State.Forget", .@"Git.Status" },
         },
         // Store a display alias.
         .{
             .name = .@"Op.SetRepositoryAlias",
+            .effects = &.{ .@"State.Rename", .@"Git.Status" },
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.Repository,
             .request = t.RepositoryAlias,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Select another repository.
         .{
             .name = .@"Op.SwitchRepository",
+            .effects = &.{ .@"State.Open", .@"Git.Status" },
             .then = .to(.ChangesView),
             .params = t.Repository,
             .request = t.Repository,
-            .result = t.RepositoryResult,
             .subject = true,
         },
         // Select another worktree of the repository.
         .{
             .name = .@"Op.SwitchWorktree",
+            .effects = &.{ .@"Worktree.Open", .@"Git.Status" },
             .then = .to(.ChangesView),
             .params = t.Worktree,
             .request = t.Worktree,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git worktree add.
         .{
             .name = .@"Op.AddWorktree",
+            .effects = &.{ .@"Git.WorktreeAdd", .@"Git.Status" },
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.AddWorktreeRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git worktree remove.
         .{
             .name = .@"Op.RemoveWorktree",
+            .effects = &.{ .@"Git.WorktreeRemove", .@"Git.Status" },
             .then = .back,
             .params = t.Worktree,
             .request = t.Worktree,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git fetch the tracking remote.
         .{
             .name = .@"Op.Fetch",
+            .effects = &.{ .@"Git.Fetch", .@"Git.Status" },
             .then = .back,
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
-            .result = t.StatusResult,
             .subject = true,
-            .progress = t.Progress,
         },
         // git pull (merge or rebase per config).
         .{
             .name = .@"Op.Pull",
+            .effects = &.{ .@"Git.Pull", .@"Git.Status" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
@@ -1136,13 +1142,12 @@ pub const machine: uim.Machine = .{
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
-            .result = t.StatusResult,
             .subject = true,
-            .progress = t.Progress,
         },
         // git push (commits and tags).
         .{
             .name = .@"Op.Push",
+            .effects = &.{ .@"Git.Push", .@"Git.Status" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
@@ -1150,106 +1155,103 @@ pub const machine: uim.Machine = .{
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
-            .result = t.StatusResult,
             .subject = true,
-            .progress = t.Progress,
         },
         // git push --force-with-lease.
         .{
             .name = .@"Op.ForcePush",
+            .effects = &.{ .@"Git.Push", .@"Git.Status" },
             .then = .back,
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
-            .result = t.StatusResult,
             .subject = true,
-            .progress = t.Progress,
         },
         // git push -u for a new branch.
         .{
             .name = .@"Op.PublishBranch",
+            .effects = &.{ .@"Git.Push", .@"Git.Status" },
             .then = .back,
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
-            .result = t.StatusResult,
             .subject = true,
-            .progress = t.Progress,
         },
         // git branch <name> [<commit>]; then check it out.
         .{
             .name = .@"Op.CreateBranch",
+            .effects = &.{ .@"Git.Branch", .@"Git.Status" },
             .then = .replace(.@"Checkout.Route"),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.MaybeStartPoint,
             .request = t.CreateBranchRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git switch, carrying uncommitted changes.
         .{
             .name = .@"Op.CheckoutBranch",
+            .effects = &.{ .@"Git.Switch", .@"Git.Status" },
             .then = .back,
             .params = t.MaybeBranch,
-            .request = t.CheckoutRequest,
-            .result = t.StatusResult,
+            .request = t.Branch,
             .subject = true,
         },
         // Stash changes on the current branch, then switch.
         .{
             .name = .@"Op.StashAndCheckout",
+            .effects = &.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.Status" },
             .then = .back,
             .params = t.MaybeBranch,
-            .request = t.CheckoutRequest,
-            .result = t.StatusResult,
+            .request = t.Branch,
             .subject = true,
         },
         // git branch -m.
         .{
             .name = .@"Op.RenameBranch",
+            .effects = &.{ .@"Git.BranchRename", .@"Git.Status" },
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.MaybeBranch,
             .request = t.RenameBranchRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git branch -D (+ optional remote delete).
         .{
             .name = .@"Op.DeleteBranch",
+            .effects = &.{ .@"Git.BranchDelete", .@"Git.Status" },
             .then = .back,
             .params = t.MaybeBranch,
             .request = t.DeleteBranchRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Merge / squash-merge / rebase-merge the chosen branch into the current one.
         .{
             .name = .@"Op.Merge",
+            .effects = &.{ .@"Git.Merge", .@"Git.Status" },
             .then = .home,
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
                 .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
             },
             .request = t.MergeRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Rebase the current branch onto the chosen base.
         .{
             .name = .@"Op.Rebase",
+            .effects = &.{ .@"Git.Rebase", .@"Git.Status" },
             .then = .home,
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
                 .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
             },
             .request = t.Branch,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Cherry-pick commit(s) onto a branch.
         .{
             .name = .@"Op.CherryPick",
+            .effects = &.{ .@"Git.CherryPick", .@"Git.Status" },
             .then = .home,
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
@@ -1257,21 +1259,21 @@ pub const machine: uim.Machine = .{
             },
             .params = t.CherryPickParams,
             .request = t.CherryPickRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Take ours/theirs for a file, or undo that choice.
         .{
             .name = .@"Op.ResolveConflictedFile",
+            .effects = &.{ .@"Git.ResolveFile", .@"Git.Status" },
             .then = .stay,
             .params = t.Path,
             .request = t.ResolveConflictRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Open a conflicted file in an editor/Finder/terminal.
         .{
             .name = .@"Op.OpenConflictExternally",
+            .effects = &.{.@"External.Open"},
             .then = .stay,
             .params = t.MaybePath,
             .request = t.OpenRequest,
@@ -1280,13 +1282,18 @@ pub const machine: uim.Machine = .{
         // Commit the merge / continue the rebase or cherry-pick.
         .{
             .name = .@"Op.ContinueOperation",
+            .effects = &.{ .@"Git.Continue", .@"Git.Status" },
             .then = .home,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
-            .result = t.StatusResult,
             .subject = true,
         },
         // Abort the merge/rebase/cherry-pick.
-        .{ .name = .@"Op.AbortOperation", .then = .home, .result = t.StatusResult, .subject = true },
+        .{
+            .name = .@"Op.AbortOperation",
+            .then = .home,
+            .subject = true,
+            .effects = &.{ .@"Git.Abort", .@"Git.Status" },
+        },
         // Load the diff for the selected file, commit(s) or stash file; expand context.
         .{
             .name = .@"Op.LoadDiff",
@@ -1294,8 +1301,8 @@ pub const machine: uim.Machine = .{
             .mode = .concurrent,
             .params = t.LoadDiffParams,
             .request = t.DiffRequest,
-            .result = t.DiffResult,
             .subject = true,
+            .effects = &.{ .@"Git.Diff", .@"Git.Status" },
         },
         // Read the status of the repository again, and the diff that is shown.
         .{
@@ -1303,8 +1310,8 @@ pub const machine: uim.Machine = .{
             .then = .stay,
             .mode = .concurrent,
             .request = t.RefreshRequest,
-            .result = t.RefreshResult,
             .subject = true,
+            .effects = &.{ .@"Git.Status", .@"Git.Diff" },
         },
         // Compute ahead/behind commit lists against the compare branch.
         .{
@@ -1312,19 +1319,19 @@ pub const machine: uim.Machine = .{
             .then = .stay,
             .mode = .concurrent,
             .params = t.MaybeBranch,
-            .request = t.Branch,
-            .result = t.CompareResult,
+            .request = t.MaybeBranch,
             .subject = true,
+            .effects = &.{ .@"Git.Compare", .@"Git.Status" },
         },
         // Update which files/hunks/lines are included in the next commit.
         .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
         // Persist hide-whitespace and unified/split.
         .{
             .name = .@"Op.SaveDiffSettings",
+            .effects = &.{ .@"State.ShowDiffs", .@"Git.Status" },
             .then = .stay,
             .params = t.SaveDiffSettingsParams,
             .request = t.DiffSettings,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Toggle a commit option (bypass hooks, signed-off-by, allow empty).
@@ -1334,37 +1341,37 @@ pub const machine: uim.Machine = .{
         // Discard file/line/hunk changes, or all changes (to Trash).
         .{
             .name = .@"Op.DiscardChanges",
+            .effects = &.{ .@"Git.ResetHard", .@"Git.Clean", .@"Git.ResetIndex", .@"Git.RestoreFile", .@"Git.Status" },
             .then = .back,
             .params = t.DiscardParams,
             .request = t.DiscardRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Append a path or extension pattern to .gitignore.
         .{
             .name = .@"Op.IgnorePath",
+            .effects = &.{ .@"File.AppendLine", .@"Git.Status" },
             .then = .back,
             .params = t.Path,
             .request = t.IgnoreRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git commit with summary, description, co-author trailers and commit options.
         .{
             .name = .@"Op.Commit",
+            .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" },
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.CommitRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git commit --amend.
         .{
             .name = .@"Op.AmendCommit",
+            .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" },
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .request = t.CommitRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Enter amend mode: prefill the message from HEAD.
@@ -1372,84 +1379,100 @@ pub const machine: uim.Machine = .{
         // Leave amend mode.
         .{ .name = .@"Op.StopAmend", .then = .stay, .mode = .concurrent },
         // Soft-reset HEAD~1, restoring the message into the form.
-        .{ .name = .@"Op.UndoCommit", .then = .back, .result = t.UndoCommitResult, .subject = true },
+        .{
+            .name = .@"Op.UndoCommit",
+            .then = .back,
+            .request = t.UndoCommitRequest,
+            .subject = true,
+            .effects = &.{ .@"Git.ResetSoft", .@"Git.Status" },
+        },
         // git stash for the current branch.
-        .{ .name = .@"Op.StashAll", .then = .to(.ChangesView), .result = t.StatusResult, .subject = true },
+        .{
+            .name = .@"Op.StashAll",
+            .then = .to(.ChangesView),
+            .subject = true,
+            .effects = &.{ .@"Git.StashPush", .@"Git.Status" },
+        },
         // git stash pop.
         .{
             .name = .@"Op.RestoreStash",
+            .effects = &.{ .@"Git.StashPop", .@"Git.Status" },
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
-            .result = t.StatusResult,
             .subject = true,
         },
         // git stash drop.
-        .{ .name = .@"Op.DiscardStash", .then = .to(.ChangesView), .result = t.StatusResult, .subject = true },
+        .{
+            .name = .@"Op.DiscardStash",
+            .then = .to(.ChangesView),
+            .subject = true,
+            .effects = &.{ .@"Git.StashDrop", .@"Git.Status" },
+        },
         // git reset --mixed to an unpushed commit.
         .{
             .name = .@"Op.ResetToCommit",
+            .effects = &.{ .@"Git.ResetMixed", .@"Git.Status" },
             .then = .to(.ChangesView),
             .params = t.Commit,
             .request = t.Commit,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Detached checkout of a commit.
         .{
             .name = .@"Op.CheckoutCommit",
+            .effects = &.{ .@"Git.CheckoutDetached", .@"Git.Status" },
             .then = .to(.ChangesView),
             .params = t.Commit,
             .request = t.Commit,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git revert.
         .{
             .name = .@"Op.RevertCommit",
+            .effects = &.{ .@"Git.Revert", .@"Git.Status" },
             .then = .back,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.Commit,
             .request = t.Commit,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Interactive rebase to move commits.
         .{
             .name = .@"Op.ReorderCommits",
+            .effects = &.{ .@"Git.Reorder", .@"Git.Status" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CommitsOnto,
             .request = t.CommitsOnto,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Interactive rebase to squash commits.
         .{
             .name = .@"Op.SquashCommits",
+            .effects = &.{ .@"Git.Squash", .@"Git.Status" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CommitsOnto,
             .request = t.SquashRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git tag.
         .{
             .name = .@"Op.CreateTag",
+            .effects = &.{ .@"Git.Tag", .@"Git.Status" },
             .then = .back,
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
             .params = t.MaybeSha,
             .request = t.TagRequest,
-            .result = t.StatusResult,
             .subject = true,
         },
         // git tag -d.
         .{
             .name = .@"Op.DeleteTag",
+            .effects = &.{ .@"Git.TagDelete", .@"Git.Status" },
             .then = .back,
             .params = t.MaybeSha,
             .request = t.Tags,
-            .result = t.StatusResult,
             .subject = true,
         },
         // Load another page of commits for the history list.
@@ -1458,9 +1481,76 @@ pub const machine: uim.Machine = .{
             .then = .stay,
             .mode = .concurrent,
             .request = t.HistoryPage,
-            .result = t.HistoryResult,
             .subject = true,
+            .effects = &.{ .@"Git.Log", .@"Git.Status" },
         },
+    },
+    // The effects: each one git command, one read of several such as the status, or one change of
+    // the app's saved state. Those `src/exec/` has no executor of are the shell's.
+    .effects = &.{
+        // ---- the app's saved state (src/exec/store.zig) ----
+        .{ .name = .@"State.Read", .result = t.SavedState },
+        .{ .name = .@"State.Welcomed" },
+        .{ .name = .@"State.Open", .request = t.Repository },
+        .{ .name = .@"State.Forget", .request = t.ForgetRepository },
+        .{ .name = .@"State.Rename", .request = t.RepositoryAlias },
+        .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings },
+        // ---- git's global config ----
+        .{ .name = .@"Git.Identity", .result = t.MaybeIdentity },
+        .{ .name = .@"Git.SetGlobalConfig", .request = t.ConfigValue },
+        // ---- reads; the status names its repository, the others read the subject's ----
+        .{ .name = .@"Git.Status", .request = t.Repository, .result = t.Status },
+        .{ .name = .@"Git.TopLevel", .request = t.Path, .result = t.Path },
+        .{ .name = .@"Git.Diff", .request = t.DiffRequest, .result = t.LoadedDiff },
+        .{ .name = .@"Git.Log", .request = t.HistoryPage, .result = t.HistoryResult },
+        // ---- changes of the working tree of the subject; `Git.Init` names its folder ----
+        .{ .name = .@"Git.Init", .request = t.Path, .result = t.Path },
+        .{ .name = .@"File.Write", .request = t.FileText },
+        .{ .name = .@"File.AppendLine", .request = t.FileLine },
+        .{ .name = .@"Git.ResetIndex", .request = t.MaybePath },
+        .{ .name = .@"Git.Add", .request = t.Paths },
+        .{ .name = .@"Git.Commit", .request = t.CommitMessage },
+        .{ .name = .@"Git.ResetHard" },
+        .{ .name = .@"Git.Clean", .request = t.MaybePath },
+        .{ .name = .@"Git.RestoreFile", .request = t.Path },
+        .{ .name = .@"Git.ResetSoft" },
+        // ---- the remote ----
+        .{ .name = .@"Git.Fetch", .request = t.Branch, .progress = t.Progress },
+        .{ .name = .@"Git.Pull", .request = t.Branch, .progress = t.Progress },
+        .{ .name = .@"Git.Push", .request = t.PushRequest, .progress = t.Progress },
+        // ---- the shell's: the platform ----
+        .{ .name = .@"Notifications.RequestPermission" },
+        .{ .name = .@"Updates.Check" },
+        .{ .name = .@"CLI.Install" },
+        .{ .name = .@"External.Open", .request = t.OpenRequest },
+        .{ .name = .@"Clipboard.Copy", .request = t.ClipboardText },
+        // ---- the shell's: git commands the core has no executor of yet ----
+        .{ .name = .@"Git.Clone", .request = t.CloneRequest, .progress = t.Progress },
+        .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },
+        .{ .name = .@"Worktree.Open", .request = t.Worktree },
+        .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
+        .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
+        .{ .name = .@"Git.Branch", .request = t.CreateBranchRequest },
+        .{ .name = .@"Git.Switch", .request = t.Branch },
+        .{ .name = .@"Git.BranchRename", .request = t.RenameBranchRequest },
+        .{ .name = .@"Git.BranchDelete", .request = t.DeleteBranchRequest },
+        .{ .name = .@"Git.Merge", .request = t.MergeRequest },
+        .{ .name = .@"Git.Rebase", .request = t.Branch },
+        .{ .name = .@"Git.CherryPick", .request = t.CherryPickRequest },
+        .{ .name = .@"Git.ResolveFile", .request = t.ResolveConflictRequest },
+        .{ .name = .@"Git.Continue" },
+        .{ .name = .@"Git.Abort" },
+        .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
+        .{ .name = .@"Git.StashPush" },
+        .{ .name = .@"Git.StashPop" },
+        .{ .name = .@"Git.StashDrop" },
+        .{ .name = .@"Git.ResetMixed", .request = t.Commit },
+        .{ .name = .@"Git.CheckoutDetached", .request = t.Commit },
+        .{ .name = .@"Git.Revert", .request = t.Commit },
+        .{ .name = .@"Git.Reorder", .request = t.CommitsOnto },
+        .{ .name = .@"Git.Squash", .request = t.SquashRequest },
+        .{ .name = .@"Git.Tag", .request = t.TagRequest },
+        .{ .name = .@"Git.TagDelete", .request = t.Tags },
     },
     .tasks = &.{
         // Fetch the tracking remote in the background (the host starts it on a timer). Never
@@ -1472,6 +1562,7 @@ pub const machine: uim.Machine = .{
 /// The machine as the runtime, the host and the C ABI run it. A machine with
 /// a mistake doesn't compile.
 pub const M = uim.Compiled(machine);
+
 pub const View = M.View;
 pub const ViewParams = M.ViewParams;
 pub const Context = M.Context;

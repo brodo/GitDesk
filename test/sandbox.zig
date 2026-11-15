@@ -215,53 +215,74 @@ pub const Sandbox = struct {
         _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
     }
 
-    /// A job of `op` with `request`, for the repository `repository`, as a
-    /// host makes one. It records the progress its executor reports.
+    /// A job of the effect `effect` with `request`, in a call whose subject
+    /// is the repository `repository`, as a host makes one. It records the
+    /// progress its executor reports.
     pub fn job(
         s: *Sandbox,
-        comptime op: M.Operation,
+        comptime effect: M.Effect,
         repository: ?[]const u8,
-        request: M.RequestOf(op),
-    ) *Host.TestJob(op) {
-        return Host.TestJob(op).create(s.arena(), s.io, request, .{ .repository = repository });
+        request: M.RequestOf(effect),
+    ) *Host.TestJob(effect) {
+        return Host.TestJob(effect).create(s.arena(), s.io, request, .{ .repository = repository });
     }
 
-    /// The executor of `op`.
-    pub fn executor(s: *Sandbox, op: M.Operation) !Host.Executor {
-        for (s.executors.routes) |route| if (route.op == op) return route.executor;
+    /// The executor of `effect`.
+    pub fn executor(s: *Sandbox, effect: M.Effect) !Host.Executor {
+        for (s.executors.routes) |route| if (route.effect == effect) return route.executor;
         return error.NotRouted;
     }
 
-    /// Runs the executor of `op` on `test_job`. `error.OpFailed` if the
-    /// operation failed; `failure` then says why.
-    pub fn runJob(s: *Sandbox, comptime op: M.Operation, test_job: *Host.TestJob(op)) !M.ResultOf(op) {
+    /// Runs the executor of `effect` on `test_job`. `error.OpFailed` if the
+    /// effect failed; `failure` then says why.
+    pub fn runJob(s: *Sandbox, comptime effect: M.Effect, test_job: *Host.TestJob(effect)) !M.ResultOf(effect) {
         s.failure = null;
-        return test_job.run(try s.executor(op)) catch |e| {
+        return test_job.run(try s.executor(effect)) catch |e| {
             s.failure = test_job.job.failure;
             return e;
         };
     }
 
-    /// Runs the executor of `op` with `request`, for the repository `repository`.
+    /// Runs the executor of `effect` with `request`, for the repository `repository`.
     pub fn call(
         s: *Sandbox,
-        comptime op: M.Operation,
+        comptime effect: M.Effect,
         repository: ?[]const u8,
-        request: M.RequestOf(op),
-    ) !M.ResultOf(op) {
-        return s.runJob(op, s.job(op, repository, request));
+        request: M.RequestOf(effect),
+    ) !M.ResultOf(effect) {
+        return s.runJob(effect, s.job(effect, repository, request));
     }
 
-    /// Expects the call of `op` to fail as `Git.Failed`, and returns why it did.
+    /// Expects `effect` to fail as `Git.Failed`, and returns why it did.
     pub fn expectFailure(
         s: *Sandbox,
-        comptime op: M.Operation,
+        comptime effect: M.Effect,
         repository: ?[]const u8,
-        request: M.RequestOf(op),
+        request: M.RequestOf(effect),
     ) ![]const u8 {
-        try std.testing.expectError(error.OpFailed, s.call(op, repository, request));
+        try std.testing.expectError(error.OpFailed, s.call(effect, repository, request));
         try std.testing.expectEqual(.@"Git.Failed", s.failure.?.name);
         return s.failure.?.cause;
+    }
+
+    /// The steps of the onboarding, as the app core asks for them: the identity, and that it is done.
+    pub fn welcome(s: *Sandbox, name: []const u8, email: []const u8) !void {
+        try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userName, .value = name });
+        try s.call(.@"Git.SetGlobalConfig", null, .{ .key = .userEmail, .value = email });
+        try s.call(.@"State.Welcomed", null, {});
+    }
+
+    /// The status of the repository `repository`, as `Git.Status` reads it.
+    pub fn status(s: *Sandbox, repository: []const u8) !t.Status {
+        return s.call(.@"Git.Status", null, .{ .repository = repository });
+    }
+
+    /// The steps of a commit of `paths` with `summary`, as the app core asks for them, and the status after.
+    pub fn commit(s: *Sandbox, repository: []const u8, request: t.CommitMessage, paths: []const []const u8) !t.Status {
+        try s.call(.@"Git.ResetIndex", repository, .{});
+        if (paths.len != 0) try s.call(.@"Git.Add", repository, .{ .paths = paths });
+        try s.call(.@"Git.Commit", repository, request);
+        return s.status(repository);
     }
 };
 

@@ -1,11 +1,15 @@
-//! GitDesk's executors: the operations of the machine that the core runs
-//! itself, with git and the file system (docs/architecture.md, section 3).
-//! Each is written on the request and the result type of its operation, and
-//! gets the request and its subject, the repository, and nothing else.
+//! GitDesk's executors: the effects of the machine that the core runs
+//! itself, with git, the file system and the app's saved state
+//! (docs/architecture.md, section 3). Each is written on the types of one
+//! effect, gets its request and the call's subject, and runs one git
+//! command, one read of several such as the status, or one change of the
+//! saved state. It decides nothing: which step follows which is the app
+//! core's (src/app/steps.zig), and the runtime runs the calls of one
+//! repository one at a time.
 //!
-//! An executor that acts on a repository takes the turn of that repository
-//! (queue.zig), runs its git commands and ends with a fresh status snapshot,
-//! all within the turn.
+//! An effect that acts on a repository runs in the working tree of the
+//! call's subject; `Git.Status`, `Git.TopLevel` and `Git.Init` name the
+//! folder they read or make.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -13,7 +17,6 @@ const Io = std.Io;
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 pub const git = @import("git.zig");
-pub const queue = @import("queue.zig");
 pub const status = @import("status.zig");
 pub const store = @import("store.zig");
 pub const repositories = @import("repositories.zig");
@@ -26,34 +29,38 @@ pub const t = gitdesk.types;
 pub const Host = uim.Host(M);
 pub const Job = Host.Job;
 
-/// The operations that have an executor. Every other one that makes a
-/// request is a shell effect.
-pub const routed = [_]M.Operation{
-    // The app's state and its repositories.
-    .@"Op.LoadAppState",
-    .@"Op.CompleteWelcome",
-    .@"Op.SaveAppSettings",
-    .@"Op.CreateRepository",
-    .@"Op.AddLocalRepository",
-    .@"Op.SwitchRepository",
-    .@"Op.RemoveRepository",
-    .@"Op.SetRepositoryAlias",
-    .@"Op.SaveDiffSettings",
-    // The working tree and commits.
-    .@"Op.LoadDiff",
-    .@"Op.RefreshStatus",
-    .@"Op.Commit",
-    .@"Op.AmendCommit",
-    .@"Op.DiscardChanges",
-    .@"Op.IgnorePath",
-    .@"Op.UndoCommit",
-    .@"Op.LoadHistory",
+/// The effects that have an executor. Every other one is the shell's.
+pub const routed = [_]M.Effect{
+    // The app's saved state.
+    .@"State.Read",
+    .@"State.Welcomed",
+    .@"State.Open",
+    .@"State.Forget",
+    .@"State.Rename",
+    .@"State.ShowDiffs",
+    // git's global config.
+    .@"Git.Identity",
+    .@"Git.SetGlobalConfig",
+    // Reads.
+    .@"Git.Status",
+    .@"Git.TopLevel",
+    .@"Git.Diff",
+    .@"Git.Log",
+    // Changes of a working tree.
+    .@"Git.Init",
+    .@"File.Write",
+    .@"File.AppendLine",
+    .@"Git.ResetIndex",
+    .@"Git.Add",
+    .@"Git.Commit",
+    .@"Git.ResetHard",
+    .@"Git.Clean",
+    .@"Git.RestoreFile",
+    .@"Git.ResetSoft",
     // The remote.
-    .@"Op.Fetch",
-    .@"Op.Pull",
-    .@"Op.Push",
-    .@"Op.ForcePush",
-    .@"Op.PublishBranch",
+    .@"Git.Fetch",
+    .@"Git.Pull",
+    .@"Git.Push",
 };
 
 pub const Options = struct {
@@ -65,14 +72,18 @@ pub const Options = struct {
     state_dir: []const u8,
 };
 
-/// What the executors share: git and what it runs with, the queues of the
-/// repositories with the environment of git in each, and the app's state. It
-/// is the implementation of every operation of `routed`.
+/// What the executors share: git and what it runs with, the environment of
+/// git in each repository, the app's saved state and the number of the last
+/// status snapshot. It is the implementation of every effect of `routed`.
 pub const Executors = struct {
     gpa: Allocator,
     git: git.Git,
-    queues: queue.Queues,
+    environments: git.Environments,
     store: store.Store,
+    /// The number of the last status snapshot. The runtime runs the calls of
+    /// one repository one at a time, so its snapshots are numbered in the
+    /// order they are read.
+    version: std.atomic.Value(u64) = .init(0),
     routes: [routed.len]Host.Route,
 
     pub fn create(gpa: Allocator, options: Options) Allocator.Error!*Executors {
@@ -83,7 +94,7 @@ pub const Executors = struct {
         x.* = .{
             .gpa = gpa,
             .git = inherited,
-            .queues = .init(gpa, &x.git),
+            .environments = .init(gpa, &x.git),
             .store = try .init(gpa, options.state_dir),
             .routes = Host.routesOf(&routed, x),
         };
@@ -92,13 +103,18 @@ pub const Executors = struct {
 
     pub fn destroy(x: *Executors) void {
         x.store.deinit();
-        x.queues.deinit();
+        x.environments.deinit();
         x.git.deinit();
         x.gpa.destroy(x);
     }
 
-    /// The executor of `op`.
-    pub fn run(x: *Executors, comptime op: M.Operation, job: *Job, request: M.RequestOf(op)) !M.ResultOf(op) {
+    /// The number of the next status snapshot.
+    pub fn nextVersion(x: *Executors) u64 {
+        return x.version.fetchAdd(1, .monotonic) + 1;
+    }
+
+    /// The executor of `effect`.
+    pub fn run(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
         var work: Work = .{
             .x = x,
             .job = job,
@@ -106,52 +122,49 @@ pub const Executors = struct {
             .arena = job.arena,
             .run = .{ .git = &x.git, .io = job.io, .arena = job.arena, .cwd = x.store.dir },
         };
-        defer work.leave();
-        return perform(op, &work, request) catch |e| switch (e) {
+        return perform(effect, &work, request) catch |e| switch (e) {
             error.GitFailed, error.GitNotFound => job.fail(.@"Git.Failed", work.run.cause),
             error.StateUnreadable => job.fail(.@"Git.Failed", "the file of GitDesk's state can't be read"),
-            error.Conflict => job.fail(
-                @as(M.Failure, .{ .@"Git.MergeConflict" = .{ .status = work.failure_status.? } }),
-                work.run.cause,
-            ),
-            error.Rejected => job.fail(
-                @as(M.Failure, .{ .@"Git.PushRejected" = .{ .status = work.failure_status.? } }),
-                work.run.cause,
-            ),
+            error.Rejected => job.fail(.@"Git.PushRejected", work.run.cause),
             else => |other| other,
         };
     }
 };
 
-fn perform(comptime op: M.Operation, work: *Work, request: M.RequestOf(op)) anyerror!M.ResultOf(op) {
-    return switch (op) {
-        .@"Op.LoadAppState" => repositories.loadAppState(work),
-        .@"Op.CompleteWelcome" => repositories.completeWelcome(work, request),
-        .@"Op.SaveAppSettings" => repositories.saveIdentity(work, request),
-        .@"Op.CreateRepository" => repositories.create(work, request),
-        .@"Op.AddLocalRepository" => repositories.addLocal(work, request),
-        .@"Op.SwitchRepository" => repositories.switchTo(work, request),
-        .@"Op.RemoveRepository" => repositories.remove(work, request),
-        .@"Op.SetRepositoryAlias" => repositories.setAlias(work, request),
-        .@"Op.SaveDiffSettings" => repositories.saveDiffSettings(work, request),
-        .@"Op.LoadDiff" => changes.loadDiff(work, request),
-        .@"Op.RefreshStatus" => changes.refresh(work, request),
-        .@"Op.Commit" => changes.commit(work, request, false),
-        .@"Op.AmendCommit" => changes.commit(work, request, true),
-        .@"Op.DiscardChanges" => changes.discard(work, request),
-        .@"Op.IgnorePath" => changes.ignore(work, request),
-        .@"Op.UndoCommit" => changes.undoCommit(work),
-        .@"Op.LoadHistory" => changes.loadHistory(work, request),
-        .@"Op.Fetch" => remote.fetch(work, request),
-        .@"Op.Pull" => remote.pull(work, request),
-        .@"Op.Push" => remote.push(work, request, .plain),
-        .@"Op.ForcePush" => remote.push(work, request, .force),
-        .@"Op.PublishBranch" => remote.push(work, request, .publish),
-        else => @compileError("no executor is written for " ++ @tagName(op) ++ "; it is not in `routed`"),
+fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect)) anyerror!M.ResultOf(effect) {
+    const s = &work.x.store;
+    const io = work.io;
+    return switch (effect) {
+        .@"State.Read" => repositories.readState(work),
+        .@"State.Welcomed" => s.update(io, store.welcomed, .{}),
+        .@"State.Open" => s.update(io, store.open, .{request.repository}),
+        .@"State.Forget" => s.update(io, store.forget, .{ request.repository, request.current }),
+        .@"State.Rename" => s.update(io, store.rename, .{request}),
+        .@"State.ShowDiffs" => s.update(io, store.showDiffs, .{request}),
+        .@"Git.Identity" => repositories.readIdentity(work),
+        .@"Git.SetGlobalConfig" => repositories.setGlobalConfig(work, request),
+        .@"Git.Status" => repositories.readStatus(work, request.repository),
+        .@"Git.TopLevel" => repositories.topLevel(work, request.path),
+        .@"Git.Init" => repositories.initialize(work, request.path),
+        .@"Git.Diff" => changes.diff(work, request),
+        .@"Git.Log" => changes.log(work, request),
+        .@"File.Write" => changes.writeFile(work, request),
+        .@"File.AppendLine" => changes.appendLine(work, request),
+        .@"Git.ResetIndex" => changes.resetIndex(work, request.path),
+        .@"Git.Add" => changes.add(work, request.paths),
+        .@"Git.Commit" => changes.commit(work, request),
+        .@"Git.ResetHard" => changes.resetHard(work),
+        .@"Git.Clean" => changes.clean(work, request.path),
+        .@"Git.RestoreFile" => changes.restoreFile(work, request.path),
+        .@"Git.ResetSoft" => changes.resetSoft(work),
+        .@"Git.Fetch" => remote.fetch(work, request),
+        .@"Git.Pull" => remote.pull(work, request),
+        .@"Git.Push" => remote.push(work, request),
+        else => @compileError("no executor is written for " ++ @tagName(effect) ++ "; it is not in `routed`"),
     };
 }
 
-/// One request on its way through its executor.
+/// One effect on its way through its executor.
 pub const Work = struct {
     x: *Executors,
     job: *Job,
@@ -160,65 +173,30 @@ pub const Work = struct {
     arena: Allocator,
     /// The git commands of the work. Once the work is in a repository, they run there.
     run: git.Run,
-    /// The repository the work is in, and its turn.
+    /// The working tree the work is in.
     repository: ?[]const u8 = null,
-    turn: ?queue.Queues.Turn = null,
-    /// The status that goes with the error `Conflict` or `Rejected`.
-    failure_status: ?t.Status = null,
 
-    /// The key of the queue for commands that change git's global config.
-    const global_config = "";
-
-    /// Takes the turn of the repository whose working tree is `path`. The
-    /// git commands of the work run there from now on, and nowhere else.
-    pub fn enter(work: *Work, path: []const u8) !void {
-        std.debug.assert(work.turn == null);
-        const turn = try work.x.queues.acquire(work.io, path);
-        work.turn = turn;
+    /// The git commands of the work run in the working tree at `path`, and
+    /// nowhere else: git looks for no repository above it.
+    pub fn in(work: *Work, path: []const u8) !void {
+        work.run = work.run.confined(path, try work.x.environments.of(work.io, path));
         work.repository = path;
-        work.run = work.run.confined(path, turn.environ().?);
     }
 
-    /// Takes the turn of the repository of the request's subject.
-    pub fn enterSubject(work: *Work) !void {
+    /// The git commands of the work run in the working tree of the call's subject.
+    pub fn inSubject(work: *Work) !void {
         const subject = work.job.subject orelse return work.run.fail("no repository is open", .{});
-        try work.enter(subject.repository orelse return work.run.fail("no repository is open", .{}));
+        try work.in(subject.repository orelse return work.run.fail("no repository is open", .{}));
     }
 
-    /// Takes the turn of git's global config: the commands run in the folder of the app's state.
-    pub fn enterGlobalConfig(work: *Work) !void {
-        std.debug.assert(work.turn == null);
+    /// The git commands of the work read and write git's global config: they
+    /// run in the folder of the app's state, in no repository.
+    pub fn inGlobalConfig(work: *Work) !void {
         try Io.Dir.cwd().createDirPath(work.io, work.x.store.dir);
-        work.turn = try work.x.queues.acquire(work.io, global_config);
-    }
-
-    /// Gives the turn back.
-    pub fn leave(work: *Work) void {
-        if (work.turn) |turn| turn.release(work.io);
-        work.turn = null;
-        work.repository = null;
         work.run = work.run.in(work.x.store.dir);
     }
 
-    /// A fresh status snapshot of the repository the work is in.
-    pub fn freshStatus(work: *Work) !t.Status {
-        return (try work.snapshot()).status;
-    }
-
-    pub fn snapshot(work: *Work) !status.Snapshot {
-        return status.read(&work.run, work.turn.?, work.repository.?, t.page_size);
-    }
-
-    /// Takes the turn of the repository at `path`, which must be the top of
-    /// a working tree, and returns its status.
-    pub fn open(work: *Work, path: []const u8) !t.Status {
-        try work.enter(path);
-        const top = try work.run.line(&.{ "rev-parse", "--show-toplevel" });
-        if (!std.mem.eql(u8, top, path)) return work.run.fail("{s} is not the folder of a repository", .{path});
-        return work.freshStatus();
-    }
-
-    /// Stops the commands of the work when its request is cancelled, and
+    /// Stops the commands of the work when its call is cancelled, and
     /// reports the progress git prints.
     pub fn watch(work: *Work) void {
         work.run.stop = .{ .ctx = work.job, .ask = isCancelled };
@@ -232,10 +210,10 @@ pub const Work = struct {
 
     fn tellProgress(ctx: *anyopaque, progress: git.Progress) void {
         const job: *Job = @ptrCast(@alignCast(ctx));
-        switch (job.op) {
-            inline else => |op| {
-                if (@FieldType(M.Progress, @tagName(op)) != t.Progress) return;
-                job.progress(@unionInit(M.Progress, @tagName(op), .{
+        switch (job.effect) {
+            inline else => |effect| {
+                if (M.ProgressOf(effect) != t.Progress) return;
+                job.progress(@unionInit(M.Progress, @tagName(effect), .{
                     .phase = progress.phase,
                     .percent = progress.percent,
                 }));
@@ -246,7 +224,6 @@ pub const Work = struct {
 
 test {
     _ = git;
-    _ = queue;
     _ = status;
     _ = store;
     _ = repositories;

@@ -101,6 +101,63 @@ pub const Git = struct {
     }
 };
 
+/// The environment of git in each repository (`Git.confinedTo`), built once
+/// when a command first runs there and kept as long as the executors.
+pub const Environments = struct {
+    gpa: Allocator,
+    git: *const Git,
+    /// Guards `maps`.
+    mutex: Io.Mutex = .init,
+    /// By the path of the working tree. A map never changes once it is here.
+    maps: std.StringArrayHashMapUnmanaged(*Environ.Map) = .empty,
+
+    /// `git` must outlive them.
+    pub fn init(gpa: Allocator, git: *const Git) Environments {
+        return .{ .gpa = gpa, .git = git };
+    }
+
+    pub fn deinit(e: *Environments) void {
+        for (e.maps.keys(), e.maps.values()) |path, map| {
+            e.gpa.free(path);
+            map.deinit();
+            e.gpa.destroy(map);
+        }
+        e.maps.deinit(e.gpa);
+        e.* = undefined;
+    }
+
+    /// The environment of git in the repository whose working tree is `path`.
+    pub fn of(e: *Environments, io: Io, path: []const u8) (Allocator.Error || Io.Cancelable)!*const Environ.Map {
+        try e.mutex.lock(io);
+        defer e.mutex.unlock(io);
+        if (e.maps.get(path)) |known| return known;
+        const key = try e.gpa.dupe(u8, path);
+        errdefer e.gpa.free(key);
+        const map = try e.gpa.create(Environ.Map);
+        errdefer e.gpa.destroy(map);
+        map.* = try e.git.confinedTo(e.gpa, path);
+        errdefer map.deinit();
+        try e.maps.put(e.gpa, key, map);
+        return map;
+    }
+};
+
+test "a repository keeps the environment of git in it, built once" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var git: Git = try .init(gpa, "/usr/bin/git", .{ .searchPath = "/bin" });
+    defer git.deinit();
+    var environments: Environments = .init(gpa, &git);
+    defer environments.deinit();
+    const own = try environments.of(io, "/r/one");
+    try std.testing.expectEqualStrings("/r", own.get("GIT_CEILING_DIRECTORIES").?);
+    try std.testing.expectEqualStrings("/bin", own.get("PATH").?);
+    try std.testing.expectEqualStrings("0", own.get("GIT_TERMINAL_PROMPT").?);
+    try std.testing.expectEqual(own, try environments.of(io, "/r/one"));
+    try std.testing.expectEqualStrings("/s", (try environments.of(io, "/s/two")).get("GIT_CEILING_DIRECTORIES").?);
+}
+
 pub const Output = struct {
     stdout: []const u8,
     stderr: []const u8,
