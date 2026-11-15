@@ -36,6 +36,6 @@ make, and not "the current one". Two kinds of request need more than that rule.
 ## Consequences
 
 - A new thing to open is a case of `ExternalTarget` and a line in the request builder.
-- A reducer that needs what its request said works it out again from the call and the model,
-  since a call doesn't carry its request: which repository is current after a removal, and how
-  a diff is shown after its settings are saved.
+- A reducer reads what its request said from the call: which repository is current after a
+  removal, and how a diff is shown after its settings are saved
+  ([ADR 0047](0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).

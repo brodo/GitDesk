@@ -54,7 +54,10 @@ further along than the shell.
   ([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md),
   [ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)). A hook
   of an app core is called for one operation, view, list or form with the types of that one
-  ([ADR 0039](docs/adr/0039-a-hook-is-called-with-the-types-of-its-case.md)).
+  ([ADR 0039](docs/adr/0039-a-hook-is-called-with-the-types-of-its-case.md)); a call carries
+  its request and the action behind it, as one of the actions that can reach its operation,
+  and a reducer may refuse a result. `send` in Zig takes the payload of its action
+  ([ADR 0047](docs/adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
 

@@ -57,8 +57,9 @@ The cycle is the library's. What GitDesk adds:
   core would report with `notify` and a status snapshot.
 - **Background work**: a periodic fetch, as the task `AutoFetch` (§7.1).
 - **Values a type can't rule out.** The app core checks a value where it comes in: an empty
-  path in a payload fails the operation with `Input.Invalid`, and a result that holds one is not
-  applied ([ADR 0038](adr/0038-the-app-core-checks-what-a-type-cant-say.md)).
+  path in a payload fails the operation with `Input.Invalid`, and a result that holds one is
+  refused with `Result.Invalid`, like a failure
+  ([ADR 0038](adr/0038-the-app-core-checks-what-a-type-cant-say.md)).
 
 ## 3. Executors and routing
 
@@ -195,7 +196,7 @@ from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` runs 30 seed
   of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the current repository. With nothing in flight, the core's status equals the repository's.
-  No notice reports `Internal` or a result that was refused.
+  No notice and no error view reports `Internal` or a result that was refused.
 
 ## 6. Threads, the core actor and the C ABI
 
@@ -310,8 +311,15 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   machine's one subject type; the five operations the app core does itself have none.
 - **The requests in flight are the runtime's.** The app core keeps no table of them: the live
   state reads `remoteStatus` and the view models read `activity` from the list the runtime
-  hands them, and a reducer reads the repository of its request from the call
-  ([ADR 0039](adr/0039-a-hook-is-called-with-the-types-of-its-case.md)).
+  hands them, and a reducer reads its request and the repository of it from the call
+  ([ADR 0039](adr/0039-a-hook-is-called-with-the-types-of-its-case.md),
+  [ADR 0047](adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
+  A reducer takes what the request said, such as the alias that was set, the repository that is
+  current after a removal or how a diff is shown after its settings are saved, and doesn't work
+  it out again from the model, which may have changed while the request was in flight.
+- **Which action led to an operation** is `call.action`, an enum of the actions that can
+  reach that operation. The request builders and the reducers switch over it without an
+  `else`, so an action that newly reaches an operation doesn't compile until it is handled.
 - **Repository identity.** A repository is identified by the path of its working tree,
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
   alias, or the last part of the path, so two repositories may share a name
@@ -358,7 +366,13 @@ checks that none crosses as JSON text.
   request. The app core works them out from the hunks it holds, the hunk the action names and
   its direction (`src/app/diffs.zig`).
 - **A refresh** asks for the status and for the diff of the working tree that is shown, with
-  the request that would load it as it is shown.
+  the request that would load it as it is shown. Its diff replaces the one shown only if it
+  was asked for as that one is shown, of the same file and expanded as far, by a request newer
+  than the one that read the diff shown: the model keeps that request's id.
+- **A result that breaks a rule** of `src/app/check.zig` is refused: `apply` returns
+  `Result.Invalid`, and the operation goes the way of a failure, to its error route or, for a
+  concurrent request, to a notice
+  ([ADR 0038](adr/0038-the-app-core-checks-what-a-type-cant-say.md)).
 
 ### 7.4 Long lists: pages in the core, windows for the shell
 

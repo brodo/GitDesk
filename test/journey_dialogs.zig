@@ -22,13 +22,13 @@ fn copied(j: *Journey) ![]const u8 {
 test "a repository is shown under its alias" {
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/gone", .alias = "Old" }} });
     defer j.destroy();
-    j.send(.@"repositoryList.toggle", .none);
+    j.send(.@"repositoryList.toggle", {});
     var list = (try j.shown()).view_model.RepositoryListFoldout;
     try expectEqualStrings("demo", list.repositories.?[0].name); // the last part of its path
     try expectEqualStrings(journey.demo, list.current.?);
 
-    j.send(.@"repository.contextMenu", .{ .Repository = .{ .repository = journey.demo } });
-    j.send(.@"repository.alias.create", .none);
+    j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
+    j.send(.@"repository.alias.create", {});
     try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateAliasDialog = .{ .alias = " Demo app " } });
@@ -39,43 +39,43 @@ test "a repository is shown under its alias" {
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
 
-    j.send(.@"repositoryList.toggle", .none);
+    j.send(.@"repositoryList.toggle", {});
     list = (try j.shown()).view_model.RepositoryListFoldout;
     try expectEqualStrings("Demo app", list.repositories.?[0].name);
     try expectEqualStrings(journey.demo, list.repositories.?[0].path);
     try expectEqual(2, j.app.aliases.get().?.len); // the alias loaded at start is kept
-    j.send(.@"repository.copyName", .none);
+    j.send(.@"repository.copyName", {});
     try expectEqualStrings("Demo app", try copied(j));
 }
 
 test "the copy actions copy what they name" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branchList.toggle", .none);
-    j.send(.@"branch.contextMenu", .{ .Branch = .{ .branch = "feature-x" } });
-    j.send(.@"branch.copyName", .none);
+    j.send(.@"branchList.toggle", {});
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    j.send(.@"branch.copyName", {});
     try expectEqualStrings("feature-x", try copied(j));
     try j.expectStack(&.{ .ChangesView, .BranchListFoldout }); // the menu closes, the list stays
-    j.send(.dismiss, .none);
-    j.send(.@"branch.copyName", .none);
+    j.send(.dismiss, {});
+    j.send(.@"branch.copyName", {});
     try expectEqualStrings("main", try copied(j)); // without a menu: the current branch
 
-    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "notes.txt" } });
-    j.send(.@"file.copyPath", .none);
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"file.copyPath", {});
     try expectEqualStrings("/r/demo/notes.txt", try copied(j));
-    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "notes.txt" } });
-    j.send(.@"file.copyRelativePath", .none);
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"file.copyRelativePath", {});
     try expectEqualStrings("notes.txt", try copied(j));
     try expect(!try j.can(.@"file.copyPath")); // no menu, no path
 
-    j.send(.@"repository.copyPath", .none);
+    j.send(.@"repository.copyPath", {});
     try expectEqualStrings(journey.demo, try copied(j));
 }
 
 test "the app settings start with git's identity and keep what is saved" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"app.settings.open", .none);
+    j.send(.@"app.settings.open", {});
     try expectEqualStrings("Ada", (try j.form(.AppSettingsDialog)).fields.name.?);
     j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace" } });
     j.send(.@"dialog.submit", .none);
@@ -86,7 +86,7 @@ test "the app settings start with git's identity and keep what is saved" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("Ada Lovelace", j.app.identity.get().?.name);
 
-    j.send(.@"app.settings.open", .none);
+    j.send(.@"app.settings.open", {});
     try expectEqualStrings("Ada Lovelace", (try j.form(.AppSettingsDialog)).fields.name.?);
 }
 
@@ -94,21 +94,21 @@ test "the diff settings change how the diff is shown" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try expect(!try j.can(.@"diffSettings.open")); // no diff is shown
-    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
     try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{ .path = "app.js", .canExpand = true } } });
-    j.send(.@"diffSettings.open", .none);
-    j.send(.@"diffSettings.layout.set", .{ .DiffLayout = .{ .layout = .split } });
+    j.send(.@"diffSettings.open", {});
+    j.send(.@"diffSettings.layout.set", .{ .layout = .split });
     var settings = (try j.request(.@"Op.SaveDiffSettings")).payload.@"Op.SaveDiffSettings";
     try expectEqual(.split, settings.layout); // the request holds the settings as they will be
     try expect(!settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .DiffSettingsPopover });
-    j.send(.@"diffSettings.hideWhitespace.toggle", .none);
+    j.send(.@"diffSettings.hideWhitespace.toggle", {});
     settings = (try j.request(.@"Op.SaveDiffSettings")).payload.@"Op.SaveDiffSettings";
     try expectEqual(.split, settings.layout);
     try expect(settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    j.send(.@"diffSettings.close", .none);
+    j.send(.@"diffSettings.close", {});
     const diff = (try j.shown()).view_model.ChangesView.diff.?;
     try expectEqual(.split, diff.layout);
     try expect(diff.hideWhitespace);
@@ -117,8 +117,8 @@ test "the diff settings change how the diff is shown" {
 test "a prompt that is turned off runs the operation straight away" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .discardingChanges = false } } });
     defer j.destroy();
-    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "notes.txt" } });
-    j.send(.@"changes.file.discard", .none);
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"changes.file.discard", {});
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
     try expectEqual(.file, request.payload.@"Op.DiscardChanges".scope);
@@ -131,9 +131,9 @@ test "a prompt that is turned off runs the operation straight away" {
 test "a worktree for the branch of a menu starts with that branch" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branchList.toggle", .none);
-    j.send(.@"branch.contextMenu", .{ .Branch = .{ .branch = "feature-x" } });
-    j.send(.@"branch.checkoutInWorktree", .none);
+    j.send(.@"branchList.toggle", {});
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    j.send(.@"branch.checkoutInWorktree", {});
     const form = try j.form(.AddWorktreeDialog);
     try expectEqualStrings("feature-x", form.fields.branch.?);
     try expectEqualStrings("Required", form.errors.name.?);
@@ -147,7 +147,7 @@ test "a worktree for the branch of a menu starts with that branch" {
 test "help opens what the payload names" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"help.open", .{ .HelpOpen = .{ .topic = .keyboardShortcuts } });
+    j.send(.@"help.open", .{ .topic = .keyboardShortcuts });
     const request = try j.request(.@"Op.OpenExternal");
     try expectEqual(.keyboardShortcuts, request.call.params.@"Op.OpenExternal".topic.?);
     try expectEqual(.@"help.open", request.call.action.?);
@@ -185,43 +185,43 @@ fn opened(j: *Journey) !t.OpenRequest {
 test "what is opened outside is named, with the path it is at" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"repository.openInEditor", .none);
+    j.send(.@"repository.openInEditor", {});
     var request = try opened(j);
     try expectEqual(.editor, request.target);
     try expectEqualStrings(journey.demo, request.path.?);
-    j.send(.@"repository.openInTerminal", .none);
+    j.send(.@"repository.openInTerminal", {});
     try expectEqual(.terminal, (try opened(j)).target);
-    j.send(.@"repository.openWith", .none);
+    j.send(.@"repository.openWith", {});
     try expectEqual(.chooser, (try opened(j)).target);
 
     // A file is named by where it is, not by its place in the repository.
-    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "notes.txt" } });
-    j.send(.@"file.reveal", .none);
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"file.reveal", {});
     request = try opened(j);
     try expectEqual(.fileManager, request.target);
     try expectEqualStrings("/r/demo/notes.txt", request.path.?);
     try j.expectStack(&.{.ChangesView});
-    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "notes.txt" } });
-    j.send(.@"file.openDefault", .none);
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"file.openDefault", {});
     request = try opened(j);
     try expectEqual(.defaultProgram, request.target);
     try expectEqualStrings("/r/demo/notes.txt", request.path.?);
     // The menu of a file opens the repository with a repository's action.
-    j.send(.@"changes.file.contextMenu", .{ .Path = .{ .path = "notes.txt" } });
-    j.send(.@"repository.showInFinder", .none);
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"repository.showInFinder", {});
     request = try opened(j);
     try expectEqual(.fileManager, request.target);
     try expectEqualStrings(journey.demo, request.path.?);
 
     // The repository of a menu, not the current one.
-    j.send(.@"repositoryList.toggle", .none);
-    j.send(.@"repository.contextMenu", .{ .Repository = .{ .repository = "/r/other" } });
-    j.send(.@"repository.openInEditor", .none);
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
+    j.send(.@"repository.openInEditor", {});
     try expectEqualStrings("/r/other", (try opened(j)).path.?);
-    j.send(.dismiss, .none);
+    j.send(.dismiss, {});
 
-    j.send(.@"app.settings.open", .none);
-    j.send(.@"git.config.edit", .none);
+    j.send(.@"app.settings.open", {});
+    j.send(.@"git.config.edit", {});
     request = try opened(j);
     try expectEqual(.gitConfig, request.target);
     try expectEqual(null, request.path); // the executor knows where git keeps it
@@ -231,12 +231,12 @@ test "what is opened outside is named, with the path it is at" {
 test "the repository settings leave the remote alone unless a URL is entered" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"repository.settings.open", .none);
+    j.send(.@"repository.settings.open", {});
     j.send(.@"dialog.submit", .none);
     const unchanged = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
     try expectEqual(null, unchanged.remoteUrl);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
-    j.send(.@"repository.settings.open", .none);
+    j.send(.@"repository.settings.open", {});
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = " https://example.com/ada/demo.git " } });
     j.send(.@"dialog.submit", .none);
     const saved = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
@@ -246,15 +246,15 @@ test "the repository settings leave the remote alone unless a URL is entered" {
 test "a worktree is switched to and removed by what the list names it" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"worktreeList.toggle", .none);
-    j.send(.@"worktree.select", .{ .Worktree = .{ .worktree = "/r/demo-review" } });
+    j.send(.@"worktreeList.toggle", {});
+    j.send(.@"worktree.select", .{ .worktree = "/r/demo-review" });
     const to = (try j.request(.@"Op.SwitchWorktree")).payload.@"Op.SwitchWorktree";
     try expectEqualStrings("/r/demo-review", to.worktree);
     try j.finishWith(.@"Op.SwitchWorktree", j.status(.{}));
 
-    j.send(.@"worktreeList.toggle", .none);
-    j.send(.@"worktree.contextMenu", .{ .Worktree = .{ .worktree = "/r/demo-review" } });
-    j.send(.@"worktree.remove", .none);
+    j.send(.@"worktreeList.toggle", {});
+    j.send(.@"worktree.contextMenu", .{ .worktree = "/r/demo-review" });
+    j.send(.@"worktree.remove", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmRemoveWorktreeDialog }); // Settings › Prompts asks first
     j.send(.@"dialog.submit", .none);
     const removed = (try j.request(.@"Op.RemoveWorktree")).payload.@"Op.RemoveWorktree";

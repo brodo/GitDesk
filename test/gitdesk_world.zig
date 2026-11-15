@@ -617,6 +617,8 @@ pub const World = struct {
         const repo = if (subjectOf(request.subject)) |path| world.find(path) else world.current;
         const plain: Rt.OpError = .{ .name = .@"Git.Failed", .cause = "simulated" };
         switch (error_name) {
+            // Only the app core refuses a result.
+            .@"Result.Invalid" => return plain,
             // It leaves the repository in the middle of the operation.
             .@"Git.MergeConflict" => {
                 const in = repo orelse return plain;
@@ -653,6 +655,8 @@ pub const World = struct {
             if (eql(notice.@"error", "Internal") or eql(notice.@"error", "Result.Invalid"))
                 try problems.add("a notice reports {s} of {s}: {s}", .{ notice.@"error", notice.op, notice.cause });
         }
+        if (shown.@"error") |err| if (err.name == .Internal or err.name == .@"Result.Invalid")
+            try problems.add("{t} is shown: {s}", .{ err.name, err.cause });
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;

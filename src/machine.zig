@@ -12,8 +12,9 @@ const State = t.State;
 pub const machine: uim.Machine = .{
     .start = .to(.@"Op.LoadAppState"),
     .state = t.State,
-    // `Input.Invalid`: the app core refuses a payload that holds what its type can't rule out.
-    .other_errors = &.{ .@"Git.Failed", .@"Input.Invalid" },
+    // `Input.Invalid`: the app core refuses a payload that holds what its type can't rule out;
+    // `Result.Invalid`: it refuses such a result.
+    .other_errors = &.{ .@"Git.Failed", .@"Input.Invalid", .@"Result.Invalid" },
     .conditions = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
     .error_data = &.{
@@ -84,7 +85,6 @@ pub const machine: uim.Machine = .{
             .name = .@"branch.updateFromDefault",
             .do = .to(.@"Op.Merge"),
             .when = .branchIsNotDefault,
-            .params = .of(.{ .mergeFrom = .default }),
         },
         .{ .name = .@"changes.discardAll", .do = .to(.ConfirmDiscardAllChangesDialog), .when = .hasChanges },
         .{ .name = .@"changes.stashAll", .do = .to(.@"Op.StashAll"), .when = .hasChanges },
@@ -1215,7 +1215,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"Form.Invalid", .do = .stay },
                 .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
             },
-            .params = t.MergeFrom,
             .request = t.MergeRequest,
             .result = t.StatusResult,
             .subject = true,

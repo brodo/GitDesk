@@ -15,7 +15,7 @@ test "the user can go on while pushing" {
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     try expectEqual(.ahead, j.state().repo.remoteStatus);
-    j.send(.@"remote.push", .none);
+    j.send(.@"remote.push", {});
     try expectEqualStrings("main", (try j.request(.@"Op.Push")).payload.@"Op.Push".branch);
     const shown = try j.shown();
     try expectEqual(null, shown.busy);
@@ -24,19 +24,19 @@ test "the user can go on while pushing" {
     try expect(!try j.can(.@"remote.push")); // the remote is busy
     try expect(!try j.can(.@"remote.fetch"));
     try expect(!try j.can(.@"changes.stashAll")); // no second git operation beside the push
-    j.send(.@"changes.stashAll", .none);
+    j.send(.@"changes.stashAll", {});
     try j.expectRejected(.busy);
 
-    j.send(.@"changes.file.toggleInclude", .{ .Path = .{ .path = "notes.txt" } }); // needs no request
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" }); // needs no request
     try expect(!(try j.shown()).view_model.ChangesView.files.?[1].included);
-    j.send(.@"view.history", .none);
+    j.send(.@"view.history", {});
     try j.expectView(.HistoryView);
 
     try j.finishWith(.@"Op.Push", j.status(.{}));
     try j.expectStack(&.{.HistoryView}); // the push ends without navigating
     try j.expectRunning(&.{});
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
-    j.send(.@"view.changes", .none);
+    j.send(.@"view.changes", {});
     try expect(try j.can(.@"changes.stashAll"));
 }
 
@@ -44,8 +44,8 @@ test "a push that is rejected late opens over the current view, and offers to fe
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
-    j.send(.@"remote.push", .none);
-    j.send(.@"view.history", .none);
+    j.send(.@"remote.push", {});
+    j.send(.@"view.history", {});
     try j.fail(.@"Op.Push", .{
         .name = .@"Git.PushRejected",
         .cause = "the remote has newer commits",
@@ -68,7 +68,7 @@ test "the status that comes with an error is taken" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .behind = 1 }) });
-    j.send(.@"remote.pull", .none);
+    j.send(.@"remote.pull", {});
     const conflicted = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} });
     try j.fail(.@"Op.Pull", .{
         .name = .@"Git.MergeConflict",
@@ -83,21 +83,21 @@ test "the status that comes with an error is taken" {
 test "the primary remote button does what the remote needs" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"remote.primary", .none);
+    j.send(.@"remote.primary", {});
     _ = try j.request(.@"Op.Fetch"); // up to date: fetch
     try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 2 }));
-    j.send(.@"remote.primary", .none);
+    j.send(.@"remote.primary", {});
     _ = try j.request(.@"Op.Pull");
     try j.finishWith(.@"Op.Pull", j.status(.{ .ahead = 1 }));
-    j.send(.@"remote.primary", .none);
+    j.send(.@"remote.primary", {});
     _ = try j.request(.@"Op.Push");
     try j.finishWith(.@"Op.Push", j.status(.{ .branch = "topic", .branches = &.{ "main", "topic" } }));
     try expectEqual(.unpublishedBranch, j.state().repo.remoteStatus);
-    j.send(.@"remote.primary", .none);
+    j.send(.@"remote.primary", {});
     try expectEqualStrings("topic", (try j.request(.@"Op.PublishBranch")).payload.@"Op.PublishBranch".branch);
     try j.finishWith(.@"Op.PublishBranch", j.status(.{ .remote = false, .published = &.{} }));
 
-    j.send(.@"remote.primary", .none);
+    j.send(.@"remote.primary", {});
     // Without a remote, the button leads to where its URL is entered.
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
     try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
@@ -116,10 +116,10 @@ test "a pushed commit can't be undone" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{ .CommitSubmit = .{} });
+    j.send(.@"commit.submit", .{});
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
     try expect(try j.can(.@"commit.undo"));
-    j.send(.@"remote.push", .none);
+    j.send(.@"remote.push", {});
     try j.finishWith(.@"Op.Push", j.status(.{ .changes = &.{} }));
     try expect(!try j.can(.@"commit.undo"));
 }
@@ -127,7 +127,7 @@ test "a pushed commit can't be undone" {
 test "AutoFetch fetches in the background and never navigates" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"branch.new.open", .none);
+    j.send(.@"branch.new.open", {});
     j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
     j.startTask(.AutoFetch);
     const request = try j.request(.@"Op.Fetch");
@@ -156,7 +156,7 @@ test "AutoFetch doesn't start during a push, or without a remote" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
-    j.send(.@"remote.push", .none);
+    j.send(.@"remote.push", {});
     j.startTask(.AutoFetch);
     try j.expectRejected(.not_available);
     try j.finishWith(.@"Op.Push", j.status(.{ .remote = false, .published = &.{} }));
@@ -167,7 +167,7 @@ test "AutoFetch doesn't start during a push, or without a remote" {
 test "progress shows as activity" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"remote.fetch", .none);
+    j.send(.@"remote.fetch", {});
     const id = try j.idOf(.@"Op.Fetch");
     try expectEqual(null, (try j.shown()).view_model.ChangesView.activity.?[0].progress);
     j.progress(id, .{ .@"Op.Fetch" = .{ .phase = "Receiving objects", .percent = 40 } });
@@ -182,8 +182,8 @@ test "progress shows as activity" {
 test "activity lists the requests in the order they were made" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
-    j.send(.@"remote.fetch", .none);
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    j.send(.@"remote.fetch", {});
     // The runtime lists the request the machine keeps a slot for first.
     try j.expectRunning(&.{ .@"Op.Fetch", .@"Op.LoadDiff" });
     const activity = (try j.shown()).view_model.ChangesView.activity.?;
@@ -195,7 +195,7 @@ test "activity lists the requests in the order they were made" {
 test "a cancelled fetch is silent" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"remote.fetch", .none);
+    j.send(.@"remote.fetch", {});
     const id = try j.idOf(.@"Op.Fetch");
     j.cancel(id);
     try expect((try j.shown()).running[0].cancelling);
@@ -209,7 +209,7 @@ test "a cancelled fetch is silent" {
 test "a cancelled clone leaves the dialog open with its input" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"repository.clone.open", .none);
+    j.send(.@"repository.clone.open", {});
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
     j.send(.@"dialog.submit", .none);
     const request = try j.request(.@"Op.CloneRepository");

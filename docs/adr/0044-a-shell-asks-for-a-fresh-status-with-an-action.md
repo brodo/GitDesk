@@ -8,7 +8,9 @@ the global action `app.activated`, which starts `Op.RefreshStatus`.
   reads a status snapshot, which the app core takes like the status of any result.
 - **It reads the diff that is shown again.** The request holds the request of the diff of the
   working tree that is shown, as it is shown, expanded or not. The executor reads it if its
-  file is still a change. The app core drops the diff if another file was selected meanwhile.
+  file is still a change. The app core drops the diff if another file was selected meanwhile,
+  or if a newer request read the diff that is shown
+  ([ADR 0047](0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
 - **It is an action of the views of a repository.** A dialog doesn't offer it, and a shell
   sends it only while the `shown` event lists it, like any action. A failure is a notice.
 

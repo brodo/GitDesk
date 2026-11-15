@@ -53,8 +53,6 @@ pub const Over = struct {
 const Started = struct {
     id: u64,
     op: M.Operation,
-    /// Valid while the request is in flight.
-    request: *const Rt.Request,
 };
 
 pub const Journey = struct {
@@ -120,7 +118,8 @@ pub const Journey = struct {
 
     // ---- messages ----
 
-    pub fn send(j: *Journey, action: M.Action, payload: M.Payload) void {
+    /// Sends `action` with the payload of its type, `{}` for none.
+    pub fn send(j: *Journey, comptime action: M.Action, payload: M.PayloadOf(action)) void {
         j.ev = j.rt.send(action, payload, null);
         j.collect();
     }
@@ -157,7 +156,7 @@ pub const Journey = struct {
 
     fn collect(j: *Journey) void {
         for (j.rt.takeStarted()) |r|
-            must(j.started.append(j.gpa, .{ .id = r.call.id, .op = r.call.op, .request = r }));
+            must(j.started.append(j.gpa, .{ .id = r.call.id, .op = r.call.op }));
     }
 
     // ---- requests ----
@@ -173,11 +172,11 @@ pub const Journey = struct {
         return error.TestExpectedRequest;
     }
 
-    /// The newest request for `op` that the journey has not resolved. It must be in flight.
+    /// The newest request for `op` that the journey has not resolved. It must
+    /// be in flight; it is valid until the next message.
     pub fn request(j: *Journey, op: M.Operation) !*const Rt.Request {
         const made = j.started.items[try j.newest(op)];
-        try std.testing.expect(j.rt.isInFlight(made.id));
-        return made.request;
+        return j.rt.request(made.id) orelse error.TestRequestNotInFlight;
     }
 
     /// The id of the newest unresolved request for `op`, in flight or replaced.

@@ -19,9 +19,11 @@ What happens to a value that breaks a rule depends on where it comes from:
 - **A payload, and the params of a call.** `prepare` fails the operation with the error
   `Input.Invalid`, which the machine declares, before any request is made. It is routed like any
   other error, so the user sees a dialog. A correct shell never sends such a payload.
-- **A result, and the data of an error.** It is not applied: no status is taken and no reducer
-  runs. The view model shows a notice with the error `Result.Invalid` and what was wrong. The
-  machine goes on as the operation says, since an operation that ran can't be undone here.
+- **A result.** `apply` refuses it with the error `Result.Invalid`, which the machine declares,
+  and what was wrong: no status is taken and no reducer runs, and the operation goes the way of
+  a failure, to its error route or, for a concurrent request, to a notice
+  ([ADR 0047](0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
+- **The data of an error.** Its status is not taken.
 - **A notification.** It is ignored.
 - **The fields of a form** are checked by the form's validator, which also says what is wrong
   ([ADR 0005](0005-form-rules-in-core-view-models.md)).
@@ -40,4 +42,4 @@ What happens to a value that breaks a rule depends on where it comes from:
 
 - A field of the machine's types that is called `path` is a path that must not be empty; a new
   type gets the rules of its field names without a line of code.
-- `Input.Invalid` is one of the machine's `other_errors`.
+- `Input.Invalid` and `Result.Invalid` are among the machine's `other_errors`.

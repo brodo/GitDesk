@@ -61,7 +61,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
                     .RemoveRepositoryChoice => |choice| choice.moveToTrash orelse false,
                     else => false,
                 },
-                .current = if (app.currentWithout(repository)) |next| dupe(a, next) else null,
+                .current = if (currentWithout(app, repository)) |next| dupe(a, next) else null,
             };
         },
         .@"Op.SetRepositoryAlias" => .{
@@ -77,8 +77,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
                 .branch = text(a, v.branch),
             };
         },
-        .@"Op.OpenExternal" => return external(a, op, app, call.action, p),
-        .@"Op.OpenConflictExternally" => return external(a, op, app, call.action, .{ .path = p.path }),
+        .@"Op.OpenExternal" => return external(a, op, app, openedBy(op, call.action), p),
+        .@"Op.OpenConflictExternally" => return external(a, op, app, openedBy(op, call.action), .{ .path = p.path }),
         .@"Op.CopyToClipboard" => .{ .text = clipboardText(a, app, call) },
 
         // ---- branches ----
@@ -106,12 +106,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         .@"Op.CherryPick" => return cherryPick(a, app, call),
         .@"Op.ResolveConflictedFile" => .{
             .path = dupe(a, p.path),
-            .choice = if (call.action == .@"conflict.useOurs")
-                .ours
-            else if (call.action == .@"conflict.useTheirs")
-                .theirs
-            else
-                .undo,
+            .choice = switch (call.action) {
+                .@"conflict.useOurs" => .ours,
+                .@"conflict.useTheirs" => .theirs,
+                .@"conflict.undo" => .undo,
+            },
         },
 
         // ---- the working tree and commits ----
@@ -119,7 +118,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         // What is shown of the working tree is read again.
         .@"Op.RefreshStatus" => .{ .diff = shownWorkingDiff(a, app) },
         .@"Op.LoadCompare" => .{ .branch = dupe(a, p.branch orelse return invalid(op, "no branch is picked")) },
-        .@"Op.SaveDiffSettings" => app.diffSettingsAfter(p),
+        // The layout it names, or hidden white space the other way round.
+        .@"Op.SaveDiffSettings" => .{
+            .layout = p.layout orelse app.layout,
+            .hideWhitespace = if (p.layout == null) !app.hide_whitespace else app.hide_whitespace,
+        },
         .@"Op.DiscardChanges" => .{
             .scope = if (p.path == null)
                 .all
@@ -133,10 +136,12 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
             .from = if (p.path != null) p.from else null,
             .to = if (p.path != null and p.from != null) p.to orelse p.from else null,
         },
-        .@"Op.IgnorePath" => .{ .pattern = if (call.action == .@"changes.file.ignoreExtension")
-            must(a.print("*{s}", .{extension(p.path) orelse return invalid(op, "path has no extension")}))
-        else
-            dupe(a, p.path) },
+        .@"Op.IgnorePath" => .{ .pattern = switch (call.action) {
+            .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
+                extension(p.path) orelse return invalid(op, "path has no extension"),
+            })),
+            .@"changes.file.ignore" => dupe(a, p.path),
+        } },
         .@"Op.Commit", .@"Op.AmendCommit" => commit(a, app),
         .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
         .@"Op.ReorderCommits" => uim.typed.clone(a, p),
@@ -182,6 +187,14 @@ fn tagsOf(a: Allocator, app: *App, sha: ?[]const u8) ?[]const []const u8 {
     return null;
 }
 
+/// The repository that is current once `removed` is forgotten: the current
+/// one, or the first of the others if that is the one removed.
+fn currentWithout(app: *const App, removed: []const u8) ?[]const u8 {
+    if (app.current.get()) |current| if (!core.eql(current, removed)) return current;
+    for (app.repositoryList()) |known| if (!core.eql(known, removed)) return known;
+    return null;
+}
+
 /// The extension of the file at `path`, with its dot.
 fn extension(path: []const u8) ?[]const u8 {
     const file = forms.lastPart(path);
@@ -195,42 +208,53 @@ fn cherryPick(a: Allocator, app: *App, call: Rt.Call(.@"Op.CherryPick")) Rt.Prep
     const op = .@"Op.CherryPick";
     const no_branch: Rt.Prepared(op) = .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
     const p = call.params;
-    const branch = if (app.forms.CherryPickDialog.get()) |values|
-        values.branch orelse return no_branch
-    else
-        p.onto orelse return invalid(op, "no branch to pick onto is named");
+    const branch = switch (call.action) {
+        .@"dialog.submit" => formValues(.CherryPickDialog, app).branch orelse return no_branch,
+        .@"commit.drag" => p.onto orelse return invalid(op, "no branch to pick onto is named"),
+    };
     const one: [1][]const u8 = .{p.sha orelse ""};
     const shas: []const []const u8 = p.shas orelse &one;
     if (p.shas == null and p.sha == null) return invalid(op, "no commit to pick is named");
     return .{ .request = .{ .shas = uim.typed.clone(a, shas), .branch = dupe(a, branch) } };
 }
 
-/// What an action opens outside GitDesk. The request names it and carries
+/// What an action opens outside GitDesk, and whether it is a file of the repository.
+const Opened = struct { target: t.ExternalTarget, file: bool = false };
+
+/// What the action behind a call of `op` opens.
+fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
+    return switch (op) {
+        .@"Op.OpenExternal" => switch (action) {
+            .@"repository.openInEditor" => .{ .target = .editor },
+            .@"repository.showInFinder" => .{ .target = .fileManager },
+            .@"repository.openInTerminal", .@"error.openInTerminal" => .{ .target = .terminal },
+            .@"repository.openWith" => .{ .target = .chooser },
+            .@"file.openInEditor" => .{ .target = .editor, .file = true },
+            .@"file.reveal" => .{ .target = .fileManager, .file = true },
+            .@"file.openDefault" => .{ .target = .defaultProgram, .file = true },
+            .@"help.open" => .{ .target = .help },
+            .@"git.config.edit" => .{ .target = .gitConfig },
+        },
+        .@"Op.OpenConflictExternally" => switch (action) {
+            .@"conflict.openCommandLine" => .{ .target = .terminal },
+            .@"conflict.openInEditor" => .{ .target = .editor, .file = true },
+            .@"conflict.reveal" => .{ .target = .fileManager, .file = true },
+            .@"conflict.openDefault" => .{ .target = .defaultProgram, .file = true },
+        },
+        else => comptime unreachable,
+    };
+}
+
+/// The request that opens `opened`. It names what is opened and carries
 /// the values it needs; the executor knows where it is
 /// (docs/adr/0040-an-open-request-names-its-target.md).
 fn external(
     a: Allocator,
     comptime op: M.Operation,
     app: *App,
-    action: ?M.Action,
+    opened: Opened,
     p: t.OpenExternalParams,
 ) Rt.Prepared(op) {
-    const Opened = struct { target: t.ExternalTarget, file: bool = false };
-    const opened: Opened = switch (action orelse return invalid(op, "no action names what to open")) {
-        .@"repository.openInEditor" => .{ .target = .editor },
-        .@"repository.showInFinder" => .{ .target = .fileManager },
-        .@"repository.openInTerminal",
-        .@"error.openInTerminal",
-        .@"conflict.openCommandLine",
-        => .{ .target = .terminal },
-        .@"repository.openWith" => .{ .target = .chooser },
-        .@"file.openInEditor", .@"conflict.openInEditor" => .{ .target = .editor, .file = true },
-        .@"file.reveal", .@"conflict.reveal" => .{ .target = .fileManager, .file = true },
-        .@"file.openDefault", .@"conflict.openDefault" => .{ .target = .defaultProgram, .file = true },
-        .@"help.open" => .{ .target = .help },
-        .@"git.config.edit" => .{ .target = .gitConfig },
-        else => return invalid(op, "the action opens nothing"),
-    };
     var request: t.OpenRequest = .{ .target = opened.target };
     switch (opened.target) {
         .help => request.topic = p.topic orelse return invalid(op, "no help topic is named"),
@@ -250,9 +274,8 @@ fn external(
 /// What a copy action puts on the clipboard.
 fn clipboardText(a: Allocator, app: *App, call: Rt.Call(.@"Op.CopyToClipboard")) []const u8 {
     const p = call.params;
-    const action = call.action orelse return "";
     const repository = p.repository orelse app.current.get() orelse "";
-    return dupe(a, switch (action) {
+    return dupe(a, switch (call.action) {
         .@"repository.copyName" => app.repositoryName(repository),
         .@"repository.copyPath" => repository,
         .@"branch.copyName" => p.branch orelse app.st().branch,
@@ -263,7 +286,7 @@ fn clipboardText(a: Allocator, app: *App, call: Rt.Call(.@"Op.CopyToClipboard"))
             "",
         .@"file.copyPath" => must(a.print("{s}/{s}", .{ repository, p.path orelse "" })),
         .@"file.copyRelativePath" => p.path orelse "",
-        else => p.text orelse "",
+        .@"diff.copy" => p.text orelse "",
     });
 }
 
@@ -290,15 +313,18 @@ fn checkoutTarget(a: Allocator, app: *App, picked: ?[]const u8) []const u8 {
 /// What to merge into the current branch: the compared branch, the default
 /// branch, or what the merge dialog holds.
 fn merge(a: Allocator, app: *App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op.Merge") {
-    if (call.action == .@"compare.merge") {
-        const branch = app.history.compare_branch.get() orelse
-            return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "no branch is compared" } };
-        return .{ .request = .{ .branch = dupe(a, branch), .strategy = app.merge_strategy } };
+    switch (call.action) {
+        .@"compare.merge" => {
+            const branch = app.history.compare_branch.get() orelse
+                return .{ .fail = .{ .name = .@"Input.Invalid", .cause = "no branch is compared" } };
+            return .{ .request = .{ .branch = dupe(a, branch), .strategy = app.merge_strategy } };
+        },
+        .@"branch.updateFromDefault" => return .{ .request = .{
+            .branch = dupe(a, app.st().defaultBranch),
+            .strategy = .merge,
+        } },
+        .@"dialog.submit" => {},
     }
-    if (call.params.mergeFrom != null) return .{ .request = .{
-        .branch = dupe(a, app.st().defaultBranch),
-        .strategy = .merge,
-    } };
     const values = formValues(.MergeDialog, app);
     const branch = values.branch orelse
         return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
@@ -315,21 +341,23 @@ fn loadDiff(a: Allocator, app: *App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared
     const op = .@"Op.LoadDiff";
     const p = call.params;
     const selection = &app.selection;
-    const action = call.action;
-    if (action == .@"commit.select") {
-        app.clearFileSelection();
-        selection.commits.setMaybe(app.gpa, p.shas);
-        return .{ .request = .{ .kind = .commits, .shas = uim.typed.clone(a, p.shas) } };
-    }
-    if (action == .@"diff.expandWholeFile") return .{ .request = expanded(a, app, null, true) };
-    if (action == .@"diff.expand") {
-        // The hunk grows by the lines its direction names; the others stay as they are shown.
-        const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
-            return invalid(op, "the diff has no such hunk");
-        return .{ .request = expanded(a, app, shown, false) };
-    }
-    const of: core.FileOf =
-        if (action == .@"commitFile.select") .commit else if (action == .@"stashFile.select") .stash else .working;
+    const of: core.FileOf = switch (call.action) {
+        .@"commit.select" => {
+            app.clearFileSelection();
+            selection.commits.setMaybe(app.gpa, p.shas);
+            return .{ .request = .{ .kind = .commits, .shas = uim.typed.clone(a, p.shas) } };
+        },
+        .@"diff.expandWholeFile" => return .{ .request = expanded(a, app, null, true) },
+        .@"diff.expand" => {
+            // The hunk grows by the lines its direction names; the others stay as they are shown.
+            const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
+                return invalid(op, "the diff has no such hunk");
+            return .{ .request = expanded(a, app, shown, false) };
+        },
+        .@"commitFile.select" => .commit,
+        .@"stashFile.select" => .stash,
+        .@"changes.file.select" => .working,
+    };
     app.clearFileSelection();
     selection.file.setMaybe(app.gpa, p.path);
     selection.file_of = of;

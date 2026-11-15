@@ -572,12 +572,6 @@ pub const CheckoutRequest = struct {
     stash: bool,
 };
 
-pub const From = enum { default };
-
-pub const MergeFrom = struct {
-    mergeFrom: ?From = null,
-};
-
 pub const MergeRequest = struct {
     branch: []const u8,
     strategy: MergeStrategy,

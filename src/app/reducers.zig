@@ -1,6 +1,8 @@
 //! The reducers: what the result of an operation changes in the model,
 //! beside the status snapshot it carries, which `App.apply` takes. A call
-//! that made no request has no result.
+//! that made no request has no result. What the request said is read from
+//! `call.request`, not worked out again from the model, which may have
+//! changed while it was in flight.
 
 const std = @import("std");
 const uim = @import("uim");
@@ -18,17 +20,15 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
     switch (op) {
         .@"Op.LoadHistory" => if (result) |page| historyLoaded(app, page),
         .@"Op.LoadCompare" => compare(app, call, result),
-        .@"Op.SetRepositoryAlias" => if (app.forms.CreateAliasDialog.get()) |values| {
-            const alias = std.mem.trim(u8, values.alias orelse "", " ");
-            setAlias(app, call.params.repository, alias);
-        },
-        .@"Op.SaveDiffSettings" => {
-            const saved = app.diffSettingsAfter(call.params);
+        .@"Op.SetRepositoryAlias" => if (call.request) |set| setAlias(app, set.repository, set.alias),
+        .@"Op.SaveDiffSettings" => if (call.request) |saved| {
             app.layout = saved.layout;
             app.hide_whitespace = saved.hideWhitespace;
         },
-        .@"Op.LoadDiff" => if (result) |loaded| diffLoaded(app, call.action, loaded.diff),
-        .@"Op.RefreshStatus" => if (result) |fresh| if (fresh.diff) |diff| diffRefreshed(app, diff),
+        .@"Op.LoadDiff" => if (result) |loaded| diffLoaded(app, call.id, call.request.?, loaded.diff),
+        .@"Op.RefreshStatus" => if (result) |fresh| if (fresh.diff) |diff| {
+            if (call.request.?.diff) |asked| diffRefreshed(app, call.id, asked, diff);
+        },
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
         .@"Op.SetCommitOption" => switch (call.params.option) {
             .allowEmpty => app.allow_empty_commit = !app.allow_empty_commit,
@@ -53,11 +53,7 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
             app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
         },
         // The checkout that follows reads the branch that was created.
-        .@"Op.CreateBranch" => if (app.forms.CreateBranchDialog.get()) |values| {
-            var scratch: std.heap.ArenaAllocator = .init(app.gpa);
-            defer scratch.deinit();
-            app.created_branch.set(app.gpa, forms.sanitizeRef(scratch.allocator(), values.name orelse ""));
-        },
+        .@"Op.CreateBranch" => if (call.request) |created| app.created_branch.set(app.gpa, created.name),
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
         .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
         // A pushed commit can't be undone.
@@ -70,15 +66,15 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
         .@"Op.LoadAppState" => if (result) |loaded| loadAppState(app, loaded),
         .@"Op.CompleteWelcome" => {
             app.welcome_completed = true;
-            identityFrom(app, app.forms.WelcomeConfigureGit.get());
+            if (call.request) |identity| app.identity.set(app.gpa, identity);
         },
-        .@"Op.SaveAppSettings" => identityFrom(app, app.forms.AppSettingsDialog.get()),
+        .@"Op.SaveAppSettings" => if (call.request) |identity| app.identity.set(app.gpa, identity),
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
         .@"Op.CloneRepository",
         .@"Op.SwitchRepository",
         => if (result) |added| repositoryAdded(app, added.repository),
-        .@"Op.RemoveRepository" => repositoryRemoved(app, call.params.repository),
+        .@"Op.RemoveRepository" => if (call.request) |removed| repositoryRemoved(app, removed),
         else => {},
     }
 }
@@ -103,23 +99,24 @@ fn historyLoaded(app: *App, page: t.HistoryResult) void {
 
 fn compare(app: *App, call: Rt.Call(.@"Op.LoadCompare"), result: ?t.CompareResult) void {
     const history = &app.history;
-    if (call.action == .@"compare.branch.select") {
-        const compared = result orelse return;
-        history.comparing = true;
-        history.compare_branch.setMaybe(app.gpa, call.params.branch);
-        history.ahead.set(app.gpa, compared.ahead);
-        history.behind.set(app.gpa, compared.behind);
-    } else if (call.action == .@"compare.clear") {
-        history.comparing = false;
-        history.compare_branch.clear();
-        history.ahead.clear();
-        history.behind.clear();
-        // A comparison that is still loading must not open it again.
-        history.compare_abandoned = true;
-    } else if (call.action == .@"compare.tab.ahead") {
-        history.tab = .ahead;
-    } else if (call.action == .@"compare.tab.behind") {
-        history.tab = .behind;
+    switch (call.action) {
+        .@"compare.branch.select" => {
+            const compared = result orelse return;
+            history.comparing = true;
+            history.compare_branch.setMaybe(app.gpa, call.request.?.branch);
+            history.ahead.set(app.gpa, compared.ahead);
+            history.behind.set(app.gpa, compared.behind);
+        },
+        .@"compare.clear" => {
+            history.comparing = false;
+            history.compare_branch.clear();
+            history.ahead.clear();
+            history.behind.clear();
+            // A comparison that is still loading must not open it again.
+            history.compare_abandoned = true;
+        },
+        .@"compare.tab.ahead" => history.tab = .ahead,
+        .@"compare.tab.behind" => history.tab = .behind,
     }
 }
 
@@ -134,11 +131,13 @@ fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
     app.aliases.set(app.gpa, next.items);
 }
 
-fn diffLoaded(app: *App, action: ?M.Action, diff: t.LoadedDiff) void {
+/// The diff the request `id` asked for arrived. Only the latest request of
+/// Op.LoadDiff is in flight, so it is the one to show.
+fn diffLoaded(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
-    if (action == .@"commit.select") {
+    if (asked.kind == .commits) {
         selection.file.clear();
-    } else if (diff.path) |path| {
+    } else if (asked.path) |path| {
         // The status that came with the diff says the file is no change any more.
         if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
         selection.file.set(app.gpa, path);
@@ -146,20 +145,28 @@ fn diffLoaded(app: *App, action: ?M.Action, diff: t.LoadedDiff) void {
     selection.diff_shown = true;
     selection.diff_can_expand = diff.canExpand;
     selection.diff.set(app.gpa, diff);
+    selection.diff_id = id;
     // A diff that was expanded stays so until another is selected.
-    if (action == .@"diff.expand") selection.expanded = true;
-    if (action == .@"diff.expandWholeFile") selection.whole_file = true;
+    if (asked.kind == .expand) {
+        if (asked.wholeFile orelse false) selection.whole_file = true else selection.expanded = true;
+    }
 }
 
-/// The diff that is shown was read again. It is dropped if another file
-/// was selected since it was asked for.
-fn diffRefreshed(app: *App, diff: t.LoadedDiff) void {
+/// The diff that is shown was read again by the request `id`. It replaces
+/// the one shown only if it was asked for as that one is shown: of the same
+/// file, expanded as far, and by a request newer than the one that read it.
+fn diffRefreshed(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
     if (!selection.diff_shown or selection.file_of != .working) return;
+    if (id < selection.diff_id) return;
     const shown = selection.file.get() orelse return;
-    if (!eql(shown, diff.path orelse return)) return;
+    if (!eql(shown, asked.path orelse return)) return;
+    const whole = asked.wholeFile orelse false;
+    const expanded = asked.kind == .expand;
+    if (expanded != (selection.expanded or selection.whole_file) or whole != selection.whole_file) return;
     selection.diff_can_expand = diff.canExpand;
     selection.diff.set(app.gpa, diff);
+    selection.diff_id = id;
 }
 
 /// Which files the next commit includes. Lines and hunks are not modelled.
@@ -168,15 +175,20 @@ fn partialSelection(app: *App, call: Rt.Call(.@"Op.UpdatePartialSelection")) voi
     const excluded = app.excluded.get() orelse &.{};
     var next: std.ArrayList([]const u8) = .empty;
     defer next.deinit(gpa);
-    if (call.action == .@"changes.includeAll.toggle") {
-        if (excluded.len == 0) for (app.st().changes) |change| must(next.append(gpa, change.path));
-    } else if (call.action == .@"changes.file.toggleInclude") {
-        const path = call.params.path orelse return;
-        for (excluded) |other| {
-            if (!eql(other, path)) must(next.append(gpa, other));
-        }
-        if (next.items.len == excluded.len) must(next.append(gpa, path));
-    } else return;
+    switch (call.action) {
+        .@"changes.includeAll.toggle" => {
+            if (excluded.len == 0) for (app.st().changes) |change| must(next.append(gpa, change.path));
+        },
+        .@"changes.file.toggleInclude" => {
+            const path = call.params.path orelse return;
+            for (excluded) |other| {
+                if (!eql(other, path)) must(next.append(gpa, other));
+            }
+            if (next.items.len == excluded.len) must(next.append(gpa, path));
+        },
+        // Lines and hunks are not modelled.
+        .@"diff.line.toggleInclude", .@"diff.hunk.toggleInclude" => return,
+    }
     app.excluded.set(gpa, next.items);
 }
 
@@ -187,11 +199,6 @@ fn loadAppState(app: *App, loaded: t.AppState) void {
     app.identity.setMaybe(app.gpa, loaded.identity);
     if (loaded.settings) |settings| app.takeSettings(settings);
     app.setCurrent(loaded.current);
-}
-
-fn identityFrom(app: *App, form: ?t.IdentityFields) void {
-    const values = form orelse return;
-    app.identity.set(app.gpa, .{ .name = values.name orelse "", .email = values.email orelse "" });
 }
 
 /// `path` is the current repository now, and one GitDesk knows.
@@ -205,17 +212,14 @@ fn repositoryAdded(app: *App, path: []const u8) void {
     app.setCurrent(path);
 }
 
-/// GitDesk forgot the repository `removed`, or the current one. If it was
-/// the current one, the first of the others is; its status comes with the
-/// result.
-fn repositoryRemoved(app: *App, removed: ?[]const u8) void {
-    const path = removed orelse app.current.get() orelse return;
+/// GitDesk forgot a repository, and the one the request named is current;
+/// its status comes with the result.
+fn repositoryRemoved(app: *App, removed: t.RemoveRepositoryRequest) void {
     var rest: std.ArrayList([]const u8) = .empty;
     defer rest.deinit(app.gpa);
     for (app.repositoryList()) |known| {
-        if (!eql(known, path)) must(rest.append(app.gpa, known));
+        if (!eql(known, removed.repository)) must(rest.append(app.gpa, known));
     }
-    // What it returns, and `path`, may point into what is replaced next.
-    app.setCurrent(app.currentWithout(path));
+    app.setCurrent(removed.current);
     app.repositories.set(app.gpa, rest.items);
 }

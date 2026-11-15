@@ -9,8 +9,8 @@ work around go with it. Nothing changes for a shell.
 - **A hook is called for one case, known at compile time.** A hook that is about an operation, a
   view, a list, a form or a notification kind takes it as a `comptime` parameter and gets and
   returns the types the machine names for it: `prepare(arena, comptime op, call: Call(op))
-  Prepared(op)`, `apply(comptime op, call, result: ?M.ResultOf(op))`, `applyError(comptime op,
-  call, err)`, `onProgress(comptime op, call, data: M.ProgressOf(op))`, `subject(arena, comptime
+  Prepared(op)`, `apply(comptime op, call, result: ?M.ResultOf(op)) ?OpError`,
+  `applyError(comptime op, call, err)`, `onProgress(comptime op, call, data: M.ProgressOf(op))`, `subject(arena, comptime
   op, call) M.Subject`, `viewModel(arena, comptime view, params, running) M.ViewModelOf(view)`,
   `slice(arena, comptime view, comptime list, params, offset, limit) ?[]const M.ItemOf(list)`,
   `edit(comptime form, fields)`, `onOpen` and `onClose(comptime view, params)` and
@@ -66,7 +66,8 @@ work around go with it. Nothing changes for a shell.
   every operation of a chain would check a form again after the first operation changed what it
   is checked against.
 - **Hand `running` to every hook.** Only `state` and the view models read it in GitDesk. What a
-  reducer needs of its own request, the subject, is on the call.
+  reducer needs of its own request, the request and its subject, is on the call
+  ([ADR 0047](0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
 - **Build the live state once per message without telling when it is stale.** A route after an
   operation reads what `apply` just changed, so the runtime has to build it again there.
 

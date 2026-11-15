@@ -46,8 +46,8 @@ below them.
   `Op.RevertCommit`, `Op.ReorderCommits`, `Op.SquashCommits`, `Op.CreateTag` and `Op.DeleteTag`.
 - [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
   when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
-  operation. A refresh that finishes after a newer expansion of the same diff replaces it:
-  a reducer can't tell which of the two requests is newer.
+  operation. A refresh made while an expansion is in flight asks for the diff as it was shown
+  before, so its diff is dropped and the expansion's result is what shows.
 - [ ] **Discarding.** Single lines and hunks can't be discarded (`Git.Failed`). What is discarded
   is gone, not moved to the trash, and `Op.RemoveRepository` fails if it is asked to move the
   folder there: the trash is the platform's.
@@ -130,32 +130,15 @@ core as it is; the list decides the next change to `uim/`.
 
 ### A check that only exists at run time
 
-- **Which action led to an operation.** `Op.LoadDiff`, `Op.CopyToClipboard`, `Op.Merge`,
-  `Op.LoadCompare`, `Op.IgnorePath`, `Op.OpenExternal` and `Op.OpenConflictExternally` do
-  something else for each action that reaches them, so the app core compares `call.action`
-  (`src/app/requests.zig:219`, `src/app/requests.zig:293`, `src/app/requests.zig:319`,
-  `src/app/reducers.zig:106`). The machine knows which actions reach an operation; the app core
-  gets the enum of every action of the machine, and an action it forgets falls into `else`.
-- **The payload of an action.** `send` takes any case of `M.Payload`, and the case is named by
-  its type, not by the action (`test/journey_changes.zig`: `.{ .Path = .{ .path = … } }`). A
-  payload of another type is `rejected` at run time.
-- **A result can't be refused.** `apply` returns nothing (`uim/src/runtime.zig:1008`), so a
-  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:452`) and the machine
-  follows the operation's `then` as if it had worked.
-- **A request made and then refused.** `prepare` is where the app core learns that a request is
-  made, and it changes the model there: the file whose diff is loaded is selected
-  (`src/app/requests.zig:334`). The runtime may still refuse a blocking or detached request as
-  `Busy` (`uim/src/runtime.zig:1171`); the app core hears of that in `applyError`, for a call
-  without a subject. It works because GitDesk's builders that change the model are those of
-  concurrent operations, which are never refused.
-- **A reducer can't read its request.** `apply` gets the call, not the request `prepare` made
-  for it, so a reducer that needs what the request said works it out again from the model:
-  which repository is current after a removal (`App.currentWithout`), how a diff is shown after
-  its settings are saved (`App.diffSettingsAfter`), and the values of a form that is still open
-  (`src/app/reducers.zig:21`). It agrees with the request only while the model stays as it was.
-  A diff is expanded if the action was `diff.expand` (`src/app/reducers.zig:149`), and a diff
-  that a refresh read again is compared with the selection (`src/app/reducers.zig:156`), not
-  with what was asked for.
+- **The payload of a call.** `call.payload` is an `M.Payload`, so a request builder reads the
+  choice of a dialog by its case and falls back with `else` (`src/app/requests.zig:61`,
+  `src/app/requests.zig:98`). The action is typed per operation; its payload is not.
+
+### Types the library builds
+
+- **A union a machine builds has no readable name.** A payload of the wrong type for an
+  action that takes several, such as `dialog.submit`, is a compile error that names
+  `compile.UnionOf(compile.EnumOf(&.{ … }))`, not the action (`uim/src/compile.zig:180`).
 
 ### The host and the C ABI
 
@@ -186,9 +169,10 @@ core as it is; the list decides the next change to `uim/`.
 - **The default executor and the default failure** answer with `typed.blank` values
   (`uim/src/sim.zig:206`, `:231`), which a core that checks its results refuses, so a world has
   to implement both for every operation.
-- **A journey has no way to read a request by its id.** The harness keeps the pointers
-  `takeStarted` returns, which are valid while the request is in flight
-  (`test/journey.zig:158`).
+- **Errors only the app core raises.** The simulator fails a request with any error of the
+  machine but the runtime's own and `Form.Invalid`, which it names by text
+  (`uim/src/sim.zig:678`). `Result.Invalid` is the app core's, so the world reports
+  `Git.Failed` in its place (`test/gitdesk_world.zig:620`).
 
 ### The C ABI from Swift
 

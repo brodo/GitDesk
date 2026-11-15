@@ -43,7 +43,6 @@ the values it carries are typed.
 ## Consequences
 
 - Two fields of the same name that mean different things need different names. GitDesk's
-  `Op.Merge` holds `mergeFrom`, as `from` is a line number elsewhere, and its operations hold the
-  unions their payloads have instead of `bytes`.
+  operations hold the unions their payloads have instead of `bytes`.
 - The generated file grows by a copy function per C struct.
 - A machine can't carry a value whose shape it doesn't know. Such a value needs a type first.

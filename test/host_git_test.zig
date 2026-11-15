@@ -159,7 +159,7 @@ const Core = struct {
     }
 
     /// Sends `action` and returns what is shown once nothing is in flight.
-    fn send(c: *Core, action: M.Action, payload: M.Payload) !*const Seen {
+    fn send(c: *Core, comptime action: M.Action, payload: M.PayloadOf(action)) !*const Seen {
         c.host.send(action, payload, null);
         return c.recorder.settle();
     }
@@ -178,7 +178,7 @@ const Core = struct {
 
     /// Opens the repository at `path` through its dialog.
     fn addRepository(c: *Core, path: []const u8) !*const Seen {
-        const dialog = try c.send(.@"repository.addLocal.open", .none);
+        const dialog = try c.send(.@"repository.addLocal.open", {});
         try expectEqual(.AddLocalRepositoryDialog, dialog.view);
         _ = try c.edit(.{ .AddLocalRepositoryDialog = .{ .path = path } });
         return c.send(.@"dialog.submit", .none);
@@ -187,7 +187,7 @@ const Core = struct {
     /// Commits the included files with `summary`.
     fn commit(c: *Core, summary: []const u8) !*const Seen {
         _ = try c.edit(.{ .CommitMessageForm = .{ .summary = summary } });
-        return c.send(.@"commit.submit", .{ .CommitSubmit = .{} });
+        return c.send(.@"commit.submit", .{});
     }
 };
 
@@ -231,7 +231,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqual(null, changes.diff);
 
         // Selecting a file loads its diff.
-        const selected = try c.send(.@"changes.file.select", .{ .Path = .{ .path = "a.txt" } });
+        const selected = try c.send(.@"changes.file.select", .{ .path = "a.txt" });
         const diff = selected.view_model.ChangesView.diff.?;
         try expectEqualStrings("a.txt", diff.path.?);
         try expect(diff.canExpand);
@@ -239,7 +239,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqual(null, selected.view_model.ChangesView.notice);
 
         // A commit of one of the two files: the other stays a change.
-        const excluded = try c.send(.@"changes.file.toggleInclude", .{ .Path = .{ .path = "b.txt" } });
+        const excluded = try c.send(.@"changes.file.toggleInclude", .{ .path = "b.txt" });
         try expect(!fileNamed(excluded.view_model.ChangesView.files.?, "b.txt").?.included);
         const committed = try c.commit("Change line six");
         try expectEqual(.ChangesView, committed.view);
@@ -253,7 +253,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expect(committed.can(.@"commit.undo"));
 
         // The commit is in the history.
-        const history = try c.send(.@"view.history", .none);
+        const history = try c.send(.@"view.history", {});
         try expectEqual(.HistoryView, history.view);
         const commits = history.view_model.HistoryView.commits.?;
         try expectEqual(.{ 2, 2 }, .{ commits.total, commits.loaded });
@@ -264,8 +264,8 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqualStrings("M\ta.txt\n", try s.git("work", &.{ "show", "--format=", "--name-status", "HEAD" }));
 
         // Undoing it brings the change and the message back.
-        _ = try c.send(.@"view.changes", .none);
-        const asked = try c.send(.@"commit.undo", .none);
+        _ = try c.send(.@"view.changes", {});
+        const asked = try c.send(.@"commit.undo", {});
         const undone = if (asked.view == .ChangesView) asked else try c.send(.@"dialog.submit", .none);
         try expectEqual(.ChangesView, undone.view);
         try expectEqual(2, undone.view_model.ChangesView.files.?.len);
@@ -304,7 +304,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
 
     // Back in the blank slate, the real one opens.
     var seen = refused;
-    while (seen.view != .NoRepositoriesView) seen = try c.send(.@"dialog.cancel", .none);
+    while (seen.view != .NoRepositoriesView) seen = try c.send(.@"dialog.cancel", {});
     try expectEqual(.ChangesView, (try c.addRepository(repo)).view);
 
     // A commit a hook refuses fails with what the hook printed, and the change stays.
@@ -316,18 +316,18 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     try expectEqual(1, failed.status.totalCommits);
 
     // The change is taken back behind the app's back: the status that comes with the diff says so.
-    while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", .none);
+    while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", {});
     try s.remove("work/.git/hooks/pre-commit");
     _ = try s.git("work", &.{ "checkout", "--quiet", "HEAD", "--", "a.txt" });
-    const gone = try c.send(.@"changes.file.select", .{ .Path = .{ .path = "a.txt" } });
+    const gone = try c.send(.@"changes.file.select", .{ .path = "a.txt" });
     try expectEqual(0, gone.status.changes.len);
     try expectEqual(null, gone.view_model.ChangesView.diff);
     try expectEqual(null, gone.view_model.ChangesView.notice);
 
     // No dialog shows the failure of a concurrent operation: it is a notice of the view.
-    _ = try c.send(.@"view.history", .none);
+    _ = try c.send(.@"view.history", {});
     const no_commit: []const []const u8 = &.{"0000000000000000000000000000000000000000"};
-    const unknown = try c.send(.@"commit.select", .{ .Shas = .{ .shas = no_commit } });
+    const unknown = try c.send(.@"commit.select", .{ .shas = no_commit });
     try expectEqual(.HistoryView, unknown.view);
     const notice = unknown.view_model.HistoryView.notice.?;
     try expectEqualStrings("Op.LoadDiff", notice.op);
@@ -369,7 +369,7 @@ test "fetch, pull and push against a remote, with a push the remote refuses" {
     try expect(!added.status.commits[0].pushed and added.status.commits[1].pushed);
 
     // Push: the commit is on the remote, and git's progress was shown on the way.
-    const pushed = try c.send(.@"remote.push", .none);
+    const pushed = try c.send(.@"remote.push", {});
     try expectEqual(null, pushed.failed);
     try expectEqual(.{ 0, 0 }, .{ pushed.status.ahead, pushed.status.behind });
     try expect(pushed.status.commits[0].pushed);
@@ -380,10 +380,10 @@ test "fetch, pull and push against a remote, with a push the remote refuses" {
     _ = try s.git("other", &.{ "pull", "--quiet", "--no-rebase", "origin", "main" });
     try s.commitFile("other", "c.txt", "c\n", "Add c");
     _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
-    const fetched = try c.send(.@"remote.fetch", .none);
+    const fetched = try c.send(.@"remote.fetch", {});
     try expectEqual(.{ 0, 1 }, .{ fetched.status.ahead, fetched.status.behind });
     try expect(!try s.exists("work/c.txt"));
-    const pulled = try c.send(.@"remote.pull", .none);
+    const pulled = try c.send(.@"remote.pull", {});
     try expectEqual(null, pulled.failed);
     try expectEqual(.{ 0, 0 }, .{ pulled.status.ahead, pulled.status.behind });
     try expectEqual(3, pulled.status.totalCommits);
@@ -396,7 +396,7 @@ test "fetch, pull and push against a remote, with a push the remote refuses" {
     try expectEqual(1, (try c.refresh(repo)).status.changes.len);
     const committed = try c.commit("Add e");
     try expectEqual(1, committed.status.ahead);
-    const rejected = try c.send(.@"remote.push", .none);
+    const rejected = try c.send(.@"remote.push", {});
     try expectEqual(.PushRejectedDialog, rejected.view);
     try expectEqualStrings("Git.PushRejected", rejected.failed.?);
     try expectEqual(1, rejected.status.ahead);
@@ -404,12 +404,12 @@ test "fetch, pull and push against a remote, with a push the remote refuses" {
 
     // A new branch is published with its upstream.
     var seen = rejected;
-    while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", .none);
+    while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", {});
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
     const on_topic = try c.refresh(repo);
     try expectEqualStrings("topic", on_topic.status.branch);
     try expect(on_topic.can(.@"branch.publish"));
-    const published = try c.send(.@"branch.publish", .none);
+    const published = try c.send(.@"branch.publish", {});
     try expectEqual(null, published.failed);
     try expectEqual(2, published.status.published.len);
     try expectEqualStrings("origin/topic\n", try s.git("work", &.{ "rev-parse", "--abbrev-ref", "topic@{upstream}" }));
@@ -437,7 +437,7 @@ test "a pull that ends in conflicts opens the conflicts, with the status git lef
     _ = try c.start();
     const added = try c.addRepository(try s.path("work"));
     try expectEqual(.{ 1, 1 }, .{ added.status.ahead, added.status.behind });
-    const pulled = try c.send(.@"remote.pull", .none);
+    const pulled = try c.send(.@"remote.pull", {});
     try expectEqual(.ConflictsDialog, pulled.view);
     try expectEqualStrings("Git.MergeConflict", pulled.failed.?);
     try expectEqual(.merge, pulled.status.operation.?);

@@ -267,7 +267,7 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     try std.testing.expectEqual(shown.view, rt.top().?.view);
     try std.testing.expect(shown.actions.len != 0);
     for (rt.availableActions()) |action| try std.testing.expect(rt.isAvailable(action));
-    _ = rt.send(shown.actions[0], .none, shown.revision);
+    _ = rt.sendAny(shown.actions[0], .none, shown.revision);
     _ = rt.takeStarted();
     _ = rt.refresh();
     inline for (@typeInfo(g.Task).@"enum".field_names) |name| _ = rt.startTask(@field(g.Task, name));

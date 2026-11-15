@@ -70,7 +70,7 @@ test "the first request names no repository, and waits without a view" {
     try expect(j.ev == .waiting);
     const request = try j.request(.@"Op.LoadAppState");
     try expectEqual(null, request.subject.?.repository);
-    j.send(.@"app.quit", .none);
+    j.send(.@"app.quit", {});
     try j.expectRejected(.busy);
 }
 
@@ -84,24 +84,37 @@ test "a failed start shows the error and can be tried again" {
     try expectEqualStrings("the settings can't be read", shown.@"error".?.cause);
     try expectEqual(null, shown.view_model.StartErrorView.activity);
 
-    j.send(.@"start.retry", .none);
+    j.send(.@"start.retry", {});
     try expectEqual(.@"Op.LoadAppState", (try j.shown()).busy.?);
     try expectEqual(1, (try j.shown()).view_model.StartErrorView.activity.?.len);
     try j.finish(.@"Op.LoadAppState", .{ .@"Op.LoadAppState" = j.appState(.{}) });
     try j.expectView(.ChangesView);
 }
 
-test "a result that holds what its type can't rule out is not applied" {
+test "a result that holds what its type can't rule out is refused, and goes the way of a failure" {
     const j = try Journey.begin();
     defer j.destroy();
     var loaded = j.appState(.{});
     loaded.repositories = &.{""};
     try j.finish(.@"Op.LoadAppState", .{ .@"Op.LoadAppState" = loaded });
     try expect(!j.state().app.hasRepositories);
-    const notice = (try j.shown()).view_model.WelcomeConfigureGit.notice.?;
-    try expectEqualStrings("Op.LoadAppState", notice.op);
+    try j.expectView(.StartErrorView);
+    const shown = try j.shown();
+    try expectEqual(.@"Result.Invalid", shown.@"error".?.name);
+    try expectEqualStrings("an item of repositories must not be empty", shown.@"error".?.cause);
+}
+
+test "a refused result of a concurrent request is a notice" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"app.activated", {});
+    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{ .status = j.status(.{ .branch = "" }) } });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings("main", j.app.st().branch); // the status is not taken
+    const notice = (try j.shown()).view_model.ChangesView.notice.?;
+    try expectEqualStrings("Op.RefreshStatus", notice.op);
     try expectEqualStrings("Result.Invalid", notice.@"error");
-    try expectEqualStrings("an item of repositories must not be empty", notice.cause);
+    try expectEqualStrings("branch must not be empty", notice.cause);
 }
 
 test "a status snapshot older than the one held is ignored" {
@@ -138,7 +151,7 @@ test "creating the first repository opens its changes" {
     const j = try Journey.start(.{ .blank = true });
     defer j.destroy();
     try j.expectView(.NoRepositoriesView);
-    j.send(.@"repository.create.open", .none);
+    j.send(.@"repository.create.open", {});
     try j.expectStack(&.{ .NoRepositoriesView, .CreateRepositoryDialog });
     try expect(!try j.can(.@"dialog.submit")); // it has no name yet
 
@@ -164,7 +177,7 @@ test "creating the first repository opens its changes" {
 test "a repository can't be created where GitDesk already has one" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"repository.create.open", .none);
+    j.send(.@"repository.create.open", {});
     j.edit(.{ .CreateRepositoryDialog = .{ .name = "demo", .path = "/r" } });
     const form = try j.form(.CreateRepositoryDialog);
     try expectEqualStrings("/r/demo already holds a repository", form.errors.name.?);
@@ -174,7 +187,7 @@ test "a repository can't be created where GitDesk already has one" {
 test "removing the last repository leads to the blank slate" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
     defer j.destroy();
-    j.send(.@"repository.remove.open", .none);
+    j.send(.@"repository.remove.open", {});
     const request = try j.request(.@"Op.RemoveRepository");
     try expectEqualStrings(demo, request.subject.?.repository.?);
     const remove = request.payload.@"Op.RemoveRepository";
@@ -190,7 +203,7 @@ test "removing the last repository leads to the blank slate" {
 test "removing the current repository shows the next one with its status at once" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"repository.addLocal.open", .none);
+    j.send(.@"repository.addLocal.open", {});
     j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/other " } });
     j.send(.@"dialog.submit", .none);
     const add = (try j.request(.@"Op.AddLocalRepository")).payload.@"Op.AddLocalRepository";
@@ -202,7 +215,7 @@ test "removing the current repository shows the next one with its status at once
     try j.finish(.@"Op.AddLocalRepository", .{ .@"Op.AddLocalRepository" = added });
     try expectEqualStrings("/r/other", j.app.current.get().?);
 
-    j.send(.@"repository.remove.open", .none);
+    j.send(.@"repository.remove.open", {});
     try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog }); // Settings › Prompts asks first
     j.send(.@"dialog.submit", .{ .RemoveRepositoryChoice = .{ .moveToTrash = true } });
     const remove = (try j.request(.@"Op.RemoveRepository")).payload.@"Op.RemoveRepository";
@@ -222,9 +235,9 @@ test "removing the current repository shows the next one with its status at once
 test "removing a repository that is not the current one leaves the current one" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
     defer j.destroy();
-    j.send(.@"repositoryList.toggle", .none);
-    j.send(.@"repository.contextMenu", .{ .Repository = .{ .repository = "/r/gone" } });
-    j.send(.@"repository.remove.open", .none);
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.contextMenu", .{ .repository = "/r/gone" });
+    j.send(.@"repository.remove.open", {});
     const remove = (try j.request(.@"Op.RemoveRepository")).payload.@"Op.RemoveRepository";
     try expectEqualStrings("/r/gone", remove.repository);
     try expectEqualStrings(demo, remove.current.?);

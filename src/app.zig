@@ -7,7 +7,8 @@
 //! - `prepare` turns an operation into one effect request, or into none
 //! - `subject` names the repository a request acts on
 //! - `apply`, `applyError` and `onExternal` fold results, errors and changes
-//!   from outside into the model
+//!   from outside into the model; a reducer reads its request from the call,
+//!   and `apply` refuses a result that breaks a rule of `app/check.zig`
 //! - `viewModel` and `slice` say what each view renders
 //! - `edit`, `onOpen` and `onClose` keep the values of the forms, and
 //!   `validate` checks them
@@ -76,6 +77,9 @@ pub const Selection = struct {
     diff_can_expand: bool = false,
     /// The diff that is shown, with its hunks.
     diff: Held(t.LoadedDiff) = .{},
+    /// The id of the request that read the diff that is shown: a refresh
+    /// made before it is older than what is shown.
+    diff_id: u64 = 0,
     /// The diff that is shown was expanded: hunk by hunk, or to the whole file.
     expanded: bool = false,
     whole_file: bool = false,
@@ -222,23 +226,6 @@ pub const App = struct {
         const sha = app.selection.commit.get() orelse return null;
         for (app.loadedCommits()) |commit| if (eql(commit.sha, sha)) return commit;
         return null;
-    }
-
-    /// The repository that is current once `removed` is forgotten: the current
-    /// one, or the first of the others if that is the one removed.
-    pub fn currentWithout(app: *const App, removed: []const u8) ?[]const u8 {
-        if (app.current.get()) |current| if (!eql(current, removed)) return current;
-        for (app.repositoryList()) |known| if (!eql(known, removed)) return known;
-        return null;
-    }
-
-    /// How a diff is shown once the call of Op.SaveDiffSettings with `params`
-    /// is done: the layout it names, or hidden white space the other way round.
-    pub fn diffSettingsAfter(app: *const App, params: t.SaveDiffSettingsParams) t.DiffSettings {
-        return .{
-            .layout = params.layout orelse app.layout,
-            .hideWhitespace = if (params.layout == null) !app.hide_whitespace else app.hide_whitespace,
-        };
     }
 
     /// What a repository is called in the UI: its alias, or the last part of its path.
@@ -409,7 +396,7 @@ pub const App = struct {
         if (check.problem(call.payload) orelse check.problem(call.params)) |why|
             return .{ .fail = .{ .name = .@"Input.Invalid", .cause = why } };
         if (app.recheck(a, op, call.form)) |invalid| return .{ .fail = invalid };
-        if (isLocal(op, call.action)) return .none;
+        if (isLocal(op, call)) return .none;
         const prepared = requests.build(a, op, app, call);
         // What is loading from now on was asked for as the model is now.
         if (prepared == .request) switch (op) {
@@ -445,15 +432,19 @@ pub const App = struct {
         return !same;
     }
 
-    pub fn apply(app: *App, comptime op: M.Operation, call: Rt.Call(op), result: ?M.ResultOf(op)) void {
-        if (app.dropped(op, call.subject)) return;
+    /// Folds a result into the model. A result that holds what its type
+    /// can't rule out is refused with `Result.Invalid`, and goes the way of
+    /// a failure (ADR 0038).
+    pub fn apply(app: *App, comptime op: M.Operation, call: Rt.Call(op), result: ?M.ResultOf(op)) ?OpError {
+        if (app.dropped(op, call.subject)) return null;
+        if (result) |r| if (check.problem(r)) |why| return .{ .name = .@"Result.Invalid", .cause = why };
         // It worked this time.
         if (app.notice.get()) |notice| if (eql(notice.op, @tagName(op))) app.notice.clear();
-        if (result) |r| if (check.problem(r)) |why| return app.setNotice(op, call.task, "Result.Invalid", why);
         // The status of such a result belongs to the repository it makes current.
         if (comptime isRepositoryOp(op)) reducers.reduce(op, app, call, result);
         if (result) |r| if (statusOf(r)) |status| app.takeStatus(status);
         if (comptime !isRepositoryOp(op)) reducers.reduce(op, app, call, result);
+        return null;
     }
 
     pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
@@ -538,6 +529,7 @@ pub const App = struct {
         app.selection.diff_shown = false;
         app.selection.diff_can_expand = false;
         app.selection.diff.clear();
+        app.selection.diff_id = 0;
         app.selection.expanded = false;
         app.selection.whole_file = false;
     }
@@ -604,9 +596,8 @@ pub const App = struct {
 
 // ---- what the operations are ----
 
-/// The app core does a call of `op` that `action` led to itself: no request
-/// leaves the core.
-pub fn isLocal(op: M.Operation, action: ?M.Action) bool {
+/// The app core does the call of `op` itself: no request leaves the core.
+pub fn isLocal(comptime op: M.Operation, call: Rt.Call(op)) bool {
     return switch (op) {
         .@"Op.UpdatePartialSelection",
         .@"Op.SetCommitOption",
@@ -614,7 +605,11 @@ pub fn isLocal(op: M.Operation, action: ?M.Action) bool {
         .@"Op.BeginAmend",
         .@"Op.StopAmend",
         => true,
-        .@"Op.LoadCompare" => action != .@"compare.branch.select",
+        // Only picking a branch compares; the other actions change what is shown of it.
+        .@"Op.LoadCompare" => switch (call.action) {
+            .@"compare.branch.select" => false,
+            .@"compare.clear", .@"compare.tab.ahead", .@"compare.tab.behind" => true,
+        },
         else => false,
     };
 }
