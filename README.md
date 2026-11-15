@@ -67,6 +67,9 @@ further along than the shell.
   action ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
+  A test reads every file of `src/` and of the library's `src/` and checks that it keeps to its
+  layer: what it imports and how much IO it does
+  ([ADR 0059](docs/adr/0059-a-test-checks-the-layers-from-the-source.md)).
 
 - **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
   builder and a reducer for every operation, a view model for every view and a validator for

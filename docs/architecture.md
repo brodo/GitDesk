@@ -157,6 +157,11 @@ The library's rule, applied to GitDesk:
 
 The levels are the library's. GitDesk's tests at each level:
 
+- Layers
+  - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
+    executors know no app core and no runtime; only `src/core.zig` puts them together; no file
+    reads the process ([ADR 0059](adr/0059-a-test-checks-the-layers-from-the-source.md))
+  - Uses: `test/layers_test.zig`, which lists every file of `src/` with its layer
 - App core
   - What: Journeys through GitDesk's machine: "pushing asks for `Op.Push {branch: main}`"
   - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host; the journeys are in

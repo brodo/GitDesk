@@ -97,12 +97,17 @@ below them.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on. The UI script is part of the app in every build.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`.
+- [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
+  checks that the Swift shell only draws views and reports what the user does.
 
 ## UI machine library (`uim/`)
 
 - [ ] **Record and replay a message log.** The runtime plus an app core is deterministic, which
   the simulator relies on, but nothing records the messages of a session or replays them, as a
   bug report would need.
+- [ ] **Layers by name, not by type.** `uim.layers` reads the names a file uses. A value of
+  `std.Io` that reaches a pure layer under another name, or IO behind a function pointer, is
+  not seen ([ADR 0059](docs/adr/0059-a-test-checks-the-layers-from-the-source.md)).
 
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 
