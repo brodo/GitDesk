@@ -355,7 +355,7 @@ fn merge(a: Allocator, app: *App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op
         return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
     return .{ .request = .{
         .branch = dupe(a, branch),
-        .strategy = if (values.strategy == .squash) .squash else .merge,
+        .strategy = if (values.mergeOrSquash == .squash) .squash else .merge,
     } };
 }
 

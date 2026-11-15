@@ -56,8 +56,10 @@ was read or passed, and the library owns the envelope of a form.
   `valid_form`, and whenever the model may have changed since: it keeps the result until a
   hook that can change the model runs. A form is valid when no field has an error.
 - **The app core owns the values of a form.** It keeps them through `edit`, `onOpen` and
-  `onClose`, presets them from the model and the view's params, and sets them in a reducer, as
-  the commit message after an undo. The commit message outlives its view.
+  `onClose`, opens a form with the params of its view
+  ([ADR 0066](0066-a-form-opens-with-the-params-of-its-view.md)), presets it from the model,
+  and sets the values in a reducer, as the commit message after an undo. The commit message
+  outlives its view.
 - **The form reaches the shell in the event.** A `shown` event carries the form of the top view
   as `<p>_form`: its id, `valid`, `edits`, `fields_len` errors and hints indexed by field
   (`NULL` for none; `<p>_<Form>_error` and `<p>_<Form>_hint` read them,

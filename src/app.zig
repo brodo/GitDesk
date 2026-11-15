@@ -333,35 +333,15 @@ pub const App = struct {
     }
 
     pub fn onOpen(app: *App, comptime view: M.View, params: M.ViewParamsOf(view)) void {
-        if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
-            app.forms.open(form);
-            // What the model knows: the identity from git's config, loaded at start.
-            switch (form) {
-                .WelcomeConfigureGit, .AppSettingsDialog => if (app.identity.get()) |identity| {
-                    app.forms.edit(form, .{ .name = identity.name, .email = identity.email });
-                },
-                else => {},
-            }
-            // What the view was opened with fills the fields of the same name.
-            const Fields = M.FieldsOf(form);
-            var opened_with: Fields = .{};
-            if (@TypeOf(params) != void) inline for (@typeInfo(Fields).@"struct".field_names) |field| {
-                if (comptime @hasField(@TypeOf(params), field) and
-                    @FieldType(@TypeOf(params), field) == @FieldType(Fields, field))
-                {
-                    @field(opened_with, field) = @field(params, field);
-                }
-            };
-            app.forms.edit(form, opened_with);
-        };
+        // The commit message outlives its view: it opens with the app core.
+        if (comptime M.formOf(view) != .CommitMessageForm) app.forms.openFor(view, params);
         switch (view) {
+            // What the model knows: the identity from git's config, loaded at start.
+            .WelcomeConfigureGit, .AppSettingsDialog => if (app.identity.get()) |identity| {
+                app.forms.edit(comptime M.formOf(view).?, .{ .name = identity.name, .email = identity.email });
+            },
             .CommitContextMenu => app.selection.commit.set(app.gpa, params.sha),
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
-            .MergeDialog => if (params.strategy) |strategy| switch (strategy) {
-                .merge => app.forms.edit(.MergeDialog, .{ .strategy = .merge }),
-                .squash => app.forms.edit(.MergeDialog, .{ .strategy = .squash }),
-                .rebase => {},
-            },
             else => {},
         }
     }

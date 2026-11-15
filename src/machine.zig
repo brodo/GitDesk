@@ -81,8 +81,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog) },
         // The default branch can't be deleted.
         .{ .name = .@"branch.delete.open", .do = .to(.DeleteBranchDialog), .when = .actsOnNonDefaultBranch },
-        .{ .name = .@"branch.merge.open", .do = .to(.MergeDialog), .params = .of(.{ .strategy = .merge }) },
-        .{ .name = .@"branch.squashMerge.open", .do = .to(.MergeDialog), .params = .of(.{ .strategy = .squash }) },
+        .{ .name = .@"branch.merge.open", .do = .to(.MergeDialog), .params = .of(.{ .mergeOrSquash = .merge }) },
+        .{
+            .name = .@"branch.squashMerge.open",
+            .do = .to(.MergeDialog),
+            .params = .of(.{ .mergeOrSquash = .squash }),
+        },
         .{ .name = .@"branch.rebase.open", .do = .to(.RebaseDialog) },
         .{
             .name = .@"branch.updateFromDefault",
@@ -641,7 +645,7 @@ pub const machine: uim.Machine = .{
             },
         },
         // Pick a branch to merge into the current branch; split button picks the strategy (params:
-        // strategy).
+        // mergeOrSquash).
         .{
             .name = .MergeDialog,
             .kind = .dialog,

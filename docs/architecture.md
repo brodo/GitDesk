@@ -181,8 +181,10 @@ The library's rule, applied to GitDesk:
   - Why: They survive restarts
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
-    fields type (`src/types.zig`); the app core presets it from the model and the view's params,
-    and sets it when a call is done: the summary after an undone commit or when amending starts.
+    fields type (`src/types.zig`) and the params of its view, each filling the field of its
+    name (`openFor`,
+    [ADR 0066](adr/0066-a-form-opens-with-the-params-of-its-view.md)); the app core presets it
+    from the model after, and sets it when a call is done: the summary after an undone commit or when amending starts.
     The commit message outlives `ChangesView`; another form is forgotten when its view closes
   - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
     and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them

@@ -13,7 +13,9 @@ GitDesk lists every form a second time, as a field of a struct, and its starting
   an app core writes no merge per form.
 - **A fields type says what its form starts with.** It may declare
   `pub const initial: @This()`; a form without one starts with every field null. `open` sets
-  the form to it, and an app core that presets a form from its model sets the fields after.
+  the form to it, `openFor` sets it to it and the params of the view
+  ([ADR 0066](0066-a-form-opens-with-the-params-of-its-view.md)), and an app core that
+  presets a form from its model sets the fields after.
   `FormStore(M).initial(form)` is that value, for a request builder that reads a form that is
   not open. Forms of one fields type start alike.
 - **The store is a field of the app core, not of the runtime.** `validate`, the request

@@ -238,9 +238,9 @@ pub const MergeOrSquash = enum { merge, squash };
 
 pub const MergeFields = struct {
     branch: ?[]const u8 = null,
-    strategy: ?MergeOrSquash = null,
+    mergeOrSquash: ?MergeOrSquash = null,
 
-    pub const initial: MergeFields = .{ .strategy = .merge };
+    pub const initial: MergeFields = .{ .mergeOrSquash = .merge };
 };
 
 pub const Prompts = struct {
@@ -592,9 +592,10 @@ pub const DeleteBranchChoice = struct {
     deleteRemote: ?bool = null,
 };
 
+/// What the merge dialog opens with: each fills the field of its name.
 pub const MergeParams = struct {
     branch: ?[]const u8 = null,
-    strategy: ?MergeStrategy = null,
+    mergeOrSquash: ?MergeOrSquash = null,
 };
 
 pub const ConflictsModel = struct {

@@ -219,7 +219,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     defer j.destroy();
     j.send(.@"branch.merge.open", {});
     var form = try j.form(.MergeDialog);
-    try expectEqual(.merge, form.fields.strategy.?);
+    try expectEqual(.merge, form.fields.mergeOrSquash.?);
     try expectEqualStrings("Choose a branch", form.errors.branch.?);
     j.edit(.{ .MergeDialog = .{ .branch = "main" } });
     form = try j.form(.MergeDialog);
@@ -297,6 +297,7 @@ test "a squash merge sends its strategy" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.squashMerge.open", {});
+    try expectEqual(.squash, (try j.form(.MergeDialog)).fields.mergeOrSquash.?);
     j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     try expectEqual(.squash, (try j.request(.@"Op.Merge")).request.@"Op.Merge".strategy);

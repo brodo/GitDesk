@@ -141,7 +141,8 @@ below them.
   that the library's checks refuse. Nothing tests what Zig's compiler, the C ABI or the header
   refuse: an unknown target, a type without a C layout, two things that need one C name, an
   executor whose `run` has the wrong form for `Executor.typed` or `Host.routesOf`
-  (`uim/src/host.zig`, `requireRun`).
+  (`uim/src/host.zig`, `requireRun`), a param of a view whose form has a field of its name and
+  another type (`uim/src/form_store.zig`, `checkParams`).
 
 ### Open questions
 
@@ -159,16 +160,12 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **The request of a step as one of all effects** (open). `call.effect` is the effect of
   `call.step` as an `M.Effect`, but nothing gives its request as an `M.Request`, so words common
   to the effects of every operation build it with `@unionInit` (`requestOf`, `src/app/steps.zig`).
-- [ ] **A form preset from its view's params**
-  ([ADR 0066](docs/adr/0066-a-form-opens-with-the-params-of-its-view.md)). `onOpen` copies each param of the view
-  into the field of the same name and type by hand (`src/app.zig:335`), a loop any app core
-  whose dialogs open with what they are about would write again.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
 - [ ] **A helper of `step` and of another hook of a call** (open). `step` gets the call as
   `StepCall(op)` and the other hooks as `Call(op)`, two types with the same fields but `kept`
-  and `keep`, so a function both call takes `call: anytype` (`failed`, `src/app.zig:462`).
+  and `keep`, so a function both call takes `call: anytype` (`failed`, `src/app.zig:442`).
 - [ ] **`call.request` in `step`** (open). `StepCall(op).request` is optional as in `Call(op)`,
   though `prepare` has made it by the first step, so each step reads `call.request.?`
   (`src/app/steps.zig`).
