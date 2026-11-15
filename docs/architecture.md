@@ -33,7 +33,8 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
   ([ADR 0042](adr/0042-executors-run-the-git-command-line.md)). GitDesk is a client for plain
   git, so there is no executor for a hosting service's API and no account
   ([ADR 0041](adr/0041-gitdesk-is-a-client-for-plain-git.md))
-- Shells: AppKit, WinUI 3 and GTK
+- Shells: AppKit, WinUI 3 and GTK. The AppKit shell exists, in `shells/macos`
+  ([ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md))
 
 ## 2. The message cycle
 
@@ -160,6 +161,10 @@ The levels are the library's. GitDesk's tests at each level:
 - C ABI
   - What: A shell reaches the changes of a real repository through the `gd_` functions
   - Uses: `test/abi_test.zig`, which calls them through the header as a C compiler reads it
+- Shell
+  - What: The macOS app through a first session: the onboarding, a repository, a diff, a commit
+  - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script. It is not
+    part of `zig build test`
 - Concurrency
   - What: The work of one repository runs one piece at a time, that of two at the same time
   - Uses: The tests in `src/exec/queue.zig`
@@ -226,6 +231,34 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **Typed executors.** The machine names the Zig types of each operation's request and result
   and of each error's data. GitDesk's executors are written on them with `Executor.typed`, so one that returns the wrong shape doesn't compile
   ([ADR 0036](adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
+
+### 6.6 The macOS shell
+
+Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
+
+- **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
+  `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
+  builds both and wraps the app as `shells/macos/.build/GitDesk.app`; `zig build run` runs it.
+- **Bridge.** `Bridge.swift` owns the `gd_core`. Each callback copies its event or effect into
+  the Swift values of `Values.swift` on the core thread and queues the copy for the main
+  thread; of the `shown` events that wait, the newest is kept. Every message carries the
+  revision and the view of the `shown` delivered last. `gd_slice` is called on the main thread.
+- **Views.** `Shell.swift` shows the main view of the last event, a sheet for a dialog, an
+  `NSMenu` for the menu of a changed file, and an overlay while the event names a blocking
+  operation. It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
+  `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Any other view is a sheet that
+  can only be closed.
+- **The changes view** lists the files with a checkbox each, the diff of the selected file and
+  the commit form. The diff is a table that makes views for the rows on screen: the event
+  carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
+  header of a hunk has a button for each direction of `diff.expand`.
+- **Rules.** A control is enabled if the event lists its action. A field of a form sends an
+  edit with every keystroke and shows the value and the error the core answers with.
+- **Effects.** The shell copies text to the clipboard and opens a path in Finder, the default
+  program, the editor for plain text or Terminal. It fails every other effect at once.
+- **Becoming active.** The shell sends `app.activated` when the app becomes active and the
+  event lists the action.
+- **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
 
 ## 7. Requests beside the user, cancelling, typed requests and long lists
 

@@ -36,8 +36,9 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 
 ## State of the implementation
 
-GitDesk can't be run as an app yet: no shell exists. What exists is its design and its core, a
-library with a C ABI that a shell links.
+GitDesk runs on macOS as a first slice: the onboarding, adding a local repository, its changed
+files, the diff of a file and a commit. Its core, a library with a C ABI that a shell links, is
+further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 60 operations,
   15 forms and one background task (`AutoFetch`). It compiles, so it passes the library's checks.
@@ -69,6 +70,13 @@ library with a C ABI that a shell links.
   `libgitdesk.a`, a dynamic library and `gitdesk.h`. Tests drive it from the first start to a
   commit through the host, and to the changes of a real repository through the C functions.
 
+- **The macOS shell** (`shells/macos`) is a Swift package with AppKit views for that slice: the
+  onboarding, the blank slate, the dialog that adds a local repository, the changes view with
+  the file list, the diff as a virtualized list and the commit form, the error dialog and the
+  state of a blocking operation. One file bridges the core's callbacks to the main thread
+  ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells
+  the core when the app becomes active, so a change made elsewhere shows.
+
 Not there yet:
 
 - **Executors for the other git operations**: cloning, branches, merging, rebasing, conflicts,
@@ -77,7 +85,8 @@ Not there yet:
 - **A file watcher.** A change made outside GitDesk shows when the shell says the app became
   active again ([ADR 0044](docs/adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)),
   or after the next operation.
-- **The shells.** None of the three exists.
+- **The shells.** The macOS shell draws four of the 57 views and has no menus; any other view
+  is a sheet that can only be closed. The Windows and the Linux shell don't exist.
 - **Several windows** ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
   are decided but not implemented in the library.
 
@@ -88,6 +97,7 @@ Not there yet:
 - `docs/`: GitDesk's architecture, ADRs and the UI catalog
 - `src/`: GitDesk's machine, its types and its app core; `src/core.zig` is the core as a
   library with the C ABI, and `src/exec/` its executors
+- `shells/macos/`: The macOS shell, a Swift package
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
   simulation with a fake git, and the executors, the host and the C ABI against real git
@@ -105,6 +115,25 @@ zig build test
 ```bash
 cd uim; zig build test
 ```
+
+### Running the app on macOS
+
+It needs Xcode's Swift toolchain. One command builds the core and the shell and runs GitDesk:
+
+```bash
+zig build run
+```
+
+`zig build shell` builds it without running it, as `shells/macos/.build/GitDesk.app`. To try it
+without touching the state of an installed GitDesk or your global git config, give it a folder
+and a config file of its own:
+
+```bash
+GITDESK_STATE_DIR=/tmp/gitdesk/state GIT_CONFIG_GLOBAL=/tmp/gitdesk/gitconfig zig build run
+```
+
+`shells/macos/smoke.sh` runs a first session of the built app without a person, in a temporary
+folder: the onboarding, a repository, a diff and a commit, with a PNG of each step.
 
 Other build steps:
 

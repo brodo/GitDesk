@@ -96,6 +96,17 @@ pub fn build(b: *std.Build) void {
     }
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
 
+    // The macOS shell, a Swift package that links the static library and reads the header.
+    if (target.result.os.tag == .macos) {
+        const build_shell = b.addSystemCommand(&.{"shells/macos/build.sh"});
+        build_shell.step.dependOn(b.getInstallStep());
+        b.step("shell", "Build the macOS shell on the core, as shells/macos/.build/GitDesk.app")
+            .dependOn(&build_shell.step);
+        const run_shell = b.addSystemCommand(&.{"shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk"});
+        run_shell.step.dependOn(&build_shell.step);
+        b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
+    }
+
     // The executors against real git in temporary repositories, through a host and through
     // the exported C functions.
     const core_tests = b.addTest(.{

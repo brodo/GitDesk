@@ -72,6 +72,29 @@ below them.
 - [ ] **Windows.** The executors are written for it (the environment, `git.exe`, `%APPDATA%`)
   but have only run on macOS, and the test through the C functions is skipped there.
 
+## macOS shell (`shells/macos`)
+
+- [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
+  `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Every other view is a sheet with
+  its name and a button that closes it, so the history, branches, the remote, settings and
+  every confirmation are out of reach. There are no menus beside Quit and Edit, no toolbar and
+  no keyboard shortcuts.
+- [ ] **The changes view.** No "include all" checkbox, no filter, no undo of the last commit
+  (its prompt is a dialog the shell doesn't draw), no discard or ignore in the menu of a file,
+  no including of lines or hunks, no split layout, no banner of a merge in progress. A long
+  line of a diff is cut off at the edge: the list doesn't scroll sideways. The description of
+  a commit is a one-line field.
+- [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
+  copy something, and so the effects behind them, were never clicked: the UI script can't
+  drive a panel another process draws, and the effects reach outside the app.
+- [ ] **Activity.** A request beside the user (a diff that loads, a refresh) shows nothing; only
+  a blocking operation has an overlay. Progress and cancelling have no view.
+- [ ] **A failed effect is `Git.Failed`.** The machine has no error for "the shell could not do
+  it", so an effect this shell doesn't run fails with a git error and a cause that says so.
+- [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
+  built on. The UI script is part of the app in every build.
+- [ ] **The smoke test** is a script beside the package, not a step of `zig build test`.
+
 ## UI machine library (`uim/`)
 
 ### Several windows ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
@@ -166,3 +189,43 @@ core as it is; the list decides the next change to `uim/`.
 - **A journey has no way to read a request by its id.** The harness keeps the pointers
   `takeStarted` returns, which are valid while the request is in flight
   (`test/journey.zig:158`).
+
+### The C ABI from Swift
+
+Where the C-struct ABI ([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md)) made the
+macOS shell write something once per type. The shell is finished as it is. Of its about 1,580
+lines of Swift without the UI script, about 300 are copying written by hand: 250 in
+`shells/macos/Sources/GitDesk/Values.swift`, which is nothing else, and 50 in the message
+functions of `Bridge.swift`. They read or build about 20 of the header's 122 structs: 4 of the
+17 view-model types, 3 of the 15 forms, 3 payloads of actions and the payloads of 2 effects.
+
+- **A `const void *` is cast by hand, by its id.** The view model of an event is read with a
+  `switch` over the view (`Values.swift:227`), and the views that share `gd_ViewModel` are
+  listed by name (`Values.swift:238`); the payload of an effect with a `switch` over the
+  operation (`Values.swift:284`); the items of a window by the list that was asked for
+  (`Bridge.swift:178`). The header says which struct belongs to which id in a comment, which
+  no compiler reads: a wrong cast compiles and reads garbage.
+- **Every struct is copied field by field** (`Values.swift:75` and each `init(_:)` after it). A
+  `?T` is two fields, `has_x` and `x`, and each use repeats the test (`Values.swift:204`); a
+  list is a pointer and a count that must not be read at 0, behind one helper
+  (`Values.swift:63`).
+- **Forms of one shape are three structs.** `gd_IdentityForm`, `gd_PathForm` and
+  `gd_CommitMessageForm` differ in their fields type alone, so the same initializer is written
+  three times (`Values.swift:104`) and a function per fields type turns the fields into text
+  by name (`Values.swift:122`).
+- **An edit of one field fills a struct of all of them.** `gd_edit` takes the fields struct of
+  its form with one `has_x` set, so there is a case per form and field (`Bridge.swift:124`),
+  and nothing ties the id of the form to the struct beside it.
+- **A payload is a struct per action**, built by hand and passed as a pointer with the action's
+  id (`Bridge.swift:101`, `:110`), also for a payload that says nothing (`Bridge.swift:116`).
+  The wrong struct for an action compiles.
+- **Ids are untyped numbers.** The constants are anonymous C enums, which Swift reads as `Int`,
+  while the fields and the functions take `uint32_t`: every constant is converted where it is
+  used (`Values.swift:14`), and a view id passes for an action id.
+- **The name tables are tuples in Swift.** `gd_view_names` and the others are C arrays without
+  a length Swift could index, so a name is read through raw memory (`Values.swift:45`).
+- **An event doesn't say which edits it includes.** Each keystroke is an edit and comes back
+  as a `shown` with the value, after the user has typed on. The field keeps what it sent to
+  tell such an echo from a value the core set (`shells/macos/Sources/GitDesk/Controls.swift:24`).
+- **The context of the callbacks is needed before the object that owns the core exists**, so
+  it is a box that is filled afterwards (`Bridge.swift:48`).

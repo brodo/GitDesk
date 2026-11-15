@@ -1,0 +1,5 @@
+// The C ABI of the core, as `zig build` writes it. The header is not checked in.
+module CGitDesk {
+    header "../../../../zig-out/include/gitdesk.h"
+    export *
+}
