@@ -1,7 +1,7 @@
 # The simulator says where a value goes, and invents no result
 
 A world's `execute` answers an effect, not an operation
-([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
 The rest stands.
 
 The simulator asks a world for the values a user could pick, runs requests through it and

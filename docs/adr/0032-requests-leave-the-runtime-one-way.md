@@ -7,7 +7,7 @@ had a case for an event that never reaches a shell.
 
 Every request a message starts is returned by `takeStarted`, in any mode: the first effect of a
 call, and the next one after a `resolve`
-([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
 A message returns the
 event the shell sees: `shown`, with the blocking request in `running` while the machine waits for one,
 `rejected`, `finished` or `failed`. While the machine waits and no view is open yet, as it can at

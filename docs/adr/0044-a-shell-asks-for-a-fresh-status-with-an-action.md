@@ -5,7 +5,7 @@ the global action `app.activated`, which starts `Op.RefreshStatus`.
 
 - **`Op.RefreshStatus` is a concurrent operation with an executor.** Its subject is the current
   repository, so it waits for the calls before it on that repository like every other git
-  work ([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)). It
+  work ([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)). It
   reads a status snapshot, which the app core takes like the status of any result.
 - **It reads the diff that is shown again.** The request holds the request of the diff of the
   working tree that is shown, as it is shown, expanded or not. The executor reads it if its

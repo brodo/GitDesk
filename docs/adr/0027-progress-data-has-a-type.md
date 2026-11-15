@@ -1,7 +1,7 @@
 # Progress data has a type
 
 The type is an effect's, not an operation's
-([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
 The rest stands.
 
 A request in flight reports progress with data, such as a phase and a percentage. The machine

@@ -6,7 +6,7 @@ on it. The app core keeps its record of a request in flight under the request's 
 call carries, and it is told about every request's end, including one that a newer request
 replaced (`Superseded`). The runtime reads the subject for one thing: the calls of one subject
 run one at a time
-([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
 
 ## Considered options
 

@@ -21,7 +21,7 @@ names.
   is gone, the command fails; it never acts on a repository that happens to be around it.
 - **An executor runs one effect**: about one git command, or one read of several such as the
   status. Which effect follows which is the app core's
-  ([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+  ([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
 - **One call per repository at a time.** The runtime runs the calls of one subject one after
   the other, in the order they were made, so the steps of two calls never mix. The work of
   different repositories runs at the same time. The executors hold no lock.

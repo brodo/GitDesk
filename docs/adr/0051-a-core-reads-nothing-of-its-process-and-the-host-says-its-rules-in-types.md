@@ -2,7 +2,7 @@
 
 An executor's `run` takes an effect where this says an operation, and the environment of git is
 built once per repository without a queue
-([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
 The rest stands.
 
 A core reads nothing of the process it runs in: what it uses of the shell's environment, the

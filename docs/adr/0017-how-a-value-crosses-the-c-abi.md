@@ -34,7 +34,7 @@ changed how ints and maps cross and where the structs come from.
     and a list of lists or of `?T` gets a struct of its own
   - `?T` has a `has_x` flag in front of the field
   - a tagged union is a tag and a pointer per case that holds a value
-    ([ADR 0060](0060-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md))
+    ([ADR 0061](0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md))
   - a struct that holds itself through `?*const T` has a pointer there, null when absent
   - an enum as a whole value is a pointer to its `uint32_t`
   - a struct without fields has nothing to pass, so its pointer is null; where another struct

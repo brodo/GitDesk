@@ -2,7 +2,7 @@
 
 The reducer is the hook `step`, which folds the outcome of each effect and refuses a result by
 failing the operation
-([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md));
+([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md));
 that a call carries its request, and what `Call(op).action` names, stand.
 
 A reducer got the call and the result, not the request `prepare` made, so GitDesk's app core

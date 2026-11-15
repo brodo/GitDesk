@@ -29,7 +29,7 @@ below them.
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
   through `uim.Host` with the fake git on threads yet.
 - [ ] **The steps of an operation in the app core**
-  ([ADR 0059](docs/adr/0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+  ([ADR 0060](docs/adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
   An operation makes one request and its executor does every step, so no journey and no seed
   runs the order of a commit: the fake git of `test/gitdesk_world.zig` does it a second time.
   The library has no effects, no `step` hook and no order of calls by subject. Spike the types
@@ -104,6 +104,8 @@ below them.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on. The UI script is part of the app in every build.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`.
+- [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
+  checks that the Swift shell only draws views and reports what the user does.
 
 ## UI machine library (`uim/`)
 
@@ -111,13 +113,16 @@ below them.
   the simulator relies on, but nothing records the messages of a session or replays them, as a
   bug report would need.
 - [ ] **Tagged unions across the C ABI**
-  ([ADR 0060](docs/adr/0060-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)).
+  ([ADR 0061](docs/adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)).
   A `union(enum)` has no C layout yet, so a value that is one of several things is an enum
   beside optional fields, as GitDesk's `DiffArea` beside its `diff`.
 - [ ] **Reading hooks on a const app core**
-  ([ADR 0061](docs/adr/0061-a-hook-that-only-reads-gets-a-const-app-core.md)). `App.of` calls
+  ([ADR 0062](docs/adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md)). `App.of` calls
   `state`, `viewModel`, `validate`, `doing`, `slice` and `subject` on a `*T`, and GitDesk's
   take `*App`: that they change nothing is only said.
+- [ ] **Layers by name, not by type.** `uim.layers` reads the names a file uses. A value of
+  `std.Io` that reaches a pure layer under another name, or IO behind a function pointer, is
+  not seen ([ADR 0059](docs/adr/0059-a-test-checks-the-layers-from-the-source.md)).
 
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 

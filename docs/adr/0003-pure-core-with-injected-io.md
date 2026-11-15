@@ -2,7 +2,7 @@
 
 The runtime and the app core do no IO. An operation is steps the app core orders, and each step
 is one effect request, which an injected executor runs and resolves
-([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
 That makes the whole core testable by resolving requests by hand, with no git and no UI.
 
 The idea comes from [Crux](https://github.com/redbadger/crux), but GitDesk splits the IO
@@ -16,7 +16,7 @@ platform effects such as the clipboard, opening URLs and file pickers run in the
   repositories.
 - **All IO in the shells, as in Crux.** The git logic would then be written three times.
 - **One request per operation, the steps in the executor.** Fewer test steps, but the order of
-  the steps is then logic outside the core, which ADR 0059 refuses.
+  the steps is then logic outside the core, which ADR 0060 refuses.
 
 ## Consequences
 
