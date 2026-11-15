@@ -1,7 +1,7 @@
 # Executors run the git command line, one repository at a time
 
 GitDesk's executors do their git work by running the `git` command line as a child process in
-the repository the request's subject names. The git commands of one repository run one after the
+the repository the request's subject names. The calls of one repository run one after the
 other, and what GitDesk remembers between sessions is one JSON file in a folder the shell
 names.
 
@@ -19,15 +19,18 @@ names.
 - **git looks for a repository in the working tree and not above it.** A command runs with
   `GIT_CEILING_DIRECTORIES` set to the folder that holds the working tree. If the working tree
   is gone, the command fails; it never acts on a repository that happens to be around it.
-- **One queue per repository.** An executor takes the turn of its repository, runs its commands,
-  reads the status snapshot and gives the turn back. The work of different repositories runs at
-  the same time. The queue is a lock per path of a working tree, so the order of two pieces of
-  work that wait is not fixed.
-- **A status snapshot is numbered in its turn.** The `version` of a snapshot counts the
-  snapshots of its repository since the core was created, so a higher version was read later.
+- **An executor runs one effect**: about one git command, or one read of several such as the
+  status. Which effect follows which is the app core's
+  ([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+- **One call per repository at a time.** The runtime runs the calls of one subject one after
+  the other, in the order they were made, so the steps of two calls never mix. The work of
+  different repositories runs at the same time. The executors hold no lock.
+- **A status snapshot is numbered by the executor that reads it.** The `version` of a snapshot
+  counts the snapshots of its repository since the core was created, so a higher version was
+  read later.
 - **`AutoFetch` is skipped, not queued.** The task starts only while `remoteStatus` is not
-  `busy`, which the machine checks. A fetch that does start waits for its turn like any other
-  work, behind a commit for example.
+  `busy`, which the machine checks. A fetch that does start waits for the calls before it like
+  any other work, behind a commit for example.
 - **The app's state is `state.json`** in the folder the shell names in `gd_settings`
   ([ADR 0048](0048-a-core-gets-settings-and-a-job-needs-no-host.md)), where the shell's platform
   keeps the data of an app, such as `~/Library/Application Support/GitDesk` on macOS. It holds whether the onboarding is done, the repositories, the current one, their aliases and
@@ -43,13 +46,12 @@ names.
   reason.
 - **Parse what git prints for people.** It is there for every command, but it changes with the
   version and the language of git.
-- **One queue for all repositories.** Simpler, but a clone or a fetch of one repository would
-  hold up a commit in another.
-- **No queue, and rely on git's own locks.** Two commands that both want `index.lock` fail
+- **One call at a time for all repositories.** Simpler, but a clone or a fetch of one
+  repository would hold up a commit in another.
+- **No order, and rely on git's own locks.** Two commands that both want `index.lock` fail
   instead of waiting, and the user would see "another git process seems to be running".
-- **A queue with a fixed order**, a list of waiting work per repository. The app core doesn't
-  depend on the order: a blocking operation has the one slot of the runtime, and snapshot
-  versions sort out the rest. A lock is less code.
+- **A lock per repository in the executors.** It holds while one executor runs, not across the
+  steps of a call, and no seed of the simulation can order it.
 - **Queue `AutoFetch` behind a running remote operation.** It would fetch right after a push or
   a pull, which has just talked to the remote.
 - **The state in git's config or in a database.** A file GitDesk writes whole is the least to
@@ -65,5 +67,5 @@ names.
   config home in which git reads no config of the user.
 - A test, or a shell that wants its own place, names the folder in `gd_settings`.
 - Snapshot versions start again when the core is created, as the model does.
-- A command of the user in a terminal is not in the queue. git's own locks decide between it and
+- A command of the user in a terminal is no call of the core. git's own locks decide between it and
   GitDesk, and the loser fails with git's message.

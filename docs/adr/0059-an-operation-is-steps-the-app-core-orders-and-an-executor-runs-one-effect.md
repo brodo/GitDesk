@@ -80,9 +80,8 @@ calls. A journey reads: "committing asks for `Git.ResetIndex`, then `Git.Add {pa
 - An error needs no status as its data where `step` reads the status before it fails the
   operation.
 - The request a shell sees of an effect is the effect's, not the operation's.
-- [ADR 0003](0003-pure-core-with-injected-io.md),
-  [ADR 0007](0007-foreground-and-background-requests.md),
-  [ADR 0010](0010-operation-modes.md), [ADR 0032](0032-requests-leave-the-runtime-one-way.md)
-  and [ADR 0042](0042-executors-run-the-git-command-line.md) speak of one request per
-  operation and of executors that do several steps; they are brought in line with this one
-  when it is built.
+- This replaces "one request per operation" of
+  [ADR 0003](0003-pure-core-with-injected-io.md), the queue per repository of
+  [ADR 0042](0042-executors-run-the-git-command-line.md), and `apply` with its result of an
+  operation in [ADR 0039](0039-a-hook-is-called-with-the-types-of-its-case.md) and
+  [ADR 0047](0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md).

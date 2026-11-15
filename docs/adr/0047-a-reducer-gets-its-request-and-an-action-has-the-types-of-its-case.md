@@ -1,5 +1,10 @@
 # A reducer gets its request, and an action has the types of its case
 
+The reducer is the hook `step`, which folds the outcome of each effect and refuses a result by
+failing the operation
+([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md));
+that a call carries its request, and what `Call(op).action` names, stand.
+
 A reducer got the call and the result, not the request `prepare` made, so GitDesk's app core
 worked the request out again from the model, and it could not refuse a result. The action of a
 call was any action of the machine, and `send` took any payload. Now a call carries its request

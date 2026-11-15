@@ -19,8 +19,10 @@ What happens to a value that breaks a rule depends on where it comes from:
 - **A payload, and the params of a call.** `prepare` fails the operation with the error
   `Input.Invalid`, which the machine declares, before any request is made. It is routed like any
   other error, so the user sees a dialog. A correct shell never sends such a payload.
-- **A result.** `apply` refuses it with the error `Result.Invalid`, which the machine declares,
-  and what was wrong: no status is taken and no reducer runs, and the operation goes the way of
+- **A result.** `step` refuses the result of an effect
+  ([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md))
+  with the error `Result.Invalid`, which the machine declares,
+  and what was wrong: no status is taken and no further step runs, and the operation goes the way of
   a failure, to its error route or, for a concurrent request, to a notice
   ([ADR 0047](0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
 - **The data of an error.** Its status is not taken.

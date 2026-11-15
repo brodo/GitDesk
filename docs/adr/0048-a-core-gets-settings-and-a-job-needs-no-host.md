@@ -1,5 +1,9 @@
 # A core gets settings, and a job needs no host
 
+An executor, a route and a job are of an effect, not of an operation
+([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)):
+`Host.routesOf(effects, &impl)` and `TestJob(effect)`. The rest stands.
+
 A shell creates a core with settings of a type the machine names. One implementation serves many operations as typed executors,
 and a job reaches the outside through a small interface, so an executor runs in a test without
 a host.

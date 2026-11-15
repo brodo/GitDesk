@@ -5,7 +5,10 @@ concurrent one through `takeStarted`. The host ran the first, then asked the run
 for the event it could show, then ran the others. `snapshot` and the C ABI's event buffer each
 had a case for an event that never reaches a shell.
 
-Every request a message starts is returned by `takeStarted`, in any mode. A message returns the
+Every request a message starts is returned by `takeStarted`, in any mode: the first effect of a
+call, and the next one after a `resolve`
+([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+A message returns the
 event the shell sees: `shown`, with the blocking request in `running` while the machine waits for one,
 `rejected`, `finished` or `failed`. While the machine waits and no view is open yet, as it can at
 `start`, the event is `waiting`, which the host doesn't pass on.

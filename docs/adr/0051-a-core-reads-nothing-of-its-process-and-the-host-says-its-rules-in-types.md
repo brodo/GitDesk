@@ -1,5 +1,10 @@
 # A core reads nothing of its process, and the host says its rules in types
 
+An executor's `run` takes an effect where this says an operation, and the environment of git is
+built once per repository without a queue
+([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+The rest stands.
+
 A core reads nothing of the process it runs in: what it uses of the shell's environment, the
 shell hands it in the settings
 ([ADR 0056](0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)). Five rules

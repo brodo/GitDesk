@@ -1,5 +1,9 @@
 # The simulator says where a value goes, and invents no result
 
+A world's `execute` answers an effect, not an operation
+([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+The rest stands.
+
 The simulator asks a world for the values a user could pick, runs requests through it and
 fails them. In three places it guesses instead: it names a value by its field alone, it answers
 a request with a blank result, and it fails a request with an error no executor raises.

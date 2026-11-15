@@ -1,6 +1,8 @@
 # Each operation declares whether the machine waits for it: blocking, detached or concurrent
 
-An operation's `mode` in the machine file says what happens while its request runs. A `blocking`
+An operation's `mode` in the machine file says what happens while its call runs, whatever
+steps the call takes
+([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)). A `blocking`
 operation makes the machine wait, and its outcome navigates. A `detached` operation lets the user
 go on and only keeps other blocking and detached operations out; its `then` runs at once, and
 only a failure navigates later, by opening a dialog on top. A `concurrent` operation runs beside

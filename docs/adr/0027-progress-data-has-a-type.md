@@ -1,5 +1,9 @@
 # Progress data has a type
 
+The type is an effect's, not an operation's
+([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+The rest stands.
+
 A request in flight reports progress with data, such as a phase and a percentage. The machine
 declared no type for it, so it was the last value without one:
 [ADR 0025](0025-the-typed-core-has-one-context-and-no-dynamic-values.md) leaves no dynamic values

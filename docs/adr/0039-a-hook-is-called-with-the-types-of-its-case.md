@@ -1,5 +1,10 @@
 # A hook is called with the types of its case
 
+The result and the progress data a hook is handed are an effect's, in the hook `step`, which
+takes the place of `apply`
+([ADR 0059](0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md));
+that each hook has the types of its case stands.
+
 A hook of the app core took and returned tagged unions over the machine's views, operations,
 lists and forms. The compiler checked the type of each case, but not that a hook built or read
 the case it was called for, so the runtime checked that at run time and GitDesk's app core named
@@ -41,7 +46,8 @@ work around go with it. Nothing changes for a shell.
   id" of [ADR 0015](0015-requests-name-their-subject-and-are-tracked-by-id.md).
 - **The live state is built once per message,** and again after a hook that can change the
   model or when the requests in flight change. `state`, `viewModel` and `slice` must not change
-  the model.
+  the model, and get a const app core
+  ([ADR 0061](0061-a-hook-that-only-reads-gets-a-const-app-core.md)).
 - **`typed.clone` aborts when memory runs out,** like the runtime and the host
   ([ADR 0037](0037-the-runtime-aborts-without-memory-refuses-one-way-and-builds-nothing-at-run-time.md)),
   and returns its value.

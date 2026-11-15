@@ -33,8 +33,8 @@ below them.
   An operation makes one request and its executor does every step, so no journey and no seed
   runs the order of a commit: the fake git of `test/gitdesk_world.zig` does it a second time.
   The library has no effects, no `step` hook and no order of calls by subject. Spike the types
-  of `step` on a small machine in `uim/test/` first. ADR 0003, 0007, 0010, 0032 and 0042 and
-  the docs are brought in line when it is built.
+  of `step` on a small machine in `uim/test/` first. The older ADRs say it already; the docs
+  follow when it is built.
 
 ### Open questions
 
