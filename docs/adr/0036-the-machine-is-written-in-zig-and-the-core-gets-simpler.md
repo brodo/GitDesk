@@ -66,8 +66,6 @@ nothing goes because GitDesk's machine doesn't use it.
   logging. This replaces "events keep the names beside the ids" of
   [ADR 0034](0034-the-c-abi-takes-ids-not-names.md).
 
-Several windows stay planned ([ADR 0023](0023-windows-share-one-core-with-a-view-stack-each.md)).
-
 ## Considered options
 
 - **Keep Ziggy and cut only the unused parts.** The machine stays readable without Zig and the

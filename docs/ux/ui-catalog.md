@@ -730,9 +730,10 @@ conventions on top of it:
   behind, a `StatusResult`, declared in `error_data`.
 * **Prompts.** The `Prompt.*` routes read `settings.prompts.<key>` of the state and either show
   the `Confirm…Dialog` or run the operation straight away.
-* **Clearing a param.** `CherryPickDialog` holds the `sha` of the commit to pick. Its
-  `branch.new.open` clears it with a null constant, so the branch `CreateBranchDialog` creates
-  starts at the current branch, not at that commit.
+* **Two meanings, two names.** `CherryPickDialog` holds the `sha` of the commit to pick, and
+  `CreateBranchDialog` the `startPoint` of the branch it creates. `commit.createBranch` takes the
+  commit as its payload `startPoint`; `branch.new.open` of `CherryPickDialog` hands no
+  `startPoint` on, so that branch starts at the current branch, not at the commit to pick.
 * **Forms.** Each form step has its own form id, a field of the state's `forms`, and its submit
   has `valid_form = true`. The commit form is `CommitMessageForm` on `ChangesView`. The rules live in the
   core (see the format spec, section 9).

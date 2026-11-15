@@ -42,8 +42,8 @@ final class Shown {
     var error: (name: String, cause: String)? {
         c.error.map { (text(gd_error_name($0.pointee.error_id)), text($0.pointee.cause)) }
     }
-    /// The blocking operation the machine waits for.
-    var busy: gd_op_id? { c.has_busy != 0 ? c.busy : nil }
+    /// The operation of the blocking request the machine waits for.
+    var blocking: gd_op_id? { gd_blocking(event.c)?.pointee.op }
 
     func can(_ action: gd_action_id) -> Bool {
         list(c.actions, c.actions_len).contains(action)

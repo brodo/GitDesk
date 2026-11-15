@@ -444,7 +444,7 @@ pub const machine: uim.Machine = .{
                 },
                 .{ .name = .@"commit.reorder", .do = .to(.ReorderMode) },
                 .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit") },
-                .{ .name = .@"commit.createBranch", .do = .to(.CreateBranchDialog) },
+                .{ .name = .@"commit.createBranch", .do = .to(.CreateBranchDialog), .payload = t.StartPoint },
                 .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog) },
                 .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag },
                 .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog) },
@@ -584,7 +584,7 @@ pub const machine: uim.Machine = .{
             .name = .CreateBranchDialog,
             .kind = .dialog,
             .form = .CreateBranchDialog,
-            .params = t.MaybeSha,
+            .params = t.MaybeStartPoint,
             .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateBranch"), .valid_form = true },
@@ -682,7 +682,7 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CherryPick"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
-                .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .params = .of(.{ .sha = null }) },
+                .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog) },
             },
         },
         // Amending a pushed commit will require force push.
@@ -1166,7 +1166,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.CreateBranch",
             .then = .replace(.@"Checkout.Route"),
             .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
-            .params = t.MaybeSha,
+            .params = t.MaybeStartPoint,
             .request = t.CreateBranchRequest,
             .result = t.StatusResult,
             .subject = true,

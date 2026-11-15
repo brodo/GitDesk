@@ -268,8 +268,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `gd_edit_<Form>_<field>` with the revision and the view of the `shown` delivered last.
   `gd_slice` is called on the main thread, and a window is kept like an event.
 - **Views.** `Shell.swift` shows the main view of the last event, a sheet for a dialog, an
-  `NSMenu` for the menu of a changed file, and an overlay while the event names a blocking
-  operation. It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
+  `NSMenu` for the menu of a changed file, and an overlay while a request in the event's
+  `running` is blocking, which `gd_blocking` finds. It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Any other view is a sheet that
   can only be closed.
 - **The changes view** lists the files with a checkbox each, the diff of the selected file and

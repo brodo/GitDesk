@@ -84,7 +84,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         // ---- branches ----
         .@"Op.CreateBranch" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
-            .from = if (p.sha) |sha| dupe(a, sha) else null,
+            .from = if (p.startPoint) |start| dupe(a, start) else null,
         },
         .@"Op.CheckoutBranch" => .{ .branch = checkoutTarget(a, app, p.branch), .stash = false },
         .@"Op.StashAndCheckout" => .{ .branch = checkoutTarget(a, app, p.branch), .stash = true },

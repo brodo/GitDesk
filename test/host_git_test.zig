@@ -82,7 +82,7 @@ const Recorder = struct {
                     .status = uim.typed.clone(a, r.app.st()),
                     .current = uim.typed.clone(a, r.app.current.get()),
                     .revision = shown.revision,
-                    .settled = shown.busy == null and shown.running.len == 0,
+                    .settled = shown.running.len == 0,
                     .progress = r.progress,
                 }) catch @panic("out of memory");
             },

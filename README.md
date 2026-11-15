@@ -94,8 +94,6 @@ Not there yet:
   or after the next operation.
 - **The shells.** The macOS shell draws four of the 57 views and has no menus; any other view
   is a sheet that can only be closed. The Windows and the Linux shell don't exist.
-- **Several windows** ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
-  are decided but not implemented in the library.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
 

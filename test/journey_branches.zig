@@ -56,6 +56,36 @@ test "a new branch is cleaned, created and checked out" {
     try expect(!j.state().repo.branchIsDefault and !j.state().repo.branchPublished);
 }
 
+test "a branch created from a commit starts at it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.createBranch", .{ .startPoint = "a1" });
+    try j.expectStack(&.{ .HistoryView, .CreateBranchDialog });
+    j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
+    j.send(.@"dialog.submit", .none);
+    const create = (try j.request(.@"Op.CreateBranch")).payload.@"Op.CreateBranch";
+    try expectEqualStrings("topic", create.name);
+    try expectEqualStrings("a1", create.from.?);
+}
+
+test "a branch created from the cherry-pick dialog starts at the current branch, not at the picked commit" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.cherryPick", {});
+    j.send(.@"branch.new.open", {});
+    try j.expectStack(&.{ .HistoryView, .CherryPickDialog, .CreateBranchDialog });
+    j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
+    j.send(.@"dialog.submit", .none);
+    const create = (try j.request(.@"Op.CreateBranch")).payload.@"Op.CreateBranch";
+    try expectEqualStrings("topic", create.name);
+    try expectEqual(null, create.from);
+}
+
 test "a new branch with uncommitted changes asks what to do with them" {
     const j = try Journey.start(.{});
     defer j.destroy();

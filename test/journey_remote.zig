@@ -18,7 +18,7 @@ test "the user can go on while pushing" {
     j.send(.@"remote.push", {});
     try expectEqualStrings("main", (try j.request(.@"Op.Push")).payload.@"Op.Push".branch);
     const shown = try j.shown();
-    try expectEqual(null, shown.busy);
+    try expectEqual(null, shown.blocking());
     try j.expectRunning(&.{.@"Op.Push"});
     try expectEqual(.busy, j.state().repo.remoteStatus);
     try expect(!try j.can(.@"remote.push")); // the remote is busy
@@ -103,7 +103,7 @@ test "the primary remote button does what the remote needs" {
     try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", .none);
-    try expectEqual(.@"Op.SaveRepositorySettings", (try j.shown()).busy.?);
+    try expectEqual(.@"Op.SaveRepositorySettings", (try j.shown()).blocking().?.op);
     const saved = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
     try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{ .published = &.{} }));

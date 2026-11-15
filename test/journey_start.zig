@@ -22,7 +22,7 @@ test "the first run shows the onboarding, then the blank slate" {
     const identity = (try j.request(.@"Op.CompleteWelcome")).payload.@"Op.CompleteWelcome";
     try expectEqualStrings("Ada", identity.name); // the executor gets what the form holds
     try expectEqualStrings("ada@example.com", identity.email);
-    try expectEqual(.@"Op.CompleteWelcome", (try j.shown()).busy.?);
+    try expectEqual(.@"Op.CompleteWelcome", (try j.shown()).blocking().?.op);
     try j.finishEmpty(.@"Op.CompleteWelcome");
     try j.expectView(.NoRepositoriesView);
     try expect(j.state().app.welcomeCompleted);
@@ -85,7 +85,7 @@ test "a failed start shows the error and can be tried again" {
     try expectEqual(null, shown.view_model.StartErrorView.activity);
 
     j.send(.@"start.retry", {});
-    try expectEqual(.@"Op.LoadAppState", (try j.shown()).busy.?);
+    try expectEqual(.@"Op.LoadAppState", (try j.shown()).blocking().?.op);
     try expectEqual(1, (try j.shown()).view_model.StartErrorView.activity.?.len);
     try j.finish(.@"Op.LoadAppState", .{ .@"Op.LoadAppState" = j.appState(.{}) });
     try j.expectView(.ChangesView);

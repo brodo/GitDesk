@@ -484,6 +484,16 @@ pub const MaybeSha = struct {
     sha: ?[]const u8 = null,
 };
 
+/// The commit a new branch starts at.
+pub const StartPoint = struct {
+    startPoint: []const u8,
+};
+
+/// The commit a new branch starts at, or none for the current branch.
+pub const MaybeStartPoint = struct {
+    startPoint: ?[]const u8 = null,
+};
+
 pub const LeaveOrBring = enum { leave, bring };
 
 pub const SwitchBranchChoice = struct {

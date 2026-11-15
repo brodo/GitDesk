@@ -107,7 +107,7 @@ final class Shell: NSObject {
             }
             sheet?.sheet.render(shown)
         }
-        busy.show(shown.busy.map { text(gd_op_name($0)) }, over: sheet?.sheet.window.contentView ?? content)
+        busy.show(shown.blocking.map { text(gd_op_name($0)) }, over: sheet?.sheet.window.contentView ?? content)
     }
 
     private func closeSheet() {

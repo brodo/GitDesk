@@ -97,20 +97,6 @@ below them.
 
 ## UI machine library (`uim/`)
 
-### Several windows ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
-
-- [ ] **Runtime.** A view stack, revision and blocking slot per window; one model and one table of
-  requests in flight. A request remembers its window, and its routes open views there.
-- [ ] **Messages and events.** `open_window` and `close_window`; `send`, `edit`, `slice` and
-  `Shown` name their window. Tasks and `notify` show every window's top view again.
-- [ ] **Closing a window.** Decide per mode what happens to its requests in flight (cancel a
-  blocking one, let concurrent ones finish), and test it.
-- [ ] **Host, C ABI and header.** A window id on the functions and on `app_shown`.
-- [ ] **Simulation.** The simulator opens and closes windows and acts in any of them; a generic
-  invariant: a blocking request blocks only its own window.
-- [ ] **One-window apps stay simple.** `start` opens the first window, so an app with one window,
-  like GitDesk, needs no `open_window`; check that GitDesk's machine needs no other change.
-
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
@@ -143,7 +129,7 @@ core as it is; the list decides the next change to `uim/`.
 ### The host and the C ABI
 
 - **A library reads the environment from libc.** A core has no `main` that is handed the
-  environment, so on a POSIX system the C ABI reads libc's `environ` (`uim/src/abi.zig:765`),
+  environment, so on a POSIX system the C ABI reads libc's `environ` (`uim/src/abi.zig:768`),
   and a core that doesn't link libc has none. GitDesk's core links libc for that alone; on
   macOS it is linked anyway.
 - **A child gets the whole environment or none.** `environ_map` of `std.process.spawn` replaces
@@ -152,7 +138,7 @@ core as it is; the list decides the next change to `uim/`.
   `GIT_CEILING_DIRECTORIES` (`src/exec/git.zig:116`).
 - **Messages before `start` are the shell's contract.** The callbacks come with `<p>_start`; a
   message sent before it is queued and its event dropped or, if `start` comes in between,
-  delivered (`uim/src/abi.zig:515`). Nothing refuses it.
+  delivered (`uim/src/abi.zig:518`). Nothing refuses it.
 - **An executor's form is told by its parameters.** `Executor.typed` serves one operation or
   many, depending on whether `run` takes four parameters (`uim/src/host.zig:286`); a `run` with
   another count is a compile error that names the call, not the rule.

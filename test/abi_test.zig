@@ -81,7 +81,7 @@ const Shell = struct {
             h.GD_EVENT_SHOWN => {
                 const shown: *const h.gd_shown = event.*.shown;
                 // Something is in flight: the view comes again when it is done.
-                if (shown.has_busy != 0 or shown.running_len != 0) return;
+                if (shown.running_len != 0) return;
                 shell.seen.append(shell.arena.allocator(), shell.copy(event) catch @panic("out of memory")) catch
                     @panic("out of memory");
             },
