@@ -1,0 +1,36 @@
+# A shell asks for a fresh status with an action
+
+GitDesk has no file watcher. A shell tells the core that the app became active again by sending
+the global action `app.activated`, which starts `Op.RefreshStatus`.
+
+- **`Op.RefreshStatus` is a concurrent operation with an executor.** Its subject is the current
+  repository, so it takes the turn of that repository's queue like every other git work. It
+  reads a status snapshot, which the app core takes like the status of any result.
+- **It reads the diff that is shown again.** The request holds the request of the diff of the
+  working tree that is shown, as it is shown, expanded or not. The executor reads it if its
+  file is still a change. The app core drops the diff if another file was selected meanwhile.
+- **It is an action of the views of a repository.** A dialog doesn't offer it, and a shell
+  sends it only while the `shown` event lists it, like any action. A failure is a notice.
+
+## Considered options
+
+- **`gd_notify` with the kind `status`.** A notification carries a `Status` into the app core;
+  it is how a watcher inside the core reports what it read. A shell has no status to pass, and
+  a notification can't start work: `onExternal` is a hook of the pure app core and returns
+  nothing.
+- **A notification kind `activated` without data.** The app core would learn of it and could
+  still not run git. A task whose `when` reads a flag the notification sets would need a timer
+  that polls.
+- **A function `gd_refresh` beside the library's.** It would run the status executor and post
+  the result as a `status` notification. It needs the host of the core, which a project is not
+  handed, a thread of its own that `gd_destroy` knows nothing of, and a declaration the
+  generated header doesn't have.
+- **A task the shell starts.** A task never navigates and belongs to no view, which fits. The
+  C ABI has no function that starts one: tasks are started by the host's timers.
+
+## Consequences
+
+- While a dialog is open, a change from outside shows once the dialog is closed and the app
+  becomes active again, or after the next operation.
+- A file watcher, when there is one, posts a `status` notification from inside the core and
+  needs none of this; the action stays for shells on platforms without one.

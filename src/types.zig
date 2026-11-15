@@ -400,12 +400,65 @@ pub const FileChange = struct {
 
 pub const Layout = enum { unified, split };
 
+pub const DiffLineKind = enum { context, added, removed };
+
+/// A line of a hunk, without the sign in front of it.
+pub const DiffLine = struct {
+    kind: DiffLineKind,
+    /// The number of the line in the old file; an added line has none.
+    oldLine: ?u32 = null,
+    /// The number of the line in the new file; a removed line has none.
+    newLine: ?u32 = null,
+    text: []const u8,
+    /// The file ends with this line, and without a line break.
+    noNewline: bool = false,
+};
+
+/// A hunk of the diff of one file: where it starts in the old and the new
+/// file, how many lines of each it holds, and its lines.
+pub const DiffHunk = struct {
+    /// The line that begins the hunk in a patch: `@@ -4,7 +4,8 @@ fn main()`.
+    header: []const u8,
+    oldStart: u32,
+    oldLines: u32,
+    newStart: u32,
+    newLines: u32,
+    lines: []const DiffLine,
+};
+
+/// What a diff holds: the lines of a text file, or none, because the file
+/// is binary or its patch is longer than the executor reads.
+pub const DiffContent = enum { text, binary, tooLong };
+
+pub const DiffRowKind = enum { hunk, context, added, removed };
+
+/// A row of a diff as a view lists it: the header of a hunk, then its lines.
+pub const DiffRow = struct {
+    kind: DiffRowKind,
+    /// The index of the hunk the row belongs to: what `diff.expand` names.
+    hunk: u32,
+    oldLine: ?u32 = null,
+    newLine: ?u32 = null,
+    /// The header of the hunk, or the line without its sign.
+    text: []const u8,
+    noNewline: bool = false,
+};
+
+/// The rows of a diff: how many there are, and the first of them. The
+/// list `diffLines` has them all.
+pub const DiffRows = struct {
+    total: u32,
+    items: []const DiffRow,
+};
+
 pub const DiffView = struct {
     /// Null for the diff of a commit.
     path: ?[]const u8 = null,
     canExpand: bool,
     layout: Layout,
     hideWhitespace: bool,
+    content: DiffContent,
+    lines: DiffRows,
 };
 
 pub const Banner = struct {
@@ -738,14 +791,35 @@ pub const DiffRequest = struct {
     path: ?[]const u8 = null,
     /// The selected commits: for `commits`, for `commit` (a file of them) and for expanding either.
     shas: ?[]const []const u8 = null,
-    hunk: ?u32 = null,
-    direction: ?Direction = null,
+    /// For `expand`: the lines of the new file to show, beside the changes
+    /// and the context around them.
+    shown: ?[]const LineSpan = null,
     wholeFile: ?bool = null,
 };
 
+/// The lines `from` to `to` of a file, counted from 1.
+pub const LineSpan = struct {
+    from: u32,
+    to: u32,
+};
+
+/// The diff of one file. A diff of commits without a file has no hunks.
 pub const LoadedDiff = struct {
     path: ?[]const u8 = null,
     canExpand: bool,
+    content: DiffContent = .text,
+    hunks: []const DiffHunk = &.{},
+};
+
+/// What a refresh reads beside the status: the diff that is shown, again.
+pub const RefreshRequest = struct {
+    diff: ?DiffRequest = null,
+};
+
+pub const RefreshResult = struct {
+    status: Status,
+    /// The diff the request asked for, if its file is still a change.
+    diff: ?LoadedDiff = null,
 };
 
 pub const DiffResult = struct {

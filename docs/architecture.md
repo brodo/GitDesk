@@ -49,8 +49,11 @@ The cycle is the library's. What GitDesk adds:
 - **Status snapshots.** Multi-step git work, such as writing the tree, committing and refreshing
   the status, happens inside one executor call. Git executors return a fresh **status snapshot**
   with every result, the way GitHub Desktop re-reads `git status` after each operation.
-- **Changes from outside**, such as a terminal `git` command, are reported with `notify` and a
-  status snapshot. GitDesk has no file watcher, so nothing reports them yet.
+- **Changes from outside**, such as a terminal `git` command. GitDesk has no file watcher. A
+  shell sends the action `app.activated` when the app becomes active again, which runs
+  `Op.RefreshStatus`: the status is read again, and the diff that is shown with it
+  ([ADR 0044](adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)). A watcher inside the
+  core would report with `notify` and a status snapshot.
 - **Background work**: a periodic fetch, as the task `AutoFetch` (§7.1).
 - **Values a type can't rule out.** The app core checks a value where it comes in: an empty
   path in a payload fails the operation with `Input.Invalid`, and a result that holds one is not
@@ -66,7 +69,7 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
       `Op.SaveAppSettings`, `Op.CreateRepository`, `Op.AddLocalRepository`,
       `Op.SwitchRepository`, `Op.RemoveRepository`, `Op.SetRepositoryAlias`,
       `Op.SaveDiffSettings`
-    - the working tree and commits: `Op.LoadDiff`, `Op.Commit`, `Op.AmendCommit`,
+    - the working tree and commits: `Op.LoadDiff`, `Op.RefreshStatus`, `Op.Commit`, `Op.AmendCommit`,
       `Op.DiscardChanges`, `Op.IgnorePath`, `Op.UndoCommit`, `Op.LoadHistory`
     - the remote: `Op.Fetch`, `Op.Pull`, `Op.Push`, `Op.ForcePush`, `Op.PublishBranch`
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
@@ -191,9 +194,10 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **The project** (`src/core.zig`) is what `uim.abi` builds a core from: the machine, the app
   core, the executors as the host's routes, and one timer.
 - **Timers.** A timer starts `AutoFetch` every five minutes.
-- **Changes from outside** are not seen yet: there is no file watcher, and no operation that
-  only reads the status, which a shell could start when the app becomes active again. The
-  status is fresh after each operation.
+- **Changes from outside.** There is no file watcher. The status is fresh after each
+  operation, and after `Op.RefreshStatus`, which a shell starts with the action `app.activated`
+  when the app becomes active again. It takes the turn of the current repository like any other
+  work.
 - **Git commands are serialized per repository** by the executors, so a fetch started by a task
   and a commit started by the user never touch the same repository at once. Each repository has
   a queue (`src/exec/queue.zig`): an executor waits for the turn of its repository, and the
@@ -232,7 +236,8 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 
 - `blocking`: Commit, checkout, merge, clone: work with a dialog or a view that waits for it
 - `detached`: Fetch, pull, push
-- `concurrent`: Loading diffs, history and comparisons; operations that need no request
+- `concurrent`: Loading diffs, history and comparisons; reading the status again; operations
+  that need no request
 
 - **One slot** means two git operations that change the repository never run at once.
 - **Latest wins.** Selecting three files in a row starts three diff requests, and only the last
@@ -264,8 +269,9 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
   alias, or the last part of the path, so two repositories may share a name
   ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)).
-- **A change from outside** is a `notify` of the kind `status`. It needs no request and no
-  result, only "something changed, here is the new status".
+- **A change from outside** that a watcher inside the core sees is a `notify` of the kind
+  `status`. It needs no request and no result, only "something changed, here is the new
+  status". A shell has no status to report: it asks for one with `app.activated`.
 
 ### 7.2 Progress and cancelling
 
@@ -301,6 +307,11 @@ checks that none crosses as JSON text.
 - **The diff of a commit** is asked for with the commits that are selected: the request of a
   file of theirs, and of more context for a diff, carries their shas and says which diff it
   expands.
+- **An expanded diff** is asked for with the lines of the new file it shows: `shown` in the
+  request. The app core works them out from the hunks it holds, the hunk the action names and
+  its direction (`src/app/diffs.zig`).
+- **A refresh** asks for the status and for the diff of the working tree that is shown, with
+  the request that would load it as it is shown.
 
 ### 7.4 Long lists: pages in the core, windows for the shell
 
@@ -313,7 +324,16 @@ checks that none crosses as JSON text.
   and a page that is still loading then is dropped.
 - **A page comes with a status.** The executor reads both in one turn. If that status starts
   the history over, the page continues a history that is gone and is not added.
-- **Diffs.** The lines of a diff have no type in the machine yet. The executor reads the patch
-  up to a cap of 4 MiB and returns which file it is of and whether it can be expanded: not a
-  file that is new, deleted or binary, not a diff of the whole file, and not one beyond the cap.
-  A diff that comes with a status in which its file is no change any more is not shown.
+- **Diffs.** Why: [ADR 0043](adr/0043-a-diff-is-hunks-of-lines-and-a-view-lists-rows.md). A
+  diff is of one file. The executor reads its patch up to a cap of 4 MiB into hunks of lines
+  (`src/exec/patch.zig`): each line with its kind and its numbers in the old and the new file.
+  The app core keeps the hunks of the diff that is shown. The view model of `ChangesView`
+  carries `diff.lines: {total, items}`, the first 200 rows, where a row is the header of a hunk
+  or one of its lines, and `ChangesView` declares the list `diffLines` of `DiffRow` items for
+  `slice`. A binary file and a patch beyond the cap have no lines, which `diff.content` says.
+- **Expanding a diff.** The executor reads the patch of the whole file and cuts out the hunks
+  that show its changes, three lines of context around them and the lines the request names. A
+  diff can be expanded while a line of its file is not shown: not a file that is new or
+  deleted, not a binary one, not a diff of the whole file, and not one beyond the cap. The diff
+  of commits without a file is of several files: it has no lines and can't be expanded.
+- A diff that comes with a status in which its file is no change any more is not shown.

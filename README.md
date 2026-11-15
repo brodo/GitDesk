@@ -39,7 +39,7 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 GitDesk can't be run as an app yet: no shell exists. What exists is its design and its core, a
 library with a C ABI that a shell links.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 59 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 60 operations,
   15 forms and one background task (`AutoFetch`). It compiles, so it passes the library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
@@ -60,7 +60,8 @@ library with a C ABI that a shell links.
   random sessions of it against a fake git on every `zig build test`.
 - **The executors** (`src/exec/`) run real git for the first slice of the app: loading and
   saving the app's state, the onboarding, creating, adding, switching and removing a
-  repository, the status of a repository, the diff of a file, committing, amending and undoing
+  repository, the status of a repository and reading it again, the diff of a file with its
+  lines, expanding it hunk by hunk, committing, amending and undoing
   a commit, discarding changes, ignoring a path, the pages of the history, and fetch, pull,
   push and publishing a branch with progress and cancelling. They are tested against real git
   in temporary repositories.
@@ -73,7 +74,9 @@ Not there yet:
 - **Executors for the other git operations**: cloning, branches, merging, rebasing, conflicts,
   the stash, tags, worktrees and the rest of the history. Such an operation reaches the shell
   as an effect it can only fail.
-- **A file watcher.** A change made outside GitDesk shows after the next operation.
+- **A file watcher.** A change made outside GitDesk shows when the shell says the app became
+  active again ([ADR 0044](docs/adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)),
+  or after the next operation.
 - **The shells.** None of the three exists.
 - **Several windows** ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
   are decided but not implemented in the library.

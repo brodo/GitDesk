@@ -120,7 +120,7 @@ test "every operation has the types of its executor, and every type compiles" {
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(54, with_subject);
+    try std.testing.expectEqual(55, with_subject);
     _ = g.actionConstants(null, 0);
 }
 

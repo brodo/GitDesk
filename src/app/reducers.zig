@@ -28,6 +28,7 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
             app.hide_whitespace = saved.hideWhitespace;
         },
         .@"Op.LoadDiff" => if (result) |loaded| diffLoaded(app, call.action, loaded.diff),
+        .@"Op.RefreshStatus" => if (result) |fresh| if (fresh.diff) |diff| diffRefreshed(app, diff),
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
         .@"Op.SetCommitOption" => switch (call.params.option) {
             .allowEmpty => app.allow_empty_commit = !app.allow_empty_commit,
@@ -135,8 +136,6 @@ fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
 
 fn diffLoaded(app: *App, action: ?M.Action, diff: t.LoadedDiff) void {
     const selection = &app.selection;
-    selection.diff_shown = true;
-    selection.diff_can_expand = diff.canExpand;
     if (action == .@"commit.select") {
         selection.file.clear();
     } else if (diff.path) |path| {
@@ -144,6 +143,23 @@ fn diffLoaded(app: *App, action: ?M.Action, diff: t.LoadedDiff) void {
         if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
         selection.file.set(app.gpa, path);
     }
+    selection.diff_shown = true;
+    selection.diff_can_expand = diff.canExpand;
+    selection.diff.set(app.gpa, diff);
+    // A diff that was expanded stays so until another is selected.
+    if (action == .@"diff.expand") selection.expanded = true;
+    if (action == .@"diff.expandWholeFile") selection.whole_file = true;
+}
+
+/// The diff that is shown was read again. It is dropped if another file
+/// was selected since it was asked for.
+fn diffRefreshed(app: *App, diff: t.LoadedDiff) void {
+    const selection = &app.selection;
+    if (!selection.diff_shown or selection.file_of != .working) return;
+    const shown = selection.file.get() orelse return;
+    if (!eql(shown, diff.path orelse return)) return;
+    selection.diff_can_expand = diff.canExpand;
+    selection.diff.set(app.gpa, diff);
 }
 
 /// Which files the next commit includes. Lines and hunks are not modelled.

@@ -12,6 +12,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
+const diffs = @import("diffs.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -114,7 +115,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         },
 
         // ---- the working tree and commits ----
-        .@"Op.LoadDiff" => loadDiff(a, app, call),
+        .@"Op.LoadDiff" => return loadDiff(a, app, call),
+        // What is shown of the working tree is read again.
+        .@"Op.RefreshStatus" => .{ .diff = shownWorkingDiff(a, app) },
         .@"Op.LoadCompare" => .{ .branch = dupe(a, p.branch orelse return invalid(op, "no branch is picked")) },
         .@"Op.SaveDiffSettings" => app.diffSettingsAfter(p),
         .@"Op.DiscardChanges" => .{
@@ -308,38 +311,60 @@ fn merge(a: Allocator, app: *App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op
 /// The diff to load. A file the user selects is selected at once, before
 /// its diff arrives, so its row is highlighted without waiting; so are the
 /// commits of the history, which the diff of a file of theirs is asked with.
-fn loadDiff(a: Allocator, app: *App, call: Rt.Call(.@"Op.LoadDiff")) t.DiffRequest {
+fn loadDiff(a: Allocator, app: *App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared(.@"Op.LoadDiff") {
+    const op = .@"Op.LoadDiff";
     const p = call.params;
     const selection = &app.selection;
     const action = call.action;
     if (action == .@"commit.select") {
         app.clearFileSelection();
         selection.commits.setMaybe(app.gpa, p.shas);
-        return .{ .kind = .commits, .shas = uim.typed.clone(a, p.shas) };
+        return .{ .request = .{ .kind = .commits, .shas = uim.typed.clone(a, p.shas) } };
     }
-    if (action == .@"diff.expand" or action == .@"diff.expandWholeFile") {
-        // A diff without a file is the one of the selected commits.
-        const of: t.DiffKind = if (selection.file.get() == null) .commits else kindOf(selection.file_of);
-        return .{
-            .kind = .expand,
-            .of = of,
-            .path = if (selection.file.get()) |path| dupe(a, path) else null,
-            .shas = if (of == .commits or of == .commit) uim.typed.clone(a, selection.commits.get()) else null,
-            .hunk = p.hunk,
-            .direction = p.direction,
-            .wholeFile = action == .@"diff.expandWholeFile",
-        };
+    if (action == .@"diff.expandWholeFile") return .{ .request = expanded(a, app, null, true) };
+    if (action == .@"diff.expand") {
+        // The hunk grows by the lines its direction names; the others stay as they are shown.
+        const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
+            return invalid(op, "the diff has no such hunk");
+        return .{ .request = expanded(a, app, shown, false) };
     }
     const of: core.FileOf =
         if (action == .@"commitFile.select") .commit else if (action == .@"stashFile.select") .stash else .working;
     app.clearFileSelection();
     selection.file.setMaybe(app.gpa, p.path);
     selection.file_of = of;
-    return .{
+    return .{ .request = .{
         .kind = kindOf(of),
         .path = if (p.path) |path| dupe(a, path) else null,
         .shas = if (of == .commit) uim.typed.clone(a, selection.commits.get()) else null,
+    } };
+}
+
+/// The diff that is shown, with the lines `shown` of the new file beside
+/// its changes, or with the whole file.
+fn expanded(a: Allocator, app: *App, shown: ?[]const t.LineSpan, whole: bool) t.DiffRequest {
+    const selection = &app.selection;
+    // A diff without a file is the one of the selected commits.
+    const of: t.DiffKind = if (selection.file.get() == null) .commits else kindOf(selection.file_of);
+    return .{
+        .kind = .expand,
+        .of = of,
+        .path = if (selection.file.get()) |path| dupe(a, path) else null,
+        .shas = if (of == .commits or of == .commit) uim.typed.clone(a, selection.commits.get()) else null,
+        .shown = shown,
+        .wholeFile = whole,
     };
+}
+
+/// The request that loads the diff of the working tree that is shown, as
+/// it is shown: with the lines it was expanded to. Null if none is shown.
+fn shownWorkingDiff(a: Allocator, app: *App) ?t.DiffRequest {
+    const selection = &app.selection;
+    if (!selection.diff_shown or selection.file_of != .working) return null;
+    const path = selection.file.get() orelse return null;
+    if (selection.whole_file) return expanded(a, app, null, true);
+    if (selection.expanded) return expanded(a, app, diffs.spans(a, app.shownHunks(), null, null), false);
+    return .{ .kind = .working, .path = dupe(a, path) };
 }
 
 fn kindOf(of: core.FileOf) t.DiffKind {

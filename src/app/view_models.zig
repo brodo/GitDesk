@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
+const diffs = @import("diffs.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -56,6 +57,11 @@ fn changes(a: Allocator, app: *App) t.ChangesModel {
             .canExpand = selection.diff_can_expand,
             .layout = app.layout,
             .hideWhitespace = app.hide_whitespace,
+            .content = if (selection.diff.get()) |diff| diff.content else .text,
+            .lines = .{
+                .total = diffs.rowCount(app.shownHunks()),
+                .items = diffs.rows(a, app.shownHunks(), 0, diffs.window),
+            },
         } else null,
         .commitButton = if (app.amending)
             "Amend last commit"

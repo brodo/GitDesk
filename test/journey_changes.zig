@@ -35,15 +35,232 @@ test "selecting a file highlights it at once and asks for its diff" {
     try expectEqualStrings("app.js", model.diff.?.path.?);
     try expect(model.diff.?.canExpand and model.activity == null);
     try expect(try j.can(.@"diff.expand"));
+}
 
-    j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 2, .direction = .down } });
-    const expand = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+/// A diff of `app.js` with two hunks: the lines 7 to 13 and 50 to 57 of the new file.
+const two_hunks: t.LoadedDiff = .{
+    .path = "app.js",
+    .canExpand = true,
+    .hunks = &.{
+        .{
+            .header = "@@ -7,7 +7,7 @@ function main() {",
+            .oldStart = 7,
+            .oldLines = 7,
+            .newStart = 7,
+            .newLines = 7,
+            .lines = &.{
+                .{ .kind = .context, .oldLine = 7, .newLine = 7, .text = "  const a = 1;" },
+                .{ .kind = .context, .oldLine = 8, .newLine = 8, .text = "  const b = 2;" },
+                .{ .kind = .context, .oldLine = 9, .newLine = 9, .text = "" },
+                .{ .kind = .removed, .oldLine = 10, .text = "  return a;" },
+                .{ .kind = .added, .newLine = 10, .text = "  return a + b;" },
+                .{ .kind = .context, .oldLine = 11, .newLine = 11, .text = "}" },
+                .{ .kind = .context, .oldLine = 12, .newLine = 12, .text = "" },
+                .{ .kind = .context, .oldLine = 13, .newLine = 13, .text = "main();" },
+            },
+        },
+        .{
+            .header = "@@ -50,7 +50,8 @@",
+            .oldStart = 50,
+            .oldLines = 7,
+            .newStart = 50,
+            .newLines = 8,
+            .lines = &.{
+                .{ .kind = .context, .oldLine = 50, .newLine = 50, .text = "// end" },
+                .{ .kind = .added, .newLine = 51, .text = "// really", .noNewline = true },
+            },
+        },
+    },
+};
+
+test "the lines of a diff are kept, and the view lists them as rows" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    const diff = (try j.shown()).view_model.ChangesView.diff.?;
+    try expectEqual(.text, diff.content);
+    try expectEqual(12, diff.lines.total); // two headers and ten lines
+    try expectEqual(12, diff.lines.items.len);
+    const rows = diff.lines.items;
+    try expectEqual(.hunk, rows[0].kind);
+    try expectEqualStrings("@@ -7,7 +7,7 @@ function main() {", rows[0].text);
+    try expectEqual(.{ .removed, 10, null }, .{ rows[4].kind, rows[4].oldLine, rows[4].newLine });
+    try expectEqual(.{ .added, null, 10 }, .{ rows[5].kind, rows[5].oldLine, rows[5].newLine });
+    try expectEqualStrings("  return a + b;", rows[5].text);
+    try expectEqual(.{ .hunk, 1 }, .{ rows[9].kind, rows[9].hunk });
+    try expect(rows[11].noNewline);
+
+    // Any window of them, through `slice`.
+    const a = j.arena.allocator();
+    const window = j.rt.slice(a, .diffLines, 8, 3, null).?;
+    try expectEqual(3, window.len);
+    try expectEqualStrings("main();", window[0].diffLines.text);
+    try expectEqual(.hunk, window[1].diffLines.kind);
+    try expectEqual(0, j.rt.slice(a, .diffLines, 12, 5, null).?.len);
+
+    // Another file is selected: its lines are gone until its diff arrives.
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "notes.txt" } });
+    try expectEqual(null, (try j.shown()).view_model.ChangesView.diff);
+    try expectEqual(null, j.rt.slice(a, .diffLines, 0, 5, null));
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{
+        .diff = .{ .path = "notes.txt", .canExpand = false, .content = .binary },
+    } });
+    const binary = (try j.shown()).view_model.ChangesView.diff.?;
+    try expectEqual(.binary, binary.content);
+    try expectEqual(0, binary.lines.total);
+}
+
+test "a long diff shows its first rows, and the list has the rest" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const a = j.arena.allocator();
+    const lines = try a.alloc(t.DiffLine, 500);
+    for (lines, 1..) |*line, n| line.* = .{ .kind = .added, .newLine = @intCast(n), .text = "line" };
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "notes.txt" } });
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{
+        .path = "notes.txt",
+        .canExpand = false,
+        .hunks = &.{.{
+            .header = "@@ -0,0 +1,500 @@",
+            .oldStart = 0,
+            .oldLines = 0,
+            .newStart = 1,
+            .newLines = 500,
+            .lines = lines,
+        }},
+    } } });
+    const diff = (try j.shown()).view_model.ChangesView.diff.?;
+    try expectEqual(501, diff.lines.total);
+    try expectEqual(200, diff.lines.items.len);
+    const rest = j.rt.slice(a, .diffLines, 200, 1000, null).?;
+    try expectEqual(301, rest.len);
+    try expectEqual(200, rest[0].diffLines.newLine.?);
+    try expectEqual(500, rest[300].diffLines.newLine.?);
+}
+
+test "expanding a diff asks for the lines its hunk grows by in the direction named" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+
+    j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 1, .direction = .down } });
+    var expand = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
     try expectEqual(.expand, expand.kind);
     try expectEqual(.working, expand.of.?); // the diff that gets more context
     try expectEqual(null, expand.shas);
     try expectEqualStrings("app.js", expand.path.?);
-    try expectEqual(2, expand.hunk.?);
     try expectEqual(false, expand.wholeFile.?);
+    // The first hunk as it is shown, the second with twenty lines more below it.
+    try std.testing.expectEqualSlices(
+        t.LineSpan,
+        &.{ .{ .from = 7, .to = 13 }, .{ .from = 50, .to = 77 } },
+        expand.shown.?,
+    );
+
+    // The executor answers with the hunks as they are now; the next expansion starts from them.
+    var grown = two_hunks;
+    var hunks = two_hunks.hunks[0..2].*;
+    hunks[1].newLines = 28;
+    grown.hunks = &hunks;
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = grown } });
+    j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 0, .direction = .up } });
+    expand = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+    try std.testing.expectEqualSlices(
+        t.LineSpan,
+        &.{ .{ .from = 1, .to = 13 }, .{ .from = 50, .to = 77 } },
+        expand.shown.?,
+    );
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = grown } });
+
+    // Without a direction it grows both ways; a hunk the diff doesn't have is refused.
+    j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 1 } });
+    expand = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
+    try expectEqual(.{ 30, 97 }, .{ expand.shown.?[1].from, expand.shown.?[1].to });
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = grown } });
+    j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 2 } });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{ .ChangesView, .ErrorDialog });
+    try expectEqualStrings("the diff has no such hunk", (try j.shown()).@"error".?.cause);
+}
+
+test "the app became active: the status is read again, and the diff that is shown with it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(try j.can(.@"app.activated"));
+    // Nothing is selected: the status alone.
+    j.send(.@"app.activated", .none);
+    var request = try j.request(.@"Op.RefreshStatus");
+    try expectEqual(null, request.payload.@"Op.RefreshStatus".diff);
+    try expectEqualStrings(journey.demo, request.subject.?.repository.?);
+    const more: []const t.Change = &.{
+        .{ .path = "app.js", .kind = .modified },
+        .{ .path = "notes.txt", .kind = .new },
+        .{ .path = "todo.md", .kind = .new },
+    };
+    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{ .status = j.status(.{ .changes = more }) } });
+    try j.expectView(.ChangesView);
+    try expectEqual(3, (try j.shown()).view_model.ChangesView.files.?.len);
+
+    // A diff is shown and was expanded: it is asked for again as it is shown.
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    j.send(.@"app.activated", .none);
+    request = try j.request(.@"Op.RefreshStatus");
+    try expectEqual(.working, request.payload.@"Op.RefreshStatus".diff.?.kind);
+    try expectEqualStrings("app.js", request.payload.@"Op.RefreshStatus".diff.?.path.?);
+    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{ .status = j.status(.{ .changes = more }) } });
+    j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 0, .direction = .up } });
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    j.send(.@"app.activated", .none);
+    const again = (try j.request(.@"Op.RefreshStatus")).payload.@"Op.RefreshStatus".diff.?;
+    try expectEqual(.expand, again.kind);
+    try expectEqual(2, again.shown.?.len);
+
+    // The file was edited outside: the fresh diff replaces the one shown.
+    var edited = two_hunks;
+    edited.hunks = two_hunks.hunks[0..1];
+    edited.canExpand = false;
+    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{
+        .status = j.status(.{ .changes = more }),
+        .diff = edited,
+    } });
+    var diff = (try j.shown()).view_model.ChangesView.diff.?;
+    try expectEqual(9, diff.lines.total);
+    try expect(!diff.canExpand);
+
+    // A fresh diff of a file that is not the selected one any more is dropped.
+    j.send(.@"app.activated", .none);
+    const id = try j.idOf(.@"Op.RefreshStatus");
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "notes.txt" } });
+    try j.finish(.@"Op.LoadDiff", diffOf("notes.txt", false));
+    j.resolve(id, .{ .result = .{ .@"Op.RefreshStatus" = .{
+        .status = j.status(.{ .changes = more }),
+        .diff = two_hunks,
+    } } });
+    diff = (try j.shown()).view_model.ChangesView.diff.?;
+    try expectEqualStrings("notes.txt", diff.path.?);
+    try expectEqual(0, diff.lines.total);
+
+    // The selected file is no change any more: nothing is selected, and no diff is shown.
+    j.send(.@"app.activated", .none);
+    try j.finish(.@"Op.RefreshStatus", .{ .@"Op.RefreshStatus" = .{
+        .status = j.status(.{ .changes = more[0..1] }),
+    } });
+    try expectEqual(null, (try j.shown()).view_model.ChangesView.diff);
+    try expectEqual(null, j.state().selection.file);
+}
+
+test "a refresh that fails is a notice, and a dialog doesn't offer it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"app.activated", .none);
+    try j.fail(.@"Op.RefreshStatus", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings("Op.RefreshStatus", (try j.shown()).view_model.ChangesView.notice.?.op);
+    j.send(.@"repository.addLocal.open", .none);
+    try expect(!try j.can(.@"app.activated"));
 }
 
 test "a diff that comes with a status in which its file is no change is not shown" {

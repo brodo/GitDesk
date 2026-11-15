@@ -6,8 +6,9 @@ below them.
 ## GitDesk app core
 
 - [ ] **Model what the views still show nothing of.** These views have a view model with
-  `activity` and `notice` only: the worktree list, the files of a commit and of the stash, the
-  lines of a diff, and the About dialog. Including single lines and hunks in a commit changes
+  `activity` and `notice` only: the worktree list, the files of a commit and of the stash, and
+  the About dialog. `HistoryView` and `StashView` have no view model for the diff they load, so
+  its lines reach only `ChangesView`. Including single lines and hunks in a commit changes
   nothing in the model. `Op.CheckForUpdates` returns nothing.
 - [ ] **Worktrees.** `Op.SwitchWorktree` returns the status of the worktree, whose path is not
   the current repository's, so it is ignored. Nothing says whether a `worktree` is named by its
@@ -43,17 +44,20 @@ below them.
   `Op.ContinueOperation`, `Op.AbortOperation`, `Op.LoadCompare`, `Op.StashAll`,
   `Op.RestoreStash`, `Op.DiscardStash`, `Op.ResetToCommit`, `Op.CheckoutCommit`,
   `Op.RevertCommit`, `Op.ReorderCommits`, `Op.SquashCommits`, `Op.CreateTag` and `Op.DeleteTag`.
-- [ ] **Changes from outside.** There is no file watcher, and no operation that only reads the
-  status, which a shell could start when the app becomes active again. A change made in a
-  terminal shows after the next operation.
+- [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
+  when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
+  operation. A refresh that finishes after a newer expansion of the same diff replaces it:
+  a reducer can't tell which of the two requests is newer.
 - [ ] **Discarding.** Single lines and hunks can't be discarded (`Git.Failed`). What is discarded
   is gone, not moved to the trash, and `Op.RemoveRepository` fails if it is asked to move the
   folder there: the trash is the platform's.
 - [ ] **Settings are not kept.** The prompts and the branch-switch behavior come from a `notify`
   and are in no request, so `state.json` doesn't hold them. How a diff is shown is saved, but
   `AppState` has no field to load it with.
-- [ ] **Diffs.** A request to expand a diff gets more context for the whole patch; its hunk and
-  direction are not used. Hidden white space is in no request. The diff of several commits
+- [ ] **Diffs.** `canExpand` is of the whole diff: nothing says whether one hunk can still grow
+  up or down, so an expansion at the first line of a file changes nothing. A diff of commits
+  without a file has no lines. An expansion reads the patch of the whole file. Hidden white
+  space is in no request. The diff of several commits
   takes them as the history lists them, newest first, and fails if the oldest is the first
   commit of the repository.
 - [ ] **Unpushed tags.** `Status.unpushedTags` is always 0: finding them means asking the remote.
@@ -106,18 +110,18 @@ core as it is; the list decides the next change to `uim/`.
 - **Which action led to an operation.** `Op.LoadDiff`, `Op.CopyToClipboard`, `Op.Merge`,
   `Op.LoadCompare`, `Op.IgnorePath`, `Op.OpenExternal` and `Op.OpenConflictExternally` do
   something else for each action that reaches them, so the app core compares `call.action`
-  (`src/app/requests.zig:216`, `src/app/requests.zig:250`, `src/app/requests.zig:315`,
-  `src/app/reducers.zig:105`). The machine knows which actions reach an operation; the app core
+  (`src/app/requests.zig:219`, `src/app/requests.zig:293`, `src/app/requests.zig:319`,
+  `src/app/reducers.zig:106`). The machine knows which actions reach an operation; the app core
   gets the enum of every action of the machine, and an action it forgets falls into `else`.
 - **The payload of an action.** `send` takes any case of `M.Payload`, and the case is named by
   its type, not by the action (`test/journey_changes.zig`: `.{ .Path = .{ .path = … } }`). A
   payload of another type is `rejected` at run time.
 - **A result can't be refused.** `apply` returns nothing (`uim/src/runtime.zig:940`), so a
-  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:447`) and the machine
+  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:459`) and the machine
   follows the operation's `then` as if it had worked.
 - **A request made and then refused.** `prepare` is where the app core learns that a request is
   made, and it changes the model there: the file whose diff is loaded is selected
-  (`src/app/requests.zig:336`). The runtime may still refuse a blocking or detached request as
+  (`src/app/requests.zig:334`). The runtime may still refuse a blocking or detached request as
   `Busy` (`uim/src/runtime.zig:1103`); the app core hears of that in `applyError`, for a call
   without a subject. It works because GitDesk's builders that change the model are those of
   concurrent operations, which are never refused.
@@ -126,6 +130,9 @@ core as it is; the list decides the next change to `uim/`.
   which repository is current after a removal (`App.currentWithout`), how a diff is shown after
   its settings are saved (`App.diffSettingsAfter`), and the values of a form that is still open
   (`src/app/reducers.zig:21`). It agrees with the request only while the model stays as it was.
+  A diff is expanded if the action was `diff.expand` (`src/app/reducers.zig:149`), and a diff
+  that a refresh read again is compared with the selection (`src/app/reducers.zig:156`), not
+  with what was asked for.
 
 ### The host and the C ABI
 
@@ -141,8 +148,8 @@ core as it is; the list decides the next change to `uim/`.
   (`src/exec/git.zig:64`), and the core links libc for it.
 - **An implementation per operation.** `Executor.typed` wraps a pointer to a type with one
   `run` (`uim/src/host.zig:188`). GitDesk's 21 executors share one value, so each is an opaque
-  type that is a view of it (`src/exec/executors.zig:104`), and the routes are built with a
-  pointer cast (`src/exec/executors.zig:89`).
+  type that is a view of it (`src/exec/executors.zig:106`), and the routes are built with a
+  pointer cast (`src/exec/executors.zig:91`).
 - **A job belongs to a host.** A `Job` holds its host, and `progress` goes through it
   (`uim/src/host.zig:115`, `:132`). A test that calls one executor builds a job by hand with no
   host (`test/sandbox.zig:202`), and can't call an executor that reports progress: those are
@@ -152,7 +159,7 @@ core as it is; the list decides the next change to `uim/`.
 
 - **Candidates go by the name of a field alone** (`uim/src/sim.zig:905`): `path` is a changed
   file for a payload and a folder for the form of `CreateRepositoryDialog`, and the world can't
-  tell which is asked for (`test/gitdesk_world.zig:551`).
+  tell which is asked for (`test/gitdesk_world.zig:552`).
 - **The default executor and the default failure** answer with `typed.blank` values
   (`uim/src/sim.zig:206`, `:231`), which a core that checks its results refuses, so a world has
   to implement both for every operation.

@@ -233,6 +233,7 @@ pub const World = struct {
                         .repository = (try world.open()).path,
                     },
                     t.DiffResult => .{ .diff = world.diff, .status = try status(a, try world.open()) },
+                    t.RefreshResult => .{ .status = try status(a, try world.open()) },
                     t.CompareResult => try world.compare(a),
                     t.UndoCommitResult => .{ .status = try status(a, try world.open()), .message = world.message },
                     t.HistoryResult => world.page,

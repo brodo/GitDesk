@@ -206,8 +206,19 @@ test "selecting commits and a file of a commit loads their diffs" {
     try expectEqual(2, request.shas.?.len); // a file of the commits that are selected
     try expectEqualStrings("b2", request.shas.?[0]);
     try expectEqualStrings("app.js", j.state().selection.file.?);
-    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{ .path = "app.js", .canExpand = true } } });
-    j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 1 } });
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = .{
+        .path = "app.js",
+        .canExpand = true,
+        .hunks = &.{.{
+            .header = "@@ -4 +4 @@",
+            .oldStart = 4,
+            .oldLines = 1,
+            .newStart = 4,
+            .newLines = 1,
+            .lines = &.{},
+        }},
+    } } });
+    j.send(.@"diff.expand", .{ .ExpandDiff = .{ .hunk = 0 } });
     request = (try j.request(.@"Op.LoadDiff")).payload.@"Op.LoadDiff";
     try expectEqual(.expand, request.kind);
     try expectEqual(.commit, request.of.?); // what is expanded: a file of these commits

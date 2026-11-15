@@ -30,6 +30,7 @@ const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
 pub const check = @import("app/check.zig");
 pub const forms = @import("app/forms.zig");
+pub const diffs = @import("app/diffs.zig");
 pub const Held = @import("app/held.zig").Held;
 const requests = @import("app/requests.zig");
 const reducers = @import("app/reducers.zig");
@@ -72,6 +73,11 @@ pub const Selection = struct {
     file_of: FileOf = .working,
     diff_shown: bool = false,
     diff_can_expand: bool = false,
+    /// The diff that is shown, with its hunks.
+    diff: Held(t.LoadedDiff) = .{},
+    /// The diff that is shown was expanded: hunk by hunk, or to the whole file.
+    expanded: bool = false,
+    whole_file: bool = false,
     /// The sha of the commit the open CommitContextMenu is for.
     commit: Held([]const u8) = .{},
     /// The commits selected in the history: the diff of a file of theirs is asked for with them.
@@ -158,6 +164,7 @@ pub const App = struct {
         app.status.clear();
         app.excluded.clear();
         app.selection.file.clear();
+        app.selection.diff.clear();
         app.selection.commit.clear();
         app.selection.commits.clear();
         app.history.commits.clear();
@@ -185,6 +192,11 @@ pub const App = struct {
 
     pub fn loadedCommits(app: *const App) []const t.CommitInfo {
         return app.history.commits.get() orelse &.{};
+    }
+
+    /// The hunks of the diff that is shown.
+    pub fn shownHunks(app: *const App) []const t.DiffHunk {
+        return if (app.selection.diff.get()) |diff| diff.hunks else &.{};
     }
 
     pub fn isExcluded(app: *const App, path: []const u8) bool {
@@ -533,6 +545,9 @@ pub const App = struct {
         app.selection.file_of = .working;
         app.selection.diff_shown = false;
         app.selection.diff_can_expand = false;
+        app.selection.diff.clear();
+        app.selection.expanded = false;
+        app.selection.whole_file = false;
     }
 
     /// Makes `path` the current repository. What the model holds of the one
@@ -570,20 +585,29 @@ pub const App = struct {
         return view_models.of(a, view, app, running);
     }
 
-    /// The commits loaded so far; the view model says how many there are and are loaded.
+    /// A window of a long list: the commits loaded so far, or the rows of
+    /// the diff that is shown. The view model says how many there are.
     pub fn slice(
         app: *App,
-        _: Allocator,
+        a: Allocator,
         comptime view: M.View,
         comptime list: M.List,
         _: M.ViewParamsOf(view),
         offset: usize,
         limit: usize,
     ) ?[]const M.ItemOf(list) {
-        if (view != .HistoryView or list != .commits) return null;
-        const loaded = app.loadedCommits();
-        const from = @min(offset, loaded.len);
-        return loaded[from..@min(loaded.len, from +| limit)];
+        switch (list) {
+            .commits => {
+                if (view != .HistoryView) return null;
+                const loaded = app.loadedCommits();
+                const from = @min(offset, loaded.len);
+                return loaded[from..@min(loaded.len, from +| limit)];
+            },
+            .diffLines => {
+                if (view != .ChangesView or !app.selection.diff_shown) return null;
+                return diffs.rows(a, app.shownHunks(), offset, limit);
+            },
+        }
     }
 };
 
@@ -657,5 +681,6 @@ pub fn eql(a: []const u8, b: []const u8) bool {
 test {
     _ = check;
     _ = forms;
+    _ = diffs;
     _ = @import("app/held.zig");
 }

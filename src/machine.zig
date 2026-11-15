@@ -46,6 +46,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
         .{ .name = .@"app.cli.install", .do = .to(.@"Op.InstallCLI") },
         .{ .name = .@"app.quit", .do = .quit },
+        // The app became active again: the working tree may have changed behind its back.
+        .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus") },
         .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
         .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
         .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
@@ -150,6 +152,7 @@ pub const machine: uim.Machine = .{
             .global = true,
             .form = .CommitMessageForm,
             .view_model = t.ChangesModel,
+            .lists = &.{.{ .name = .diffLines, .type = t.DiffRow }},
             .actions = &.{
                 .{
                     .name = .@"changes.file.select",
@@ -1277,6 +1280,15 @@ pub const machine: uim.Machine = .{
             .params = t.LoadDiffParams,
             .request = t.DiffRequest,
             .result = t.DiffResult,
+            .subject = true,
+        },
+        // Read the status of the repository again, and the diff that is shown.
+        .{
+            .name = .@"Op.RefreshStatus",
+            .then = .stay,
+            .mode = .concurrent,
+            .request = t.RefreshRequest,
+            .result = t.RefreshResult,
             .subject = true,
         },
         // Compute ahead/behind commit lists against the compare branch.

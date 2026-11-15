@@ -20,6 +20,7 @@ pub const status = @import("status.zig");
 pub const store = @import("store.zig");
 pub const repositories = @import("repositories.zig");
 pub const changes = @import("changes.zig");
+pub const patch = @import("patch.zig");
 pub const remote = @import("remote.zig");
 
 pub const M = gitdesk.M;
@@ -42,6 +43,7 @@ pub const routed = [_]M.Operation{
     .@"Op.SaveDiffSettings",
     // The working tree and commits.
     .@"Op.LoadDiff",
+    .@"Op.RefreshStatus",
     .@"Op.Commit",
     .@"Op.AmendCommit",
     .@"Op.DiscardChanges",
@@ -144,6 +146,7 @@ fn perform(comptime op: M.Operation, work: *Work, request: M.RequestOf(op)) anye
         .@"Op.SetRepositoryAlias" => repositories.setAlias(work, request),
         .@"Op.SaveDiffSettings" => repositories.saveDiffSettings(work, request),
         .@"Op.LoadDiff" => changes.loadDiff(work, request),
+        .@"Op.RefreshStatus" => changes.refresh(work, request),
         .@"Op.Commit" => changes.commit(work, request, false),
         .@"Op.AmendCommit" => changes.commit(work, request, true),
         .@"Op.DiscardChanges" => changes.discard(work, request),
@@ -259,5 +262,6 @@ test {
     _ = store;
     _ = repositories;
     _ = changes;
+    _ = patch;
     _ = remote;
 }

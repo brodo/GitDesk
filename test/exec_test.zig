@@ -11,7 +11,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-/// Ten lines, so that a change of one of them leaves lines no diff shows.
+/// Twenty lines, so that a change of one of them leaves lines no diff shows.
 const ten_lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n";
 
 test "a repository without a commit has a branch, its changes and no history" {
@@ -166,20 +166,57 @@ test "amending replaces the last commit, and undoing a commit brings its changes
     try expectEqualStrings("there is no commit to undo", cause);
 }
 
-test "the diff of a file says whether it can be expanded" {
+test "the diff of a file has its hunks and lines, and says whether it can be expanded" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", ten_lines, "Add a");
     try s.write("work/a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\nten\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n");
-    try s.write("work/new.txt", "new\n");
+    try s.write("work/new.txt", "new\nfile");
     try s.write("work/image.bin", "\x00\x01\x02\x00binary");
 
     // A change in the middle of a file leaves lines the diff doesn't show.
     const modified = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .working, .path = "a.txt" });
     try expectEqualStrings("a.txt", modified.diff.path.?);
     try expect(modified.diff.canExpand);
+    try expectEqual(.text, modified.diff.content);
     try expectEqual(3, modified.status.?.changes.len);
+    // One hunk: the changed line with three lines of context on each side.
+    try expectEqual(1, modified.diff.hunks.len);
+    const hunk = modified.diff.hunks[0];
+    try expectEqualStrings("@@ -7,7 +7,7 @@", hunk.header);
+    try expectEqual(.{ 7, 7, 7, 7 }, .{ hunk.oldStart, hunk.oldLines, hunk.newStart, hunk.newLines });
+    try expectEqual(8, hunk.lines.len);
+    try expectEqual(.{ .context, 7, 7 }, .{ hunk.lines[0].kind, hunk.lines[0].oldLine, hunk.lines[0].newLine });
+    try expectEqualStrings("7", hunk.lines[0].text);
+    try expectEqual(.{ .removed, 10, null }, .{ hunk.lines[3].kind, hunk.lines[3].oldLine, hunk.lines[3].newLine });
+    try expectEqualStrings("10", hunk.lines[3].text);
+    try expectEqual(.{ .added, null, 10 }, .{ hunk.lines[4].kind, hunk.lines[4].oldLine, hunk.lines[4].newLine });
+    try expectEqualStrings("ten", hunk.lines[4].text);
+    try expectEqual(13, hunk.lines[7].newLine.?);
+
+    // Expanded upwards by some lines: the hunk begins earlier, and lines are still left.
+    const up = try s.call(.@"Op.LoadDiff", repo, .{
+        .kind = .expand,
+        .of = .working,
+        .path = "a.txt",
+        .shown = &.{.{ .from = 4, .to = 13 }},
+        .wholeFile = false,
+    });
+    try expect(up.diff.canExpand);
+    try expectEqual(1, up.diff.hunks.len);
+    try expectEqualStrings("@@ -4,10 +4,10 @@", up.diff.hunks[0].header);
+    try expectEqualStrings("4", up.diff.hunks[0].lines[0].text);
+    try expectEqual(11, up.diff.hunks[0].lines.len);
+    // Up to the first line there is nothing left to show.
+    const top = try s.call(.@"Op.LoadDiff", repo, .{
+        .kind = .expand,
+        .of = .working,
+        .path = "a.txt",
+        .shown = &.{.{ .from = 1, .to = 40 }},
+    });
+    try expect(!top.diff.canExpand);
+    try expectEqualStrings("@@ -1,20 +1,20 @@", top.diff.hunks[0].header);
 
     // Expanded to the whole file, it shows them all.
     const whole = try s.call(.@"Op.LoadDiff", repo, .{
@@ -189,24 +226,64 @@ test "the diff of a file says whether it can be expanded" {
         .wholeFile = true,
     });
     try expect(!whole.diff.canExpand);
+    try expectEqual(21, whole.diff.hunks[0].lines.len);
     try expect(whole.status.?.version > modified.status.?.version);
 
     // A file that is new is shown whole, and a binary file has no lines.
     const new = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .working, .path = "new.txt" });
     try expectEqualStrings("new.txt", new.diff.path.?);
     try expect(!new.diff.canExpand);
+    try expectEqual(2, new.diff.hunks[0].lines.len);
+    try expectEqual(.{ .added, 2, true }, .{
+        new.diff.hunks[0].lines[1].kind, new.diff.hunks[0].lines[1].newLine.?, new.diff.hunks[0].lines[1].noNewline,
+    });
     const binary = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .working, .path = "image.bin" });
     try expect(!binary.diff.canExpand);
+    try expectEqual(.binary, binary.diff.content);
+    try expectEqual(0, binary.diff.hunks.len);
 
-    // The diff of a commit, and of a file of it.
-    const head = modified.status.?.commits[0].sha;
+    // The diff of a commit is of all its files and has no lines; that of a file of it has.
+    const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
     const commit = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .commits, .shas = &.{head} });
     try expectEqual(null, commit.diff.path);
+    try expectEqual(0, commit.diff.hunks.len);
     const file = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .commit, .shas = &.{head}, .path = "a.txt" });
     try expectEqualStrings("a.txt", file.diff.path.?);
+    try expectEqual(20, file.diff.hunks[0].lines.len);
 
     const cause = try s.expectFailure(.@"Op.LoadDiff", repo, .{ .kind = .commits, .shas = &.{"0000000"} });
     try expect(cause.len != 0);
+}
+
+test "a refresh reads the status again, and the diff that is shown" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    const clean = try s.call(.@"Op.RefreshStatus", repo, .{});
+    try expectEqual(0, clean.status.changes.len);
+    try expectEqual(null, clean.diff);
+
+    // The working tree changes behind the app's back.
+    try s.write("work/a.txt", "1\n2\n3\n4\nfive\n6\n7\n8\n9\n10\n");
+    try s.write("work/b.txt", "b\n");
+    const changed = try s.call(.@"Op.RefreshStatus", repo, .{ .diff = .{ .kind = .working, .path = "a.txt" } });
+    try sandbox.expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "b.txt", .kind = .new },
+    }, changed.status.changes);
+    try expect(changed.status.version > clean.status.version);
+    try expectEqualStrings("a.txt", changed.diff.?.path.?);
+    try expectEqualStrings("five", changed.diff.?.hunks[0].lines[4].text);
+
+    // The file of the diff is no change any more: the status comes without a diff.
+    try s.write("work/a.txt", ten_lines);
+    const reverted = try s.call(.@"Op.RefreshStatus", repo, .{ .diff = .{ .kind = .working, .path = "a.txt" } });
+    try expectEqual(1, reverted.status.changes.len);
+    try expectEqual(null, reverted.diff);
+
+    const cause = try s.expectFailure(.@"Op.RefreshStatus", null, .{});
+    try expectEqualStrings("no repository is open", cause);
 }
 
 test "a diff that is longer than the cap is cut off" {
@@ -221,6 +298,8 @@ test "a diff that is longer than the cap is cut off" {
     try s.write("work/big.txt", text);
     const capped = try s.call(.@"Op.LoadDiff", repo, .{ .kind = .working, .path = "big.txt" });
     try expect(!capped.diff.canExpand);
+    try expectEqual(.tooLong, capped.diff.content);
+    try expectEqual(0, capped.diff.hunks.len);
     try expectEqual(1, capped.status.?.changes.len);
 }
 

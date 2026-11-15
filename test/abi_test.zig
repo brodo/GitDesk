@@ -31,9 +31,22 @@ const Seen = struct {
     files: []const File = &.{},
     diff: ?[]const u8 = null,
     diff_can_expand: bool = false,
+    /// The rows of the diff the view model carries, and how many the diff has.
+    rows: []const Row = &.{},
+    rows_total: u32 = 0,
     form_valid: bool = false,
 
     const File = struct { path: []const u8, kind: u32, selected: bool };
+    const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32 };
+
+    fn row(a: Allocator, from: h.gd_DiffRow) !Row {
+        return .{
+            .kind = from.kind,
+            .text = try a.dupe(u8, std.mem.span(from.text)),
+            .old = if (from.has_oldLine != 0) from.oldLine else null,
+            .new = if (from.has_newLine != 0) from.newLine else null,
+        };
+    }
 };
 
 /// The shell of the test: it keeps what `gd_shown` events say.
@@ -95,6 +108,10 @@ const Shell = struct {
                 if (model.has_diff != 0 and model.diff.has_path != 0) {
                     seen.diff = try a.dupe(u8, std.mem.span(model.diff.path));
                     seen.diff_can_expand = model.diff.canExpand != 0;
+                    seen.rows_total = model.diff.lines.total;
+                    const rows = try a.alloc(Seen.Row, model.diff.lines.items_len);
+                    for (rows, 0..) |*row, i| row.* = try Seen.row(a, model.diff.lines.items[i]);
+                    seen.rows = rows;
                 }
             },
             h.GD_VIEW_WelcomeConfigureGit => {
@@ -201,4 +218,35 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqualStrings("a.txt", seen.diff.?);
     try expect(seen.diff_can_expand);
     try expect(seen.files[0].selected and !seen.files[1].selected);
+
+    // The lines of the diff: a header, three lines of context, the change, three more.
+    try expectEqual(9, seen.rows_total);
+    try expectEqual(9, seen.rows.len);
+    try expectEqual(@as(u32, h.GD_DiffRowKind_hunk), seen.rows[0].kind);
+    try expectEqualStrings("@@ -3,7 +3,7 @@", seen.rows[0].text);
+    try expectEqual(@as(u32, h.GD_DiffRowKind_removed), seen.rows[4].kind);
+    try expectEqualStrings("6", seen.rows[4].text);
+    try expectEqual(.{ 6, null }, .{ seen.rows[4].old, seen.rows[4].new });
+    try expectEqual(@as(u32, h.GD_DiffRowKind_added), seen.rows[5].kind);
+    try expectEqualStrings("six", seen.rows[5].text);
+
+    // A window of them, as a virtualized list reads it.
+    const window = h.gd_slice(gd, seen.revision, h.GD_LIST_diffLines, 4, 100) orelse return error.NoWindow;
+    try expectEqual(5, window.*.items_len);
+    const items: [*]const h.gd_DiffRow = @ptrCast(@alignCast(window.*.items.?));
+    try expectEqualStrings("six", std.mem.span(items[1].text));
+    try expectEqual(@as(u32, 9), items[4].newLine);
+    h.gd_free(gd, window);
+    try expectEqual(null, h.gd_slice(gd, seen.revision + 1, h.GD_LIST_diffLines, 0, 10)); // stale
+
+    // The working tree changes behind the app's back; the app becomes active again.
+    try s.write("work/a.txt", "1\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\ntwelve\n");
+    try s.write("work/more.txt", "more\n");
+    h.gd_send(gd, seen.revision, seen.view, h.GD_ACTION_app_activated, null);
+    seen = try shell.next();
+    try expectEqual(3, seen.files.len);
+    try expectEqualStrings("more.txt", seen.files[1].path);
+    try expectEqualStrings("a.txt", seen.diff.?); // still selected, and read again
+    try expectEqual(13, seen.rows_total);
+    try expectEqualStrings("twelve", seen.rows[12].text);
 }
