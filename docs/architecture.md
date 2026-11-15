@@ -255,8 +255,8 @@ with why: the welcome, which the fake git never needs, a form found invalid afte
 was available, a conflict of another command than the merge of `side`, prompts the world never
 turns off, actions whose condition reads a param their view lacks or that open the view they
 are in, and those no round of this budget reached. It fails on a violation, with the shortest
-steps that still violate, on any other point not reached, and on an accepted point a round
-reached. It runs the exploration on an allocator that checks for leaks without recording a
+steps that still violate, on any other point not reached, and on a point a round reached
+that the test says none can; one that only the budget leaves out may be reached. It runs the exploration on an allocator that checks for leaks without recording a
 stack trace with every allocation, which would cost more than the messages. GitDesk's part of
 it:
 

@@ -54,8 +54,8 @@ below them.
   `test/simulation_test.zig` are reachable as far as anyone knows, most of them with ten times
   the rounds (about 60 s): actions of context menus and popovers that need a tag, a merge in
   progress or an unpublished branch, and the tag and reset dialogs. Which of them a round
-  reaches changes with any change to the app core, the machine or the simulator, so the list
-  has to be taken again then (the test prints the points to move).
+  reaches changes with any change to the app core, the machine or the simulator: the test
+  lets a round reach one, and prints one that newly goes unreached, to add to the list.
 
 ### Open questions
 

@@ -54,7 +54,10 @@ a session is already kept as steps that replay without the seed.
 - **The result says what was not reached.** `explore` returns the violation, if there is one,
   and a `Coverage`: the points reached, with the prefix of each, and the points not reached. A
   project's test says which points it accepts as not reached, as values of `Point`, and fails
-  on any other, and on an accepted one that was reached.
+  on any other. It lists apart the points no round can reach, with why, and those only the
+  budget leaves out. It fails on one of the first that was reached. One of the second may be
+  reached: which of them a budget reaches changes with every change to the app core, the
+  machine or the simulator.
 - **`simulate` stays.** A random session from the start is a round with the first prefix.
   `simulate`, `replay` and `shrink` keep their signatures.
 

@@ -1,8 +1,8 @@
 //! Explores GitDesk: rounds of the app core against the fake git, each from a
 //! prefix that reached something new, with the invariants checked after every
 //! message (docs/architecture.md, section 5.1). The test fails on a violation,
-//! on a point no round reached that it does not accept, and on an accepted
-//! point a round reached.
+//! on a point no round reached that it does not accept, and on a point a round
+//! reached that it says none can.
 
 const std = @import("std");
 const world = @import("gitdesk_world.zig");
@@ -14,8 +14,11 @@ const Point = S.Point;
 const seed = 1;
 const budget: S.Budget = .{ .rounds = 2000, .messages = 20 };
 
-/// The points the exploration does not reach, by why.
-const accepted = welcome ++ form_invalid ++ conflicts ++ prompts ++ own_view ++ path_or_sha ++ unreached;
+/// The points no round can reach, by why. One that a round reaches fails the test.
+const never = welcome ++ form_invalid ++ conflicts ++ prompts ++ own_view ++ path_or_sha;
+
+/// The points the test accepts as not reached.
+const accepted = never ++ unreached;
 
 /// The fake git has finished the welcome and knows who the user is, so the
 /// welcome never shows.
@@ -100,7 +103,8 @@ const file_actions = [_]M.Action{
 /// git from them: most need a state of the repository, such as a tag on the
 /// selected commit, a merge in progress or an unpublished branch, while a
 /// rarely opened view is open, and rounds reach most of them with ten times the
-/// budget, which `zig build test` doesn't run.
+/// budget, which `zig build test` doesn't run. A round may reach one: which of
+/// them a budget reaches changes with the app core, the machine and the simulator.
 const unreached = [_]Point{
     .{ .action = .{ .view = .BranchContextMenu, .action = .@"branch.publish" } },
     .{ .action = .{ .view = .BranchContextMenu, .action = .@"branch.updateFromDefault" } },
@@ -233,8 +237,8 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         std.debug.print("    {f},\n", .{p});
     };
     var reached = false;
-    for (accepted) |p| if (found.coverage.has(p)) {
-        if (!reached) std.debug.print("accepted points a round reached:\n", .{});
+    for (never) |p| if (found.coverage.has(p)) {
+        if (!reached) std.debug.print("points a round reached, which the test says none can:\n", .{});
         reached = true;
         std.debug.print("    {f},\n", .{p});
     };
