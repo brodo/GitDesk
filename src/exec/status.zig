@@ -2,7 +2,8 @@
 //! commands of an operation (docs/architecture.md, section 2). It is read
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
-//! output run at the same time: four, then the three of the history.
+//! output run at the same time: four, then the count and the first page of
+//! the history, then the one that says which commits of the page are pushed.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -265,11 +266,10 @@ pub const History = struct {
 
     const format = "--format=%H%x1f%s%x1f%D%x1e";
     const count_args = [_][]const u8{ "rev-list", "--count", "HEAD" };
-    /// The commits no branch of a remote holds.
-    const unpushed_args = [_][]const u8{ "rev-list", "HEAD", "--not", "--remotes" };
 
     /// `limit` commits after the first `offset`. Without a branch of a
-    /// remote, every commit is unpushed. The commands run at the same time.
+    /// remote, every commit is unpushed. The count and the page are read at
+    /// the same time; then which commits of the page a remote holds.
     pub fn read(r: *Run, unborn: bool, has_remote_refs: bool, offset: u32, limit: u32) git.Error!History {
         if (unborn) return .{ .total = 0, .commits = &.{} };
         const a = r.arena;
@@ -280,30 +280,44 @@ pub const History = struct {
         };
         // Every command is awaited before a failure returns: each uses the arena of the work.
         var count_read = io.async(Run.outAlone, .{ r.*, &count_args });
-        var unpushed_read = if (has_remote_refs) io.async(Run.outAlone, .{ r.*, &unpushed_args }) else null;
         var log_read = if (limit != 0) io.async(Run.outAlone, .{ r.*, &log_args }) else null;
         const count_out = count_read.await(io);
-        const unpushed_out: ?Run.Alone = if (unpushed_read) |*f| f.await(io) else null;
         const log_out: ?Run.Alone = if (log_read) |*f| f.await(io) else null;
 
         const counted = std.mem.trimEnd(u8, try count_out.take(r), "\r\n");
         const total = std.fmt.parseInt(u32, counted, 10) catch 0;
-        var unpushed: ?std.StringHashMapUnmanaged(void) = null;
-        if (unpushed_out) |out| {
-            var set: std.StringHashMapUnmanaged(void) = .empty;
-            var shas = std.mem.tokenizeAny(u8, try out.take(r), "\r\n");
-            while (shas.next()) |sha| try set.put(a, sha, {});
-            unpushed = set;
+        const out = log_out orelse return .{ .total = total, .commits = &.{} };
+        const page = try parseLog(a, try out.take(r));
+        if (has_remote_refs and page.len != 0) try markPushed(r, page);
+        return .{ .total = total, .commits = page };
+    }
+
+    /// Marks the commits of `commits` that a branch of a remote holds as
+    /// pushed. `git name-rev` names a commit after a branch of a remote it is
+    /// reachable from, and walks only the commits newer than the oldest one
+    /// it is asked about, so the cost grows with the page and not with the
+    /// commits that are unpushed.
+    fn markPushed(r: *Run, commits: []t.CommitInfo) git.Error!void {
+        const a = r.arena;
+        const args = try a.alloc([]const u8, commits.len + 2);
+        args[0] = "name-rev";
+        args[1] = "--refs=refs/remotes/*";
+        for (commits, args[2..]) |commit, *arg| arg.* = commit.sha;
+        var named: std.StringHashMapUnmanaged(void) = .empty;
+        var lines = std.mem.tokenizeAny(u8, try r.out(args), "\r\n");
+        while (lines.next()) |line| {
+            const sha, const name = parseNamed(line) orelse continue;
+            if (!std.mem.eql(u8, name, "undefined")) try named.put(a, sha, {});
         }
-        var commits: []const t.CommitInfo = &.{};
-        if (log_out) |out| {
-            const page = try parseLog(a, try out.take(r));
-            for (page) |*commit| commit.pushed = if (unpushed) |set| !set.contains(commit.sha) else false;
-            commits = page;
-        }
-        return .{ .total = total, .commits = commits };
+        for (commits) |*commit| commit.pushed = named.contains(commit.sha);
     }
 };
+
+/// A line of `git name-rev <sha>…`: the sha, and the name of the commit, `undefined` if it has none.
+fn parseNamed(line: []const u8) ?struct { []const u8, []const u8 } {
+    const space = std.mem.findScalar(u8, line, ' ') orelse return null;
+    return .{ line[0..space], std.mem.trim(u8, line[space + 1 ..], " ") };
+}
 
 /// Reads the output of `git log` with `History.format` and
 /// `--decorate=full`: a record per commit of its sha, its summary and the
@@ -401,6 +415,14 @@ test "the refs say which branches there are, which are published and which is th
     const local = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\n");
     try expectEqual(null, local.default);
     try expect(!local.has_remote_refs);
+}
+
+test "name-rev names a commit after a branch of a remote, or calls it undefined" {
+    const sha, const name = parseNamed("abc remotes/origin/main~2").?;
+    try expectEqualStrings("abc", sha);
+    try expectEqualStrings("remotes/origin/main~2", name);
+    try expectEqualStrings("undefined", parseNamed("def undefined").?[1]);
+    try expectEqual(null, parseNamed("ghi"));
 }
 
 test "a log record has a sha, a summary and the tags of the commit" {
