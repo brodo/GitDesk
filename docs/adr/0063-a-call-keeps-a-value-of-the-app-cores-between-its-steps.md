@@ -51,7 +51,8 @@ keeps every call in one table, with its request and the effect it waits for.
 - `doing` in `src/app.zig` reads `call.effect`.
 - A call is larger by a pointer to its kept value, which an operation without `keeps` never
   allocates.
-- A function that both `step` and another hook of a call use gets one of two types,
-  `StepCall(op)` or `Call(op)`.
+- A function that both `step` and another hook of a call use takes a `Call(op)`, and `step`
+  hands it `call.read()`, its call with `kept` as a `*const`
+  ([ADR 0067](0067-the-call-of-a-step-has-its-request-and-reads-as-the-call-of-the-other-hooks.md)).
 - `uim/docs/architecture.md` §7.1, "One table", lists what a call kept among what the runtime
   holds, and `uim/docs/ui-machine-format.md` gets `keeps`.

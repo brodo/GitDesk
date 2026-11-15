@@ -458,7 +458,11 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   `step` keeps on the call, in `call.kept`: each operation with effects names `Kept` of
   `src/machine.zig` as what it `keeps`, and the runtime frees it when the call ends
   ([ADR 0063](adr/0063-a-call-keeps-a-value-of-the-app-cores-between-its-steps.md)). The
-  `doing` hook words a call by `call.effect`, the effect of its step.
+  `doing` hook words a call by `call.effect`, the effect of its step, and a failure of the
+  platform is worded from the request of its step as one of all effects, `M.requestOf`. `step`
+  hands `failed`, which `applyError` also calls, its call as the other hooks get it,
+  `call.read()`
+  ([ADR 0067](adr/0067-the-call-of-a-step-has-its-request-and-reads-as-the-call-of-the-other-hooks.md)).
 - **The hooks that only read take `*const App`**: `state`, `viewModel`, `validate`, `doing`,
   `slice` and `subject`, and the functions they call, down to the view models of
   `app/view_models.zig` and the checks of `app/forms.zig`. The forms are read through

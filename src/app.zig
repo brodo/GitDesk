@@ -427,7 +427,7 @@ pub const App = struct {
                 steps.finished(app, op, call);
             }
         } else if (asked == .fail) {
-            app.failed(op, call, asked.fail);
+            app.failed(op, call.read(), asked.fail);
         }
         return asked;
     }
@@ -437,9 +437,9 @@ pub const App = struct {
         app.failed(op, call, err);
     }
 
-    /// The call of `op` failed with `err`. `call` is a `Rt.Call(op)` or, in
-    /// `step`, a `Rt.StepCall(op)`: its subject, stack, mode and task are read.
-    fn failed(app: *App, comptime op: M.Operation, call: anytype, err: OpError) void {
+    /// The call of `op` failed with `err`: its subject, stack, mode and task
+    /// are read. `step` hands it `call.read()`.
+    fn failed(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
         if (app.dropped(op, call.subject)) return;
         const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null;
         if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();

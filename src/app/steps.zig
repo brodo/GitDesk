@@ -56,7 +56,7 @@ fn first(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     }
     // Only picking a branch compares; the other actions change what is shown of it.
     if (op == .@"Op.LoadCompare") {
-        if (call.request.?.branch == null) return .done;
+        if (call.request.branch == null) return .done;
     }
     return command(op, call, 0) orelse status(op, call) orelse .done;
 }
@@ -85,7 +85,7 @@ fn succeeded(
         if (!dropped) takeStatus(app, op, call, result);
         if (kept.failure) |failure| return .{ .fail = conflictOr(op, failure, result) };
         // What a refresh reads beside the status: the diff that is shown, if its file is still a change.
-        if (op == .@"Op.RefreshStatus") if (!dropped) if (call.request.?.diff) |diff| if (diff.path) |path| {
+        if (op == .@"Op.RefreshStatus") if (!dropped) if (call.request.diff) |diff| if (diff.path) |path| {
             for (result.changes) |change| if (eql(change.path, path)) return .{ .@"Git.Diff" = diff };
         };
         return .done;
@@ -106,7 +106,7 @@ fn stepFailed(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: 
     const kept = call.kept;
     const err: OpError = if (texts.byPlatform(failed.name)) .{
         .name = failed.name,
-        .cause = texts.shellFailure(call.keep, failed.name, requestOf(op, call, effect), failed.cause),
+        .cause = texts.shellFailure(call.keep, failed.name, M.requestOf(op, call.step.?), failed.cause),
     } else failed;
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
@@ -119,11 +119,6 @@ fn stepFailed(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: 
     if (kept.status_read) return .{ .fail = err };
     kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
     return status(op, call) orelse .{ .fail = err };
-}
-
-/// The request of the step that ended, the effect's, as one of all effects.
-fn requestOf(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect) M.Request {
-    return @unionInit(M.Request, @tagName(effect), @field(call.step.?, @tagName(effect)));
 }
 
 /// The error a call fails with after the status `after` was read: a conflict
@@ -140,7 +135,7 @@ fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status) OpErr
 /// null once there are no more.
 fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) {
     const N = M.Next(op);
-    const r = call.request.?;
+    const r = call.request;
     const kept = call.kept;
     const steps: []const ?N = switch (op) {
         .@"Op.LoadAppState" => &.{ .@"State.Read", .@"Git.Identity" },
@@ -277,9 +272,9 @@ fn status(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const repository: ?[]const u8 = switch (op) {
         .@"Op.LoadAppState" => if (kept.candidates.len != 0) kept.candidates[0] else null,
         .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top,
-        .@"Op.CloneRepository" => call.request.?.path,
-        .@"Op.SwitchRepository" => call.request.?.repository,
-        .@"Op.RemoveRepository" => call.request.?.current,
+        .@"Op.CloneRepository" => call.request.path,
+        .@"Op.SwitchRepository" => call.request.repository,
+        .@"Op.RemoveRepository" => call.request.current,
         else => (call.subject orelse return null).repository,
     };
     return .{ .@"Git.Status" = .{ .repository = repository orelse return null } };
@@ -322,24 +317,24 @@ fn fold(
         },
         .@"Git.Identity" => app.identity.setMaybe(app.gpa, result.identity),
         .@"Git.TopLevel", .@"Git.Init" => kept.top = keep(op, call, result.path),
-        .@"State.Forget" => if (op == .@"Op.RemoveRepository") repositoryRemoved(app, call.request.?),
+        .@"State.Forget" => if (op == .@"Op.RemoveRepository") repositoryRemoved(app, call.request),
         .@"State.Rename" => if (op == .@"Op.SetRepositoryAlias") {
-            setAlias(app, call.request.?.repository, call.request.?.alias);
+            setAlias(app, call.request.repository, call.request.alias);
         },
         .@"State.ShowDiffs" => if (op == .@"Op.SaveDiffSettings") {
-            app.layout = call.request.?.layout;
-            app.hide_whitespace = call.request.?.hideWhitespace;
+            app.layout = call.request.layout;
+            app.hide_whitespace = call.request.hideWhitespace;
         },
         .@"Git.Diff" => switch (op) {
-            .@"Op.LoadDiff" => diffLoaded(app, call.id, call.request.?, result),
-            .@"Op.RefreshStatus" => diffRefreshed(app, call.id, call.request.?.diff.?, result),
+            .@"Op.LoadDiff" => diffLoaded(app, call.id, call.request, result),
+            .@"Op.RefreshStatus" => diffRefreshed(app, call.id, call.request.diff.?, result),
             else => {},
         },
         .@"Git.Log" => historyLoaded(app, result),
         .@"Git.Compare" => if (op == .@"Op.LoadCompare") {
             const history = &app.history;
             history.comparing = true;
-            history.compare_branch.setMaybe(app.gpa, call.request.?.branch);
+            history.compare_branch.setMaybe(app.gpa, call.request.branch);
             history.ahead.set(app.gpa, result.ahead);
             history.behind.set(app.gpa, result.behind);
         },
@@ -404,7 +399,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             app.forms.open(.CommitMessageForm);
         },
         // The checkout that follows reads the branch that was created.
-        .@"Op.CreateBranch" => app.created_branch.set(app.gpa, call.request.?.name),
+        .@"Op.CreateBranch" => app.created_branch.set(app.gpa, call.request.name),
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
         .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
         // A pushed commit can't be undone.
@@ -412,13 +407,13 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
         // The message of the commit that was undone goes back into the form.
         .@"Op.UndoCommit" => {
             app.can_undo_commit = false;
-            app.forms.edit(.CommitMessageForm, .{ .summary = call.request.?.message });
+            app.forms.edit(.CommitMessageForm, .{ .summary = call.request.message });
         },
         .@"Op.CompleteWelcome" => {
             app.welcome_completed = true;
-            app.identity.set(app.gpa, call.request.?);
+            app.identity.set(app.gpa, call.request);
         },
-        .@"Op.SaveAppSettings" => app.identity.set(app.gpa, call.request.?),
+        .@"Op.SaveAppSettings" => app.identity.set(app.gpa, call.request),
         else => {},
     }
 }
