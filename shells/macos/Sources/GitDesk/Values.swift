@@ -96,9 +96,3 @@ func list<T>(_ pointer: UnsafePointer<T>?, _ count: Int) -> UnsafeBufferPointer<
     guard count != 0, let pointer else { return UnsafeBufferPointer(start: nil, count: 0) }
     return UnsafeBufferPointer(start: pointer, count: count)
 }
-
-/// The error or the hint of the field `index` of a form, a GD_FIELD_ constant.
-func note(_ notes: UnsafePointer<UnsafePointer<CChar>?>?, of form: gd_form, _ index: Int) -> String {
-    guard index < form.fields_len, let notes else { return "" }
-    return text(notes[index])
-}

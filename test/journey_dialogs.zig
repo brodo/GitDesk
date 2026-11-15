@@ -167,7 +167,7 @@ test "every view has a view model, and a view with a form holds its values while
         _ = j.app.viewModel(j.arena.allocator(), view, params, &.{});
         j.app.onOpen(view, params);
         if (comptime journey.formOf(view)) |form| {
-            try expect(@field(j.app.forms, @tagName(form)).get() != null);
+            try expect(j.app.forms.get(form) != null);
             _ = j.app.validate(j.arena.allocator(), form);
         }
         j.app.onClose(view, params);

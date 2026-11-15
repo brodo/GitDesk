@@ -48,7 +48,7 @@ test "a form that is not valid can't be submitted, and says why" {
     try j.finishEmpty(.@"Op.CompleteWelcome");
     try j.expectView(.NoRepositoriesView);
     try expectEqual(null, (try j.shown()).form); // the blank slate has no form
-    try expectEqual(null, j.app.forms.WelcomeConfigureGit.get()); // a closed form is forgotten
+    try expectEqual(null, j.app.forms.get(.WelcomeConfigureGit)); // a closed form is forgotten
 }
 
 test "the last repository opens in its changes" {
@@ -171,7 +171,7 @@ test "creating the first repository opens its changes" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/notes", j.app.current.get().?);
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
-    try expectEqual(null, j.app.forms.CreateRepositoryDialog.get());
+    try expectEqual(null, j.app.forms.get(.CreateRepositoryDialog));
 }
 
 test "a repository can't be created where GitDesk already has one" {

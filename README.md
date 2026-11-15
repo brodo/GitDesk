@@ -48,7 +48,9 @@ further along than the shell.
   every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
   that read and send each value as its struct; a shell keeps each event until it releases it
   ([ADR 0046](docs/adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
-  The library holds the envelope of a form, and the app core validates its fields. The core
+  The library holds the envelope of a form, builds the store an app core keeps the values of
+  its forms in, and the app core validates the fields
+  ([ADR 0054](docs/adr/0054-the-library-builds-the-store-of-an-app-cores-forms.md)). The core
   works on the machine's Zig types from the app core
   to the executors; a value crosses the ABI as the C struct of its type
   ([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md),

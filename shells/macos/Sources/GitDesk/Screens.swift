@@ -56,8 +56,8 @@ final class WelcomeScreen: Screen {
             let current = core.includesEdits(form)
             name.show(optional(fields.has_name, fields.name) ?? "", current: current)
             email.show(optional(fields.has_email, fields.email) ?? "", current: current)
-            nameError.stringValue = note(form.errors, of: form, GD_FIELD_WelcomeConfigureGit_name)
-            emailError.stringValue = note(form.errors, of: form, GD_FIELD_WelcomeConfigureGit_email)
+            nameError.stringValue = text(gd_WelcomeConfigureGit_error(shown.c.form, GD_WelcomeConfigureGit_name))
+            emailError.stringValue = text(gd_WelcomeConfigureGit_error(shown.c.form, GD_WelcomeConfigureGit_email))
         }
         finish.isEnabled = shown.can(GD_ACTION_dialog_submit)
         quit.isEnabled = shown.can(GD_ACTION_app_quit)

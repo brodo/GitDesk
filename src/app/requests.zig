@@ -299,8 +299,8 @@ fn text(a: Allocator, value: ?[]const u8) []const u8 {
 }
 
 /// The values of `form`, or those it starts with if it is not open.
-fn formValues(comptime form: M.Form, app: *App) forms.Values(form) {
-    return @field(app.forms, @tagName(form)).get() orelse forms.initial(form);
+fn formValues(comptime form: M.Form, app: *App) M.FieldsOf(form) {
+    return app.forms.get(form) orelse uim.FormStore(M).initial(form);
 }
 
 /// The branch to check out: the one picked in the UI, or the one
@@ -413,7 +413,7 @@ fn includedPaths(a: Allocator, app: *App) []const []const u8 {
 
 /// A commit, or the amended last commit, from the commit form and the files that are included.
 fn commit(a: Allocator, app: *App) t.CommitRequest {
-    const message = app.forms.CommitMessageForm.get().?;
+    const message = app.forms.get(.CommitMessageForm).?;
     var options: std.ArrayList(t.CommitFlag) = .empty;
     if (app.bypass_hooks) must(options.append(a, .bypassHooks));
     if (app.signed_off_by) must(options.append(a, .signedOffBy));

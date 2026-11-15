@@ -82,5 +82,6 @@ takes the payload of the action it names.
   the constant `mergeFrom` only told the app core which action it was.
 - A test sends `send(.@"changes.file.select", .{ .path = "app.js" })`, and `{}` for an action
   without a payload.
-- `Result.Invalid` is one of GitDesk's `other_errors`; a blocking operation with a result that
-  breaks a rule opens the error dialog.
+- `Result.Invalid` is one of GitDesk's `core_errors`
+  ([ADR 0052](0052-the-simulator-says-where-a-value-goes-and-invents-no-result.md)); a blocking
+  operation with a result that breaks a rule opens the error dialog.

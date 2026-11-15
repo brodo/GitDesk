@@ -10,8 +10,8 @@
 //!   from outside into the model; a reducer reads its request from the call,
 //!   and `apply` refuses a result that breaks a rule of `app/check.zig`
 //! - `viewModel` and `slice` say what each view renders
-//! - `edit`, `onOpen` and `onClose` keep the values of the forms, and
-//!   `validate` checks them
+//! - `edit`, `onOpen` and `onClose` keep the values of the forms in a
+//!   `uim.FormStore`, and `validate` checks them
 //!
 //! Each hook is called for one operation, view, form or list, known at
 //! compile time, with the types of that one. The requests in flight are the
@@ -149,12 +149,13 @@ pub const App = struct {
 
     /// The last failure of a task or a concurrent operation, shown as a banner.
     notice: Held(t.Notice) = .{},
-    forms: forms.Forms = .{},
+    /// The values of each open form. The commit message is always open: it outlives its view.
+    forms: uim.FormStore(M),
 
     pub fn create(gpa: Allocator) *App {
         const app = must(gpa.create(App));
-        app.* = .{ .gpa = gpa };
-        app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
+        app.* = .{ .gpa = gpa, .forms = .init(gpa) };
+        app.forms.open(.CommitMessageForm);
         return app;
     }
 
@@ -295,27 +296,16 @@ pub const App = struct {
 
     // ---- hooks: forms ----
 
-    /// Field edits from the shell. Reducers use `editForm` too.
+    /// Field edits from the shell. Reducers edit the forms too.
     pub fn edit(app: *App, comptime form: M.Form, fields: M.FieldsOf(form)) void {
-        app.editForm(form, fields);
-    }
-
-    /// Changes the fields of `form` that `changed` holds.
-    pub fn editForm(app: *App, comptime form: M.Form, changed: forms.Values(form)) void {
-        var values = @field(app.forms, @tagName(form)).get() orelse return;
-        uim.typed.merge(&values, changed);
-        app.setForm(form, values);
-    }
-
-    /// Holds `form` with `values`.
-    pub fn setForm(app: *App, comptime form: M.Form, values: forms.Values(form)) void {
-        @field(app.forms, @tagName(form)).set(app.gpa, values);
+        app.forms.edit(form, fields);
     }
 
     /// The values of `form` as the model holds them, checked against the
-    /// model as it is now. The runtime asks for the form of the top view.
+    /// model as it is now. The runtime asks for the form of the top view,
+    /// which is open.
     pub fn validate(app: *App, a: Allocator, comptime form: M.Form) Rt.Checked(form) {
-        const values = @field(app.forms, @tagName(form)).get() orelse forms.initial(form);
+        const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
         return forms.validate(a, form, app.facts(), values);
     }
 
@@ -329,7 +319,7 @@ pub const App = struct {
         };
         switch (form) {
             inline else => |f| {
-                const values = @field(app.forms, @tagName(f)).get() orelse return null;
+                const values = app.forms.get(f) orelse return null;
                 const checked = forms.validate(a, f, app.facts(), values);
                 if (checked.valid()) return null;
                 return .{ .name = .@"Form.Invalid", .cause = forms.errorText(a, checked.errors) };
@@ -339,37 +329,33 @@ pub const App = struct {
 
     pub fn onOpen(app: *App, comptime view: M.View, params: M.ViewParamsOf(view)) void {
         if (comptime formOf(view)) |form| if (form != .CommitMessageForm) {
-            var values = forms.initial(form);
-            app.prefill(view, &values);
+            app.forms.open(form);
+            // What the model knows: the identity from git's config, loaded at start.
+            switch (form) {
+                .WelcomeConfigureGit, .AppSettingsDialog => if (app.identity.get()) |identity| {
+                    app.forms.edit(form, .{ .name = identity.name, .email = identity.email });
+                },
+                else => {},
+            }
             // What the view was opened with fills the fields of the same name.
-            if (@TypeOf(params) != void) inline for (@typeInfo(@TypeOf(values)).@"struct".field_names) |field| {
+            const Fields = M.FieldsOf(form);
+            var opened_with: Fields = .{};
+            if (@TypeOf(params) != void) inline for (@typeInfo(Fields).@"struct".field_names) |field| {
                 if (comptime @hasField(@TypeOf(params), field) and
-                    @FieldType(@TypeOf(params), field) == @FieldType(@TypeOf(values), field))
+                    @FieldType(@TypeOf(params), field) == @FieldType(Fields, field))
                 {
-                    if (@field(params, field)) |value| @field(values, field) = value;
+                    @field(opened_with, field) = @field(params, field);
                 }
             };
-            app.setForm(form, values);
+            app.forms.edit(form, opened_with);
         };
         switch (view) {
             .CommitContextMenu => app.selection.commit.set(app.gpa, params.sha),
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
             .MergeDialog => if (params.strategy) |strategy| switch (strategy) {
-                .merge => app.editForm(.MergeDialog, .{ .strategy = .merge }),
-                .squash => app.editForm(.MergeDialog, .{ .strategy = .squash }),
+                .merge => app.forms.edit(.MergeDialog, .{ .strategy = .merge }),
+                .squash => app.forms.edit(.MergeDialog, .{ .strategy = .squash }),
                 .rebase => {},
-            },
-            else => {},
-        }
-    }
-
-    /// What the model knows that a form starts with.
-    fn prefill(app: *App, comptime view: M.View, values: anytype) void {
-        switch (view) {
-            // From git's config, loaded at start.
-            .WelcomeConfigureGit, .AppSettingsDialog => if (app.identity.get()) |identity| {
-                values.name = identity.name;
-                values.email = identity.email;
             },
             else => {},
         }
@@ -377,7 +363,7 @@ pub const App = struct {
 
     pub fn onClose(app: *App, comptime view: M.View, _: M.ViewParamsOf(view)) void {
         if (comptime formOf(view)) |form| {
-            if (form != .CommitMessageForm) @field(app.forms, @tagName(form)).clear();
+            if (form != .CommitMessageForm) app.forms.close(form);
         }
         switch (view) {
             .BranchContextMenu => app.menu_branch.clear(),

@@ -57,7 +57,7 @@ final class Shell: NSObject {
 
     func receive(_ delivery: Delivery) {
         guard case .event(let event) = delivery else {
-            if case .effect(let effect) = delivery { core.resolve(effect, failure: Effects.run(effect)) }
+            if case .effect(let effect) = delivery { Effects.run(effect, on: core) }
             return
         }
         switch event.type {

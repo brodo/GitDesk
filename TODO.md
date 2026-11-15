@@ -121,19 +121,17 @@ below them.
 ## Library friction
 
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
-the macOS shell. Each case is decided in an ADR and not implemented, unless it says it is open.
+the macOS shell. Each case is open: no ADR decides it yet.
 
-- [ ] **The simulator.** `candidates` with the place of a value, `execute` typed per operation
-  with no blank default, `fail` for errors with data only, and `core_errors` in the machine
-  ([ADR 0052](docs/adr/0052-the-simulator-says-where-a-value-goes-and-invents-no-result.md)).
-- [ ] **The C ABI from Swift.** `edits` counts refused edits too, `<p>_fail` and a resolve for
-  every operation, and an enum of the fields of each form with accessors for errors and hints
-  ([ADR 0053](docs/adr/0053-a-form-counts-every-edit-and-the-header-fails-an-effect-and-types-a-forms-fields.md)).
-  Of the shell's about 1,380 lines of Swift without the UI script, about 60 read or build a C
-  struct by hand.
-- [ ] **The forms of an app core.** `uim.FormStore(M)` and `initial` on a fields type replace
-  the list of forms in `src/app/forms.zig`
-  ([ADR 0054](docs/adr/0054-the-library-builds-the-store-of-an-app-cores-forms.md)).
+- [ ] **The form of a view** (open). The compiled machine says which form a view has only as an
+  index into its tables, so GitDesk's app core (`src/app.zig:635`, `formOf`) and the library's
+  test apps each turn `M.machine.views[@backingInt(view)].form` into an `M.Form` themselves.
+- [ ] **A form preset from its view's params** (open). `onOpen` copies each param of the view
+  into the field of the same name and type by hand (`src/app.zig:340`), a loop any app core
+  whose dialogs open with what they are about would write again.
+- [ ] **Two `Job.fail`** (open). The simulator's `Job` (`uim/src/sim.zig:183`) repeats the
+  `fail` of the host's (`uim/src/host.zig:145`), so a world fails a request as an executor does,
+  in a second copy of the code.
 - [ ] **The `view_id` of a send** (open). An action has one payload type, so the `view_id` of
   `<p>_send` and of every `<p>_send_<action>` says nothing any more: it is checked to be a view
   and read for nothing else (`uim/src/abi.zig:548`), yet every shell passes it.

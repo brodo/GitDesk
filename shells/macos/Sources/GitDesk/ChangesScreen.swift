@@ -120,8 +120,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             let current = core.includesEdits(form)
             summary.show(optional(fields.has_summary, fields.summary) ?? "", current: current)
             details.show(optional(fields.has_description, fields.description) ?? "", current: current)
-            formError.stringValue = [GD_FIELD_CommitMessageForm_summary, GD_FIELD_CommitMessageForm_description]
-                .map { note(form.errors, of: form, $0) }.filter { !$0.isEmpty }.joined(separator: "\n")
+            formError.stringValue = [GD_CommitMessageForm_summary, GD_CommitMessageForm_description]
+                .map { text(gd_CommitMessageForm_error(shown.c.form, $0)) }.filter { !$0.isEmpty }
+                .joined(separator: "\n")
         }
         commit.title = optional(model.has_commitButton, model.commitButton) ?? "Commit"
         commit.isEnabled = shown.can(GD_ACTION_commit_submit)

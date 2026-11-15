@@ -62,7 +62,7 @@ final class AddLocalRepositorySheet: Sheet {
     func render(_ shown: Shown) {
         if let form = shown.form, let fields = gd_form_AddLocalRepositoryDialog(shown.event.c)?.pointee {
             path.show(optional(fields.has_path, fields.path) ?? "", current: core.includesEdits(form))
-            error.stringValue = note(form.errors, of: form, GD_FIELD_AddLocalRepositoryDialog_path)
+            error.stringValue = text(gd_AddLocalRepositoryDialog_error(shown.c.form, GD_AddLocalRepositoryDialog_path))
         }
         add.isEnabled = shown.can(GD_ACTION_dialog_submit)
         cancel.isEnabled = shown.can(GD_ACTION_dialog_cancel)

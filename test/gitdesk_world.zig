@@ -55,6 +55,9 @@ const Repo = struct {
 
 const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
 
+/// Where a user could make or find a repository: one the world holds, a new one, and none.
+const folders = [_][]const u8{ "/r/gitdesk-ux-test", "/work/new", "" };
+
 /// The fake git, with the app core it is checked against.
 pub const World = struct {
     /// Holds the repositories; freed with the world.
@@ -189,59 +192,50 @@ pub const World = struct {
 
     // ---- the executor ----
 
-    /// Runs `request` the way the executors do: on the repository it names.
-    pub fn execute(world: *World, a: Allocator, request: *const Rt.Request) !Rt.Outcome {
-        const op = request.call.op;
+    /// Runs the request of `job` the way the executors do: on the repository it names.
+    pub fn execute(world: *World, a: Allocator, comptime op: M.Operation, job: *S.Job) !M.ResultOf(op) {
+        const request = job.request;
         const before = world.current;
-        const moves = gitdesk_app.isRepositoryOp(op);
+        const moves = comptime gitdesk_app.isRepositoryOp(op);
         if (!moves) world.current = if (subjectOf(request.subject)) |path| world.find(path) else null;
         defer if (!moves) {
             world.current = before;
         };
-        if (!moves and world.current == null) if (subjectOf(request.subject)) |path| return .{ .failure = .{
-            .name = .@"Git.Failed",
-            .cause = try a.print("{s} is no longer open", .{path}),
-        } };
-        const result = world.run(a, request) catch |e| switch (e) {
-            error.Failed => return .{ .failure = .{ .name = .@"Git.Failed", .cause = world.cause } },
-            error.Rejected => return .{ .failure = .{
-                .name = .@"Git.PushRejected",
-                .cause = "the remote has newer commits",
-                .data = .{ .@"Git.PushRejected" = .{ .status = try status(a, world.current.?) } },
-            } },
-            else => |other| return other,
+        if (!moves and world.current == null) if (subjectOf(request.subject)) |path|
+            return job.fail(.@"Git.Failed", try a.print("{s} is no longer open", .{path}));
+        return world.run(a, op, request) catch |e| return switch (e) {
+            error.Failed => job.fail(.@"Git.Failed", world.cause),
+            error.Rejected => job.fail(
+                M.Failure{ .@"Git.PushRejected" = .{ .status = try status(a, world.current.?) } },
+                "the remote has newer commits",
+            ),
+            else => |other| other,
         };
-        return .{ .result = result };
     }
 
     fn subjectOf(subject: ?M.Subject) ?[]const u8 {
         return if (subject) |s| s.repository else null;
     }
 
-    fn run(world: *World, a: Allocator, request: *const Rt.Request) !M.Result {
+    fn run(world: *World, a: Allocator, comptime op: M.Operation, request: *const Rt.Request) !M.ResultOf(op) {
         try world.handle(a, request);
-        switch (request.call.op) {
-            inline else => |op| {
-                const Case = @FieldType(M.Result, @tagName(op));
-                const result: Case = switch (Case) {
-                    void => {},
-                    t.AppState => try world.appState(a),
-                    t.MaybeStatus => .{ .status = if (world.current) |repo| try status(a, repo) else null },
-                    t.StatusResult => .{ .status = try status(a, try world.open()) },
-                    t.RepositoryResult => .{
-                        .status = try status(a, try world.open()),
-                        .repository = (try world.open()).path,
-                    },
-                    t.DiffResult => .{ .diff = world.diff, .status = try status(a, try world.open()) },
-                    t.RefreshResult => .{ .status = try status(a, try world.open()) },
-                    t.CompareResult => try world.compare(a),
-                    t.UndoCommitResult => .{ .status = try status(a, try world.open()), .message = world.message },
-                    t.HistoryResult => world.page,
-                    else => @compileError("the fake git has no result of the type " ++ @typeName(Case)),
-                };
-                return @unionInit(M.Result, @tagName(op), result);
+        const Case = M.ResultOf(op);
+        return switch (Case) {
+            void => {},
+            t.AppState => try world.appState(a),
+            t.MaybeStatus => .{ .status = if (world.current) |repo| try status(a, repo) else null },
+            t.StatusResult => .{ .status = try status(a, try world.open()) },
+            t.RepositoryResult => .{
+                .status = try status(a, try world.open()),
+                .repository = (try world.open()).path,
             },
-        }
+            t.DiffResult => .{ .diff = world.diff, .status = try status(a, try world.open()) },
+            t.RefreshResult => .{ .status = try status(a, try world.open()) },
+            t.CompareResult => try world.compare(a),
+            t.UndoCommitResult => .{ .status = try status(a, try world.open()), .message = world.message },
+            t.HistoryResult => world.page,
+            else => @compileError("the fake git has no result of the type " ++ @typeName(Case)),
+        };
     }
 
     fn appState(world: *World, a: Allocator) !t.AppState {
@@ -539,8 +533,11 @@ pub const World = struct {
 
     // ---- what the simulator asks ----
 
-    /// The values a user could pick for the payload or form field `name`.
-    pub fn candidates(world: *World, a: Allocator, field: []const u8) !?uim.sim.Candidates {
+    /// The values a user could pick for the field `field` at `place`.
+    pub fn candidates(world: *World, a: Allocator, place: S.Place, field: []const u8) !?uim.sim.Candidates {
+        // The `path` of a form is a folder, where a repository is made or found; that of a
+        // payload is a file of the repository.
+        if (place == .form and eql(field, "path")) return .{ .bytes = &folders };
         const repo = world.current orelse {
             // Without a repository there is nothing of one to pick.
             for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
@@ -612,31 +609,22 @@ pub const World = struct {
         return .{ .status = try status(a, repo) };
     }
 
-    /// The error an executor reports for `request`, with the status it left behind.
-    pub fn failure(world: *World, a: Allocator, request: *const Rt.Request, error_name: M.Error) !Rt.OpError {
-        const repo = if (subjectOf(request.subject)) |path| world.find(path) else world.current;
-        const plain: Rt.OpError = .{ .name = .@"Git.Failed", .cause = "simulated" };
-        switch (error_name) {
-            // Only the app core refuses a result.
-            .@"Result.Invalid" => return plain,
+    /// The data of the error `err` an executor reports for `request`: the status it left
+    /// behind. Null without a repository, whose status it would be.
+    pub fn failure(world: *World, a: Allocator, comptime err: M.DataError, request: *const Rt.Request) !?M.DataOf(err) {
+        const repo = (if (subjectOf(request.subject)) |path| world.find(path) else world.current) orelse return null;
+        switch (err) {
             // It leaves the repository in the middle of the operation.
             .@"Git.MergeConflict" => {
-                const in = repo orelse return plain;
-                in.operation = .merge;
-                in.conflicts.clearRetainingCapacity();
-                try in.conflicts.append(world.w(), "app.js");
-                in.changes.clearRetainingCapacity();
-                try in.changes.append(world.w(), .{ .path = "app.js", .kind = .modified });
-                const data: M.Failure = .{ .@"Git.MergeConflict" = .{ .status = try status(a, in) } };
-                return .{ .name = error_name, .cause = "simulated", .data = data };
+                repo.operation = .merge;
+                repo.conflicts.clearRetainingCapacity();
+                try repo.conflicts.append(world.w(), "app.js");
+                repo.changes.clearRetainingCapacity();
+                try repo.changes.append(world.w(), .{ .path = "app.js", .kind = .modified });
             },
-            .@"Git.PushRejected" => {
-                const in = repo orelse return plain;
-                const data: M.Failure = .{ .@"Git.PushRejected" = .{ .status = try status(a, in) } };
-                return .{ .name = error_name, .cause = "simulated", .data = data };
-            },
-            else => return .{ .name = error_name, .cause = "simulated" },
+            .@"Git.PushRejected" => {},
         }
+        return .{ .status = try status(a, repo) };
     }
 
     /// GitDesk's invariants: those about the live state, and those that need the world.
@@ -727,20 +715,26 @@ pub const Core = struct {
         core.gpa.destroy(core);
     }
 
-    pub fn execute(core: *Core, a: Allocator, request: *const Rt.Request) !Rt.Outcome {
-        return core.git.execute(a, request);
+    pub fn execute(core: *Core, a: Allocator, comptime op: M.Operation, job: *S.Job) !M.ResultOf(op) {
+        return core.git.execute(a, op, job);
     }
 
-    pub fn candidates(core: *Core, a: Allocator, name: []const u8, _: *const Rt.Shown) !?uim.sim.Candidates {
-        return core.git.candidates(a, name);
+    pub fn candidates(
+        core: *Core,
+        a: Allocator,
+        place: S.Place,
+        field: []const u8,
+        _: *const Rt.Shown,
+    ) !?uim.sim.Candidates {
+        return core.git.candidates(a, place, field);
     }
 
     pub fn disturb(core: *Core, a: Allocator, random: std.Random) !?M.Notification {
         return core.git.disturb(a, random);
     }
 
-    pub fn fail(core: *Core, a: Allocator, request: *const Rt.Request, error_name: M.Error) !Rt.OpError {
-        return core.git.failure(a, request, error_name);
+    pub fn fail(core: *Core, a: Allocator, comptime err: M.DataError, request: *const Rt.Request) !?M.DataOf(err) {
+        return core.git.failure(a, err, request);
     }
 
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {

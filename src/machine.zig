@@ -12,9 +12,11 @@ const State = t.State;
 pub const machine: uim.Machine = .{
     .start = .to(.@"Op.LoadAppState"),
     .state = t.State,
-    // `Input.Invalid`: the app core refuses a payload that holds what its type can't rule out;
-    // `Result.Invalid`: it refuses such a result.
-    .other_errors = &.{ .@"Git.Failed", .@"Input.Invalid", .@"Result.Invalid" },
+    .other_errors = &.{.@"Git.Failed"},
+    // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
+    // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
+    // result does.
+    .core_errors = &.{ .@"Form.Invalid", .@"Input.Invalid", .@"Result.Invalid" },
     .conditions = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
     .error_data = &.{

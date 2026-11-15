@@ -39,18 +39,18 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
         .@"Op.BeginAmend" => {
             app.amending = true;
             const commits = app.st().commits;
-            app.editForm(.CommitMessageForm, .{ .summary = if (commits.len != 0) commits[0].summary else "" });
+            app.forms.edit(.CommitMessageForm, .{ .summary = if (commits.len != 0) commits[0].summary else "" });
         },
         .@"Op.StopAmend" => {
             app.amending = false;
-            app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
+            app.forms.open(.CommitMessageForm);
         },
         .@"Op.Commit", .@"Op.AmendCommit" => {
             app.can_undo_commit = op == .@"Op.Commit";
             app.amending = false;
             app.excluded.clear();
             app.clearFileSelection();
-            app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
+            app.forms.open(.CommitMessageForm);
         },
         // The checkout that follows reads the branch that was created.
         .@"Op.CreateBranch" => if (call.request) |created| app.created_branch.set(app.gpa, created.name),
@@ -61,7 +61,7 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
         // The message of the commit that was undone goes back into the form.
         .@"Op.UndoCommit" => {
             app.can_undo_commit = false;
-            if (result) |undone| app.editForm(.CommitMessageForm, .{ .summary = undone.message });
+            if (result) |undone| app.forms.edit(.CommitMessageForm, .{ .summary = undone.message });
         },
         .@"Op.LoadAppState" => if (result) |loaded| loadAppState(app, loaded),
         .@"Op.CompleteWelcome" => {

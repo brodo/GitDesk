@@ -42,4 +42,5 @@ What happens to a value that breaks a rule depends on where it comes from:
 
 - A field of the machine's types that is called `path` is a path that must not be empty; a new
   type gets the rules of its field names without a line of code.
-- `Input.Invalid` and `Result.Invalid` are among the machine's `other_errors`.
+- `Input.Invalid` and `Result.Invalid` are among the machine's `core_errors`: only the app core
+  raises them ([ADR 0052](0052-the-simulator-says-where-a-value-goes-and-invents-no-result.md)).

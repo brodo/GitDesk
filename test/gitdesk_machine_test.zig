@@ -215,6 +215,16 @@ test "GitDesk's invariants hold on an empty state, except where a repository's v
 const World = struct {
     app: *EmptyApp,
 
+    /// A result with nothing in it.
+    pub fn execute(_: *World, _: std.mem.Allocator, comptime op: g.Operation, _: anytype) !g.ResultOf(op) {
+        return uim.typed.blank(g.ResultOf(op));
+    }
+
+    /// Data with nothing in it.
+    pub fn fail(_: *World, _: std.mem.Allocator, comptime err: g.DataError, _: anytype) !?g.DataOf(err) {
+        return uim.typed.blank(g.DataOf(err));
+    }
+
     pub fn check(
         w: *World,
         _: *const uim.sim.Simulation(g).Simulator,

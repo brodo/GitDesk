@@ -176,41 +176,63 @@ pub const ViewModel = struct {
     notice: ?Notice = null,
 };
 
+// The fields of the forms. A form opens with the `initial` of its type, or with every field
+// null (`uim.FormStore`).
+
+/// Where a form that makes a repository proposes to put it.
+pub const default_folder = "~/Documents/GitDesk";
+
 pub const IdentityFields = struct {
     name: ?[]const u8 = null,
     email: ?[]const u8 = null,
+
+    pub const initial: IdentityFields = .{ .name = "", .email = "" };
 };
 
 pub const NameFields = struct {
     name: ?[]const u8 = null,
+
+    pub const initial: NameFields = .{ .name = "" };
 };
 
 pub const PathFields = struct {
     path: ?[]const u8 = null,
+
+    pub const initial: PathFields = .{ .path = "" };
 };
 
 pub const CloneFields = struct {
     source: ?[]const u8 = null,
     path: ?[]const u8 = null,
+
+    pub const initial: CloneFields = .{ .source = "", .path = default_folder };
 };
 
 pub const RemoteFields = struct {
     remoteUrl: ?[]const u8 = null,
+
+    pub const initial: RemoteFields = .{ .remoteUrl = "" };
 };
 
 pub const AliasFields = struct {
     alias: ?[]const u8 = null,
+
+    pub const initial: AliasFields = .{ .alias = "" };
 };
 
 pub const WorktreeFields = struct {
     name: ?[]const u8 = null,
     path: ?[]const u8 = null,
     branch: ?[]const u8 = null,
+
+    pub const initial: WorktreeFields = .{ .name = "", .path = default_folder, .branch = "" };
 };
 
 pub const CommitMessageFields = struct {
     summary: ?[]const u8 = null,
     description: ?[]const u8 = null,
+
+    pub const initial: CommitMessageFields = .{ .summary = "", .description = "" };
 };
 
 pub const CreateRepositoryFields = struct {
@@ -218,6 +240,13 @@ pub const CreateRepositoryFields = struct {
     path: ?[]const u8 = null,
     description: ?[]const u8 = null,
     readme: ?bool = null,
+
+    pub const initial: CreateRepositoryFields = .{
+        .name = "",
+        .path = default_folder,
+        .description = "",
+        .readme = false,
+    };
 };
 
 pub const BranchPickFields = struct {
@@ -229,6 +258,8 @@ pub const MergeOrSquash = enum { merge, squash };
 pub const MergeFields = struct {
     branch: ?[]const u8 = null,
     strategy: ?MergeOrSquash = null,
+
+    pub const initial: MergeFields = .{ .strategy = .merge };
 };
 
 pub const Prompts = struct {

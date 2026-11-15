@@ -29,7 +29,8 @@ final class Core {
     var receive: (Delivery) -> Void = { _ in }
     /// The revision and the view of the `shown` event handed to `receive` last: what the user sees.
     private var rendered: (revision: UInt64, view: gd_view_id)?
-    /// The edits of each form sent and not refused, by the form's id. Main thread only.
+    /// The edits of each form sent, by the form's id. The core counts every edit it receives for
+    /// a form, those it refuses too. Main thread only.
     private var edits: [UInt32: UInt64] = [:]
 
     /// Nil if the core can't be created. The core reads nothing of the process: the bridge fills
@@ -136,13 +137,8 @@ final class Core {
         scheduled = false
         lock.unlock()
         for delivery in deliveries {
-            if case .event(let event) = delivery {
-                if let shown = event.c.pointee.shown { rendered = (shown.pointee.revision, shown.pointee.view_id) }
-                // A refused edit is one the form will never include.
-                if let refused = event.c.pointee.rejected?.pointee, refused.message == GD_MESSAGE_EDIT,
-                   refused.has_id != 0, let sent = edits[UInt32(refused.id)], sent > 0 {
-                    edits[UInt32(refused.id)] = sent - 1
-                }
+            if case .event(let event) = delivery, let shown = event.c.pointee.shown {
+                rendered = (shown.pointee.revision, shown.pointee.view_id)
             }
             receive(delivery)
         }
@@ -186,27 +182,21 @@ final class Core {
         value.withCString { edit(core, rendered.revision, $0) }
     }
 
-    /// Whether `form` includes every edit sent and not refused, so its values are those to show.
+    /// Whether `form` includes every edit sent, so its values are those to show.
     func includesEdits(_ form: gd_form) -> Bool {
         form.edits >= edits[form.form_id.rawValue, default: 0]
     }
 
-    /// Reports that an effect is done, or failed because of `failure`. None of the effects this
-    /// shell runs has a result.
-    func resolve(_ effect: Effect, failure: String? = nil) {
-        let request = effect.c.pointee.request_id, op = effect.c.pointee.op_id
-        guard let failure else {
-            var outcome = gd_outcome(error: nil, result: nil)
-            gd_resolve(core, request, op, &outcome)
-            return
-        }
-        failure.withCString { cause in
-            var error = gd_op_error(error_id: GD_ERROR_Git_Failed, cause: cause, data: nil)
-            withUnsafePointer(to: &error) { error in
-                var outcome = gd_outcome(error: error, result: nil)
-                gd_resolve(core, request, op, &outcome)
-            }
-        }
+    /// Reports that an effect is done with `resolve`, the typed function of its operation, which
+    /// has no result; or that it failed because of `failure`.
+    func finish(_ effect: Effect, failure: String?, _ resolve: (OpaquePointer?, UInt64) -> Void) {
+        guard let failure else { return resolve(core, effect.c.pointee.request_id) }
+        fail(effect, failure)
+    }
+
+    /// Reports that an effect failed because of `cause`.
+    func fail(_ effect: Effect, _ cause: String) {
+        cause.withCString { gd_fail(core, effect.c.pointee.request_id, GD_ERROR_Git_Failed, $0) }
     }
 
     // ---- queries ----

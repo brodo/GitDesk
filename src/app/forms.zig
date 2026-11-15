@@ -1,7 +1,8 @@
-//! GitDesk's forms: the values each starts with and the rules that make it
-//! valid (ADR 0005, ADR 0046). The app core holds the values of each open
-//! form, and those of the commit message always; the library holds the rest
-//! of a form and sends it with the event.
+//! GitDesk's forms: the rules that make each valid (ADR 0005, ADR 0046). The
+//! app core holds the values of each open form, and those of the commit
+//! message always, in a `uim.FormStore`; what a form starts with is the
+//! `initial` of its fields type (types.zig). The library holds the rest of a
+//! form and sends it with the event.
 //!
 //! A validator reads the values and the `Facts` of the model and writes an
 //! error or a hint per field. The runtime asks for it through the `validate`
@@ -12,59 +13,10 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
-const Held = @import("held.zig").Held;
 const M = gitdesk.M;
 const t = gitdesk.types;
 const Rt = uim.Runtime(M);
 const must = uim.must;
-
-/// The values of the open forms, by the name of the form.
-pub const Forms = struct {
-    WelcomeConfigureGit: Held(Values(.WelcomeConfigureGit)) = .{},
-    CreateRepositoryDialog: Held(Values(.CreateRepositoryDialog)) = .{},
-    AddLocalRepositoryDialog: Held(Values(.AddLocalRepositoryDialog)) = .{},
-    CloneRepositoryDialog: Held(Values(.CloneRepositoryDialog)) = .{},
-    RepositorySettingsDialog: Held(Values(.RepositorySettingsDialog)) = .{},
-    CreateAliasDialog: Held(Values(.CreateAliasDialog)) = .{},
-    AddWorktreeDialog: Held(Values(.AddWorktreeDialog)) = .{},
-    CreateBranchDialog: Held(Values(.CreateBranchDialog)) = .{},
-    RenameBranchDialog: Held(Values(.RenameBranchDialog)) = .{},
-    MergeDialog: Held(Values(.MergeDialog)) = .{},
-    RebaseDialog: Held(Values(.RebaseDialog)) = .{},
-    CreateTagDialog: Held(Values(.CreateTagDialog)) = .{},
-    CherryPickDialog: Held(Values(.CherryPickDialog)) = .{},
-    AppSettingsDialog: Held(Values(.AppSettingsDialog)) = .{},
-    CommitMessageForm: Held(Values(.CommitMessageForm)) = .{},
-
-    pub fn deinit(forms: *Forms) void {
-        inline for (@typeInfo(Forms).@"struct".field_names) |name| @field(forms, name).clear();
-        forms.* = undefined;
-    }
-};
-
-/// The values of a form: what an edit sends, with every field set.
-pub fn Values(comptime form: M.Form) type {
-    return M.FieldsOf(form);
-}
-
-const default_folder = "~/Documents/GitDesk";
-
-/// The values a form starts with.
-pub fn initial(comptime form: M.Form) Values(form) {
-    return switch (form) {
-        .WelcomeConfigureGit, .AppSettingsDialog => .{ .name = "", .email = "" },
-        .CreateRepositoryDialog => .{ .name = "", .path = default_folder, .description = "", .readme = false },
-        .AddLocalRepositoryDialog => .{ .path = "" },
-        .CloneRepositoryDialog => .{ .source = "", .path = default_folder },
-        .RepositorySettingsDialog => .{ .remoteUrl = "" },
-        .CreateAliasDialog => .{ .alias = "" },
-        .AddWorktreeDialog => .{ .name = "", .path = default_folder, .branch = "" },
-        .CreateBranchDialog, .RenameBranchDialog, .CreateTagDialog => .{ .name = "" },
-        .MergeDialog => .{ .strategy = .merge },
-        .RebaseDialog, .CherryPickDialog => .{},
-        .CommitMessageForm => .{ .summary = "", .description = "" },
-    };
-}
 
 /// What the validators read of the model.
 pub const Facts = struct {
@@ -79,7 +31,7 @@ pub const Facts = struct {
 
 /// The values of `form`, checked against `facts`: an error and a hint per
 /// field, allocated in `a`.
-pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: Values(form)) Rt.Checked(form) {
+pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: M.FieldsOf(form)) Rt.Checked(form) {
     var out: Rt.Checked(form) = .{ .fields = values };
     check(a, form, facts, values, &out.errors, &out.hints);
     return out;
@@ -129,7 +81,14 @@ pub fn inFolder(a: Allocator, folder: ?[]const u8, name: []const u8) []const u8 
 
 /// Writes what is wrong with the values `v` of `form` to `errors`, and what
 /// the user should know about them to `hints`.
-fn check(a: Allocator, comptime form: M.Form, facts: Facts, v: Values(form), errors: anytype, hints: anytype) void {
+fn check(
+    a: Allocator,
+    comptime form: M.Form,
+    facts: Facts,
+    v: M.FieldsOf(form),
+    errors: anytype,
+    hints: anytype,
+) void {
     switch (form) {
         .WelcomeConfigureGit, .AppSettingsDialog => {
             errors.name = required(v.name);

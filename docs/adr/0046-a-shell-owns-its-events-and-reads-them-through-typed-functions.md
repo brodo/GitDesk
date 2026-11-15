@@ -38,8 +38,8 @@ was read or passed, and the library owns the envelope of a form.
   - `<p>_edit_<Form>_<field>(core, revision, value)`: an edit of one field, which builds the
     struct of the form's fields with that one field present. It takes no view: an edit names
     its form, which the runtime looks for among the open views;
-  - `<p>_resolve_<Op>(core, request_id, result)` for an operation with a result type, and
-    `<p>_notify_<kind>(core, data)`;
+  - `<p>_resolve_<Op>(core, request_id[, result])`, with no result argument for an operation
+    without a result type (ADR 0053), and `<p>_notify_<kind>(core, data)`;
   - `<p>_<kind>_name(id)` in place of the arrays of names.
 
   A character of a name that C can't take is `_`, and two functions that need one C name don't
@@ -49,7 +49,7 @@ was read or passed, and the library owns the envelope of a form.
   fields, every one of them `?T`, and a view names a form of that list. The state has no
   `forms`.
 - **The envelope of a form is the library's:** `valid`, an error and a hint per field, and the
-  number of edits of the form the runtime has applied. The app core has one hook for it,
+  number of edits of the form the runtime has received. The app core has one hook for it,
   `validate(arena, comptime form) Checked(form)`, which returns the fields as the app core
   holds them and an error and a hint per field, by the field's name. The runtime calls it for
   the form of the top view when the view opens, after an edit, before an action with
@@ -59,12 +59,13 @@ was read or passed, and the library owns the envelope of a form.
   `onClose`, presets them from the model and the view's params, and sets them in a reducer, as
   the commit message after an undo. The commit message outlives its view.
 - **The form reaches the shell in the event.** A `shown` event carries the form of the top view
-  as `<p>_form`: its id, `valid`, `edits`, `fields_len` errors and hints indexed by field (the
-  constants `<P>_FIELD_<Form>_<field>`, `NULL` for none) and the fields, which
-  `<p>_form_<Form>` reads. An edit the runtime refuses is not counted. A text field compares
-  `edits` with the edits it sent and the core didn't refuse: an event with fewer is the echo of
-  an older keystroke, one with as many holds what the core made of them, also a value the core
-  set.
+  as `<p>_form`: its id, `valid`, `edits`, `fields_len` errors and hints indexed by field
+  (`NULL` for none; `<p>_<Form>_error` and `<p>_<Form>_hint` read them,
+  [ADR 0053](0053-a-form-counts-every-edit-and-the-header-fails-an-effect-and-types-a-forms-fields.md))
+  and the fields, which `<p>_form_<Form>` reads. `edits` counts every edit of the form the
+  runtime received, refused ones too (ADR 0053). A text field compares `edits` with the edits
+  it sent: an event with fewer is the echo of an older keystroke, one with as many holds what
+  the core made of them, also a value the core set.
 - **What of [ADR 0005](0005-form-rules-in-core-view-models.md) this replaces:** the core no
   longer publishes `$.forms.<FormId>` with `valid`, `errors`, `hints` and `values`; its
   `validate` hook returns the errors and hints, and the runtime decides `valid` and sends the

@@ -142,9 +142,10 @@ The library's rule, applied to GitDesk:
   - Owner: core
   - Why: They survive restarts
 - The values of a form
-  - Owner: core (the app core). It presets them from the model and the view's params, and sets
-    them in a reducer: the summary after an undone commit or when amending starts. The commit
-    message outlives `ChangesView`; another form is forgotten when its view closes
+  - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
+    fields type (`src/types.zig`); the app core presets it from the model and the view's params,
+    and sets it in a reducer: the summary after an undone commit or when amending starts. The
+    commit message outlives `ChangesView`; another form is forgotten when its view closes
   - Why: Request builders and reducers read them. Whether the form is valid, its errors, hints
     and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them
 - Expanded or collapsed sections, the changes-filter text
@@ -199,8 +200,12 @@ from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` runs 30 seed
 
 - **A fake git** that answers each request from repositories in memory, with a fresh status
   snapshot, on the repository the request names. Like an executor, it reads what to do from the
-  request alone. It also changes a repository from outside, the way a terminal `git` would.
-- **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now.
+  request alone, and fails a request with `Git.Failed` or `Git.PushRejected`. It also changes a
+  repository from outside, the way a terminal `git` would. It never reports an error only the
+  app core raises: `Form.Invalid`, `Input.Invalid` and `Result.Invalid` are the machine's
+  `core_errors`.
+- **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now, by
+  where the value goes: the `path` of a form is a folder, that of a payload a changed file.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
@@ -315,9 +320,11 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   one `switch`.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
-  form's `edits` count every edit the bridge sent and the core didn't refuse.
+  form's `edits` count every edit the bridge sent for the form: the core counts the ones it
+  refuses too. It reads the error of a field with `gd_<Form>_error`.
 - **Effects.** The shell copies text to the clipboard and opens a path in Finder, the default
-  program, the editor for plain text or Terminal. It fails every other effect at once.
+  program, the editor for plain text or Terminal, and resolves each with `gd_resolve_<Op>`. It
+  fails every other effect at once with `gd_fail`.
 - **Becoming active.** The shell sends `app.activated` when the app becomes active and the
   event lists the action.
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
