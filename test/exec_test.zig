@@ -606,8 +606,8 @@ test "a created repository has a README and a first commit, if it is asked for" 
 }
 
 /// Expects `job` to have reported progress, the last report at 100% of a phase git names.
-fn expectProgress(comptime op: sandbox.M.Operation, job: *const sandbox.Host.TestJob) !void {
-    const reported = job.progressOf(op);
+fn expectProgress(comptime op: sandbox.M.Operation, job: *const sandbox.Host.TestJob(op)) !void {
+    const reported = job.reported.items;
     errdefer for (reported) |p| std.debug.print("  {?s} {?d}\n", .{ p.phase, p.percent });
     try expect(reported.len != 0);
     for (reported) |p| try expect(p.phase.?.len != 0 and p.percent.? >= 0 and p.percent.? <= 100);

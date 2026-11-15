@@ -97,7 +97,8 @@ How an executor works:
   result, and one that returns the wrong shape doesn't compile. One `Executors` value, with what
   git inherits, the queues and the app's state, is the implementation of every operation it
   routes: its `run` takes the operation at compile time, and `Host.routesOf` makes the routes
-  ([ADR 0048](adr/0048-a-core-gets-settings-and-the-environment-and-a-job-needs-no-host.md)).
+  ([ADR 0048](adr/0048-a-core-gets-settings-and-the-environment-and-a-job-needs-no-host.md),
+  [ADR 0051](adr/0051-a-shell-hands-a-core-its-environment-and-the-host-says-its-rules-in-types.md)).
 - **It gets the request and its subject**, the path of the repository, and reads nothing else.
   The operations that make a repository current name it in the request instead.
 - **It takes the turn of its repository**, runs its git commands in the working tree and ends
@@ -182,8 +183,10 @@ The levels are the library's. GitDesk's tests at each level:
 A test with git runs in a temporary folder outside every repository, with the app's state in a
 folder of its own. Its environment gives git an empty global config and no system config, and
 `GIT_CEILING_DIRECTORIES` keeps git inside the folder. Such a test is skipped if there is no
-`git` on the `PATH`. A test of one executor runs it on the library's `TestJob`, which records
-the progress it reports; the tests of fetch, pull and push read it.
+`git` on the `PATH`. A test of one executor runs it on the library's `TestJob(op)`, which records
+the progress it reports; the tests of fetch, pull and push read it. The tests through the C
+functions pass `gd_create` that environment as an array of `NAME=value` strings, and set
+nothing in the environment of the process.
 
 ### 5.1 Simulation testing
 
@@ -227,16 +230,21 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
   is done, the repositories, the current one, their aliases and how a diff is shown. The
   executors read it once and write it whole after each change, to a temporary file that then
-  takes its place. It lives in the folder the shell names in `gd_CoreSettings`, else in
+  takes its place. It lives in the folder the shell names in `gd_settings`, else in
   GitDesk's folder where the platform keeps the data of an app. A repository whose
   folder is gone stays in the list, and the first one that still opens is current at the start.
   The identity is `user.name` and `user.email` of git's global config.
-- **The environment** of the process is copied when the core is created: git is started by
-  its name through the core's `Io`, which finds it on the `PATH`, and runs in it with the
-  variables GitDesk sets on top. The core links libc on POSIX systems, which is where the
-  library reads the environment from.
+- **The environment** is the one the shell passes to `gd_create`, which the core copies; it
+  reads nothing of the process and links no libc for it. git is started by its name through
+  the core's `Io`, which finds it on the `PATH` (on Windows the standard library looks on the
+  process's `PATH`), and runs in that environment with the variables GitDesk sets on top. The
+  map for the commands in a repository, with `GIT_CEILING_DIRECTORIES` beside those, is built
+  once, when the queue of the repository is made, and kept beside its turn
+  (`src/exec/queue.zig`); it never changes after, so concurrent pieces of work read it without
+  a lock and it lives as long as the executors.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
-  which takes a `gd_CoreSettings`, `gd_start`, which takes the callbacks, `gd_send`,
+  which takes a `gd_settings` (the machine's `CoreSettings`) and the environment, `gd_start`,
+  which takes the callbacks and before which every message is dropped, `gd_send`,
   `gd_slice`, `gd_release_event` and so on. `zig build` writes the core as
   `zig-out/lib/libgitdesk.a` and as a dynamic library, and their C header, with the event
   structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_op_id`, …), a
@@ -259,7 +267,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`; `zig build run` runs it.
 - **Bridge.** `Bridge.swift` owns the `gd_core`. It creates it with the folder
-  `GITDESK_STATE_DIR` names, if that is set, and passes itself as the context of the callbacks
+  `GITDESK_STATE_DIR` names, if that is set, and Darwin's `environ`, and passes itself as the context of the callbacks
   with `gd_start`; the core holds it until `gd_destroy`. Each callback puts its event or effect into an
   object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
   the main thread; of the `shown` events that wait, the newest is kept. The views read the C

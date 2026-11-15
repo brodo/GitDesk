@@ -390,7 +390,7 @@ pub const App = struct {
     // ---- hooks: operations become requests ----
 
     pub fn prepare(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
-        if (check.problem(call.payload) orelse check.problem(call.params)) |why|
+        if (check.problem(call.action) orelse check.problem(call.params)) |why|
             return .{ .fail = .{ .name = .@"Input.Invalid", .cause = why } };
         if (app.recheck(a, op, call.form)) |invalid| return .{ .fail = invalid };
         if (isLocal(op, call)) return .none;

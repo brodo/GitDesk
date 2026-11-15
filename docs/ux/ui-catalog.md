@@ -452,8 +452,9 @@ dropped in a terminal, the view gives way to `ChangesView`.
 ## 7. Dialogs
 
 Every dialog has a title bar with a close ✕ (`dialog.cancel`), a body, and a footer with Cancel
-(`dialog.cancel`) and a primary button (`dialog.submit`). The primary button is disabled until the
-form is valid. Below, only the fields and any extra actions are listed.
+(`dialog.cancel`) and a primary button (`dialog.submit`, which carries nothing). The primary
+button is disabled until the form is valid. A dialog whose primary button carries a choice has
+an action of its own for it, named below. Below, only the fields and any extra actions are listed.
 
 ### 7.1 Repository
 
@@ -484,7 +485,8 @@ form is valid. Below, only the fields and any extra actions are listed.
 - `RemoveRepositoryDialog`
   - Title: Remove Repository
   - Fields / widgets: Warning text, path, ☐ Also move this repository to Trash
-  - Primary: Remove (secondary style; Cancel is the default)
+  - Primary: Remove (secondary style; Cancel is the default), `repository.remove.submit` with
+    the choice
 - `AddWorktreeDialog`
   - Title: Add Worktree
   - Fields / widgets: Worktree Name, Local Path + *Choose…*, Branch Name (combo)
@@ -502,7 +504,7 @@ form is valid. Below, only the fields and any extra actions are listed.
   - Title: Switch Branch
   - Fields / widgets: "You have changes on this branch. What would you like to do with them?" ◉
     *Leave my changes on {current}* (stash) / ○ *Bring my changes to {target}*
-  - Primary: Switch Branch
+  - Primary: Switch Branch, `branch.switch.submit` with the choice
 - `RenameBranchDialog`
   - Title: Rename Branch
   - Fields / widgets: Warning when the branch tracks a remote, Name
@@ -511,7 +513,7 @@ form is valid. Below, only the fields and any extra actions are listed.
   - Title: Delete Branch
   - Fields / widgets: "This action cannot be undone." ☐ Yes, delete this branch on the remote (when
     it exists there)
-  - Primary: Delete (secondary; Cancel is the default)
+  - Primary: Delete (secondary; Cancel is the default), `branch.delete.submit` with the choice
 - `MergeDialog`
   - Title: Merge into {current}
   - Fields / widgets: `BranchPickerList` with filter, a status line ("⚠ There will be 1 conflicted
@@ -630,7 +632,8 @@ error with *Try Again* (`start.retry`) and *Quit* (`app.quit`).
 
 ### 7.7 Dialog-specific actions
 
-These are in addition to `dialog.submit` and `dialog.cancel`.
+These are in addition to `dialog.submit` (or the primary action named in 7.1 and 7.2) and
+`dialog.cancel`.
 
 - `AddLocalRepositoryDialog`: `repository.create.open` (from the "create a repository here" hint)
 - `CherryPickDialog`: `branch.new.open`
@@ -656,7 +659,7 @@ These are in addition to `dialog.submit` and `dialog.cancel`.
   - Actions: `banner.dismiss`
 - `ReorderModeBanner`†
   - Text: Drag hint while reordering
-  - Actions: `reorder.cancel`
+  - Actions: `reorder.drag` (a commit dropped at its new place), `reorder.cancel`
 - `AmendModeNotice`
   - Text: See section 5.1
   - Actions: `amend.stop`

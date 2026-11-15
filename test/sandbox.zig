@@ -183,8 +183,13 @@ pub const Sandbox = struct {
 
     /// A job of `op` with `request`, for the repository `repository`, as a
     /// host makes one. It records the progress its executor reports.
-    pub fn job(s: *Sandbox, comptime op: M.Operation, repository: ?[]const u8, request: M.RequestOf(op)) *Host.TestJob {
-        return Host.TestJob.create(s.arena(), s.io, op, request, .{ .repository = repository });
+    pub fn job(
+        s: *Sandbox,
+        comptime op: M.Operation,
+        repository: ?[]const u8,
+        request: M.RequestOf(op),
+    ) *Host.TestJob(op) {
+        return Host.TestJob(op).create(s.arena(), s.io, request, .{ .repository = repository });
     }
 
     /// The executor of `op`.
@@ -195,9 +200,9 @@ pub const Sandbox = struct {
 
     /// Runs the executor of `op` on `test_job`. `error.OpFailed` if the
     /// operation failed; `failure` then says why.
-    pub fn runJob(s: *Sandbox, comptime op: M.Operation, test_job: *Host.TestJob) !M.ResultOf(op) {
+    pub fn runJob(s: *Sandbox, comptime op: M.Operation, test_job: *Host.TestJob(op)) !M.ResultOf(op) {
         s.failure = null;
-        return test_job.run(op, try s.executor(op)) catch |e| {
+        return test_job.run(try s.executor(op)) catch |e| {
             s.failure = test_job.job.failure;
             return e;
         };

@@ -495,7 +495,7 @@ test "a commit that hides changes behind the filter asks first" {
     j.send(.@"commit.submit", .{ .hasChangesHiddenByFilter = true });
     try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
     try expectEqual(0, j.unresolved());
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try expectEqual(2, (try j.request(.@"Op.Commit")).payload.@"Op.Commit".paths.len);
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
     try j.expectStack(&.{.ChangesView});
@@ -510,7 +510,7 @@ test "undoing a commit puts its message back into the form" {
 
     j.send(.@"commit.undo", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmUndoCommitDialog }); // Settings › Prompts asks first
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     _ = try j.request(.@"Op.UndoCommit");
     try j.finish(.@"Op.UndoCommit", .{ .@"Op.UndoCommit" = .{ .status = j.status(.{}), .message = "Update app.js" } });
     try j.expectStack(&.{.ChangesView});
@@ -556,7 +556,7 @@ test "amending a pushed commit warns first, and can be left" {
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.amend", {});
     try j.expectStack(&.{ .HistoryView, .AmendRequiresForcePushDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try j.expectStack(&.{.ChangesView});
     try expect(j.state().repo.amending);
     j.send(.@"amend.stop", {});
@@ -570,7 +570,7 @@ test "the path of a context menu reaches the discard" {
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
     try expectEqual(.file, request.payload.@"Op.DiscardChanges".scope);
@@ -631,7 +631,7 @@ test "a discard says how much it throws away" {
     try j.finish(.@"Op.LoadDiff", diffOf("app.js", true));
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 5 });
     j.send(.@"diff.line.discard", {});
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     var discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
     try expectEqual(.lines, discard.scope);
     try expectEqualStrings("app.js", discard.path.?);
@@ -645,7 +645,7 @@ test "a discard says how much it throws away" {
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 5 });
     j.send(.@"diff.hunk.discard", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
     try expectEqual(.hunk, discard.scope);
     try expectEqual(3, discard.from.?);
@@ -653,7 +653,7 @@ test "a discard says how much it throws away" {
 
     j.send(.@"changes.discardAll", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardAllChangesDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     discard = (try j.request(.@"Op.DiscardChanges")).payload.@"Op.DiscardChanges";
     try expectEqual(.all, discard.scope);
     try expectEqual(null, discard.path);

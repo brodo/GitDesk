@@ -32,7 +32,7 @@ test "a repository is shown under its alias" {
     try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateAliasDialog = .{ .alias = " Demo app " } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const request = (try j.request(.@"Op.SetRepositoryAlias")).payload.@"Op.SetRepositoryAlias";
     try expectEqualStrings(journey.demo, request.repository);
     try expectEqualStrings("Demo app", request.alias);
@@ -78,7 +78,7 @@ test "the app settings start with git's identity and keep what is saved" {
     j.send(.@"app.settings.open", {});
     try expectEqualStrings("Ada", (try j.form(.AppSettingsDialog)).fields.name.?);
     j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const saved = (try j.request(.@"Op.SaveAppSettings")).payload.@"Op.SaveAppSettings";
     try expectEqualStrings("Ada Lovelace", saved.name);
     try expectEqualStrings("ada@example.com", saved.email);
@@ -138,7 +138,7 @@ test "a worktree for the branch of a menu starts with that branch" {
     try expectEqualStrings("feature-x", form.fields.branch.?);
     try expectEqualStrings("Required", form.errors.name.?);
     j.edit(.{ .AddWorktreeDialog = .{ .name = "review" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const request = (try j.request(.@"Op.AddWorktree")).payload.@"Op.AddWorktree";
     try expectEqualStrings("~/Documents/GitDesk/review", request.path); // the folder and the name in it
     try expectEqualStrings("feature-x", request.branch);
@@ -232,13 +232,13 @@ test "the repository settings leave the remote alone unless a URL is entered" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.settings.open", {});
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const unchanged = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
     try expectEqual(null, unchanged.remoteUrl);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
     j.send(.@"repository.settings.open", {});
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = " https://example.com/ada/demo.git " } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const saved = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
     try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
 }
@@ -256,7 +256,7 @@ test "a worktree is switched to and removed by what the list names it" {
     j.send(.@"worktree.contextMenu", .{ .worktree = "/r/demo-review" });
     j.send(.@"worktree.remove", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmRemoveWorktreeDialog }); // Settings › Prompts asks first
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const removed = (try j.request(.@"Op.RemoveWorktree")).payload.@"Op.RemoveWorktree";
     try expectEqualStrings("/r/demo-review", removed.worktree);
 }

@@ -34,11 +34,13 @@ final class Core {
 
     /// Nil if the core can't be created. The app's state lives in the folder `GITDESK_STATE_DIR`
     /// names, for a test or a run during development, else in GitDesk's folder where macOS keeps
-    /// the data of an app.
+    /// the data of an app. The core gets the environment of the process, Darwin's `environ`, which
+    /// it copies: git and the programs it starts run in it.
     init?() {
         func create(_ stateDir: UnsafePointer<CChar>?) -> OpaquePointer? {
-            var settings = gd_CoreSettings(has_stateDir: stateDir == nil ? 0 : 1, stateDir: stateDir)
-            return gd_create(&settings)
+            var settings = gd_settings(has_stateDir: stateDir == nil ? 0 : 1, stateDir: stateDir)
+            let environment = UnsafeRawPointer(environ).map { $0.assumingMemoryBound(to: UnsafePointer<CChar>?.self) }
+            return gd_create(&settings, environment)
         }
         let stateDir = ProcessInfo.processInfo.environment["GITDESK_STATE_DIR"]
         guard let core = stateDir.map({ $0.withCString(create) }) ?? create(nil) else { return nil }

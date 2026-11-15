@@ -78,8 +78,6 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/core.zig"),
         .target = target,
         .optimize = optimize,
-        // The C ABI reads the environment of the process from libc's `environ` (ADR 0048).
-        .link_libc = true,
         .pic = true,
         .imports = &.{
             .{ .name = "uim", .module = uim },
@@ -114,7 +112,6 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("test/core_test.zig"),
             .target = target,
             .optimize = optimize,
-            .link_libc = true,
             .imports = &.{
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },

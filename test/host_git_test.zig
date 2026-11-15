@@ -181,7 +181,7 @@ const Core = struct {
         const dialog = try c.send(.@"repository.addLocal.open", {});
         try expectEqual(.AddLocalRepositoryDialog, dialog.view);
         _ = try c.edit(.{ .AddLocalRepositoryDialog = .{ .path = path } });
-        return c.send(.@"dialog.submit", .none);
+        return c.send(.@"dialog.submit", {});
     }
 
     /// Commits the included files with `summary`.
@@ -213,7 +213,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqual(.WelcomeConfigureGit, welcome.view);
         try expect(!welcome.can(.@"dialog.submit")); // git's config holds no identity yet
         _ = try c.edit(.{ .WelcomeConfigureGit = .{ .name = "Ada Lovelace", .email = "ada@example.com" } });
-        const blank = try c.send(.@"dialog.submit", .none);
+        const blank = try c.send(.@"dialog.submit", {});
         try expectEqual(.NoRepositoriesView, blank.view);
         try expect(std.mem.find(u8, try s.read("gitconfig"), "ada@example.com") != null);
 
@@ -266,7 +266,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         // Undoing it brings the change and the message back.
         _ = try c.send(.@"view.changes", {});
         const asked = try c.send(.@"commit.undo", {});
-        const undone = if (asked.view == .ChangesView) asked else try c.send(.@"dialog.submit", .none);
+        const undone = if (asked.view == .ChangesView) asked else try c.send(.@"dialog.submit", {});
         try expectEqual(.ChangesView, undone.view);
         try expectEqual(2, undone.view_model.ChangesView.files.?.len);
         try expectEqualStrings("Change line six", undone.form.?.checked.CommitMessageForm.fields.summary.?);

@@ -32,9 +32,9 @@ was read or passed, and the library owns the envelope of a form.
   - `<p>_effect_<Op>(effect)` for the payload of an effect, and `<p>_effect_subject(effect)`;
   - `<p>_items_<list>(window)`: the items of a window of that list; a window names its list;
   - `<p>_send_<action>(core, revision, view_id[, payload])`, with the payload's struct, and no
-    payload argument for an action without one. An action that takes payloads of several types
-    in several views, or one in some views and none in others, has one send per type,
-    `<p>_send_<action>_<Type>`, and `<p>_send_<action>` where it takes none;
+    payload argument for an action without one: one send per action, since an action has one
+    payload type in the whole machine
+    ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md));
   - `<p>_edit_<Form>_<field>(core, revision, value)`: an edit of one field, which builds the
     struct of the form's fields with that one field present. It takes no view: an edit names
     its form, which the runtime looks for among the open views;

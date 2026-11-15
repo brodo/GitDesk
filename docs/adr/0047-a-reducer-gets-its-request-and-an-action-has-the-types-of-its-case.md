@@ -25,8 +25,10 @@ takes the payload of the action it names.
   makes. `applyError` hears of every error of a call but the one its own `prepare` returned.
 - **A driver reads a request in flight by its id.** `Runtime.request(id)` returns it while it is
   in flight, and null after.
-- **`Call(op).action` names only the actions that can reach `op`.** `M.ActionOf(op)` is an enum
-  of them, and the field is `?M.ActionOf(op)` if the operation can also run without an action:
+- **`Call(op).action` names only the actions that can reach `op`.** `M.ActionOf(op)` is a union
+  of them, each case holding the payload of its action
+  ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)),
+  and the field is `?M.ActionOf(op)` if the operation can also run without an action:
   on the way from `start`, or as the operation of a task (`M.CallAction(op)` is the field's
   type). The checks find the set by following
   targets as the runtime does: from an action's `do`, with its `then` in place of the first
@@ -35,11 +37,8 @@ takes the payload of the action it names.
   switches over it without an `else`, so an action that newly reaches an operation doesn't
   compile until the app core handles it. An operation one action reaches has an enum of one.
 - **`send` in Zig takes the payload of its action.** `M.PayloadOf(action)` is the payload type
-  the action names, `void` for none. An action that takes payloads of several types in several
-  views, or one in some views and none in others, takes a union of just those cases, named as
-  `M.Payload` names them; which case fits the view is still checked at run time, as in the
-  header's sends of such an action
-  ([ADR 0046](0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
+  the action names, `void` for none; an action has one in the whole machine
+  ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
   `Runtime.send` and `Host.send` take the action at compile time; `sendAny` takes an
   `M.Action` and an `M.Payload` for a value that arrives at run time, from the C ABI or the
   simulator, and refuses a payload of the wrong type as `wrong_payload`.
@@ -76,8 +75,9 @@ takes the payload of the action it names.
 
 ## Consequences
 
-- GitDesk's app core has no `currentWithout` and no `diffSettingsAfter`, and its reducers read
-  the alias, the created branch, the identity and the kind of a diff from the request.
+- GitDesk's reducers work nothing out again: which repository is current after a removal is
+  decided once, by the request builder, and they read it, the alias, the created branch, the
+  identity and the kind of a diff from the request.
 - Every switch over `call.action` in GitDesk's app core is exhaustive. `Op.Merge` has no params:
   the constant `mergeFrom` only told the app core which action it was.
 - A test sends `send(.@"changes.file.select", .{ .path = "app.js" })`, and `{}` for an action

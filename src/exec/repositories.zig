@@ -97,7 +97,7 @@ pub fn create(work: *Work, request: t.CreateRepositoryRequest) !t.RepositoryResu
         return work.run.fail("the folder {s} can't be created: {t}", .{ request.path, e });
 
     // Nothing else knows the repository before it exists, so this needs no turn.
-    var first = try work.run.confined(request.path);
+    var first = work.run.confined(request.path, (try work.x.queues.environ(work.io, request.path)).?);
     const top = initialize(&first) catch |e| {
         work.run.cause = first.cause;
         return e;

@@ -107,7 +107,9 @@ below them.
   read a doc comment at compile time, so a struct and a field of the header have none.
 - [ ] **Tests of what doesn't compile.** `test/check_test.zig` reads the problem of a machine
   that the library's checks refuse. Nothing tests what Zig's compiler, the C ABI or the header
-  refuse: an unknown target, a type without a C layout, two things that need one C name.
+  refuse: an unknown target, a type without a C layout, two things that need one C name, an
+  executor whose `run` has the wrong form for `Executor.typed` or `Host.routesOf`
+  (`uim/src/host.zig`, `requireRun`).
 
 ### Open questions
 
@@ -116,16 +118,8 @@ below them.
 ## Library friction
 
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
-the macOS shell. Each case is decided in an ADR and not implemented.
+the macOS shell. Each case is decided in an ADR and not implemented, unless it says it is open.
 
-- [ ] **Payloads.** An action has one payload type and `call.action` carries it; `call.payload`,
-  the union of a multi-typed action and the sends per payload type go
-  ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
-- [ ] **The host and the C ABI.** The environment as an argument of `<p>_create` and no libc, a message
-  before `start` dropped where it is sent, `Executor.typed` for one operation and
-  `Host.routesOf` for many, `TestJob(op)`, `<p>_settings`, and git's environment kept per
-  repository
-  ([ADR 0051](docs/adr/0051-a-shell-hands-a-core-its-environment-and-the-host-says-its-rules-in-types.md)).
 - [ ] **The simulator.** `candidates` with the place of a value, `execute` typed per operation
   with no blank default, `fail` for errors with data only, and `core_errors` in the machine
   ([ADR 0052](docs/adr/0052-the-simulator-says-where-a-value-goes-and-invents-no-result.md)).
@@ -137,3 +131,11 @@ the macOS shell. Each case is decided in an ADR and not implemented.
 - [ ] **The forms of an app core.** `uim.FormStore(M)` and `initial` on a fields type replace
   the list of forms in `src/app/forms.zig`
   ([ADR 0054](docs/adr/0054-the-library-builds-the-store-of-an-app-cores-forms.md)).
+- [ ] **The `view_id` of a send** (open). An action has one payload type, so the `view_id` of
+  `<p>_send` and of every `<p>_send_<action>` says nothing any more: it is checked to be a view
+  and read for nothing else (`uim/src/abi.zig:570`), yet every shell passes it.
+- [ ] **The environment on Windows** (open). The `Io.Threaded` of Zig's standard library holds
+  the process's environment or none (`std.process.Environ.Block` is a `GlobalBlock` there), so
+  a core's holds none (`uim/src/abi.zig:489`): a child gets the shell's environment only through
+  `environ_map`, and the standard library looks a program up on the process's `PATH`, not on
+  the one the shell passed. Not run on Windows yet.

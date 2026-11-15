@@ -57,7 +57,9 @@ further along than the shell.
   ([ADR 0039](docs/adr/0039-a-hook-is-called-with-the-types-of-its-case.md)); a call carries
   its request and the action behind it, as one of the actions that can reach its operation,
   and a reducer may refuse a result. `send` in Zig takes the payload of its action
-  ([ADR 0047](docs/adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
+  ([ADR 0047](docs/adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)),
+  which has one payload type in the whole machine and reaches the app core in the case of its
+  action ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
 - **GitDesk's Zig build** compiles the machine, writes `gitdesk.h`, and tests that the header
   agrees with the Zig types, and that the runtime, the C ABI and the simulator run the machine.
 
@@ -159,8 +161,11 @@ cc shell.c -Izig-out/include zig-out/lib/libgitdesk.a -o shell
 cc shell.c -Izig-out/include -Lzig-out/lib -lgitdesk -Wl,-rpath,zig-out/lib -o shell
 ```
 
-A shell creates the core with `gd_create`, whose `gd_CoreSettings` name the folder of the app's
+A shell creates the core with `gd_create`, whose `gd_settings` name the folder of the app's
 state. Without one, that is `~/Library/Application Support/GitDesk` on macOS,
 `%APPDATA%\GitDesk` on Windows, and `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk`
-elsewhere. The macOS shell passes the folder the environment variable `GITDESK_STATE_DIR`
-names, if it is set. The callbacks come with `gd_start`.
+elsewhere, as the environment the shell passes beside the settings says: an array of
+`NAME=value` strings, the shape of C's `environ`, which git runs in too. The core reads nothing
+of the process itself. The macOS shell passes its `environ`, and the folder the environment
+variable `GITDESK_STATE_DIR` names, if it is set. The callbacks come with `gd_start`; a message
+sent before it is dropped.

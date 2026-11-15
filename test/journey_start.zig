@@ -18,7 +18,7 @@ test "the first run shows the onboarding, then the blank slate" {
     try expectEqualStrings("ada@example.com", form.fields.email.?);
     try expect((try j.shown()).form.?.valid);
 
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const identity = (try j.request(.@"Op.CompleteWelcome")).payload.@"Op.CompleteWelcome";
     try expectEqualStrings("Ada", identity.name); // the executor gets what the form holds
     try expectEqualStrings("ada@example.com", identity.email);
@@ -41,10 +41,10 @@ test "a form that is not valid can't be submitted, and says why" {
     try expect(!shown_form.valid); // the library decides it from the errors
     try expectEqual(1, shown_form.edits);
 
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try j.expectRejected(.form_not_valid);
     j.edit(.{ .WelcomeConfigureGit = .{ .email = "ada@example.com" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try j.finishEmpty(.@"Op.CompleteWelcome");
     try j.expectView(.NoRepositoriesView);
     try expectEqual(null, (try j.shown()).form); // the blank slate has no form
@@ -158,7 +158,7 @@ test "creating the first repository opens its changes" {
     j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r" } });
     const form = try j.form(.CreateRepositoryDialog);
     try expectEqualStrings("The repository will be created at /r/notes", form.hints.path.?);
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.CreateRepository");
     try expectEqual(null, request.subject.?.repository);
     try expectEqualStrings("/r/notes", request.payload.@"Op.CreateRepository".path);
@@ -205,7 +205,7 @@ test "removing the current repository shows the next one with its status at once
     defer j.destroy();
     j.send(.@"repository.addLocal.open", {});
     j.edit(.{ .AddLocalRepositoryDialog = .{ .path = " /r/other " } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const add = (try j.request(.@"Op.AddLocalRepository")).payload.@"Op.AddLocalRepository";
     try expectEqualStrings("/r/other", add.path);
     const added: journey.t.RepositoryResult = .{
@@ -217,7 +217,7 @@ test "removing the current repository shows the next one with its status at once
 
     j.send(.@"repository.remove.open", {});
     try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog }); // Settings › Prompts asks first
-    j.send(.@"dialog.submit", .{ .RemoveRepositoryChoice = .{ .moveToTrash = true } });
+    j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
     const remove = (try j.request(.@"Op.RemoveRepository")).payload.@"Op.RemoveRepository";
     try expectEqualStrings("/r/other", remove.repository);
     try expect(remove.moveToTrash);

@@ -58,15 +58,15 @@ pub const routed = [_]M.Operation{
 };
 
 pub const Options = struct {
-    /// The environment git runs in; it is copied.
+    /// The environment the shell gave the core, which git runs in; it is copied.
     env: *const Environ.Map,
     /// The folder of the app's state, absolute.
     state_dir: []const u8,
 };
 
 /// What the executors share: what git inherits, the queues of the
-/// repositories and the app's state. It is the implementation of every
-/// operation of `routed`.
+/// repositories with the environment of git in each, and the app's state. It
+/// is the implementation of every operation of `routed`.
 pub const Executors = struct {
     gpa: Allocator,
     git: git.Git,
@@ -82,7 +82,7 @@ pub const Executors = struct {
         x.* = .{
             .gpa = gpa,
             .git = inherited,
-            .queues = .init(gpa),
+            .queues = .init(gpa, &x.git),
             .store = try .init(gpa, options.state_dir),
             .routes = Host.routesOf(&routed, x),
         };
@@ -172,9 +172,10 @@ pub const Work = struct {
     /// git commands of the work run there from now on, and nowhere else.
     pub fn enter(work: *Work, path: []const u8) !void {
         std.debug.assert(work.turn == null);
-        work.turn = try work.x.queues.acquire(work.io, path);
+        const turn = try work.x.queues.acquire(work.io, path);
+        work.turn = turn;
         work.repository = path;
-        work.run = try work.run.confined(path);
+        work.run = work.run.confined(path, turn.environ().?);
     }
 
     /// Takes the turn of the repository of the request's subject.
@@ -196,7 +197,6 @@ pub const Work = struct {
         work.turn = null;
         work.repository = null;
         work.run = work.run.in(work.x.store.dir);
-        work.run.env = null;
     }
 
     /// A fresh status snapshot of the repository the work is in.

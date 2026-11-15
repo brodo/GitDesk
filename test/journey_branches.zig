@@ -36,7 +36,7 @@ test "a new branch is cleaned, created and checked out" {
     const form = try j.form(.CreateBranchDialog);
     try expectEqualStrings("Will be created as hot-fix", form.hints.name.?);
 
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const create = (try j.request(.@"Op.CreateBranch")).payload.@"Op.CreateBranch";
     try expectEqualStrings("hot-fix", create.name);
     try expectEqual(null, create.from);
@@ -65,7 +65,7 @@ test "a branch created from a commit starts at it" {
     j.send(.@"commit.createBranch", .{ .startPoint = "a1" });
     try j.expectStack(&.{ .HistoryView, .CreateBranchDialog });
     j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const create = (try j.request(.@"Op.CreateBranch")).payload.@"Op.CreateBranch";
     try expectEqualStrings("topic", create.name);
     try expectEqualStrings("a1", create.from.?);
@@ -80,7 +80,7 @@ test "a branch created from the cherry-pick dialog starts at the current branch,
     j.send(.@"branch.new.open", {});
     try j.expectStack(&.{ .HistoryView, .CherryPickDialog, .CreateBranchDialog });
     j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const create = (try j.request(.@"Op.CreateBranch")).payload.@"Op.CreateBranch";
     try expectEqualStrings("topic", create.name);
     try expectEqual(null, create.from);
@@ -91,11 +91,11 @@ test "a new branch with uncommitted changes asks what to do with them" {
     defer j.destroy();
     j.send(.@"branch.new.open", {});
     j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.CreateBranch", j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }));
     try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
 
-    j.send(.@"dialog.submit", .{ .SwitchBranchChoice = .{ .changes = .leave } });
+    j.send(.@"branch.switch.submit", .{ .changes = .leave });
     const checkout = (try j.request(.@"Op.StashAndCheckout")).payload.@"Op.StashAndCheckout";
     try expectEqualStrings("topic", checkout.branch);
     try expect(checkout.stash);
@@ -109,7 +109,7 @@ test "a checkout that is cancelled forgets the branch that was created" {
     defer j.destroy();
     j.send(.@"branch.new.open", {});
     j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.CreateBranch", j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }));
     try expectEqualStrings("topic", j.app.created_branch.get().?);
     j.send(.@"dialog.cancel", {});
@@ -118,7 +118,7 @@ test "a checkout that is cancelled forgets the branch that was created" {
     // The next checkout is of the branch that is picked.
     j.send(.@"branchList.toggle", {});
     j.send(.@"branch.checkout", .{ .branch = "feature-x" });
-    j.send(.@"dialog.submit", .{ .SwitchBranchChoice = .{ .changes = .bring } });
+    j.send(.@"branch.switch.submit", .{ .changes = .bring });
     const checkout = (try j.request(.@"Op.CheckoutBranch")).payload.@"Op.CheckoutBranch";
     try expectEqualStrings("feature-x", checkout.branch);
 }
@@ -140,10 +140,10 @@ test "an executor that disagrees leaves the dialog under the error" {
     defer j.destroy();
     j.send(.@"branch.new.open", {});
     j.edit(.{ .CreateBranchDialog = .{ .name = "hotfix" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try j.fail(.@"Op.CreateBranch", .{ .name = .@"Git.Failed", .cause = "a branch named hotfix exists" });
     try j.expectStack(&.{ .ChangesView, .CreateBranchDialog, .ErrorDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const form = try j.form(.CreateBranchDialog);
     try expectEqualStrings("hotfix", form.fields.name.?); // the input is kept
 }
@@ -171,7 +171,7 @@ test "branch actions act on the branch of the context menu" {
     try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog });
     try expect(j.state().repo.actsOnDefaultBranch); // the menu is closed
 
-    j.send(.@"dialog.submit", .{ .DeleteBranchChoice = .{ .deleteRemote = true } });
+    j.send(.@"branch.delete.submit", .{ .deleteRemote = true });
     const request = try j.request(.@"Op.DeleteBranch");
     try expectEqualStrings("feature-x", request.call.params.@"Op.DeleteBranch".branch.?);
     try expect(request.call.payload.DeleteBranchChoice.deleteRemote.?);
@@ -188,7 +188,7 @@ test "a branch can't be renamed to its own name" {
     j.edit(.{ .RenameBranchDialog = .{ .name = "main" } });
     try expectEqualStrings("Enter a new name", (try j.form(.RenameBranchDialog)).errors.name.?);
     j.edit(.{ .RenameBranchDialog = .{ .name = "trunk" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const rename = (try j.request(.@"Op.RenameBranch")).payload.@"Op.RenameBranch";
     try expectEqualStrings("main", rename.branch); // the current branch, by its name
     try expectEqualStrings("trunk", rename.name);
@@ -221,7 +221,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expectEqualStrings("Already on main", form.errors.branch.?);
     j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
 
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const request = (try j.request(.@"Op.Merge")).payload.@"Op.Merge";
     try expectEqualStrings("feature-x", request.branch);
     try expectEqual(.merge, request.strategy);
@@ -280,7 +280,7 @@ test "a choice for a conflicted file can be undone, and the operation aborted" {
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     j.send(.@"operation.abort", {});
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog, .ConfirmAbortOperationDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.AbortOperation", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, j.state().repo.operation);
@@ -291,7 +291,7 @@ test "a squash merge sends its strategy" {
     defer j.destroy();
     j.send(.@"branch.squashMerge.open", {});
     j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try expectEqual(.squash, (try j.request(.@"Op.Merge")).payload.@"Op.Merge".strategy);
 }
 
@@ -305,9 +305,9 @@ test "rebasing a published branch warns about the force push first" {
         (try j.form(.RebaseDialog)).errors.branch.?,
     );
     j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     // The base is read from the dialog under the warning.
     try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).payload.@"Op.Rebase".branch);
     try j.finishWith(.@"Op.Rebase", j.status(.{ .ahead = 1, .behind = 1 }));
@@ -323,7 +323,7 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
     j.send(.@"commit.cherryPick", {});
     try j.expectStack(&.{ .HistoryView, .CherryPickDialog });
     j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.CherryPick");
     try expectEqualStrings("a1", request.call.params.@"Op.CherryPick".sha.?);
     try expectEqual(1, request.payload.@"Op.CherryPick".shas.len);
@@ -383,7 +383,7 @@ test "a branch of a menu is renamed by its name" {
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.rename.open", {});
     j.edit(.{ .RenameBranchDialog = .{ .name = "feature y" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const rename = (try j.request(.@"Op.RenameBranch")).payload.@"Op.RenameBranch";
     try expectEqualStrings("feature-x", rename.branch);
     try expectEqualStrings("feature-y", rename.name); // cleaned, as the form says it will be

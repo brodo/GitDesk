@@ -88,11 +88,16 @@ test "the header declares every struct as Zig lays it out" {
     try std.testing.expectEqualStrings("AutoFetch", std.mem.span(h.gd_task_name(h.GD_TASK_AutoFetch)));
     // A typed function per action, field of a form, and value of an event or an effect.
     inline for (.{
-        "gd_send_dialog_submit",             "gd_send_changes_file_select", "gd_send_diff_expand",
-        "gd_edit_CommitMessageForm_summary", "gd_form_CommitMessageForm",   "gd_shown_ChangesView",
-        "gd_effect_Op_CopyToClipboard",      "gd_effect_subject",           "gd_items_diffLines",
-        "gd_notify_status",
+        "gd_send_dialog_submit",             "gd_send_changes_file_select",      "gd_send_diff_expand",
+        "gd_edit_CommitMessageForm_summary", "gd_form_CommitMessageForm",        "gd_shown_ChangesView",
+        "gd_effect_Op_CopyToClipboard",      "gd_effect_subject",                "gd_items_diffLines",
+        "gd_notify_status",                  "gd_send_repository_remove_submit", "gd_send_reorder_drag",
+        "gd_settings",
     }) |name| try std.testing.expect(@hasDecl(h, name));
+    // One send per action, and the settings named by the ABI, not by their Zig type.
+    inline for (.{
+        "gd_send_dialog_submit_RemoveRepositoryChoice", "gd_send_commit_drag_CommitDrag", "gd_CoreSettings",
+    }) |name| try std.testing.expect(!@hasDecl(h, name));
 }
 
 test "the header numbers views, operations, actions, forms, notification kinds and lists as the machine does" {
@@ -345,7 +350,7 @@ test "the C ABI runs the machine: the shell is asked to load the app state" {
     defer arena.deinit();
     const nowhere: g.Settings = .{ .stateDir = "/nowhere" };
     const settings = try uim.cabi.write(arena.allocator(), nowhere);
-    const core = C.create(&settings).?;
+    const core = C.create(&settings, null).?;
     defer C.destroy(core);
     C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, &first);
     try first.seen.waitTimeout(first.io, .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } });

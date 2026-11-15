@@ -263,7 +263,7 @@ test "what a commit's menu offers depends on the commit" {
     const form = try j.form(.CreateTagDialog);
     try expectEqualStrings("A tag named stable already exists", form.errors.name.?);
     j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha.?);
     const tag = (try j.request(.@"Op.CreateTag")).payload.@"Op.CreateTag";
     try expectEqualStrings("v2", tag.name);
@@ -273,7 +273,7 @@ test "what a commit's menu offers depends on the commit" {
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"tag.delete", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmDeleteTagDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const tags = (try j.request(.@"Op.DeleteTag")).payload.@"Op.DeleteTag".tags;
     try expectEqual(2, tags.len); // the tags of the commit, by their names
     try expectEqualStrings("v1", tags[0]);
@@ -284,7 +284,7 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"view.history", {});
-    j.send(.@"commit.drag", .{ .CommitDrag = .{ .shas = &.{"b2"}, .dropTarget = .commit, .onto = "a1" } });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .commit, .onto = "a1" });
     const squash = try j.request(.@"Op.SquashCommits");
     try expectEqualStrings("b2", squash.call.params.@"Op.SquashCommits".shas[0]);
     try expectEqualStrings("a1", squash.call.params.@"Op.SquashCommits".onto.?);
@@ -293,7 +293,7 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 1, .behind = 2 }));
     try j.expectStack(&.{.HistoryView});
 
-    j.send(.@"commit.drag", .{ .CommitDrag = .{ .shas = &.{"b2"}, .dropTarget = .branch, .onto = "feature-x" } });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .branch, .onto = "feature-x" });
     const pick = try j.request(.@"Op.CherryPick");
     try expectEqualStrings("feature-x", pick.call.params.@"Op.CherryPick".onto.?);
     try expectEqualStrings("b2", pick.payload.@"Op.CherryPick".shas[0]);
@@ -303,7 +303,7 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.reorder", {});
     try j.expectStack(&.{.ReorderMode});
-    j.send(.@"commit.drag", .{ .ReorderDrag = .{ .shas = &.{"b2"}, .onto = "a1" } });
+    j.send(.@"reorder.drag", .{ .shas = &.{"b2"}, .onto = "a1" });
     const reorder = (try j.request(.@"Op.ReorderCommits")).payload.@"Op.ReorderCommits";
     try expectEqualStrings("b2", reorder.shas[0]);
     try expectEqualStrings("a1", reorder.onto.?);
@@ -315,7 +315,7 @@ test "a commit dropped on nothing can't be squashed" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"view.history", {});
-    j.send(.@"commit.drag", .{ .CommitDrag = .{ .shas = &.{"b2"}, .dropTarget = .commit } });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .commit });
     try j.expectStack(&.{ .HistoryView, .ErrorDialog });
     try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
     try expectEqual(0, j.unresolved());
@@ -333,7 +333,7 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     j.send(.@"commit.reset", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmResetToCommitDialog });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try expectEqualStrings("c3", (try j.request(.@"Op.ResetToCommit")).payload.@"Op.ResetToCommit".sha);
     try j.finishWith(.@"Op.ResetToCommit", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
@@ -347,6 +347,6 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.checkout", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmCheckoutCommitDialog }); // Settings › Prompts asks first
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try expectEqualStrings("a1", (try j.request(.@"Op.CheckoutCommit")).payload.@"Op.CheckoutCommit".sha);
 }

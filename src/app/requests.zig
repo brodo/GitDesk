@@ -57,9 +57,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
                 return invalid(op, "no repository is open");
             break :remove .{
                 .repository = dupe(a, repository),
-                .moveToTrash = switch (call.payload) {
-                    .RemoveRepositoryChoice => |choice| choice.moveToTrash orelse false,
-                    else => false,
+                .moveToTrash = switch (call.action) {
+                    .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
+                    .@"repository.remove.open" => false,
                 },
                 .current = if (currentWithout(app, repository)) |next| dupe(a, next) else null,
             };
@@ -94,9 +94,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         },
         .@"Op.DeleteBranch" => .{
             .branch = dupe(a, p.branch orelse app.st().branch),
-            .deleteRemote = switch (call.payload) {
-                .DeleteBranchChoice => |choice| choice.deleteRemote orelse false,
-                else => false,
+            .deleteRemote = switch (call.action) {
+                .@"branch.delete.submit" => |choice| choice.deleteRemote orelse false,
             },
         },
         .@"Op.Merge" => return merge(a, app, call),

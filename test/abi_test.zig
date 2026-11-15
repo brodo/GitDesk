@@ -1,8 +1,10 @@
 //! GitDesk through its C ABI, as a shell reaches it: the functions the
 //! core exports under `gd_`, called through the header `uim-gen` writes,
 //! with the real executors and a real repository. The core is created the
-//! way a shell creates it: with the folder of its state in `gd_CoreSettings`,
-//! and with the environment of the process, which is what git reads.
+//! way a shell creates it: with the folder of its state in `gd_settings`,
+//! and with an environment as an array of `NAME=value` strings, which is
+//! what git reads. The test builds that array; it sets nothing in the
+//! environment of the process.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -20,9 +22,6 @@ comptime {
     // The core exports the gd_ functions the header declares.
     _ = core;
 }
-
-extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
-extern "c" fn unsetenv(name: [*:0]const u8) c_int;
 
 /// What the core showed, copied out of the C structs of the event, which
 /// the test then gives back.
@@ -145,21 +144,18 @@ const Shell = struct {
     }
 };
 
-/// Sets what git reads from the environment of the process for one test, and takes it back.
-const Environment = struct {
-    const names = [_][:0]const u8{ "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_CEILING_DIRECTORIES" };
-
-    fn set(s: *Sandbox) !void {
-        const values = [names.len][]const u8{ try s.path("gitconfig"), "1", s.root };
-        for (names, values) |name, value| {
-            if (setenv(name, try s.arena().dupeSentinel(u8, value, 0), 1) != 0) return error.SetEnvFailed;
-        }
+/// The environment of the sandbox as a shell passes it to `gd_create`: an
+/// array of `NAME=value` strings that ends with null, in the sandbox's arena.
+/// It has the `PATH` git is found on, a `HOME` in the sandbox, git's global
+/// config in the sandbox, no system config, and no repository above it.
+fn environOf(s: *Sandbox) ![*:null]const ?[*:0]const u8 {
+    const a = s.arena();
+    const entries = try a.allocSentinel(?[*:0]const u8, s.env.count(), null);
+    for (entries, s.env.keys(), s.env.values()) |*entry, name, value| {
+        entry.* = (try std.fmt.allocPrintSentinel(a, "{s}={s}", .{ name, value }, 0)).ptr;
     }
-
-    fn restore() void {
-        for (names) |name| _ = unsetenv(name);
-    }
-};
+    return entries.ptr;
+}
 
 test "a shell reaches the changes of a real repository through the gd_ functions" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
@@ -170,14 +166,12 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try s.write("work/a.txt", "1\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\n12\n");
     try s.write("work/new.txt", "new\n");
 
-    try Environment.set(s);
-    defer Environment.restore();
     var shell: Shell = .{ .gpa = std.testing.allocator, .io = s.io, .arena = .init(std.testing.allocator) };
     defer shell.arena.deinit();
     // The core copies the environment when it is created.
     const state_dir = try s.arena().dupeSentinel(u8, s.state_dir, 0);
-    const settings: h.gd_CoreSettings = .{ .has_stateDir = 1, .stateDir = state_dir };
-    const gd = h.gd_create(&settings) orelse return error.NoCore;
+    const settings: h.gd_settings = .{ .has_stateDir = 1, .stateDir = state_dir };
+    const gd = h.gd_create(&settings, try environOf(s)) orelse return error.NoCore;
     defer h.gd_destroy(gd);
 
     // The first start: the onboarding, whose form the shell fills.

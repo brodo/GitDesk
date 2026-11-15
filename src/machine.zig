@@ -267,7 +267,7 @@ pub const machine: uim.Machine = .{
             .global = true,
             .view_model = t.ViewModel,
             .actions = &.{
-                .{ .name = .@"commit.drag", .do = .to(.@"Op.ReorderCommits"), .payload = t.ReorderDrag },
+                .{ .name = .@"reorder.drag", .do = .to(.@"Op.ReorderCommits"), .payload = t.ReorderDrag },
                 .{ .name = .@"reorder.cancel", .do = .to(.HistoryView) },
             },
         },
@@ -551,7 +551,11 @@ pub const machine: uim.Machine = .{
             .params = t.Subject,
             .view_model = t.ViewModel,
             .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveRepository"), .payload = t.RemoveRepositoryChoice },
+                .{
+                    .name = .@"repository.remove.submit",
+                    .do = .to(.@"Op.RemoveRepository"),
+                    .payload = t.RemoveRepositoryChoice,
+                },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -598,7 +602,11 @@ pub const machine: uim.Machine = .{
             .params = t.MaybeBranch,
             .view_model = t.ViewModel,
             .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"SwitchBranch.Route"), .payload = t.SwitchBranchChoice },
+                .{
+                    .name = .@"branch.switch.submit",
+                    .do = .to(.@"SwitchBranch.Route"),
+                    .payload = t.SwitchBranchChoice,
+                },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -621,7 +629,7 @@ pub const machine: uim.Machine = .{
             .params = t.MaybeBranch,
             .view_model = t.ViewModel,
             .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.DeleteBranch"), .payload = t.DeleteBranchChoice },
+                .{ .name = .@"branch.delete.submit", .do = .to(.@"Op.DeleteBranch"), .payload = t.DeleteBranchChoice },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },

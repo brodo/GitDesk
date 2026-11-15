@@ -55,7 +55,7 @@ test "a push that is rejected late opens over the current view, and offers to fe
     try expectEqual(.@"Git.PushRejected", (try j.shown()).@"error".?.name);
     try expectEqual(null, (try j.shown()).view_model.PushRejectedDialog.notice); // a dialog says it
 
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try expectEqualStrings("main", (try j.request(.@"Op.Fetch")).payload.@"Op.Fetch".branch);
     try j.expectStack(&.{.HistoryView}); // a fetch runs beside the user
     try j.finishWith(.@"Op.Fetch", j.status(.{ .ahead = 1, .behind = 1 }));
@@ -102,7 +102,7 @@ test "the primary remote button does what the remote needs" {
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
     try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     try expectEqual(.@"Op.SaveRepositorySettings", (try j.shown()).blocking().?.op);
     const saved = (try j.request(.@"Op.SaveRepositorySettings")).payload.@"Op.SaveRepositorySettings";
     try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
@@ -211,7 +211,7 @@ test "a cancelled clone leaves the dialog open with its input" {
     defer j.destroy();
     j.send(.@"repository.clone.open", {});
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.CloneRepository");
     try expect(request.cancellable);
     try expectEqualStrings("https://example.com/ada/engine.git", request.payload.@"Op.CloneRepository".source);
@@ -224,7 +224,7 @@ test "a cancelled clone leaves the dialog open with its input" {
     const form = try j.form(.CloneRepositoryDialog);
     try expectEqualStrings("https://example.com/ada/engine.git", form.fields.source.?);
 
-    j.send(.@"dialog.submit", .none);
+    j.send(.@"dialog.submit", {});
     const cloned: t.RepositoryResult = .{
         .status = j.status(.{ .repository = "/r/engine.git", .changes = &.{} }),
         .repository = "/r/engine.git",

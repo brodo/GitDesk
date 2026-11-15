@@ -13,9 +13,9 @@ const Io = std.Io;
 const Environ = std.process.Environ;
 
 /// What the commands of git inherit. git is started by its name, and the
-/// `Io` finds it on the `PATH` of the process.
+/// `Io` finds it on the `PATH` of its environment.
 pub const Git = struct {
-    /// The environment of every command.
+    /// The environment of every command outside a repository.
     env: Environ.Map,
 
     /// What is set on top of the environment git is given.
@@ -31,8 +31,8 @@ pub const Git = struct {
         .{ "GIT_MERGE_AUTOEDIT", "no" },
     };
 
-    /// `env` is the environment of the process, or what a test puts in its
-    /// place; it is copied.
+    /// `env` is the environment the shell gave the core, or what a test puts
+    /// in its place; it is copied.
     pub fn init(gpa: Allocator, env: *const Environ.Map) Allocator.Error!Git {
         var map = try env.clone(gpa);
         errdefer map.deinit();
@@ -43,6 +43,17 @@ pub const Git = struct {
     pub fn deinit(git: *Git) void {
         git.env.deinit();
         git.* = undefined;
+    }
+
+    /// The environment of the commands in the repository whose working tree
+    /// is `cwd`, and in no other: git doesn't look for a repository above
+    /// that folder, so a working tree that is gone is an error and not the
+    /// repository that happens to be around it. The caller owns it.
+    pub fn confinedTo(git: *const Git, gpa: Allocator, cwd: []const u8) Allocator.Error!Environ.Map {
+        var map = try git.env.clone(gpa);
+        errdefer map.deinit();
+        try map.put("GIT_CEILING_DIRECTORIES", std.fs.path.dirname(cwd) orelse cwd);
+        return map;
     }
 };
 
@@ -79,7 +90,8 @@ pub const Run = struct {
     arena: Allocator,
     /// The folder the commands run in.
     cwd: []const u8,
-    /// The environment of the commands, if it is not git's own.
+    /// The environment of the commands, if it is not git's own: that of the
+    /// repository they run in (`Git.confinedTo`), which outlives them.
     env: ?*const Environ.Map = null,
     /// Why the last command that failed did: what it printed for the user.
     cause: []const u8 = "",
@@ -101,23 +113,19 @@ pub const Run = struct {
     /// How much a command may print before it fails as `OutputTooLong`.
     pub const default_limit = 256 * 1024 * 1024;
 
-    /// The same commands in another folder.
+    /// The same commands in another folder, with git's own environment.
     pub fn in(r: *const Run, cwd: []const u8) Run {
         var other = r.*;
         other.cwd = cwd;
         other.cause = "";
+        other.env = null;
         return other;
     }
 
     /// The same commands in the repository whose working tree is `cwd`,
-    /// and in no other: git doesn't look for a repository above that
-    /// folder, so a working tree that is gone is an error and not the
-    /// repository that happens to be around it.
-    pub fn confined(r: *const Run, cwd: []const u8) Allocator.Error!Run {
+    /// with `env`, the environment of that repository (`Git.confinedTo`).
+    pub fn confined(r: *const Run, cwd: []const u8, env: *const Environ.Map) Run {
         var other = r.in(cwd);
-        const env = try r.arena.create(Environ.Map);
-        env.* = try r.git.env.clone(r.arena);
-        try env.put("GIT_CEILING_DIRECTORIES", std.fs.path.dirname(cwd) orelse cwd);
         other.env = env;
         return other;
     }

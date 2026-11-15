@@ -4,13 +4,21 @@
 //! takes the turn of its repository, runs its commands and takes its status
 //! snapshot, and gives the turn back. The snapshots of a repository are
 //! numbered in the order of their turns.
+//!
+//! Beside its turn a repository keeps the environment of git in it, built
+//! once when the queue meets the repository (docs/adr/0051-*.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
+const builtin = @import("builtin");
+const Environ = std.process.Environ;
+const Git = @import("git.zig").Git;
 
 pub const Queues = struct {
     gpa: Allocator,
+    /// What the environment of a repository is built from; null builds none.
+    git: ?*const Git,
     /// Guards `repositories`.
     mutex: Io.Mutex = .init,
     /// By path. An entry lives as long as the queues.
@@ -23,6 +31,10 @@ pub const Queues = struct {
         version: u64 = 0,
         /// How many pieces of work are in their turn: never more than one.
         active: std.atomic.Value(u32) = .init(0),
+        /// The environment of git in the repository (`Git.confinedTo`): built
+        /// before the entry is published, never changed after, so any piece of
+        /// work reads it, in its turn or not. Null for queues without a `git`.
+        env: ?Environ.Map = null,
     };
 
     /// A turn of a repository. It ends with `release`.
@@ -35,6 +47,11 @@ pub const Queues = struct {
             return turn.repository.version;
         }
 
+        /// The environment of git in the repository, if the queues build one.
+        pub fn environ(turn: Turn) ?*const Environ.Map {
+            return if (turn.repository.env) |*env| env else null;
+        }
+
         pub fn release(turn: Turn, io: Io) void {
             const active = turn.repository.active.fetchSub(1, .acq_rel);
             std.debug.assert(active == 1);
@@ -44,13 +61,16 @@ pub const Queues = struct {
 
     pub const AcquireError = Allocator.Error || Io.Cancelable;
 
-    pub fn init(gpa: Allocator) Queues {
-        return .{ .gpa = gpa };
+    /// Queues whose repositories get an environment built from `git`'s;
+    /// `git` must outlive them.
+    pub fn init(gpa: Allocator, git: ?*const Git) Queues {
+        return .{ .gpa = gpa, .git = git };
     }
 
     pub fn deinit(q: *Queues) void {
         for (q.repositories.keys(), q.repositories.values()) |path, repository| {
             q.gpa.free(path);
+            if (repository.env) |*env| env.deinit();
             q.gpa.destroy(repository);
         }
         q.repositories.deinit(q.gpa);
@@ -67,6 +87,13 @@ pub const Queues = struct {
         return .{ .repository = repository };
     }
 
+    /// The environment of git in the repository at `path`, without its
+    /// turn; null if the queues build none. It lives as long as the queues.
+    pub fn environ(q: *Queues, io: Io, path: []const u8) AcquireError!?*const Environ.Map {
+        const repository = try q.entry(io, path);
+        return if (repository.env) |*env| env else null;
+    }
+
     fn entry(q: *Queues, io: Io, path: []const u8) AcquireError!*Repository {
         try q.mutex.lock(io);
         defer q.mutex.unlock(io);
@@ -76,6 +103,8 @@ pub const Queues = struct {
         const repository = try q.gpa.create(Repository);
         errdefer q.gpa.destroy(repository);
         repository.* = .{};
+        if (q.git) |git| repository.env = try git.confinedTo(q.gpa, path);
+        errdefer if (repository.env) |*env| env.deinit();
         try q.repositories.put(q.gpa, key, repository);
         return repository;
     }
@@ -112,7 +141,7 @@ const Probe = struct {
 
 test "the work of one repository runs one piece at a time" {
     const io = std.testing.io;
-    var queues: Queues = .init(std.testing.allocator);
+    var queues: Queues = .init(std.testing.allocator, null);
     defer queues.deinit();
     var probe: Probe = .{ .io = io, .queues = &queues };
     var group: Io.Group = .init;
@@ -124,7 +153,7 @@ test "the work of one repository runs one piece at a time" {
 
 test "the work of two repositories runs at the same time" {
     const io = std.testing.io;
-    var queues: Queues = .init(std.testing.allocator);
+    var queues: Queues = .init(std.testing.allocator, null);
     defer queues.deinit();
     var probe: Probe = .{ .io = io, .queues = &queues };
     var group: Io.Group = .init;
@@ -138,7 +167,7 @@ test "the work of two repositories runs at the same time" {
 
 test "the snapshots of a repository are numbered per repository" {
     const io = std.testing.io;
-    var queues: Queues = .init(std.testing.allocator);
+    var queues: Queues = .init(std.testing.allocator, null);
     defer queues.deinit();
     const first = try queues.acquire(io, "/r/one");
     try std.testing.expectEqual(1, first.nextVersion());
@@ -150,4 +179,30 @@ test "the snapshots of a repository are numbered per repository" {
     const again = try queues.acquire(io, "/r/one");
     try std.testing.expectEqual(3, again.nextVersion());
     again.release(io);
+}
+
+test "a repository keeps the environment of git in it, built once" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var env: Environ.Map = .init(gpa);
+    defer env.deinit();
+    try env.put("PATH", "/bin");
+    var git: Git = try .init(gpa, &env);
+    defer git.deinit();
+    var queues: Queues = .init(gpa, &git);
+    defer queues.deinit();
+
+    const first = try queues.acquire(io, "/r/one");
+    const own = first.environ().?;
+    first.release(io);
+    try std.testing.expectEqualStrings("/r", own.get("GIT_CEILING_DIRECTORIES").?);
+    try std.testing.expectEqualStrings("/bin", own.get("PATH").?);
+    try std.testing.expectEqualStrings("0", own.get("GIT_TERMINAL_PROMPT").?);
+    // The same map for every piece of work, in its turn or not.
+    const again = try queues.acquire(io, "/r/one");
+    try std.testing.expectEqual(own, again.environ().?);
+    again.release(io);
+    try std.testing.expectEqual(own, (try queues.environ(io, "/r/one")).?);
+    try std.testing.expectEqualStrings("/s", (try queues.environ(io, "/s/two")).?.get("GIT_CEILING_DIRECTORIES").?);
 }
