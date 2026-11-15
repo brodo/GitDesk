@@ -28,6 +28,11 @@ below them.
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
   through `uim.Host` with the fake git on threads yet.
+- [ ] **Hold the fake git to the executors**
+  ([ADR 0059](docs/adr/0059-the-fake-git-is-held-to-the-real-executors.md)). Nothing compares
+  what the fake git of `test/gitdesk_world.zig` answers with what the executors do: there is no
+  `test/world_git_test.zig`, the world's repositories start in memory only, and a change from
+  outside is not a value.
 
 ### Open questions
 
@@ -103,6 +108,14 @@ below them.
 - [ ] **Record and replay a message log.** The runtime plus an app core is deterministic, which
   the simulator relies on, but nothing records the messages of a session or replays them, as a
   bug report would need.
+- [ ] **Tagged unions across the C ABI**
+  ([ADR 0060](docs/adr/0060-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)).
+  A `union(enum)` has no C layout yet, so a value that is one of several things is an enum
+  beside optional fields, as GitDesk's `DiffArea` beside its `diff`.
+- [ ] **Reading hooks on a const app core**
+  ([ADR 0061](docs/adr/0061-a-hook-that-only-reads-gets-a-const-app-core.md)). `App.of` calls
+  `state`, `viewModel`, `validate`, `doing`, `slice` and `subject` on a `*T`, and GitDesk's
+  take `*App`: that they change nothing is only said.
 
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 
