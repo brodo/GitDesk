@@ -113,7 +113,7 @@ below them.
   drive a panel another process draws, and the effects reach outside the app.
 - [ ] **Activity.** A request beside the user (a diff that loads, a refresh) shows nothing; only
   a blocking operation has an overlay. Progress and cancelling have no view.
-- [ ] **A failed effect is `Git.Failed`.** The machine has no error for "the shell could not do
+- [ ] **A failed effect is `Git.Failed`** (ADR 0065, not built). The machine has no error for "the shell could not do
   it", so an effect this shell doesn't run fails with a git error and a cause that says so.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on. The UI script is part of the app in every build.
@@ -147,33 +147,40 @@ below them.
 ## Library friction
 
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
-the macOS shell. Each case is open: no ADR decides it yet.
+the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **Progress that only a view model carries** (open). An entry of the event's `running`
+- [ ] **Progress that only a view model carries**
+  ([ADR 0064](docs/adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
+  An entry of the event's `running`
   crosses the C ABI without the data of its latest progress report (`uim/src/abi.zig:169`),
   whose type differs by operation, so every view model of GitDesk still lists the requests
   in flight as `activity` (`src/types.zig:163`, `src/app/view_models.zig:118`) for the phase
   and the percent alone, and repeats the id, operation and task of `running`.
-- [ ] **`doing` is asked for the live state too** (open). The runtime builds `running` for the
+- [ ] **`doing` is asked for the live state too** (ADR 0064). The runtime builds `running` for the
   `state` hook and again for the event (`uim/src/runtime.zig:1513`, `:1580`), and asks the
   `doing` hook each time, though `state` reads no words.
-- [ ] **The causes of a shell effect** (open). The macOS shell words the cause of an effect
+- [ ] **The causes of a shell effect**
+  ([ADR 0065](docs/adr/0065-a-shell-fails-an-effect-with-an-error-of-the-machine-and-the-core-words-it.md)).
+  The macOS shell words the cause of an effect
   of the platform that failed around its path (`shells/macos/Sources/GitDesk/Effects.swift:32`,
   `:36`, `:41`): the error dialog shows it as it shows what git said, and no text of the core
   covers a cause a shell finds.
-- [ ] **A form preset from its view's params** (open). `onOpen` copies each param of the view
+- [ ] **A form preset from its view's params**
+  ([ADR 0066](docs/adr/0066-a-form-opens-with-the-params-of-its-view.md)). `onOpen` copies each param of the view
   into the field of the same name and type by hand (`src/app.zig:340`), a loop any app core
   whose dialogs open with what they are about would write again.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
-- [ ] **What a call keeps between its steps** (open). `step` is handed the step that just ended,
+- [ ] **What a call keeps between its steps**
+  ([ADR 0063](docs/adr/0063-a-call-keeps-a-value-of-the-app-cores-between-its-steps.md)).
+  `step` is handed the step that just ended,
   and nothing of those before it, so the app core keeps what a call found on the way (the top of
   a working tree, the error a command failed with, the repositories left to try at the start,
   how many commands ended) in a table by the call's id (`src/app/steps.zig`, `Kept`), and frees
   it when the call ends or `applyError` hears it was replaced. The runtime already keeps the
   call; a slot of the app core's on it would make the table go.
-- [ ] **The effect of a step as an `M.Effect`** (open). `call.step` and `last` are unions of
+- [ ] **The effect of a step as an `M.Effect`** (ADR 0063). `call.step` and `last` are unions of
   `EffectOf(op)`, an enum of their own, so naming the effect for words common to every
   operation (`doing`, `src/app.zig`) or comparing it with an `M.Effect` takes an inline switch
   that maps the tag by its name.
