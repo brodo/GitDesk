@@ -1,0 +1,71 @@
+# Executors run the git command line, one repository at a time
+
+GitDesk's executors do their git work by running the `git` command line as a child process in
+the repository the request's subject names. The git commands of one repository run one after the
+other, and what GitDesk remembers between sessions is one JSON file in a folder the environment
+names.
+
+- **git is a child process.** An executor starts `git` through the `Io` of its job, with the
+  working tree as the current directory, and reads what it prints. There is no git library in
+  the core.
+- **Only output made for programs is parsed**: `git status --porcelain=v2 -z --branch`,
+  `git for-each-ref` and `git log` with a format GitDesk spells out, `git push --porcelain`,
+  exit codes. What git prints for people is passed on as the cause of an error and never read.
+- **The environment keeps git quiet and the same everywhere.** `GIT_TERMINAL_PROMPT=0`,
+  `LC_ALL=C`, no pager and no editor are set on top of the environment of the process. A status
+  is read with `--no-optional-locks`, so it never takes the lock of the index from a command the
+  user runs in a terminal.
+- **git looks for a repository in the working tree and not above it.** A command runs with
+  `GIT_CEILING_DIRECTORIES` set to the folder that holds the working tree. If the working tree
+  is gone, the command fails; it never acts on a repository that happens to be around it.
+- **One queue per repository.** An executor takes the turn of its repository, runs its commands,
+  reads the status snapshot and gives the turn back. The work of different repositories runs at
+  the same time. The queue is a lock per path of a working tree, so the order of two pieces of
+  work that wait is not fixed.
+- **A status snapshot is numbered in its turn.** The `version` of a snapshot counts the
+  snapshots of its repository since the core was created, so a higher version was read later.
+- **`AutoFetch` is skipped, not queued.** The task starts only while `remoteStatus` is not
+  `busy`, which the machine checks. A fetch that does start waits for its turn like any other
+  work, behind a commit for example.
+- **The app's state is `state.json`** in the folder `GITDESK_STATE_DIR` names, or else in
+  GitDesk's folder where the platform keeps the data of an app: `~/Library/Application
+  Support/GitDesk`, `%APPDATA%\GitDesk`, `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk`.
+  It holds whether the onboarding is done, the repositories, the current one, their aliases and
+  how a diff is shown. The executors read it once and write it whole after each change. The
+  identity is not in it: it is `user.name` and `user.email` of git's global config.
+
+## Considered options
+
+- **libgit2, or a git library in Zig.** No process to start for every command, and structured
+  results instead of text. But the user's git is the one that knows their config, hooks,
+  credential helpers, signing and SSH setup, and a library is a second implementation that
+  differs from it in exactly those places. GitHub Desktop runs the command line for the same
+  reason.
+- **Parse what git prints for people.** It is there for every command, but it changes with the
+  version and the language of git.
+- **One queue for all repositories.** Simpler, but a clone or a fetch of one repository would
+  hold up a commit in another.
+- **No queue, and rely on git's own locks.** Two commands that both want `index.lock` fail
+  instead of waiting, and the user would see "another git process seems to be running".
+- **A queue with a fixed order**, a list of waiting work per repository. The app core doesn't
+  depend on the order: a blocking operation has the one slot of the runtime, and snapshot
+  versions sort out the rest. A lock is less code.
+- **Queue `AutoFetch` behind a running remote operation.** It would fetch right after a push or
+  a pull, which has just talked to the remote.
+- **Pass the folder of the state to `gd_create`.** It is where a shell would say it, but the
+  library's ABI has no parameter for it, and the environment needs no change to the library.
+- **The state in git's config or in a database.** A file GitDesk writes whole is the least to
+  get wrong, and JSON is what `std` reads and writes without a schema.
+
+## Consequences
+
+- git must be installed and on the `PATH`. Without it every operation fails as `Git.Failed`
+  with a cause that says so.
+- A status snapshot costs seven short git commands. A repository with a very large working tree
+  pays for them after every operation.
+- The executors are tested against real git in temporary repositories, with an environment in
+  which git reads no config of the user.
+- A test, or a shell that wants its own place, sets `GITDESK_STATE_DIR` before `gd_create`.
+- Snapshot versions start again when the core is created, as the model does.
+- A command of the user in a terminal is not in the queue. git's own locks decide between it and
+  GitDesk, and the loser fails with git's message.

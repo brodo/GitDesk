@@ -1,0 +1,194 @@
+//! The app state that survives a restart: whether the onboarding is done,
+//! the repositories GitDesk knows, the current one, their aliases and how a
+//! diff is shown. It is one JSON file, `state.json`, in the folder the core
+//! is given (docs/adr/0042-executors-run-the-git-command-line.md).
+//!
+//! The file is read once and written whole after every change, to a
+//! temporary file that then takes its place. A file that is missing is a
+//! fresh state; one that can't be read fails the start.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Io = std.Io;
+const gitdesk = @import("gitdesk_machine");
+const t = gitdesk.types;
+
+pub const file_name = "state.json";
+
+/// What the file holds. A field it lacks has its default, and one it has
+/// that GitDesk doesn't know is skipped, so the file of another version reads.
+pub const Saved = struct {
+    welcomeCompleted: bool = false,
+    /// The paths of the working trees, in the order they were added.
+    repositories: []const []const u8 = &.{},
+    current: ?[]const u8 = null,
+    aliases: []const t.RepositoryAlias = &.{},
+    diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
+
+    pub fn knows(saved: *const Saved, repository: []const u8) bool {
+        for (saved.repositories) |known| if (std.mem.eql(u8, known, repository)) return true;
+        return false;
+    }
+};
+
+pub const Error = error{
+    /// The file is there and is not what GitDesk wrote.
+    StateUnreadable,
+} || Allocator.Error || Io.Cancelable || Io.Dir.ReadFileAllocError || Io.Dir.WriteFileError ||
+    Io.Dir.RenameError || Io.Dir.CreateDirPathError;
+
+pub const Store = struct {
+    gpa: Allocator,
+    /// The folder of the file, absolute.
+    dir: []const u8,
+    mutex: Io.Mutex = .init,
+    /// The state as JSON text, as it is in the file; null until it is read.
+    text: ?[]u8 = null,
+
+    pub fn init(gpa: Allocator, dir: []const u8) Allocator.Error!Store {
+        return .{ .gpa = gpa, .dir = try gpa.dupe(u8, dir) };
+    }
+
+    pub fn deinit(store: *Store) void {
+        if (store.text) |text| store.gpa.free(text);
+        store.gpa.free(store.dir);
+        store.* = undefined;
+    }
+
+    /// The state as it is now, allocated in `arena`.
+    pub fn read(store: *Store, arena: Allocator, io: Io) Error!Saved {
+        try store.mutex.lock(io);
+        defer store.mutex.unlock(io);
+        return store.parsed(arena, io);
+    }
+
+    /// Lets `change` alter the state and writes it. `change` is called with
+    /// the state, an arena that lives until the state is written, and `args`.
+    pub fn update(store: *Store, io: Io, comptime change: anytype, args: anytype) Error!void {
+        try store.mutex.lock(io);
+        defer store.mutex.unlock(io);
+        var scratch: std.heap.ArenaAllocator = .init(store.gpa);
+        defer scratch.deinit();
+        const arena = scratch.allocator();
+        var saved = try store.parsed(arena, io);
+        try @call(.auto, change, .{ &saved, arena } ++ args);
+        try store.write(arena, io, saved);
+    }
+
+    /// The caller holds the mutex.
+    fn parsed(store: *Store, arena: Allocator, io: Io) Error!Saved {
+        if (store.text == null) {
+            const path = try std.fs.path.join(arena, &.{ store.dir, file_name });
+            const limit: Io.Limit = .limited(64 * 1024 * 1024);
+            store.text = Io.Dir.cwd().readFileAlloc(io, path, store.gpa, limit) catch |e| switch (e) {
+                error.FileNotFound => try store.gpa.dupe(u8, "{}"),
+                else => |other| return other,
+            };
+        }
+        return std.json.parseFromSliceLeaky(Saved, arena, store.text.?, .{
+            .ignore_unknown_fields = true,
+            .allocate = .alloc_always,
+        }) catch |e| switch (e) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                // The next start reads the file again.
+                store.gpa.free(store.text.?);
+                store.text = null;
+                return error.StateUnreadable;
+            },
+        };
+    }
+
+    /// The caller holds the mutex.
+    fn write(store: *Store, arena: Allocator, io: Io, saved: Saved) Error!void {
+        const text = try std.json.Stringify.valueAlloc(store.gpa, saved, .{ .whitespace = .indent_2 });
+        errdefer store.gpa.free(text);
+        const cwd = Io.Dir.cwd();
+        try cwd.createDirPath(io, store.dir);
+        const path = try std.fs.path.join(arena, &.{ store.dir, file_name });
+        const temporary = try std.fs.path.join(arena, &.{ store.dir, file_name ++ ".tmp" });
+        try cwd.writeFile(io, .{ .sub_path = temporary, .data = text });
+        try cwd.rename(temporary, cwd, path, io);
+        if (store.text) |old| store.gpa.free(old);
+        store.text = text;
+    }
+};
+
+// ---- the changes to the state ----
+
+/// `repository` is one GitDesk knows, and the current one.
+pub fn open(saved: *Saved, arena: Allocator, repository: []const u8) Allocator.Error!void {
+    if (!saved.knows(repository)) {
+        saved.repositories = try std.mem.concat(arena, []const u8, &.{ saved.repositories, &.{repository} });
+    }
+    saved.current = repository;
+}
+
+/// GitDesk forgets `repository`; `current` is the current one afterwards.
+pub fn forget(
+    saved: *Saved,
+    arena: Allocator,
+    repository: []const u8,
+    current: ?[]const u8,
+) Allocator.Error!void {
+    var rest: std.ArrayList([]const u8) = .empty;
+    for (saved.repositories) |known| {
+        if (!std.mem.eql(u8, known, repository)) try rest.append(arena, known);
+    }
+    saved.repositories = rest.items;
+    var aliases: std.ArrayList(t.RepositoryAlias) = .empty;
+    for (saved.aliases) |alias| {
+        if (!std.mem.eql(u8, alias.repository, repository)) try aliases.append(arena, alias);
+    }
+    saved.aliases = aliases.items;
+    saved.current = current;
+}
+
+/// `alias.repository` is shown as `alias.alias`; an empty alias shows its folder again.
+pub fn rename(saved: *Saved, arena: Allocator, alias: t.RepositoryAlias) Allocator.Error!void {
+    var aliases: std.ArrayList(t.RepositoryAlias) = .empty;
+    for (saved.aliases) |held| {
+        if (!std.mem.eql(u8, held.repository, alias.repository)) try aliases.append(arena, held);
+    }
+    if (alias.alias.len != 0) try aliases.append(arena, alias);
+    saved.aliases = aliases.items;
+}
+
+pub fn welcomed(saved: *Saved, _: Allocator) Allocator.Error!void {
+    saved.welcomeCompleted = true;
+}
+
+pub fn showDiffs(saved: *Saved, _: Allocator, settings: t.DiffSettings) Allocator.Error!void {
+    saved.diff = settings;
+}
+
+// ---- tests ----
+
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+test "the changes to the state keep the list of repositories and their aliases" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    var saved: Saved = .{};
+    try open(&saved, arena, "/r/one");
+    try open(&saved, arena, "/r/two");
+    try open(&saved, arena, "/r/one");
+    try expectEqual(2, saved.repositories.len);
+    try expectEqualStrings("/r/one", saved.current.?);
+
+    try rename(&saved, arena, .{ .repository = "/r/two", .alias = "second" });
+    try rename(&saved, arena, .{ .repository = "/r/two", .alias = "other" });
+    try expectEqual(1, saved.aliases.len);
+    try expectEqualStrings("other", saved.aliases[0].alias);
+    try rename(&saved, arena, .{ .repository = "/r/two", .alias = "third" });
+
+    try forget(&saved, arena, "/r/two", "/r/one");
+    try expectEqual(1, saved.repositories.len);
+    try expectEqual(0, saved.aliases.len);
+    try forget(&saved, arena, "/r/one", null);
+    try expectEqual(null, saved.current);
+    try expect(!saved.knows("/r/one"));
+}

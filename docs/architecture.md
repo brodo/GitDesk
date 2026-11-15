@@ -15,6 +15,8 @@ library's section.
   [src/types.zig](../src/types.zig) its types. A machine with a mistake doesn't compile
 - [src/app.zig](../src/app.zig): GitDesk's app core, with its request builders, reducers, view
   models and forms in `src/app/`
+- [src/core.zig](../src/core.zig): The core as a library with the C ABI, and its executors in
+  `src/exec/`
 - [adr/](adr/): The reasons behind the design, as architecture decision records
 
 ## 1. Layers
@@ -27,8 +29,9 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 - App core: the model of repositories, the reducers, the git request builders, the view models
   and form validators (`src/app.zig`)
 - Host / bridge: the library, with GitDesk's routes and timers
-- Executors: Zig executors for git, files and the clock. GitDesk is a client for plain git, so
-  there is no executor for a hosting service's API and no account
+- Executors: Zig executors for git and files (`src/exec/`). They run the `git` command line
+  ([ADR 0042](adr/0042-executors-run-the-git-command-line.md)). GitDesk is a client for plain
+  git, so there is no executor for a hosting service's API and no account
   ([ADR 0041](adr/0041-gitdesk-is-a-client-for-plain-git.md))
 - Shells: AppKit, WinUI 3 and GTK
 
@@ -46,8 +49,8 @@ The cycle is the library's. What GitDesk adds:
 - **Status snapshots.** Multi-step git work, such as writing the tree, committing and refreshing
   the status, happens inside one executor call. Git executors return a fresh **status snapshot**
   with every result, the way GitHub Desktop re-reads `git status` after each operation.
-- **Changes from outside**: the file watcher, or a terminal `git` command, reported with
-  `notify`.
+- **Changes from outside**, such as a terminal `git` command, are reported with `notify` and a
+  status snapshot. GitDesk has no file watcher, so nothing reports them yet.
 - **Background work**: a periodic fetch, as the task `AutoFetch` (§7.1).
 - **Values a type can't rule out.** The app core checks a value where it comes in: an empty
   path in a payload fails the operation with `Input.Invalid`, and a result that holds one is not
@@ -55,19 +58,62 @@ The cycle is the library's. What GitDesk adds:
 
 ## 3. Executors and routing
 
+Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
+
 - core
-  - Operations: git, the file system
-  - Runs in: Zig executors (thread pool)
+  - Operations with an executor (`routed` in `src/exec/executors.zig`):
+    - the app's state and its repositories: `Op.LoadAppState`, `Op.CompleteWelcome`,
+      `Op.SaveAppSettings`, `Op.CreateRepository`, `Op.AddLocalRepository`,
+      `Op.SwitchRepository`, `Op.RemoveRepository`, `Op.SetRepositoryAlias`,
+      `Op.SaveDiffSettings`
+    - the working tree and commits: `Op.LoadDiff`, `Op.Commit`, `Op.AmendCommit`,
+      `Op.DiscardChanges`, `Op.IgnorePath`, `Op.UndoCommit`, `Op.LoadHistory`
+    - the remote: `Op.Fetch`, `Op.Pull`, `Op.Push`, `Op.ForcePush`, `Op.PublishBranch`
+  - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
 - shell
   - Operations: clipboard, open in browser, editor, terminal or Finder, notification permission,
-    folder picker
+    checking for updates, installing the command-line helper
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, a help topic or the global git config.
     It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
+  - An operation without an executor is a shell effect too: that is the host's rule. The git
+    operations that have none yet reach the shell this way, and a shell fails them with
+    `gd_resolve`. They are cloning, the repository settings, worktrees, branches, merging,
+    rebasing, cherry-picking, conflicts, comparing, the stash, resetting, checking out and
+    reverting a commit, reordering and squashing commits, and tags ([TODO.md](../TODO.md)).
 - none
   - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
     amend mode
   - Runs in: the app core itself (`prepare` returns `None`)
+
+How an executor works:
+
+- **It is written on the types of its operation**, with `Executor.typed`: it gets the request
+  and returns the result, and one that returns the wrong shape doesn't compile. All executors
+  share one `Executors` value: where git is, the queues and the app's state.
+- **It gets the request and its subject**, the path of the repository, and reads nothing else.
+  The operations that make a repository current name it in the request instead.
+- **It takes the turn of its repository**, runs its git commands in the working tree and ends
+  with a status snapshot, all within the turn (§6).
+- **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
+  `git for-each-ref`, `git remote`, `git rev-list` and `git log` with a format of GitDesk's
+  own. It holds the branch, the default branch (the one `origin/HEAD` names, else `main` or
+  `master`), the branches and which of them have an upstream, the distance to the upstream,
+  the changes, whether there is a stash, the operation in progress and its conflicts, and the
+  first page of commits with their tags. A detached HEAD is the branch `HEAD`. A renamed file is
+  a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
+  by asking it.
+- **A failure of git** is the error `Git.Failed` with what git printed as its cause. A pull that
+  stops at conflicts is `Git.MergeConflict` and a push the remote refuses is `Git.PushRejected`,
+  each with the status it left behind.
+- **A commit** holds the files its request names and nothing else: the index is set back to the
+  last commit and the files are added to it. While a merge, rebase or cherry-pick waits, the
+  index holds its result and is kept.
+- **Discarding** throws the changes away for good; nothing is moved to the trash. Single lines
+  and hunks can't be discarded yet.
+- **The remote operations** run git with `--progress`, report the phase and the percentage it
+  prints, and kill git when their request is cancelled. They use the remote of the branch's
+  upstream, else `origin`.
 
 ## 4. Where state lives
 
@@ -99,14 +145,25 @@ The levels are the library's. GitDesk's tests at each level:
   - What: Journeys through GitDesk's machine: "pushing asks for `Op.Push {branch: main}`"
   - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host; the journeys are in
     `test/journey_*.zig`, one file per part of the app
-- Integration
-  - Uses: `Host` + a fake git and a fake shell
-- Concurrency and scale
-  - What: Operation modes, tasks, stale snapshots, progress, cancelling, typed checks, paging
-  - Uses: `Host` + fakes; the fake git keeps a request in flight
 - Executors
-  - What: Real git against temporary repositories
-  - Uses: Zig tests
+  - What: Each executor against real git in temporary repositories: the status it returns, what
+    it leaves in the repository and in the app's state, and how it fails
+  - Uses: `test/exec_test.zig`, which calls an executor the way a host does, without one
+    (`test/sandbox.zig`). The parsers of git's output have unit tests beside them in `src/exec/`
+- Integration
+  - What: From the first start to a commit, failures, and fetch, pull and push against a bare
+    repository as the remote
+  - Uses: `test/host_git_test.zig`: `Host` with the real executors and the test as the shell
+- C ABI
+  - What: A shell reaches the changes of a real repository through the `gd_` functions
+  - Uses: `test/abi_test.zig`, which calls them through the header as a C compiler reads it
+- Concurrency
+  - What: The work of one repository runs one piece at a time, that of two at the same time
+  - Uses: The tests in `src/exec/queue.zig`
+
+A test with git runs in a temporary folder outside every repository. Its environment gives git
+an empty global config and no system config, and `GIT_CEILING_DIRECTORIES` keeps git inside the
+folder. Such a test is skipped if there is no `git` on the `PATH`.
 
 ### 5.1 Simulation testing
 
@@ -131,15 +188,35 @@ Why: [ADR 0006](adr/0006-one-core-thread-events-by-callback.md).
 
 The core thread, the mailbox, the host and the C ABI are the library's. What GitDesk adds:
 
-- **Timers.** A timer starts `AutoFetch` every few minutes.
-- **The file watcher** posts `notify`. A shell also posts it when the app becomes active again.
+- **The project** (`src/core.zig`) is what `uim.abi` builds a core from: the machine, the app
+  core, the executors as the host's routes, and one timer.
+- **Timers.** A timer starts `AutoFetch` every five minutes.
+- **Changes from outside** are not seen yet: there is no file watcher, and no operation that
+  only reads the status, which a shell could start when the app becomes active again. The
+  status is fresh after each operation.
 - **Git commands are serialized per repository** by the executors, so a fetch started by a task
-  and a commit started by the user never touch the same repository at once (how they queue is an open question in [TODO.md](../TODO.md)). Snapshot
-  versions (§7.1) sort out results that arrive in an awkward order.
+  and a commit started by the user never touch the same repository at once. Each repository has
+  a queue (`src/exec/queue.zig`): an executor waits for the turn of its repository, and the
+  work of different repositories runs at the same time. The commands that write git's global
+  config have a queue of their own. Finding the working tree of a folder that is added, and
+  `git init` for a new one, run before the repository has a queue. Snapshot versions (§7.1)
+  sort out results that arrive in an awkward order.
+- **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when` reads
+  `remoteStatus`. A fetch that starts waits for the turn of its repository like any other work.
+- **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
+  is done, the repositories, the current one, their aliases and how a diff is shown. The
+  executors read it once and write it whole after each change, to a temporary file that then
+  takes its place. It lives in the folder the environment variable `GITDESK_STATE_DIR` names,
+  else in GitDesk's folder where the platform keeps the data of an app. A repository whose
+  folder is gone stays in the list, and the first one that still opens is current at the start.
+  The identity is `user.name` and `user.email` of git's global config.
+- **The environment** of the process is read when the core is created: it is what git runs in,
+  and git is looked up on its `PATH`.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
-  `gd_send`, `gd_slice` and so on. `zig build header` writes their C header, with the event
-  structs, the `GD_VIEW_*` and `GD_OP_*` constants and a struct for each type a value of the ABI
-  has, to `zig-out/include/gitdesk.h`. It is not checked in. Every value of GitDesk's machine
+  `gd_send`, `gd_slice` and so on. `zig build` writes the core as `zig-out/lib/libgitdesk.a`
+  and as a dynamic library, and their C header, with the event structs, the `GD_VIEW_*` and
+  `GD_OP_*` constants and a struct for each type a value of the ABI has, as
+  `zig-out/include/gitdesk.h`. None of them is checked in. Every value of GitDesk's machine
   that crosses is a struct; `zig build test` compares the header's structs and constants with the Zig side
   ([ADR 0017](adr/0017-how-a-value-crosses-the-c-abi.md)).
 - **Typed executors.** The machine names the Zig types of each operation's request and result
@@ -173,7 +250,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   made. What the model holds of a repository (its status, the selection, the history) is
   forgotten when another becomes current. If another repository is current when its outcome arrives, the app core drops the whole
   outcome: status, result and error. It also ignores a snapshot of a repository that isn't
-  current, such as a late report from a file watcher. Only the operations that change the current
+  current, such as a `notify` that arrives late. Only the operations that change the current
   repository (open, create, clone, switch, remove) are exempt.
 - **Requests name their repository.** The `subject` of every request, a `Subject`, holds the
   path of the repository that was current when it was made, if one was
@@ -187,8 +264,8 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
   alias, or the last part of the path, so two repositories may share a name
   ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)).
-- **File watching** stays `notify`, of the kind `status`. It needs no request and no result, only
-  "something changed, here is the new status".
+- **A change from outside** is a `notify` of the kind `status`. It needs no request and no
+  result, only "something changed, here is the new status".
 
 ### 7.2 Progress and cancelling
 
@@ -234,6 +311,9 @@ checks that none crosses as JSON text.
 - **Keeping pages.** Status snapshots carry only the first page. Pages loaded so far are kept as
   long as that first page is unchanged. A new commit shifts every page, so loading starts over,
   and a page that is still loading then is dropped.
-- **Diffs** follow the same pattern: a capped first window in the view model, `slice` for the
-  lines already loaded, and an operation for more hunks. The executor caps huge diffs and reports
-  that it did.
+- **A page comes with a status.** The executor reads both in one turn. If that status starts
+  the history over, the page continues a history that is gone and is not added.
+- **Diffs.** The lines of a diff have no type in the machine yet. The executor reads the patch
+  up to a cap of 4 MiB and returns which file it is of and whether it can be expanded: not a
+  file that is new, deleted or binary, not a diff of the whole file, and not one beyond the cap.
+  A diff that comes with a status in which its file is no change any more is not shown.

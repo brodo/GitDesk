@@ -84,6 +84,8 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
 
 /// Adds a page to the commits loaded so far.
 fn historyLoaded(app: *App, page: t.HistoryResult) void {
+    // The status that came with the page says the history changed: the page continues one that is gone.
+    if (app.history.page_abandoned) return;
     const loaded = app.loadedCommits();
     var more: std.ArrayList(t.CommitInfo) = .empty;
     defer more.deinit(app.gpa);
@@ -137,7 +139,11 @@ fn diffLoaded(app: *App, action: ?M.Action, diff: t.LoadedDiff) void {
     selection.diff_can_expand = diff.canExpand;
     if (action == .@"commit.select") {
         selection.file.clear();
-    } else if (diff.path) |path| selection.file.set(app.gpa, path);
+    } else if (diff.path) |path| {
+        // The status that came with the diff says the file is no change any more.
+        if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
+        selection.file.set(app.gpa, path);
+    }
 }
 
 /// Which files the next commit includes. Lines and hunks are not modelled.

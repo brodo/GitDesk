@@ -5,8 +5,6 @@ below them.
 
 ## GitDesk app core
 
-- [ ] **Export the C ABI.** The app core is there (`src/app.zig`), but nothing exports `gd_*` yet:
-  there is no executor and no `Project` for `uim.abi` (architecture.md, section 6).
 - [ ] **Model what the views still show nothing of.** These views have a view model with
   `activity` and `notice` only: the worktree list, the files of a commit and of the stash, the
   lines of a diff, and the About dialog. Including single lines and hunks in a commit changes
@@ -26,15 +24,49 @@ below them.
 - [ ] **The message of a commit.** `Op.UndoCommit` returns one `message`, which goes into the
   summary of the commit form, and amend mode starts with the summary alone: a `CommitInfo` has
   no description.
-- [ ] **Simulate through the host.** The simulation drives the runtime; nothing runs GitDesk's
-  app core through `uim.Host` with fake executors on threads yet.
+- [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
+  app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
+  through `uim.Host` with the fake git on threads yet.
 
 ### Open questions
 
-- How the Zig executors queue git commands per repository, and whether a fetch started by a task
-  should be skipped or wait while another git command runs.
 - Whether leaving amend mode, the commit options and the message of the commit form belong to a
   repository. They survive a switch to another one now.
+
+## GitDesk executors (`src/exec/`)
+
+- [ ] **Executors for the other git operations.** These make a request and have no executor, so
+  they reach the shell as an effect it can only fail: `Op.CloneRepository`,
+  `Op.SaveRepositorySettings`, `Op.SwitchWorktree`, `Op.AddWorktree`, `Op.RemoveWorktree`,
+  `Op.CreateBranch`, `Op.CheckoutBranch`, `Op.StashAndCheckout`, `Op.RenameBranch`,
+  `Op.DeleteBranch`, `Op.Merge`, `Op.Rebase`, `Op.CherryPick`, `Op.ResolveConflictedFile`,
+  `Op.ContinueOperation`, `Op.AbortOperation`, `Op.LoadCompare`, `Op.StashAll`,
+  `Op.RestoreStash`, `Op.DiscardStash`, `Op.ResetToCommit`, `Op.CheckoutCommit`,
+  `Op.RevertCommit`, `Op.ReorderCommits`, `Op.SquashCommits`, `Op.CreateTag` and `Op.DeleteTag`.
+- [ ] **Changes from outside.** There is no file watcher, and no operation that only reads the
+  status, which a shell could start when the app becomes active again. A change made in a
+  terminal shows after the next operation.
+- [ ] **Discarding.** Single lines and hunks can't be discarded (`Git.Failed`). What is discarded
+  is gone, not moved to the trash, and `Op.RemoveRepository` fails if it is asked to move the
+  folder there: the trash is the platform's.
+- [ ] **Settings are not kept.** The prompts and the branch-switch behavior come from a `notify`
+  and are in no request, so `state.json` doesn't hold them. How a diff is shown is saved, but
+  `AppState` has no field to load it with.
+- [ ] **Diffs.** A request to expand a diff gets more context for the whole patch; its hunk and
+  direction are not used. Hidden white space is in no request. The diff of several commits
+  takes them as the history lists them, newest first, and fails if the oldest is the first
+  commit of the repository.
+- [ ] **Unpushed tags.** `Status.unpushedTags` is always 0: finding them means asking the remote.
+- [ ] **Conflicts without an operation.** A `git stash pop` that conflicts leaves conflicted
+  files and no merge, rebase or cherry-pick, which the invariant of the simulation rules out.
+- [ ] **Very many files in one commit.** The paths of a commit are arguments of `git add`, so
+  their total length is limited by the system.
+- [ ] **Credentials.** git never asks on a terminal (`GIT_TERMINAL_PROMPT=0`), and GitDesk has no
+  askpass helper: a remote that needs a password works only through a credential helper or an
+  SSH agent.
+- [ ] **The cost of a status.** A snapshot is up to seven git commands after every operation.
+- [ ] **Windows.** The executors are written for it (the environment, `git.exe`, `%APPDATA%`)
+  but have only run on macOS, and the test through the C functions is skipped there.
 
 ## UI machine library (`uim/`)
 
@@ -75,13 +107,13 @@ core as it is; the list decides the next change to `uim/`.
   `Op.LoadCompare`, `Op.IgnorePath`, `Op.OpenExternal` and `Op.OpenConflictExternally` do
   something else for each action that reaches them, so the app core compares `call.action`
   (`src/app/requests.zig:216`, `src/app/requests.zig:250`, `src/app/requests.zig:315`,
-  `src/app/reducers.zig:103`). The machine knows which actions reach an operation; the app core
+  `src/app/reducers.zig:105`). The machine knows which actions reach an operation; the app core
   gets the enum of every action of the machine, and an action it forgets falls into `else`.
 - **The payload of an action.** `send` takes any case of `M.Payload`, and the case is named by
   its type, not by the action (`test/journey_changes.zig`: `.{ .Path = .{ .path = … } }`). A
   payload of another type is `rejected` at run time.
 - **A result can't be refused.** `apply` returns nothing (`uim/src/runtime.zig:940`), so a
-  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:441`) and the machine
+  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:447`) and the machine
   follows the operation's `then` as if it had worked.
 - **A request made and then refused.** `prepare` is where the app core learns that a request is
   made, and it changes the model there: the file whose diff is loaded is selected
@@ -94,6 +126,27 @@ core as it is; the list decides the next change to `uim/`.
   which repository is current after a removal (`App.currentWithout`), how a diff is shown after
   its settings are saved (`App.diffSettingsAfter`), and the values of a form that is still open
   (`src/app/reducers.zig:21`). It agrees with the request only while the model stays as it was.
+
+### The host and the C ABI
+
+- **`create` takes no settings.** `gd_create` gets the callbacks and a context
+  (`uim/src/abi.zig:336`), and `Project.create` an allocator and an `Io`
+  (`uim/src/abi.zig:358`). So where the app's state lives can't be said by the shell: the core
+  reads the environment variable `GITDESK_STATE_DIR` (`src/core.zig:78`), which a test sets for
+  the whole process.
+- **The `Io` of a core knows no environment.** The ABI creates its `Io.Threaded` without one
+  (`uim/src/abi.zig:346`), so a child process started through it gets an empty environment and
+  is looked up on a default `PATH`. The executors read the environment from libc
+  (`src/exec/git.zig:80`), pass it to every command and look git up themselves
+  (`src/exec/git.zig:64`), and the core links libc for it.
+- **An implementation per operation.** `Executor.typed` wraps a pointer to a type with one
+  `run` (`uim/src/host.zig:188`). GitDesk's 21 executors share one value, so each is an opaque
+  type that is a view of it (`src/exec/executors.zig:104`), and the routes are built with a
+  pointer cast (`src/exec/executors.zig:89`).
+- **A job belongs to a host.** A `Job` holds its host, and `progress` goes through it
+  (`uim/src/host.zig:115`, `:132`). A test that calls one executor builds a job by hand with no
+  host (`test/sandbox.zig:202`), and can't call an executor that reports progress: those are
+  tested through a host and the app core, where the result is seen only as a view model.
 
 ### The simulator
 

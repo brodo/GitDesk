@@ -1,0 +1,239 @@
+//! A place for tests with real git: a temporary folder outside every
+//! repository, with an environment in which git reads no config of the
+//! user or of the system and never looks for a repository above the folder.
+//! It holds the executors as a core has them, and runs one the way a host
+//! does, without one. A test that needs git is skipped if there is none on
+//! the `PATH`.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Io = std.Io;
+const Environ = std.process.Environ;
+const core = @import("gitdesk_core");
+pub const exec = core.exec;
+pub const M = exec.M;
+pub const t = exec.t;
+pub const Host = exec.Host;
+
+pub const Sandbox = struct {
+    gpa: Allocator,
+    io: Io,
+    /// Holds the paths and the results a test reads; freed with the sandbox.
+    arena_state: std.heap.ArenaAllocator,
+    /// The temporary folder, as git names it.
+    root: []const u8,
+    /// Where the app's state lives.
+    state_dir: []const u8,
+    env: Environ.Map,
+    executors: *exec.Executors,
+    /// Why the last call of an executor failed.
+    failure: ?Host.OpError = null,
+    next_id: u64 = 1,
+
+    /// A sandbox with an empty global git config but `init.defaultBranch = main`.
+    pub fn create() !*Sandbox {
+        const gpa = std.testing.allocator;
+        const io = std.testing.io;
+        const s = try gpa.create(Sandbox);
+        errdefer gpa.destroy(s);
+        s.* = .{
+            .gpa = gpa,
+            .io = io,
+            .arena_state = .init(gpa),
+            .root = undefined,
+            .state_dir = undefined,
+            .env = .init(gpa),
+            .executors = undefined,
+        };
+        errdefer s.arena_state.deinit();
+        errdefer s.env.deinit();
+        const a = s.arena();
+
+        var process_env = try std.testing.environ.createMap(gpa);
+        defer process_env.deinit();
+        const tmp = process_env.get("TMPDIR") orelse "/tmp";
+        var random: [8]u8 = undefined;
+        io.random(&random);
+        const made = try std.fs.path.join(a, &.{ tmp, try a.print("gitdesk-test-{x}", .{random}) });
+        const cwd = Io.Dir.cwd();
+        try cwd.createDirPath(io, made);
+        errdefer s.clean(made);
+        // git names a folder by its real path, without the links on the way to it.
+        var dir = try cwd.openDir(io, made, .{});
+        defer dir.close(io);
+        var buffer: [std.fs.max_path_bytes]u8 = undefined;
+        s.root = try a.dupe(u8, buffer[0..try dir.realPath(io, &buffer)]);
+        s.state_dir = try s.path("state");
+
+        // Nothing of the user's environment but the PATH git is found on.
+        try s.env.put("PATH", process_env.get("PATH") orelse "/usr/local/bin:/usr/bin:/bin");
+        try s.env.put("HOME", try s.path("home"));
+        try s.env.put("XDG_CONFIG_HOME", try s.path("home/.config"));
+        try s.env.put("GIT_CONFIG_GLOBAL", try s.path("gitconfig"));
+        try s.env.put("GIT_CONFIG_NOSYSTEM", "1");
+        try s.env.put("GIT_CEILING_DIRECTORIES", s.root);
+        try s.env.put("TMPDIR", s.root);
+        try cwd.createDirPath(io, try s.path("home"));
+        try s.write("gitconfig", "[init]\n\tdefaultBranch = main\n");
+
+        s.executors = try exec.Executors.create(gpa, io, .{ .env = &s.env, .state_dir = s.state_dir });
+        errdefer s.executors.destroy();
+        if (!s.executors.git.found()) return error.SkipZigTest;
+        return s;
+    }
+
+    pub fn destroy(s: *Sandbox) void {
+        s.executors.destroy();
+        s.clean(s.root);
+        s.env.deinit();
+        s.arena_state.deinit();
+        s.gpa.destroy(s);
+    }
+
+    /// Deletes the temporary folder `folder`. One that can't be deleted is left behind and named.
+    fn clean(s: *Sandbox, folder: []const u8) void {
+        Io.Dir.cwd().deleteTree(s.io, folder) catch |e|
+            std.debug.print("the temporary folder {s} could not be deleted: {t}\n", .{ folder, e });
+    }
+
+    pub fn arena(s: *Sandbox) Allocator {
+        return s.arena_state.allocator();
+    }
+
+    /// The executors again, as after a restart of the app: with the state the file holds.
+    pub fn restart(s: *Sandbox) !void {
+        s.executors.destroy();
+        s.executors = try exec.Executors.create(s.gpa, s.io, .{ .env = &s.env, .state_dir = s.state_dir });
+    }
+
+    /// The absolute path of `sub` in the sandbox.
+    pub fn path(s: *Sandbox, sub: []const u8) ![]const u8 {
+        return std.fs.path.join(s.arena(), &.{ s.root, sub });
+    }
+
+    /// Writes the file `sub` of the sandbox, and the folders on the way to it.
+    pub fn write(s: *Sandbox, sub: []const u8, data: []const u8) !void {
+        const file = try s.path(sub);
+        const cwd = Io.Dir.cwd();
+        if (std.fs.path.dirname(file)) |folder| try cwd.createDirPath(s.io, folder);
+        try cwd.writeFile(s.io, .{ .sub_path = file, .data = data });
+    }
+
+    pub fn read(s: *Sandbox, sub: []const u8) ![]const u8 {
+        return Io.Dir.cwd().readFileAlloc(s.io, try s.path(sub), s.arena(), .limited(1 << 20));
+    }
+
+    pub fn exists(s: *Sandbox, sub: []const u8) !bool {
+        Io.Dir.cwd().access(s.io, try s.path(sub), .{}) catch return false;
+        return true;
+    }
+
+    pub fn remove(s: *Sandbox, sub: []const u8) !void {
+        try Io.Dir.cwd().deleteTree(s.io, try s.path(sub));
+    }
+
+    /// Runs `git <args>` in the folder `sub` of the sandbox, as a user would in a terminal.
+    pub fn git(s: *Sandbox, sub: []const u8, args: []const []const u8) ![]const u8 {
+        var run: exec.git.Run = .{
+            .git = &s.executors.git,
+            .io = s.io,
+            .arena = s.arena(),
+            .cwd = try s.path(sub),
+        };
+        return run.out(args) catch |e| {
+            std.debug.print("git {s} in {s} failed: {s}\n", .{ args[0], sub, run.cause });
+            return e;
+        };
+    }
+
+    /// Runs `git <args>` in the folder `sub`, where it is expected to fail.
+    pub fn gitFails(s: *Sandbox, sub: []const u8, args: []const []const u8) !void {
+        var run: exec.git.Run = .{
+            .git = &s.executors.git,
+            .io = s.io,
+            .arena = s.arena(),
+            .cwd = try s.path(sub),
+        };
+        try std.testing.expectError(error.GitFailed, run.out(args));
+    }
+
+    /// A new repository in the folder `name` with an identity of its own
+    /// and no commit. Its path, which identifies it.
+    pub fn init(s: *Sandbox, name: []const u8) ![]const u8 {
+        try Io.Dir.cwd().createDirPath(s.io, try s.path(name));
+        _ = try s.git(name, &.{ "init", "--quiet" });
+        try s.identify(name);
+        return s.path(name);
+    }
+
+    pub fn identify(s: *Sandbox, name: []const u8) !void {
+        _ = try s.git(name, &.{ "config", "user.name", "Ada Lovelace" });
+        _ = try s.git(name, &.{ "config", "user.email", "ada@example.com" });
+    }
+
+    /// Writes the file `file` of the repository `name` and commits it.
+    pub fn commitFile(s: *Sandbox, name: []const u8, file: []const u8, data: []const u8, summary: []const u8) !void {
+        try s.write(try std.fs.path.join(s.arena(), &.{ name, file }), data);
+        _ = try s.git(name, &.{ "add", "--", file });
+        _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
+    }
+
+    /// Runs the executor of `op` with `request`, for the repository
+    /// `repository`, the way a host does. `error.OpFailed` if the operation
+    /// failed; `failure` then says why.
+    pub fn call(
+        s: *Sandbox,
+        comptime op: M.Operation,
+        repository: ?[]const u8,
+        request: M.RequestOf(op),
+    ) !M.ResultOf(op) {
+        const executor = for (s.executors.routes) |route| {
+            if (route.op == op) break route.executor;
+        } else return error.NotRouted;
+        const job = try s.arena().create(Host.Job);
+        job.* = .{
+            .id = s.next_id,
+            .op = op,
+            .payload = @unionInit(M.Request, @tagName(op), request),
+            .subject = .{ .repository = repository },
+            .arena = s.arena(),
+            .io = s.io,
+            // No host: an executor that reports progress can't be called this way.
+            .host = undefined,
+            .executor = executor,
+            .done = .{ .body = .stop },
+            .arena_state = .init(s.gpa),
+        };
+        s.next_id += 1;
+        s.failure = null;
+        switch (executor.vtable.run(executor.ptr, job)) {
+            .result => |result| return @field(result, @tagName(op)),
+            .failure => |failure| {
+                s.failure = failure;
+                return error.OpFailed;
+            },
+        }
+    }
+
+    /// Expects the call of `op` to fail as `Git.Failed`, and returns why it did.
+    pub fn expectFailure(
+        s: *Sandbox,
+        comptime op: M.Operation,
+        repository: ?[]const u8,
+        request: M.RequestOf(op),
+    ) ![]const u8 {
+        try std.testing.expectError(error.OpFailed, s.call(op, repository, request));
+        try std.testing.expectEqual(.@"Git.Failed", s.failure.?.name);
+        return s.failure.?.cause;
+    }
+};
+
+/// The paths of `changes`, in the order git lists them.
+pub fn expectChanges(expected: []const t.Change, changes: []const t.Change) !void {
+    errdefer for (changes) |change| std.debug.print("  {t} {s}\n", .{ change.kind, change.path });
+    try std.testing.expectEqual(expected.len, changes.len);
+    for (expected, changes) |want, got| {
+        try std.testing.expectEqualStrings(want.path, got.path);
+        try std.testing.expectEqual(want.kind, got.kind);
+    }
+}

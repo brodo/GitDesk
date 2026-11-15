@@ -46,6 +46,24 @@ test "selecting a file highlights it at once and asks for its diff" {
     try expectEqual(false, expand.wholeFile.?);
 }
 
+test "a diff that comes with a status in which its file is no change is not shown" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .Path = .{ .path = "app.js" } });
+    // The change was taken back outside the app; the executor's status says so.
+    const only_notes: []const t.Change = &.{.{ .path = "notes.txt", .kind = .new }};
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{
+        .diff = .{ .path = "app.js", .canExpand = false },
+        .status = j.status(.{ .changes = only_notes }),
+    } });
+    const model = (try j.shown()).view_model.ChangesView;
+    try expectEqual(1, model.files.?.len);
+    try expect(!model.files.?[0].selected);
+    try expectEqual(null, model.diff);
+    try expectEqual(null, j.state().selection.file);
+    try expect(!j.state().selection.diffShown);
+}
+
 test "the latest file selection wins" {
     const j = try Journey.start(.{});
     defer j.destroy();

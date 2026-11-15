@@ -1,0 +1,473 @@
+//! GitDesk end to end without a shell: the machine, the app core and the
+//! real executors on the threads of a `uim.Host`, against real git in
+//! temporary repositories. The test is the shell: it sends actions and
+//! edits, and reads the view models it is shown.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Io = std.Io;
+const uim = @import("uim");
+const gitdesk_app = @import("gitdesk_app");
+const sandbox = @import("sandbox.zig");
+const Sandbox = sandbox.Sandbox;
+const App = gitdesk_app.App;
+const M = gitdesk_app.M;
+const t = gitdesk_app.t;
+const Rt = gitdesk_app.Rt;
+const Host = uim.Host(M);
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+/// What the core showed, copied for the test's thread.
+const Seen = struct {
+    view: M.View,
+    /// The name and the cause of the error that led to the view.
+    failed: ?[]const u8 = null,
+    cause: []const u8 = "",
+    view_model: M.ViewModel,
+    actions: []const M.Action,
+    /// The status the app core holds, and the repository it is of.
+    status: t.Status,
+    current: ?[]const u8,
+    revision: u64,
+    /// Nothing is in flight: what is shown is the outcome of what the test sent.
+    settled: bool,
+    /// A request in flight has reported progress.
+    progress: bool,
+
+    fn can(seen: *const Seen, action: M.Action) bool {
+        return std.mem.findScalar(M.Action, seen.actions, action) != null;
+    }
+};
+
+/// The events of a host, for the test's thread.
+const Recorder = struct {
+    gpa: Allocator,
+    io: Io,
+    app: *App,
+    arena: std.heap.ArenaAllocator,
+    mutex: Io.Mutex = .init,
+    changed: Io.Condition = .init,
+    seen: std.ArrayList(Seen) = .empty,
+    cursor: usize = 0,
+    rejected: ?[]const u8 = null,
+    /// Any request so far has reported progress.
+    progress: bool = false,
+
+    const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
+
+    /// On the core thread, which may read the app core.
+    fn onEvent(ctx: ?*anyopaque, event: Rt.Event) void {
+        const r: *Recorder = @ptrCast(@alignCast(ctx.?));
+        r.mutex.lockUncancelable(r.io);
+        defer {
+            r.mutex.unlock(r.io);
+            r.changed.broadcast(r.io);
+        }
+        const a = r.arena.allocator();
+        switch (event) {
+            .shown => |shown| {
+                for (shown.running) |running| {
+                    if (running.progress != null) r.progress = true;
+                }
+                r.seen.append(a, .{
+                    .view = shown.view,
+                    .failed = if (shown.@"error") |e| @tagName(e.name) else null,
+                    .cause = if (shown.@"error") |e| a.dupe(u8, e.cause) catch @panic("out of memory") else "",
+                    .view_model = uim.typed.clone(a, shown.view_model),
+                    .actions = a.dupe(M.Action, shown.actions) catch @panic("out of memory"),
+                    .status = uim.typed.clone(a, r.app.st()),
+                    .current = uim.typed.clone(a, r.app.current.get()),
+                    .revision = shown.revision,
+                    .settled = shown.busy == null and shown.running.len == 0,
+                    .progress = r.progress,
+                }) catch @panic("out of memory");
+            },
+            .rejected => |rejected| r.rejected = a.print("{t}: {t} ({s})", .{
+                std.meta.activeTag(rejected.message), rejected.reason, rejected.detail,
+            }) catch @panic("out of memory"),
+            else => {},
+        }
+    }
+
+    /// The next view shown with nothing in flight.
+    fn settle(r: *Recorder) !*const Seen {
+        r.mutex.lockUncancelable(r.io);
+        defer r.mutex.unlock(r.io);
+        while (true) {
+            if (r.rejected) |why| {
+                std.debug.print("rejected {s}\n", .{why});
+                return error.Rejected;
+            }
+            while (r.cursor < r.seen.items.len) {
+                r.cursor += 1;
+                const seen = &r.seen.items[r.cursor - 1];
+                if (seen.settled) return seen;
+            }
+            try r.changed.waitTimeout(r.io, &r.mutex, timeout);
+        }
+    }
+};
+
+/// A core without a shell: the app core, the runtime and a host with the
+/// executors of a sandbox.
+const Core = struct {
+    s: *Sandbox,
+    app: *App,
+    rt: *Rt,
+    host: *Host,
+    recorder: Recorder,
+
+    fn create(s: *Sandbox) !*Core {
+        const gpa = std.testing.allocator;
+        const c = try gpa.create(Core);
+        errdefer gpa.destroy(c);
+        const app = App.create(gpa);
+        errdefer app.destroy();
+        c.* = .{
+            .s = s,
+            .app = app,
+            .rt = undefined,
+            .host = undefined,
+            .recorder = .{ .gpa = gpa, .io = s.io, .app = app, .arena = .init(gpa) },
+        };
+        errdefer c.recorder.arena.deinit();
+        c.rt = Rt.create(gpa, .of(app));
+        errdefer c.rt.destroy();
+        c.host = try Host.create(gpa, s.io, c.rt, .{
+            .routes = &s.executors.routes,
+            .ctx = &c.recorder,
+            .onEvent = Recorder.onEvent,
+        });
+        return c;
+    }
+
+    fn destroy(c: *Core) void {
+        c.host.destroy();
+        c.rt.destroy();
+        c.app.destroy();
+        c.recorder.arena.deinit();
+        std.testing.allocator.destroy(c);
+    }
+
+    fn start(c: *Core) !*const Seen {
+        c.host.start();
+        return c.recorder.settle();
+    }
+
+    /// Sends `action` and returns what is shown once nothing is in flight.
+    fn send(c: *Core, action: M.Action, payload: M.Payload) !*const Seen {
+        c.host.send(action, payload, null);
+        return c.recorder.settle();
+    }
+
+    fn edit(c: *Core, fields: M.Fields) !*const Seen {
+        c.host.edit(fields, null);
+        return c.recorder.settle();
+    }
+
+    /// Reports the status of `repository` as it is now, as a file watcher does.
+    fn refresh(c: *Core, repository: []const u8) !*const Seen {
+        const page = try c.s.call(.@"Op.LoadHistory", repository, .{ .offset = 0, .limit = 1 });
+        c.host.notify(.{ .status = page.status.? });
+        return c.recorder.settle();
+    }
+
+    /// Opens the repository at `path` through its dialog.
+    fn addRepository(c: *Core, path: []const u8) !*const Seen {
+        const dialog = try c.send(.@"repository.addLocal.open", .none);
+        try expectEqual(.AddLocalRepositoryDialog, dialog.view);
+        _ = try c.edit(.{ .AddLocalRepositoryDialog = .{ .path = path } });
+        return c.send(.@"dialog.submit", .none);
+    }
+
+    /// Commits the included files with `summary`.
+    fn commit(c: *Core, summary: []const u8) !*const Seen {
+        _ = try c.edit(.{ .CommitMessageForm = .{ .summary = summary } });
+        return c.send(.@"commit.submit", .{ .CommitSubmit = .{} });
+    }
+};
+
+fn fileNamed(files: []const t.FileChange, path: []const u8) ?t.FileChange {
+    for (files) |file| if (std.mem.eql(u8, file.path, path)) return file;
+    return null;
+}
+
+test "from the first start to a commit: the onboarding, a repository, its changes, a diff, the history" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n", "Add a");
+    try s.write("work/a.txt", "1\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\n12\n");
+    try s.write("work/b.txt", "b\n");
+
+    {
+        const c = try Core.create(s);
+        defer c.destroy();
+
+        // The first start: the onboarding, then the blank slate.
+        const welcome = try c.start();
+        try expectEqual(.WelcomeConfigureGit, welcome.view);
+        try expect(!welcome.can(.@"dialog.submit")); // git's config holds no identity yet
+        _ = try c.edit(.{ .WelcomeConfigureGit = .{ .name = "Ada Lovelace", .email = "ada@example.com" } });
+        const blank = try c.send(.@"dialog.submit", .none);
+        try expectEqual(.NoRepositoriesView, blank.view);
+        try expect(std.mem.find(u8, try s.read("gitconfig"), "ada@example.com") != null);
+
+        // Adding the repository shows its changes.
+        const added = try c.addRepository(repo);
+        try expectEqual(.ChangesView, added.view);
+        try expectEqual(null, added.failed);
+        try expectEqualStrings(repo, added.current.?);
+        const changes = added.view_model.ChangesView;
+        try expectEqualStrings("main", changes.branch.?);
+        try expectEqual(2, changes.files.?.len);
+        try expectEqual(.modified, fileNamed(changes.files.?, "a.txt").?.kind);
+        try expectEqual(.new, fileNamed(changes.files.?, "b.txt").?.kind);
+        try expect(fileNamed(changes.files.?, "a.txt").?.included);
+        try expectEqual(null, changes.diff);
+
+        // Selecting a file loads its diff.
+        const selected = try c.send(.@"changes.file.select", .{ .Path = .{ .path = "a.txt" } });
+        const diff = selected.view_model.ChangesView.diff.?;
+        try expectEqualStrings("a.txt", diff.path.?);
+        try expect(diff.canExpand);
+        try expect(fileNamed(selected.view_model.ChangesView.files.?, "a.txt").?.selected);
+        try expectEqual(null, selected.view_model.ChangesView.notice);
+
+        // A commit of one of the two files: the other stays a change.
+        const excluded = try c.send(.@"changes.file.toggleInclude", .{ .Path = .{ .path = "b.txt" } });
+        try expect(!fileNamed(excluded.view_model.ChangesView.files.?, "b.txt").?.included);
+        const committed = try c.commit("Change line six");
+        try expectEqual(.ChangesView, committed.view);
+        try expectEqual(null, committed.failed);
+        const left = committed.view_model.ChangesView.files.?;
+        try expectEqual(1, left.len);
+        try expectEqualStrings("b.txt", left[0].path);
+        try expect(left[0].included);
+        try expectEqual(null, committed.view_model.ChangesView.diff);
+        try expectEqualStrings("", committed.view_model.ChangesView.form.?.values.summary.?);
+        try expect(committed.can(.@"commit.undo"));
+
+        // The commit is in the history.
+        const history = try c.send(.@"view.history", .none);
+        try expectEqual(.HistoryView, history.view);
+        const commits = history.view_model.HistoryView.commits.?;
+        try expectEqual(.{ 2, 2 }, .{ commits.total, commits.loaded });
+        try expectEqualStrings("Change line six", commits.items[0].summary);
+        try expectEqualStrings("Add a", commits.items[1].summary);
+        try expect(!commits.items[0].pushed);
+        try expectEqualStrings("Change line six\n", try s.git("work", &.{ "log", "-1", "--format=%s" }));
+        try expectEqualStrings("M\ta.txt\n", try s.git("work", &.{ "show", "--format=", "--name-status", "HEAD" }));
+
+        // Undoing it brings the change and the message back.
+        _ = try c.send(.@"view.changes", .none);
+        const asked = try c.send(.@"commit.undo", .none);
+        const undone = if (asked.view == .ChangesView) asked else try c.send(.@"dialog.submit", .none);
+        try expectEqual(.ChangesView, undone.view);
+        try expectEqual(2, undone.view_model.ChangesView.files.?.len);
+        try expectEqualStrings("Change line six", undone.view_model.ChangesView.form.?.values.summary.?);
+        try expectEqual(1, undone.status.totalCommits);
+    }
+
+    // The next start opens the repository at once.
+    try s.restart();
+    const c = try Core.create(s);
+    defer c.destroy();
+    const again = try c.start();
+    try expectEqual(.ChangesView, again.view);
+    try expectEqualStrings(repo, again.current.?);
+    try expectEqual(2, again.view_model.ChangesView.files.?.len);
+    try expectEqual(1, again.status.version); // numbered anew by the executors of this start
+}
+
+test "a failed operation shows what git said, and a concurrent one leaves a notice" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/a.txt", "changed\n");
+    _ = try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Ada Lovelace", .email = "ada@example.com" });
+    const c = try Core.create(s);
+    defer c.destroy();
+    try expectEqual(.NoRepositoriesView, (try c.start()).view);
+
+    // A folder that is no repository: the dialog's error, from git.
+    try s.write("plain/file.txt", "x\n");
+    const refused = try c.addRepository(try s.path("plain"));
+    try expectEqualStrings("Git.Failed", refused.failed.?);
+    try expect(std.mem.find(u8, refused.cause, "not a git repository") != null);
+    try expectEqual(null, refused.current);
+
+    // Back in the blank slate, the real one opens.
+    var seen = refused;
+    while (seen.view != .NoRepositoriesView) seen = try c.send(.@"dialog.cancel", .none);
+    try expectEqual(.ChangesView, (try c.addRepository(repo)).view);
+
+    // A commit a hook refuses fails with what the hook printed, and the change stays.
+    try s.write("work/.git/hooks/pre-commit", "#!/bin/sh\necho 'the hook says no' >&2\nexit 1\n");
+    try makeExecutable(s, "work/.git/hooks/pre-commit");
+    const failed = try c.commit("Change a");
+    try expectEqualStrings("Git.Failed", failed.failed.?);
+    try expect(std.mem.find(u8, failed.cause, "the hook says no") != null);
+    try expectEqual(1, failed.status.totalCommits);
+
+    // The change is taken back behind the app's back: the status that comes with the diff says so.
+    while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", .none);
+    try s.remove("work/.git/hooks/pre-commit");
+    _ = try s.git("work", &.{ "checkout", "--quiet", "HEAD", "--", "a.txt" });
+    const gone = try c.send(.@"changes.file.select", .{ .Path = .{ .path = "a.txt" } });
+    try expectEqual(0, gone.status.changes.len);
+    try expectEqual(null, gone.view_model.ChangesView.diff);
+    try expectEqual(null, gone.view_model.ChangesView.notice);
+
+    // No dialog shows the failure of a concurrent operation: it is a notice of the view.
+    _ = try c.send(.@"view.history", .none);
+    const no_commit: []const []const u8 = &.{"0000000000000000000000000000000000000000"};
+    const unknown = try c.send(.@"commit.select", .{ .Shas = .{ .shas = no_commit } });
+    try expectEqual(.HistoryView, unknown.view);
+    const notice = unknown.view_model.HistoryView.notice.?;
+    try expectEqualStrings("Op.LoadDiff", notice.op);
+    try expectEqualStrings("Git.Failed", notice.@"error");
+    try expect(notice.cause.len != 0);
+}
+
+fn makeExecutable(s: *Sandbox, sub: []const u8) !void {
+    var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
+    defer file.close(s.io);
+    try file.setPermissions(s.io, .executable_file);
+}
+
+test "fetch, pull and push against a remote, with a push the remote refuses" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    // A bare repository as the remote, and two clones of it.
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "a\n", "Add a");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+
+    _ = try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Ada Lovelace", .email = "ada@example.com" });
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    const added = try c.addRepository(repo);
+    try expectEqual(.ChangesView, added.view);
+    try expect(added.status.remote);
+    try expectEqualStrings("main", added.status.defaultBranch);
+    try expectEqual(1, added.status.published.len);
+    try expectEqual(.{ 1, 0 }, .{ added.status.ahead, added.status.behind });
+    try expect(!added.status.commits[0].pushed and added.status.commits[1].pushed);
+
+    // Push: the commit is on the remote, and git's progress was shown on the way.
+    const pushed = try c.send(.@"remote.push", .none);
+    try expectEqual(null, pushed.failed);
+    try expectEqual(.{ 0, 0 }, .{ pushed.status.ahead, pushed.status.behind });
+    try expect(pushed.status.commits[0].pushed);
+    try expect(pushed.progress);
+    try expectEqualStrings("Add b\n", try s.git("origin.git", &.{ "log", "-1", "--format=%s", "main" }));
+
+    // Someone else pushes: a fetch sees it, a pull brings it.
+    _ = try s.git("other", &.{ "pull", "--quiet", "--no-rebase", "origin", "main" });
+    try s.commitFile("other", "c.txt", "c\n", "Add c");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    const fetched = try c.send(.@"remote.fetch", .none);
+    try expectEqual(.{ 0, 1 }, .{ fetched.status.ahead, fetched.status.behind });
+    try expect(!try s.exists("work/c.txt"));
+    const pulled = try c.send(.@"remote.pull", .none);
+    try expectEqual(null, pulled.failed);
+    try expectEqual(.{ 0, 0 }, .{ pulled.status.ahead, pulled.status.behind });
+    try expectEqual(3, pulled.status.totalCommits);
+    try expect(try s.exists("work/c.txt"));
+
+    // Both sides commit: the remote refuses the push, and the dialog says so.
+    try s.commitFile("other", "d.txt", "d\n", "Add d");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.write("work/e.txt", "e\n");
+    try expectEqual(1, (try c.refresh(repo)).status.changes.len);
+    const committed = try c.commit("Add e");
+    try expectEqual(1, committed.status.ahead);
+    const rejected = try c.send(.@"remote.push", .none);
+    try expectEqual(.PushRejectedDialog, rejected.view);
+    try expectEqualStrings("Git.PushRejected", rejected.failed.?);
+    try expectEqual(1, rejected.status.ahead);
+    try expect(rejected.status.version > committed.status.version);
+
+    // A new branch is published with its upstream.
+    var seen = rejected;
+    while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", .none);
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    const on_topic = try c.refresh(repo);
+    try expectEqualStrings("topic", on_topic.status.branch);
+    try expect(on_topic.can(.@"branch.publish"));
+    const published = try c.send(.@"branch.publish", .none);
+    try expectEqual(null, published.failed);
+    try expectEqual(2, published.status.published.len);
+    try expectEqualStrings("origin/topic\n", try s.git("work", &.{ "rev-parse", "--abbrev-ref", "topic@{upstream}" }));
+}
+
+test "a pull that ends in conflicts opens the conflicts, with the status git left" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "base\n", "Add a");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    try s.commitFile("other", "a.txt", "theirs\n", "Change a there");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a here");
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+
+    _ = try s.call(.@"Op.CompleteWelcome", null, .{ .name = "Ada Lovelace", .email = "ada@example.com" });
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    const added = try c.addRepository(try s.path("work"));
+    try expectEqual(.{ 1, 1 }, .{ added.status.ahead, added.status.behind });
+    const pulled = try c.send(.@"remote.pull", .none);
+    try expectEqual(.ConflictsDialog, pulled.view);
+    try expectEqualStrings("Git.MergeConflict", pulled.failed.?);
+    try expectEqual(.merge, pulled.status.operation.?);
+    try expectEqual(1, pulled.status.conflicts.len);
+    try expectEqualStrings("a.txt", pulled.view_model.ConflictsDialog.conflicts.?[0]);
+}
+
+test "a git command that is told to stop is killed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const Stopper = struct {
+        const Self = @This();
+
+        asked: std.atomic.Value(u32) = .init(0),
+        fn ask(ctx: *anyopaque) bool {
+            const stopper: *Self = @ptrCast(@alignCast(ctx));
+            // The third time it is asked, a few waits into the command.
+            return stopper.asked.fetchAdd(1, .acq_rel) >= 3;
+        }
+    };
+    var stopper: Stopper = .{};
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = s.root,
+        .stop = .{ .ctx = &stopper, .ask = Stopper.ask },
+    };
+    const began = Io.Clock.awake.now(s.io);
+    // An alias that runs a shell command: git waits for it far longer than the test does.
+    try std.testing.expectError(error.Canceled, run.out(&.{ "-c", "alias.wait=!sleep 30", "wait" }));
+    const took = began.durationTo(Io.Clock.awake.now(s.io));
+    try expect(took.toSeconds() < 20);
+    try expect(stopper.asked.load(.acquire) >= 4);
+}

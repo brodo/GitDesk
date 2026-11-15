@@ -24,6 +24,13 @@ pub fn build(b: *std.Build) void {
     const header_step = b.step("header", "Write the C header of the core to zig-out/include");
     header_step.dependOn(&b.addInstallHeaderFile(header, "gitdesk.h").step);
 
+    // The header as a C compiler reads it.
+    const header_module = b.addTranslateC(.{
+        .root_source_file = header,
+        .target = target,
+        .optimize = optimize,
+    }).createModule();
+
     const test_step = b.step("test", "Run tests");
     const machine_tests = b.addTest(.{
         .root_module = b.createModule(.{
@@ -33,12 +40,7 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
-                // The header as a C compiler reads it.
-                .{ .name = "gitdesk_h", .module = b.addTranslateC(.{
-                    .root_source_file = header,
-                    .target = target,
-                    .optimize = optimize,
-                }).createModule() },
+                .{ .name = "gitdesk_h", .module = header_module },
             },
         }),
     });
@@ -70,4 +72,46 @@ pub fn build(b: *std.Build) void {
         }),
     });
     test_step.dependOn(&b.addRunArtifact(app_tests).step);
+
+    // The core as the shells link it: the machine, the app core, the executors and the C ABI.
+    const core = b.createModule(.{
+        .root_source_file = b.path("src/core.zig"),
+        .target = target,
+        .optimize = optimize,
+        // The environment of the process is read through libc.
+        .link_libc = true,
+        .pic = true,
+        .imports = &.{
+            .{ .name = "uim", .module = uim },
+            .{ .name = "gitdesk_machine", .module = machine },
+            .{ .name = "gitdesk_app", .module = app },
+        },
+    });
+    for ([_]std.builtin.LinkMode{ .static, .dynamic }) |linkage| {
+        const lib = b.addLibrary(.{ .name = "gitdesk", .linkage = linkage, .root_module = core });
+        // A shell is linked by another compiler, which brings no compiler-rt of Zig's.
+        lib.bundle_compiler_rt = true;
+        lib.installHeader(header, "gitdesk.h");
+        b.installArtifact(lib);
+    }
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = core })).step);
+
+    // The executors against real git in temporary repositories, through a host and through
+    // the exported C functions.
+    const core_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/core_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "uim", .module = uim },
+                .{ .name = "gitdesk_machine", .module = machine },
+                .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "gitdesk_core", .module = core },
+                .{ .name = "gitdesk_h", .module = header_module },
+            },
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(core_tests).step);
 }

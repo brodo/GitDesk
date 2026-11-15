@@ -191,6 +191,12 @@ pub const App = struct {
         return forms.contains(app.excluded.get() orelse &.{}, path);
     }
 
+    /// Whether the working tree has a change of the file at `path`.
+    pub fn isChanged(app: *const App, path: []const u8) bool {
+        for (app.st().changes) |change| if (eql(change.path, path)) return true;
+        return false;
+    }
+
     /// How many changed files the next commit includes.
     pub fn includedCount(app: *const App) usize {
         var n: usize = 0;
@@ -513,11 +519,11 @@ pub const App = struct {
         var still: std.ArrayList([]const u8) = .empty;
         defer still.deinit(app.gpa);
         for (app.excluded.get() orelse &.{}) |path| {
-            if (isChanged(s, path)) must(still.append(app.gpa, path));
+            if (app.isChanged(path)) must(still.append(app.gpa, path));
         }
         app.excluded.set(app.gpa, still.items);
         if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
-            if (!isChanged(s, path)) app.clearFileSelection();
+            if (!app.isChanged(path)) app.clearFileSelection();
         };
         app.revalidateForms();
     }
@@ -642,11 +648,6 @@ pub fn formOf(comptime view: M.View) ?M.Form {
 fn statusOf(result: anytype) ?t.Status {
     if (@TypeOf(result) == void or !@hasField(@TypeOf(result), "status")) return null;
     return result.status;
-}
-
-fn isChanged(status: t.Status, path: []const u8) bool {
-    for (status.changes) |change| if (eql(change.path, path)) return true;
-    return false;
 }
 
 pub fn eql(a: []const u8, b: []const u8) bool {

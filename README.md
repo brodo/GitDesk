@@ -19,9 +19,10 @@ The UI is described by a **UI machine**: Zig data, [src/machine.zig](src/machine
 declares the views, the actions available in each, the operations they start, where results and
 errors lead, and background tasks. The types of the values it describes are plain Zig types,
 [src/types.zig](src/types.zig). A runtime runs that machine against GitDesk's app core, which holds the model of repositories and builds requests, reducers, view models and
-form validators. The core is pure: git, the file system and the clock are
-executors injected into it, and platform effects such as the clipboard or a folder picker are
-handed to the shell.
+form validators. The app core is pure: git and the file system are
+executors injected into it, which run the `git` command line
+([ADR 0042](docs/adr/0042-executors-run-the-git-command-line.md)), and platform effects such as
+the clipboard or a folder picker are handed to the shell.
 
 The runtime, the machine format, its checks, the simulator, the core thread and the C ABI form a
 reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is its first user.
@@ -35,8 +36,8 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 
 ## State of the implementation
 
-GitDesk can't be run as an app yet. What exists is its design and the Zig library the
-core will be built on.
+GitDesk can't be run as an app yet: no shell exists. What exists is its design and its core, a
+library with a C ABI that a shell links.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 59 operations,
   15 forms and one background task (`AutoFetch`). It compiles, so it passes the library's checks.
@@ -57,10 +58,22 @@ core will be built on.
   every form. A request holds everything its executor needs
   ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through the runtime without a host, and the simulator runs
   random sessions of it against a fake git on every `zig build test`.
+- **The executors** (`src/exec/`) run real git for the first slice of the app: loading and
+  saving the app's state, the onboarding, creating, adding, switching and removing a
+  repository, the status of a repository, the diff of a file, committing, amending and undoing
+  a commit, discarding changes, ignoring a path, the pages of the history, and fetch, pull,
+  push and publishing a branch with progress and cancelling. They are tested against real git
+  in temporary repositories.
+- **The core as a library** (`src/core.zig`) exports the `gd_*` functions. `zig build` writes
+  `libgitdesk.a`, a dynamic library and `gitdesk.h`. Tests drive it from the first start to a
+  commit through the host, and to the changes of a real repository through the C functions.
 
 Not there yet:
 
-- **The executors** (real git, files), so nothing exports the `gd_*` functions.
+- **Executors for the other git operations**: cloning, branches, merging, rebasing, conflicts,
+  the stash, tags, worktrees and the rest of the history. Such an operation reaches the shell
+  as an effect it can only fail.
+- **A file watcher.** A change made outside GitDesk shows after the next operation.
 - **The shells.** None of the three exists.
 - **Several windows** ([ADR 0023](docs/adr/0023-windows-share-one-core-with-a-view-stack-each.md))
   are decided but not implemented in the library.
@@ -70,15 +83,17 @@ Not there yet:
 ## Repository layout
 
 - `docs/`: GitDesk's architecture, ADRs and the UI catalog
-- `src/`: GitDesk's machine, its types and its app core
+- `src/`: GitDesk's machine, its types and its app core; `src/core.zig` is the core as a
+  library with the C ABI, and `src/exec/` its executors
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
-- `test/`: Tests of GitDesk's machine and header, the journeys through its app core, and its
-  simulation with a fake git
+- `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
+  simulation with a fake git, and the executors, the host and the C ABI against real git
 - `build.zig`: Builds and tests GitDesk's Zig side
 
 ## Building and testing
 
-It needs Zig 0.17.1.
+It needs Zig 0.17.1, and `git` on the `PATH` for the tests that run it; without git they are
+skipped.
 
 ```bash
 zig build test
@@ -90,4 +105,23 @@ cd uim; zig build test
 
 Other build steps:
 
-- `zig build header`: Writes `zig-out/include/gitdesk.h`
+- `zig build`: Writes the core for a shell to link: `zig-out/lib/libgitdesk.a`, the dynamic
+  library beside it (`libgitdesk.dylib`, `libgitdesk.so` or `gitdesk.dll`) and
+  `zig-out/include/gitdesk.h`
+- `zig build header`: Writes `zig-out/include/gitdesk.h` alone
+
+### Linking the core
+
+A shell includes `gitdesk.h` and links one of the libraries. With a C compiler:
+
+```bash
+cc shell.c -Izig-out/include zig-out/lib/libgitdesk.a -o shell
+```
+
+```bash
+cc shell.c -Izig-out/include -Lzig-out/lib -lgitdesk -Wl,-rpath,zig-out/lib -o shell
+```
+
+The core keeps its state in the folder the environment variable `GITDESK_STATE_DIR` names. If
+it is not set, that is `~/Library/Application Support/GitDesk` on macOS, `%APPDATA%\GitDesk` on
+Windows, and `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk` elsewhere.

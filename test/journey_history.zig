@@ -15,7 +15,7 @@ fn commits(j: *Journey, newest: u32, oldest: u32) []const t.CommitInfo {
     const a = j.arena.allocator();
     const out = a.alloc(t.CommitInfo, newest - oldest + 1) catch @panic("out of memory");
     for (out, 0..) |*commit, i| commit.* = .{
-        .sha = std.fmt.allocPrint(a, "c{d}", .{newest - i}) catch @panic("out of memory"),
+        .sha = a.print("c{d}", .{newest - i}) catch @panic("out of memory"),
         .summary = "A commit",
         .pushed = true,
         .tags = &.{},
@@ -105,6 +105,35 @@ test "a page that was asked for before the history started over is not added" {
     try expectEqual(50, list.loaded);
     try expectEqual(71, list.total);
     try expectEqualStrings("c71", list.items[0].sha);
+}
+
+test "a page that comes with a status of a history that started over is not added" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.send(.@"history.loadMore", .none);
+    // The executor read the page and the status in one turn: a commit was made since the request.
+    const page: t.HistoryResult = .{
+        .commits = commits(j, 21, 2),
+        .total = 71,
+        .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }),
+    };
+    try j.finish(.@"Op.LoadHistory", .{ .@"Op.LoadHistory" = page });
+    const list = (try j.shown()).view_model.HistoryView.commits.?;
+    try expectEqual(50, list.loaded); // the first page of the new history, without a gap after it
+    try expectEqual(71, list.total);
+    try expectEqualStrings("c71", list.items[0].sha);
+    try expect(try j.can(.@"history.loadMore"));
+
+    // The next page continues the new history.
+    j.send(.@"history.loadMore", .none);
+    try expectEqual(50, (try j.request(.@"Op.LoadHistory")).payload.@"Op.LoadHistory".offset);
+    const next: t.HistoryResult = .{
+        .commits = commits(j, 21, 1),
+        .total = 71,
+        .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }),
+    };
+    try j.finish(.@"Op.LoadHistory", .{ .@"Op.LoadHistory" = next });
+    try expectEqual(71, (try j.shown()).view_model.HistoryView.commits.?.loaded);
 }
 
 test "comparing a branch, picking a strategy and merging it" {
