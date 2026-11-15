@@ -97,13 +97,17 @@ below them.
 
 ## UI machine library (`uim/`)
 
+- [ ] **Record and replay a message log.** The runtime plus an app core is deterministic, which
+  the simulator relies on, but nothing records the messages of a session or replays them, as a
+  bug report would need.
+
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
 - [ ] **Tests of what doesn't compile.** `test/check_test.zig` reads the problem of a machine
-  that the library's checks refuse. Nothing tests what Zig's compiler or the header refuse: an
-  unknown target, a type without a C layout, two things that need one C name.
+  that the library's checks refuse. Nothing tests what Zig's compiler, the C ABI or the header
+  refuse: an unknown target, a type without a C layout, two things that need one C name.
 
 ### Open questions
 
@@ -111,86 +115,25 @@ below them.
 
 ## Library friction
 
-Where the library's API got in the way of GitDesk's app core. Each case is finished in the app
-core as it is; the list decides the next change to `uim/`.
+Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
+the macOS shell. Each case is decided in an ADR and not implemented.
 
-### A check that only exists at run time
-
-- **The payload of a call.** `call.payload` is an `M.Payload`, so a request builder reads the
-  choice of a dialog by its case and falls back with `else` (`src/app/requests.zig:61`,
-  `src/app/requests.zig:98`). The action is typed per operation; its payload is not.
-
-### Types the library builds
-
-- **A union a machine builds has no readable name.** A payload of the wrong type for an
-  action that takes several, such as `dialog.submit`, is a compile error that names
-  `compile.UnionOf(compile.EnumOf(&.{ … }))`, not the action (`uim/src/compile.zig:182`).
-
-### The host and the C ABI
-
-- **A library reads the environment from libc.** A core has no `main` that is handed the
-  environment, so on a POSIX system the C ABI reads libc's `environ` (`uim/src/abi.zig:768`),
-  and a core that doesn't link libc has none. GitDesk's core links libc for that alone; on
-  macOS it is linked anyway.
-- **A child gets the whole environment or none.** `environ_map` of `std.process.spawn` replaces
-  the environment, so to add the variables it sets on purpose GitDesk copies the core's map
-  into one of its own, and again for each repository a piece of work enters, for
-  `GIT_CEILING_DIRECTORIES` (`src/exec/git.zig:116`).
-- **Messages before `start` are the shell's contract.** The callbacks come with `<p>_start`; a
-  message sent before it is queued and its event dropped or, if `start` comes in between,
-  delivered (`uim/src/abi.zig:518`). Nothing refuses it.
-- **An executor's form is told by its parameters.** `Executor.typed` serves one operation or
-  many, depending on whether `run` takes four parameters (`uim/src/host.zig:286`); a `run` with
-  another count is a compile error that names the call, not the rule.
-- **A test job names its operation twice.** `TestJob.create` and `TestJob.run` both take the
-  operation (`uim/src/host.zig:205`, `:227`), and a mismatch is an assertion at run time.
-- **The settings share the namespace of the machine's types.** The header names each struct by
-  its Zig type without its namespace, so GitDesk's settings of the core are `CoreSettings`
-  beside the app's own `Settings` (`src/types.zig:107`).
-
-### The simulator
-
-- **Candidates go by the name of a field alone** (`uim/src/sim.zig:905`): `path` is a changed
-  file for a payload and a folder for the form of `CreateRepositoryDialog`, and the world can't
-  tell which is asked for (`test/gitdesk_world.zig:552`).
-- **The default executor and the default failure** answer with `typed.blank` values
-  (`uim/src/sim.zig:206`, `:231`), which a core that checks its results refuses, so a world has
-  to implement both for every operation.
-- **Errors only the app core raises.** The simulator fails a request with any error of the
-  machine but the runtime's own and `Form.Invalid`, which it names by text
-  (`uim/src/sim.zig:678`). `Result.Invalid` is the app core's, so the world reports
-  `Git.Failed` in its place (`test/gitdesk_world.zig:620`).
-
-### The C ABI from Swift
-
-Where the C ABI made the macOS shell write something by hand
-([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md),
-[ADR 0046](docs/adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
-The shell is finished as it is. Of its about 1,380 lines of Swift without the UI script, about
-60 read or build a C struct by hand: 17 in `shells/macos/Sources/GitDesk/Values.swift`, whose
-other lines own events, effects and windows, and 45 in the message functions of
-`Bridge.swift`, which build three payloads and an outcome.
-
-- **A `?T` is two fields.** `has_x` and `x` are read together at each use, behind
-  `optional(_:_:)` (`Values.swift:86`); a list is a pointer and a count that must not be read at
-  0, behind `list(_:_:)` (`Values.swift:95`).
-- **What a list of an event points to lives as long as the event.** A table keeps the `Shown`
-  whose rows it lists, and the windows it read (`ChangesScreen.swift`, `DiffList`); nothing
-  but that keeps a row from pointing into memory that was released.
-- **A refused edit is learnt from the `rejected` event.** The bridge counts the edits it sent
-  per form and takes back one for each refused edit (`Bridge.swift:105`), so that the count
-  matches the form's `edits` again.
-- **The view decides which send fits.** `dialog.submit` has `gd_send_dialog_submit` and one send
-  per payload type of the views that take one; which applies to the view shown is not checked
-  by the compiler, only by the core, which refuses the wrong payload.
-- **A failed effect is built by hand:** a `gd_op_error` with an error id and a `gd_outcome`
-  around it (`Bridge.swift:167`). `gd_resolve_<Op>` exists only for an operation with a
-  result, and none of this shell's effects has one.
-- **The field constants are numbers.** `GD_FIELD_<Form>_<field>` is an anonymous enum, which
-  Swift reads as `Int`; nothing ties the constant to the form whose `errors` it indexes.
-
-### The forms of an app core
-
-- **The app core lists its forms again.** It keeps the values of each form in a struct with a
-  field per form name (`src/app/forms.zig:23`), which has to match the machine's `forms`, and
-  its starting values in a `switch` over the form.
+- [ ] **Payloads.** An action has one payload type and `call.action` carries it; `call.payload`,
+  the union of a multi-typed action and the sends per payload type go
+  ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
+- [ ] **The host and the C ABI.** The environment as an argument of `<p>_create` and no libc, a message
+  before `start` dropped where it is sent, `Executor.typed` for one operation and
+  `Host.routesOf` for many, `TestJob(op)`, `<p>_settings`, and git's environment kept per
+  repository
+  ([ADR 0051](docs/adr/0051-a-shell-hands-a-core-its-environment-and-the-host-says-its-rules-in-types.md)).
+- [ ] **The simulator.** `candidates` with the place of a value, `execute` typed per operation
+  with no blank default, `fail` for errors with data only, and `core_errors` in the machine
+  ([ADR 0052](docs/adr/0052-the-simulator-says-where-a-value-goes-and-invents-no-result.md)).
+- [ ] **The C ABI from Swift.** `edits` counts refused edits too, `<p>_fail` and a resolve for
+  every operation, and an enum of the fields of each form with accessors for errors and hints
+  ([ADR 0053](docs/adr/0053-a-form-counts-every-edit-and-the-header-fails-an-effect-and-types-a-forms-fields.md)).
+  Of the shell's about 1,380 lines of Swift without the UI script, about 60 read or build a C
+  struct by hand.
+- [ ] **The forms of an app core.** `uim.FormStore(M)` and `initial` on a fields type replace
+  the list of forms in `src/app/forms.zig`
+  ([ADR 0054](docs/adr/0054-the-library-builds-the-store-of-an-app-cores-forms.md)).
