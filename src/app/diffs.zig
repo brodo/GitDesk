@@ -18,12 +18,13 @@ pub const window = 200;
 /// How many lines an expansion adds to a hunk in one direction.
 pub const expand_step = 20;
 
-/// What the diff area shows: the rows of `diff`, or why there are none.
-/// Without a diff, whether the working tree `has_changes` says which.
-pub fn area(diff: ?t.DiffView, has_changes: bool) t.DiffArea {
+/// What the diff area shows: the rows of `diff`, a diff of `content`, or
+/// why there are none. Without a diff, whether the working tree
+/// `has_changes` says which.
+pub fn area(diff: ?t.DiffView, content: t.DiffContent, has_changes: bool) t.DiffArea {
     const shown = diff orelse return if (has_changes) .nothingSelected else .noChanges;
-    if (shown.lines.total != 0) return .lines;
-    return switch (shown.content) {
+    if (shown.lines.total != 0) return .{ .lines = shown };
+    return switch (content) {
         .text => .noLinesChanged,
         .binary => .binary,
         .tooLong => .tooLong,

@@ -95,7 +95,16 @@ test "the diff settings change how the diff is shown" {
     defer j.destroy();
     try expect(!try j.can(.@"diffSettings.open")); // no diff is shown
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = true } }, j.status(.{}));
+    const hunk: t.DiffHunk = .{
+        .header = "@@ -1 +1 @@",
+        .oldStart = 1,
+        .oldLines = 1,
+        .newStart = 1,
+        .newLines = 1,
+        .lines = &.{.{ .kind = .added, .newLine = 1, .text = "x" }},
+    };
+    const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = true, .hunks = &.{hunk} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
     var settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
@@ -109,7 +118,7 @@ test "the diff settings change how the diff is shown" {
     try expect(settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
     j.send(.@"diffSettings.close", {});
-    const diff = (try j.shown()).view_model.ChangesView.diff.?;
+    const diff = try journey.linesOf((try j.shown()).view_model.ChangesView);
     try expectEqual(.split, diff.layout);
     try expect(diff.hideWhitespace);
 }
@@ -151,9 +160,8 @@ test "help opens what the payload names" {
     const request = try j.request(.@"Op.OpenExternal");
     try expectEqual(.keyboardShortcuts, request.call.params.@"Op.OpenExternal".topic.?);
     try expectEqual(.@"help.open", request.call.action.?);
-    try expectEqual(.help, request.request.@"Op.OpenExternal".target);
-    try expectEqual(.keyboardShortcuts, request.request.@"Op.OpenExternal".topic.?);
-    try expectEqual(null, request.request.@"Op.OpenExternal".path);
+    // The case of the help holds its topic, and no path.
+    try expectEqual(t.OpenRequest{ .help = .keyboardShortcuts }, request.request.@"Op.OpenExternal");
     try j.finishEmpty(.@"Op.OpenExternal");
     try j.expectStack(&.{.ChangesView});
 }
@@ -182,49 +190,50 @@ fn opened(j: *Journey) !t.OpenRequest {
     return kept;
 }
 
+/// Expects `request` to open `path` with `target`.
+fn expectOpens(target: t.ExternalTarget, path: []const u8, request: t.OpenRequest) !void {
+    try expectEqual(target, std.meta.activeTag(request));
+    const opens = switch (request) {
+        .help, .gitConfig => return error.TestExpectedPath,
+        inline else => |at| at,
+    };
+    try expectEqualStrings(path, opens);
+}
+
 test "what is opened outside is named, with the path it is at" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.openInEditor", {});
-    var request = try opened(j);
-    try expectEqual(.editor, request.target);
-    try expectEqualStrings(journey.demo, request.path.?);
+    try expectOpens(.editor, journey.demo, try opened(j));
     j.send(.@"repository.openInTerminal", {});
-    try expectEqual(.terminal, (try opened(j)).target);
+    try expectOpens(.terminal, journey.demo, try opened(j));
     j.send(.@"repository.openWith", {});
-    try expectEqual(.chooser, (try opened(j)).target);
+    try expectOpens(.chooser, journey.demo, try opened(j));
 
     // A file is named by where it is, not by its place in the repository.
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"file.reveal", {});
-    request = try opened(j);
-    try expectEqual(.fileManager, request.target);
-    try expectEqualStrings("/r/demo/notes.txt", request.path.?);
+    try expectOpens(.fileManager, "/r/demo/notes.txt", try opened(j));
     try j.expectStack(&.{.ChangesView});
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"file.openDefault", {});
-    request = try opened(j);
-    try expectEqual(.defaultProgram, request.target);
-    try expectEqualStrings("/r/demo/notes.txt", request.path.?);
+    try expectOpens(.defaultProgram, "/r/demo/notes.txt", try opened(j));
     // The menu of a file opens the repository with a repository's action.
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"repository.showInFinder", {});
-    request = try opened(j);
-    try expectEqual(.fileManager, request.target);
-    try expectEqualStrings(journey.demo, request.path.?);
+    try expectOpens(.fileManager, journey.demo, try opened(j));
 
     // The repository of a menu, not the current one.
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
     j.send(.@"repository.openInEditor", {});
-    try expectEqualStrings("/r/other", (try opened(j)).path.?);
+    try expectOpens(.editor, "/r/other", try opened(j));
     j.send(.dismiss, {});
 
     j.send(.@"app.settings.open", {});
     j.send(.@"git.config.edit", {});
-    request = try opened(j);
-    try expectEqual(.gitConfig, request.target);
-    try expectEqual(null, request.path); // the executor knows where git keeps it
+    // The case holds no path: the executor knows where git keeps it.
+    try expectEqual(@as(t.OpenRequest, .gitConfig), try opened(j));
     try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
 }
 

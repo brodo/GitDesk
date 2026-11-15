@@ -33,6 +33,8 @@ const Seen = struct {
     /// Of the changes view: the branch, the changed files and the file whose diff is shown.
     branch: ?[]const u8 = null,
     files: []const File = &.{},
+    /// The case of the diff area, and the file of a diff with lines.
+    diff_area: u32 = 0,
     diff: ?[]const u8 = null,
     diff_can_expand: bool = false,
     /// The rows of the diff the view model carries, and how many the diff has.
@@ -126,12 +128,15 @@ const Shell = struct {
                     };
                     seen.files = files;
                 }
-                if (model.has_diff != 0 and model.diff.has_path != 0) {
-                    seen.diff = try a.dupe(u8, std.mem.span(model.diff.path));
-                    seen.diff_can_expand = model.diff.canExpand != 0;
-                    seen.rows_total = model.diff.lines.total;
-                    const rows = try a.alloc(Seen.Row, model.diff.lines.items_len);
-                    for (rows, 0..) |*row, i| row.* = try Seen.row(a, model.diff.lines.items[i]);
+                // The diff area is a union: the pointer of the case its tag names is set.
+                seen.diff_area = model.diff.tag;
+                if (model.diff.tag == h.GD_DiffArea_lines) {
+                    const diff: *const h.gd_DiffView = model.diff.lines;
+                    if (diff.has_path != 0) seen.diff = try a.dupe(u8, std.mem.span(diff.path));
+                    seen.diff_can_expand = diff.canExpand != 0;
+                    seen.rows_total = diff.lines.total;
+                    const rows = try a.alloc(Seen.Row, diff.lines.items_len);
+                    for (rows, 0..) |*row, i| row.* = try Seen.row(a, diff.lines.items[i]);
                     seen.rows = rows;
                 }
             },
@@ -246,11 +251,13 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqualStrings("new.txt", seen.files[1].path);
     try expectEqual(@as(u32, h.GD_ChangeKind_new), seen.files[1].kind);
     try expectEqual(null, seen.diff);
+    try expectEqual(@as(u32, h.GD_DiffArea_nothingSelected), seen.diff_area);
 
     // Selecting a file loads its diff.
     const file: h.gd_Path = .{ .path = "a.txt" };
     h.gd_send_changes_file_select(gd, seen.revision, &file);
     seen = try shell.next();
+    try expectEqual(@as(u32, h.GD_DiffArea_lines), seen.diff_area);
     try expectEqualStrings("a.txt", seen.diff.?);
     try expect(seen.diff_can_expand);
     try expect(seen.files[0].selected and !seen.files[1].selected);

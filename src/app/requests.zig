@@ -281,20 +281,19 @@ fn external(
     opened: Opened,
     p: t.OpenExternalParams,
 ) Rt.Prepared(op) {
-    var request: t.OpenRequest = .{ .target = opened.target };
     switch (opened.target) {
-        .help => request.topic = p.topic orelse return invalid(op, "no help topic is named"),
-        .gitConfig => {},
-        .editor, .terminal, .fileManager, .defaultProgram, .chooser => {
+        .help => return .{ .request = .{ .help = p.topic orelse return invalid(op, "no help topic is named") } },
+        .gitConfig => return .{ .request = .gitConfig },
+        inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
             const repository = p.repository orelse app.current.get() orelse
                 return invalid(op, "no repository is open");
-            request.path = if (opened.file)
+            const path = if (opened.file)
                 must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
             else
                 dupe(a, repository);
+            return .{ .request = @unionInit(t.OpenRequest, @tagName(target), path) };
         },
     }
-    return .{ .request = request };
 }
 
 /// What a copy action puts on the clipboard.

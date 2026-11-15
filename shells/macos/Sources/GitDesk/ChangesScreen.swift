@@ -111,10 +111,11 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         applying = false
 
-        let diff = optional(model.has_diff, model.diff)
+        // The diff area is the rows of a diff, its case `lines`, or why there are none.
+        let diff = model.diff.lines?.pointee
         self.diff.render(diff, of: shown, canExpand: shown.can(GD_ACTION_diff_expand))
-        self.diff.scroll.isHidden = model.diffArea != GD_DiffArea_lines
-        placeholder.stringValue = text(gd_DiffArea_text(model.diffArea))
+        self.diff.scroll.isHidden = diff == nil
+        placeholder.stringValue = text(gd_DiffArea_text(model.diff.tag))
 
         if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.event.c)?.pointee {
             let current = core.includesEdits(form)

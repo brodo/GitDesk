@@ -276,13 +276,13 @@ test "a choice for a conflicted file can be undone, and the operation aborted" {
 
     j.send(.@"conflict.openInEditor", .{ .path = "app.js" });
     var open = (try j.request(.@"Op.OpenConflictExternally")).request.@"Op.OpenConflictExternally";
-    try expectEqual(.editor, open.target);
-    try expectEqualStrings("/r/demo/app.js", open.path.?);
+    try expectEqual(.editor, std.meta.activeTag(open));
+    try expectEqualStrings("/r/demo/app.js", open.editor);
     try j.finishEmpty(.@"Op.OpenConflictExternally");
     j.send(.@"conflict.openCommandLine", {});
     open = (try j.request(.@"Op.OpenConflictExternally")).request.@"Op.OpenConflictExternally";
-    try expectEqual(.terminal, open.target);
-    try expectEqualStrings(journey.demo, open.path.?);
+    try expectEqual(.terminal, std.meta.activeTag(open));
+    try expectEqualStrings(journey.demo, open.terminal);
     try j.finishEmpty(.@"Op.OpenConflictExternally");
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
     j.send(.@"operation.abort", {});

@@ -35,6 +35,17 @@ below them.
   simulation's invariant skips a repository changed since its last status was read
   (`test/gitdesk_world.zig`, `unread`). Whether to read the status again, or to say that what
   is shown is old, is open.
+- [ ] **More values that are one of several things.** `DiffArea` and `OpenRequest` are tagged
+  unions ([ADR 0061](docs/adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)).
+  These are still an enum beside optional fields: `DiffRequest` (`kind` with `of`, `path`,
+  `shas`, `shown` and `wholeFile`, each for some kinds), `DiscardRequest` (`scope` with `path`,
+  `from` and `to`) and the payload `CommitDrag` (`dropTarget` with `onto`, which the machine's
+  route conditions read). `DiffRow` and `DiffLine` (`kind` with `oldLine` and `newLine`) are
+  items of long lists, which ADR 0061 leaves as they are.
+- [ ] **The rules of `src/app/check.zig` in a union.** A case is checked by the name of the
+  field that holds the union, not by the name of the case, so a string case called `path`
+  isn't held to the rule of `path`.
+
 ### Open questions
 
 - Whether leaving amend mode, the commit options and the message of the commit form belong to a
@@ -115,10 +126,6 @@ below them.
 - [ ] **Record and replay a message log.** The runtime plus an app core is deterministic, which
   the simulator relies on, but nothing records the messages of a session or replays them, as a
   bug report would need.
-- [ ] **Tagged unions across the C ABI**
-  ([ADR 0061](docs/adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)).
-  A `union(enum)` has no C layout yet, so a value that is one of several things is an enum
-  beside optional fields, as GitDesk's `DiffArea` beside its `diff`.
 - [ ] **Reading hooks on a const app core**
   ([ADR 0062](docs/adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md)). `App.of` calls
   `state`, `viewModel`, `validate`, `doing`, `slice` and `subject` on a `*T`, and GitDesk's

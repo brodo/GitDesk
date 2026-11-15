@@ -346,15 +346,17 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   the commit form. The diff is a table that makes views for the rows on screen: the event
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
   header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
-  is the view model's `diffArea`: the rows, or why there are none (no changes, no file selected,
-  a binary file, a diff too long, no lines changed). The shell shows `gd_DiffArea_text` of it,
-  which is empty for the rows, and the commit button's title is the view model's
-  `commitButton`.
+  is the view model's `diff`, a tagged union
+  ([ADR 0061](adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)):
+  its case `lines` points to the diff with its rows, and the other cases say why there are none
+  (no changes, no file selected, a binary file, a diff too long, no lines changed). The shell
+  shows the rows where `lines` is not `NULL`, and `gd_DiffArea_text` of the tag, which is empty
+  for the rows; the commit button's title is the view model's `commitButton`.
 - **Words** ([ADR 0058](adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
   labels, placeholders and buttons of the views, and the items of the menu of a changed file
-  that are the app's own. A case of an enum has its text (`DiffArea.text`). What has values in
+  that are the app's own. A case of an enum or a union has its text (`DiffArea.text`). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
   commit just made and a notice, which the view model carries, and what a call in flight
   is doing, which its entry in the event's `running` carries. The shell keeps the words of its platform: the
@@ -460,7 +462,8 @@ none crosses as JSON text.
   - `Identity`: the name and email of the onboarding and of the app settings.
   - `CommitRequest`: a commit and an amended commit, with whether the index is kept; each step
     takes what its effect needs of it, such as `Git.Commit {message}`.
-  - `OpenRequest`: everything opened outside GitDesk, by its `target`.
+  - `OpenRequest`: everything opened outside GitDesk, a tagged union with a case per target
+    that holds what the target needs: a path, a help topic, or nothing for the global git config.
   - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
     `CloneRequest` and `AddWorktreeRequest`.
   - What a request can't hold makes no request: a squash without a commit to squash into, or a

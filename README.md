@@ -53,8 +53,11 @@ further along than the shell.
   every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
   that read and send each value as its struct; a shell keeps each event until it releases it
   ([ADR 0046](docs/adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
-  The app's words are in the core: the machine's texts and the text of an enum's case are
-  constants of the header, and a view model carries the words with values in them
+  A tagged union crosses as a tag and a pointer per case, NULL but for the case the tag names
+  ([ADR 0061](docs/adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)),
+  as GitDesk's diff area and the request to open something outside do.
+  The app's words are in the core: the machine's texts and the text of an enum's or a union's
+  case are constants of the header, and a view model carries the words with values in them
   ([ADR 0058](docs/adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
   The library holds the envelope of a form, builds the store an app core keeps the values of
   its forms in, and the app core validates the fields

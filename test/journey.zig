@@ -16,6 +16,14 @@ const must = uim.must;
 /// The repository the journeys start in.
 pub const demo = "/r/demo";
 
+/// The diff the changes view shows with its rows: the case `lines` of its diff area.
+pub fn linesOf(model: t.ChangesModel) !t.DiffView {
+    return switch (model.diff) {
+        .lines => |diff| diff,
+        else => error.TestExpectedLines,
+    };
+}
+
 pub const Options = struct {
     welcome_completed: bool = true,
     /// Start without a repository.

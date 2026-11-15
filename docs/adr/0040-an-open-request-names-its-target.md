@@ -6,12 +6,13 @@ operation is about, such as the name of the branch, the sha, the path the form's
 make, and not "the current one". Two kinds of request need more than that rule.
 
 - **A request to open something names it, and the executor knows where it is.** The request of
-  `Op.OpenExternal` and `Op.OpenConflictExternally`, an `OpenRequest`, holds a `target`, a case
-  of `ExternalTarget`, and the value that target needs:
-  - `editor`, `terminal`, `fileManager`, `defaultProgram` and `chooser` open `path`, the
-    absolute path of the repository or of a file in it.
-  - `help` opens the page or folder of `topic`, and `gitConfig` the global git config file.
-    The request holds no URL and no path for them.
+  `Op.OpenExternal` and `Op.OpenConflictExternally`, an `OpenRequest`, is a tagged union with a
+  case per target, which holds the value that target needs
+  ([ADR 0061](0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)):
+  - `editor`, `terminal`, `fileManager`, `defaultProgram` and `chooser` hold the absolute path
+    of the repository or of a file in it.
+  - `help` holds the topic whose page or folder it opens, and `gitConfig`, the global git
+    config file, holds nothing. The request holds no URL and no path for them.
 
   The app core picks the target from the action that led to the operation.
 - **The app core says which repository is current after one is removed.** The request of
@@ -35,7 +36,7 @@ make, and not "the current one". Two kinds of request need more than that rule.
 
 ## Consequences
 
-- A new thing to open is a case of `ExternalTarget` and a line in the request builder.
+- A new thing to open is a case of `OpenRequest` and a line in the request builder.
 - A reducer reads what its request said from the call: which repository is current after a
   removal, and how a diff is shown after its settings are saved
   ([ADR 0047](0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).

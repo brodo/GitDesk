@@ -9,8 +9,7 @@ enum Effects {
     /// Runs `effect` and reports to `core` that it is done, or why it isn't.
     static func run(_ effect: Effect, on core: Core) {
         if let request = gd_effect_External_Open(effect.c)?.pointee {
-            let failure = open(target: request.target, path: optional(request.has_path, request.path))
-            return core.finish(effect, failure: failure, gd_resolve_External_Open)
+            return core.finish(effect, failure: open(request), gd_resolve_External_Open)
         }
         if let copy = gd_effect_Clipboard_Copy(effect.c)?.pointee {
             NSPasteboard.general.clearContents()
@@ -21,12 +20,21 @@ enum Effects {
         core.fail(effect, "GitDesk for macOS can't do this yet (\(text(gd_effect_name(effect.c.pointee.effect_id)))).")
     }
 
-    private static func open(target: gd_ExternalTarget, path: String?) -> String? {
-        guard let path else { return "GitDesk for macOS can't open this yet." }
+    /// Opens what `request` names. The case its tag names holds the path; the others are NULL.
+    private static func open(_ request: gd_OpenRequest) -> String? {
+        let named: UnsafePointer<CChar>? = switch request.tag {
+        case GD_OpenRequest_fileManager: request.fileManager
+        case GD_OpenRequest_defaultProgram: request.defaultProgram
+        case GD_OpenRequest_editor: request.editor
+        case GD_OpenRequest_terminal: request.terminal
+        default: nil
+        }
+        guard let named else { return "GitDesk for macOS can't open this yet." }
+        let path = text(named)
         let url = URL(fileURLWithPath: path)
         let workspace = NSWorkspace.shared
-        switch target {
-        case GD_ExternalTarget_fileManager:
+        switch request.tag {
+        case GD_OpenRequest_fileManager:
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
                 return "\(path) is not there any more."
@@ -37,13 +45,13 @@ enum Effects {
             }
             workspace.activateFileViewerSelecting([url])
             return nil
-        case GD_ExternalTarget_defaultProgram:
+        case GD_OpenRequest_defaultProgram:
             return workspace.open(url) ? nil : "No program opens \(path)."
-        case GD_ExternalTarget_editor:
+        case GD_OpenRequest_editor:
             guard let editor = workspace.urlForApplication(toOpen: .plainText) else { return "No editor was found." }
             workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
             return nil
-        case GD_ExternalTarget_terminal:
+        case GD_OpenRequest_terminal:
             guard let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
                 return "Terminal was not found."
             }

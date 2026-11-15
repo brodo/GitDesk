@@ -227,11 +227,14 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqual(.modified, fileNamed(changes.files.?, "a.txt").?.kind);
         try expectEqual(.new, fileNamed(changes.files.?, "b.txt").?.kind);
         try expect(fileNamed(changes.files.?, "a.txt").?.included);
-        try expectEqual(null, changes.diff);
+        try expectEqual(.nothingSelected, changes.diff);
 
         // Selecting a file loads its diff.
         const selected = try c.send(.@"changes.file.select", .{ .path = "a.txt" });
-        const diff = selected.view_model.ChangesView.diff.?;
+        const diff = switch (selected.view_model.ChangesView.diff) {
+            .lines => |lines| lines,
+            else => return error.TestExpectedLines,
+        };
         try expectEqualStrings("a.txt", diff.path.?);
         try expect(diff.canExpand);
         try expect(fileNamed(selected.view_model.ChangesView.files.?, "a.txt").?.selected);
@@ -247,7 +250,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqual(1, left.len);
         try expectEqualStrings("b.txt", left[0].path);
         try expect(left[0].included);
-        try expectEqual(null, committed.view_model.ChangesView.diff);
+        try expectEqual(.nothingSelected, committed.view_model.ChangesView.diff);
         try expectEqualStrings("", committed.form.?.checked.CommitMessageForm.fields.summary.?);
         try expect(committed.can(.@"commit.undo"));
 
@@ -320,7 +323,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     _ = try s.git("work", &.{ "checkout", "--quiet", "HEAD", "--", "a.txt" });
     const gone = try c.send(.@"changes.file.select", .{ .path = "a.txt" });
     try expectEqual(0, gone.status.changes.len);
-    try expectEqual(null, gone.view_model.ChangesView.diff);
+    try expectEqual(.noChanges, gone.view_model.ChangesView.diff);
     try expectEqual(null, gone.view_model.ChangesView.notice);
 
     // No dialog shows the failure of a concurrent operation: it is a notice of the view.

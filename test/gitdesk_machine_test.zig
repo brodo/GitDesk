@@ -126,9 +126,12 @@ test "the header has the app's texts and the text of each diff area" {
     inline for (@typeInfo(gitdesk.texts).@"struct".decl_names) |name|
         try std.testing.expectEqualStrings(@field(g.texts, name), @field(h, "GD_TEXT_" ++ name));
     try std.testing.expectEqualStrings("Add Local Repository\u{2026}", h.GD_TEXT_add_local_repository_ellipsis);
-    inline for (@typeInfo(types.DiffArea).@"enum".field_names) |case| {
-        const area = @field(types.DiffArea, case);
-        try std.testing.expectEqualStrings(area.text(), std.mem.span(h.gd_DiffArea_text(@backingInt(area))));
+    // The diff area is a union, whose text takes its tag.
+    const Area = std.meta.Tag(types.DiffArea);
+    inline for (@typeInfo(Area).@"enum".field_names) |case| {
+        const area = @field(Area, case);
+        const tag = @field(h, "GD_DiffArea_" ++ case);
+        try std.testing.expectEqualStrings(types.DiffArea.text(area), std.mem.span(h.gd_DiffArea_text(tag)));
     }
     try std.testing.expectEqualStrings("", std.mem.span(h.gd_DiffArea_text(h.GD_DiffArea_lines)));
     try std.testing.expectEqual(null, h.gd_DiffArea_text(99));
@@ -264,10 +267,10 @@ const EmptyApp = struct {
     }
 
     pub fn prepare(_: *EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) R.Prepared(op) {
-        return .{ .request = std.mem.zeroes(g.OpRequestOf(op)) };
+        return .{ .request = uim.typed.blank(g.OpRequestOf(op)) };
     }
 
-    /// The first effect the operation lists, with a request of zeroes; then done.
+    /// The first effect the operation lists, with a blank request; then done.
     pub fn step(
         _: *EmptyApp,
         _: std.mem.Allocator,
@@ -278,7 +281,7 @@ const EmptyApp = struct {
         const effects = comptime uim.compile.tagNames(g.EffectOf(op));
         if (last != null or effects.len == 0) return .done;
         const Request = g.RequestOf(@field(g.Effect, effects[0]));
-        return @unionInit(g.Next(op), effects[0], std.mem.zeroes(Request));
+        return @unionInit(g.Next(op), effects[0], uim.typed.blank(Request));
     }
 
     pub fn subject(_: *EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) g.Subject {
@@ -292,7 +295,7 @@ const EmptyApp = struct {
         _: g.ViewParamsOf(view),
         _: []const R.Running,
     ) g.ViewModelOf(view) {
-        return std.mem.zeroes(g.ViewModelOf(view));
+        return uim.typed.blank(g.ViewModelOf(view));
     }
 
     pub fn validate(_: *EmptyApp, _: std.mem.Allocator, comptime form: g.Form) R.Checked(form) {

@@ -55,7 +55,6 @@ fn changes(a: Allocator, app: *App) t.ChangesModel {
         .canExpand = selection.diff_can_expand,
         .layout = app.layout,
         .hideWhitespace = app.hide_whitespace,
-        .content = if (selection.diff.get()) |loaded| loaded.content else .text,
         .lines = .{
             .total = diffs.rowCount(app.shownHunks()),
             .items = diffs.rows(a, app.shownHunks(), 0, diffs.window),
@@ -65,8 +64,11 @@ fn changes(a: Allocator, app: *App) t.ChangesModel {
         .branch = s.branch,
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
-        .diff = diff,
-        .diffArea = diffs.area(diff, s.changes.len != 0),
+        .diff = diffs.area(
+            diff,
+            if (selection.diff.get()) |loaded| loaded.content else .text,
+            s.changes.len != 0,
+        ),
         .commitButton = texts.commitButton(a, app.amending, included, s.branch),
         .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
             texts.lastCommit(a, s.commits[0].summary)

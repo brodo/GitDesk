@@ -7,6 +7,8 @@
 //! What a type can't say, such as a path that must not be empty, the app core
 //! checks.
 
+const std = @import("std");
+
 pub const Path = struct {
     path: []const u8,
 };
@@ -401,25 +403,25 @@ pub const DiffRows = struct {
     items: []const DiffRow,
 };
 
+/// A diff of a text file with lines, as a view shows it.
 pub const DiffView = struct {
     /// Null for the diff of a commit.
     path: ?[]const u8 = null,
     canExpand: bool,
     layout: Layout,
     hideWhitespace: bool,
-    content: DiffContent,
     lines: DiffRows,
 };
 
 /// What the diff area of the changes view shows: the rows of a diff, or why
 /// there are none.
-pub const DiffArea = enum {
+pub const DiffArea = union(enum) {
     /// The working tree has no changes.
     noChanges,
     /// There are changes, and no file is selected.
     nothingSelected,
-    /// The rows of the diff, `diff.lines`.
-    lines,
+    /// The diff of the selected file, with its rows.
+    lines: DiffView,
     /// The selected file is binary.
     binary,
     /// The patch of the selected file is longer than the executor reads.
@@ -429,7 +431,7 @@ pub const DiffArea = enum {
 
     /// What the diff area says in place of the rows: nothing for `lines`,
     /// which shows the rows.
-    pub fn text(area: DiffArea) []const u8 {
+    pub fn text(area: std.meta.Tag(DiffArea)) []const u8 {
         return switch (area) {
             .noChanges => "No local changes",
             .nothingSelected => "Select a file to see its changes",
@@ -453,8 +455,7 @@ pub const ChangesModel = struct {
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
     files: ?[]const FileChange = null,
-    diff: ?DiffView = null,
-    diffArea: DiffArea,
+    diff: DiffArea,
     /// The title of the commit button: what a click commits, and where to.
     commitButton: []const u8,
     /// The commit just made, while it can be undone, in words: "Committed: Fix it".
@@ -938,25 +939,21 @@ pub const IgnoreRequest = struct {
     pattern: []const u8,
 };
 
-/// What is opened outside GitDesk, and with what
-/// (docs/adr/0040-an-open-request-names-its-target.md).
-pub const ExternalTarget = enum {
-    /// `path` in the editor, in a terminal, in the file manager (a file is revealed), with the
-    /// default program of its type, or with a program the user picks.
-    editor,
-    terminal,
-    fileManager,
-    defaultProgram,
-    chooser,
-    /// The help page or folder of `topic`.
-    help,
+/// What is opened outside GitDesk, and with what: a case per target, with the
+/// value the target needs (docs/adr/0040-an-open-request-names-its-target.md).
+pub const OpenRequest = union(enum) {
+    /// The folder or file, absolute, in the editor, in a terminal, in the file manager (a file
+    /// is revealed), with the default program of its type, or with a program the user picks.
+    editor: []const u8,
+    terminal: []const u8,
+    fileManager: []const u8,
+    defaultProgram: []const u8,
+    chooser: []const u8,
+    /// The help page or folder of the topic.
+    help: HelpTopic,
     /// The global git config file, in the editor.
     gitConfig,
 };
 
-pub const OpenRequest = struct {
-    target: ExternalTarget,
-    /// The folder or file, absolute.
-    path: ?[]const u8 = null,
-    topic: ?HelpTopic = null,
-};
+/// What an open request opens something with.
+pub const ExternalTarget = std.meta.Tag(OpenRequest);
