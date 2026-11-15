@@ -15,10 +15,12 @@ changed how ints and maps cross and where the structs come from.
   the `view_id` of a `shown` event, the `op_id` of an effect, and the ids a shell passes to
   `gd_send`, `gd_edit`, `gd_notify`, `gd_resolve` and `gd_slice`. `gd_send` takes the
   `view_id` as well as the action, because one action name may have another payload in another
-  view.
+  view. The header's typed functions read and pass each as its struct
+  ([ADR 0046](0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)), so a
+  shell doesn't cast one by its id.
 - **One header per machine.** `uim-gen` writes it at build time: the functions, the event
-  structs, a constant for every id and a struct for every type a value of the ABI has. The
-  functions are the same ten for every machine. The header is not checked in.
+  structs, an id type for every kind of id and a struct for every type a value of the ABI has.
+  The exported functions are the same for every machine. The header is not checked in.
 - **The core works on Zig structs, and the ABI converts them.** The state, params, payloads,
   requests, results and view models are plain Zig types: `[]const u8`, `[]const T` and `?T`. The
   `extern struct`s are only the ABI's. The functions that copy between the two are written
@@ -35,11 +37,9 @@ changed how ints and maps cross and where the structs come from.
   - an enum as a whole value is a pointer to its `uint32_t`
   - a struct without fields has nothing to pass, so its pointer is null; where another struct
     holds one, the C struct has one unused byte
-- **Lifetime.** What a callback is passed, and everything that points to, is valid only during
-  the callback. What a function is passed is copied before the function returns. Only
-  `gd_slice` returns something: a window that belongs to the shell, which frees it with
-  `gd_free`. The core thread writes each event into one buffer that it reuses, so pushing an
-  event allocates nothing once the buffer has grown.
+- **Lifetime.** An event, an effect and a window belong to the shell until it releases them
+  ([ADR 0046](0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)). What a
+  function is passed is copied before the function returns.
 - **What can't be read is refused where it comes in.** A string that is null or not UTF-8, an
   array that is null though its count is not 0, an enum out of range and an id the machine
   doesn't have refuse the message with a `rejected` event that names the field, or fail the
@@ -57,9 +57,8 @@ changed how ints and maps cross and where the structs come from.
   and looks properties up by name.
 - **One exported function for each action with a payload.** The C compiler would check the
   payload's type. GitDesk's machine would add about 39 exports, and each machine would have its
-  own set of functions.
-- **Events the shell frees.** Every shell hands the event to its UI thread and turns it into its
-  own types, so it copies anyway. A second owner would add a free call that is easy to forget.
+  own set of functions. ADR 0046 has them as `static inline` functions of the header instead.
+- **Events the shell frees.** ADR 0046 decides for them.
 - **Events valid until the next event.** The callback runs on the core thread and the shell
   reads on its UI thread, so the next event could replace the buffer while it is read.
 - **The `extern struct`s in the core.** Nothing is converted at the ABI, but the app core and
@@ -75,11 +74,11 @@ changed how ints and maps cross and where the structs come from.
 
 ## Consequences
 
-- A shell copies the event before its callback returns, and parses nothing the machine
-  describes.
+- A shell parses nothing the machine describes.
 - A value crosses with one copy in each direction.
-- The C compiler doesn't check what a `const void *` points to. A shell that passes the wrong
-  struct for an id is caught only as far as the value then can't be read.
+- The C compiler doesn't check what a `const void *` of the untyped functions points to. A
+  shell that passes the wrong struct for an id there is caught only as far as the value then
+  can't be read; the typed functions of ADR 0046 leave no `const void *` to the shell.
 - A struct can't tell a `?T` that is null from one left out; there is one way to be absent.
 - `gd_notify` takes a kind the machine declares; an unknown kind is rejected.
 - The header declares every struct before it defines any, so a struct can point to one that

@@ -18,8 +18,8 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
     switch (op) {
         .@"Op.LoadHistory" => if (result) |page| historyLoaded(app, page),
         .@"Op.LoadCompare" => compare(app, call, result),
-        .@"Op.SetRepositoryAlias" => if (app.forms.CreateAliasDialog.get()) |form| {
-            const alias = std.mem.trim(u8, form.values.alias orelse "", " ");
+        .@"Op.SetRepositoryAlias" => if (app.forms.CreateAliasDialog.get()) |values| {
+            const alias = std.mem.trim(u8, values.alias orelse "", " ");
             setAlias(app, call.params.repository, alias);
         },
         .@"Op.SaveDiffSettings" => {
@@ -53,10 +53,10 @@ pub fn reduce(comptime op: M.Operation, app: *App, call: Rt.Call(op), result: ?M
             app.setForm(.CommitMessageForm, forms.initial(.CommitMessageForm));
         },
         // The checkout that follows reads the branch that was created.
-        .@"Op.CreateBranch" => if (app.forms.CreateBranchDialog.get()) |form| {
+        .@"Op.CreateBranch" => if (app.forms.CreateBranchDialog.get()) |values| {
             var scratch: std.heap.ArenaAllocator = .init(app.gpa);
             defer scratch.deinit();
-            app.created_branch.set(app.gpa, forms.sanitizeRef(scratch.allocator(), form.values.name orelse ""));
+            app.created_branch.set(app.gpa, forms.sanitizeRef(scratch.allocator(), values.name orelse ""));
         },
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => app.created_branch.clear(),
         .@"Op.SetMergeStrategy" => app.merge_strategy = call.params.strategy,
@@ -189,8 +189,8 @@ fn loadAppState(app: *App, loaded: t.AppState) void {
     app.setCurrent(loaded.current);
 }
 
-fn identityFrom(app: *App, form: ?t.IdentityForm) void {
-    const values = (form orelse return).values;
+fn identityFrom(app: *App, form: ?t.IdentityFields) void {
+    const values = form orelse return;
     app.identity.set(app.gpa, .{ .name = values.name orelse "", .email = values.email orelse "" });
 }
 

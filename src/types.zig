@@ -171,13 +171,6 @@ pub const CreateRepositoryFields = struct {
     readme: ?bool = null,
 };
 
-pub const CreateRepositoryMessages = struct {
-    name: ?[]const u8 = null,
-    path: ?[]const u8 = null,
-    description: ?[]const u8 = null,
-    readme: ?[]const u8 = null,
-};
-
 pub const BranchPickFields = struct {
     branch: ?[]const u8 = null,
 };
@@ -187,88 +180,6 @@ pub const MergeOrSquash = enum { merge, squash };
 pub const MergeFields = struct {
     branch: ?[]const u8 = null,
     strategy: ?MergeOrSquash = null,
-};
-
-pub const MergeMessages = struct {
-    branch: ?[]const u8 = null,
-    strategy: ?[]const u8 = null,
-};
-
-pub const IdentityForm = struct {
-    valid: bool,
-    errors: IdentityFields,
-    hints: IdentityFields,
-    values: IdentityFields,
-};
-
-pub const NameForm = struct {
-    valid: bool,
-    errors: NameFields,
-    hints: NameFields,
-    values: NameFields,
-};
-
-pub const PathForm = struct {
-    valid: bool,
-    errors: PathFields,
-    hints: PathFields,
-    values: PathFields,
-};
-
-pub const CloneForm = struct {
-    valid: bool,
-    errors: CloneFields,
-    hints: CloneFields,
-    values: CloneFields,
-};
-
-pub const RemoteForm = struct {
-    valid: bool,
-    errors: RemoteFields,
-    hints: RemoteFields,
-    values: RemoteFields,
-};
-
-pub const AliasForm = struct {
-    valid: bool,
-    errors: AliasFields,
-    hints: AliasFields,
-    values: AliasFields,
-};
-
-pub const WorktreeForm = struct {
-    valid: bool,
-    errors: WorktreeFields,
-    hints: WorktreeFields,
-    values: WorktreeFields,
-};
-
-pub const CommitMessageForm = struct {
-    valid: bool,
-    errors: CommitMessageFields,
-    hints: CommitMessageFields,
-    values: CommitMessageFields,
-};
-
-pub const CreateRepositoryForm = struct {
-    valid: bool,
-    errors: CreateRepositoryMessages,
-    hints: CreateRepositoryMessages,
-    values: CreateRepositoryFields,
-};
-
-pub const BranchPickForm = struct {
-    valid: bool,
-    errors: BranchPickFields,
-    hints: BranchPickFields,
-    values: BranchPickFields,
-};
-
-pub const MergeForm = struct {
-    valid: bool,
-    errors: MergeMessages,
-    hints: MergeMessages,
-    values: MergeFields,
 };
 
 pub const Prompts = struct {
@@ -288,12 +199,6 @@ pub const BranchSwitchBehavior = enum { ask, bring, stash };
 pub const Settings = struct {
     prompts: ?Prompts = null,
     branchSwitchBehavior: ?BranchSwitchBehavior = null,
-};
-
-pub const Form = struct {
-    valid: bool,
-    errors: []const FieldText,
-    hints: []const FieldText,
 };
 
 pub const App = struct {
@@ -352,43 +257,18 @@ pub const StateSettings = struct {
     branchSwitchBehavior: BranchSwitchBehavior,
 };
 
-pub const Forms = struct {
-    WelcomeConfigureGit: ?Form = null,
-    CreateRepositoryDialog: ?Form = null,
-    AddLocalRepositoryDialog: ?Form = null,
-    CloneRepositoryDialog: ?Form = null,
-    RepositorySettingsDialog: ?Form = null,
-    CreateAliasDialog: ?Form = null,
-    AddWorktreeDialog: ?Form = null,
-    CreateBranchDialog: ?Form = null,
-    RenameBranchDialog: ?Form = null,
-    MergeDialog: ?Form = null,
-    RebaseDialog: ?Form = null,
-    CreateTagDialog: ?Form = null,
-    CherryPickDialog: ?Form = null,
-    AppSettingsDialog: ?Form = null,
-    CommitMessageForm: ?Form = null,
-};
-
 pub const State = struct {
     app: App,
     repo: Repo,
     selection: Selection,
     history: History,
     settings: StateSettings,
-    forms: Forms,
 };
 
 pub const HelpTopic = enum { reportIssue, contactSupport, userGuides, keyboardShortcuts, logs };
 
 pub const HelpOpen = struct {
     topic: HelpTopic,
-};
-
-pub const IdentityModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?IdentityForm = null,
 };
 
 pub const FileChange = struct {
@@ -475,7 +355,6 @@ pub const ChangesModel = struct {
     commitButton: ?[]const u8 = null,
     lastCommit: ?[]const u8 = null,
     banner: ?Banner = null,
-    form: ?CommitMessageForm = null,
 };
 
 pub const Direction = enum { up, down };
@@ -586,58 +465,16 @@ pub const MergeStrategyChoice = struct {
     strategy: MergeStrategy,
 };
 
-pub const CreateRepositoryModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?CreateRepositoryForm = null,
-};
-
-pub const PathModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?PathForm = null,
-};
-
-pub const CloneModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?CloneForm = null,
-};
-
-pub const RemoteModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?RemoteForm = null,
-};
-
 pub const RemoveRepositoryChoice = struct {
     moveToTrash: ?bool = null,
-};
-
-pub const AliasModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?AliasForm = null,
 };
 
 pub const MaybeBranch = struct {
     branch: ?[]const u8 = null,
 };
 
-pub const WorktreeModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?WorktreeForm = null,
-};
-
 pub const MaybeSha = struct {
     sha: ?[]const u8 = null,
-};
-
-pub const NameModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?NameForm = null,
 };
 
 pub const LeaveOrBring = enum { leave, bring };
@@ -653,18 +490,6 @@ pub const DeleteBranchChoice = struct {
 pub const MergeParams = struct {
     branch: ?[]const u8 = null,
     strategy: ?MergeStrategy = null,
-};
-
-pub const MergeModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?MergeForm = null,
-};
-
-pub const BranchPickModel = struct {
-    activity: ?[]const InFlight = null,
-    notice: ?Notice = null,
-    form: ?BranchPickForm = null,
 };
 
 pub const ConflictsModel = struct {
@@ -967,6 +792,3 @@ pub const OpenRequest = struct {
     path: ?[]const u8 = null,
     topic: ?HelpTopic = null,
 };
-
-/// What a form says about one of its fields.
-pub const FieldText = struct { field: []const u8, text: []const u8 };

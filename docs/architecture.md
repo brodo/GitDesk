@@ -122,7 +122,8 @@ How an executor works:
 ## 4. Where state lives
 
 Why: [ADR 0004](adr/0004-logic-state-in-the-core.md); for forms,
-[ADR 0005](adr/0005-form-rules-in-core-view-models.md).
+[ADR 0005](adr/0005-form-rules-in-core-view-models.md) and
+[ADR 0046](adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md).
 
 The library's rule, applied to GitDesk:
 
@@ -136,6 +137,12 @@ The library's rule, applied to GitDesk:
 - Settings, last repository, recent branches
   - Owner: core
   - Why: They survive restarts
+- The values of a form
+  - Owner: core (the app core). It presets them from the model and the view's params, and sets
+    them in a reducer: the summary after an undone commit or when amending starts. The commit
+    message outlives `ChangesView`; another form is forgotten when its view closes
+  - Why: Request builders and reducers read them. Whether the form is valid, its errors, hints
+    and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them
 - Expanded or collapsed sections, the changes-filter text
   - Owner: shell
   - Why: Nothing reads them yet; they move to the core as soon as a rule does (for example
@@ -222,12 +229,15 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **The environment** of the process is read when the core is created: it is what git runs in,
   and git is looked up on its `PATH`.
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
-  `gd_send`, `gd_slice` and so on. `zig build` writes the core as `zig-out/lib/libgitdesk.a`
-  and as a dynamic library, and their C header, with the event structs, the `GD_VIEW_*` and
-  `GD_OP_*` constants and a struct for each type a value of the ABI has, as
-  `zig-out/include/gitdesk.h`. None of them is checked in. Every value of GitDesk's machine
-  that crosses is a struct; `zig build test` compares the header's structs and constants with the Zig side
-  ([ADR 0017](adr/0017-how-a-value-crosses-the-c-abi.md)).
+  `gd_send`, `gd_slice`, `gd_release_event` and so on. `zig build` writes the core as
+  `zig-out/lib/libgitdesk.a` and as a dynamic library, and their C header, with the event
+  structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_op_id`, …), a
+  struct for each type a value of the ABI has and the typed inline functions for GitDesk's
+  machine (`gd_send_commit_submit`, `gd_edit_CommitMessageForm_summary`, `gd_shown_ChangesView`,
+  …), as `zig-out/include/gitdesk.h`. None of them is checked in. Every value of GitDesk's
+  machine that crosses is a struct; `zig build test` compares the header's structs and constants
+  with the Zig side ([ADR 0017](adr/0017-how-a-value-crosses-the-c-abi.md),
+  [ADR 0046](adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
 - **Typed executors.** The machine names the Zig types of each operation's request and result
   and of each error's data. GitDesk's executors are written on them with `Executor.typed`, so one that returns the wrong shape doesn't compile
   ([ADR 0036](adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
@@ -239,10 +249,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 - **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
   `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`; `zig build run` runs it.
-- **Bridge.** `Bridge.swift` owns the `gd_core`. Each callback copies its event or effect into
-  the Swift values of `Values.swift` on the core thread and queues the copy for the main
-  thread; of the `shown` events that wait, the newest is kept. Every message carries the
-  revision and the view of the `shown` delivered last. `gd_slice` is called on the main thread.
+- **Bridge.** `Bridge.swift` owns the `gd_core`. Each callback puts its event or effect into an
+  object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
+  the main thread; of the `shown` events that wait, the newest is kept. The views read the C
+  structs through the header's typed functions (`gd_shown_ChangesView`, `gd_form_…`) for as
+  long as they keep the event. Every message is a typed `gd_send_<action>` or
+  `gd_edit_<Form>_<field>` with the revision and the view of the `shown` delivered last.
+  `gd_slice` is called on the main thread, and a window is kept like an event.
 - **Views.** `Shell.swift` shows the main view of the last event, a sheet for a dialog, an
   `NSMenu` for the menu of a changed file, and an overlay while the event names a blocking
   operation. It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
@@ -253,7 +266,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
   header of a hunk has a button for each direction of `diff.expand`.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
-  edit with every keystroke and shows the value and the error the core answers with.
+  edit with every keystroke and shows the value and the error the core answers with, once the
+  form's `edits` count every edit the bridge sent and the core didn't refuse.
 - **Effects.** The shell copies text to the clipboard and opens a path in Finder, the default
   program, the editor for plain text or Terminal. It fails every other effect at once.
 - **Becoming active.** The shell sends `app.activated` when the app becomes active and the

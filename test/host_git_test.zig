@@ -26,6 +26,7 @@ const Seen = struct {
     failed: ?[]const u8 = null,
     cause: []const u8 = "",
     view_model: M.ViewModel,
+    form: ?Rt.Form,
     actions: []const M.Action,
     /// The status the app core holds, and the repository it is of.
     status: t.Status,
@@ -76,6 +77,7 @@ const Recorder = struct {
                     .failed = if (shown.@"error") |e| @tagName(e.name) else null,
                     .cause = if (shown.@"error") |e| a.dupe(u8, e.cause) catch @panic("out of memory") else "",
                     .view_model = uim.typed.clone(a, shown.view_model),
+                    .form = uim.typed.clone(a, shown.form),
                     .actions = a.dupe(M.Action, shown.actions) catch @panic("out of memory"),
                     .status = uim.typed.clone(a, r.app.st()),
                     .current = uim.typed.clone(a, r.app.current.get()),
@@ -247,7 +249,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqualStrings("b.txt", left[0].path);
         try expect(left[0].included);
         try expectEqual(null, committed.view_model.ChangesView.diff);
-        try expectEqualStrings("", committed.view_model.ChangesView.form.?.values.summary.?);
+        try expectEqualStrings("", committed.form.?.checked.CommitMessageForm.fields.summary.?);
         try expect(committed.can(.@"commit.undo"));
 
         // The commit is in the history.
@@ -267,7 +269,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         const undone = if (asked.view == .ChangesView) asked else try c.send(.@"dialog.submit", .none);
         try expectEqual(.ChangesView, undone.view);
         try expectEqual(2, undone.view_model.ChangesView.files.?.len);
-        try expectEqualStrings("Change line six", undone.view_model.ChangesView.form.?.values.summary.?);
+        try expectEqualStrings("Change line six", undone.form.?.checked.CommitMessageForm.fields.summary.?);
         try expectEqual(1, undone.status.totalCommits);
     }
 

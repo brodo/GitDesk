@@ -13,10 +13,10 @@ test "the first run shows the onboarding, then the blank slate" {
     const j = try Journey.start(.{ .welcome_completed = false, .blank = true });
     defer j.destroy();
     try j.expectView(.WelcomeConfigureGit);
-    const form = (try j.shown()).view_model.WelcomeConfigureGit.form.?;
-    try expectEqualStrings("Ada", form.values.name.?); // git's config fills the step
-    try expectEqualStrings("ada@example.com", form.values.email.?);
-    try expect(form.valid);
+    const form = try j.form(.WelcomeConfigureGit);
+    try expectEqualStrings("Ada", form.fields.name.?); // git's config fills the step
+    try expectEqualStrings("ada@example.com", form.fields.email.?);
+    try expect((try j.shown()).form.?.valid);
 
     j.send(.@"dialog.submit", .none);
     const identity = (try j.request(.@"Op.CompleteWelcome")).payload.@"Op.CompleteWelcome";
@@ -33,13 +33,13 @@ test "a form that is not valid can't be submitted, and says why" {
     const j = try Journey.start(.{ .welcome_completed = false, .blank = true });
     defer j.destroy();
     j.edit(.{ .WelcomeConfigureGit = .{ .email = "ada" } });
-    const form = (try j.shown()).view_model.WelcomeConfigureGit.form.?;
+    const form = try j.form(.WelcomeConfigureGit);
     try expectEqualStrings("Not an email address", form.errors.email.?);
-    try expectEqualStrings("Ada", form.values.name.?); // an edit sends only what changed
+    try expectEqualStrings("Ada", form.fields.name.?); // an edit sends only what changed
     try expect(!try j.can(.@"dialog.submit"));
-    const published = j.state().forms.WelcomeConfigureGit.?;
-    try expect(!published.valid);
-    try expectEqualStrings("email", published.errors[0].field);
+    const shown_form = (try j.shown()).form.?;
+    try expect(!shown_form.valid); // the library decides it from the errors
+    try expectEqual(1, shown_form.edits);
 
     j.send(.@"dialog.submit", .none);
     try j.expectRejected(.form_not_valid);
@@ -47,7 +47,8 @@ test "a form that is not valid can't be submitted, and says why" {
     j.send(.@"dialog.submit", .none);
     try j.finishEmpty(.@"Op.CompleteWelcome");
     try j.expectView(.NoRepositoriesView);
-    try expectEqual(null, j.state().forms.WelcomeConfigureGit); // a closed form is not published
+    try expectEqual(null, (try j.shown()).form); // the blank slate has no form
+    try expectEqual(null, j.app.forms.WelcomeConfigureGit.get()); // a closed form is forgotten
 }
 
 test "the last repository opens in its changes" {
@@ -58,7 +59,7 @@ test "the last repository opens in its changes" {
     try expect(state.app.hasRepositories and state.repo.hasChanges and state.repo.hasIncludedChanges);
     try expectEqual(.upToDate, state.repo.remoteStatus);
     try expect(state.repo.branchIsDefault and state.repo.branchPublished);
-    try expect(state.forms.CommitMessageForm != null);
+    try expectEqual(.CommitMessageForm, (try j.shown()).form.?.form());
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(0, j.unresolved());
 }
@@ -142,7 +143,7 @@ test "creating the first repository opens its changes" {
     try expect(!try j.can(.@"dialog.submit")); // it has no name yet
 
     j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r" } });
-    const form = (try j.shown()).view_model.CreateRepositoryDialog.form.?;
+    const form = try j.form(.CreateRepositoryDialog);
     try expectEqualStrings("The repository will be created at /r/notes", form.hints.path.?);
     j.send(.@"dialog.submit", .none);
     const request = try j.request(.@"Op.CreateRepository");
@@ -157,7 +158,7 @@ test "creating the first repository opens its changes" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/notes", j.app.current.get().?);
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
-    try expectEqual(null, j.state().forms.CreateRepositoryDialog);
+    try expectEqual(null, j.app.forms.CreateRepositoryDialog.get());
 }
 
 test "a repository can't be created where GitDesk already has one" {
@@ -165,7 +166,7 @@ test "a repository can't be created where GitDesk already has one" {
     defer j.destroy();
     j.send(.@"repository.create.open", .none);
     j.edit(.{ .CreateRepositoryDialog = .{ .name = "demo", .path = "/r" } });
-    const form = (try j.shown()).view_model.CreateRepositoryDialog.form.?;
+    const form = try j.form(.CreateRepositoryDialog);
     try expectEqualStrings("/r/demo already holds a repository", form.errors.name.?);
     try expect(!try j.can(.@"dialog.submit"));
 }

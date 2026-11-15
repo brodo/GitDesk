@@ -195,8 +195,8 @@ fn cherryPick(a: Allocator, app: *App, call: Rt.Call(.@"Op.CherryPick")) Rt.Prep
     const op = .@"Op.CherryPick";
     const no_branch: Rt.Prepared(op) = .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
     const p = call.params;
-    const branch = if (app.forms.CherryPickDialog.get()) |open|
-        open.values.branch orelse return no_branch
+    const branch = if (app.forms.CherryPickDialog.get()) |values|
+        values.branch orelse return no_branch
     else
         p.onto orelse return invalid(op, "no branch to pick onto is named");
     const one: [1][]const u8 = .{p.sha orelse ""};
@@ -278,7 +278,7 @@ fn text(a: Allocator, value: ?[]const u8) []const u8 {
 
 /// The values of `form`, or those it starts with if it is not open.
 fn formValues(comptime form: M.Form, app: *App) forms.Values(form) {
-    return if (@field(app.forms, @tagName(form)).get()) |open| open.values else forms.initial(form);
+    return @field(app.forms, @tagName(form)).get() orelse forms.initial(form);
 }
 
 /// The branch to check out: the one picked in the UI, or the one
@@ -386,7 +386,7 @@ fn includedPaths(a: Allocator, app: *App) []const []const u8 {
 
 /// A commit, or the amended last commit, from the commit form and the files that are included.
 fn commit(a: Allocator, app: *App) t.CommitRequest {
-    const message = app.forms.CommitMessageForm.get().?.values;
+    const message = app.forms.CommitMessageForm.get().?;
     var options: std.ArrayList(t.CommitFlag) = .empty;
     if (app.bypass_hooks) must(options.append(a, .bypassHooks));
     if (app.signed_off_by) must(options.append(a, .signedOffBy));

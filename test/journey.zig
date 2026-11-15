@@ -11,6 +11,7 @@ pub const App = gitdesk_app.App;
 pub const M = gitdesk_app.M;
 pub const t = gitdesk_app.t;
 pub const Rt = gitdesk_app.Rt;
+pub const formOf = gitdesk_app.formOf;
 const must = uim.must;
 
 /// The repository the journeys start in.
@@ -255,6 +256,20 @@ pub const Journey = struct {
             return error.TestExpectedRejected;
         }
         try std.testing.expectEqual(reason, j.ev.rejected.reason);
+    }
+
+    /// The form of the view shown, as the app core's `validate` said it
+    /// last: its values, and an error and a hint per field.
+    pub fn form(j: *const Journey, comptime f: M.Form) !Rt.Checked(f) {
+        const shown_form = (try j.shown()).form orelse {
+            std.debug.print("expected the form {t}, but the view shown has none\n", .{f});
+            return error.TestExpectedForm;
+        };
+        if (shown_form.form() != f) {
+            std.debug.print("expected the form {t}, got {t}\n", .{ f, shown_form.form() });
+            return error.TestExpectedForm;
+        }
+        return @field(shown_form.checked, @tagName(f));
     }
 
     /// Is `action` available in the view shown?

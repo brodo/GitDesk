@@ -19,7 +19,8 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
 extern "c" fn unsetenv(name: [*:0]const u8) c_int;
 
-/// What the core showed, copied out of the C structs of the callback.
+/// What the core showed, copied out of the C structs of the event, which
+/// the test then gives back.
 const Seen = struct {
     view: u32,
     revision: u64,
@@ -35,6 +36,7 @@ const Seen = struct {
     rows: []const Row = &.{},
     rows_total: u32 = 0,
     form_valid: bool = false,
+    form_edits: u64 = 0,
 
     const File = struct { path: []const u8, kind: u32, selected: bool };
     const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32 };
@@ -64,6 +66,7 @@ const Shell = struct {
 
     fn onEvent(ctx: ?*anyopaque, event: [*c]const h.gd_event) callconv(.c) void {
         const shell: *Shell = @ptrCast(@alignCast(ctx.?));
+        defer h.gd_release_event(event);
         shell.mutex.lockUncancelable(shell.io);
         defer {
             shell.mutex.unlock(shell.io);
@@ -74,7 +77,7 @@ const Shell = struct {
                 const shown: *const h.gd_shown = event.*.shown;
                 // Something is in flight: the view comes again when it is done.
                 if (shown.has_busy != 0 or shown.running_len != 0) return;
-                shell.seen.append(shell.arena.allocator(), shell.copy(shown) catch @panic("out of memory")) catch
+                shell.seen.append(shell.arena.allocator(), shell.copy(event) catch @panic("out of memory")) catch
                     @panic("out of memory");
             },
             h.GD_EVENT_REJECTED => {
@@ -85,16 +88,21 @@ const Shell = struct {
         }
     }
 
-    fn copy(shell: *Shell, shown: *const h.gd_shown) !Seen {
+    fn copy(shell: *Shell, event: *const h.gd_event) !Seen {
         const a = shell.arena.allocator();
+        const shown: *const h.gd_shown = event.shown;
         var seen: Seen = .{ .view = shown.view_id, .revision = shown.revision };
         if (shown.@"error") |e| {
-            seen.failed = std.mem.span(h.gd_error_names[e.*.error_id]);
+            seen.failed = std.mem.span(h.gd_error_name(e.*.error_id));
             seen.cause = try a.dupe(u8, std.mem.span(e.*.cause));
+        }
+        if (@as(?*const h.gd_form, shown.form)) |form| {
+            seen.form_valid = form.valid != 0;
+            seen.form_edits = form.edits;
         }
         switch (shown.view_id) {
             h.GD_VIEW_ChangesView => {
-                const model: *const h.gd_ChangesModel = @ptrCast(@alignCast(shown.view_model.?));
+                const model: *const h.gd_ChangesModel = h.gd_shown_ChangesView(event) orelse return error.NoModel;
                 if (model.has_branch != 0) seen.branch = try a.dupe(u8, std.mem.span(model.branch));
                 if (model.has_files != 0) {
                     const files = try a.alloc(Seen.File, model.files_len);
@@ -113,10 +121,6 @@ const Shell = struct {
                     for (rows, 0..) |*row, i| row.* = try Seen.row(a, model.diff.lines.items[i]);
                     seen.rows = rows;
                 }
-            },
-            h.GD_VIEW_WelcomeConfigureGit => {
-                const model: *const h.gd_IdentityModel = @ptrCast(@alignCast(shown.view_model.?));
-                seen.form_valid = model.has_form != 0 and model.form.valid != 0;
             },
             else => {},
         }
@@ -175,29 +179,26 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     var seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
     try expect(!seen.form_valid);
-    const identity: h.gd_IdentityFields = .{
-        .has_name = 1,
-        .name = "Ada Lovelace",
-        .has_email = 1,
-        .email = "ada@example.com",
-    };
-    h.gd_edit(gd, seen.revision, h.GD_FORM_WelcomeConfigureGit, &identity);
+    h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace");
+    seen = try shell.next();
+    try expect(!seen.form_valid); // no email yet
+    h.gd_edit_WelcomeConfigureGit_email(gd, seen.revision, "ada@example.com");
     seen = try shell.next();
     try expect(seen.form_valid);
-    h.gd_send(gd, seen.revision, seen.view, h.GD_ACTION_dialog_submit, null);
+    try expectEqual(2, seen.form_edits);
+    h.gd_send_dialog_submit(gd, seen.revision, seen.view);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
     try expect(try s.exists("state/state.json")); // where the environment says
     try expect(std.mem.find(u8, try s.read("gitconfig"), "Ada Lovelace") != null);
 
     // The dialog that adds a repository, with the path a folder picker would give.
-    h.gd_send(gd, seen.revision, seen.view, h.GD_ACTION_repository_addLocal_open, null);
+    h.gd_send_repository_addLocal_open(gd, seen.revision, seen.view);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_AddLocalRepositoryDialog), seen.view);
-    const path: h.gd_PathFields = .{ .has_path = 1, .path = try s.arena().dupeSentinel(u8, repo, 0) };
-    h.gd_edit(gd, seen.revision, h.GD_FORM_AddLocalRepositoryDialog, &path);
+    h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.revision, try s.arena().dupeSentinel(u8, repo, 0));
     seen = try shell.next();
-    h.gd_send(gd, seen.revision, seen.view, h.GD_ACTION_dialog_submit, null);
+    h.gd_send_dialog_submit(gd, seen.revision, seen.view);
 
     // The changes of the repository, as git has them.
     seen = try shell.next();
@@ -213,7 +214,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     // Selecting a file loads its diff.
     const file: h.gd_Path = .{ .path = "a.txt" };
-    h.gd_send(gd, seen.revision, seen.view, h.GD_ACTION_changes_file_select, &file);
+    h.gd_send_changes_file_select(gd, seen.revision, seen.view, &file);
     seen = try shell.next();
     try expectEqualStrings("a.txt", seen.diff.?);
     try expect(seen.diff_can_expand);
@@ -233,16 +234,16 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     // A window of them, as a virtualized list reads it.
     const window = h.gd_slice(gd, seen.revision, h.GD_LIST_diffLines, 4, 100) orelse return error.NoWindow;
     try expectEqual(5, window.*.items_len);
-    const items: [*]const h.gd_DiffRow = @ptrCast(@alignCast(window.*.items.?));
+    const items: [*]const h.gd_DiffRow = h.gd_items_diffLines(window) orelse return error.NoItems;
     try expectEqualStrings("six", std.mem.span(items[1].text));
     try expectEqual(@as(u32, 9), items[4].newLine);
-    h.gd_free(gd, window);
+    h.gd_release_window(window);
     try expectEqual(null, h.gd_slice(gd, seen.revision + 1, h.GD_LIST_diffLines, 0, 10)); // stale
 
     // The working tree changes behind the app's back; the app becomes active again.
     try s.write("work/a.txt", "1\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\ntwelve\n");
     try s.write("work/more.txt", "more\n");
-    h.gd_send(gd, seen.revision, seen.view, h.GD_ACTION_app_activated, null);
+    h.gd_send_app_activated(gd, seen.revision, seen.view);
     seen = try shell.next();
     try expectEqual(3, seen.files.len);
     try expectEqualStrings("more.txt", seen.files[1].path);

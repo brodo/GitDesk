@@ -1,11 +1,12 @@
 //! GitDesk's forms: the values each starts with and the rules that make it
-//! valid (ADR 0005). A form is held as the struct its view model shows:
-//! `{valid, errors, hints, values}`. The live state publishes it without
-//! its values.
+//! valid (ADR 0005, ADR 0046). The app core holds the values of each open
+//! form, and those of the commit message always; the library holds the rest
+//! of a form and sends it with the event.
 //!
 //! A validator reads the values and the `Facts` of the model and writes an
-//! error or a hint per field. It runs after every edit, when the facts
-//! change while the form is open, and again when the form is submitted.
+//! error or a hint per field. The runtime asks for it through the `validate`
+//! hook when the form opens, after an edit and whenever the model may have
+//! changed; the request builder asks again when the form is submitted.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -14,25 +15,26 @@ const gitdesk = @import("gitdesk_machine");
 const Held = @import("held.zig").Held;
 const M = gitdesk.M;
 const t = gitdesk.types;
+const Rt = uim.Runtime(M);
 const must = uim.must;
 
-/// The open forms, by the name of the form.
+/// The values of the open forms, by the name of the form.
 pub const Forms = struct {
-    WelcomeConfigureGit: Held(t.IdentityForm) = .{},
-    CreateRepositoryDialog: Held(t.CreateRepositoryForm) = .{},
-    AddLocalRepositoryDialog: Held(t.PathForm) = .{},
-    CloneRepositoryDialog: Held(t.CloneForm) = .{},
-    RepositorySettingsDialog: Held(t.RemoteForm) = .{},
-    CreateAliasDialog: Held(t.AliasForm) = .{},
-    AddWorktreeDialog: Held(t.WorktreeForm) = .{},
-    CreateBranchDialog: Held(t.NameForm) = .{},
-    RenameBranchDialog: Held(t.NameForm) = .{},
-    MergeDialog: Held(t.MergeForm) = .{},
-    RebaseDialog: Held(t.BranchPickForm) = .{},
-    CreateTagDialog: Held(t.NameForm) = .{},
-    CherryPickDialog: Held(t.BranchPickForm) = .{},
-    AppSettingsDialog: Held(t.IdentityForm) = .{},
-    CommitMessageForm: Held(t.CommitMessageForm) = .{},
+    WelcomeConfigureGit: Held(Values(.WelcomeConfigureGit)) = .{},
+    CreateRepositoryDialog: Held(Values(.CreateRepositoryDialog)) = .{},
+    AddLocalRepositoryDialog: Held(Values(.AddLocalRepositoryDialog)) = .{},
+    CloneRepositoryDialog: Held(Values(.CloneRepositoryDialog)) = .{},
+    RepositorySettingsDialog: Held(Values(.RepositorySettingsDialog)) = .{},
+    CreateAliasDialog: Held(Values(.CreateAliasDialog)) = .{},
+    AddWorktreeDialog: Held(Values(.AddWorktreeDialog)) = .{},
+    CreateBranchDialog: Held(Values(.CreateBranchDialog)) = .{},
+    RenameBranchDialog: Held(Values(.RenameBranchDialog)) = .{},
+    MergeDialog: Held(Values(.MergeDialog)) = .{},
+    RebaseDialog: Held(Values(.RebaseDialog)) = .{},
+    CreateTagDialog: Held(Values(.CreateTagDialog)) = .{},
+    CherryPickDialog: Held(Values(.CherryPickDialog)) = .{},
+    AppSettingsDialog: Held(Values(.AppSettingsDialog)) = .{},
+    CommitMessageForm: Held(Values(.CommitMessageForm)) = .{},
 
     pub fn deinit(forms: *Forms) void {
         inline for (@typeInfo(Forms).@"struct".field_names) |name| @field(forms, name).clear();
@@ -40,14 +42,9 @@ pub const Forms = struct {
     }
 };
 
-/// The struct a form is held as.
-pub fn FormOf(comptime form: M.Form) type {
-    return @FieldType(Forms, @tagName(form)).Value;
-}
-
 /// The values of a form: what an edit sends, with every field set.
 pub fn Values(comptime form: M.Form) type {
-    return @FieldType(FormOf(form), "values");
+    return M.FieldsOf(form);
 }
 
 const default_folder = "~/Documents/GitDesk";
@@ -80,46 +77,21 @@ pub const Facts = struct {
     commits: []const t.CommitInfo,
 };
 
-/// The form with `values`, checked against `facts`. Its messages are
-/// allocated in `a`.
-pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: Values(form)) FormOf(form) {
-    var out: FormOf(form) = .{ .valid = true, .errors = .{}, .hints = .{}, .values = values };
+/// The values of `form`, checked against `facts`: an error and a hint per
+/// field, allocated in `a`.
+pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: Values(form)) Rt.Checked(form) {
+    var out: Rt.Checked(form) = .{ .fields = values };
     check(a, form, facts, values, &out.errors, &out.hints);
-    inline for (@typeInfo(@TypeOf(out.errors)).@"struct".field_names) |field| {
-        if (@field(out.errors, field) != null) out.valid = false;
-    }
-    return out;
-}
-
-/// What the live state publishes of the open forms: each without its values.
-pub fn published(a: Allocator, forms: *const Forms) t.Forms {
-    var out: t.Forms = .{};
-    inline for (@typeInfo(Forms).@"struct".field_names) |name| {
-        if (@field(forms, name).get()) |form| @field(out, name) = .{
-            .valid = form.valid,
-            .errors = messages(a, form.errors),
-            .hints = messages(a, form.hints),
-        };
-    }
     return out;
 }
 
 /// The errors of a form in one line, for the cause of `Form.Invalid`.
 pub fn errorText(a: Allocator, errors: anytype) []const u8 {
     var out: std.ArrayList(u8) = .empty;
-    for (messages(a, errors)) |message| {
+    inline for (@typeInfo(@TypeOf(errors)).@"struct".field_names) |field| if (@field(errors, field)) |text| {
         if (out.items.len != 0) must(out.appendSlice(a, "; "));
-        must(out.print(a, "{s}: {s}", .{ message.field, message.text }));
-    }
-    return out.items;
-}
-
-/// The fields of `per_field` that hold a message, as a list.
-fn messages(a: Allocator, per_field: anytype) []const t.FieldText {
-    var out: std.ArrayList(t.FieldText) = .empty;
-    inline for (@typeInfo(@TypeOf(per_field)).@"struct".field_names) |field| {
-        if (@field(per_field, field)) |text| must(out.append(a, .{ .field = field, .text = text }));
-    }
+        must(out.print(a, "{s}: {s}", .{ field, text }));
+    };
     return out.items;
 }
 
@@ -205,12 +177,15 @@ fn check(a: Allocator, comptime form: M.Form, facts: Facts, v: Values(form), err
 
 const RefRule = struct { kind: []const u8, verb: []const u8, rename: bool = false };
 
+/// The errors or the hints of a form whose fields are `t.NameFields`.
+const NameNotes = uim.compile.Notes(t.NameFields);
+
 fn refName(
     a: Allocator,
     facts: Facts,
     v: t.NameFields,
-    errors: *t.NameFields,
-    hints: *t.NameFields,
+    errors: *NameNotes,
+    hints: *NameNotes,
     rule: RefRule,
 ) void {
     const raw = v.name orelse "";
@@ -289,12 +264,12 @@ test "a form is valid when no field has an error" {
     defer arena.deinit();
     const a = arena.allocator();
     const empty = validate(a, .CreateBranchDialog, no_facts, .{ .name = "" });
-    try std.testing.expect(!empty.valid);
+    try std.testing.expect(!empty.valid());
     try std.testing.expectEqualStrings("Required", empty.errors.name.?);
     const exists = validate(a, .CreateBranchDialog, no_facts, .{ .name = "feature x" });
     try std.testing.expectEqualStrings("A branch named feature-x already exists", exists.errors.name.?);
     const cleaned = validate(a, .CreateBranchDialog, no_facts, .{ .name = "hot fix" });
-    try std.testing.expect(cleaned.valid);
+    try std.testing.expect(cleaned.valid());
     try std.testing.expectEqualStrings("Will be created as hot-fix", cleaned.hints.name.?);
     const same = validate(a, .RenameBranchDialog, no_facts, .{ .name = "main" });
     try std.testing.expectEqualStrings("Enter a new name", same.errors.name.?);

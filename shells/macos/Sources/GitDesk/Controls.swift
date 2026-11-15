@@ -19,13 +19,12 @@ final class ActionButton: NSButton {
     }
 }
 
-/// A text field of a form the core holds. Each change is sent as an edit, and the value of
-/// every event is shown, unless it is an echo of what was typed before the last keystrokes.
+/// A text field of a form the core holds. Each change is sent as an edit. The value of an event
+/// that includes every edit sent is shown; an older event is the echo of a keystroke the user
+/// has typed past, and the field keeps what it shows.
 final class FormField: NSObject, NSTextFieldDelegate {
     let field: NSTextField
     private let edited: (String) -> Void
-    /// What was sent and has not come back yet.
-    private var sent: [String] = []
 
     init(placeholder: String, identifier: String, edited: @escaping (String) -> Void) {
         field = NSTextField(string: "")
@@ -37,20 +36,12 @@ final class FormField: NSObject, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_: Notification) {
-        sent.append(field.stringValue)
         edited(field.stringValue)
     }
 
-    /// Shows the value the core holds.
-    func show(_ value: String) {
-        if value == field.stringValue {
-            sent.removeAll()
-        } else if let echo = sent.firstIndex(of: value) {
-            sent.removeFirst(echo + 1)
-        } else {
-            sent.removeAll()
-            field.stringValue = value
-        }
+    /// Shows the value the core holds, if the event includes every edit sent.
+    func show(_ value: String, current: Bool) {
+        if current, value != field.stringValue { field.stringValue = value }
     }
 }
 

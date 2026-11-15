@@ -9,7 +9,8 @@
 //! - `apply`, `applyError` and `onExternal` fold results, errors and changes
 //!   from outside into the model
 //! - `viewModel` and `slice` say what each view renders
-//! - `edit`, `onOpen` and `onClose` keep the forms
+//! - `edit`, `onOpen` and `onClose` keep the values of the forms, and
+//!   `validate` checks them
 //!
 //! Each hook is called for one operation, view, form or list, known at
 //! compile time, with the types of that one. The requests in flight are the
@@ -268,7 +269,7 @@ pub const App = struct {
 
     // ---- hooks: the live state ----
 
-    pub fn state(app: *App, a: Allocator, running: []const Running) t.State {
+    pub fn state(app: *App, _: Allocator, running: []const Running) t.State {
         const s = app.st();
         const commit = app.selectedCommit();
         const acts_on = app.menu_branch.get() orelse s.branch;
@@ -305,7 +306,6 @@ pub const App = struct {
                 .hasMore = app.loadedCommits().len < app.history.total,
             },
             .settings = app.settings,
-            .forms = forms.published(a, &app.forms),
         };
     }
 
@@ -316,32 +316,27 @@ pub const App = struct {
         app.editForm(form, fields);
     }
 
-    /// Changes the fields of `form` that `changed` holds and checks the form again.
+    /// Changes the fields of `form` that `changed` holds.
     pub fn editForm(app: *App, comptime form: M.Form, changed: forms.Values(form)) void {
-        const open = @field(app.forms, @tagName(form)).get() orelse return;
-        var values = open.values;
+        var values = @field(app.forms, @tagName(form)).get() orelse return;
         uim.typed.merge(&values, changed);
         app.setForm(form, values);
     }
 
-    /// Holds `form` with `values`, checked against the model as it is now.
+    /// Holds `form` with `values`.
     pub fn setForm(app: *App, comptime form: M.Form, values: forms.Values(form)) void {
-        var scratch: ArenaAllocator = .init(app.gpa);
-        defer scratch.deinit();
-        const checked = forms.validate(scratch.allocator(), form, app.facts(), values);
-        @field(app.forms, @tagName(form)).set(app.gpa, checked);
+        @field(app.forms, @tagName(form)).set(app.gpa, values);
     }
 
-    /// Checks every open form again: the facts its rules read have changed.
-    fn revalidateForms(app: *App) void {
-        inline for (@typeInfo(forms.Forms).@"struct".field_names) |name| {
-            if (@field(app.forms, name).get()) |open| app.setForm(@field(M.Form, name), open.values);
-        }
+    /// The values of `form` as the model holds them, checked against the
+    /// model as it is now. The runtime asks for the form of the top view.
+    pub fn validate(app: *App, a: Allocator, comptime form: M.Form) Rt.Checked(form) {
+        const values = @field(app.forms, @tagName(form)).get() orelse forms.initial(form);
+        return forms.validate(a, form, app.facts(), values);
     }
 
-    /// Checks the form the call of `op` submits again, because the model may
-    /// have changed since the last edit. The error to fail with, if it is not
-    /// valid.
+    /// Checks the form the call of `op` submits again, as the request is
+    /// built (ADR 0005). The error to fail with, if it is not valid.
     fn recheck(app: *App, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
         const form = submitted orelse switch (op) {
             // A commit confirmed in a dialog is still made from the commit message.
@@ -350,11 +345,9 @@ pub const App = struct {
         };
         switch (form) {
             inline else => |f| {
-                const held = &@field(app.forms, @tagName(f));
-                const open = held.get() orelse return null;
-                app.setForm(f, open.values);
-                const checked = held.get().?;
-                if (checked.valid) return null;
+                const values = @field(app.forms, @tagName(f)).get() orelse return null;
+                const checked = forms.validate(a, f, app.facts(), values);
+                if (checked.valid()) return null;
                 return .{ .name = .@"Form.Invalid", .cause = forms.errorText(a, checked.errors) };
             },
         }
@@ -537,7 +530,6 @@ pub const App = struct {
         if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
             if (!app.isChanged(path)) app.clearFileSelection();
         };
-        app.revalidateForms();
     }
 
     pub fn clearFileSelection(app: *App) void {
@@ -570,7 +562,6 @@ pub const App = struct {
         app.amending = false;
         app.can_undo_commit = false;
         app.created_branch.clear();
-        app.revalidateForms();
     }
 
     // ---- hooks: view models ----

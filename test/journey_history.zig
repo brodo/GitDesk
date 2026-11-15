@@ -260,7 +260,7 @@ test "what a commit's menu offers depends on the commit" {
     j.send(.@"commit.contextMenu", .{ .Commit = .{ .sha = "b2" } });
     j.send(.@"commit.createTag", .none);
     j.edit(.{ .CreateTagDialog = .{ .name = "stable" } });
-    const form = (try j.shown()).view_model.CreateTagDialog.form.?;
+    const form = try j.form(.CreateTagDialog);
     try expectEqualStrings("A tag named stable already exists", form.errors.name.?);
     j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
     j.send(.@"dialog.submit", .none);

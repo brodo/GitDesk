@@ -33,7 +33,7 @@ test "a new branch is cleaned, created and checked out" {
     j.send(.@"branch.new.open", .none);
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateBranchDialog = .{ .name = "hot fix" } });
-    const form = (try j.shown()).view_model.CreateBranchDialog.form.?;
+    const form = try j.form(.CreateBranchDialog);
     try expectEqualStrings("Will be created as hot-fix", form.hints.name.?);
 
     j.send(.@"dialog.submit", .none);
@@ -114,8 +114,8 @@ test "an executor that disagrees leaves the dialog under the error" {
     try j.fail(.@"Op.CreateBranch", .{ .name = .@"Git.Failed", .cause = "a branch named hotfix exists" });
     try j.expectStack(&.{ .ChangesView, .CreateBranchDialog, .ErrorDialog });
     j.send(.@"dialog.submit", .none);
-    const form = (try j.shown()).view_model.CreateBranchDialog.form.?;
-    try expectEqualStrings("hotfix", form.values.name.?); // the input is kept
+    const form = try j.form(.CreateBranchDialog);
+    try expectEqualStrings("hotfix", form.fields.name.?); // the input is kept
 }
 
 test "a branch created elsewhere makes the open form invalid" {
@@ -126,7 +126,7 @@ test "a branch created elsewhere makes the open form invalid" {
     try expect(try j.can(.@"dialog.submit"));
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "hotfix" } }) }); // the file watcher
     try expect(!try j.can(.@"dialog.submit"));
-    const form = (try j.shown()).view_model.CreateBranchDialog.form.?;
+    const form = try j.form(.CreateBranchDialog);
     try expectEqualStrings("A branch named hotfix already exists", form.errors.name.?);
 }
 
@@ -156,7 +156,7 @@ test "a branch can't be renamed to its own name" {
     defer j.destroy();
     j.send(.@"branch.rename.open", .none);
     j.edit(.{ .RenameBranchDialog = .{ .name = "main" } });
-    try expectEqualStrings("Enter a new name", (try j.shown()).view_model.RenameBranchDialog.form.?.errors.name.?);
+    try expectEqualStrings("Enter a new name", (try j.form(.RenameBranchDialog)).errors.name.?);
     j.edit(.{ .RenameBranchDialog = .{ .name = "trunk" } });
     j.send(.@"dialog.submit", .none);
     const rename = (try j.request(.@"Op.RenameBranch")).payload.@"Op.RenameBranch";
@@ -183,11 +183,11 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.merge.open", .none);
-    var form = (try j.shown()).view_model.MergeDialog.form.?;
-    try expectEqual(.merge, form.values.strategy.?);
+    var form = try j.form(.MergeDialog);
+    try expectEqual(.merge, form.fields.strategy.?);
     try expectEqualStrings("Choose a branch", form.errors.branch.?);
     j.edit(.{ .MergeDialog = .{ .branch = "main" } });
-    form = (try j.shown()).view_model.MergeDialog.form.?;
+    form = try j.form(.MergeDialog);
     try expectEqualStrings("Already on main", form.errors.branch.?);
     j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
 
@@ -272,7 +272,7 @@ test "rebasing a published branch warns about the force push first" {
     j.edit(.{ .RebaseDialog = .{ .branch = "gone" } });
     try expectEqualStrings(
         "Branch gone no longer exists",
-        (try j.shown()).view_model.RebaseDialog.form.?.errors.branch.?,
+        (try j.form(.RebaseDialog)).errors.branch.?,
     );
     j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", .none);

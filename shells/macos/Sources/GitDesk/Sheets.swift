@@ -18,6 +18,7 @@ private func sheetWindow(_ inner: NSView, width: CGFloat) -> NSWindow {
 /// `AddLocalRepositoryDialog`: the path of the folder, typed or picked.
 final class AddLocalRepositorySheet: Sheet {
     let window: NSWindow
+    private let core: Core
     private let path: FormField
     private let error = errorLabel(identifier: "addLocal.error")
     private let add: ActionButton
@@ -25,14 +26,15 @@ final class AddLocalRepositorySheet: Sheet {
     private let choose: ActionButton
 
     init(core: Core) {
-        let form = Int(GD_FORM_AddLocalRepositoryDialog)
+        self.core = core
+        let form = GD_FORM_AddLocalRepositoryDialog
         let field = FormField(placeholder: "Repository path", identifier: "addLocal.path") {
-            core.edit(form: form, field: "path", $0)
+            core.edit(form, $0, gd_edit_AddLocalRepositoryDialog_path)
         }
         path = field
-        add = ActionButton("Add Repository", identifier: "addLocal.submit") { core.send(Action.submit) }
+        add = ActionButton("Add Repository", identifier: "addLocal.submit") { core.send(gd_send_dialog_submit) }
         add.keyEquivalent = "\r"
-        cancel = ActionButton("Cancel", identifier: "addLocal.cancel") { core.send(Action.cancel) }
+        cancel = ActionButton("Cancel", identifier: "addLocal.cancel") { core.send(gd_send_dialog_cancel) }
         cancel.keyEquivalent = "\u{1b}"
         // The folder picker is the platform's; what it returns is an edit of the form.
         choose = ActionButton("Choose…", identifier: "addLocal.choose") {
@@ -44,7 +46,7 @@ final class AddLocalRepositorySheet: Sheet {
             guard let host = field.field.window else { return }
             panel.beginSheetModal(for: host) { response in
                 guard response == .OK, let url = panel.url else { return }
-                core.edit(form: form, field: "path", url.path)
+                core.edit(form, url.path, gd_edit_AddLocalRepositoryDialog_path)
             }
         }
         let fieldRow = row([path.field, choose])
@@ -58,12 +60,12 @@ final class AddLocalRepositorySheet: Sheet {
     }
 
     func render(_ shown: Shown) {
-        if case .form(let form?, _) = shown.model {
-            path.show(form.values["path"] ?? "")
-            error.stringValue = form.errors["path"] ?? ""
+        if let form = shown.form, let fields = gd_form_AddLocalRepositoryDialog(shown.event.c)?.pointee {
+            path.show(optional(fields.has_path, fields.path) ?? "", current: core.includesEdits(form))
+            error.stringValue = note(form.errors, of: form, GD_FIELD_AddLocalRepositoryDialog_path)
         }
-        add.isEnabled = shown.can(Action.submit)
-        cancel.isEnabled = shown.can(Action.cancel)
+        add.isEnabled = shown.can(GD_ACTION_dialog_submit)
+        cancel.isEnabled = shown.can(GD_ACTION_dialog_cancel)
     }
 }
 
@@ -74,7 +76,7 @@ final class ErrorSheet: Sheet {
     private let ok: ActionButton
 
     init(core: Core) {
-        ok = ActionButton("OK", identifier: "error.ok") { core.send(Action.submit) }
+        ok = ActionButton("OK", identifier: "error.ok") { core.send(gd_send_dialog_submit) }
         ok.keyEquivalent = "\r"
         cause.isSelectable = true
         cause.setAccessibilityIdentifier("error.cause")
@@ -85,7 +87,7 @@ final class ErrorSheet: Sheet {
 
     func render(_ shown: Shown) {
         cause.stringValue = shown.error?.cause ?? ""
-        ok.isEnabled = shown.can(Action.submit)
+        ok.isEnabled = shown.can(GD_ACTION_dialog_submit)
     }
 }
 
@@ -95,26 +97,31 @@ final class UnbuiltSheet: Sheet {
     private let close: ActionButton
     private let closing = Closing()
 
-    /// The action the view closes with, as the last event offers it.
+    /// The actions a view closes with, each with its send.
+    private static let closers: [(action: gd_action_id, send: Send)] = [
+        (GD_ACTION_dialog_cancel, gd_send_dialog_cancel), (GD_ACTION_dismiss, gd_send_dismiss),
+    ]
+
+    /// The send the view closes with, as the last event offers it.
     private final class Closing {
-        var action: UInt32?
+        var send: Send?
     }
 
-    init(core: Core, view: UInt32) {
+    init(core: Core, view: gd_view_id) {
         let closing = closing
         close = ActionButton("Close", identifier: "unbuilt.close") {
-            if let action = closing.action { core.send(action) }
+            if let send = closing.send { core.send(send) }
         }
         close.keyEquivalent = "\r"
         window = sheetWindow(column([
-            label(name(in: gd_view_names, of: view), size: 15, bold: true),
+            label(text(gd_view_name(view)), size: 15, bold: true),
             label("This view is not built yet."),
             row([NSView(), close]),
         ], insets: 20), width: 420)
     }
 
     func render(_ shown: Shown) {
-        closing.action = [Action.cancel, Action.dismiss].first(where: shown.can)
-        close.isEnabled = closing.action != nil
+        closing.send = UnbuiltSheet.closers.first { shown.can($0.action) }?.send
+        close.isEnabled = closing.send != nil
     }
 }

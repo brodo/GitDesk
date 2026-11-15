@@ -139,13 +139,13 @@ core as it is; the list decides the next change to `uim/`.
 - **The payload of an action.** `send` takes any case of `M.Payload`, and the case is named by
   its type, not by the action (`test/journey_changes.zig`: `.{ .Path = .{ .path = … } }`). A
   payload of another type is `rejected` at run time.
-- **A result can't be refused.** `apply` returns nothing (`uim/src/runtime.zig:940`), so a
-  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:459`) and the machine
+- **A result can't be refused.** `apply` returns nothing (`uim/src/runtime.zig:1008`), so a
+  result that breaks ADR 0038 is dropped with a notice (`src/app.zig:452`) and the machine
   follows the operation's `then` as if it had worked.
 - **A request made and then refused.** `prepare` is where the app core learns that a request is
   made, and it changes the model there: the file whose diff is loaded is selected
   (`src/app/requests.zig:334`). The runtime may still refuse a blocking or detached request as
-  `Busy` (`uim/src/runtime.zig:1103`); the app core hears of that in `applyError`, for a call
+  `Busy` (`uim/src/runtime.zig:1171`); the app core hears of that in `applyError`, for a call
   without a subject. It works because GitDesk's builders that change the model are those of
   concurrent operations, which are never refused.
 - **A reducer can't read its request.** `apply` gets the call, not the request `prepare` made
@@ -160,12 +160,12 @@ core as it is; the list decides the next change to `uim/`.
 ### The host and the C ABI
 
 - **`create` takes no settings.** `gd_create` gets the callbacks and a context
-  (`uim/src/abi.zig:336`), and `Project.create` an allocator and an `Io`
-  (`uim/src/abi.zig:358`). So where the app's state lives can't be said by the shell: the core
+  (`uim/src/abi.zig:426`), and `Project.create` an allocator and an `Io`
+  (`uim/src/abi.zig:446`). So where the app's state lives can't be said by the shell: the core
   reads the environment variable `GITDESK_STATE_DIR` (`src/core.zig:78`), which a test sets for
   the whole process.
 - **The `Io` of a core knows no environment.** The ABI creates its `Io.Threaded` without one
-  (`uim/src/abi.zig:346`), so a child process started through it gets an empty environment and
+  (`uim/src/abi.zig:436`), so a child process started through it gets an empty environment and
   is looked up on a default `PATH`. The executors read the environment from libc
   (`src/exec/git.zig:80`), pass it to every command and look git up themselves
   (`src/exec/git.zig:64`), and the core links libc for it.
@@ -192,40 +192,36 @@ core as it is; the list decides the next change to `uim/`.
 
 ### The C ABI from Swift
 
-Where the C-struct ABI ([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md)) made the
-macOS shell write something once per type. The shell is finished as it is. Of its about 1,580
-lines of Swift without the UI script, about 300 are copying written by hand: 250 in
-`shells/macos/Sources/GitDesk/Values.swift`, which is nothing else, and 50 in the message
-functions of `Bridge.swift`. They read or build about 20 of the header's 122 structs: 4 of the
-17 view-model types, 3 of the 15 forms, 3 payloads of actions and the payloads of 2 effects.
+Where the C ABI made the macOS shell write something by hand
+([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md),
+[ADR 0046](docs/adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
+The shell is finished as it is. Of its about 1,380 lines of Swift without the UI script, about
+60 read or build a C struct by hand: 17 in `shells/macos/Sources/GitDesk/Values.swift`, whose
+other lines own events, effects and windows, and 45 in the message functions of
+`Bridge.swift`, which build three payloads and an outcome.
 
-- **A `const void *` is cast by hand, by its id.** The view model of an event is read with a
-  `switch` over the view (`Values.swift:227`), and the views that share `gd_ViewModel` are
-  listed by name (`Values.swift:238`); the payload of an effect with a `switch` over the
-  operation (`Values.swift:284`); the items of a window by the list that was asked for
-  (`Bridge.swift:178`). The header says which struct belongs to which id in a comment, which
-  no compiler reads: a wrong cast compiles and reads garbage.
-- **Every struct is copied field by field** (`Values.swift:75` and each `init(_:)` after it). A
-  `?T` is two fields, `has_x` and `x`, and each use repeats the test (`Values.swift:204`); a
-  list is a pointer and a count that must not be read at 0, behind one helper
-  (`Values.swift:63`).
-- **Forms of one shape are three structs.** `gd_IdentityForm`, `gd_PathForm` and
-  `gd_CommitMessageForm` differ in their fields type alone, so the same initializer is written
-  three times (`Values.swift:104`) and a function per fields type turns the fields into text
-  by name (`Values.swift:122`).
-- **An edit of one field fills a struct of all of them.** `gd_edit` takes the fields struct of
-  its form with one `has_x` set, so there is a case per form and field (`Bridge.swift:124`),
-  and nothing ties the id of the form to the struct beside it.
-- **A payload is a struct per action**, built by hand and passed as a pointer with the action's
-  id (`Bridge.swift:101`, `:110`), also for a payload that says nothing (`Bridge.swift:116`).
-  The wrong struct for an action compiles.
-- **Ids are untyped numbers.** The constants are anonymous C enums, which Swift reads as `Int`,
-  while the fields and the functions take `uint32_t`: every constant is converted where it is
-  used (`Values.swift:14`), and a view id passes for an action id.
-- **The name tables are tuples in Swift.** `gd_view_names` and the others are C arrays without
-  a length Swift could index, so a name is read through raw memory (`Values.swift:45`).
-- **An event doesn't say which edits it includes.** Each keystroke is an edit and comes back
-  as a `shown` with the value, after the user has typed on. The field keeps what it sent to
-  tell such an echo from a value the core set (`shells/macos/Sources/GitDesk/Controls.swift:24`).
+- **A `?T` is two fields.** `has_x` and `x` are read together at each use, behind
+  `optional(_:_:)` (`Values.swift:86`); a list is a pointer and a count that must not be read at
+  0, behind `list(_:_:)` (`Values.swift:95`).
+- **What a list of an event points to lives as long as the event.** A table keeps the `Shown`
+  whose rows it lists, and the windows it read (`ChangesScreen.swift`, `DiffList`); nothing
+  but that keeps a row from pointing into memory that was released.
+- **A refused edit is learnt from the `rejected` event.** The bridge counts the edits it sent
+  per form and takes back one for each refused edit (`Bridge.swift:96`), so that the count
+  matches the form's `edits` again.
+- **The view decides which send fits.** `dialog.submit` has `gd_send_dialog_submit` and one send
+  per payload type of the views that take one; which applies to the view shown is not checked
+  by the compiler, only by the core, which refuses the wrong payload.
+- **A failed effect is built by hand:** a `gd_op_error` with an error id and a `gd_outcome`
+  around it (`Bridge.swift:163`). `gd_resolve_<Op>` exists only for an operation with a
+  result, and none of this shell's effects has one.
+- **The field constants are numbers.** `GD_FIELD_<Form>_<field>` is an anonymous enum, which
+  Swift reads as `Int`; nothing ties the constant to the form whose `errors` it indexes.
 - **The context of the callbacks is needed before the object that owns the core exists**, so
-  it is a box that is filled afterwards (`Bridge.swift:48`).
+  it is a box that is filled afterwards (`Bridge.swift:58`).
+
+### The forms of an app core
+
+- **The app core lists its forms again.** It keeps the values of each form in a struct with a
+  field per form name (`src/app/forms.zig:23`), which has to match the machine's `forms`, and
+  its starting values in a `switch` over the form.

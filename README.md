@@ -45,7 +45,11 @@ further along than the shell.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
   effects, timers and cancelling) and the C ABI. `uim-gen` writes a C header with a struct for
-  every value that crosses the ABI. The core works on the machine's Zig types from the app core
+  every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
+  that read and send each value as its struct; a shell keeps each event until it releases it
+  ([ADR 0046](docs/adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
+  The library holds the envelope of a form, and the app core validates its fields. The core
+  works on the machine's Zig types from the app core
   to the executors; a value crosses the ABI as the C struct of its type
   ([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md),
   [ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)). A hook

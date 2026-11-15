@@ -113,7 +113,7 @@ pub const machine: uim.Machine = .{
             .name = .WelcomeConfigureGit,
             .kind = .main,
             .form = .WelcomeConfigureGit,
-            .view_model = t.IdentityModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CompleteWelcome"), .valid_form = true },
                 .{ .name = .@"app.quit", .do = .quit },
@@ -504,7 +504,7 @@ pub const machine: uim.Machine = .{
             .name = .CreateRepositoryDialog,
             .kind = .dialog,
             .form = .CreateRepositoryDialog,
-            .view_model = t.CreateRepositoryModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -515,7 +515,7 @@ pub const machine: uim.Machine = .{
             .name = .AddLocalRepositoryDialog,
             .kind = .dialog,
             .form = .AddLocalRepositoryDialog,
-            .view_model = t.PathModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddLocalRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -527,7 +527,7 @@ pub const machine: uim.Machine = .{
             .name = .CloneRepositoryDialog,
             .kind = .dialog,
             .form = .CloneRepositoryDialog,
-            .view_model = t.CloneModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CloneRepository"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -538,7 +538,7 @@ pub const machine: uim.Machine = .{
             .name = .RepositorySettingsDialog,
             .kind = .dialog,
             .form = .RepositorySettingsDialog,
-            .view_model = t.RemoteModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveRepositorySettings"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -561,7 +561,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .CreateAliasDialog,
             .params = t.Repository,
-            .view_model = t.AliasModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetRepositoryAlias"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -573,7 +573,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .AddWorktreeDialog,
             .params = t.MaybeBranch,
-            .view_model = t.WorktreeModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.AddWorktree"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -585,7 +585,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .CreateBranchDialog,
             .params = t.MaybeSha,
-            .view_model = t.NameModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateBranch"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -608,7 +608,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .RenameBranchDialog,
             .params = t.MaybeBranch,
-            .view_model = t.NameModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.RenameBranch"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -632,7 +632,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .MergeDialog,
             .params = t.MergeParams,
-            .view_model = t.MergeModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.Merge"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -644,7 +644,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .RebaseDialog,
             .params = t.MaybeBranch,
-            .view_model = t.BranchPickModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Rebase.Route"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -666,7 +666,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .CreateTagDialog,
             .params = t.MaybeSha,
-            .view_model = t.NameModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateTag"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -678,7 +678,7 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .form = .CherryPickDialog,
             .params = t.Commit,
-            .view_model = t.BranchPickModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CherryPick"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
@@ -743,7 +743,7 @@ pub const machine: uim.Machine = .{
             .name = .AppSettingsDialog,
             .kind = .dialog,
             .form = .AppSettingsDialog,
-            .view_model = t.IdentityModel,
+            .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveAppSettings"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },

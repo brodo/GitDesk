@@ -20,6 +20,7 @@ private func centered(_ inner: NSView, width: CGFloat) -> NSView {
 /// `WelcomeConfigureGit`: the name and the email of the git author.
 final class WelcomeScreen: Screen {
     let view: NSView
+    private let core: Core
     private let name: FormField
     private let email: FormField
     private let nameError = errorLabel(identifier: "welcome.name.error")
@@ -28,14 +29,17 @@ final class WelcomeScreen: Screen {
     private let quit: ActionButton
 
     init(core: Core) {
-        let form = Int(GD_FORM_WelcomeConfigureGit)
-        name = FormField(placeholder: "Name", identifier: "welcome.name") { core.edit(form: form, field: "name", $0) }
-        email = FormField(placeholder: "Email", identifier: "welcome.email") {
-            core.edit(form: form, field: "email", $0)
+        self.core = core
+        let form = GD_FORM_WelcomeConfigureGit
+        name = FormField(placeholder: "Name", identifier: "welcome.name") {
+            core.edit(form, $0, gd_edit_WelcomeConfigureGit_name)
         }
-        finish = ActionButton("Finish", identifier: "welcome.finish") { core.send(Action.submit) }
+        email = FormField(placeholder: "Email", identifier: "welcome.email") {
+            core.edit(form, $0, gd_edit_WelcomeConfigureGit_email)
+        }
+        finish = ActionButton("Finish", identifier: "welcome.finish") { core.send(gd_send_dialog_submit) }
         finish.keyEquivalent = "\r"
-        quit = ActionButton("Quit", identifier: "welcome.quit") { core.send(Action.quit) }
+        quit = ActionButton("Quit", identifier: "welcome.quit") { core.send(gd_send_app_quit) }
         let stack = column([
             label("Welcome to GitDesk", size: 24, bold: true),
             label("Git puts a name and an email address on every commit you make."),
@@ -48,14 +52,15 @@ final class WelcomeScreen: Screen {
     }
 
     func render(_ shown: Shown) {
-        if case .form(let form?, _) = shown.model {
-            name.show(form.values["name"] ?? "")
-            email.show(form.values["email"] ?? "")
-            nameError.stringValue = form.errors["name"] ?? ""
-            emailError.stringValue = form.errors["email"] ?? ""
+        if let form = shown.form, let fields = gd_form_WelcomeConfigureGit(shown.event.c)?.pointee {
+            let current = core.includesEdits(form)
+            name.show(optional(fields.has_name, fields.name) ?? "", current: current)
+            email.show(optional(fields.has_email, fields.email) ?? "", current: current)
+            nameError.stringValue = note(form.errors, of: form, GD_FIELD_WelcomeConfigureGit_name)
+            emailError.stringValue = note(form.errors, of: form, GD_FIELD_WelcomeConfigureGit_email)
         }
-        finish.isEnabled = shown.can(Action.submit)
-        quit.isEnabled = shown.can(Action.quit)
+        finish.isEnabled = shown.can(GD_ACTION_dialog_submit)
+        quit.isEnabled = shown.can(GD_ACTION_app_quit)
     }
 }
 
@@ -65,7 +70,9 @@ final class NoRepositoriesScreen: Screen {
     private let add: ActionButton
 
     init(core: Core) {
-        add = ActionButton("Add Local Repository…", identifier: "blank.addLocal") { core.send(Action.addLocalOpen) }
+        add = ActionButton("Add Local Repository…", identifier: "blank.addLocal") {
+            core.send(gd_send_repository_addLocal_open)
+        }
         view = centered(column([
             label("No repositories", size: 24, bold: true),
             label("Add a repository from your disk to see its changes and commit them."),
@@ -74,7 +81,7 @@ final class NoRepositoriesScreen: Screen {
     }
 
     func render(_ shown: Shown) {
-        add.isEnabled = shown.can(Action.addLocalOpen)
+        add.isEnabled = shown.can(GD_ACTION_repository_addLocal_open)
     }
 }
 
@@ -86,16 +93,16 @@ final class StartErrorScreen: Screen {
     private let quit: ActionButton
 
     init(core: Core) {
-        retry = ActionButton("Try Again", identifier: "start.retry") { core.send(Action.retryStart) }
-        quit = ActionButton("Quit", identifier: "start.quit") { core.send(Action.quit) }
+        retry = ActionButton("Try Again", identifier: "start.retry") { core.send(gd_send_start_retry) }
+        quit = ActionButton("Quit", identifier: "start.quit") { core.send(gd_send_app_quit) }
         view = centered(column([label("GitDesk couldn't start", size: 24, bold: true), cause, row([quit, retry])]),
                         width: 420)
     }
 
     func render(_ shown: Shown) {
         cause.stringValue = shown.error?.cause ?? ""
-        retry.isEnabled = shown.can(Action.retryStart)
-        quit.isEnabled = shown.can(Action.quit)
+        retry.isEnabled = shown.can(GD_ACTION_start_retry)
+        quit.isEnabled = shown.can(GD_ACTION_app_quit)
     }
 }
 
@@ -103,8 +110,8 @@ final class StartErrorScreen: Screen {
 final class UnbuiltScreen: Screen {
     let view: NSView
 
-    init(view id: UInt32) {
-        view = centered(label("\(name(in: gd_view_names, of: id)) is not built yet.", size: 16), width: 420)
+    init(view id: gd_view_id) {
+        view = centered(label("\(text(gd_view_name(id))) is not built yet.", size: 16), width: 420)
     }
 
     func render(_: Shown) {}

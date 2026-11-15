@@ -6,25 +6,25 @@ import CGitDesk
 import UniformTypeIdentifiers
 
 enum Effects {
-    /// Runs `effect` of the operation `op`. Nil if it worked, else why it didn't.
-    static func run(_ effect: Effect, op: UInt32) -> String? {
-        switch effect {
-        case .copy(let text):
-            NSPasteboard.general.clearContents()
-            return NSPasteboard.general.setString(text, forType: .string) ? nil : "The clipboard refused the text."
-        case .open(let target, let path):
-            return open(target: target, path: path)
-        case .other:
-            return "GitDesk for macOS can't do this yet (\(name(in: gd_op_names, of: op)))."
+    /// Runs `effect`. Nil if it worked, else why it didn't.
+    static func run(_ effect: Effect) -> String? {
+        if let request = gd_effect_Op_OpenExternal(effect.c)?.pointee {
+            return open(target: request.target, path: optional(request.has_path, request.path))
         }
+        if let copy = gd_effect_Op_CopyToClipboard(effect.c)?.pointee {
+            NSPasteboard.general.clearContents()
+            let copied = NSPasteboard.general.setString(text(copy.text), forType: .string)
+            return copied ? nil : "The clipboard refused the text."
+        }
+        return "GitDesk for macOS can't do this yet (\(text(gd_op_name(effect.c.pointee.op_id))))."
     }
 
-    private static func open(target: UInt32, path: String?) -> String? {
+    private static func open(target: gd_ExternalTarget, path: String?) -> String? {
         guard let path else { return "GitDesk for macOS can't open this yet." }
         let url = URL(fileURLWithPath: path)
         let workspace = NSWorkspace.shared
         switch target {
-        case UInt32(GD_ExternalTarget_fileManager):
+        case GD_ExternalTarget_fileManager:
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
                 return "\(path) is not there any more."
@@ -35,13 +35,13 @@ enum Effects {
             }
             workspace.activateFileViewerSelecting([url])
             return nil
-        case UInt32(GD_ExternalTarget_defaultProgram):
+        case GD_ExternalTarget_defaultProgram:
             return workspace.open(url) ? nil : "No program opens \(path)."
-        case UInt32(GD_ExternalTarget_editor):
+        case GD_ExternalTarget_editor:
             guard let editor = workspace.urlForApplication(toOpen: .plainText) else { return "No editor was found." }
             workspace.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
             return nil
-        case UInt32(GD_ExternalTarget_terminal):
+        case GD_ExternalTarget_terminal:
             guard let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
                 return "Terminal was not found."
             }

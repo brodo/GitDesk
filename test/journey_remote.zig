@@ -141,7 +141,7 @@ test "AutoFetch fetches in the background and never navigates" {
     try j.fail(.@"Op.Fetch", .{ .name = .@"Git.Failed", .cause = "offline" });
     try j.expectStack(&.{ .ChangesView, .CreateBranchDialog }); // the dialog and its input stay
     const model = (try j.shown()).view_model.CreateBranchDialog;
-    try expectEqualStrings("topic", model.form.?.values.name.?);
+    try expectEqualStrings("topic", (try j.form(.CreateBranchDialog)).fields.name.?);
     try expectEqualStrings("AutoFetch", model.notice.?.task.?);
     try expectEqualStrings("offline", model.notice.?.cause);
     try expectEqual(null, (try j.shown()).@"error");
@@ -221,8 +221,8 @@ test "a cancelled clone leaves the dialog open with its input" {
     j.cancel(request.call.id);
     try j.fail(.@"Op.CloneRepository", .{ .name = .Cancelled });
     try j.expectStack(&.{ .ChangesView, .CloneRepositoryDialog });
-    const form = (try j.shown()).view_model.CloneRepositoryDialog.form.?;
-    try expectEqualStrings("https://example.com/ada/engine.git", form.values.source.?);
+    const form = try j.form(.CloneRepositoryDialog);
+    try expectEqualStrings("https://example.com/ada/engine.git", form.fields.source.?);
 
     j.send(.@"dialog.submit", .none);
     const cloned: t.RepositoryResult = .{

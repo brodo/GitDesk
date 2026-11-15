@@ -14,13 +14,12 @@ const t = core.t;
 const must = uim.must;
 
 /// The view model of `view`: its own content, the requests in flight as
-/// `activity`, the notice, and the form of a view that has one.
+/// `activity`, and the notice. The form of a view comes with the event.
 pub fn of(a: Allocator, comptime view: M.View, app: *App, running: []const core.Running) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
     var model: Model = content(Model, a, app);
     if (running.len != 0) model.activity = activity(a, running);
     model.notice = app.notice.get();
-    if (comptime core.formOf(view)) |form| model.form = @field(app.forms, @tagName(form)).get();
     return model;
 }
 

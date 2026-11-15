@@ -355,7 +355,7 @@ test "leaving a file out needs no request and shapes the commit" {
         .commits = &.{.{ .sha = "c3", .summary = "Update app.js", .pushed = false, .tags = &.{} }},
     }));
     const after = (try j.shown()).view_model.ChangesView;
-    try expectEqualStrings("", after.form.?.values.summary.?); // the form is cleared
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?); // the form is cleared
     try expectEqualStrings("Update app.js", after.lastCommit.?);
     try expect(after.files.?[0].included); // what was left out is forgotten
     try expect(try j.can(.@"commit.undo"));
@@ -431,7 +431,9 @@ test "undoing a commit puts its message back into the form" {
     try j.finish(.@"Op.UndoCommit", .{ .@"Op.UndoCommit" = .{ .status = j.status(.{}), .message = "Update app.js" } });
     try j.expectStack(&.{.ChangesView});
     const model = (try j.shown()).view_model.ChangesView;
-    try expectEqualStrings("Update app.js", model.form.?.values.summary.?);
+    try expectEqualStrings("Update app.js", (try j.form(.CommitMessageForm)).fields.summary.?);
+    // The core set the summary: the form had no edit since the one the shell sent.
+    try expectEqual(1, (try j.shown()).form.?.edits);
     try expectEqual(null, model.lastCommit);
     try expect(!try j.can(.@"commit.undo"));
 }
@@ -449,7 +451,7 @@ test "amending starts with the message of the last commit" {
     try expectEqual(0, j.unresolved()); // entering amend mode needs no request
     var model = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("Amend last commit", model.commitButton.?);
-    try expectEqualStrings("Add notes", model.form.?.values.summary.?);
+    try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
 
     j.edit(.{ .CommitMessageForm = .{ .description = "With the notes." } });
     j.send(.@"commit.submit", .{ .CommitSubmit = .{} });
@@ -460,7 +462,7 @@ test "amending starts with the message of the last commit" {
     try j.finishWith(.@"Op.AmendCommit", j.status(.{ .ahead = 1, .changes = &.{}, .commits = &.{head} }));
     model = (try j.shown()).view_model.ChangesView;
     try expect(!j.state().repo.amending and !j.state().repo.canUndoCommit);
-    try expectEqualStrings("", model.form.?.values.summary.?);
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
 }
 
 test "amending a pushed commit warns first, and can be left" {
@@ -475,7 +477,7 @@ test "amending a pushed commit warns first, and can be left" {
     try expect(j.state().repo.amending);
     j.send(.@"amend.stop", .none);
     try expect(!j.state().repo.amending);
-    try expectEqualStrings("", (try j.shown()).view_model.ChangesView.form.?.values.summary.?);
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
 }
 
 test "the path of a context menu reaches the discard" {

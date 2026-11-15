@@ -76,7 +76,7 @@ test "the app settings start with git's identity and keep what is saved" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"app.settings.open", .none);
-    try expectEqualStrings("Ada", (try j.shown()).view_model.AppSettingsDialog.form.?.values.name.?);
+    try expectEqualStrings("Ada", (try j.form(.AppSettingsDialog)).fields.name.?);
     j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace" } });
     j.send(.@"dialog.submit", .none);
     const saved = (try j.request(.@"Op.SaveAppSettings")).payload.@"Op.SaveAppSettings";
@@ -87,7 +87,7 @@ test "the app settings start with git's identity and keep what is saved" {
     try expectEqualStrings("Ada Lovelace", j.app.identity.get().?.name);
 
     j.send(.@"app.settings.open", .none);
-    try expectEqualStrings("Ada Lovelace", (try j.shown()).view_model.AppSettingsDialog.form.?.values.name.?);
+    try expectEqualStrings("Ada Lovelace", (try j.form(.AppSettingsDialog)).fields.name.?);
 }
 
 test "the diff settings change how the diff is shown" {
@@ -134,8 +134,8 @@ test "a worktree for the branch of a menu starts with that branch" {
     j.send(.@"branchList.toggle", .none);
     j.send(.@"branch.contextMenu", .{ .Branch = .{ .branch = "feature-x" } });
     j.send(.@"branch.checkoutInWorktree", .none);
-    const form = (try j.shown()).view_model.AddWorktreeDialog.form.?;
-    try expectEqualStrings("feature-x", form.values.branch.?);
+    const form = try j.form(.AddWorktreeDialog);
+    try expectEqualStrings("feature-x", form.fields.branch.?);
     try expectEqualStrings("Required", form.errors.name.?);
     j.edit(.{ .AddWorktreeDialog = .{ .name = "review" } });
     j.send(.@"dialog.submit", .none);
@@ -158,7 +158,7 @@ test "help opens what the payload names" {
     try j.expectStack(&.{.ChangesView});
 }
 
-test "every view has a view model, and a view with a form shows it while it is open" {
+test "every view has a view model, and a view with a form holds its values while it is open" {
     const j = try Journey.start(.{});
     defer j.destroy();
     inline for (@typeInfo(M.View).@"enum".field_names) |name| {
@@ -166,8 +166,10 @@ test "every view has a view model, and a view with a form shows it while it is o
         const params = uim.typed.blank(M.ViewParamsOf(view));
         _ = j.app.viewModel(j.arena.allocator(), view, params, &.{});
         j.app.onOpen(view, params);
-        const open = j.app.viewModel(j.arena.allocator(), view, params, &.{});
-        if (comptime @hasField(@TypeOf(open), "form")) try expect(open.form != null);
+        if (comptime journey.formOf(view)) |form| {
+            try expect(@field(j.app.forms, @tagName(form)).get() != null);
+            _ = j.app.validate(j.arena.allocator(), form);
+        }
         j.app.onClose(view, params);
     }
 }

@@ -1,38 +1,48 @@
 // The bridge to the core: it owns the `gd_core`, receives its events and effects on the core
-// thread, copies each into Swift values there and hands the copy to the main thread, and sends
-// the shell's messages with the revision and the view of the event that was rendered last.
+// thread, hands each to the main thread in an object that owns it (Values.swift), and sends the
+// shell's messages with the revision and the view of the event that was rendered last.
 //
 // - A `shown` event is a complete snapshot, so of the events that wait for the main thread
-//   every `shown` but the newest is dropped. An effect is never dropped.
-// - `gd_send`, `gd_edit` and `gd_resolve` only queue a message. `gd_slice` waits for the core
-//   thread: it is called on the main thread, never from inside a callback.
+//   every `shown` but the newest is dropped, which releases it. An effect is never dropped.
+// - The typed `gd_send_<action>` and `gd_edit_<Form>_<field>` only queue a message. `gd_slice`
+//   waits for the core thread: it is called on the main thread, never from inside a callback.
 
 import AppKit
 import CGitDesk
 
+/// What the core hands the main thread.
+enum Delivery {
+    case event(Event)
+    case effect(Effect)
+}
+
+/// A typed send of the header, for an action without a payload.
+typealias Send = (OpaquePointer?, UInt64, gd_view_id) -> Void
+
 final class Core {
     private let core: OpaquePointer
     private let lock = NSLock()
-    /// The events that wait for the main thread, in the order they came.
-    private var waiting: [Event] = []
+    /// What waits for the main thread, in the order it came.
+    private var waiting: [Delivery] = []
     private var scheduled = false
-    /// Called on the main thread with each event.
-    var receive: (Event) -> Void = { _ in }
+    /// Called on the main thread with each event and effect.
+    var receive: (Delivery) -> Void = { _ in }
     /// The revision and the view of the `shown` event handed to `receive` last: what the user sees.
-    private var rendered: (revision: UInt64, view: UInt32)?
+    private var rendered: (revision: UInt64, view: gd_view_id)?
+    /// The edits of each form sent and not refused, by the form's id. Main thread only.
+    private var edits: [UInt32: UInt64] = [:]
 
     /// Nil if the core can't be created.
     init?() {
         let box = Unmanaged.passRetained(Box())
         guard let core = gd_create(
             { context, event in
-                guard let context, let event, let copy = Event(event.pointee) else { return }
-                Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().core?.post(copy)
+                guard let context, let event else { return }
+                Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().core?.post(.event(Event(event)))
             },
-            { context, request, op, payload, _ in
-                guard let context else { return }
-                let effect = Event.effect(request: request, op: op, Effect(op: op, payload))
-                Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().core?.post(effect)
+            { context, effect in
+                guard let context, let effect else { return }
+                Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().core?.post(.effect(Effect(effect)))
             },
             box.toOpaque()
         ) else {
@@ -63,15 +73,15 @@ final class Core {
         gd_start(core)
     }
 
-    // ---- events, from the core thread to the main thread ----
+    // ---- from the core thread to the main thread ----
 
-    /// On the core thread.
-    private func post(_ event: Event) {
+    /// On the core thread. An event or an effect the core never hands on is released.
+    private func post(_ delivery: Delivery) {
         lock.lock()
-        if case .shown = event {
-            waiting.removeAll { if case .shown = $0 { return true } else { return false } }
+        if case .event(let event) = delivery, event.type == GD_EVENT_SHOWN {
+            waiting.removeAll { if case .event(let old) = $0 { return old.type == GD_EVENT_SHOWN } else { return false } }
         }
-        waiting.append(event)
+        waiting.append(delivery)
         let schedule = !scheduled
         scheduled = true
         lock.unlock()
@@ -80,84 +90,77 @@ final class Core {
 
     private func deliver() {
         lock.lock()
-        let events = waiting
+        let deliveries = waiting
         waiting = []
         scheduled = false
         lock.unlock()
-        for event in events {
-            if case .shown(let shown) = event { rendered = (shown.revision, shown.view) }
-            receive(event)
+        for delivery in deliveries {
+            if case .event(let event) = delivery {
+                if let shown = event.c.pointee.shown { rendered = (shown.pointee.revision, shown.pointee.view_id) }
+                // A refused edit is one the form will never include.
+                if let refused = event.c.pointee.rejected?.pointee, refused.message == GD_MESSAGE_EDIT,
+                   refused.has_id != 0, let sent = edits[UInt32(refused.id)], sent > 0 {
+                    edits[UInt32(refused.id)] = sent - 1
+                }
+            }
+            receive(delivery)
         }
     }
 
     // ---- messages ----
 
-    func send(_ action: UInt32) {
+    /// Sends an action of the view shown with `send`, the typed function of the action.
+    func send(_ send: Send) {
         guard let rendered else { return }
-        gd_send(core, rendered.revision, rendered.view, action, nil)
+        send(core, rendered.revision, rendered.view)
     }
 
     /// An action whose payload is a `gd_Path`.
-    func send(_ action: UInt32, path: String) {
+    func send(path: String, _ send: (OpaquePointer?, UInt64, gd_view_id, UnsafePointer<gd_Path>?) -> Void) {
         guard let rendered else { return }
         path.withCString { path in
             var payload = gd_Path(path: path)
-            gd_send(core, rendered.revision, rendered.view, action, &payload)
+            send(core, rendered.revision, rendered.view, &payload)
         }
     }
 
-    /// `diff.expand`: the hunk, and the direction (a GD_Direction_ constant) or both ways.
-    func expand(hunk: UInt32, direction: UInt32?) {
+    /// `diff.expand`: the hunk, and the direction or both ways.
+    func expand(hunk: UInt32, direction: gd_Direction?) {
         guard let rendered else { return }
-        var payload = gd_ExpandDiff(hunk: hunk, has_direction: direction == nil ? 0 : 1, direction: direction ?? 0)
-        gd_send(core, rendered.revision, rendered.view, Action.diffExpand, &payload)
+        var payload = gd_ExpandDiff(hunk: hunk, has_direction: direction == nil ? 0 : 1,
+                                    direction: direction ?? GD_Direction_up)
+        gd_send_diff_expand(core, rendered.revision, rendered.view, &payload)
     }
 
     func submitCommit() {
         guard let rendered else { return }
         var payload = gd_CommitSubmit(has_hasChangesHiddenByFilter: 0, hasChangesHiddenByFilter: 0)
-        gd_send(core, rendered.revision, rendered.view, Action.commitSubmit, &payload)
+        gd_send_commit_submit(core, rendered.revision, rendered.view, &payload)
     }
 
-    /// An edit of one text field of a form. `form` is a GD_FORM_ constant; it says which struct
-    /// the fields are.
-    func edit(form: Int, field: String, _ value: String) {
+    /// An edit of one text field of `form` with `edit`, the typed function of the field.
+    func edit(_ form: gd_form_id, _ value: String, _ edit: (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) {
         guard let rendered else { return }
-        value.withCString { value in
-            switch (form, field) {
-            case (GD_FORM_WelcomeConfigureGit, "name"):
-                var fields = gd_IdentityFields(has_name: 1, name: value, has_email: 0, email: nil)
-                gd_edit(core, rendered.revision, UInt32(form), &fields)
-            case (GD_FORM_WelcomeConfigureGit, "email"):
-                var fields = gd_IdentityFields(has_name: 0, name: nil, has_email: 1, email: value)
-                gd_edit(core, rendered.revision, UInt32(form), &fields)
-            case (GD_FORM_AddLocalRepositoryDialog, "path"):
-                var fields = gd_PathFields(has_path: 1, path: value)
-                gd_edit(core, rendered.revision, UInt32(form), &fields)
-            case (GD_FORM_CommitMessageForm, "summary"):
-                var fields = gd_CommitMessageFields(
-                    has_summary: 1, summary: value, has_description: 0, description: nil)
-                gd_edit(core, rendered.revision, UInt32(form), &fields)
-            case (GD_FORM_CommitMessageForm, "description"):
-                var fields = gd_CommitMessageFields(
-                    has_summary: 0, summary: nil, has_description: 1, description: value)
-                gd_edit(core, rendered.revision, UInt32(form), &fields)
-            default:
-                assertionFailure("the form \(form) has no field \(field)")
-            }
-        }
+        edits[form.rawValue, default: 0] += 1
+        value.withCString { edit(core, rendered.revision, $0) }
+    }
+
+    /// Whether `form` includes every edit sent and not refused, so its values are those to show.
+    func includesEdits(_ form: gd_form) -> Bool {
+        form.edits >= edits[form.form_id.rawValue, default: 0]
     }
 
     /// Reports that an effect is done, or failed because of `failure`. None of the effects this
     /// shell runs has a result.
-    func resolve(request: UInt64, op: UInt32, failure: String? = nil) {
+    func resolve(_ effect: Effect, failure: String? = nil) {
+        let request = effect.c.pointee.request_id, op = effect.c.pointee.op_id
         guard let failure else {
             var outcome = gd_outcome(error: nil, result: nil)
             gd_resolve(core, request, op, &outcome)
             return
         }
         failure.withCString { cause in
-            var error = gd_op_error(error_id: UInt32(GD_ERROR_Git_Failed), cause: cause, data: nil)
+            var error = gd_op_error(error_id: GD_ERROR_Git_Failed, cause: cause, data: nil)
             withUnsafePointer(to: &error) { error in
                 var outcome = gd_outcome(error: error, result: nil)
                 gd_resolve(core, request, op, &outcome)
@@ -169,13 +172,9 @@ final class Core {
 
     /// The rows `offset` to `offset + limit` of the diff that is shown. Nil if the view changed
     /// since the event that was rendered. On the main thread only.
-    func diffRows(offset: Int, limit: Int) -> [DiffRow]? {
+    func diffRows(offset: Int, limit: Int) -> Window? {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let rendered else { return nil }
-        guard let window = gd_slice(
-            core, rendered.revision, UInt32(GD_LIST_diffLines), UInt32(offset), UInt32(limit)) else { return nil }
-        defer { gd_free(core, window) }
-        let rows = window.pointee.items?.assumingMemoryBound(to: gd_DiffRow.self)
-        return items(rows, window.pointee.items_len, DiffRow.init)
+        return gd_slice(core, rendered.revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(Window.init)
     }
 }

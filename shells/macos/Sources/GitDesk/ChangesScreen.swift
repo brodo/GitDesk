@@ -1,6 +1,6 @@
 // `ChangesView`: the changed files with what the next commit includes, the diff of the
-// selected file and the commit form. Everything shown is of the last event; a click sends an
-// action and changes nothing here.
+// selected file and the commit form. Everything shown is of the last event, which the screen
+// keeps and reads as the C structs it holds; a click sends an action and changes nothing here.
 
 import AppKit
 import CGitDesk
@@ -10,7 +10,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let core: Core
     /// The last event: what the tables list and which actions are offered.
     private var shown: Shown?
-    private var model: ChangesModel?
+    /// The changed files of its view model, which it holds.
+    private var changed: UnsafeBufferPointer<gd_FileChange> = list(nil, 0)
 
     private let branch = label(bold: true)
     private let notice = errorLabel(identifier: "changes.notice")
@@ -27,12 +28,12 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     init(core: Core) {
         self.core = core
-        let form = Int(GD_FORM_CommitMessageForm)
+        let form = GD_FORM_CommitMessageForm
         summary = FormField(placeholder: "Summary (required)", identifier: "commit.summary") {
-            core.edit(form: form, field: "summary", $0)
+            core.edit(form, $0, gd_edit_CommitMessageForm_summary)
         }
         details = FormField(placeholder: "Description", identifier: "commit.description") {
-            core.edit(form: form, field: "description", $0)
+            core.edit(form, $0, gd_edit_CommitMessageForm_description)
         }
         commit = ActionButton("Commit", identifier: "commit.submit") { core.submitCommit() }
         view = NSView()
@@ -94,46 +95,46 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     func render(_ shown: Shown) {
-        guard case .changes(let model) = shown.model else { return }
+        guard let model = gd_shown_ChangesView(shown.event.c)?.pointee else { return }
         self.shown = shown
-        self.model = model
+        changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
-        branch.stringValue = model.branch.map { "Branch: \($0)" } ?? ""
-        notice.stringValue = model.notice.map { "\($0.op) failed: \($0.cause)" } ?? ""
+        branch.stringValue = optional(model.has_branch, model.branch).map { "Branch: \($0)" } ?? ""
+        notice.stringValue = model.has_notice != 0 ? "\(text(model.notice.op)) failed: \(text(model.notice.cause))" : ""
 
         applying = true
         files.table.reloadData()
-        if let selected = model.files.firstIndex(where: \.selected) {
+        if let selected = changed.firstIndex(where: { $0.selected != 0 }) {
             files.table.selectRowIndexes([selected], byExtendingSelection: false)
         } else {
             files.table.deselectAll(nil)
         }
         applying = false
 
-        diff.render(model.diff, canExpand: shown.can(Action.diffExpand))
-        diff.scroll.isHidden = model.diff == nil || model.diff?.total == 0
-        placeholder.stringValue = ChangesScreen.placeholder(model)
+        let diff = optional(model.has_diff, model.diff)
+        self.diff.render(diff, of: shown, canExpand: shown.can(GD_ACTION_diff_expand))
+        self.diff.scroll.isHidden = (diff?.lines.total ?? 0) == 0
+        placeholder.stringValue = ChangesScreen.placeholder(diff, noFiles: changed.isEmpty)
 
-        if let form = model.form {
-            summary.show(form.values["summary"] ?? "")
-            details.show(form.values["description"] ?? "")
-            formError.stringValue = [form.errors["summary"], form.errors["description"]].compactMap { $0 }
-                .joined(separator: "\n")
+        if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.event.c)?.pointee {
+            let current = core.includesEdits(form)
+            summary.show(optional(fields.has_summary, fields.summary) ?? "", current: current)
+            details.show(optional(fields.has_description, fields.description) ?? "", current: current)
+            formError.stringValue = [GD_FIELD_CommitMessageForm_summary, GD_FIELD_CommitMessageForm_description]
+                .map { note(form.errors, of: form, $0) }.filter { !$0.isEmpty }.joined(separator: "\n")
         }
-        commit.title = model.commitButton ?? "Commit"
-        commit.isEnabled = shown.can(Action.commitSubmit)
-        lastCommit.stringValue = model.lastCommit.map { "Committed: \($0)" } ?? ""
+        commit.title = optional(model.has_commitButton, model.commitButton) ?? "Commit"
+        commit.isEnabled = shown.can(GD_ACTION_commit_submit)
+        lastCommit.stringValue = optional(model.has_lastCommit, model.lastCommit).map { "Committed: \($0)" } ?? ""
     }
 
     /// What the diff pane says when it lists no lines.
-    private static func placeholder(_ model: ChangesModel) -> String {
-        guard let diff = model.diff else {
-            return model.files.isEmpty ? "No local changes" : "Select a file to see its changes"
-        }
-        if diff.total != 0 { return "" }
+    private static func placeholder(_ diff: gd_DiffView?, noFiles: Bool) -> String {
+        guard let diff else { return noFiles ? "No local changes" : "Select a file to see its changes" }
+        if diff.lines.total != 0 { return "" }
         switch diff.content {
-        case UInt32(GD_DiffContent_binary): return "This is a binary file"
-        case UInt32(GD_DiffContent_tooLong): return "This diff is too long to show"
+        case GD_DiffContent_binary: return "This is a binary file"
+        case GD_DiffContent_tooLong: return "This diff is too long to show"
         default: return "No lines changed"
         }
     }
@@ -141,30 +142,29 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     // ---- the file list ----
 
     func numberOfRows(in _: NSTableView) -> Int {
-        model?.files.count ?? 0
+        changed.count
     }
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
-        guard let model, let shown, row < model.files.count else { return nil }
-        let file = model.files[row]
+        guard let shown, row < changed.count else { return nil }
+        let file = changed[row]
         let cell = files.table.makeView(withIdentifier: FileCell.id, owner: nil) as? FileCell ?? FileCell()
-        cell.show(file, canToggle: shown.can(Action.fileToggleInclude)) { [core] in
-            core.send(Action.fileToggleInclude, path: file.path)
+        let path = text(file.path)
+        cell.show(file, canToggle: shown.can(GD_ACTION_changes_file_toggleInclude)) { [core] in
+            core.send(path: path, gd_send_changes_file_toggleInclude)
         }
         return cell
     }
 
     func tableViewSelectionDidChange(_: Notification) {
-        guard !applying, let model, let shown, shown.can(Action.fileSelect) else { return }
+        guard !applying, let shown, shown.can(GD_ACTION_changes_file_select) else { return }
         let row = files.table.selectedRow
-        if row >= 0, row < model.files.count { core.send(Action.fileSelect, path: model.files[row].path) }
+        if row >= 0, row < changed.count { core.send(path: text(changed[row].path), gd_send_changes_file_select) }
     }
 
     private func openMenu(_ row: Int) {
-        guard let model, let shown, row >= 0, row < model.files.count, shown.can(Action.fileContextMenu) else {
-            return
-        }
-        core.send(Action.fileContextMenu, path: model.files[row].path)
+        guard let shown, row >= 0, row < changed.count, shown.can(GD_ACTION_changes_file_contextMenu) else { return }
+        core.send(path: text(changed[row].path), gd_send_changes_file_contextMenu)
     }
 }
 
@@ -226,15 +226,16 @@ final class FileCell: NSTableCellView {
         fatalError("not used")
     }
 
-    func show(_ file: FileChange, canToggle: Bool, toggled: @escaping () -> Void) {
-        include.state = file.included ? .on : .off
+    func show(_ file: gd_FileChange, canToggle: Bool, toggled: @escaping () -> Void) {
+        let name = text(file.path)
+        include.state = file.included != 0 ? .on : .off
         include.isEnabled = canToggle
-        include.setAccessibilityIdentifier("include:\(file.path)")
-        path.stringValue = file.path
-        path.setAccessibilityIdentifier("file:\(file.path)")
+        include.setAccessibilityIdentifier("include:\(name)")
+        path.stringValue = name
+        path.setAccessibilityIdentifier("file:\(name)")
         switch file.kind {
-        case UInt32(GD_ChangeKind_new): (kind.stringValue, kind.textColor) = ("+", .systemGreen)
-        case UInt32(GD_ChangeKind_deleted): (kind.stringValue, kind.textColor) = ("−", .systemRed)
+        case GD_ChangeKind_new: (kind.stringValue, kind.textColor) = ("+", .systemGreen)
+        case GD_ChangeKind_deleted: (kind.stringValue, kind.textColor) = ("−", .systemRed)
         default: (kind.stringValue, kind.textColor) = ("●", .systemOrange)
         }
         self.toggled = toggled
@@ -248,14 +249,18 @@ final class FileCell: NSTableCellView {
 }
 
 /// The rows of a diff in a table that makes views for the rows on screen only. It knows how
-/// many rows the diff has and holds the rows it has read: the first come with the event, the
-/// others from `Core.diffRows` when their row scrolls into view.
+/// many rows the diff has and holds what it read them from: the first rows are of the event,
+/// the others of the windows `Core.diffRows` returns when their row scrolls into view.
 final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let scroll = NSScrollView()
     private let table = NSTableView()
     weak var core: Core?
     private var total = 0
-    private var rows: [Int: DiffRow] = [:]
+    /// The event whose first rows are shown, and those rows.
+    private var shown: Shown?
+    private var first: UnsafeBufferPointer<gd_DiffRow> = list(nil, 0)
+    /// The windows read since, by the index of their first row.
+    private var windows: [Int: Window] = [:]
     private var canExpand = false
     /// The file of the diff: another file starts at the top.
     private var path: String?
@@ -280,14 +285,17 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         scroll.borderType = .noBorder
     }
 
-    func render(_ diff: Diff?, canExpand: Bool) {
-        total = diff?.total ?? 0
-        rows = [:]
-        for (index, row) in (diff?.rows ?? []).enumerated() { rows[index] = row }
+    /// Shows `diff`, which `shown` holds.
+    func render(_ diff: gd_DiffView?, of shown: Shown, canExpand: Bool) {
+        self.shown = shown
+        total = Int(diff?.lines.total ?? 0)
+        first = diff.map { list($0.lines.items, $0.lines.items_len) } ?? list(nil, 0)
+        windows = [:]
         self.canExpand = canExpand
         table.reloadData()
-        if diff?.path != path {
-            path = diff?.path
+        let shownPath = diff.flatMap { optional($0.has_path, $0.path) }
+        if shownPath != path {
+            path = shownPath
             table.scrollRowToVisible(0)
         }
     }
@@ -297,12 +305,13 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     /// The row at `index`, read with its neighbours if the event didn't carry it.
-    private func row(_ index: Int) -> DiffRow? {
-        if let row = rows[index] { return row }
+    private func row(_ index: Int) -> gd_DiffRow? {
+        if index < first.count { return first[index] }
         let offset = index / DiffList.chunk * DiffList.chunk
-        guard let more = core?.diffRows(offset: offset, limit: DiffList.chunk) else { return nil }
-        for (at, row) in more.enumerated() { rows[offset + at] = row }
-        return rows[index]
+        if windows[offset] == nil { windows[offset] = core?.diffRows(offset: offset, limit: DiffList.chunk) }
+        guard let window = windows[offset]?.c.pointee else { return nil }
+        let rows = list(gd_items_diffLines(windows[offset]?.c), window.items_len)
+        return index - offset < rows.count ? rows[index - offset] : nil
     }
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row index: Int) -> NSView? {
@@ -324,7 +333,7 @@ final class DiffCell: NSTableCellView {
     private let up = NSButton(title: "▲", target: nil, action: nil)
     private let down = NSButton(title: "▼", target: nil, action: nil)
     private var hunk: UInt32 = 0
-    private var expand: (UInt32, UInt32?) -> Void = { _, _ in }
+    private var expand: (UInt32, gd_Direction?) -> Void = { _, _ in }
 
     init() {
         super.init(frame: .zero)
@@ -360,36 +369,36 @@ final class DiffCell: NSTableCellView {
     }
 
     /// Shows `row`; a row that could not be read is blank until the next event.
-    func show(_ row: DiffRow?, canExpand: Bool, expand: @escaping (UInt32, UInt32?) -> Void) {
+    func show(_ row: gd_DiffRow?, canExpand: Bool, expand: @escaping (UInt32, gd_Direction?) -> Void) {
         self.expand = expand
         hunk = row?.hunk ?? 0
-        let header = row?.kind == UInt32(GD_DiffRowKind_hunk)
+        let header = row?.kind == GD_DiffRowKind_hunk
         up.isHidden = !header
         down.isHidden = !header
         up.isEnabled = canExpand
         down.isEnabled = canExpand
         up.setAccessibilityIdentifier("expand.up:\(hunk)")
         down.setAccessibilityIdentifier("expand.down:\(hunk)")
-        old.stringValue = row?.oldLine.map(String.init) ?? ""
-        new.stringValue = row?.newLine.map(String.init) ?? ""
+        old.stringValue = row.flatMap { optional($0.has_oldLine, $0.oldLine) }.map(String.init) ?? ""
+        new.stringValue = row.flatMap { optional($0.has_newLine, $0.newLine) }.map(String.init) ?? ""
         let sign: String
         let color: NSColor
         switch row?.kind {
-        case UInt32(GD_DiffRowKind_added)?: (sign, color) = ("+", NSColor.systemGreen.withAlphaComponent(0.18))
-        case UInt32(GD_DiffRowKind_removed)?: (sign, color) = ("-", NSColor.systemRed.withAlphaComponent(0.18))
-        case UInt32(GD_DiffRowKind_hunk)?: (sign, color) = ("", NSColor.systemBlue.withAlphaComponent(0.12))
+        case GD_DiffRowKind_added?: (sign, color) = ("+", NSColor.systemGreen.withAlphaComponent(0.18))
+        case GD_DiffRowKind_removed?: (sign, color) = ("-", NSColor.systemRed.withAlphaComponent(0.18))
+        case GD_DiffRowKind_hunk?: (sign, color) = ("", NSColor.systemBlue.withAlphaComponent(0.12))
         default: (sign, color) = (" ", .clear)
         }
-        line.stringValue = sign + (header ? "" : " ") + (row?.text ?? "") + (row?.noNewline == true ? "  ⏎̸" : "")
+        line.stringValue = sign + (header ? "" : " ") + text(row?.text) + (row?.noNewline == 1 ? "  ⏎̸" : "")
         line.textColor = header ? .secondaryLabelColor : .labelColor
         layer?.backgroundColor = color.cgColor
     }
 
     @objc private func expandUp() {
-        expand(hunk, UInt32(GD_Direction_up))
+        expand(hunk, GD_Direction_up)
     }
 
     @objc private func expandDown() {
-        expand(hunk, UInt32(GD_Direction_down))
+        expand(hunk, GD_Direction_down)
     }
 }

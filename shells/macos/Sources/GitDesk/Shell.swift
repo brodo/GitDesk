@@ -22,8 +22,8 @@ final class Shell: NSObject {
     private let content = NSView()
     private let busy = BusyView()
     /// The main view on screen, with the view it draws.
-    private var screen: (view: UInt32, screen: Screen)?
-    private var sheet: (view: UInt32, sheet: Sheet)?
+    private var screen: (view: gd_view_id, screen: Screen)?
+    private var sheet: (view: gd_view_id, sheet: Sheet)?
     /// The event that was rendered last: what the user sees and acts on.
     private var shown: Shown?
     private var menuOpen = false
@@ -52,36 +52,41 @@ final class Shell: NSObject {
 
     /// The app became active again: the core reads the status again, where it offers to.
     func activated() {
-        if shown?.can(Action.activated) == true { core.send(Action.activated) }
+        if shown?.can(GD_ACTION_app_activated) == true { core.send(gd_send_app_activated) }
     }
 
-    func receive(_ event: Event) {
-        switch event {
-        case .shown(let shown):
+    func receive(_ delivery: Delivery) {
+        guard case .event(let event) = delivery else {
+            if case .effect(let effect) = delivery { core.resolve(effect, failure: Effects.run(effect)) }
+            return
+        }
+        switch event.type {
+        case GD_EVENT_SHOWN:
+            guard let shown = Shown(event) else { return }
             self.shown = shown
             render(shown)
-        case .effect(let request, let op, let effect):
-            core.resolve(request: request, op: op, failure: Effects.run(effect, op: op))
-        case .rejected(let message, let reason, let detail):
+        case GD_EVENT_REJECTED:
             // A stale message is an ordinary race; any other is a bug of this shell.
-            if reason != UInt32(GD_REJECTED_STALE) {
-                NSLog("GitDesk: message %u was refused (%u): %@", message, reason, detail)
-            }
-        case .failed(let cause):
+            guard let refused = event.c.pointee.rejected?.pointee, refused.reason != GD_REJECTED_STALE else { return }
+            NSLog("GitDesk: message %u was refused (%u): %@", refused.message.rawValue, refused.reason.rawValue,
+                  text(refused.detail))
+        case GD_EVENT_FAILED:
             let alert = NSAlert()
             alert.alertStyle = .critical
             alert.messageText = "GitDesk stopped working"
-            alert.informativeText = cause
+            alert.informativeText = text(event.c.pointee.failed?.pointee.cause)
             alert.runModal()
             quit()
-        case .finished:
+        case GD_EVENT_FINISHED:
             quit()
+        default:
+            break
         }
     }
 
     private func render(_ shown: Shown) {
         switch shown.kind {
-        case UInt32(GD_KIND_MAIN):
+        case GD_KIND_MAIN:
             closeSheet()
             if screen?.view != shown.view {
                 let next = makeScreen(shown.view)
@@ -90,7 +95,7 @@ final class Shell: NSObject {
                 screen = (shown.view, next)
             }
             screen?.screen.render(shown)
-        case UInt32(GD_KIND_MENU) where shown.view == View.changedFileMenu:
+        case GD_KIND_MENU where shown.view == GD_VIEW_ChangedFileContextMenu:
             closeSheet()
             openMenu(shown)
         default:
@@ -102,7 +107,7 @@ final class Shell: NSObject {
             }
             sheet?.sheet.render(shown)
         }
-        busy.show(shown.busy.map { name(in: gd_op_names, of: $0) }, over: sheet?.sheet.window.contentView ?? content)
+        busy.show(shown.busy.map { text(gd_op_name($0)) }, over: sheet?.sheet.window.contentView ?? content)
     }
 
     private func closeSheet() {
@@ -111,42 +116,42 @@ final class Shell: NSObject {
         sheet = nil
     }
 
-    private func makeScreen(_ view: UInt32) -> Screen {
+    private func makeScreen(_ view: gd_view_id) -> Screen {
         switch view {
-        case View.welcome: return WelcomeScreen(core: core)
-        case View.noRepositories: return NoRepositoriesScreen(core: core)
-        case View.changes: return ChangesScreen(core: core)
-        case View.startError: return StartErrorScreen(core: core)
+        case GD_VIEW_WelcomeConfigureGit: return WelcomeScreen(core: core)
+        case GD_VIEW_NoRepositoriesView: return NoRepositoriesScreen(core: core)
+        case GD_VIEW_ChangesView: return ChangesScreen(core: core)
+        case GD_VIEW_StartErrorView: return StartErrorScreen(core: core)
         default: return UnbuiltScreen(view: view)
         }
     }
 
-    private func makeSheet(_ view: UInt32) -> Sheet {
+    private func makeSheet(_ view: gd_view_id) -> Sheet {
         switch view {
-        case View.addLocalRepository: return AddLocalRepositorySheet(core: core)
-        case View.errorDialog: return ErrorSheet(core: core)
+        case GD_VIEW_AddLocalRepositoryDialog: return AddLocalRepositorySheet(core: core)
+        case GD_VIEW_ErrorDialog: return ErrorSheet(core: core)
         default: return UnbuiltSheet(core: core, view: view)
         }
     }
 
     // ---- the menu of a changed file ----
 
-    private static let menuItems: [(action: UInt32, title: String)] = [
-        (Action.fileReveal, "Reveal in Finder"),
-        (Action.fileOpenInEditor, "Open in Editor"),
-        (Action.fileOpenDefault, "Open with Default Program"),
-        (Action.fileCopyPath, "Copy File Path"),
-        (Action.fileCopyRelativePath, "Copy Relative File Path"),
+    private static let menuItems: [(action: gd_action_id, title: String, send: Send)] = [
+        (GD_ACTION_file_reveal, "Reveal in Finder", gd_send_file_reveal),
+        (GD_ACTION_file_openInEditor, "Open in Editor", gd_send_file_openInEditor),
+        (GD_ACTION_file_openDefault, "Open with Default Program", gd_send_file_openDefault),
+        (GD_ACTION_file_copyPath, "Copy File Path", gd_send_file_copyPath),
+        (GD_ACTION_file_copyRelativePath, "Copy Relative File Path", gd_send_file_copyRelativePath),
     ]
 
     /// Opens the menu where the pointer is. Closing it without a choice dismisses the view.
     private func openMenu(_ shown: Shown) {
         if menuOpen { return }
         let menu = NSMenu()
-        for entry in Shell.menuItems where shown.can(entry.action) {
+        for (index, entry) in Shell.menuItems.enumerated() where shown.can(entry.action) {
             let item = NSMenuItem(title: entry.title, action: #selector(picked(_:)), keyEquivalent: "")
             item.target = self
-            item.tag = Int(entry.action)
+            item.tag = index
             menu.addItem(item)
         }
         menuOpen = true
@@ -160,7 +165,7 @@ final class Shell: NSObject {
             self.openedMenu = nil
             self.menuOpen = false
             // The action of a chosen item has run by now.
-            if !self.chosen { self.core.send(Action.dismiss) }
+            if !self.chosen { self.core.send(gd_send_dismiss) }
         }
     }
 
@@ -168,7 +173,7 @@ final class Shell: NSObject {
 
     @objc private func picked(_ item: NSMenuItem) {
         chosen = true
-        core.send(UInt32(item.tag))
+        core.send(Shell.menuItems[item.tag].send)
     }
 }
 

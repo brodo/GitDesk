@@ -9,14 +9,15 @@ a storyboard, on the core as `zig build` writes it.
   builds the core, then the package, and wraps the executable as
   `shells/macos/.build/GitDesk.app`; `zig build run` runs it.
 - **One file talks to the core.** `Bridge.swift` owns the `gd_core` and is the only caller of
-  the `gd_` functions. Its two callbacks run on the core thread. Each copies its event or effect
-  into Swift values (`Values.swift`) before it returns, since the event is valid only during
-  the callback, and queues the copy for the main thread.
+  the `gd_` functions that send. Its two callbacks run on the core thread. Each puts its event
+  or effect into an object that owns it (`Values.swift`) and queues the object for the main
+  thread, where the views read its C structs
+  ([ADR 0046](0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
 - **Of the `shown` events that wait, only the newest is kept.** A `shown` is a complete
   snapshot. Effects, refusals and the end of the session are never dropped, and all are
   delivered in the order they came.
 - **Messages carry what was rendered.** The bridge remembers the revision and the view of the
-  `shown` it delivered last and passes them with every `gd_send`, `gd_edit` and `gd_slice`. A
+  `shown` it delivered last and passes them with every send, edit and `gd_slice`. A
   refusal as stale is dropped; any other is logged.
 - **`gd_slice` is called on the main thread only**, when a row of the diff that the event didn't
   carry scrolls into view. The diff list reads 200 rows at a time and forgets them with the
@@ -46,20 +47,17 @@ a storyboard, on the core as `zig build` writes it.
   header is generated from the machine.
 - **Every event to the main thread.** Simple, and a burst of progress would make the main
   thread draw views nobody sees.
-- **Copying on the main thread.** Not possible: the core reuses the memory of an event as soon
-  as the callback returns.
 - **Text fields that own their text.** A field would send its value on submit only. Form rules
   live in the core ([ADR 0005](0005-form-rules-in-core-view-models.md)), so every keystroke is
-  an edit, and the field has to tell the echo of an older keystroke from a value the core set.
+  an edit, and the field tells the echo of an older keystroke from a value the core set by the
+  edits the form counts (ADR 0046).
 - **UI tests with XCUITest or an accessibility driver.** They need an Xcode project or the
   permission to control the computer. The script inside the app needs neither, and can't drive
   what another process draws: the folder picker.
 
 ## Consequences
 
-- The values of an event are copied by hand, one initializer per C struct, and a `const void *`
-  is cast by a `switch` over the id that says what it points to. [TODO.md](../../TODO.md) lists
-  each case and counts the lines.
+- What the shell still writes by hand to read a C struct is listed in [TODO.md](../../TODO.md).
 - While a menu is open, events are still delivered, because the menu is opened from the run
   loop and not from a block of the main queue.
 - AppKit doesn't end an app whose window shows a sheet, so quitting closes the sheet first.

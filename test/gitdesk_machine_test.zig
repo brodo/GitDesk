@@ -78,12 +78,19 @@ test "the header declares every struct as Zig lays it out" {
             try std.testing.expectEqual(@offsetOf(declared, field), @offsetOf(in_c, field));
         structs += 1;
     }
-    try std.testing.expect(structs > 100);
+    try std.testing.expect(structs > 90);
     inline for (uim.abi.function_names) |name| try std.testing.expect(@hasDecl(h, "gd_" ++ name));
     // An int keeps its width, and the names of the ids are there for logging.
     try std.testing.expectEqual(u32, @FieldType(h.gd_LineRange, "from"));
-    try std.testing.expectEqualStrings("ChangesView", std.mem.span(h.gd_view_names[h.GD_VIEW_ChangesView]));
-    try std.testing.expectEqualStrings("AutoFetch", std.mem.span(h.gd_task_names[h.GD_TASK_AutoFetch]));
+    try std.testing.expectEqualStrings("ChangesView", std.mem.span(h.gd_view_name(h.GD_VIEW_ChangesView)));
+    try std.testing.expectEqualStrings("AutoFetch", std.mem.span(h.gd_task_name(h.GD_TASK_AutoFetch)));
+    // A typed function per action, field of a form, and value of an event or an effect.
+    inline for (.{
+        "gd_send_dialog_submit",             "gd_send_changes_file_select", "gd_send_diff_expand",
+        "gd_edit_CommitMessageForm_summary", "gd_form_CommitMessageForm",   "gd_shown_ChangesView",
+        "gd_effect_Op_CopyToClipboard",      "gd_effect_subject",           "gd_items_diffLines",
+        "gd_notify_status",
+    }) |name| try std.testing.expect(@hasDecl(h, name));
 }
 
 test "the header numbers views, operations, actions, forms, notification kinds and lists as the machine does" {
@@ -235,6 +242,10 @@ const EmptyApp = struct {
         return std.mem.zeroes(g.ViewModelOf(view));
     }
 
+    pub fn validate(_: *EmptyApp, _: std.mem.Allocator, comptime form: g.Form) R.Checked(form) {
+        return .{ .fields = .{} };
+    }
+
     fn zeroCase(comptime U: type, tag: std.meta.Tag(U)) U {
         switch (tag) {
             inline else => |t| return @unionInit(U, @tagName(t), std.mem.zeroes(@FieldType(U, @tagName(t)))),
@@ -306,11 +317,16 @@ const FirstEffect = struct {
     op_id: std.atomic.Value(u32) = .init(std.math.maxInt(u32)),
     seen: std.Io.Event = .unset,
 
-    fn onEvent(_: ?*anyopaque, _: *const uim.abi.Event) callconv(.c) void {}
+    fn onEvent(_: ?*anyopaque, event: *const uim.abi.Event) callconv(.c) void {
+        uim.abi.releaseEvent(event);
+    }
 
-    fn onEffect(ctx: ?*anyopaque, _: u64, op_id: u32, _: uim.abi.Shaped, _: uim.abi.Shaped) callconv(.c) void {
+    fn onEffect(ctx: ?*anyopaque, effect: *const uim.abi.Effect) callconv(.c) void {
         const first: *FirstEffect = @ptrCast(@alignCast(ctx.?));
-        first.op_id.store(op_id, .release);
+        defer uim.abi.releaseEffect(effect);
+        // Only the first is noted; the core is destroyed with the others unanswered.
+        if (first.op_id.load(.acquire) != std.math.maxInt(u32)) return;
+        first.op_id.store(effect.op_id, .release);
         first.seen.set(first.io);
     }
 };
