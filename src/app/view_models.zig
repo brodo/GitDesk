@@ -17,7 +17,7 @@ const must = uim.must;
 /// The view model of `view`: its own content, the requests in flight with
 /// their progress as `activity`, and the notice. The form of a view comes
 /// with the event, and what a request is doing with its `running`.
-pub fn of(a: Allocator, comptime view: M.View, app: *App, running: []const core.Running) M.ViewModelOf(view) {
+pub fn of(a: Allocator, comptime view: M.View, app: *const App, running: []const core.Running) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
     var model: Model = content(Model, a, app);
     if (running.len != 0) model.activity = activity(a, running);
@@ -26,7 +26,7 @@ pub fn of(a: Allocator, comptime view: M.View, app: *App, running: []const core.
 }
 
 /// What a view model of the type `Model` shows of the model.
-fn content(comptime Model: type, a: Allocator, app: *App) Model {
+fn content(comptime Model: type, a: Allocator, app: *const App) Model {
     return switch (Model) {
         t.ChangesModel => changes(a, app),
         t.HistoryModel => history(app),
@@ -38,7 +38,7 @@ fn content(comptime Model: type, a: Allocator, app: *App) Model {
     };
 }
 
-fn changes(a: Allocator, app: *App) t.ChangesModel {
+fn changes(a: Allocator, app: *const App) t.ChangesModel {
     const s = app.st();
     const selection = &app.selection;
     const selected: ?[]const u8 = if (selection.file_of == .working) selection.file.get() else null;
@@ -81,7 +81,7 @@ fn changes(a: Allocator, app: *App) t.ChangesModel {
     };
 }
 
-fn history(app: *App) t.HistoryModel {
+fn history(app: *const App) t.HistoryModel {
     const h = &app.history;
     const loaded = app.loadedCommits();
     return .{
@@ -100,14 +100,14 @@ fn history(app: *App) t.HistoryModel {
     };
 }
 
-fn repositories(a: Allocator, app: *App) []const t.RepositoryItem {
+fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
     const paths = app.repositoryList();
     const out = must(a.alloc(t.RepositoryItem, paths.len));
     for (out, paths) |*item, path| item.* = .{ .path = path, .name = app.repositoryName(path) };
     return out;
 }
 
-fn branches(a: Allocator, app: *App) []const t.BranchItem {
+fn branches(a: Allocator, app: *const App) []const t.BranchItem {
     const s = app.st();
     const out = must(a.alloc(t.BranchItem, s.branches.len));
     for (out, s.branches) |*item, name| item.* = .{

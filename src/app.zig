@@ -17,7 +17,9 @@
 //!
 //! Each hook is called for one operation, view, form or list, known at
 //! compile time, with the types of that one. The calls in flight are the
-//! runtime's: `state` and `viewModel` are handed them.
+//! runtime's: `state` and `viewModel` are handed them. The hooks that only
+//! read (`state`, `subject`, `viewModel`, `slice`, `doing`, `validate`) take
+//! `*const App`, and so do the functions they call.
 //!
 //! No IO happens here. Git facts arrive as data: a `Status` snapshot from the
 //! `Git.Status` that ends most operations (types.zig). A repository is
@@ -262,7 +264,7 @@ pub const App = struct {
 
     // ---- hooks: the live state ----
 
-    pub fn state(app: *App, _: Allocator, running: []const Running) t.State {
+    pub fn state(app: *const App, _: Allocator, running: []const Running) t.State {
         const s = app.st();
         const commit = app.selectedCommit();
         const acts_on = app.menu_branch.get() orelse s.branch;
@@ -312,14 +314,14 @@ pub const App = struct {
     /// The values of `form` as the model holds them, checked against the
     /// model as it is now. The runtime asks for the form of the top view,
     /// which is open.
-    pub fn validate(app: *App, a: Allocator, comptime form: M.Form) Rt.Checked(form) {
+    pub fn validate(app: *const App, a: Allocator, comptime form: M.Form) Rt.Checked(form) {
         const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
         return forms.validate(a, form, app.facts(), values);
     }
 
     /// Checks the form the call of `op` submits again, as the request is
     /// built (ADR 0005). The error to fail with, if it is not valid.
-    fn recheck(app: *App, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
+    fn recheck(app: *const App, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
         const form = submitted orelse switch (op) {
             // A commit confirmed in a dialog is still made from the commit message.
             .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
@@ -400,7 +402,7 @@ pub const App = struct {
     /// A call acts on the repository that was current when it was made, if
     /// any. One that opens, makes or forgets a repository acts on that one,
     /// and one that reads or writes git's global config on that config.
-    pub fn subject(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
+    pub fn subject(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
         const named: ?[]const u8 = switch (op) {
             .@"Op.LoadAppState", .@"Op.CompleteWelcome", .@"Op.SaveAppSettings" => return .{ .globalConfig = true },
             .@"Op.SwitchRepository", .@"Op.RemoveRepository" => call.request.?.repository,
@@ -601,7 +603,7 @@ pub const App = struct {
     }
 
     pub fn viewModel(
-        app: *App,
+        app: *const App,
         a: Allocator,
         comptime view: M.View,
         _: M.ViewParamsOf(view),
@@ -613,7 +615,7 @@ pub const App = struct {
     /// A window of a long list: the commits loaded so far, or the rows of
     /// the diff that is shown. The view model says how many there are.
     pub fn slice(
-        app: *App,
+        app: *const App,
         a: Allocator,
         comptime view: M.View,
         comptime list: M.List,

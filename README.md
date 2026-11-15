@@ -67,7 +67,9 @@ further along than the shell.
   ([ADR 0017](docs/adr/0017-how-a-value-crosses-the-c-abi.md),
   [ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)). A hook
   of an app core is called for one operation, view, list or form with the types of that one
-  ([ADR 0039](docs/adr/0039-a-hook-is-called-with-the-types-of-its-case.md)); a call carries
+  ([ADR 0039](docs/adr/0039-a-hook-is-called-with-the-types-of-its-case.md)), and a hook that
+  only reads, such as `viewModel`, on a `*const` app core
+  ([ADR 0062](docs/adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md)); a call carries
   its request and the action behind it, as one of the actions that can reach its operation,
   and `step` is handed each effect that ended and may refuse its result. The calls of one
   subject run one at a time. `send` in Zig takes the payload of its action

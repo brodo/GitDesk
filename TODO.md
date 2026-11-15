@@ -126,10 +126,6 @@ below them.
 - [ ] **Record and replay a message log.** The runtime plus an app core is deterministic, which
   the simulator relies on, but nothing records the messages of a session or replays them, as a
   bug report would need.
-- [ ] **Reading hooks on a const app core**
-  ([ADR 0062](docs/adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md)). `App.of` calls
-  `state`, `viewModel`, `validate`, `doing`, `slice` and `subject` on a `*T`, and GitDesk's
-  take `*App`: that they change nothing is only said.
 - [ ] **Layers by name, not by type.** `uim.layers` reads the names a file uses. A value of
   `std.Io` that reaches a pure layer under another name, or IO behind a function pointer, is
   not seen ([ADR 0059](docs/adr/0059-a-test-checks-the-layers-from-the-source.md)).

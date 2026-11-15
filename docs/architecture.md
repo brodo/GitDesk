@@ -423,6 +423,11 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   it out again from the model, which may have changed while the call ran. What a call found on
   the way, such as the top of the working tree of a folder or the error a command failed with,
   the app core keeps by the call's id until the call ends.
+- **The hooks that only read take `*const App`**: `state`, `viewModel`, `validate`, `doing`,
+  `slice` and `subject`, and the functions they call, down to the view models of
+  `app/view_models.zig` and the checks of `app/forms.zig`. The forms are read through
+  `FormStore.get`. What is worth keeping is kept by a hook that changes the model, such as
+  `step` ([ADR 0062](adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md)).
 - **Which action led to an operation** is `call.action`, an enum of the actions that can
   reach that operation. The request builders and the steps switch over it without an `else`,
   so an action that newly reaches an operation doesn't compile until it is handled.

@@ -262,7 +262,7 @@ const World = struct {
 const EmptyApp = struct {
     const R = uim.Runtime(g);
 
-    pub fn state(_: *EmptyApp, _: std.mem.Allocator, _: []const R.Running) R.State {
+    pub fn state(_: *const EmptyApp, _: std.mem.Allocator, _: []const R.Running) R.State {
         return std.mem.zeroes(R.State);
     }
 
@@ -284,12 +284,12 @@ const EmptyApp = struct {
         return @unionInit(g.Next(op), effects[0], uim.typed.blank(Request));
     }
 
-    pub fn subject(_: *EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) g.Subject {
+    pub fn subject(_: *const EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) g.Subject {
         return std.mem.zeroes(g.Subject);
     }
 
     pub fn viewModel(
-        _: *EmptyApp,
+        _: *const EmptyApp,
         _: std.mem.Allocator,
         comptime view: g.View,
         _: g.ViewParamsOf(view),
@@ -298,7 +298,7 @@ const EmptyApp = struct {
         return uim.typed.blank(g.ViewModelOf(view));
     }
 
-    pub fn validate(_: *EmptyApp, _: std.mem.Allocator, comptime form: g.Form) R.Checked(form) {
+    pub fn validate(_: *const EmptyApp, _: std.mem.Allocator, comptime form: g.Form) R.Checked(form) {
         return .{ .fields = .{} };
     }
 
