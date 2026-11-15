@@ -3,7 +3,6 @@
 //! are those of docs/ux/ui-catalog.md, and the types of the values are in
 //! types.zig. `M` is the machine as the core runs it.
 
-const std = @import("std");
 const uim = @import("uim");
 pub const types = @import("types.zig");
 pub const texts = @import("texts.zig");
@@ -485,7 +484,11 @@ pub const machine: uim.Machine = .{
             .kind = .menu,
             .view_model = t.ViewModel,
             .actions = &.{
-                .{ .name = .@"commitOptions.toggle", .do = .to(.@"Op.SetCommitOption"), .payload = t.CommitOptionToggle },
+                .{
+                    .name = .@"commitOptions.toggle",
+                    .do = .to(.@"Op.SetCommitOption"),
+                    .payload = t.CommitOptionToggle,
+                },
                 .{ .name = .dismiss, .do = .back },
             },
         },
@@ -1469,16 +1472,16 @@ pub const machine: uim.Machine = .{
 /// The machine as the runtime, the host and the C ABI run it. A machine with
 /// a mistake doesn't compile.
 pub const M = uim.Compiled(machine);
-const View = M.View;
-const ViewParams = M.ViewParams;
-const Context = M.Context;
-const Payload = M.Payload;
+pub const View = M.View;
+pub const ViewParams = M.ViewParams;
+pub const Context = M.Context;
+pub const Payload = M.Payload;
 
 /// The conditions the machine names. Each takes what it reads, in the order
 /// state, top view, params, payload, error.
 pub const conditions = struct {
     /// Does the top view hold the param `name`?
-    fn holds(params: ViewParams, comptime param: @TypeOf(.name)) bool {
+    fn holds(comptime param: @TypeOf(.name), params: ViewParams) bool {
         const name = @tagName(param);
         switch (params) {
             inline else => |p| {
@@ -1549,7 +1552,7 @@ pub const conditions = struct {
     }
 
     pub fn hasPath(_: *const State, _: View, params: ViewParams) bool {
-        return holds(params, .path);
+        return holds(.path, params);
     }
 
     pub fn branchPublished(s: *const State) bool {
@@ -1561,7 +1564,7 @@ pub const conditions = struct {
     }
 
     pub fn hasSha(_: *const State, _: View, params: ViewParams) bool {
-        return holds(params, .sha);
+        return holds(.sha, params);
     }
 
     pub fn commitHasTag(s: *const State) bool {
