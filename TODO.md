@@ -28,11 +28,13 @@ below them.
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
   through `uim.Host` with the fake git on threads yet.
-- [ ] **Hold the fake git to the executors**
-  ([ADR 0059](docs/adr/0059-the-fake-git-is-held-to-the-real-executors.md)). Nothing compares
-  what the fake git of `test/gitdesk_world.zig` answers with what the executors do: there is no
-  `test/world_git_test.zig`, the world's repositories start in memory only, and a change from
-  outside is not a value.
+- [ ] **The steps of an operation in the app core**
+  ([ADR 0059](docs/adr/0059-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+  An operation makes one request and its executor does every step, so no journey and no seed
+  runs the order of a commit: the fake git of `test/gitdesk_world.zig` does it a second time.
+  The library has no effects, no `step` hook and no order of calls by subject. Spike the types
+  of `step` on a small machine in `uim/test/` first. ADR 0003, 0007, 0010, 0032 and 0042 and
+  the docs are brought in line when it is built.
 
 ### Open questions
 
