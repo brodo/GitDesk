@@ -8,11 +8,12 @@
 //! command's error, as `Git.MergeConflict` where the status has conflicts and
 //! the operation can stop at them. What a step asks for is read from
 //! `call.request`, which `prepare` made once, and from what the call found on
-//! the way (`Kept`), never from a model that changed while it ran.
+//! the way, which it keeps in `call.kept` (`Kept`), never from a model that
+//! changed while it ran.
 
 const std = @import("std");
-const Allocator = std.mem.Allocator;
 const uim = @import("uim");
+const gitdesk = @import("gitdesk_machine");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const check = @import("check.zig");
@@ -24,45 +25,29 @@ const OpError = Rt.OpError;
 const must = uim.must;
 const eql = core.eql;
 
-/// What a call keeps between its steps, until it ends.
-pub const Kept = struct {
-    arena: std.heap.ArenaAllocator,
-    /// How many of its commands ended with a result.
-    taken: u32 = 0,
-    /// The status that ends the call was read.
-    status_read: bool = false,
-    /// The error a command failed with: the operation fails with it once the status is read.
-    failure: ?OpError = null,
-    /// The working tree the call found or made: the top of a folder, a new repository.
-    top: ?[]const u8 = null,
-    /// Op.LoadAppState: the repositories that may still open, the first of them being read.
-    candidates: []const []const u8 = &.{},
-
-    fn dupe(kept: *Kept, text: []const u8) []const u8 {
-        return must(kept.arena.allocator().dupe(u8, text));
-    }
-};
+/// What a call of an operation with effects keeps between its steps: the
+/// `keeps` of each such operation.
+pub const Kept = gitdesk.Kept;
 
 /// The next step of a call of `op`, once `last` ended (null for the first).
-pub fn next(app: *App, comptime op: M.Operation, call: Rt.Call(op), last: ?M.Last(op)) M.Next(op) {
-    const ended = last orelse return first(app, op, call);
-    const kept = app.kept(call.id);
+pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
+    const ended = last orelse return first(op, call);
     switch (ended) {
         inline else => |outcome, tag| {
             const effect = @field(M.Effect, @tagName(tag));
             switch (outcome) {
                 .result => |result| {
                     if (check.problem(result)) |why| return .{ .fail = .{ .name = .@"Result.Invalid", .cause = why } };
-                    return succeeded(app, op, call, kept, effect, result);
+                    return succeeded(app, op, call, effect, result);
                 },
-                .failure => |err| return stepFailed(op, call, kept, effect, err),
+                .failure => |err| return stepFailed(op, call, effect, err),
             }
         },
     }
 }
 
 /// The first step: the first command, or the status, or nothing at all.
-fn first(app: *App, comptime op: M.Operation, call: Rt.Call(op)) M.Next(op) {
+fn first(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     if (comptime @typeInfo(M.EffectOf(op)).@"enum".field_names.len == 0) return .done;
     if (comptime actsOnCurrent(op)) {
         const subject = call.subject orelse return noRepository(op);
@@ -72,8 +57,12 @@ fn first(app: *App, comptime op: M.Operation, call: Rt.Call(op)) M.Next(op) {
     if (op == .@"Op.LoadCompare") {
         if (call.request.?.branch == null) return .done;
     }
-    const kept = app.kept(call.id);
-    return command(op, call, kept, 0) orelse status(op, call, kept) orelse .done;
+    return command(op, call, 0) orelse status(op, call) orelse .done;
+}
+
+/// `text`, copied to live as long as the call.
+fn keep(comptime op: M.Operation, call: Rt.StepCall(op), text: []const u8) []const u8 {
+    return must(call.keep.dupe(u8, text));
 }
 
 fn noRepository(comptime op: M.Operation) M.Next(op) {
@@ -84,15 +73,15 @@ fn noRepository(comptime op: M.Operation) M.Next(op) {
 fn succeeded(
     app: *App,
     comptime op: M.Operation,
-    call: Rt.Call(op),
-    kept: *Kept,
+    call: Rt.StepCall(op),
     comptime effect: M.Effect,
     result: M.ResultOf(effect),
 ) M.Next(op) {
+    const kept = call.kept;
     const dropped = app.dropped(op, call.subject);
     if (effect == .@"Git.Status") {
         kept.status_read = true;
-        if (!dropped) takeStatus(app, op, call, kept, result);
+        if (!dropped) takeStatus(app, op, call, result);
         if (kept.failure) |failure| return .{ .fail = conflictOr(op, failure, result) };
         // What a refresh reads beside the status: the diff that is shown, if its file is still a change.
         if (op == .@"Op.RefreshStatus") if (!dropped) if (call.request.?.diff) |diff| if (diff.path) |path| {
@@ -100,32 +89,27 @@ fn succeeded(
         };
         return .done;
     }
-    if (!dropped) fold(app, op, call, kept, effect, result);
-    if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call, kept) orelse .done;
+    if (!dropped) fold(app, op, call, effect, result);
+    if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
     kept.taken += 1;
     if (kept.status_read) return .done;
-    return command(op, call, kept, kept.taken) orelse status(op, call, kept) orelse .done;
+    return command(op, call, kept.taken) orelse status(op, call) orelse .done;
 }
 
 /// A step ended with `err`. A command's error waits until the status it left is read.
-fn stepFailed(
-    comptime op: M.Operation,
-    call: Rt.Call(op),
-    kept: *Kept,
-    comptime effect: M.Effect,
-    err: OpError,
-) M.Next(op) {
+fn stepFailed(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect, err: OpError) M.Next(op) {
+    const kept = call.kept;
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
         if (op == .@"Op.LoadAppState" and err.name == .@"Git.Failed") {
             kept.candidates = kept.candidates[1..];
-            return status(op, call, kept) orelse .done;
+            return status(op, call) orelse .done;
         }
         return .{ .fail = kept.failure orelse err };
     }
     if (kept.status_read) return .{ .fail = err };
-    kept.failure = .{ .name = err.name, .cause = kept.dupe(err.cause) };
-    return status(op, call, kept) orelse .{ .fail = err };
+    kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
+    return status(op, call) orelse .{ .fail = err };
 }
 
 /// The error a call fails with after the status `after` was read: a conflict
@@ -140,9 +124,10 @@ fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status) OpErr
 
 /// The `i`-th command of a call of `op`, beside the status that ends it;
 /// null once there are no more.
-fn command(comptime op: M.Operation, call: Rt.Call(op), kept: *Kept, i: u32) ?M.Next(op) {
+fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) {
     const N = M.Next(op);
     const r = call.request.?;
+    const kept = call.kept;
     const steps: []const ?N = switch (op) {
         .@"Op.LoadAppState" => &.{ .@"State.Read", .@"Git.Identity" },
         .@"Op.CompleteWelcome" => &.{
@@ -164,7 +149,7 @@ fn command(comptime op: M.Operation, call: Rt.Call(op), kept: *Kept, i: u32) ?M.
         // git init, then a README and a first commit if the form asks for one.
         .@"Op.CreateRepository" => &.{
             .{ .@"Git.Init" = .{ .path = r.path } },
-            if (r.readme) .{ .@"File.Write" = .{ .path = "README.md", .text = readme(kept, r) } } else null,
+            if (r.readme) .{ .@"File.Write" = .{ .path = "README.md", .text = readme(op, call, r) } } else null,
             if (r.readme) .{ .@"Git.Add" = .{ .paths = &.{"README.md"} } } else null,
             if (r.readme) .{ .@"Git.Commit" = .{
                 .summary = "Initial commit",
@@ -271,8 +256,9 @@ fn command(comptime op: M.Operation, call: Rt.Call(op), kept: *Kept, i: u32) ?M.
 /// The status that ends a call of `op`, once its commands ended: of the
 /// repository it acts on or makes current. Null for an operation without one,
 /// and once it was read.
-fn status(comptime op: M.Operation, call: Rt.Call(op), kept: *Kept) ?M.Next(op) {
+fn status(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     if (comptime !@hasField(M.Next(op), "Git.Status")) return null;
+    const kept = call.kept;
     if (kept.status_read) return null;
     const repository: ?[]const u8 = switch (op) {
         .@"Op.LoadAppState" => if (kept.candidates.len != 0) kept.candidates[0] else null,
@@ -286,9 +272,9 @@ fn status(comptime op: M.Operation, call: Rt.Call(op), kept: *Kept) ?M.Next(op) 
 }
 
 /// The README of a new repository: its name, and the description of the form.
-fn readme(kept: *Kept, r: t.CreateRepositoryRequest) []const u8 {
-    const a = kept.arena.allocator();
-    const name = std.fs.path.basename(kept.top orelse r.path);
+fn readme(comptime op: M.Operation, call: Rt.StepCall(op), r: t.CreateRepositoryRequest) []const u8 {
+    const a = call.keep;
+    const name = std.fs.path.basename(call.kept.top orelse r.path);
     if (r.description.len != 0) return must(a.print("# {s}\n\n{s}\n", .{ name, r.description }));
     return must(a.print("# {s}\n", .{name}));
 }
@@ -298,11 +284,11 @@ fn readme(kept: *Kept, r: t.CreateRepositoryRequest) []const u8 {
 fn fold(
     app: *App,
     comptime op: M.Operation,
-    call: Rt.Call(op),
-    kept: *Kept,
+    call: Rt.StepCall(op),
     comptime effect: M.Effect,
     result: M.ResultOf(effect),
 ) void {
+    const kept = call.kept;
     switch (effect) {
         .@"State.Read" => {
             const saved: t.SavedState = result;
@@ -313,15 +299,15 @@ fn fold(
             app.hide_whitespace = saved.diff.hideWhitespace;
             // The repository that was current is tried first, then the others in their order.
             var candidates: std.ArrayList([]const u8) = .empty;
-            const ka = kept.arena.allocator();
-            if (saved.current) |last| must(candidates.append(ka, kept.dupe(last)));
+            if (saved.current) |last| must(candidates.append(call.keep, keep(op, call, last)));
             for (saved.repositories) |path| {
-                if (saved.current == null or !eql(saved.current.?, path)) must(candidates.append(ka, kept.dupe(path)));
+                if (saved.current == null or !eql(saved.current.?, path))
+                    must(candidates.append(call.keep, keep(op, call, path)));
             }
             kept.candidates = candidates.items;
         },
         .@"Git.Identity" => app.identity.setMaybe(app.gpa, result.identity),
-        .@"Git.TopLevel", .@"Git.Init" => kept.top = kept.dupe(result.path),
+        .@"Git.TopLevel", .@"Git.Init" => kept.top = keep(op, call, result.path),
         .@"State.Forget" => if (op == .@"Op.RemoveRepository") repositoryRemoved(app, call.request.?),
         .@"State.Rename" => if (op == .@"Op.SetRepositoryAlias") {
             setAlias(app, call.request.?.repository, call.request.?.alias);
@@ -349,9 +335,9 @@ fn fold(
 
 /// The status that ends a call. An operation that makes a repository
 /// current makes it so first, unless a command of it failed.
-fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.Call(op), kept: *Kept, s: t.Status) void {
+fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
     const read = call.step.?.@"Git.Status".repository;
-    if (kept.failure == null) switch (op) {
+    if (call.kept.failure == null) switch (op) {
         .@"Op.LoadAppState" => app.setCurrent(read),
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
@@ -364,7 +350,7 @@ fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.Call(op), kept: *Kep
 }
 
 /// What a call that is done changes in the model beside what its steps brought.
-pub fn finished(app: *App, comptime op: M.Operation, call: Rt.Call(op)) void {
+pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     switch (op) {
         .@"Op.LoadCompare" => switch (call.action) {
             .@"compare.branch.select" => {},
@@ -530,7 +516,7 @@ fn diffRefreshed(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) v
 }
 
 /// Which files the next commit includes. Lines and hunks are not modelled.
-fn partialSelection(app: *App, call: Rt.Call(.@"Op.UpdatePartialSelection")) void {
+fn partialSelection(app: *App, call: Rt.StepCall(.@"Op.UpdatePartialSelection")) void {
     const gpa = app.gpa;
     const excluded = app.excluded.get() orelse &.{};
     var left_out: std.ArrayList([]const u8) = .empty;

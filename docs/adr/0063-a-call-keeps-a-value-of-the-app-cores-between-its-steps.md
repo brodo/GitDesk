@@ -10,14 +10,18 @@ keeps every call in one table, with its request and the effect it waits for.
 - **An operation names the type of what its calls keep,** with `keeps`, as it names `request`
   and says `subject`. `M.KeptOf(op)` is that type, and `void` for an operation without one.
   Every field of it has a default: a call starts with `.{}`.
-- **The runtime holds the value on the call.** `step` reads and writes it through `call.kept`,
-  a `*M.KeptOf(op)`. It is there from the first step to the end of the call.
-- **A call has an arena for it.** `call.keep` is an allocator whose memory lives as long as the
-  call: what `step` puts into `call.kept` is copied with it. The runtime frees it when the call
-  ends, with `done`, with an error, or as a call a newer one replaced.
-- **Only `step` writes it.** `doing` and `applyError` get the call with a `*const` to what it
-  kept ([ADR 0062](0062-a-hook-that-only-reads-gets-a-const-app-core.md)). `prepare` runs
-  before the call is made and sees none.
+- **The runtime holds the value on the call.** `step` gets the call as `StepCall(op)` and
+  reads and writes it through `call.kept`, a `*M.KeptOf(op)`. It is there from the first step
+  to the end of the call.
+- **The call's arena holds it.** `call.keep` is an allocator of the arena the call already
+  has, whose memory lives as long as the call: what `step` puts into `call.kept` is copied with
+  it. The runtime frees it when the call ends, with `done`, with an error, or as a call a newer
+  one replaced.
+- **Only `step` writes it.** The other hooks of a call, `doing`, `applyError` and `onProgress`
+  among them, get it as `Call(op)`, whose `kept` is a `?*const M.KeptOf(op)`
+  ([ADR 0062](0062-a-hook-that-only-reads-gets-a-const-app-core.md)). `prepare` runs before
+  the call is made and `subject` before its first step, and both see none, as `applyError`
+  does for a call that was not prepared.
 - **It stays in the core.** It is no part of `running`, crosses no C ABI and needs no C layout
   ([ADR 0055](0055-a-machine-needs-a-c-layout-only-where-the-c-abi-is-built.md)). An executor
   and a shell never see it, and the simulator makes no value of it: it is what `step` wrote.
@@ -41,11 +45,13 @@ keeps every call in one table, with its request and the effect it waits for.
 
 ## Consequences
 
-- GitDesk's `Kept`, `App.calls`, `App.kept`, `freeKept` and `forget` go: the operations name
-  `keeps`, and `src/app/steps.zig` reads `call.kept`.
+- GitDesk's `App.calls`, `App.kept`, `freeKept` and `forget` go: the operations name `Kept`
+  in `keeps`, without an arena of its own, and `src/app/steps.zig` reads `call.kept`.
 - `applyError` frees nothing for a call that was replaced.
 - `doing` in `src/app.zig` reads `call.effect`.
-- A call is larger by its kept value and an arena, which an operation without `keeps` doesn't
-  have.
+- A call is larger by a pointer to its kept value, which an operation without `keeps` never
+  allocates.
+- A function that both `step` and another hook of a call use gets one of two types,
+  `StepCall(op)` or `Call(op)`.
 - `uim/docs/architecture.md` §7.1, "One table", lists what a call kept among what the runtime
   holds, and `uim/docs/ui-machine-format.md` gets `keeps`.

@@ -275,7 +275,7 @@ const EmptyApp = struct {
         _: *EmptyApp,
         _: std.mem.Allocator,
         comptime op: g.Operation,
-        _: R.Call(op),
+        _: R.StepCall(op),
         last: ?g.Last(op),
     ) g.Next(op) {
         const effects = comptime uim.compile.tagNames(g.EffectOf(op));

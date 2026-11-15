@@ -156,8 +156,6 @@ pub const App = struct {
     notice: Held(t.Notice) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
-    /// What each call that has taken a step keeps until it ends, by its id.
-    calls: std.AutoHashMapUnmanaged(u64, *steps.Kept) = .empty,
 
     pub fn create(gpa: Allocator) *App {
         const app = must(gpa.create(App));
@@ -185,9 +183,6 @@ pub const App = struct {
         app.menu_branch.clear();
         app.notice.clear();
         app.forms.deinit();
-        var calls = app.calls.valueIterator();
-        while (calls.next()) |of_call| app.freeKept(of_call.*);
-        app.calls.deinit(app.gpa);
         const gpa = app.gpa;
         gpa.destroy(app);
     }
@@ -414,27 +409,6 @@ pub const App = struct {
 
     // ---- hooks: the steps of a call ----
 
-    /// What the call `id` keeps between its steps, made at its first.
-    pub fn kept(app: *App, id: u64) *steps.Kept {
-        const entry = must(app.calls.getOrPut(app.gpa, id));
-        if (!entry.found_existing) {
-            const made = must(app.gpa.create(steps.Kept));
-            made.* = .{ .arena = .init(app.gpa) };
-            entry.value_ptr.* = made;
-        }
-        return entry.value_ptr.*;
-    }
-
-    fn freeKept(app: *App, of: *steps.Kept) void {
-        of.arena.deinit();
-        app.gpa.destroy(of);
-    }
-
-    /// The call `id` ended: what it kept goes.
-    fn forget(app: *App, id: u64) void {
-        if (app.calls.fetchRemove(id)) |entry| app.freeKept(entry.value);
-    }
-
     /// True if the outcome of a step of `op` says nothing about what is shown
     /// now: the call was made for a repository that is no longer the current
     /// one, or what it was for has since been given up. The operations that
@@ -456,33 +430,36 @@ pub const App = struct {
 
     /// Orders the steps of a call, and folds what each brought into the
     /// model (app/steps.zig). A result that holds what its type can't rule
-    /// out is refused with `Result.Invalid` (ADR 0038).
-    pub fn step(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op), last: ?M.Last(op)) M.Next(op) {
-        var asked = steps.next(app, op, call, last);
+    /// out is refused with `Result.Invalid` (ADR 0038). What a call finds on
+    /// the way it keeps in `call.kept`, which the runtime frees when the call ends.
+    pub fn step(
+        app: *App,
+        _: Allocator,
+        comptime op: M.Operation,
+        call: Rt.StepCall(op),
+        last: ?M.Last(op),
+    ) M.Next(op) {
+        const asked = steps.next(app, op, call, last);
         if (asked == .done) {
             if (!app.dropped(op, call.subject)) {
                 // It worked this time.
                 if (app.notice.get()) |notice| if (eql(notice.op, @tagName(op))) app.notice.clear();
                 steps.finished(app, op, call);
             }
-            app.forget(call.id);
         } else if (asked == .fail) {
-            // What the call kept goes; the cause lives as long as the answer.
-            asked.fail.cause = must(a.dupe(u8, asked.fail.cause));
             app.failed(op, call, asked.fail);
-            app.forget(call.id);
         }
         return asked;
     }
 
     /// An error no step saw: the slot was taken (`Busy`), or a newer call replaced this one.
     pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
-        app.forget(call.id);
         app.failed(op, call, err);
     }
 
-    /// The call of `op` failed with `err`.
-    fn failed(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
+    /// The call of `op` failed with `err`. `call` is a `Rt.Call(op)` or, in
+    /// `step`, a `Rt.StepCall(op)`: its subject, stack, mode and task are read.
+    fn failed(app: *App, comptime op: M.Operation, call: anytype, err: OpError) void {
         if (app.dropped(op, call.subject)) return;
         const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null;
         if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
@@ -594,12 +571,9 @@ pub const App = struct {
     // ---- hooks: view models ----
 
     /// What a call in flight is doing, in the app's words: the `doing` of
-    /// its entry in the event's `running`. `call.step` is the effect it waits for.
+    /// its entry in the event's `running`. `call.effect` is the effect it waits for.
     pub fn doing(_: *const App, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
-        const effect: ?M.Effect = if (call.step) |s| switch (s) {
-            inline else => |_, tag| @field(M.Effect, @tagName(tag)),
-        } else null;
-        return texts.doing(op, effect);
+        return texts.doing(op, call.effect);
     }
 
     pub fn viewModel(

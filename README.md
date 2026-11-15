@@ -71,8 +71,10 @@ further along than the shell.
   only reads, such as `viewModel`, on a `*const` app core
   ([ADR 0062](docs/adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md)); a call carries
   its request and the action behind it, as one of the actions that can reach its operation,
-  and `step` is handed each effect that ended and may refuse its result. The calls of one
-  subject run one at a time. `send` in Zig takes the payload of its action
+  and `step` is handed each effect that ended and may refuse its result; what it finds on the
+  way it keeps on the call, which the runtime frees when the call ends
+  ([ADR 0063](docs/adr/0063-a-call-keeps-a-value-of-the-app-cores-between-its-steps.md)).
+  The calls of one subject run one at a time. `send` in Zig takes the payload of its action
   ([ADR 0047](docs/adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)),
   which has one payload type in the whole machine and reaches the app core in the case of its
   action ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).

@@ -668,8 +668,6 @@ pub const World = struct {
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;
-        if (app.calls.count() != 0)
-            try problems.add("nothing is in flight, but the app core keeps what {d} calls found", .{app.calls.count()});
         const mine_path = app.current.get() orelse return;
         // A step that failed after the saved state changed may leave them apart; the repository the
         // core shows is one on disk, and its status is that of the repository.
