@@ -2,7 +2,7 @@
 
 GitDesk's executors do their git work by running the `git` command line as a child process in
 the repository the request's subject names. The git commands of one repository run one after the
-other, and what GitDesk remembers between sessions is one JSON file in a folder the environment
+other, and what GitDesk remembers between sessions is one JSON file in a folder the shell
 names.
 
 - **git is a child process.** An executor starts `git` through the `Io` of its job, with the
@@ -27,8 +27,9 @@ names.
 - **`AutoFetch` is skipped, not queued.** The task starts only while `remoteStatus` is not
   `busy`, which the machine checks. A fetch that does start waits for its turn like any other
   work, behind a commit for example.
-- **The app's state is `state.json`** in the folder `GITDESK_STATE_DIR` names, or else in
-  GitDesk's folder where the platform keeps the data of an app: `~/Library/Application
+- **The app's state is `state.json`** in the folder the shell names in `gd_CoreSettings`
+  ([ADR 0048](0048-a-core-gets-settings-and-the-environment-and-a-job-needs-no-host.md)), or
+  else in GitDesk's folder where the platform keeps the data of an app: `~/Library/Application
   Support/GitDesk`, `%APPDATA%\GitDesk`, `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk`.
   It holds whether the onboarding is done, the repositories, the current one, their aliases and
   how a diff is shown. The executors read it once and write it whole after each change. The
@@ -52,8 +53,6 @@ names.
   versions sort out the rest. A lock is less code.
 - **Queue `AutoFetch` behind a running remote operation.** It would fetch right after a push or
   a pull, which has just talked to the remote.
-- **Pass the folder of the state to `gd_create`.** It is where a shell would say it, but the
-  library's ABI has no parameter for it, and the environment needs no change to the library.
 - **The state in git's config or in a database.** A file GitDesk writes whole is the least to
   get wrong, and JSON is what `std` reads and writes without a schema.
 
@@ -65,7 +64,7 @@ names.
   pays for them after every operation.
 - The executors are tested against real git in temporary repositories, with an environment in
   which git reads no config of the user.
-- A test, or a shell that wants its own place, sets `GITDESK_STATE_DIR` before `gd_create`.
+- A test, or a shell that wants its own place, names the folder in `gd_CoreSettings`.
 - Snapshot versions start again when the core is created, as the model does.
 - A command of the user in a terminal is not in the queue. git's own locks decide between it and
   GitDesk, and the loser fails with git's message.

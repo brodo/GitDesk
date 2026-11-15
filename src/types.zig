@@ -103,6 +103,13 @@ pub const Subject = struct {
     repository: ?[]const u8 = null,
 };
 
+/// What a shell creates the core with; not the app's settings, which are `Settings`.
+pub const CoreSettings = struct {
+    /// The folder of the app's state, absolute; null for GitDesk's folder
+    /// where the platform keeps the data of an app.
+    stateDir: ?[]const u8 = null,
+};
+
 pub const Progress = struct {
     phase: ?[]const u8 = null,
     percent: ?f64 = null,

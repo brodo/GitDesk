@@ -32,45 +32,49 @@ final class Core {
     /// The edits of each form sent and not refused, by the form's id. Main thread only.
     private var edits: [UInt32: UInt64] = [:]
 
-    /// Nil if the core can't be created.
+    /// Nil if the core can't be created. The app's state lives in the folder `GITDESK_STATE_DIR`
+    /// names, for a test or a run during development, else in GitDesk's folder where macOS keeps
+    /// the data of an app.
     init?() {
-        let box = Unmanaged.passRetained(Box())
-        guard let core = gd_create(
+        func create(_ stateDir: UnsafePointer<CChar>?) -> OpaquePointer? {
+            var settings = gd_CoreSettings(has_stateDir: stateDir == nil ? 0 : 1, stateDir: stateDir)
+            return gd_create(&settings)
+        }
+        let stateDir = ProcessInfo.processInfo.environment["GITDESK_STATE_DIR"]
+        guard let core = stateDir.map({ $0.withCString(create) }) ?? create(nil) else { return nil }
+        self.core = core
+    }
+
+    /// What the callbacks are handed: the core holds the bridge from `start` until `destroy`.
+    private var retained: Unmanaged<Core>?
+    private var destroyed = false
+
+    /// Begins the session.
+    func start() {
+        guard retained == nil, !destroyed else { return }
+        let bridge = Unmanaged.passRetained(self)
+        retained = bridge
+        gd_start(
+            core,
             { context, event in
                 guard let context, let event else { return }
-                Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().core?.post(.event(Event(event)))
+                Unmanaged<Core>.fromOpaque(context).takeUnretainedValue().post(.event(Event(event)))
             },
             { context, effect in
                 guard let context, let effect else { return }
-                Unmanaged<Box>.fromOpaque(context).takeUnretainedValue().core?.post(.effect(Effect(effect)))
+                Unmanaged<Core>.fromOpaque(context).takeUnretainedValue().post(.effect(Effect(effect)))
             },
-            box.toOpaque()
-        ) else {
-            box.release()
-            return nil
-        }
-        self.core = core
-        self.box = box
-        box.takeUnretainedValue().core = self
+            bridge.toOpaque()
+        )
     }
-
-    /// What the callbacks are handed: the core is created before `self` can be.
-    private final class Box {
-        weak var core: Core?
-    }
-
-    private var box: Unmanaged<Box>?
 
     /// Stops the core. No callback runs after it returns. Not from inside a callback.
     func destroy() {
-        guard let box else { return }
+        guard !destroyed else { return }
+        destroyed = true
         gd_destroy(core)
-        box.release()
-        self.box = nil
-    }
-
-    func start() {
-        gd_start(core)
+        retained?.release()
+        retained = nil
     }
 
     // ---- from the core thread to the main thread ----

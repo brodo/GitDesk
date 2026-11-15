@@ -78,7 +78,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/core.zig"),
         .target = target,
         .optimize = optimize,
-        // The environment of the process is read through libc.
+        // The C ABI reads the environment of the process from libc's `environ` (ADR 0048).
         .link_libc = true,
         .pic = true,
         .imports = &.{

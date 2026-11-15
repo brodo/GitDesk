@@ -957,6 +957,7 @@ pub const machine: uim.Machine = .{
     },
     // What a request acts on: the repository that was current when it was made.
     .subject = t.Subject,
+    .settings = t.CoreSettings,
     .operations = &.{
         // Load repositories, settings and the last selected repository.
         .{

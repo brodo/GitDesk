@@ -65,8 +65,9 @@ pub const Options = struct {
     state_dir: []const u8,
 };
 
-/// What the executors share: where git is, the queues of the repositories
-/// and the app's state.
+/// What the executors share: what git inherits, the queues of the
+/// repositories and the app's state. It is the implementation of every
+/// operation of `routed`.
 pub const Executors = struct {
     gpa: Allocator,
     git: git.Git,
@@ -74,23 +75,18 @@ pub const Executors = struct {
     store: store.Store,
     routes: [routed.len]Host.Route,
 
-    pub fn create(gpa: Allocator, io: Io, options: Options) Allocator.Error!*Executors {
+    pub fn create(gpa: Allocator, options: Options) Allocator.Error!*Executors {
         const x = try gpa.create(Executors);
         errdefer gpa.destroy(x);
-        var found = try git.Git.init(gpa, io, options.env);
-        errdefer found.deinit();
+        var inherited = try git.Git.init(gpa, options.env);
+        errdefer inherited.deinit();
         x.* = .{
             .gpa = gpa,
-            .git = found,
+            .git = inherited,
             .queues = .init(gpa),
             .store = try .init(gpa, options.state_dir),
-            .routes = undefined,
+            .routes = Host.routesOf(&routed, x),
         };
-        inline for (routed, &x.routes) |op, *route| {
-            // `Executor.typed` takes an implementation per operation; each is a view of the same executors.
-            const impl: *Exec(op) = @ptrCast(x);
-            route.* = .{ .op = op, .executor = .typed(op, impl) };
-        }
         return x;
     }
 
@@ -100,39 +96,32 @@ pub const Executors = struct {
         x.git.deinit();
         x.gpa.destroy(x);
     }
+
+    /// The executor of `op`.
+    pub fn run(x: *Executors, comptime op: M.Operation, job: *Job, request: M.RequestOf(op)) !M.ResultOf(op) {
+        var work: Work = .{
+            .x = x,
+            .job = job,
+            .io = job.io,
+            .arena = job.arena,
+            .run = .{ .git = &x.git, .io = job.io, .arena = job.arena, .cwd = x.store.dir },
+        };
+        defer work.leave();
+        return perform(op, &work, request) catch |e| switch (e) {
+            error.GitFailed, error.GitNotFound => job.fail(.@"Git.Failed", work.run.cause),
+            error.StateUnreadable => job.fail(.@"Git.Failed", "the file of GitDesk's state can't be read"),
+            error.Conflict => job.fail(
+                @as(M.Failure, .{ .@"Git.MergeConflict" = .{ .status = work.failure_status.? } }),
+                work.run.cause,
+            ),
+            error.Rejected => job.fail(
+                @as(M.Failure, .{ .@"Git.PushRejected" = .{ .status = work.failure_status.? } }),
+                work.run.cause,
+            ),
+            else => |other| other,
+        };
+    }
 };
-
-/// The executor of `op`: the executors, seen as the implementation of that one operation.
-fn Exec(comptime op: M.Operation) type {
-    return opaque {
-        const Self = @This();
-
-        pub fn run(self: *Self, job: *Job, request: M.RequestOf(op)) !M.ResultOf(op) {
-            const x: *Executors = @ptrCast(@alignCast(self));
-            var work: Work = .{
-                .x = x,
-                .job = job,
-                .io = job.io,
-                .arena = job.arena,
-                .run = .{ .git = &x.git, .io = job.io, .arena = job.arena, .cwd = x.store.dir },
-            };
-            defer work.leave();
-            return perform(op, &work, request) catch |e| switch (e) {
-                error.GitFailed, error.GitNotFound => job.fail(.@"Git.Failed", work.run.cause),
-                error.StateUnreadable => job.fail(.@"Git.Failed", "the file of GitDesk's state can't be read"),
-                error.Conflict => job.fail(
-                    @as(M.Failure, .{ .@"Git.MergeConflict" = .{ .status = work.failure_status.? } }),
-                    work.run.cause,
-                ),
-                error.Rejected => job.fail(
-                    @as(M.Failure, .{ .@"Git.PushRejected" = .{ .status = work.failure_status.? } }),
-                    work.run.cause,
-                ),
-                else => |other| other,
-            };
-        }
-    };
-}
 
 fn perform(comptime op: M.Operation, work: *Work, request: M.RequestOf(op)) anyerror!M.ResultOf(op) {
     return switch (op) {
@@ -158,7 +147,7 @@ fn perform(comptime op: M.Operation, work: *Work, request: M.RequestOf(op)) anye
         .@"Op.Push" => remote.push(work, request, .plain),
         .@"Op.ForcePush" => remote.push(work, request, .force),
         .@"Op.PublishBranch" => remote.push(work, request, .publish),
-        else => @compileError("no executor is written for " ++ @tagName(op)),
+        else => @compileError("no executor is written for " ++ @tagName(op) ++ "; it is not in `routed`"),
     };
 }
 

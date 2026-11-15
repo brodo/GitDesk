@@ -8,19 +8,15 @@
 //! on as the cause of a failure and never read.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Environ = std.process.Environ;
 
-/// Where git is and what its commands inherit.
+/// What the commands of git inherit. git is started by its name, and the
+/// `Io` finds it on the `PATH` of the process.
 pub const Git = struct {
-    /// The path of the executable, or `git` if none was found, which fails
-    /// each command as `error.GitNotFound`.
-    exe: []const u8,
     /// The environment of every command.
     env: Environ.Map,
-    gpa: Allocator,
 
     /// What is set on top of the environment git is given.
     const fixed = [_][2][]const u8{
@@ -36,54 +32,19 @@ pub const Git = struct {
     };
 
     /// `env` is the environment of the process, or what a test puts in its
-    /// place; it is copied. git is looked up on its `PATH`.
-    pub fn init(gpa: Allocator, io: Io, env: *const Environ.Map) Allocator.Error!Git {
+    /// place; it is copied.
+    pub fn init(gpa: Allocator, env: *const Environ.Map) Allocator.Error!Git {
         var map = try env.clone(gpa);
         errdefer map.deinit();
         for (fixed) |pair| try map.put(pair[0], pair[1]);
-        const exe = try find(gpa, io, map.get("PATH") orelse default_path);
-        return .{ .exe = exe, .env = map, .gpa = gpa };
+        return .{ .env = map };
     }
 
     pub fn deinit(git: *Git) void {
-        git.gpa.free(git.exe);
         git.env.deinit();
         git.* = undefined;
     }
-
-    /// Whether a git executable was found.
-    pub fn found(git: *const Git) bool {
-        return std.fs.path.isAbsolute(git.exe);
-    }
-
-    const default_path = "/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin";
-    const names: []const []const u8 = if (builtin.os.tag == .windows) &.{ "git.exe", "git.cmd" } else &.{"git"};
-
-    /// The first `git` in the folders of `path`. A command is started by its
-    /// path, since the `Io` of a core may know nothing of the environment.
-    fn find(gpa: Allocator, io: Io, path: []const u8) Allocator.Error![]const u8 {
-        var folders = std.mem.tokenizeScalar(u8, path, std.fs.path.delimiter);
-        while (folders.next()) |folder| {
-            if (!std.fs.path.isAbsolute(folder)) continue;
-            for (names) |name| {
-                const candidate = try std.fs.path.join(gpa, &.{ folder, name });
-                if (Io.Dir.accessAbsolute(io, candidate, .{ .execute = builtin.os.tag != .windows })) |_| {
-                    return candidate;
-                } else |_| gpa.free(candidate);
-            }
-        }
-        return gpa.dupe(u8, "git");
-    }
 };
-
-/// The environment of this process: a library has no `main` that is handed it.
-pub fn processEnviron() Environ {
-    if (builtin.os.tag == .windows) return .{ .block = .global };
-    const all = std.c.environ;
-    var count: usize = 0;
-    while (all[count] != null) count += 1;
-    return .{ .block = .{ .slice = all[0..count :null] } };
-}
 
 pub const Output = struct {
     stdout: []const u8,
@@ -168,12 +129,8 @@ pub const Run = struct {
 
     /// Like `exec`, and fails as `OutputTooLong` once stdout holds more than `limit` bytes.
     pub fn execLimited(r: *Run, args: []const []const u8, limit: usize) Error!Output {
-        if (!r.git.found()) {
-            r.cause = "git was not found on the PATH";
-            return error.GitNotFound;
-        }
         const argv = try r.arena.alloc([]const u8, args.len + 1);
-        argv[0] = r.git.exe;
+        argv[0] = "git";
         @memcpy(argv[1..], args);
 
         var child = std.process.spawn(r.io, .{
@@ -186,6 +143,11 @@ pub const Run = struct {
             .create_no_window = true,
         }) catch |e| switch (e) {
             error.Canceled => return error.Canceled,
+            // Either git or the folder is missing.
+            error.FileNotFound => if (Io.Dir.cwd().access(r.io, r.cwd, .{})) |_| {
+                r.cause = "git was not found on the PATH";
+                return error.GitNotFound;
+            } else |_| return r.fail("git could not be started in {s}: it doesn't exist", .{r.cwd}),
             else => return r.fail("git could not be started in {s}: {t}", .{ r.cwd, e }),
         };
         defer child.kill(r.io);

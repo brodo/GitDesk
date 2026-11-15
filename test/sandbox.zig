@@ -1,8 +1,8 @@
 //! A place for tests with real git: a temporary folder outside every
 //! repository, with an environment in which git reads no config of the
 //! user or of the system and never looks for a repository above the folder.
-//! It holds the executors as a core has them, and runs one the way a host
-//! does, without one. A test that needs git is skipped if there is none on
+//! It holds the executors as a core has them, and runs one on a test job
+//! of the library, without a host. A test that needs git is skipped if there is none on
 //! the `PATH`.
 
 const std = @import("std");
@@ -28,7 +28,6 @@ pub const Sandbox = struct {
     executors: *exec.Executors,
     /// Why the last call of an executor failed.
     failure: ?Host.OpError = null,
-    next_id: u64 = 1,
 
     /// A sandbox with an empty global git config but `init.defaultBranch = main`.
     pub fn create() !*Sandbox {
@@ -76,9 +75,13 @@ pub const Sandbox = struct {
         try cwd.createDirPath(io, try s.path("home"));
         try s.write("gitconfig", "[init]\n\tdefaultBranch = main\n");
 
-        s.executors = try exec.Executors.create(gpa, io, .{ .env = &s.env, .state_dir = s.state_dir });
+        s.executors = try exec.Executors.create(gpa, .{ .env = &s.env, .state_dir = s.state_dir });
         errdefer s.executors.destroy();
-        if (!s.executors.git.found()) return error.SkipZigTest;
+        var version: exec.git.Run = .{ .git = &s.executors.git, .io = io, .arena = a, .cwd = s.root };
+        _ = version.out(&.{"--version"}) catch |e| switch (e) {
+            error.GitNotFound => return error.SkipZigTest,
+            else => return e,
+        };
         return s;
     }
 
@@ -103,7 +106,7 @@ pub const Sandbox = struct {
     /// The executors again, as after a restart of the app: with the state the file holds.
     pub fn restart(s: *Sandbox) !void {
         s.executors.destroy();
-        s.executors = try exec.Executors.create(s.gpa, s.io, .{ .env = &s.env, .state_dir = s.state_dir });
+        s.executors = try exec.Executors.create(s.gpa, .{ .env = &s.env, .state_dir = s.state_dir });
     }
 
     /// The absolute path of `sub` in the sandbox.
@@ -178,41 +181,36 @@ pub const Sandbox = struct {
         _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
     }
 
-    /// Runs the executor of `op` with `request`, for the repository
-    /// `repository`, the way a host does. `error.OpFailed` if the operation
-    /// failed; `failure` then says why.
+    /// A job of `op` with `request`, for the repository `repository`, as a
+    /// host makes one. It records the progress its executor reports.
+    pub fn job(s: *Sandbox, comptime op: M.Operation, repository: ?[]const u8, request: M.RequestOf(op)) *Host.TestJob {
+        return Host.TestJob.create(s.arena(), s.io, op, request, .{ .repository = repository });
+    }
+
+    /// The executor of `op`.
+    pub fn executor(s: *Sandbox, op: M.Operation) !Host.Executor {
+        for (s.executors.routes) |route| if (route.op == op) return route.executor;
+        return error.NotRouted;
+    }
+
+    /// Runs the executor of `op` on `test_job`. `error.OpFailed` if the
+    /// operation failed; `failure` then says why.
+    pub fn runJob(s: *Sandbox, comptime op: M.Operation, test_job: *Host.TestJob) !M.ResultOf(op) {
+        s.failure = null;
+        return test_job.run(op, try s.executor(op)) catch |e| {
+            s.failure = test_job.job.failure;
+            return e;
+        };
+    }
+
+    /// Runs the executor of `op` with `request`, for the repository `repository`.
     pub fn call(
         s: *Sandbox,
         comptime op: M.Operation,
         repository: ?[]const u8,
         request: M.RequestOf(op),
     ) !M.ResultOf(op) {
-        const executor = for (s.executors.routes) |route| {
-            if (route.op == op) break route.executor;
-        } else return error.NotRouted;
-        const job = try s.arena().create(Host.Job);
-        job.* = .{
-            .id = s.next_id,
-            .op = op,
-            .payload = @unionInit(M.Request, @tagName(op), request),
-            .subject = .{ .repository = repository },
-            .arena = s.arena(),
-            .io = s.io,
-            // No host: an executor that reports progress can't be called this way.
-            .host = undefined,
-            .executor = executor,
-            .done = .{ .body = .stop },
-            .arena_state = .init(s.gpa),
-        };
-        s.next_id += 1;
-        s.failure = null;
-        switch (executor.vtable.run(executor.ptr, job)) {
-            .result => |result| return @field(result, @tagName(op)),
-            .failure => |failure| {
-                s.failure = failure;
-                return error.OpFailed;
-            },
-        }
+        return s.runJob(op, s.job(op, repository, request));
     }
 
     /// Expects the call of `op` to fail as `Git.Failed`, and returns why it did.

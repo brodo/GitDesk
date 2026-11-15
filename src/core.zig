@@ -3,9 +3,9 @@
 //! (docs/architecture.md, section 6). `zig build` writes it as
 //! `zig-out/lib/libgitdesk.a`, with its header `zig-out/include/gitdesk.h`.
 //!
-//! `gd_create` takes no settings, so the core reads where its state lives
-//! from the environment: the folder `GITDESK_STATE_DIR` names, or the
-//! folder for GitDesk in the place the platform keeps the data of an app.
+//! A shell creates it with `gd_Settings`: the folder of the app's state, or
+//! none for GitDesk's folder in the place the platform keeps the data of an
+//! app.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -20,9 +20,6 @@ pub const exec = @import("exec/executors.zig");
 pub const M = gitdesk.M;
 const Host = uim.Host(M);
 
-/// The environment variable that names the folder of the app's state.
-pub const state_dir_variable = "GITDESK_STATE_DIR";
-
 /// How often the current repository is fetched in the background.
 pub const auto_fetch_every: Io.Duration = .fromSeconds(5 * 60);
 
@@ -36,15 +33,14 @@ pub const Project = struct {
 
     const auto_fetch = [_]Host.Timer{.{ .task = .AutoFetch, .every = auto_fetch_every }};
 
-    pub fn create(gpa: Allocator, io: Io) !*Project {
-        var env = try exec.git.processEnviron().createMap(gpa);
-        defer env.deinit();
-        const state_dir = try stateDir(gpa, &env);
+    /// `env` is the environment of the process, which git runs in.
+    pub fn create(gpa: Allocator, _: Io, env: *const Environ.Map, settings: M.Settings) !*Project {
+        const state_dir = try stateDir(gpa, env, settings.stateDir);
         defer gpa.free(state_dir);
 
         const project = try gpa.create(Project);
         errdefer gpa.destroy(project);
-        const executors = try exec.Executors.create(gpa, io, .{ .env = &env, .state_dir = state_dir });
+        const executors = try exec.Executors.create(gpa, .{ .env = env, .state_dir = state_dir });
         project.* = .{ .gpa = gpa, .app_core = gitdesk_app.App.create(gpa), .executors = executors };
         return project;
     }
@@ -69,14 +65,19 @@ pub const Project = struct {
 };
 
 pub const StateDirError = error{
+    /// The folder the settings name is not an absolute path.
+    StateDirNotAbsolute,
     /// The environment names no folder a state could live in.
     NoStateDir,
 } || Allocator.Error;
 
-/// The folder of the app's state: the one `GITDESK_STATE_DIR` names, else
+/// The folder of the app's state: `chosen`, which must be absolute, else
 /// GitDesk's folder where the platform keeps the data of an app.
-pub fn stateDir(gpa: Allocator, env: *const Environ.Map) StateDirError![]const u8 {
-    if (absolute(env, state_dir_variable)) |dir| return gpa.dupe(u8, dir);
+pub fn stateDir(gpa: Allocator, env: *const Environ.Map, chosen: ?[]const u8) StateDirError![]const u8 {
+    if (chosen) |dir| {
+        if (!std.fs.path.isAbsolute(dir)) return error.StateDirNotAbsolute;
+        return gpa.dupe(u8, dir);
+    }
     const join = std.fs.path.join;
     switch (builtin.os.tag) {
         .macos => if (absolute(env, "HOME")) |home|
@@ -104,29 +105,25 @@ test {
     _ = exec;
 }
 
-test "the state lives where the environment says, else where the platform keeps an app's data" {
+test "the state lives where the settings say, else where the platform keeps an app's data" {
     const gpa = std.testing.allocator;
     var env: Environ.Map = .init(gpa);
     defer env.deinit();
-    try std.testing.expectError(error.NoStateDir, stateDir(gpa, &env));
+    try std.testing.expectError(error.NoStateDir, stateDir(gpa, &env, null));
 
     const home = if (builtin.os.tag == .windows) "C:\\Users\\ada" else "/home/ada";
     try env.put("HOME", home);
     try env.put("APPDATA", home);
-    const default = try stateDir(gpa, &env);
+    const default = try stateDir(gpa, &env, null);
     defer gpa.free(default);
     try std.testing.expect(std.mem.startsWith(u8, default, home));
     try std.testing.expect(std.ascii.endsWithIgnoreCase(default, "gitdesk"));
 
     const chosen = if (builtin.os.tag == .windows) "D:\\state" else "/tmp/state";
-    try env.put(state_dir_variable, chosen);
-    const named = try stateDir(gpa, &env);
+    const named = try stateDir(gpa, &env, chosen);
     defer gpa.free(named);
     try std.testing.expectEqualStrings(chosen, named);
 
     // A relative path is not a place to keep a state in.
-    try env.put(state_dir_variable, "state");
-    const ignored = try stateDir(gpa, &env);
-    defer gpa.free(ignored);
-    try std.testing.expectEqualStrings(default, ignored);
+    try std.testing.expectError(error.StateDirNotAbsolute, stateDir(gpa, &env, "state"));
 }

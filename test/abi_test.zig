@@ -1,8 +1,8 @@
 //! GitDesk through its C ABI, as a shell reaches it: the functions the
 //! core exports under `gd_`, called through the header `uim-gen` writes,
 //! with the real executors and a real repository. The core is created the
-//! way a shell creates it, so where its state lives and what git reads
-//! come from the environment of the process.
+//! way a shell creates it: with the folder of its state in `gd_CoreSettings`,
+//! and with the environment of the process, which is what git reads.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -15,6 +15,11 @@ const Sandbox = sandbox.Sandbox;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
+
+comptime {
+    // The core exports the gd_ functions the header declares.
+    _ = core;
+}
 
 extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
 extern "c" fn unsetenv(name: [*:0]const u8) c_int;
@@ -140,14 +145,12 @@ const Shell = struct {
     }
 };
 
-/// Sets the environment of the process for one test, and takes it back.
+/// Sets what git reads from the environment of the process for one test, and takes it back.
 const Environment = struct {
-    const names = [_][:0]const u8{
-        core.state_dir_variable, "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_CEILING_DIRECTORIES",
-    };
+    const names = [_][:0]const u8{ "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_CEILING_DIRECTORIES" };
 
     fn set(s: *Sandbox) !void {
-        const values = [names.len][]const u8{ s.state_dir, try s.path("gitconfig"), "1", s.root };
+        const values = [names.len][]const u8{ try s.path("gitconfig"), "1", s.root };
         for (names, values) |name, value| {
             if (setenv(name, try s.arena().dupeSentinel(u8, value, 0), 1) != 0) return error.SetEnvFailed;
         }
@@ -171,11 +174,14 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     defer Environment.restore();
     var shell: Shell = .{ .gpa = std.testing.allocator, .io = s.io, .arena = .init(std.testing.allocator) };
     defer shell.arena.deinit();
-    const gd = h.gd_create(Shell.onEvent, null, &shell) orelse return error.NoCore;
+    // The core copies the environment when it is created.
+    const state_dir = try s.arena().dupeSentinel(u8, s.state_dir, 0);
+    const settings: h.gd_CoreSettings = .{ .has_stateDir = 1, .stateDir = state_dir };
+    const gd = h.gd_create(&settings) orelse return error.NoCore;
     defer h.gd_destroy(gd);
 
     // The first start: the onboarding, whose form the shell fills.
-    h.gd_start(gd);
+    h.gd_start(gd, Shell.onEvent, null, &shell);
     var seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
     try expect(!seen.form_valid);
@@ -189,7 +195,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     h.gd_send_dialog_submit(gd, seen.revision, seen.view);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
-    try expect(try s.exists("state/state.json")); // where the environment says
+    try expect(try s.exists("state/state.json")); // where the settings say
     try expect(std.mem.find(u8, try s.read("gitconfig"), "Ada Lovelace") != null);
 
     // The dialog that adds a repository, with the path a folder picker would give.

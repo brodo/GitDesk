@@ -138,28 +138,29 @@ core as it is; the list decides the next change to `uim/`.
 
 - **A union a machine builds has no readable name.** A payload of the wrong type for an
   action that takes several, such as `dialog.submit`, is a compile error that names
-  `compile.UnionOf(compile.EnumOf(&.{ … }))`, not the action (`uim/src/compile.zig:180`).
+  `compile.UnionOf(compile.EnumOf(&.{ … }))`, not the action (`uim/src/compile.zig:182`).
 
 ### The host and the C ABI
 
-- **`create` takes no settings.** `gd_create` gets the callbacks and a context
-  (`uim/src/abi.zig:426`), and `Project.create` an allocator and an `Io`
-  (`uim/src/abi.zig:446`). So where the app's state lives can't be said by the shell: the core
-  reads the environment variable `GITDESK_STATE_DIR` (`src/core.zig:78`), which a test sets for
-  the whole process.
-- **The `Io` of a core knows no environment.** The ABI creates its `Io.Threaded` without one
-  (`uim/src/abi.zig:436`), so a child process started through it gets an empty environment and
-  is looked up on a default `PATH`. The executors read the environment from libc
-  (`src/exec/git.zig:80`), pass it to every command and look git up themselves
-  (`src/exec/git.zig:64`), and the core links libc for it.
-- **An implementation per operation.** `Executor.typed` wraps a pointer to a type with one
-  `run` (`uim/src/host.zig:188`). GitDesk's 21 executors share one value, so each is an opaque
-  type that is a view of it (`src/exec/executors.zig:106`), and the routes are built with a
-  pointer cast (`src/exec/executors.zig:91`).
-- **A job belongs to a host.** A `Job` holds its host, and `progress` goes through it
-  (`uim/src/host.zig:115`, `:132`). A test that calls one executor builds a job by hand with no
-  host (`test/sandbox.zig:202`), and can't call an executor that reports progress: those are
-  tested through a host and the app core, where the result is seen only as a view model.
+- **A library reads the environment from libc.** A core has no `main` that is handed the
+  environment, so on a POSIX system the C ABI reads libc's `environ` (`uim/src/abi.zig:765`),
+  and a core that doesn't link libc has none. GitDesk's core links libc for that alone; on
+  macOS it is linked anyway.
+- **A child gets the whole environment or none.** `environ_map` of `std.process.spawn` replaces
+  the environment, so to add the variables it sets on purpose GitDesk copies the core's map
+  into one of its own, and again for each repository a piece of work enters, for
+  `GIT_CEILING_DIRECTORIES` (`src/exec/git.zig:116`).
+- **Messages before `start` are the shell's contract.** The callbacks come with `<p>_start`; a
+  message sent before it is queued and its event dropped or, if `start` comes in between,
+  delivered (`uim/src/abi.zig:515`). Nothing refuses it.
+- **An executor's form is told by its parameters.** `Executor.typed` serves one operation or
+  many, depending on whether `run` takes four parameters (`uim/src/host.zig:286`); a `run` with
+  another count is a compile error that names the call, not the rule.
+- **A test job names its operation twice.** `TestJob.create` and `TestJob.run` both take the
+  operation (`uim/src/host.zig:205`, `:227`), and a mismatch is an assertion at run time.
+- **The settings share the namespace of the machine's types.** The header names each struct by
+  its Zig type without its namespace, so GitDesk's settings of the core are `CoreSettings`
+  beside the app's own `Settings` (`src/types.zig:107`).
 
 ### The simulator
 
@@ -191,18 +192,16 @@ other lines own events, effects and windows, and 45 in the message functions of
   whose rows it lists, and the windows it read (`ChangesScreen.swift`, `DiffList`); nothing
   but that keeps a row from pointing into memory that was released.
 - **A refused edit is learnt from the `rejected` event.** The bridge counts the edits it sent
-  per form and takes back one for each refused edit (`Bridge.swift:96`), so that the count
+  per form and takes back one for each refused edit (`Bridge.swift:105`), so that the count
   matches the form's `edits` again.
 - **The view decides which send fits.** `dialog.submit` has `gd_send_dialog_submit` and one send
   per payload type of the views that take one; which applies to the view shown is not checked
   by the compiler, only by the core, which refuses the wrong payload.
 - **A failed effect is built by hand:** a `gd_op_error` with an error id and a `gd_outcome`
-  around it (`Bridge.swift:163`). `gd_resolve_<Op>` exists only for an operation with a
+  around it (`Bridge.swift:167`). `gd_resolve_<Op>` exists only for an operation with a
   result, and none of this shell's effects has one.
 - **The field constants are numbers.** `GD_FIELD_<Form>_<field>` is an anonymous enum, which
   Swift reads as `Int`; nothing ties the constant to the form whose `errors` it indexes.
-- **The context of the callbacks is needed before the object that owns the core exists**, so
-  it is a box that is filled afterwards (`Bridge.swift:58`).
 
 ### The forms of an app core
 

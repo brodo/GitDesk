@@ -604,3 +604,60 @@ test "a created repository has a README and a first commit, if it is asked for" 
     try expectEqual(2, state.repositories.len);
     try expectEqualStrings(without.repository, state.current.?);
 }
+
+/// Expects `job` to have reported progress, the last report at 100% of a phase git names.
+fn expectProgress(comptime op: sandbox.M.Operation, job: *const sandbox.Host.TestJob) !void {
+    const reported = job.progressOf(op);
+    errdefer for (reported) |p| std.debug.print("  {?s} {?d}\n", .{ p.phase, p.percent });
+    try expect(reported.len != 0);
+    for (reported) |p| try expect(p.phase.?.len != 0 and p.percent.? >= 0 and p.percent.? <= 100);
+    try expectEqual(100, reported[reported.len - 1].percent.?);
+}
+
+test "fetch, pull and push report the progress git prints" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    // A bare repository as the remote, and two clones of it.
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "a\n", "Add a");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    const main: t.Branch = .{ .branch = "main" };
+
+    // Push: git writes the objects of the commit to the remote.
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    const push = s.job(.@"Op.Push", repo, main);
+    const pushed = try s.runJob(.@"Op.Push", push);
+    try expectEqual(.{ 0, 0 }, .{ pushed.status.ahead, pushed.status.behind });
+    try expectProgress(.@"Op.Push", push);
+    try expectEqualStrings("Add b\n", try s.git("origin.git", &.{ "log", "-1", "--format=%s", "main" }));
+
+    // Someone else pushes: a fetch receives the commit, a pull merges it.
+    _ = try s.git("other", &.{ "pull", "--quiet", "--no-rebase", "origin", "main" });
+    try s.commitFile("other", "c.txt", "c\n", "Add c");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    const fetch = s.job(.@"Op.Fetch", repo, main);
+    const fetched = try s.runJob(.@"Op.Fetch", fetch);
+    try expectEqual(.{ 0, 1 }, .{ fetched.status.ahead, fetched.status.behind });
+    try expectProgress(.@"Op.Fetch", fetch);
+
+    try s.commitFile("other", "d.txt", "d\n", "Add d");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    const pull = s.job(.@"Op.Pull", repo, main);
+    const pulled = try s.runJob(.@"Op.Pull", pull);
+    try expectEqual(.{ 0, 0 }, .{ pulled.status.ahead, pulled.status.behind });
+    try expect(try s.exists("work/d.txt"));
+    try expectProgress(.@"Op.Pull", pull);
+
+    // A fetch whose request was cancelled runs no git command, and fails as `Cancelled`.
+    const cancelled = s.job(.@"Op.Fetch", repo, main);
+    cancelled.cancel(try s.executor(.@"Op.Fetch"));
+    try std.testing.expectError(error.OpFailed, s.runJob(.@"Op.Fetch", cancelled));
+    try expectEqual(.Cancelled, s.failure.?.name);
+    try expectEqual(0, cancelled.reported.items.len);
+}

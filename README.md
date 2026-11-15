@@ -161,6 +161,8 @@ cc shell.c -Izig-out/include zig-out/lib/libgitdesk.a -o shell
 cc shell.c -Izig-out/include -Lzig-out/lib -lgitdesk -Wl,-rpath,zig-out/lib -o shell
 ```
 
-The core keeps its state in the folder the environment variable `GITDESK_STATE_DIR` names. If
-it is not set, that is `~/Library/Application Support/GitDesk` on macOS, `%APPDATA%\GitDesk` on
-Windows, and `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk` elsewhere.
+A shell creates the core with `gd_create`, whose `gd_CoreSettings` name the folder of the app's
+state. Without one, that is `~/Library/Application Support/GitDesk` on macOS,
+`%APPDATA%\GitDesk` on Windows, and `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk`
+elsewhere. The macOS shell passes the folder the environment variable `GITDESK_STATE_DIR`
+names, if it is set. The callbacks come with `gd_start`.
