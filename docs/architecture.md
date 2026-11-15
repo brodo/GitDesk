@@ -243,10 +243,22 @@ of the process.
 
 ### 5.1 Simulation testing
 
-Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md).
+Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md) and
+[ADR 0069](adr/0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md).
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
-from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` runs 30 seeds of 300 messages:
+from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` explores GitDesk with one
+seed in 2000 rounds of 20 messages (`test/simulation_test.zig`): each round replays the prefix
+of a point, the steps that first reached it, and goes on with random messages from there. The
+test lists the points of the machine it accepts as not reached, as values of `Point`, each group
+with why: the welcome, which the fake git never needs, a form found invalid after its action
+was available, a conflict of another command than the merge of `side`, prompts the world never
+turns off, actions whose condition reads a param their view lacks or that open the view they
+are in, and those no round of this budget reached. It fails on a violation, with the shortest
+steps that still violate, on any other point not reached, and on an accepted point a round
+reached. It runs the exploration on an allocator that checks for leaks without recording a
+stack trace with every allocation, which would cost more than the messages. GitDesk's part of
+it:
 
 - **A fake git** that answers each effect from repositories in memory, each about one command,
   one read or one change of the saved state, on the repository of the call's subject or the one

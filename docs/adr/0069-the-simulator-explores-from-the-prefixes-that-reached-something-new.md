@@ -16,14 +16,17 @@ a session is already kept as steps that replay without the seed.
   - an action a view accepts was sent there while available,
   - a case of a route was taken, or its `otherwise`,
   - an effect was asked for, ended with a result, or ended with an error,
-  - an operation ended, or took one of its error routes, or one of the machine's,
+  - a call of an operation ended without an error, or the operation took one of its error
+    routes,
+  - one of the machine's error routes was taken, by any operation,
   - a task was started,
   - a notification of a kind was sent.
 
   `Simulation(M).points` lists them all, built at compile time from the tables.
 - **The runtime says which way it went.** A view, an action, an effect and its outcome are seen
-  from outside. A case of a route and an error route are not, so a runtime takes an optional
-  `probe`, which it tells each case and each error route it takes. A runtime without one tells
+  from outside. A case of a route, an error route and the end of a call that needed no effect
+  are not, so a runtime takes an optional `probe`, which it tells each case and each error
+  route it takes and each call that ends without an error. A runtime without one tells
   nothing: a host and the C ABI set none.
 - **A prefix is the steps that first reached a point.** When a message reaches a point no
   session reached before, the simulator keeps the steps up to that message, with their
@@ -35,10 +38,11 @@ a session is already kept as steps that replay without the seed.
   messages after it and lets every request finish, with the invariants checked after every
   message as in a random session. `budget.rounds` bounds the rounds; the exploration ends
   before that when every point is reached.
-- **The choices follow what is left.** A prefix is chosen by weight: more for one whose last
-  view has an action that was never sent, less each time it was chosen and found nothing. After
-  the prefix, among the available actions those never sent in their view come first, and an
-  effect is failed first with an error it has not ended with. The rest stays random, so the
+- **The choices follow what is left.** A prefix is chosen by weight: more with each
+  action available at its end that was never sent in that view, less each time it was chosen
+  and found nothing. After the prefix, among the available actions those never sent in their
+  view come first, a `quit` among them, which ends the round, and an effect that has not ended
+  with an error is held and failed first, with an error it has not ended with. The rest stays random, so the
   order of results, the edits and the changes from outside vary as before.
 - **A prefix that replays differently is a violation.** Every step of a prefix applies when it
   is replayed, and its last message reaches its point again: the core is deterministic. A step

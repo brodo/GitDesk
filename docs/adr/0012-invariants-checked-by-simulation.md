@@ -9,6 +9,11 @@ The core is deterministic and its IO is injected, so a random session is cheap t
 failing one is a seed that reproduces it. Hand-written journeys only cover the paths someone
 thought of; the bugs found by review were all combinations nobody had written a journey for.
 
+Beside the random session, which starts at the first view, the simulator explores: it replays
+the steps that first reached each point of the machine and goes on from there, and says which
+points no session reached
+([ADR 0069](0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md)).
+
 ## Considered options
 
 - **Only generic invariants.** They need no specification, but they can't say anything about

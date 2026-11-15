@@ -90,8 +90,10 @@ further along than the shell.
   builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
   and a validator for every form. A request holds everything its steps need
   ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through
-  the runtime without a host and state the steps of each call, and the simulator runs random
-  sessions of it against a fake git that answers each effect on every `zig build test`.
+  the runtime without a host and state the steps of each call, and the simulator explores it
+  against a fake git that answers each effect on every `zig build test`, from the prefixes that
+  reached something new, and fails on a point of the machine no round reached that the test
+  does not accept.
 - **The executors** (`src/exec/`) run real git for the first slice of the app, one effect each:
   the app's saved state, the identity in git's global config, the status of a repository, the
   top of a working tree, a new repository, a file of the working tree, the diff of a file with

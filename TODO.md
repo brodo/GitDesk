@@ -45,6 +45,17 @@ below them.
 - [ ] **The rules of `src/app/check.zig` in a union.** A case is checked by the name of the
   field that holds the union, not by the name of the case, so a string case called `path`
   isn't held to the rule of `path`.
+- [ ] **Points the fake git doesn't reach.** `test/simulation_test.zig` accepts them: the
+  welcome (the world has finished it and has an identity), a conflict of a pull, rebase,
+  cherry-pick, revert, reorder, squash or stash pop (only a merge of `side` conflicts), and the
+  prompts for discarding a stash, checking out a commit and removing a worktree, which
+  `disturb` never turns off.
+- [ ] **Points the exploration's budget leaves out.** 80 points of `unreached` in
+  `test/simulation_test.zig` are reachable as far as anyone knows, most of them with ten times
+  the rounds (about 60 s): actions of context menus and popovers that need a tag, a merge in
+  progress or an unpublished branch, and the tag and reset dialogs. Which of them a round
+  reaches changes with any change to the app core, the machine or the simulator, so the list
+  has to be taken again then (the test prints the points to move).
 
 ### Open questions
 
@@ -164,3 +175,8 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
+- [ ] **Points no session can reach** (open). `Simulation(M).points` has a point for every
+  action a view accepts, also a global one whose condition can't hold in that view: one that
+  reads a `path` or a `sha` the view's params don't have, or one that opens the view it is in.
+  `test/simulation_test.zig` accepts 95 of them by hand. The conditions are code, so the tables
+  can't tell.
