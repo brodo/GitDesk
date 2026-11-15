@@ -11,7 +11,6 @@ pub const App = gitdesk_app.App;
 pub const M = gitdesk_app.M;
 pub const t = gitdesk_app.t;
 pub const Rt = gitdesk_app.Rt;
-pub const formOf = gitdesk_app.formOf;
 const must = uim.must;
 
 /// The repository the journeys start in.
@@ -269,6 +268,14 @@ pub const Journey = struct {
             return error.TestExpectedForm;
         }
         return @field(shown_form.checked, @tagName(f));
+    }
+
+    /// What a shell's busy overlay says while the machine waits for a
+    /// blocking request: the `doing` of that request in the event's
+    /// `running`. Null while nothing blocks.
+    pub fn busy(j: *const Journey) !?[]const u8 {
+        const blocking = (try j.shown()).blocking() orelse return null;
+        return blocking.doing;
     }
 
     /// Is `action` available in the view shown?

@@ -52,6 +52,7 @@ test "a new branch is cleaned, created and checked out" {
     try j.finishWith(.@"Op.CheckoutBranch", on_it);
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("hot-fix", (try j.shown()).view_model.ChangesView.branch.?);
+    try expectEqualStrings("Branch: hot-fix", (try j.shown()).view_model.ChangesView.branchLabel.?);
     try expectEqual(null, j.app.created_branch.get());
     try expect(!j.state().repo.branchIsDefault and !j.state().repo.branchPublished);
 }

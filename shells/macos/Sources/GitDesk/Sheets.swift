@@ -28,11 +28,11 @@ final class AddLocalRepositorySheet: Sheet {
     init(core: Core) {
         self.core = core
         let form = GD_FORM_AddLocalRepositoryDialog
-        let field = FormField(placeholder: "Repository path", identifier: "addLocal.path") {
+        let field = FormField(placeholder: GD_TEXT_repository_path, identifier: "addLocal.path") {
             core.edit(form, $0, gd_edit_AddLocalRepositoryDialog_path)
         }
         path = field
-        add = ActionButton("Add Repository", identifier: "addLocal.submit") { core.send(gd_send_dialog_submit) }
+        add = ActionButton(GD_TEXT_add_repository, identifier: "addLocal.submit") { core.send(gd_send_dialog_submit) }
         add.keyEquivalent = "\r"
         cancel = ActionButton("Cancel", identifier: "addLocal.cancel") { core.send(gd_send_dialog_cancel) }
         cancel.keyEquivalent = "\u{1b}"
@@ -51,8 +51,8 @@ final class AddLocalRepositorySheet: Sheet {
         }
         let fieldRow = row([path.field, choose])
         let stack = column([
-            label("Add Local Repository", size: 15, bold: true),
-            label("Local path", bold: true), fieldRow, error,
+            label(GD_TEXT_add_local_repository, size: 15, bold: true),
+            label(GD_TEXT_local_path, bold: true), fieldRow, error,
             row([NSView(), cancel, add]),
         ], insets: 20)
         path.field.width(360)
@@ -81,7 +81,7 @@ final class ErrorSheet: Sheet {
         cause.isSelectable = true
         cause.setAccessibilityIdentifier("error.cause")
         cause.width(440)
-        window = sheetWindow(column([label("Error", size: 15, bold: true), cause, row([NSView(), ok])], insets: 20),
+        window = sheetWindow(column([label(GD_TEXT_error_title, size: 15, bold: true), cause, row([NSView(), ok])], insets: 20),
                              width: 480)
     }
 

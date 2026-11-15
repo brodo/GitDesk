@@ -29,13 +29,13 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     init(core: Core) {
         self.core = core
         let form = GD_FORM_CommitMessageForm
-        summary = FormField(placeholder: "Summary (required)", identifier: "commit.summary") {
+        summary = FormField(placeholder: GD_TEXT_commit_summary, identifier: "commit.summary") {
             core.edit(form, $0, gd_edit_CommitMessageForm_summary)
         }
-        details = FormField(placeholder: "Description", identifier: "commit.description") {
+        details = FormField(placeholder: GD_TEXT_commit_description, identifier: "commit.description") {
             core.edit(form, $0, gd_edit_CommitMessageForm_description)
         }
-        commit = ActionButton("Commit", identifier: "commit.submit") { core.submitCommit() }
+        commit = ActionButton("", identifier: "commit.submit") { core.submitCommit() }
         view = NSView()
         super.init()
 
@@ -99,8 +99,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         self.shown = shown
         changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
-        branch.stringValue = optional(model.has_branch, model.branch).map { "Branch: \($0)" } ?? ""
-        notice.stringValue = model.has_notice != 0 ? "\(text(model.notice.op)) failed: \(text(model.notice.cause))" : ""
+        branch.stringValue = optional(model.has_branchLabel, model.branchLabel) ?? ""
+        notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
 
         applying = true
         files.table.reloadData()
@@ -114,7 +114,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let diff = optional(model.has_diff, model.diff)
         self.diff.render(diff, of: shown, canExpand: shown.can(GD_ACTION_diff_expand))
         self.diff.scroll.isHidden = model.diffArea != GD_DiffArea_lines
-        placeholder.stringValue = ChangesScreen.placeholder(model.diffArea)
+        placeholder.stringValue = text(gd_DiffArea_text(model.diffArea))
 
         if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.event.c)?.pointee {
             let current = core.includesEdits(form)
@@ -124,23 +124,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                 .map { text(gd_CommitMessageForm_error(shown.c.form, $0)) }.filter { !$0.isEmpty }
                 .joined(separator: "\n")
         }
-        commit.title = optional(model.has_commitButton, model.commitButton) ?? "Commit"
+        commit.title = text(model.commitButton)
         commit.isEnabled = shown.can(GD_ACTION_commit_submit)
-        lastCommit.stringValue = optional(model.has_lastCommit, model.lastCommit).map { "Committed: \($0)" } ?? ""
-    }
-
-    /// What the diff pane says in place of the lines, as the core names it.
-    private static func placeholder(_ area: gd_DiffArea) -> String {
-        switch area {
-        case GD_DiffArea_noChanges: return "No local changes"
-        case GD_DiffArea_nothingSelected: return "Select a file to see its changes"
-        case GD_DiffArea_lines: return ""
-        case GD_DiffArea_binary: return "This is a binary file"
-        case GD_DiffArea_tooLong: return "This diff is too long to show"
-        case GD_DiffArea_noLinesChanged: return "No lines changed"
-        // Swift takes a C enum as open; the header has no other case.
-        default: return ""
-        }
+        lastCommit.stringValue = optional(model.has_lastCommit, model.lastCommit) ?? ""
     }
 
     // ---- the file list ----
@@ -353,7 +339,7 @@ final class DiffCell: NSTableCellView {
         line.lineBreakMode = .byClipping
         line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         line.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        for (button, help) in [(up, "Show more lines above"), (down, "Show more lines below")] {
+        for (button, help) in [(up, GD_TEXT_show_more_above), (down, GD_TEXT_show_more_below)] {
             button.isBordered = false
             button.font = .systemFont(ofSize: 9)
             button.toolTip = help

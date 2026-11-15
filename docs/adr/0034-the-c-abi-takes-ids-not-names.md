@@ -9,11 +9,11 @@ copied it for the label of a rejection, and had a rejection for a name the machi
   it does for views, operations and errors. An id out of range refuses the message.
 - **Events keep the names beside the ids.** `Shown` and the effect callback pass both, so a shell
   can log without a table. `actions` of a `Shown` is a list of ids.
-- **`view_id` of `send` says which view the shell rendered, and nothing of the payload.** The
-  action alone says what the payload points to
-  ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)). The host
-  doesn't compare the id with the top view: `revision` already refuses a message sent for
-  another view stack, and the runtime refuses a payload of another type than the action's.
+- **`send` names no view.** The action alone says what the payload points to
+  ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)),
+  `revision` refuses a message sent for another view stack, and the runtime refuses a payload
+  of another type than the action's
+  ([ADR 0057](0057-a-send-names-no-view-and-the-library-says-a-views-form-and-builds-a-failure-once.md)).
 
 ## Considered options
 

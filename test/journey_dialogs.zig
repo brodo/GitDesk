@@ -166,7 +166,7 @@ test "every view has a view model, and a view with a form holds its values while
         const params = uim.typed.blank(M.ViewParamsOf(view));
         _ = j.app.viewModel(j.arena.allocator(), view, params, &.{});
         j.app.onOpen(view, params);
-        if (comptime journey.formOf(view)) |form| {
+        if (comptime M.formOf(view)) |form| {
             try expect(j.app.forms.get(form) != null);
             _ = j.app.validate(j.arena.allocator(), form);
         }

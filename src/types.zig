@@ -157,6 +157,9 @@ pub const Progress = struct {
     percent: ?f64 = null,
 };
 
+/// A request in flight, with the progress it reported last, which the
+/// event's `running` doesn't carry. What the request is doing is the `doing`
+/// of its entry there.
 pub const InFlight = struct {
     id: u64,
     op: []const u8,
@@ -164,13 +167,17 @@ pub const InFlight = struct {
     progress: ?Progress = null,
 };
 
+/// A concurrent request failed, and no dialog says so.
 pub const Notice = struct {
     op: []const u8,
     task: ?[]const u8 = null,
     @"error": []const u8,
     cause: []const u8,
+    /// What failed and why, in the app's words: "Couldn't load the diff: …".
+    text: []const u8,
 };
 
+/// The view model of a view that shows nothing of its own.
 pub const ViewModel = struct {
     activity: ?[]const InFlight = null,
     notice: ?Notice = null,
@@ -436,6 +443,19 @@ pub const DiffArea = enum {
     tooLong,
     /// The diff of the selected file has no lines, such as an empty new file.
     noLinesChanged,
+
+    /// What the diff area says in place of the rows: nothing for `lines`,
+    /// which shows the rows.
+    pub fn text(area: DiffArea) []const u8 {
+        return switch (area) {
+            .noChanges => "No local changes",
+            .nothingSelected => "Select a file to see its changes",
+            .lines => "",
+            .binary => "This is a binary file",
+            .tooLong => "This diff is too long to show",
+            .noLinesChanged => "No lines changed",
+        };
+    }
 };
 
 pub const Banner = struct {
@@ -447,10 +467,14 @@ pub const ChangesModel = struct {
     activity: ?[]const InFlight = null,
     notice: ?Notice = null,
     branch: ?[]const u8 = null,
+    /// Which branch the changes are on, in words: "Branch: main".
+    branchLabel: ?[]const u8 = null,
     files: ?[]const FileChange = null,
     diff: ?DiffView = null,
     diffArea: DiffArea,
-    commitButton: ?[]const u8 = null,
+    /// The title of the commit button: what a click commits, and where to.
+    commitButton: []const u8,
+    /// The commit just made, while it can be undone, in words: "Committed: Fix it".
     lastCommit: ?[]const u8 = null,
     banner: ?Banner = null,
 };

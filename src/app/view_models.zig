@@ -8,13 +8,15 @@ const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const diffs = @import("diffs.zig");
+const texts = @import("texts.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
 const must = uim.must;
 
-/// The view model of `view`: its own content, the requests in flight as
-/// `activity`, and the notice. The form of a view comes with the event.
+/// The view model of `view`: its own content, the requests in flight with
+/// their progress as `activity`, and the notice. The form of a view comes
+/// with the event, and what a request is doing with its `running`.
 pub fn of(a: Allocator, comptime view: M.View, app: *App, running: []const core.Running) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
     var model: Model = content(Model, a, app);
@@ -61,16 +63,15 @@ fn changes(a: Allocator, app: *App) t.ChangesModel {
     } else null;
     return .{
         .branch = s.branch,
+        .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
         .diff = diff,
         .diffArea = diffs.area(diff, s.changes.len != 0),
-        .commitButton = if (app.amending)
-            "Amend last commit"
-        else if (included == 0)
-            must(a.print("Commit to {s}", .{s.branch}))
+        .commitButton = texts.commitButton(a, app.amending, included, s.branch),
+        .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
+            texts.lastCommit(a, s.commits[0].summary)
         else
-            must(a.print("Commit {d} {s} to {s}", .{ included, if (included == 1) "file" else "files", s.branch })),
-        .lastCommit = if (app.can_undo_commit and s.commits.len != 0) s.commits[0].summary else null,
+            null,
         .banner = if (s.operation) |operation| .{
             .operation = operation,
             .conflicts = @intCast(s.conflicts.len),

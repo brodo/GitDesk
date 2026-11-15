@@ -645,6 +645,9 @@ pub const World = struct {
         }
         if (shown.@"error") |err| if (err.name == .Internal or err.name == .@"Result.Invalid")
             try problems.add("{t} is shown: {s}", .{ err.name, err.cause });
+        // A shell's busy overlay says what the event says a request is doing.
+        for (shown.running) |request| if (request.doing.len == 0)
+            try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{request.op});
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;

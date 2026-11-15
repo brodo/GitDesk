@@ -144,6 +144,7 @@ test "AutoFetch fetches in the background and never navigates" {
     try expectEqualStrings("topic", (try j.form(.CreateBranchDialog)).fields.name.?);
     try expectEqualStrings("AutoFetch", model.notice.?.task.?);
     try expectEqualStrings("offline", model.notice.?.cause);
+    try expectEqualStrings("Couldn't fetch: offline", model.notice.?.text);
     try expectEqual(null, (try j.shown()).@"error");
 
     j.startTask(.AutoFetch);

@@ -120,6 +120,19 @@ test "the header numbers views, operations, actions, forms, notification kinds a
         try std.testing.expectEqual(@backingInt(@field(g.List, name)), @field(h, "GD_LIST_" ++ name));
 }
 
+test "the header has the app's texts and the text of each diff area" {
+    @setEvalBranchQuota(100_000);
+    inline for (@typeInfo(gitdesk.texts).@"struct".decl_names) |name|
+        try std.testing.expectEqualStrings(@field(g.texts, name), @field(h, "GD_TEXT_" ++ name));
+    try std.testing.expectEqualStrings("Add Local Repository\u{2026}", h.GD_TEXT_add_local_repository_ellipsis);
+    inline for (@typeInfo(types.DiffArea).@"enum".field_names) |case| {
+        const area = @field(types.DiffArea, case);
+        try std.testing.expectEqualStrings(area.text(), std.mem.span(h.gd_DiffArea_text(@backingInt(area))));
+    }
+    try std.testing.expectEqualStrings("", std.mem.span(h.gd_DiffArea_text(h.GD_DiffArea_lines)));
+    try std.testing.expectEqual(null, h.gd_DiffArea_text(99));
+}
+
 test "every operation has the types of its executor, and every type compiles" {
     const names = @typeInfo(g.Operation).@"enum".field_names;
     inline for (.{ g.Request, g.Result, g.Progress }) |U|

@@ -64,6 +64,8 @@ const Shell = struct {
     seen: std.ArrayList(Seen) = .empty,
     cursor: usize = 0,
     rejected: bool = false,
+    /// What each blocking request was doing, as `gd_blocking(event)->doing` said it.
+    doing: std.ArrayList([]const u8) = .empty,
 
     const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
 
@@ -78,6 +80,7 @@ const Shell = struct {
         switch (event.*.type) {
             h.GD_EVENT_SHOWN => {
                 const shown: *const h.gd_shown = event.*.shown;
+                if (@as(?*const h.gd_running, h.gd_blocking(event))) |blocking| shell.did(std.mem.span(blocking.doing));
                 // Something is in flight: the view comes again when it is done.
                 if (shown.running_len != 0) return;
                 shell.seen.append(shell.arena.allocator(), shell.copy(event) catch @panic("out of memory")) catch
@@ -89,6 +92,13 @@ const Shell = struct {
             },
             else => {},
         }
+    }
+
+    /// Keeps `doing`, once while it stays the same.
+    fn did(shell: *Shell, doing: []const u8) void {
+        const a = shell.arena.allocator();
+        if (shell.doing.items.len != 0 and std.mem.eql(u8, shell.doing.items[shell.doing.items.len - 1], doing)) return;
+        shell.doing.append(a, a.dupe(u8, doing) catch @panic("out of memory")) catch @panic("out of memory");
     }
 
     fn copy(shell: *Shell, event: *const h.gd_event) !Seen {
@@ -211,19 +221,19 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     seen = try shell.next();
     try expect(seen.form_valid);
     try expectEqual(2, seen.form_edits);
-    h.gd_send_dialog_submit(gd, seen.revision, seen.view);
+    h.gd_send_dialog_submit(gd, seen.revision);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_NoRepositoriesView), seen.view);
     try expect(try s.exists("state/state.json")); // where the settings say
     try expect(std.mem.find(u8, try s.read(sandbox.global_config), "Ada Lovelace") != null);
 
     // The dialog that adds a repository, with the path a folder picker would give.
-    h.gd_send_repository_addLocal_open(gd, seen.revision, seen.view);
+    h.gd_send_repository_addLocal_open(gd, seen.revision);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_AddLocalRepositoryDialog), seen.view);
     h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.revision, try s.arena().dupeSentinel(u8, repo, 0));
     seen = try shell.next();
-    h.gd_send_dialog_submit(gd, seen.revision, seen.view);
+    h.gd_send_dialog_submit(gd, seen.revision);
 
     // The changes of the repository, as git has them.
     seen = try shell.next();
@@ -239,7 +249,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     // Selecting a file loads its diff.
     const file: h.gd_Path = .{ .path = "a.txt" };
-    h.gd_send_changes_file_select(gd, seen.revision, seen.view, &file);
+    h.gd_send_changes_file_select(gd, seen.revision, &file);
     seen = try shell.next();
     try expectEqualStrings("a.txt", seen.diff.?);
     try expect(seen.diff_can_expand);
@@ -268,11 +278,18 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     // The working tree changes behind the app's back; the app becomes active again.
     try s.write("work/a.txt", "1\n2\n3\n4\n5\nsix\n7\n8\n9\n10\n11\ntwelve\n");
     try s.write("work/more.txt", "more\n");
-    h.gd_send_app_activated(gd, seen.revision, seen.view);
+    h.gd_send_app_activated(gd, seen.revision);
     seen = try shell.next();
     try expectEqual(3, seen.files.len);
     try expectEqualStrings("more.txt", seen.files[1].path);
     try expectEqualStrings("a.txt", seen.diff.?); // still selected, and read again
     try expectEqual(13, seen.rows_total);
     try expectEqualStrings("twelve", seen.rows[12].text);
+
+    // What the blocking requests were doing, in the app's words, as a busy overlay shows it.
+    shell.mutex.lockUncancelable(shell.io);
+    defer shell.mutex.unlock(shell.io);
+    try expectEqual(2, shell.doing.items.len);
+    try expectEqualStrings("Saving your name and email\u{2026}", shell.doing.items[0]);
+    try expectEqualStrings("Adding the repository\u{2026}", shell.doing.items[1]);
 }

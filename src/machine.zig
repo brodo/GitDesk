@@ -6,12 +6,14 @@
 const std = @import("std");
 const uim = @import("uim");
 pub const types = @import("types.zig");
+pub const texts = @import("texts.zig");
 const t = types;
 const State = t.State;
 
 pub const machine: uim.Machine = .{
     .start = .to(.@"Op.LoadAppState"),
     .state = t.State,
+    .texts = texts,
     .other_errors = &.{.@"Git.Failed"},
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a

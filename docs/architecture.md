@@ -175,8 +175,8 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/abi_test.zig`, which calls them through the header as a C compiler reads it
 - Shell
   - What: The macOS app through a first session: the onboarding, a repository, a diff, a commit
-  - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script. It is not
-    part of `zig build test`
+  - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script. It is
+    not part of `zig build test`
 - Concurrency
   - What: The work of one repository runs one piece at a time, that of two at the same time
   - Uses: The tests in `src/exec/queue.zig`
@@ -304,11 +304,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   the main thread; of the `shown` events that wait, the newest is kept. The views read the C
   structs through the header's typed functions (`gd_shown_ChangesView`, `gd_form_…`) for as
   long as they keep the event. Every message is a typed `gd_send_<action>` or
-  `gd_edit_<Form>_<field>` with the revision and the view of the `shown` delivered last.
+  `gd_edit_<Form>_<field>` with the revision of the `shown` delivered last.
   `gd_slice` is called on the main thread, and a window is kept like an event.
 - **Views.** `Shell.swift` shows the main view of the last event, a sheet for a dialog, an
   `NSMenu` for the menu of a changed file, and an overlay while a request in the event's
-  `running` is blocking, which `gd_blocking` finds. It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
+  `running` is blocking, which `gd_blocking` finds. The overlay says what the request is
+  doing: the `doing` of that entry, the words of the app core's `doing` hook, whatever the
+  view. It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Any other view is a sheet that
   can only be closed.
 - **The changes view** lists the files with a checkbox each, the diff of the selected file and
@@ -316,8 +318,21 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
   header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
   is the view model's `diffArea`: the rows, or why there are none (no changes, no file selected,
-  a binary file, a diff too long, no lines changed). The shell has the words for each case, in
-  one `switch`.
+  a binary file, a diff too long, no lines changed). The shell shows `gd_DiffArea_text` of it,
+  which is empty for the rows, and the commit button's title is the view model's
+  `commitButton`.
+- **Words** ([ADR 0058](adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
+  The app's words are the core's, the same on every platform. What never changes is a text of
+  the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
+  labels, placeholders and buttons of the views, and the items of the menu of a changed file
+  that are the app's own. A case of an enum has its text (`DiffArea.text`). What has values in
+  it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
+  commit just made and a notice, which the view model carries, and what a request in flight
+  is doing, which its entry in the event's `running` carries. The shell keeps the words of its platform: the
+  app and Edit menus, Finder and the default program in the file menu, the standard buttons
+  (OK, Cancel, Choose…), its alerts when the core can't start or stops, and the causes it gives
+  for an effect of the platform that failed, the path it failed for among them. It also says
+  that a view or an effect is not built yet, with the name of its id.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
@@ -365,7 +380,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   machine's one subject type; the five operations the app core does itself have none.
 - **The requests in flight are the runtime's.** The app core keeps no table of them: the live
   state reads `remoteStatus` and the view models read `activity` from the list the runtime
-  hands them, and a reducer reads its request and the repository of it from the call
+  hands them, the `doing` hook words each request for that list, and a reducer reads its request and the repository of it from the call
   ([ADR 0039](adr/0039-a-hook-is-called-with-the-types-of-its-case.md),
   [ADR 0047](adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
   A reducer takes what the request said, such as the alias that was set, the repository that is
@@ -385,7 +400,9 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 ### 7.2 Progress and cancelling
 
 - **Progress** shows in view models as `activity`, from the latest progress data the runtime
-  keeps with each request.
+  keeps with each request: the requests in flight in the order they were made, each with its
+  id, operation, task and progress. What a request is doing is not there but in the event's
+  `running`.
 - **Cancellable operations**: clone, fetch, pull, push, force push and publishing a branch.
 - **`Cancelled`** is routed to `stay`, so a cancelled clone leaves the dialog open with its
   input, and a cancelled fetch is silent.

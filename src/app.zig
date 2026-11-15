@@ -37,6 +37,7 @@ pub const Held = @import("app/held.zig").Held;
 const requests = @import("app/requests.zig");
 const reducers = @import("app/reducers.zig");
 const view_models = @import("app/view_models.zig");
+const texts = @import("app/texts.zig");
 const must = uim.must;
 
 pub const M = gitdesk.M;
@@ -328,7 +329,7 @@ pub const App = struct {
     }
 
     pub fn onOpen(app: *App, comptime view: M.View, params: M.ViewParamsOf(view)) void {
-        if (comptime formOf(view)) |form| if (form != .CommitMessageForm) {
+        if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
             app.forms.open(form);
             // What the model knows: the identity from git's config, loaded at start.
             switch (form) {
@@ -362,7 +363,7 @@ pub const App = struct {
     }
 
     pub fn onClose(app: *App, comptime view: M.View, _: M.ViewParamsOf(view)) void {
-        if (comptime formOf(view)) |form| {
+        if (comptime M.formOf(view)) |form| {
             if (form != .CommitMessageForm) app.forms.close(form);
         }
         switch (view) {
@@ -443,11 +444,14 @@ pub const App = struct {
     }
 
     fn setNotice(app: *App, op: M.Operation, task: ?M.Task, name: []const u8, cause: []const u8) void {
+        const text = texts.notice(app.gpa, op, cause);
+        defer app.gpa.free(text);
         app.notice.set(app.gpa, .{
             .op = @tagName(op),
             .task = if (task) |of| @tagName(of) else null,
             .@"error" = name,
             .cause = cause,
+            .text = text,
         });
     }
 
@@ -541,6 +545,12 @@ pub const App = struct {
 
     // ---- hooks: view models ----
 
+    /// What a request in flight is doing, in the app's words: the `doing` of
+    /// its entry in the event's `running`.
+    pub fn doing(_: *App, _: Allocator, comptime op: M.Operation, _: Rt.Call(op)) []const u8 {
+        return texts.doing(op);
+    }
+
     pub fn viewModel(
         app: *App,
         a: Allocator,
@@ -631,12 +641,6 @@ fn isCheckout(op: M.Operation) bool {
     return op == .@"Op.CheckoutBranch" or op == .@"Op.StashAndCheckout";
 }
 
-/// The form of a view, if it has one.
-pub fn formOf(comptime view: M.View) ?M.Form {
-    const index = M.machine.views[@backingInt(view)].form orelse return null;
-    return @fromBackingInt(index);
-}
-
 /// The status snapshot a result carries, if it has one.
 fn statusOf(result: anytype) ?t.Status {
     if (@TypeOf(result) == void or !@hasField(@TypeOf(result), "status")) return null;
@@ -652,4 +656,5 @@ test {
     _ = forms;
     _ = diffs;
     _ = @import("app/held.zig");
+    _ = @import("app/texts.zig");
 }

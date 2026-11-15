@@ -1,6 +1,6 @@
 // The bridge to the core: it owns the `gd_core`, receives its events and effects on the core
 // thread, hands each to the main thread in an object that owns it (Values.swift), and sends the
-// shell's messages with the revision and the view of the event that was rendered last.
+// shell's messages with the revision of the event that was rendered last.
 //
 // - A `shown` event is a complete snapshot, so of the events that wait for the main thread
 //   every `shown` but the newest is dropped, which releases it. An effect is never dropped.
@@ -17,7 +17,7 @@ enum Delivery {
 }
 
 /// A typed send of the header, for an action without a payload.
-typealias Send = (OpaquePointer?, UInt64, gd_view_id) -> Void
+typealias Send = (OpaquePointer?, UInt64) -> Void
 
 final class Core {
     private let core: OpaquePointer
@@ -27,8 +27,8 @@ final class Core {
     private var scheduled = false
     /// Called on the main thread with each event and effect.
     var receive: (Delivery) -> Void = { _ in }
-    /// The revision and the view of the `shown` event handed to `receive` last: what the user sees.
-    private var rendered: (revision: UInt64, view: gd_view_id)?
+    /// The revision of the `shown` event handed to `receive` last: what the user sees.
+    private var revision: UInt64?
     /// The edits of each form sent, by the form's id. The core counts every edit it receives for
     /// a form, those it refuses too. Main thread only.
     private var edits: [UInt32: UInt64] = [:]
@@ -138,7 +138,7 @@ final class Core {
         lock.unlock()
         for delivery in deliveries {
             if case .event(let event) = delivery, let shown = event.c.pointee.shown {
-                rendered = (shown.pointee.revision, shown.pointee.view_id)
+                revision = shown.pointee.revision
             }
             receive(delivery)
         }
@@ -148,38 +148,38 @@ final class Core {
 
     /// Sends an action of the view shown with `send`, the typed function of the action.
     func send(_ send: Send) {
-        guard let rendered else { return }
-        send(core, rendered.revision, rendered.view)
+        guard let revision else { return }
+        send(core, revision)
     }
 
     /// An action whose payload is a `gd_Path`.
-    func send(path: String, _ send: (OpaquePointer?, UInt64, gd_view_id, UnsafePointer<gd_Path>?) -> Void) {
-        guard let rendered else { return }
+    func send(path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Path>?) -> Void) {
+        guard let revision else { return }
         path.withCString { path in
             var payload = gd_Path(path: path)
-            send(core, rendered.revision, rendered.view, &payload)
+            send(core, revision, &payload)
         }
     }
 
     /// `diff.expand`: the hunk, and the direction or both ways.
     func expand(hunk: UInt32, direction: gd_Direction?) {
-        guard let rendered else { return }
+        guard let revision else { return }
         var payload = gd_ExpandDiff(hunk: hunk, has_direction: direction == nil ? 0 : 1,
                                     direction: direction ?? GD_Direction_up)
-        gd_send_diff_expand(core, rendered.revision, rendered.view, &payload)
+        gd_send_diff_expand(core, revision, &payload)
     }
 
     func submitCommit() {
-        guard let rendered else { return }
+        guard let revision else { return }
         var payload = gd_CommitSubmit(has_hasChangesHiddenByFilter: 0, hasChangesHiddenByFilter: 0)
-        gd_send_commit_submit(core, rendered.revision, rendered.view, &payload)
+        gd_send_commit_submit(core, revision, &payload)
     }
 
     /// An edit of one text field of `form` with `edit`, the typed function of the field.
     func edit(_ form: gd_form_id, _ value: String, _ edit: (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) {
-        guard let rendered else { return }
+        guard let revision else { return }
         edits[form.rawValue, default: 0] += 1
-        value.withCString { edit(core, rendered.revision, $0) }
+        value.withCString { edit(core, revision, $0) }
     }
 
     /// Whether `form` includes every edit sent, so its values are those to show.
@@ -205,7 +205,7 @@ final class Core {
     /// since the event that was rendered. On the main thread only.
     func diffRows(offset: Int, limit: Int) -> Window? {
         dispatchPrecondition(condition: .onQueue(.main))
-        guard let rendered else { return nil }
-        return gd_slice(core, rendered.revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(Window.init)
+        guard let revision else { return nil }
+        return gd_slice(core, revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(Window.init)
     }
 }

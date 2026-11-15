@@ -123,18 +123,21 @@ below them.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. Each case is open: no ADR decides it yet.
 
-- [ ] **The form of a view** (open). The compiled machine says which form a view has only as an
-  index into its tables, so GitDesk's app core (`src/app.zig:635`, `formOf`) and the library's
-  test apps each turn `M.machine.views[@backingInt(view)].form` into an `M.Form` themselves.
+- [ ] **Progress that only a view model carries** (open). An entry of the event's `running`
+  crosses the C ABI without the data of its latest progress report (`uim/src/abi.zig:169`),
+  whose type differs by operation, so every view model of GitDesk still lists the requests
+  in flight as `activity` (`src/types.zig:163`, `src/app/view_models.zig:118`) for the phase
+  and the percent alone, and repeats the id, operation and task of `running`.
+- [ ] **`doing` is asked for the live state too** (open). The runtime builds `running` for the
+  `state` hook and again for the event (`uim/src/runtime.zig:1513`, `:1580`), and asks the
+  `doing` hook each time, though `state` reads no words.
+- [ ] **The causes of a shell effect** (open). The macOS shell words the cause of an effect
+  of the platform that failed around its path (`shells/macos/Sources/GitDesk/Effects.swift:32`,
+  `:36`, `:41`): the error dialog shows it as it shows what git said, and no text of the core
+  covers a cause a shell finds.
 - [ ] **A form preset from its view's params** (open). `onOpen` copies each param of the view
   into the field of the same name and type by hand (`src/app.zig:340`), a loop any app core
   whose dialogs open with what they are about would write again.
-- [ ] **Two `Job.fail`** (open). The simulator's `Job` (`uim/src/sim.zig:183`) repeats the
-  `fail` of the host's (`uim/src/host.zig:145`), so a world fails a request as an executor does,
-  in a second copy of the code.
-- [ ] **The `view_id` of a send** (open). An action has one payload type, so the `view_id` of
-  `<p>_send` and of every `<p>_send_<action>` says nothing any more: it is checked to be a view
-  and read for nothing else (`uim/src/abi.zig:548`), yet every shell passes it.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

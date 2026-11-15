@@ -31,20 +31,20 @@ final class WelcomeScreen: Screen {
     init(core: Core) {
         self.core = core
         let form = GD_FORM_WelcomeConfigureGit
-        name = FormField(placeholder: "Name", identifier: "welcome.name") {
+        name = FormField(placeholder: GD_TEXT_name, identifier: "welcome.name") {
             core.edit(form, $0, gd_edit_WelcomeConfigureGit_name)
         }
-        email = FormField(placeholder: "Email", identifier: "welcome.email") {
+        email = FormField(placeholder: GD_TEXT_email, identifier: "welcome.email") {
             core.edit(form, $0, gd_edit_WelcomeConfigureGit_email)
         }
-        finish = ActionButton("Finish", identifier: "welcome.finish") { core.send(gd_send_dialog_submit) }
+        finish = ActionButton(GD_TEXT_finish, identifier: "welcome.finish") { core.send(gd_send_dialog_submit) }
         finish.keyEquivalent = "\r"
-        quit = ActionButton("Quit", identifier: "welcome.quit") { core.send(gd_send_app_quit) }
+        quit = ActionButton(GD_TEXT_quit, identifier: "welcome.quit") { core.send(gd_send_app_quit) }
         let stack = column([
-            label("Welcome to GitDesk", size: 24, bold: true),
-            label("Git puts a name and an email address on every commit you make."),
-            label("Name", bold: true), name.field, nameError,
-            label("Email", bold: true), email.field, emailError,
+            label(GD_TEXT_welcome_title, size: 24, bold: true),
+            label(GD_TEXT_welcome_explanation),
+            label(GD_TEXT_name, bold: true), name.field, nameError,
+            label(GD_TEXT_email, bold: true), email.field, emailError,
             row([quit, finish]),
         ])
         for field in [name.field, email.field] { field.width(420) }
@@ -70,12 +70,12 @@ final class NoRepositoriesScreen: Screen {
     private let add: ActionButton
 
     init(core: Core) {
-        add = ActionButton("Add Local Repository…", identifier: "blank.addLocal") {
+        add = ActionButton(GD_TEXT_add_local_repository_ellipsis, identifier: "blank.addLocal") {
             core.send(gd_send_repository_addLocal_open)
         }
         view = centered(column([
-            label("No repositories", size: 24, bold: true),
-            label("Add a repository from your disk to see its changes and commit them."),
+            label(GD_TEXT_no_repositories_title, size: 24, bold: true),
+            label(GD_TEXT_no_repositories_explanation),
             add,
         ]), width: 420)
     }
@@ -93,9 +93,9 @@ final class StartErrorScreen: Screen {
     private let quit: ActionButton
 
     init(core: Core) {
-        retry = ActionButton("Try Again", identifier: "start.retry") { core.send(gd_send_start_retry) }
-        quit = ActionButton("Quit", identifier: "start.quit") { core.send(gd_send_app_quit) }
-        view = centered(column([label("GitDesk couldn't start", size: 24, bold: true), cause, row([quit, retry])]),
+        retry = ActionButton(GD_TEXT_try_again, identifier: "start.retry") { core.send(gd_send_start_retry) }
+        quit = ActionButton(GD_TEXT_quit, identifier: "start.quit") { core.send(gd_send_app_quit) }
+        view = centered(column([label(GD_TEXT_start_failed_title, size: 24, bold: true), cause, row([quit, retry])]),
                         width: 420)
     }
 

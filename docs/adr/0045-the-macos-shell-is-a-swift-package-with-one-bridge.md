@@ -16,9 +16,10 @@ a storyboard, on the core as `zig build` writes it.
 - **Of the `shown` events that wait, only the newest is kept.** A `shown` is a complete
   snapshot. Effects, refusals and the end of the session are never dropped, and all are
   delivered in the order they came.
-- **Messages carry what was rendered.** The bridge remembers the revision and the view of the
-  `shown` it delivered last and passes them with every send, edit and `gd_slice`. A
-  refusal as stale is dropped; any other is logged.
+- **Messages carry what was rendered.** The bridge remembers the revision of the `shown` it
+  delivered last and passes it with every send, edit and `gd_slice`
+  ([ADR 0057](0057-a-send-names-no-view-and-the-library-says-a-views-form-and-builds-a-failure-once.md)).
+  A refusal as stale is dropped; any other is logged.
 - **`gd_slice` is called on the main thread only**, when a row of the diff that the event didn't
   carry scrolls into view. The diff list reads 200 rows at a time and forgets them with the
   next event.

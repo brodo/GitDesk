@@ -38,8 +38,8 @@ the one send per type of such an action.
 
 - An app core's `else` over `call.payload` goes (`src/app/requests.zig`), and a payload it
   forgets doesn't compile.
-- The runtime checks a payload from the C ABI against its action alone, not against the view.
-  The `view_id` of `<p>_send` says nothing of the payload; it is checked to be a view and
-  read for nothing else.
+- The runtime checks a payload from the C ABI against its action alone, not against the view,
+  and `<p>_send` names no view
+  ([ADR 0057](0057-a-send-names-no-view-and-the-library-says-a-views-form-and-builds-a-failure-once.md)).
 - A shell picks a send by the control, not by the view that is shown.
 - A machine needs more action names; the journeys and the simulator's world follow them.

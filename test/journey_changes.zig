@@ -120,27 +120,36 @@ test "the view model says what the diff area shows" {
         }
     }.of;
     try expectEqual(.nothingSelected, try area(j));
+    // What a shell shows in place of the rows is the text of the case.
+    try expectEqualStrings("Select a file to see its changes", (try area(j)).text());
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try expectEqual(.nothingSelected, try area(j)); // until the diff arrives
     try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
     try expectEqual(.lines, try area(j));
+    try expectEqualStrings("", (try area(j)).text()); // the rows say it
 
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try j.finish(.@"Op.LoadDiff", diffOf("notes.txt", false));
     try expectEqual(.noLinesChanged, try area(j));
+    try expectEqualStrings("No lines changed", (try area(j)).text());
 
-    const kinds = [_]struct { t.DiffContent, t.DiffArea }{ .{ .binary, .binary }, .{ .tooLong, .tooLong } };
+    const kinds = [_]struct { t.DiffContent, t.DiffArea, []const u8 }{
+        .{ .binary, .binary, "This is a binary file" },
+        .{ .tooLong, .tooLong, "This diff is too long to show" },
+    };
     for (kinds) |kind| {
         j.send(.@"changes.file.select", .{ .path = "notes.txt" });
         try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{
             .diff = .{ .path = "notes.txt", .canExpand = false, .content = kind[0] },
         } });
         try expectEqual(kind[1], try area(j));
+        try expectEqualStrings(kind[2], (try area(j)).text());
     }
 
     // The file is no change any more, and neither is any other.
     j.notify(.{ .status = j.status(.{ .changes = &.{} }) });
     try expectEqual(.noChanges, try area(j));
+    try expectEqualStrings("No local changes", (try area(j)).text());
 }
 
 test "a long diff shows its first rows, and the list has the rest" {
@@ -396,6 +405,7 @@ test "a diff that can't be loaded is a notice, not a dialog" {
     try expectEqualStrings("Op.LoadDiff", notice.op);
     try expectEqualStrings("Git.Failed", notice.@"error");
     try expectEqualStrings("unreadable", notice.cause);
+    try expectEqualStrings("Couldn't load the diff: unreadable", notice.text); // what a shell shows
 
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try j.finish(.@"Op.LoadDiff", diffOf("app.js", true));
@@ -416,11 +426,11 @@ test "a selected file that is no longer changed is not selected" {
 test "leaving a file out needs no request and shapes the commit" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expectEqualStrings("Commit 2 files to main", (try j.shown()).view_model.ChangesView.commitButton.?);
+    try expectEqualStrings("Commit 2 files to main", (try j.shown()).view_model.ChangesView.commitButton);
     j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
     try expectEqual(0, j.unresolved());
     const model = (try j.shown()).view_model.ChangesView;
-    try expectEqualStrings("Commit 1 file to main", model.commitButton.?);
+    try expectEqualStrings("Commit 1 file to main", model.commitButton);
     try expect(model.files.?[0].included and !model.files.?[1].included);
 
     try expect(!try j.can(.@"commit.submit")); // no summary yet
@@ -432,6 +442,7 @@ test "leaving a file out needs no request and shapes the commit" {
     try expectEqual(1, request.paths.len);
     try expectEqualStrings("app.js", request.paths[0]);
     try expect(!request.allowEmpty and request.options.len == 0);
+    try expectEqualStrings("Committing\u{2026}", (try j.busy()).?); // the words of the busy overlay
 
     try j.finishWith(.@"Op.Commit", j.status(.{
         .ahead = 1,
@@ -440,7 +451,7 @@ test "leaving a file out needs no request and shapes the commit" {
     }));
     const after = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?); // the form is cleared
-    try expectEqualStrings("Update app.js", after.lastCommit.?);
+    try expectEqualStrings("Committed: Update app.js", after.lastCommit.?); // the words of the label
     try expect(after.files.?[0].included); // what was left out is forgotten
     try expect(try j.can(.@"commit.undo"));
     try expectEqual(.ahead, j.state().repo.remoteStatus);
@@ -461,7 +472,7 @@ test "including all toggles between every file and none" {
     defer j.destroy();
     j.send(.@"changes.includeAll.toggle", {});
     try expect(!j.state().repo.hasIncludedChanges);
-    try expectEqualStrings("Commit to main", (try j.shown()).view_model.ChangesView.commitButton.?);
+    try expectEqualStrings("Commit to main", (try j.shown()).view_model.ChangesView.commitButton);
     try expect(!try j.can(.@"commit.submit"));
     j.send(.@"changes.includeAll.toggle", {});
     try expect(j.state().repo.hasIncludedChanges);
@@ -534,7 +545,7 @@ test "amending starts with the message of the last commit" {
     try j.expectStack(&.{.ChangesView});
     try expectEqual(0, j.unresolved()); // entering amend mode needs no request
     var model = (try j.shown()).view_model.ChangesView;
-    try expectEqualStrings("Amend last commit", model.commitButton.?);
+    try expectEqualStrings("Amend last commit", model.commitButton);
     try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
 
     j.edit(.{ .CommitMessageForm = .{ .description = "With the notes." } });

@@ -23,6 +23,7 @@ test "the first run shows the onboarding, then the blank slate" {
     try expectEqualStrings("Ada", identity.name); // the executor gets what the form holds
     try expectEqualStrings("ada@example.com", identity.email);
     try expectEqual(.@"Op.CompleteWelcome", (try j.shown()).blocking().?.op);
+    try expectEqualStrings("Saving your name and email\u{2026}", (try j.busy()).?);
     try j.finishEmpty(.@"Op.CompleteWelcome");
     try j.expectView(.NoRepositoriesView);
     try expect(j.state().app.welcomeCompleted);
@@ -115,6 +116,7 @@ test "a refused result of a concurrent request is a notice" {
     try expectEqualStrings("Op.RefreshStatus", notice.op);
     try expectEqualStrings("Result.Invalid", notice.@"error");
     try expectEqualStrings("branch must not be empty", notice.cause);
+    try expectEqualStrings("Couldn't read the changes: branch must not be empty", notice.text);
 }
 
 test "a status snapshot older than the one held is ignored" {

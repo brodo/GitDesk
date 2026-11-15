@@ -33,6 +33,9 @@ wait addLocal.submit
 snapshot $tmp/2-add
 click addLocal.submit
 rows changes.files 2
+expect changes.branch Branch: main
+expect diff.placeholder Select a file to see its changes
+snapshot $tmp/3-changes.png
 click file:numbers.txt
 rows diff.lines 9
 snapshot $tmp/3-diff.png
@@ -47,7 +50,7 @@ click include:new.txt
 type commit.summary Spell a number
 expect commit.submit Commit 1 file to main
 click commit.submit
-expect commit.last Spell a number
+expect commit.last Committed: Spell a number
 rows changes.files 1
 snapshot $tmp/5-committed.png
 quit

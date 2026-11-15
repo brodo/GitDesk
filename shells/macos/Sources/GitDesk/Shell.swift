@@ -107,7 +107,7 @@ final class Shell: NSObject {
             }
             sheet?.sheet.render(shown)
         }
-        busy.show(shown.blocking.map { text(gd_op_name($0)) }, over: sheet?.sheet.window.contentView ?? content)
+        busy.show(shown.busy, over: sheet?.sheet.window.contentView ?? content)
     }
 
     private func closeSheet() {
@@ -138,10 +138,10 @@ final class Shell: NSObject {
 
     private static let menuItems: [(action: gd_action_id, title: String, send: Send)] = [
         (GD_ACTION_file_reveal, "Reveal in Finder", gd_send_file_reveal),
-        (GD_ACTION_file_openInEditor, "Open in Editor", gd_send_file_openInEditor),
+        (GD_ACTION_file_openInEditor, GD_TEXT_open_in_editor, gd_send_file_openInEditor),
         (GD_ACTION_file_openDefault, "Open with Default Program", gd_send_file_openDefault),
-        (GD_ACTION_file_copyPath, "Copy File Path", gd_send_file_copyPath),
-        (GD_ACTION_file_copyRelativePath, "Copy Relative File Path", gd_send_file_copyRelativePath),
+        (GD_ACTION_file_copyPath, GD_TEXT_copy_path, gd_send_file_copyPath),
+        (GD_ACTION_file_copyRelativePath, GD_TEXT_copy_relative_path, gd_send_file_copyRelativePath),
     ]
 
     /// Opens the menu where the pointer is. Closing it without a choice dismisses the view.
@@ -177,7 +177,7 @@ final class Shell: NSObject {
     }
 }
 
-/// Covers a view while the core waits for a blocking operation, and says which.
+/// Covers a view while the core waits for a blocking operation, and says what it is doing.
 final class BusyView: NSView {
     private let spinner = NSProgressIndicator()
     private let text = label()
@@ -196,6 +196,7 @@ final class BusyView: NSView {
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         setAccessibilityIdentifier("busy")
+        text.setAccessibilityIdentifier("busy.doing")
     }
 
     @available(*, unavailable)
@@ -203,14 +204,15 @@ final class BusyView: NSView {
         fatalError("not used")
     }
 
-    /// Shows the overlay over `parent` while `operation` runs, and takes it away without one.
-    func show(_ operation: String?, over parent: NSView) {
-        guard let operation else {
+    /// Shows the overlay over `parent` with what the core says it is `doing`, and takes it away
+    /// while it does nothing that blocks.
+    func show(_ doing: String?, over parent: NSView) {
+        guard let doing else {
             spinner.stopAnimation(nil)
             removeFromSuperview()
             return
         }
-        text.stringValue = "Working… (\(operation))"
+        text.stringValue = doing
         if superview !== parent {
             removeFromSuperview()
             pin(to: parent)

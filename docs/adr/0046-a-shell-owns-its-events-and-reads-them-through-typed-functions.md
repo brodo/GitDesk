@@ -31,7 +31,7 @@ was read or passed, and the library owns the envelope of a form.
   - `<p>_form_<Form>(event)`: the fields of the form of the top view, if it is that form;
   - `<p>_effect_<Op>(effect)` for the payload of an effect, and `<p>_effect_subject(effect)`;
   - `<p>_items_<list>(window)`: the items of a window of that list; a window names its list;
-  - `<p>_send_<action>(core, revision, view_id[, payload])`, with the payload's struct, and no
+  - `<p>_send_<action>(core, revision[, payload])`, with the payload's struct, and no
     payload argument for an action without one: one send per action, since an action has one
     payload type in the whole machine
     ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md));
