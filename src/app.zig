@@ -38,6 +38,7 @@ pub const check = @import("app/check.zig");
 pub const forms = @import("app/forms.zig");
 pub const diffs = @import("app/diffs.zig");
 pub const Held = @import("app/held.zig").Held;
+const PathIndex = @import("app/path_index.zig").PathIndex;
 const requests = @import("app/requests.zig");
 const steps = @import("app/steps.zig");
 const view_models = @import("app/view_models.zig");
@@ -135,8 +136,11 @@ pub const App = struct {
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
-    /// The changed paths left out of the next commit.
+    /// The changed paths left out of the next commit. Set with `setExcluded`.
     excluded: Held([]const []const u8) = .{},
+    /// The paths of `excluded`, and of the changes of `status`, for lookups.
+    excluded_index: PathIndex = .{},
+    changed_index: PathIndex = .{},
     amending: bool = false,
     allow_empty_commit: bool = false,
     bypass_hooks: bool = false,
@@ -171,6 +175,8 @@ pub const App = struct {
         app.identity.clear();
         app.status.clear();
         app.excluded.clear();
+        app.excluded_index.deinit(app.gpa);
+        app.changed_index.deinit(app.gpa);
         app.selection.file.clear();
         app.selection.diff.clear();
         app.selection.commit.clear();
@@ -208,13 +214,24 @@ pub const App = struct {
     }
 
     pub fn isExcluded(app: *const App, path: []const u8) bool {
-        return forms.contains(app.excluded.get() orelse &.{}, path);
+        return app.excluded_index.contains(path);
     }
 
     /// Whether the working tree has a change of the file at `path`.
     pub fn isChanged(app: *const App, path: []const u8) bool {
-        for (app.st().changes) |change| if (eql(change.path, path)) return true;
-        return false;
+        return app.changed_index.contains(path);
+    }
+
+    /// Leaves the files of `paths` out of the next commit, and no others.
+    pub fn setExcluded(app: *App, paths: []const []const u8) void {
+        app.excluded.set(app.gpa, paths);
+        app.excluded_index.reset(app.gpa, app.excluded.get().?);
+    }
+
+    /// The next commit includes every changed file.
+    pub fn clearExcluded(app: *App) void {
+        app.excluded.clear();
+        app.excluded_index.clear();
     }
 
     /// How many changed files the next commit includes.
@@ -486,6 +503,8 @@ pub const App = struct {
         if (app.status.get()) |held| if (status.version < held.version) return;
         app.status.set(app.gpa, status);
         const s = app.status.get().?;
+        app.changed_index.clear();
+        for (s.changes) |change| app.changed_index.add(app.gpa, change.path);
 
         // The pages loaded so far are kept while the first page is unchanged.
         const loaded = app.loadedCommits();
@@ -509,7 +528,7 @@ pub const App = struct {
         for (app.excluded.get() orelse &.{}) |path| {
             if (app.isChanged(path)) must(still.append(app.gpa, path));
         }
-        app.excluded.set(app.gpa, still.items);
+        app.setExcluded(still.items);
         if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
             if (!app.isChanged(path)) app.clearFileSelection();
         };
@@ -533,7 +552,8 @@ pub const App = struct {
         if (unchanged) return;
         app.current.setMaybe(app.gpa, path);
         app.status.clear();
-        app.excluded.clear();
+        app.changed_index.clear();
+        app.clearExcluded();
         app.clearFileSelection();
         app.selection.commit.clear();
         app.selection.commits.clear();
@@ -637,6 +657,7 @@ test {
     _ = forms;
     _ = diffs;
     _ = @import("app/held.zig");
+    _ = @import("app/path_index.zig");
     _ = steps;
     _ = @import("app/texts.zig");
 }

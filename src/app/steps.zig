@@ -394,7 +394,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
         .@"Op.Commit", .@"Op.AmendCommit" => {
             app.can_undo_commit = op == .@"Op.Commit";
             app.amending = false;
-            app.excluded.clear();
+            app.clearExcluded();
             app.clearFileSelection();
             app.forms.open(.CommitMessageForm);
         },
@@ -544,7 +544,7 @@ fn partialSelection(app: *App, call: Rt.StepCall(.@"Op.UpdatePartialSelection"))
         // Lines and hunks are not modelled.
         .@"diff.line.toggleInclude", .@"diff.hunk.toggleInclude" => return,
     }
-    app.excluded.set(gpa, left_out.items);
+    app.setExcluded(left_out.items);
 }
 
 /// `path` is the current repository now, and one GitDesk knows.
