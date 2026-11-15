@@ -12,7 +12,8 @@ names.
   `git for-each-ref` and `git log` with a format GitDesk spells out, `git push --porcelain`,
   exit codes. What git prints for people is passed on as the cause of an error and never read.
 - **The environment keeps git quiet and the same everywhere.** `GIT_TERMINAL_PROMPT=0`,
-  `LC_ALL=C`, no pager and no editor are set on top of the environment of the process. A status
+  `LC_ALL=C`, no pager and no editor are set on top of the environment the shell hands the core
+  ([ADR 0051](0051-a-shell-hands-a-core-its-environment-and-the-host-says-its-rules-in-types.md)). A status
   is read with `--no-optional-locks`, so it never takes the lock of the index from a command the
   user runs in a terminal.
 - **git looks for a repository in the working tree and not above it.** A command runs with
@@ -27,7 +28,7 @@ names.
 - **`AutoFetch` is skipped, not queued.** The task starts only while `remoteStatus` is not
   `busy`, which the machine checks. A fetch that does start waits for its turn like any other
   work, behind a commit for example.
-- **The app's state is `state.json`** in the folder the shell names in `gd_CoreSettings`
+- **The app's state is `state.json`** in the folder the shell names in `gd_settings`
   ([ADR 0048](0048-a-core-gets-settings-and-the-environment-and-a-job-needs-no-host.md)), or
   else in GitDesk's folder where the platform keeps the data of an app: `~/Library/Application
   Support/GitDesk`, `%APPDATA%\GitDesk`, `$XDG_STATE_HOME/gitdesk` or `~/.local/state/gitdesk`.
@@ -64,7 +65,7 @@ names.
   pays for them after every operation.
 - The executors are tested against real git in temporary repositories, with an environment in
   which git reads no config of the user.
-- A test, or a shell that wants its own place, names the folder in `gd_CoreSettings`.
+- A test, or a shell that wants its own place, names the folder in `gd_settings`.
 - Snapshot versions start again when the core is created, as the model does.
 - A command of the user in a terminal is not in the queue. git's own locks decide between it and
   GitDesk, and the loser fails with git's message.

@@ -48,9 +48,9 @@ nothing goes because GitDesk's machine doesn't use it.
 - **Constraints in doc comments go,** which closes the TODO of ADR 0024. The app core validates
   what a type can't say.
 - **An action has no `drop`.** Two params that mean different things get different names, as
-  ADR 0025 already asks of two types. Where a view must still not hand a param on, a constant
-  of the action that is null clears it, so clearing is a case of the action's `params` and
-  needs no key of its own. This removes a consequence of
+  ADR 0025 already asks of two types. A constant of an action always sets a value
+  ([ADR 0049](0049-a-constant-sets-a-param-a-blocking-request-is-in-running-and-a-core-serves-one-window.md)),
+  so nothing clears a param. This removes a consequence of
   [ADR 0009](0009-views-and-operations-declare-their-params.md).
 - **Invariants are stated in two places.** The machine has no `invariants`; a project checks its
   own in the `check` hook of its simulation's `World`, beside the simulator's generic ones. This
@@ -86,12 +86,6 @@ nothing goes because GitDesk's machine doesn't use it.
   GitDesk's machine shows why: only Fetch, one route and `AutoFetch` guard on `remoteStatus`.
   Without the slot, each of the operations that change a repository would need a `when` against
   every detached one. The three modes stay.
-- **One payload type per action name,** so that `send` takes no view id. In GitDesk's machine
-  `dialog.submit` is shared by 36 dialogs and carries five payload types, and `commit.drag` two.
-  The shared name is what lets one shell component serve every dialog
-  ([ADR 0011](0011-shell-messages-name-their-revision.md)), and
-  [ADR 0031](0031-a-payload-is-a-union-of-the-payload-types.md) refused `union(Action)` for the
-  same reason. `view_id` stays.
 - **A caller that breaks the contract hits an assert.** A shell's mistake arrives as a queued
   message on the core thread, where an assert takes the app down. It stays a `rejected` event,
   as ADR 0016 decides.
@@ -101,8 +95,8 @@ nothing goes because GitDesk's machine doesn't use it.
 - **`std.StringHashMap` as the map.** It is not plain data: it has no C layout, and nothing
   copies or compares it field by field.
 - **Keep the out-of-memory protocol.** It needs a test that fails every allocation of the host in
-  turn, for a failure an app with a UI can't recover from anyway. The runtime, which an app can
-  drive without the host, still returns `OutOfMemory`.
+  turn, for a failure an app with a UI can't recover from anyway. The runtime aborts as the host does
+  ([ADR 0037](0037-the-runtime-aborts-without-memory-refuses-one-way-and-builds-nothing-at-run-time.md)).
 
 ## Consequences
 
@@ -115,7 +109,7 @@ nothing goes because GitDesk's machine doesn't use it.
   This has not been tried on Zig 0.17 yet.
 - GitDesk's machine and its types are rewritten in Zig, and `docs/ux/ui-catalog.md` follows.
 - GitDesk's app core is ported from `gitdesk_app.py` as git's history has it.
-- The OOM tests of the compiler and the C ABI go; the runtime still returns `OutOfMemory`.
+- The OOM tests of the compiler and the C ABI go.
 - ADRs 0018, 0021, 0024, 0029, 0033 and 0035 are deleted. What stands of the first three is said
   above; nothing of the others does.
 - ADRs 0017, 0019, 0022, 0026 and 0028 decide one thing between them, how a value crosses the

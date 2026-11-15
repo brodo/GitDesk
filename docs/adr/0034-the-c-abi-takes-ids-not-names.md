@@ -9,18 +9,18 @@ copied it for the label of a rejection, and had a rejection for a name the machi
   it does for views, operations and errors. An id out of range refuses the message.
 - **Events keep the names beside the ids.** `Shown` and the effect callback pass both, so a shell
   can log without a table. `actions` of a `Shown` is a list of ids.
-- **`view_id` of `send` only says what the payload points to.** An action's payload type can
-  differ by view ([ADR 0031](0031-a-payload-is-a-union-of-the-payload-types.md)), and the payload
-  is read on the caller's thread, which doesn't know the top view. The host doesn't compare it
-  with the top view: `revision` already refuses a message sent for another view stack, and the
-  runtime refuses a payload of another type than the action's.
+- **`view_id` of `send` says which view the shell rendered, and nothing of the payload.** The
+  action alone says what the payload points to
+  ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)). The host
+  doesn't compare the id with the top view: `revision` already refuses a message sent for
+  another view stack, and the runtime refuses a payload of another type than the action's.
 
 ## Considered options
 
 - **Names everywhere.** Easier to read in a debugger, but each call pays a lookup and the shell
   can misspell what the header could have checked.
-- **The id of the payload's type in place of `view_id`.** It says exactly what is passed, but the
-  shell would name a type it otherwise never names.
+- **The id of the payload's type beside the action.** It says exactly what is passed, but the
+  shell would name a type it otherwise never names, and the action already says it.
 
 ## Consequences
 

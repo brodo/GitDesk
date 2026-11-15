@@ -19,8 +19,9 @@ payload, and `none` for an action without one. This replaces the "Payload" point
 
 ## Considered options
 
-- **`union(Action)`,** like `Request = union(Operation)`. An action name can carry another type
-  in another view: in GitDesk's machine `dialog.submit` carries three and `commit.drag` two.
+- **`union(Action)` for what a driver sends,** like `Request = union(Operation)`. Most of its
+  cases would be `void`; a call carries its payload with its action instead
+  ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
 - **A case per view and action.** The case would say which action it is, but the union would have
   a case for every action of every view, most of them `void`.
 - **Keep the struct.** No change to the app cores, but the typed value is taken apart and checked
@@ -30,5 +31,6 @@ payload, and `none` for an action without one. This replaces the "Payload" point
 
 - `Schema` is the index of a type; `properties`, `required` and `payloadProblem` go.
 - The C ABI builds the case from the struct it read, without spreading it.
-- An app core that reads `call.payload` switches on its case.
+- An app core reads the payload of a call from the case of `call.action`
+  ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
 - The simulator makes a payload by its type, not field by field.

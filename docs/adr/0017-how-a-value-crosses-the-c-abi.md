@@ -13,9 +13,9 @@ changed how ints and maps cross and where the structs come from.
 - **A value is passed in a `const void *`.** What it points to is fixed per view, list, action,
   operation, error name, notification kind and form. The id that travels with it says which:
   the `view_id` of a `shown` event, the `op_id` of an effect, and the ids a shell passes to
-  `gd_send`, `gd_edit`, `gd_notify`, `gd_resolve` and `gd_slice`. `gd_send` takes the
-  `view_id` as well as the action, because one action name may have another payload in another
-  view. The header's typed functions read and pass each as its struct
+  `gd_send`, `gd_edit`, `gd_notify`, `gd_resolve` and `gd_slice`. The payload of `gd_send`
+  is told by its action alone
+  ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)). The header's typed functions read and pass each as its struct
   ([ADR 0046](0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)), so a
   shell doesn't cast one by its id.
 - **One header per machine.** `uim-gen` writes it at build time: the functions, the event
