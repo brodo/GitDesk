@@ -20,7 +20,7 @@ const must = uim.must;
 pub fn of(a: Allocator, comptime view: M.View, app: *const App) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
     var model: Model = content(Model, a, app);
-    model.notice = app.notice.get();
+    model.notice = if (app.notice.get()) |failure| .{ .text = failure.text } else null;
     return model;
 }
 

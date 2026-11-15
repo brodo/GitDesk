@@ -352,7 +352,8 @@ test "a refresh that fails is a notice, and a dialog doesn't offer it" {
     j.send(.@"app.activated", {});
     try j.fail(.@"Op.RefreshStatus", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
     try j.expectView(.ChangesView);
-    try expectEqualStrings("Op.RefreshStatus", (try j.shown()).view_model.ChangesView.notice.?.op);
+    try expect((try j.shown()).view_model.ChangesView.notice != null);
+    try expectEqual(.@"Op.RefreshStatus", j.app.notice.get().?.op);
     j.send(.@"repository.addLocal.open", {});
     try expect(!try j.can(.@"app.activated"));
 }
@@ -406,11 +407,12 @@ test "a diff that can't be loaded is a notice, not a dialog" {
     try j.expectStack(&.{.ChangesView});
     const shown = try j.shown();
     try expectEqual(null, shown.@"error");
-    const notice = shown.view_model.ChangesView.notice.?;
-    try expectEqualStrings("Op.LoadDiff", notice.op);
-    try expectEqualStrings("Git.Failed", notice.@"error");
-    try expectEqualStrings("unreadable", notice.cause);
-    try expectEqualStrings("Couldn't load the diff: unreadable", notice.text); // what a shell shows
+    const failure = j.app.notice.get().?;
+    try expectEqual(.@"Op.LoadDiff", failure.op);
+    try expectEqual(.@"Git.Failed", failure.err.name);
+    try expectEqualStrings("unreadable", failure.err.cause);
+    // What a shell shows.
+    try expectEqualStrings("Couldn't load the diff: unreadable", shown.view_model.ChangesView.notice.?.text);
 
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, diffOf("app.js", true));

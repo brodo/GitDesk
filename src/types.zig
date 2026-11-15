@@ -142,12 +142,9 @@ pub const Progress = struct {
     percent: ?f64 = null,
 };
 
-/// A concurrent request failed, and no dialog says so.
+/// A concurrent request failed, and no dialog says so. Which call failed, and
+/// with which error, the app core keeps (`App.Failure`).
 pub const Notice = struct {
-    op: []const u8,
-    task: ?[]const u8 = null,
-    @"error": []const u8,
-    cause: []const u8,
     /// What failed and why, in the app's words: "Couldn't load the diff: …".
     text: []const u8,
 };

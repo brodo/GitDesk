@@ -656,9 +656,11 @@ pub const World = struct {
             if (!eql(of, current)) try problems.add("the status of {s} is shown for {s}", .{ of, current });
         }
 
-        if (app.notice.get()) |notice| {
-            if (eql(notice.@"error", "Internal") or eql(notice.@"error", "Result.Invalid"))
-                try problems.add("a notice reports {s} of {s}: {s}", .{ notice.@"error", notice.op, notice.cause });
+        if (app.notice.get()) |failure| {
+            if (failure.err.name == .Internal or failure.err.name == .@"Result.Invalid")
+                try problems.add("a notice reports {t} of {t}: {s}", .{
+                    failure.err.name, failure.op, failure.err.cause,
+                });
         }
         if (shown.@"error") |err| if (err.name == .Internal or err.name == .@"Result.Invalid")
             try problems.add("{t} is shown: {s}", .{ err.name, err.cause });

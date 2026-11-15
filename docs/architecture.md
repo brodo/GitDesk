@@ -145,7 +145,9 @@ How an executor works:
   editor", "in a terminal" or "with another program", "open the help", "open git's config file",
   "copy to the clipboard", "ask to show notifications", "check for updates", "install the
   command-line tool", and "do this" for a command of git the shell is handed. The error goes its
-  route like any other: to the error dialog, or for a concurrent call to a notice. Only
+  route like any other: to the error dialog, or for a concurrent call to a notice. The app
+  core keeps which call failed, its task and its error (`App.Failure`); the view model's
+  notice carries the text alone. Only
   `Git.Failed` is read as more: a status read after it that has conflicts makes it
   `Git.MergeConflict`, and a repository whose status fails with it at the start is skipped. A
   command that fails with one of the three is followed by the status read as after any other,

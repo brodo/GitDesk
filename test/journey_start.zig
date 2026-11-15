@@ -142,10 +142,11 @@ test "a refused result of a concurrent call is a notice" {
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .branch = "" }) });
     try j.expectView(.ChangesView);
     try expectEqualStrings("main", j.app.st().branch); // the status is not taken
+    const failure = j.app.notice.get().?;
+    try expectEqual(.@"Op.RefreshStatus", failure.op);
+    try expectEqual(.@"Result.Invalid", failure.err.name);
+    try expectEqualStrings("branch must not be empty", failure.err.cause);
     const notice = (try j.shown()).view_model.ChangesView.notice.?;
-    try expectEqualStrings("Op.RefreshStatus", notice.op);
-    try expectEqualStrings("Result.Invalid", notice.@"error");
-    try expectEqualStrings("branch must not be empty", notice.cause);
     try expectEqualStrings("Couldn't read the changes: branch must not be empty", notice.text);
 }
 

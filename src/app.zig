@@ -109,6 +109,16 @@ pub const HistoryModel = struct {
     behind: Held([]const []const u8) = .{},
 };
 
+/// A call that failed with no dialog to say so: what a notice shows.
+pub const Failure = struct {
+    op: M.Operation,
+    /// The task that made the call, if one did.
+    task: ?M.Task = null,
+    err: OpError,
+    /// What failed and why, in the app's words: the `text` of the notice.
+    text: []const u8,
+};
+
 pub const App = struct {
     gpa: Allocator,
 
@@ -157,7 +167,7 @@ pub const App = struct {
     hide_whitespace: bool = false,
 
     /// The last failure of a task or a concurrent operation, shown as a banner.
-    notice: Held(t.Notice) = .{},
+    notice: Held(Failure) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
 
@@ -440,7 +450,7 @@ pub const App = struct {
         if (asked == .done) {
             if (!app.dropped(op, call.subject)) {
                 // It worked this time.
-                if (app.notice.get()) |notice| if (eql(notice.op, @tagName(op))) app.notice.clear();
+                if (app.notice.get()) |failure| if (failure.op == op) app.notice.clear();
                 steps.finished(app, op, call);
             }
         } else if (asked == .fail) {
@@ -462,19 +472,13 @@ pub const App = struct {
         if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
         // No dialog shows the failure of a concurrent call.
         if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
-            app.setNotice(op, call.task, @tagName(err.name), err.cause);
+            app.setNotice(op, call.task, err);
     }
 
-    fn setNotice(app: *App, op: M.Operation, task: ?M.Task, name: []const u8, cause: []const u8) void {
-        const text = texts.notice(app.gpa, op, cause);
+    fn setNotice(app: *App, op: M.Operation, task: ?M.Task, err: OpError) void {
+        const text = texts.notice(app.gpa, op, err.cause);
         defer app.gpa.free(text);
-        app.notice.set(app.gpa, .{
-            .op = @tagName(op),
-            .task = if (task) |of| @tagName(of) else null,
-            .@"error" = name,
-            .cause = cause,
-            .text = text,
-        });
+        app.notice.set(app.gpa, .{ .op = op, .task = task, .err = err, .text = text });
     }
 
     pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {

@@ -31,6 +31,8 @@ const Seen = struct {
     /// The status the app core holds, and the repository it is of.
     status: t.Status,
     current: ?[]const u8,
+    /// The failure the notice of the view shows.
+    failure: ?gitdesk_app.Failure,
     revision: u64,
     /// Nothing is in flight: what is shown is the outcome of what the test sent.
     settled: bool,
@@ -81,6 +83,7 @@ const Recorder = struct {
                     .actions = a.dupe(M.Action, shown.actions) catch @panic("out of memory"),
                     .status = uim.typed.clone(a, r.app.st()),
                     .current = uim.typed.clone(a, r.app.current.get()),
+                    .failure = uim.typed.clone(a, r.app.notice.get()),
                     .revision = shown.revision,
                     .settled = shown.running.len == 0,
                     .progress = r.progress,
@@ -331,10 +334,11 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     const no_commit: []const []const u8 = &.{"0000000000000000000000000000000000000000"};
     const unknown = try c.send(.@"commit.select", .{ .shas = no_commit });
     try expectEqual(.HistoryView, unknown.view);
-    const notice = unknown.view_model.HistoryView.notice.?;
-    try expectEqualStrings("Op.LoadDiff", notice.op);
-    try expectEqualStrings("Git.Failed", notice.@"error");
-    try expect(notice.cause.len != 0);
+    const failure = unknown.failure.?;
+    try expectEqual(.@"Op.LoadDiff", failure.op);
+    try expectEqual(.@"Git.Failed", failure.err.name);
+    try expect(failure.err.cause.len != 0);
+    try expectEqualStrings(failure.text, unknown.view_model.HistoryView.notice.?.text);
 }
 
 fn makeExecutable(s: *Sandbox, sub: []const u8) !void {
