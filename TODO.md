@@ -5,8 +5,8 @@ below them.
 
 ## GitDesk app core
 
-- [ ] **Model what the views still show nothing of.** These views have a view model with
-  `activity` and `notice` only: the worktree list, the files of a commit and of the stash, and
+- [ ] **Model what the views still show nothing of.** These views have a view model with a
+  `notice` only: the worktree list, the files of a commit and of the stash, and
   the About dialog. `HistoryView` and `StashView` have no view model for the diff they load, so
   its lines reach only `ChangesView`. Including single lines and hunks in a commit changes
   nothing in the model. `Op.CheckForUpdates` returns nothing.
@@ -111,8 +111,9 @@ below them.
 - [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
   copy something, and so the effects behind them, were never clicked: the UI script can't
   drive a panel another process draws, and the effects reach outside the app.
-- [ ] **Activity.** A request beside the user (a diff that loads, a refresh) shows nothing; only
-  a blocking operation has an overlay. Progress and cancelling have no view.
+- [ ] **Activity.** A request beside the user (a diff that loads, a refresh, a fetch) shows
+  nothing; only a blocking operation has an overlay, which shows the phase and the percent of
+  its progress. The progress of a detached call, and cancelling, have no view.
 - [ ] **A failed effect is `Git.Failed`** (ADR 0065, not built). The machine has no error for "the shell could not do
   it", so an effect this shell doesn't run fails with a git error and a cause that says so.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
@@ -126,6 +127,9 @@ below them.
 - [ ] **Record and replay a message log.** The runtime plus an app core is deterministic, which
   the simulator relies on, but nothing records the messages of a session or replays them, as a
   bug report would need.
+- [ ] **Progress of a shell effect.** Only an executor reports progress: the C ABI exports no
+  function that reports it (`function_names`, `uim/src/abi.zig`), so the progress type of an
+  effect a shell runs is never filled, though the event would carry it.
 - [ ] **Layers by name, not by type.** `uim.layers` reads the names a file uses. A value of
   `std.Io` that reaches a pure layer under another name, or IO behind a function pointer, is
   not seen ([ADR 0059](docs/adr/0059-a-test-checks-the-layers-from-the-source.md)).
@@ -149,16 +153,10 @@ below them.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **Progress that only a view model carries**
-  ([ADR 0064](docs/adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
-  An entry of the event's `running`
-  crosses the C ABI without the data of its latest progress report (`uim/src/abi.zig:169`),
-  whose type differs by operation, so every view model of GitDesk still lists the requests
-  in flight as `activity` (`src/types.zig:163`, `src/app/view_models.zig:118`) for the phase
-  and the percent alone, and repeats the id, operation and task of `running`.
-- [ ] **`doing` is asked for the live state too** (ADR 0064). The runtime builds `running` for the
-  `state` hook and again for the event (`uim/src/runtime.zig:1856`, `:1716`), and asks the
-  `doing` hook each time, though `state` reads no words.
+- [ ] **The progress of any effect** (open). The header reads a progress per effect, so a shell
+  that shows the progress of whatever call blocks tries the function of each effect whose
+  progress has that type (`shells/macos/Sources/GitDesk/Values.swift`, `busyProgress`), and an
+  effect added to the machine is one more to try.
 - [ ] **The causes of a shell effect**
   ([ADR 0065](docs/adr/0065-a-shell-fails-an-effect-with-an-error-of-the-machine-and-the-core-words-it.md)).
   The macOS shell words the cause of an effect

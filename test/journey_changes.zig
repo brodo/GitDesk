@@ -44,7 +44,7 @@ test "selecting a file highlights it at once and asks for its diff" {
     var model = (try j.shown()).view_model.ChangesView;
     try expect(model.files.?[0].selected and !model.files.?[1].selected); // before the diff arrives
     try expectEqual(.nothingSelected, model.diff);
-    try expectEqualStrings("Op.LoadDiff", model.activity.?[0].op);
+    try j.expectRunning(&.{.@"Op.LoadDiff"});
     try expectEqualStrings("app.js", j.state().selection.file.?);
 
     // Loading a diff asks for `Git.Diff`, then `Git.Status`.
@@ -52,7 +52,8 @@ test "selecting a file highlights it at once and asks for its diff" {
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status" });
     model = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("app.js", (try linesOf(model)).path.?);
-    try expect((try linesOf(model)).canExpand and model.activity == null);
+    try expect((try linesOf(model)).canExpand);
+    try j.expectRunning(&.{});
     try expect(try j.can(.@"diff.expand"));
 }
 
@@ -380,7 +381,6 @@ test "the latest file selection wins" {
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     const second = try j.idOf(.@"Op.LoadDiff");
     try expectEqual(1, (try j.shown()).running.len); // the newer call replaced the older one
-    try expectEqual(1, (try j.shown()).view_model.ChangesView.activity.?.len);
     // The older one's effect still holds the repository: the newer one waits for it.
     try expectEqual(null, (try j.request(.@"Op.LoadDiff")).waitsFor());
 
@@ -395,7 +395,7 @@ test "the latest file selection wins" {
     const model = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("notes.txt", (try linesOf(model)).path.?);
     try expect(model.files.?[1].selected and !model.files.?[0].selected);
-    try expectEqual(null, model.activity);
+    try j.expectRunning(&.{});
 }
 
 test "a diff that can't be loaded is a notice, not a dialog" {
@@ -674,7 +674,7 @@ test "an outcome for a repository that is no longer current is dropped" {
     j.resolve(diff, .{ .result = .{ .@"Git.Status" = j.status(.{ .branch = "late" }) } });
     try expectEqual(.noChanges, (try j.shown()).view_model.ChangesView.diff);
     try expectEqualStrings("trunk", j.app.st().branch);
-    try expectEqual(null, (try j.shown()).view_model.ChangesView.activity);
+    try j.expectRunning(&.{});
     try expectEqual(2, j.app.repositoryList().len);
 }
 

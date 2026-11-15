@@ -136,7 +136,7 @@ test "AutoFetch fetches in the background and never navigates" {
     try expectEqual(.AutoFetch, request.call.task.?);
     try expectEqualStrings("main", request.request.@"Op.Fetch".branch);
     try expectEqual(.busy, j.state().repo.remoteStatus);
-    try expectEqualStrings("AutoFetch", (try j.shown()).view_model.CreateBranchDialog.activity.?[0].task.?);
+    try expectEqual(.AutoFetch, (try j.shown()).running[0].task.?);
     j.startTask(.AutoFetch);
     try j.expectRejected(.already_running);
 
@@ -167,34 +167,30 @@ test "AutoFetch doesn't start during a push, or without a remote" {
     try j.expectRejected(.not_available);
 }
 
-test "progress shows as activity" {
+test "progress comes with the call's entry in the event" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"remote.fetch", {});
     const id = try j.idOf(.@"Op.Fetch");
-    try expectEqual(null, (try j.shown()).view_model.ChangesView.activity.?[0].progress);
+    try expectEqual(null, (try j.shown()).running[0].progress);
     j.progress(id, .{ .@"Git.Fetch" = .{ .phase = "Receiving objects", .percent = 40 } });
-    const activity = (try j.shown()).view_model.ChangesView.activity.?;
-    try expectEqual(id, activity[0].id);
-    try expectEqualStrings("Receiving objects", activity[0].progress.?.phase.?);
-    try expectEqual(40, activity[0].progress.?.percent.?);
+    const entry = (try j.shown()).running[0];
+    try expectEqual(id, entry.id);
+    try expectEqualStrings("Receiving objects", entry.progress.?.@"Git.Fetch".phase.?);
+    try expectEqual(40, entry.progress.?.@"Git.Fetch".percent.?);
     j.progress(id, .{ .@"Git.Push" = .{} }); // the data of another effect than the one in flight
     try j.expectRejected(.wrong_payload);
     // The status after the fetch reports none.
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
-    try expectEqual(null, (try j.shown()).view_model.ChangesView.activity.?[0].progress);
+    try expectEqual(null, (try j.shown()).running[0].progress);
 }
 
-test "activity lists the requests in the order they were made" {
+test "the event lists the request the machine keeps a slot for first" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     j.send(.@"remote.fetch", {});
-    // The runtime lists the request the machine keeps a slot for first.
     try j.expectRunning(&.{ .@"Op.Fetch", .@"Op.LoadDiff" });
-    const activity = (try j.shown()).view_model.ChangesView.activity.?;
-    try expectEqualStrings("Op.LoadDiff", activity[0].op);
-    try expectEqualStrings("Op.Fetch", activity[1].op);
     try expectEqual(.busy, j.state().repo.remoteStatus);
 }
 
@@ -210,7 +206,7 @@ test "a cancelled fetch is silent" {
     try j.expectStack(&.{.ChangesView});
     try expectEqual(null, (try j.shown()).view_model.ChangesView.notice);
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
-    try expectEqual(null, (try j.shown()).view_model.ChangesView.activity);
+    try j.expectRunning(&.{});
 }
 
 test "a cancelled clone leaves the dialog open with its input" {

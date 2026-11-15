@@ -14,13 +14,12 @@ const M = core.M;
 const t = core.t;
 const must = uim.must;
 
-/// The view model of `view`: its own content, the requests in flight with
-/// their progress as `activity`, and the notice. The form of a view comes
-/// with the event, and what a request is doing with its `running`.
-pub fn of(a: Allocator, comptime view: M.View, app: *const App, running: []const core.Running) M.ViewModelOf(view) {
+/// The view model of `view`: its own content and the notice. The form of a
+/// view comes with the event, and the calls in flight, with their progress
+/// and what each is doing, with its `running`.
+pub fn of(a: Allocator, comptime view: M.View, app: *const App) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
     var model: Model = content(Model, a, app);
-    if (running.len != 0) model.activity = activity(a, running);
     model.notice = app.notice.get();
     return model;
 }
@@ -116,24 +115,5 @@ fn branches(a: Allocator, app: *const App) []const t.BranchItem {
         .isDefault = core.eql(name, s.defaultBranch),
         .published = forms.contains(s.published, name),
     };
-    return out;
-}
-
-/// The requests in flight, in the order they were made.
-fn activity(a: Allocator, running: []const core.Running) []const t.InFlight {
-    const out = must(a.alloc(t.InFlight, running.len));
-    for (out, running) |*item, request| item.* = .{
-        .id = request.id,
-        .op = @tagName(request.op),
-        .task = if (request.task) |task| @tagName(task) else null,
-        .progress = if (request.progress) |data| switch (data) {
-            inline else => |progress| if (@TypeOf(progress) == t.Progress) progress else null,
-        } else null,
-    };
-    std.mem.sort(t.InFlight, out, {}, struct {
-        fn earlier(_: void, x: t.InFlight, y: t.InFlight) bool {
-            return x.id < y.id;
-        }
-    }.earlier);
     return out;
 }

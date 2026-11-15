@@ -113,11 +113,11 @@ test "a failed start shows the error and can be tried again" {
     const shown = try j.shown();
     try expectEqual(.@"Git.Failed", shown.@"error".?.name);
     try expectEqualStrings("the settings can't be read", shown.@"error".?.cause);
-    try expectEqual(null, shown.view_model.StartErrorView.activity);
+    try expectEqual(0, shown.running.len);
 
     j.send(.@"start.retry", {});
     try expectEqual(.@"Op.LoadAppState", (try j.shown()).blocking().?.op);
-    try expectEqual(1, (try j.shown()).view_model.StartErrorView.activity.?.len);
+    try expectEqual(1, (try j.shown()).running.len);
     try j.load(.{});
     try j.expectView(.ChangesView);
 }

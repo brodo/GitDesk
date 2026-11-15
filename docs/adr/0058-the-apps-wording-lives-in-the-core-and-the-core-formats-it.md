@@ -15,11 +15,13 @@ A shell shows the text it is given and writes only the words of its platform.
   exports no template, and a shell substitutes nothing and knows no plural.
 - **What a request is doing is a text of its entry in `running`.** An app core may declare
   the hook `doing(arena, comptime op, call) []const u8`
-  ([ADR 0039](0039-a-hook-is-called-with-the-types-of-its-case.md)). The runtime calls it for
-  every request in flight when it builds `running`, and the entry carries the text as `doing`
-  ("Committing…"), a C string of `<p>_running` in the header. Without the hook the text is
-  empty. A shell's busy overlay shows `<p>_blocking(event)->doing`
-  ([ADR 0049](0049-a-constant-sets-a-param-a-blocking-request-is-found-in-running-and-a-core-serves-one-window.md))
+  ([ADR 0039](0039-a-hook-is-called-with-the-types-of-its-case.md)). The runtime calls it once
+  for every request in flight when it builds a `shown` event, and the event's entry carries the
+  text as `doing` ("Committing…"), a C string of `<p>_running` in the header; the `running` the
+  hooks get holds no words
+  ([ADR 0064](0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
+  Without the hook the text is empty. A shell's busy overlay shows `<p>_blocking(event)->doing`
+  ([ADR 0049](0049-a-constant-sets-a-param-a-blocking-request-is-in-running-and-a-core-serves-one-window.md))
   and reads no view model for it, so a shell relies on no field that every view model has.
 - **The words of a platform stay in the shell:** the items of its standard menus, what it
   calls its file manager and its settings, the labels of its own panels.
@@ -64,8 +66,9 @@ is a locale in the settings, by which the core's functions pick their words.
   is doing, with one word for those it has none of its own for.
 - GitDesk's view models carry the branch (`branchLabel`), the commit that was just made
   (`lastCommit`) and a notice (`notice.text`) as the app core words them, and the macOS shell
-  shows each as it is. A view model's `activity` has no `doing`: it lists the requests with
-  the progress each reported last, which `<p>_running` doesn't carry.
+  shows each as it is. A view model lists no calls: what a call is doing, and the progress it
+  reported last, come with its entry in the event's `running`
+  ([ADR 0064](0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
 - A shell that localizes later uses nothing of this ADR's constants as they are: the core
   picks the words.
 - `docs/architecture.md` says which words are the app's and which the platform's.

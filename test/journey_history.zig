@@ -190,7 +190,7 @@ test "a comparison that is still loading doesn't come back after it was cleared"
     const late: t.Compared = .{ .ahead = &.{"x"}, .behind = &.{} };
     j.resolve(late_id, .{ .result = .{ .@"Git.Compare" = late } });
     try expect(!(try j.shown()).view_model.HistoryView.compare.?.comparing);
-    try expectEqual(null, (try j.shown()).view_model.HistoryView.activity);
+    try j.expectRunning(&.{});
 }
 
 test "selecting commits and a file of a commit loads their diffs" {

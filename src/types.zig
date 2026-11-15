@@ -142,16 +142,6 @@ pub const Progress = struct {
     percent: ?f64 = null,
 };
 
-/// A request in flight, with the progress it reported last, which the
-/// event's `running` doesn't carry. What the request is doing is the `doing`
-/// of its entry there.
-pub const InFlight = struct {
-    id: u64,
-    op: []const u8,
-    task: ?[]const u8 = null,
-    progress: ?Progress = null,
-};
-
 /// A concurrent request failed, and no dialog says so.
 pub const Notice = struct {
     op: []const u8,
@@ -164,7 +154,6 @@ pub const Notice = struct {
 
 /// The view model of a view that shows nothing of its own.
 pub const ViewModel = struct {
-    activity: ?[]const InFlight = null,
     notice: ?Notice = null,
 };
 
@@ -449,7 +438,6 @@ pub const Banner = struct {
 };
 
 pub const ChangesModel = struct {
-    activity: ?[]const InFlight = null,
     notice: ?Notice = null,
     branch: ?[]const u8 = null,
     /// Which branch the changes are on, in words: "Branch: main".
@@ -492,7 +480,6 @@ pub const Compare = struct {
 };
 
 pub const HistoryModel = struct {
-    activity: ?[]const InFlight = null,
     notice: ?Notice = null,
     commits: ?CommitList = null,
     compare: ?Compare = null,
@@ -511,7 +498,6 @@ pub const CommitDrag = struct {
 };
 
 pub const StashModel = struct {
-    activity: ?[]const InFlight = null,
     notice: ?Notice = null,
     branch: ?[]const u8 = null,
     hasStash: ?bool = null,
@@ -528,7 +514,6 @@ pub const RepositoryItem = struct {
 };
 
 pub const RepositoryListModel = struct {
-    activity: ?[]const InFlight = null,
     notice: ?Notice = null,
     repositories: ?[]const RepositoryItem = null,
     current: ?[]const u8 = null,
@@ -551,7 +536,6 @@ pub const BranchItem = struct {
 };
 
 pub const BranchListModel = struct {
-    activity: ?[]const InFlight = null,
     notice: ?Notice = null,
     branches: ?[]const BranchItem = null,
 };
@@ -614,7 +598,6 @@ pub const MergeParams = struct {
 };
 
 pub const ConflictsModel = struct {
-    activity: ?[]const InFlight = null,
     notice: ?Notice = null,
     operation: ?Operation = null,
     conflicts: ?[]const []const u8 = null,

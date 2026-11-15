@@ -339,7 +339,10 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `NSMenu` for the menu of a changed file, and an overlay while a call in the event's
   `running` is blocking, which `gd_blocking` finds. The overlay says what the call is
   doing: the `doing` of that entry, the words of the app core's `doing` hook, whatever the
-  view. It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
+  view. Once the call's effect reports progress, it shows the phase and the percent of that
+  entry's `progress`, which `gd_progress_<Effect>` reads
+  ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
+  It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Any other view is a sheet that
   can only be closed.
 - **The changes view** lists the files with a checkbox each, the diff of the selected file and
@@ -413,9 +416,9 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)). `Subject` is the
   machine's one subject type; the five operations the app core does itself have none.
 - **The calls in flight are the runtime's.** The app core keeps no table of them: the live
-  state reads `remoteStatus` and the view models read `activity` from the list the runtime
-  hands them, and the `doing` hook words each call and its step for that list. `step` reads the
-  request and the subject from the call
+  state reads `remoteStatus` from the list the runtime hands it, the view models list no
+  calls, and the `doing` hook words each call and its step for the event's `running`. `step`
+  reads the request and the subject from the call
   ([ADR 0039](adr/0039-a-hook-is-called-with-the-types-of-its-case.md),
   [ADR 0060](adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
   It takes what the request said, such as the alias that was set, the repository that is
@@ -444,10 +447,11 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 
 ### 7.2 Progress and cancelling
 
-- **Progress** shows in view models as `activity`, from the latest progress data the runtime
-  keeps with each call, that of its effect in flight: the calls in order they were made, each
-  with its id, operation, task and progress. What a call is doing is not there but in the
-  event's `running`.
+- **Progress** is the latest progress data the runtime keeps with each call, that of its effect
+  in flight, a `Progress` with the phase and the percent. It comes with the call's entry in the
+  event's `running`, beside what the call is doing, the same for every view; a view model lists
+  no calls
+  ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
 - **Cancellable operations**: clone, fetch, pull, push, force push and publishing a branch.
   Cancelling tells the executor of the effect in flight; the status is read after it, and the
   operation ends with `Cancelled`.

@@ -107,7 +107,7 @@ final class Shell: NSObject {
             }
             sheet?.sheet.render(shown)
         }
-        busy.show(shown.busy, over: sheet?.sheet.window.contentView ?? content)
+        busy.show(shown.busy, progress: shown.busyProgress, over: sheet?.sheet.window.contentView ?? content)
     }
 
     private func closeSheet() {
@@ -177,10 +177,13 @@ final class Shell: NSObject {
     }
 }
 
-/// Covers a view while the core waits for a blocking operation, and says what it is doing.
+/// Covers a view while the core waits for a blocking operation, and says what it is doing and,
+/// once its effect reports progress, the phase and the percent.
 final class BusyView: NSView {
     private let spinner = NSProgressIndicator()
     private let text = label()
+    private let bar = NSProgressIndicator()
+    private let phase = label()
 
     init() {
         super.init(frame: .zero)
@@ -188,7 +191,12 @@ final class BusyView: NSView {
         layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.7).cgColor
         spinner.style = .spinning
         spinner.controlSize = .small
-        let stack = row([spinner, text])
+        bar.style = .bar
+        bar.isIndeterminate = false
+        bar.minValue = 0
+        bar.maxValue = 100
+        bar.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        let stack = column([row([spinner, text]), bar, phase])
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -197,6 +205,8 @@ final class BusyView: NSView {
         ])
         setAccessibilityIdentifier("busy")
         text.setAccessibilityIdentifier("busy.doing")
+        bar.setAccessibilityIdentifier("busy.percent")
+        phase.setAccessibilityIdentifier("busy.phase")
     }
 
     @available(*, unavailable)
@@ -204,15 +214,19 @@ final class BusyView: NSView {
         fatalError("not used")
     }
 
-    /// Shows the overlay over `parent` with what the core says it is `doing`, and takes it away
-    /// while it does nothing that blocks.
-    func show(_ doing: String?, over parent: NSView) {
+    /// Shows the overlay over `parent` with what the core says it is `doing` and the `progress`
+    /// its effect reported, and takes it away while it does nothing that blocks.
+    func show(_ doing: String?, progress: (phase: String?, percent: Double?)?, over parent: NSView) {
         guard let doing else {
             spinner.stopAnimation(nil)
             removeFromSuperview()
             return
         }
         text.stringValue = doing
+        bar.isHidden = progress?.percent == nil
+        bar.doubleValue = progress?.percent ?? 0
+        phase.isHidden = progress?.phase == nil
+        phase.stringValue = progress?.phase ?? ""
         if superview !== parent {
             removeFromSuperview()
             pin(to: parent)

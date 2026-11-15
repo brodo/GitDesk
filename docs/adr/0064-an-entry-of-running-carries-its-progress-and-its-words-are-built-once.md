@@ -12,7 +12,8 @@ alone, and repeats the id, the operation and the task of each. The runtime also 
   has `has_progress` and `progress`, a `const void *` to the data of the latest report, written
   into the arena of the event. A call that reported nothing, and one whose effect has no
   progress type, has none.
-- **The header reads it through a typed function per effect with a progress type:**
+- **The header reads it through a typed function per effect with a progress type** that passes
+  something, as for the other typed functions (a struct without fields passes nothing):
   `<p>_progress_<Effect>(running)`, `static inline`, which returns the data as its struct, and
   NULL for an entry that waits for another effect or has no progress
   ([ADR 0046](0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)). The

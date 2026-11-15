@@ -647,7 +647,7 @@ pub const World = struct {
     /// GitDesk's invariants: those about the live state, and those that need the world.
     pub fn check(world: *World, quiet: bool, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
         const app = world.app;
-        try invariants.check(app.state(problems.arena, shown.running), shown.view, problems);
+        try invariants.check(app.state(problems.arena, shown.calls(problems.arena)), shown.view, problems);
 
         const shown_status = app.status.get();
         if (shown_status) |s| {

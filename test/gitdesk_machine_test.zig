@@ -254,7 +254,7 @@ const World = struct {
         shown: *const EmptyApp.R.Shown,
         problems: *uim.sim.Problems,
     ) !void {
-        try invariants.check(w.app.state(problems.arena, shown.running), shown.view, problems);
+        try invariants.check(w.app.state(problems.arena, shown.calls(problems.arena)), shown.view, problems);
     }
 };
 
