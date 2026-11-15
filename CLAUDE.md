@@ -1,0 +1,74 @@
+# GitDesk
+
+A native Git client: one Zig core behind a C ABI, with a thin native shell per platform.
+[README.md](README.md) says what exists; [TODO.md](TODO.md) lists what is left.
+
+## Layout
+
+- `uim/`: the UI machine library, a Zig package of its own with its own docs and tests
+- `src/machine.zig`, `src/types.zig`: GitDesk's machine and its types
+- `src/app.zig`, `src/app/`: the pure app core
+- `src/exec/`: executors, which run the `git` command line
+- `src/core.zig`: the core as a library, exporting `gd_*`
+- `shells/macos/`: the Swift and AppKit shell
+- `test/`: journeys, the simulation, and tests against real git
+- `docs/adr/`: decisions, numbered `NNNN-slug.md`
+
+## Read before working
+
+- On the library: `uim/docs/architecture.md`, `uim/docs/ui-machine-format.md`
+- On GitDesk's core: `docs/architecture.md`, `src/machine.zig`, `src/types.zig`
+- On a shell: `uim/docs/architecture.md` section 6 (events and the C ABI), and
+  `zig-out/include/gitdesk.h` after `zig build`
+- On an ADR to implement: the whole ADR, including "Considered options", which are refused
+
+## Commands
+
+Zig 0.17.1. A change is done when both test runs pass:
+
+```bash
+zig build test
+```
+
+```bash
+cd uim; zig build test
+```
+
+`zig build header` writes `gitdesk.h`; `zig build run` builds the core and the macOS shell and
+runs the app; `shells/macos/smoke.sh` is the shell's smoke test. Run `zig fmt` on what you
+changed. There is no lint step. Keep lines within 120 characters, and put `comptime` and
+`Allocator` parameters first.
+
+## Rules
+
+- **Work on `main`.** No feature branches.
+- **Commit when a step is done and the checks above pass**, without waiting to be asked. One
+  commit per step, or per ADR. Never push unless asked.
+- **`uim` is a general-purpose library.** It holds no git or GitDesk names. Never remove or
+  narrow a feature because GitDesk's machine doesn't use it. Don't change `uim/` to make
+  GitDesk's code easier: where the library gets in the way, record it under "Library friction"
+  in TODO.md.
+- **The core is pure.** All IO goes through injected executors. The core reads nothing from its
+  process (no environment, no libc globals): the shell passes in what it needs through its
+  settings.
+- **A shell only draws views and reports what the user does.** Logic, wording and validation
+  belong in the core.
+- **No strings where an enum or an id fits.**
+- **Docs describe the present.** No history, no "no longer", no comparison with what was
+  dropped, in docs, READMEs and code comments. A decision goes in an ADR, and the doc links it.
+  When a decision changes, write a new ADR and bring the older ADRs and the docs in line.
+- **Keep README.md and TODO.md current** in the same commit as the change: tick or remove what
+  is done, and add what you found and left.
+
+## How to work here
+
+- Edit files with the Edit and Write tools, not with `python3` or `sed` scripts in the shell.
+  Read with Read, and find symbols with the LSP (zls) or Grep, not `sed -n`.
+- Look up a Zig standard library signature with `zigdoc` before using it; 0.17 differs from
+  what you remember.
+- For an ADR or a TODO section of some size, keep the main session as the orchestrator: hand
+  the implementation to a sub-agent with the ADR as its brief, then check its diff and run the
+  checks yourself.
+- If something an ADR relies on is unproven (a compile-time technique, a library's behaviour),
+  spike it on a small test machine in `uim/test/` first, and stop and report if it fails.
+- Commands the user runs are for nushell: `;` between commands, not `&&`.
