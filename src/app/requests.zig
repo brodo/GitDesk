@@ -155,7 +155,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         },
         .@"Op.DeleteTag" => .{ .tags = tagsOf(a, app, p.sha) orelse return invalid(op, "the commit has no tag") },
         // The next page starts where the loaded commits end.
-        .@"Op.LoadHistory" => .{ .offset = @intCast(app.loadedCommits().len), .limit = core.page_size },
+        .@"Op.LoadHistory" => .{ .offset = @intCast(app.loadedCommits().len), .limit = t.page_size },
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
         else => {},
     };

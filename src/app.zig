@@ -46,9 +46,6 @@ pub const OpError = Rt.OpError;
 /// A request in flight, as the runtime hands it to `state` and `viewModel`.
 pub const Running = Rt.Running;
 
-/// Commits per page of the history.
-pub const page_size = 50;
-
 /// What the model holds of a repository before its first status arrives.
 pub const empty_status: t.Status = .{
     .version = 0,

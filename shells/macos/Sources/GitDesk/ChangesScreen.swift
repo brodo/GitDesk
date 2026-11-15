@@ -113,8 +113,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
         let diff = optional(model.has_diff, model.diff)
         self.diff.render(diff, of: shown, canExpand: shown.can(GD_ACTION_diff_expand))
-        self.diff.scroll.isHidden = (diff?.lines.total ?? 0) == 0
-        placeholder.stringValue = ChangesScreen.placeholder(diff, noFiles: changed.isEmpty)
+        self.diff.scroll.isHidden = model.diffArea != GD_DiffArea_lines
+        placeholder.stringValue = ChangesScreen.placeholder(model.diffArea)
 
         if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.event.c)?.pointee {
             let current = core.includesEdits(form)
@@ -128,14 +128,17 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         lastCommit.stringValue = optional(model.has_lastCommit, model.lastCommit).map { "Committed: \($0)" } ?? ""
     }
 
-    /// What the diff pane says when it lists no lines.
-    private static func placeholder(_ diff: gd_DiffView?, noFiles: Bool) -> String {
-        guard let diff else { return noFiles ? "No local changes" : "Select a file to see its changes" }
-        if diff.lines.total != 0 { return "" }
-        switch diff.content {
-        case GD_DiffContent_binary: return "This is a binary file"
-        case GD_DiffContent_tooLong: return "This diff is too long to show"
-        default: return "No lines changed"
+    /// What the diff pane says in place of the lines, as the core names it.
+    private static func placeholder(_ area: gd_DiffArea) -> String {
+        switch area {
+        case GD_DiffArea_noChanges: return "No local changes"
+        case GD_DiffArea_nothingSelected: return "Select a file to see its changes"
+        case GD_DiffArea_lines: return ""
+        case GD_DiffArea_binary: return "This is a binary file"
+        case GD_DiffArea_tooLong: return "This diff is too long to show"
+        case GD_DiffArea_noLinesChanged: return "No lines changed"
+        // Swift takes a C enum as open; the header has no other case.
+        default: return ""
         }
     }
 

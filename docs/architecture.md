@@ -275,7 +275,10 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 - **The changes view** lists the files with a checkbox each, the diff of the selected file and
   the commit form. The diff is a table that makes views for the rows on screen: the event
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
-  header of a hunk has a button for each direction of `diff.expand`.
+  header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
+  is the view model's `diffArea`: the rows, or why there are none (no changes, no file selected,
+  a binary file, a diff too long, no lines changed). The shell has the words for each case, in
+  one `switch`.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent and the core didn't refuse.
@@ -390,9 +393,11 @@ checks that none crosses as JSON text.
   declares the list `commits` of `CommitInfo` items for `slice`. Near the end of what's
   loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
   `Op.LoadHistory {offset, limit}`.
-- **Keeping pages.** Status snapshots carry only the first page. Pages loaded so far are kept as
-  long as that first page is unchanged. A new commit shifts every page, so loading starts over,
-  and a page that is still loading then is dropped.
+- **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
+  (`src/types.zig`). Status snapshots carry only the first page, which the executors read with
+  it, and the app core asks for the next pages with it. Pages loaded so far are kept as long as
+  that first page is unchanged. A new commit shifts every page, so loading starts over, and a
+  page that is still loading then is dropped.
 - **A page comes with a status.** The executor reads both in one turn. If that status starts
   the history over, the page continues a history that is gone and is not added.
 - **Diffs.** Why: [ADR 0043](adr/0043-a-diff-is-hunks-of-lines-and-a-view-lists-rows.md). A

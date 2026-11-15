@@ -144,7 +144,7 @@ pub const World = struct {
     /// A fresh status snapshot of `repo`, in `a`.
     pub fn status(a: Allocator, repo: *Repo) !t.Status {
         repo.version += 1;
-        const first_page = repo.commits.items[0..@min(repo.commits.items.len, gitdesk_app.page_size)];
+        const first_page = repo.commits.items[0..@min(repo.commits.items.len, t.page_size)];
         const commits = try a.alloc(t.CommitInfo, first_page.len);
         for (commits, first_page) |*info, commit| info.* = try infoOf(a, commit);
         return .{

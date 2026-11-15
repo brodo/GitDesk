@@ -67,6 +67,8 @@ test "the header declares every struct as Zig lays it out" {
     @setEvalBranchQuota(1_000_000);
     var structs: usize = 0;
     inline for (comptime std.meta.declarations(types)) |name| {
+        // types.zig also holds constants of the data, such as `page_size`.
+        if (@TypeOf(@field(types, name)) != type) continue;
         const T = @field(types, name);
         if (@typeInfo(T) != .@"struct") continue;
         // The header leaves out what no value of the ABI uses, such as the state.
@@ -118,7 +120,9 @@ test "every operation has the types of its executor, and every type compiles" {
     inline for (.{ g.Request, g.Result, g.Progress }) |U|
         try std.testing.expectEqual(names.len, @typeInfo(U).@"union".field_names.len);
     inline for (@typeInfo(g.Failure).@"union".field_names) |name| try std.testing.expect(@hasField(g.Error, name));
-    inline for (@typeInfo(types).@"struct".decl_names) |name| _ = @sizeOf(@field(types, name));
+    inline for (@typeInfo(types).@"struct".decl_names) |name| {
+        if (@TypeOf(@field(types, name)) == type) _ = @sizeOf(@field(types, name));
+    }
     inline for (.{
         g.Context, g.Payload, g.ViewParams, g.ViewModel,    g.OpParams, g.Request,
         g.Result,  g.Subject, g.Fields,     g.Notification, g.Item,

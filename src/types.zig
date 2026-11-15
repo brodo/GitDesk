@@ -46,6 +46,10 @@ pub const Change = struct {
 
 pub const Operation = enum { merge, rebase, cherryPick };
 
+/// How many commits a page of the history holds. A status carries the first
+/// page, and `Op.LoadHistory` asks for the next ones.
+pub const page_size = 50;
+
 pub const Status = struct {
     /// A git status snapshot is versioned: executors return a fresh one with every result, and a
     /// higher version is newer.
@@ -64,7 +68,7 @@ pub const Status = struct {
     stash: bool,
     operation: ?Operation = null,
     conflicts: []const []const u8,
-    /// The newest commits (first page); commits[0] is HEAD.
+    /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
     commits: []const CommitInfo,
     totalCommits: u32,
 };
@@ -348,6 +352,23 @@ pub const DiffView = struct {
     lines: DiffRows,
 };
 
+/// What the diff area of the changes view shows: the rows of a diff, or why
+/// there are none.
+pub const DiffArea = enum {
+    /// The working tree has no changes.
+    noChanges,
+    /// There are changes, and no file is selected.
+    nothingSelected,
+    /// The rows of the diff, `diff.lines`.
+    lines,
+    /// The selected file is binary.
+    binary,
+    /// The patch of the selected file is longer than the executor reads.
+    tooLong,
+    /// The diff of the selected file has no lines, such as an empty new file.
+    noLinesChanged,
+};
+
 pub const Banner = struct {
     operation: Operation,
     conflicts: u32,
@@ -359,6 +380,7 @@ pub const ChangesModel = struct {
     branch: ?[]const u8 = null,
     files: ?[]const FileChange = null,
     diff: ?DiffView = null,
+    diffArea: DiffArea,
     commitButton: ?[]const u8 = null,
     lastCommit: ?[]const u8 = null,
     banner: ?Banner = null,

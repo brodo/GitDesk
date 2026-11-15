@@ -13,7 +13,6 @@ const Io = std.Io;
 const Environ = std.process.Environ;
 const uim = @import("uim");
 const gitdesk = @import("gitdesk_machine");
-const app = @import("gitdesk_app");
 pub const git = @import("git.zig");
 pub const queue = @import("queue.zig");
 pub const status = @import("status.zig");
@@ -206,7 +205,7 @@ pub const Work = struct {
     }
 
     pub fn snapshot(work: *Work) !status.Snapshot {
-        return status.read(&work.run, work.turn.?, work.repository.?, app.page_size);
+        return status.read(&work.run, work.turn.?, work.repository.?, t.page_size);
     }
 
     /// Takes the turn of the repository at `path`, which must be the top of

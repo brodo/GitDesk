@@ -48,20 +48,22 @@ fn changes(a: Allocator, app: *App) t.ChangesModel {
         .selected = if (selected) |path| core.eql(path, change.path) else false,
     };
     const included = app.includedCount();
+    const diff: ?t.DiffView = if (selection.diff_shown) .{
+        .path = selection.file.get(),
+        .canExpand = selection.diff_can_expand,
+        .layout = app.layout,
+        .hideWhitespace = app.hide_whitespace,
+        .content = if (selection.diff.get()) |loaded| loaded.content else .text,
+        .lines = .{
+            .total = diffs.rowCount(app.shownHunks()),
+            .items = diffs.rows(a, app.shownHunks(), 0, diffs.window),
+        },
+    } else null;
     return .{
         .branch = s.branch,
         .files = files,
-        .diff = if (selection.diff_shown) .{
-            .path = selection.file.get(),
-            .canExpand = selection.diff_can_expand,
-            .layout = app.layout,
-            .hideWhitespace = app.hide_whitespace,
-            .content = if (selection.diff.get()) |diff| diff.content else .text,
-            .lines = .{
-                .total = diffs.rowCount(app.shownHunks()),
-                .items = diffs.rows(a, app.shownHunks(), 0, diffs.window),
-            },
-        } else null,
+        .diff = diff,
+        .diffArea = diffs.area(diff, s.changes.len != 0),
         .commitButton = if (app.amending)
             "Amend last commit"
         else if (included == 0)
@@ -83,7 +85,7 @@ fn history(app: *App) t.HistoryModel {
         .commits = .{
             .total = h.total,
             .loaded = @intCast(loaded.len),
-            .items = loaded[0..@min(loaded.len, core.page_size)],
+            .items = loaded[0..@min(loaded.len, t.page_size)],
         },
         .compare = .{
             .comparing = h.comparing,

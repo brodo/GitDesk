@@ -111,6 +111,38 @@ test "the lines of a diff are kept, and the view lists them as rows" {
     try expectEqual(0, binary.lines.total);
 }
 
+test "the view model says what the diff area shows" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const area = struct {
+        fn of(at: *const Journey) !t.DiffArea {
+            return (try at.shown()).view_model.ChangesView.diffArea;
+        }
+    }.of;
+    try expectEqual(.nothingSelected, try area(j));
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try expectEqual(.nothingSelected, try area(j)); // until the diff arrives
+    try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{ .diff = two_hunks } });
+    try expectEqual(.lines, try area(j));
+
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try j.finish(.@"Op.LoadDiff", diffOf("notes.txt", false));
+    try expectEqual(.noLinesChanged, try area(j));
+
+    const kinds = [_]struct { t.DiffContent, t.DiffArea }{ .{ .binary, .binary }, .{ .tooLong, .tooLong } };
+    for (kinds) |kind| {
+        j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+        try j.finish(.@"Op.LoadDiff", .{ .@"Op.LoadDiff" = .{
+            .diff = .{ .path = "notes.txt", .canExpand = false, .content = kind[0] },
+        } });
+        try expectEqual(kind[1], try area(j));
+    }
+
+    // The file is no change any more, and neither is any other.
+    j.notify(.{ .status = j.status(.{ .changes = &.{} }) });
+    try expectEqual(.noChanges, try area(j));
+}
+
 test "a long diff shows its first rows, and the list has the rest" {
     const j = try Journey.start(.{});
     defer j.destroy();
