@@ -1,7 +1,8 @@
 //! The status snapshot of a repository: what `Git.Status` reads after the
 //! commands of an operation (docs/architecture.md, section 2). It is read
 //! with a handful of git commands whose output is made for programs, and
-//! numbered by the executors.
+//! numbered by the executors. The commands that don't need each other's
+//! output run at the same time: four, then the three of the history.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -14,32 +15,38 @@ const Run = git.Run;
 /// What a detached HEAD is called as a branch: a name git reads as the commit.
 pub const detached = "HEAD";
 
-/// A status snapshot, and the history it was read from, for more pages.
-pub const Snapshot = struct {
-    status: t.Status,
-    history: History,
+// A status must not take the lock of the index from a command the user runs elsewhere.
+const status_args = [_][]const u8{
+    "--no-optional-locks", "status",       "--porcelain=v2", "-z",
+    "--branch",            "--show-stash", "--no-renames",   "--untracked-files=all",
 };
+const refs_args = [_][]const u8{
+    "for-each-ref",
+    "--format=%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)",
+    "refs/heads",
+    "refs/remotes",
+};
+const remote_args = [_][]const u8{"remote"};
 
 /// A fresh snapshot of the repository `r` runs in, numbered `version`, with
 /// the first `first_page` commits. `repository` is the path that identifies it.
 pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) git.Error!t.Status {
-    return (try read(r, version, repository, first_page)).status;
-}
-
-pub fn read(r: *Run, version: u64, repository: []const u8, first_page: u32) git.Error!Snapshot {
     const a = r.arena;
-    // A status must not take the lock of the index from a command the user runs elsewhere.
-    const tree = try parseStatus(a, try r.out(&.{
-        "--no-optional-locks", "status",       "--porcelain=v2", "-z",
-        "--branch",            "--show-stash", "--no-renames",   "--untracked-files=all",
-    }));
-    const refs = try parseRefs(a, try r.out(&.{
-        "for-each-ref",
-        "--format=%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)",
-        "refs/heads",
-        "refs/remotes",
-    }));
-    const remotes = try r.out(&.{"remote"});
+    const io = r.io;
+    // Every command is awaited before a failure returns: each uses the arena of the work.
+    var tree_read = io.async(Run.outAlone, .{ r.*, &status_args });
+    var refs_read = io.async(Run.outAlone, .{ r.*, &refs_args });
+    var remotes_read = io.async(Run.outAlone, .{ r.*, &remote_args });
+    var paths_read = io.async(Run.outAlone, .{ r.*, &operation_args });
+    const tree_out = tree_read.await(io);
+    const refs_out = refs_read.await(io);
+    const remotes_out = remotes_read.await(io);
+    const paths_out = paths_read.await(io);
+
+    const tree = try parseStatus(a, try tree_out.take(r));
+    const refs = try parseRefs(a, try refs_out.take(r));
+    const remotes = try remotes_out.take(r);
+    const in_progress = try operationAt(r, try paths_out.take(r));
 
     const is_detached = std.mem.eql(u8, tree.head, "(detached)");
     const branch = if (is_detached) detached else tree.head;
@@ -48,28 +55,25 @@ pub fn read(r: *Run, version: u64, repository: []const u8, first_page: u32) git.
     if (!is_detached and !contains(branches, branch)) {
         branches = try std.mem.concat(a, []const u8, &.{ &.{branch}, branches });
     }
-    const history = try History.read(r, tree.unborn, refs.has_remote_refs);
+    const history = try History.read(r, tree.unborn, refs.has_remote_refs, 0, first_page);
     return .{
-        .history = history,
-        .status = .{
-            .version = version,
-            .repository = repository,
-            .branch = branch,
-            .defaultBranch = refs.default orelse localDefault(branches, if (is_detached) null else branch),
-            .branches = branches,
-            .published = refs.published,
-            .remote = std.mem.trim(u8, remotes, " \r\n").len != 0,
-            .ahead = tree.ahead,
-            .behind = tree.behind,
-            // Which tags the remote lacks is known only by asking it.
-            .unpushedTags = 0,
-            .changes = tree.changes,
-            .stash = tree.stashes != 0,
-            .operation = try operation(r),
-            .conflicts = tree.conflicts,
-            .commits = try history.page(r, 0, first_page),
-            .totalCommits = history.total,
-        },
+        .version = version,
+        .repository = repository,
+        .branch = branch,
+        .defaultBranch = refs.default orelse localDefault(branches, if (is_detached) null else branch),
+        .branches = branches,
+        .published = refs.published,
+        .remote = std.mem.trim(u8, remotes, " \r\n").len != 0,
+        .ahead = tree.ahead,
+        .behind = tree.behind,
+        // Which tags the remote lacks is known only by asking it.
+        .unpushedTags = 0,
+        .changes = tree.changes,
+        .stash = tree.stashes != 0,
+        .operation = in_progress,
+        .conflicts = tree.conflicts,
+        .commits = history.commits,
+        .totalCommits = history.total,
     };
 }
 
@@ -222,20 +226,23 @@ fn contains(list: []const []const u8, item: []const u8) bool {
 
 // ---- the operation in progress ----
 
+/// The paths of the files and folders git keeps for an operation that waits.
+const operation_args = [_][]const u8{
+    "rev-parse",
+    "--git-path",
+    "rebase-merge",
+    "--git-path",
+    "rebase-apply",
+    "--git-path",
+    "CHERRY_PICK_HEAD",
+    "--git-path",
+    "MERGE_HEAD",
+};
+
 /// The merge, rebase or cherry-pick that waits to be continued. git keeps
-/// each as a file or folder of the repository, whose paths it is asked for.
-pub fn operation(r: *Run) git.Error!?t.Operation {
-    const text = try r.out(&.{
-        "rev-parse",
-        "--git-path",
-        "rebase-merge",
-        "--git-path",
-        "rebase-apply",
-        "--git-path",
-        "CHERRY_PICK_HEAD",
-        "--git-path",
-        "MERGE_HEAD",
-    });
+/// each as a file or folder of the repository; `text` is what
+/// `operation_args` printed, their paths.
+fn operationAt(r: *Run, text: []const u8) git.Error!?t.Operation {
     const kinds = [_]t.Operation{ .rebase, .rebase, .cherryPick, .merge };
     var paths = std.mem.tokenizeAny(u8, text, "\r\n");
     for (kinds) |kind| {
@@ -251,35 +258,50 @@ pub fn operation(r: *Run) git.Error!?t.Operation {
 
 // ---- commits: git log ----
 
-/// The commits of the current branch, newest first.
+/// A page of the commits of the current branch, newest first, and how many there are.
 pub const History = struct {
     total: u32,
-    /// The commits no branch of a remote holds; null if all of them are unpushed.
-    unpushed: ?std.StringHashMapUnmanaged(void),
+    commits: []const t.CommitInfo,
 
     const format = "--format=%H%x1f%s%x1f%D%x1e";
+    const count_args = [_][]const u8{ "rev-list", "--count", "HEAD" };
+    /// The commits no branch of a remote holds.
+    const unpushed_args = [_][]const u8{ "rev-list", "HEAD", "--not", "--remotes" };
 
-    pub fn read(r: *Run, unborn: bool, has_remote_refs: bool) git.Error!History {
-        if (unborn) return .{ .total = 0, .unpushed = null };
-        const total = std.fmt.parseInt(u32, try r.line(&.{ "rev-list", "--count", "HEAD" }), 10) catch 0;
-        if (!has_remote_refs) return .{ .total = total, .unpushed = null };
-        var unpushed: std.StringHashMapUnmanaged(void) = .empty;
-        var shas = std.mem.tokenizeAny(u8, try r.out(&.{ "rev-list", "HEAD", "--not", "--remotes" }), "\r\n");
-        while (shas.next()) |sha| try unpushed.put(r.arena, sha, {});
-        return .{ .total = total, .unpushed = unpushed };
-    }
-
-    /// `limit` commits after the first `offset`.
-    pub fn page(h: *const History, r: *Run, offset: u32, limit: u32) git.Error![]const t.CommitInfo {
-        if (h.total == 0 or offset >= h.total or limit == 0) return &.{};
+    /// `limit` commits after the first `offset`. Without a branch of a
+    /// remote, every commit is unpushed. The commands run at the same time.
+    pub fn read(r: *Run, unborn: bool, has_remote_refs: bool, offset: u32, limit: u32) git.Error!History {
+        if (unborn) return .{ .total = 0, .commits = &.{} };
         const a = r.arena;
-        const text = try r.out(&.{
+        const io = r.io;
+        const log_args = [_][]const u8{
             "log",                                format,                                   "--decorate=full",
             try a.print("--skip={d}", .{offset}), try a.print("--max-count={d}", .{limit}), "HEAD",
-        });
-        const commits = try parseLog(a, text);
-        for (commits) |*commit| commit.pushed = if (h.unpushed) |set| !set.contains(commit.sha) else false;
-        return commits;
+        };
+        // Every command is awaited before a failure returns: each uses the arena of the work.
+        var count_read = io.async(Run.outAlone, .{ r.*, &count_args });
+        var unpushed_read = if (has_remote_refs) io.async(Run.outAlone, .{ r.*, &unpushed_args }) else null;
+        var log_read = if (limit != 0) io.async(Run.outAlone, .{ r.*, &log_args }) else null;
+        const count_out = count_read.await(io);
+        const unpushed_out: ?Run.Alone = if (unpushed_read) |*f| f.await(io) else null;
+        const log_out: ?Run.Alone = if (log_read) |*f| f.await(io) else null;
+
+        const counted = std.mem.trimEnd(u8, try count_out.take(r), "\r\n");
+        const total = std.fmt.parseInt(u32, counted, 10) catch 0;
+        var unpushed: ?std.StringHashMapUnmanaged(void) = null;
+        if (unpushed_out) |out| {
+            var set: std.StringHashMapUnmanaged(void) = .empty;
+            var shas = std.mem.tokenizeAny(u8, try out.take(r), "\r\n");
+            while (shas.next()) |sha| try set.put(a, sha, {});
+            unpushed = set;
+        }
+        var commits: []const t.CommitInfo = &.{};
+        if (log_out) |out| {
+            const page = try parseLog(a, try out.take(r));
+            for (page) |*commit| commit.pushed = if (unpushed) |set| !set.contains(commit.sha) else false;
+            commits = page;
+        }
+        return .{ .total = total, .commits = commits };
     }
 };
 

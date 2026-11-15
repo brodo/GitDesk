@@ -90,7 +90,9 @@ below them.
 - [ ] **Credentials.** git never asks on a terminal (`GIT_TERMINAL_PROMPT=0`), and GitDesk has no
   askpass helper: a remote that needs a password works only through a credential helper or an
   SSH agent.
-- [ ] **The cost of a status.** A snapshot is up to seven git commands after every operation.
+- [ ] **The cost of a status.** A snapshot is up to seven git commands after every operation, run
+  in two rounds that each wait for their slowest command. A page of the history lists every
+  unpushed commit (`rev-list HEAD --not --remotes`) to mark the few it shows.
 - [ ] **Windows.** The executors are written for it (the variables of `gitEnvironment`,
   `git.exe`) but have only run on macOS, and the test through the C functions is skipped there.
 - [ ] **The system config of git in tests.** No field of `gd_settings` turns it off, so the

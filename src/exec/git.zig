@@ -329,6 +329,30 @@ pub const Run = struct {
         return error.GitFailed;
     }
 
+    /// `out` on a copy of `r`, for a command that runs beside other
+    /// commands of the same work (`Io.async`). Only `arena`, which is
+    /// thread-safe, is shared; progress is not reported.
+    pub fn outAlone(r: Run, args: []const []const u8) Alone {
+        var own = r;
+        own.progress = null;
+        const result = own.out(args);
+        return .{ .result = result, .cause = own.cause };
+    }
+
+    /// What a command run beside others brought: its stdout, or the error and why.
+    pub const Alone = struct {
+        result: Error![]const u8,
+        cause: []const u8,
+
+        /// The stdout, or the error, whose cause is then the cause of `r`.
+        pub fn take(alone: Alone, r: *Run) Error![]const u8 {
+            return alone.result catch |e| {
+                r.cause = alone.cause;
+                return e;
+            };
+        }
+    };
+
     /// Fails as `GitFailed` with a cause of GitDesk's own.
     pub fn fail(r: *Run, comptime fmt: []const u8, args: anytype) Error {
         r.cause = r.arena.print(fmt, args) catch return error.OutOfMemory;
