@@ -731,7 +731,10 @@ none crosses as JSON text.
 - **A page is followed by a status.** If that status starts the history over, the page
   continues a history that is gone, and loading starts over from the first page.
 - **Diffs.** Why: [ADR 0043](adr/0043-a-diff-is-hunks-of-lines-and-a-view-lists-rows.md). A
-  diff is of one file. The executor reads its patch up to a cap of 4 MiB into hunks of lines
+  diff is of one file. The diff of a change is of the file as the working tree has it, against the
+  last commit, or against nothing on a branch without a commit; what the index holds of it doesn't
+  matter, as a commit adds the files it names as the working tree has them. The executor reads
+  its patch up to a cap of 4 MiB into hunks of lines
   (`src/exec/patch.zig`): each line with its kind and its numbers in the old and the new file.
   The app core keeps the hunks of the diff that is shown. The view model of `ChangesView`
   carries `diff.lines: {total, items}`, the first 200 rows, where a row is the header of a hunk

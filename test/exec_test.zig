@@ -260,6 +260,46 @@ test "a diff of the working tree reads the index and leaves it as it is" {
     try expectEqualStrings(before, try s.read("work/.git/index"));
 }
 
+test "on a branch without a commit, a file's diff is the working tree's against nothing, whatever the index has" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("fresh");
+    try s.write("fresh/a.txt", "1\n");
+    try s.write("fresh/gone.txt", "gone\n");
+    _ = try s.git("fresh", &.{ "add", "--", "a.txt", "gone.txt" });
+    // Changed since it was staged: the diff shows what the working tree has, and so does a commit.
+    try s.write("fresh/a.txt", ten_lines);
+    try s.remove("fresh/gone.txt");
+    const index = try s.read("fresh/.git/index");
+
+    const working: t.DiffOf = .{ .working = .{ .path = "a.txt" } };
+    const plain = try s.call(.@"Git.Diff", repo, .{ .plain = working });
+    try expect(!plain.canExpand);
+    try expectEqual(1, plain.hunks.len);
+    try expectEqualStrings("@@ -0,0 +1,20 @@", plain.hunks[0].header);
+    try expectEqual(20, plain.hunks[0].lines.len);
+    for (plain.hunks[0].lines) |line| try expectEqual(.added, line.kind);
+    try expectEqualStrings("1", plain.hunks[0].lines[0].text);
+    try expectEqualStrings("20", plain.hunks[0].lines[19].text);
+    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = working });
+    try expect(!whole.canExpand);
+    try expectEqual(20, whole.hunks[0].lines.len);
+    const shown = [_]t.LineSpan{.{ .from = 1, .to = 20 }};
+    const expanded = try s.call(.@"Git.Diff", repo, .{ .expanded = .{ .of = working, .shown = &shown } });
+    try expect(!expanded.canExpand);
+    try expectEqual(20, expanded.hunks[0].lines.len);
+
+    // A staged file deleted from the working tree is nothing against nothing.
+    const gone = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "gone.txt" } } });
+    try expectEqual(.text, gone.content);
+    try expectEqual(0, gone.hunks.len);
+    try expectEqualSlices(u8, index, try s.read("fresh/.git/index"));
+
+    // A commit holds the files it names as the working tree has them.
+    _ = try s.commit(repo, message("Add a"), &.{"a.txt"});
+    try expectEqualStrings(ten_lines, try s.git("fresh", &.{ "show", "HEAD:a.txt" }));
+}
+
 test "a diff that is longer than the cap is cut off" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -1367,11 +1407,12 @@ test "the reads succeed while a command holds the lock of the index, and leave t
     try s.write("work/a.txt", "1\ntwo\n3\n");
     try s.write("work/new.txt", "new\n");
     try makeStale(s, "work", "b.txt");
-    // A branch without a commit, with a file in its index: its diff is read from the index.
+    // A branch without a commit, with a file in its index changed since: its diff is the working
+    // tree's against nothing.
     const fresh = try s.init("fresh");
     try s.write("fresh/c.txt", "c\n");
     _ = try s.git("fresh", &.{ "add", "--", "c.txt" });
-    try makeStale(s, "fresh", "c.txt");
+    try s.write("fresh/c.txt", "c\nd\n");
 
     // A command that changes the index holds its lock while it runs, as a commit beside the reads.
     const locked = "held by a command\n";
@@ -1403,6 +1444,7 @@ test "the reads succeed while a command holds the lock of the index, and leave t
     try expectChanges(&.{.{ .path = "c.txt", .kind = .new }}, fresh_status.changes);
     const staged = try s.call(.@"Git.Diff", fresh, .{ .plain = .{ .working = .{ .path = "c.txt" } } });
     try expectEqual(1, staged.hunks.len);
+    try expectEqual(2, staged.hunks[0].lines.len);
 
     try expectEqualSlices(u8, index, try s.read("work/.git/index"));
     try expectEqualSlices(u8, fresh_index, try s.read("fresh/.git/index"));

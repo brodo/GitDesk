@@ -57,9 +57,9 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **The diff of a file on a branch without a commit shows the index.** It is read with
-  `git diff --cached` (`src/exec/changes.zig`), so a change made to a staged file since
-  doesn't show.
+- [ ] **The empty tree is not tested on Windows or in a sha256 repository.** The diff of a
+  file on a branch without a commit is against the tree `git hash-object -t tree /dev/null`
+  names (`src/exec/changes.zig`).
 - [ ] **A page of the history that is no longer wanted ends as any call.** The status it
   reads is taken, and a failure of it shows as a notice
   ([ADR 0083](docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).

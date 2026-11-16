@@ -62,12 +62,12 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             if (!tracked) {
                 differs_from_nothing = true;
                 try patch(a, &args, &.{ "diff", "--no-index" }, lines, &.{ "--", "/dev/null", path });
-            } else if (try hasHead(r)) {
-                // The plumbing command: `git diff` refreshes the index, and writes it under its lock.
-                try patch(a, &args, &.{ literal, "diff-index", "-p" }, lines, &.{ "HEAD", "--", path });
             } else {
-                // Without a commit, what the index holds: this reads the index alone.
-                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ "--cached", "--", path });
+                // The file as the working tree has it, against the last commit, or against nothing
+                // on a branch without one. The plumbing command: `git diff` refreshes the index,
+                // and writes it under its lock.
+                const base = if (try hasHead(r)) "HEAD" else try emptyTree(r);
+                try patch(a, &args, &.{ literal, "diff-index", "-p" }, lines, &.{ base, "--", path });
             }
         },
         inline .commit, .commits => |commits| {
@@ -118,6 +118,12 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
 /// Whether the branch has a commit.
 fn hasHead(r: *git.Run) !bool {
     return r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
+}
+
+/// The id of the tree with nothing in it, in the hash of the repository. git knows that tree
+/// without its being stored, and hashing it writes nothing.
+fn emptyTree(r: *git.Run) ![]const u8 {
+    return std.mem.trim(u8, try r.out(&.{ "hash-object", "-t", "tree", "/dev/null" }), " \r\n");
 }
 
 // ---- history ----
