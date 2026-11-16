@@ -11,6 +11,15 @@ const std = @import("std");
 
 pub const Path = struct {
     path: []const u8,
+
+    /// The extension of the file, with its dot: `.txt` of `docs/notes.txt`. A
+    /// file without a dot, or whose only dot starts or ends its name, has none.
+    pub fn extension(p: Path) ?[]const u8 {
+        const whole = std.mem.trimEnd(u8, p.path, "/");
+        const file = if (std.mem.findScalarLast(u8, whole, '/')) |slash| whole[slash + 1 ..] else whole;
+        const dot = std.mem.findScalarLast(u8, file, '.') orelse return null;
+        return if (dot == 0 or dot + 1 == file.len) null else file[dot..];
+    }
 };
 
 pub const Branch = struct {
@@ -346,7 +355,42 @@ pub const FileChange = struct {
     selected: bool,
 };
 
-pub const Layout = enum { unified, split };
+pub const Layout = enum {
+    unified,
+    split,
+
+    /// The layout as a choice of the diff settings.
+    pub fn text(layout: Layout) []const u8 {
+        return switch (layout) {
+            .unified => "Unified",
+            .split => "Split",
+        };
+    }
+};
+
+/// A layout the diff settings offer, and whether diffs are shown in it.
+pub const LayoutChoice = struct {
+    layout: Layout,
+    selected: bool,
+};
+
+/// The view model of the diff settings: the layouts to choose from, and
+/// whether white space is hidden.
+pub const DiffSettingsModel = struct {
+    notice: ?Notice = null,
+    /// Every layout, in the order they are offered; one is selected.
+    layouts: []const LayoutChoice,
+    hideWhitespace: bool,
+};
+
+/// The view model of the menu of a changed file.
+pub const ChangedFileMenuModel = struct {
+    notice: ?Notice = null,
+    /// The item that ignores every file of the file's extension, in words:
+    /// "Ignore All *.txt Files (Add to .gitignore)". Null for a file without
+    /// one, which the menu doesn't offer to ignore by its extension.
+    ignoreExtension: ?[]const u8 = null,
+};
 
 pub const DiffLineKind = enum { context, added, removed };
 
@@ -439,10 +483,19 @@ pub const DiffArea = union(enum) {
     }
 };
 
+/// An operation that waits to be continued, or conflicted files a command left.
 pub const Banner = struct {
     operation: Operation,
+    /// How many files are conflicted.
     conflicts: u32,
+    /// What waits and what is left to do, in words: "Resolve 2 conflicted
+    /// files to continue the merge".
+    text: []const u8,
 };
+
+/// Which changed files the next commit includes, as the checkbox that
+/// includes them all shows it: every one, none, or some.
+pub const IncludeAll = enum { on, off, mixed };
 
 pub const ChangesModel = struct {
     notice: ?Notice = null,
@@ -450,6 +503,9 @@ pub const ChangesModel = struct {
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
     files: ?[]const FileChange = null,
+    /// Whether the next commit includes every changed file, none or some; off
+    /// when nothing changed.
+    includeAll: IncludeAll,
     diff: DiffArea,
     /// The title of the commit button: what a click commits, and where to.
     commitButton: []const u8,

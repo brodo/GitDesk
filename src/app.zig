@@ -584,10 +584,10 @@ pub const App = struct {
         app: *const App,
         a: Allocator,
         comptime view: M.View,
-        _: M.ViewParamsOf(view),
+        params: M.ViewParamsOf(view),
         _: []const Running,
     ) M.ViewModelOf(view) {
-        return view_models.of(a, view, app);
+        return view_models.of(a, view, params, app);
     }
 
     /// A window of a long list: the commits loaded so far, or the rows of

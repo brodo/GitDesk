@@ -477,10 +477,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 - **Words** ([ADR 0058](adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
-  labels, placeholders and buttons of the views, and the items of the menu of a changed file
-  that are the app's own. A case of an enum or a union has its text (`DiffArea.text`). What has values in
+  labels, placeholders and buttons of the views, the items of the menu of a changed file
+  that are the app's own and the diff settings. A case of an enum or a union has its text
+  (`DiffArea.text`, `Layout.text`). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
-  commit just made and a notice, which the view model carries, the cause of a failure of the
+  commit just made, the banner of an operation that waits ("Resolve 2 conflicted files to
+  continue the merge"), the item of a file's menu that ignores its extension ("Ignore All *.txt
+  Files (Add to .gitignore)") and a notice, which the view model carries, the cause of a failure of the
   platform, which the error carries, and what a call in flight
   is doing, which its entry in the event's `running` carries. The shell keeps the words of its platform: the
   app and Edit menus, Finder and the default program in the file menu, the standard buttons

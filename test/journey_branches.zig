@@ -257,6 +257,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     const banner = (try j.shown()).view_model.ChangesView.banner.?;
     try expectEqual(.merge, banner.operation);
     try expectEqual(0, banner.conflicts);
+    try expectEqualStrings("All conflicts are resolved: continue the merge", banner.text);
     j.send(.@"conflicts.view", {});
     j.send(.@"operation.continue", {});
     try j.finishWith(.@"Op.ContinueOperation", j.status(.{ .ahead = 1, .changes = no_changes }));
@@ -378,7 +379,9 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     // Stopped again, and aborted from the banner of the changes view.
     j.send(.@"view.changes", {});
     j.notify(.{ .status = j.status(.{ .operation = .revert, .conflicts = &.{"app.js"} }) });
-    try expectEqual(.revert, (try j.shown()).view_model.ChangesView.banner.?.operation);
+    const stopped = (try j.shown()).view_model.ChangesView.banner.?;
+    try expectEqual(.revert, stopped.operation);
+    try expectEqualStrings("Resolve 1 conflicted file to continue the revert", stopped.text);
     j.send(.@"conflicts.view", {});
     j.send(.@"operation.abort", {});
     j.send(.@"dialog.submit", {});
@@ -429,6 +432,7 @@ test "the conflicts a restored stash left are given up, and the stash stays" {
     const banner = (try j.shown()).view_model.ChangesView.banner.?;
     try expectEqual(.conflictsLeft, banner.operation);
     try expectEqual(1, banner.conflicts);
+    try expectEqualStrings("1 conflicted file left", banner.text); // nothing waits to be continued
     j.send(.@"conflicts.view", {});
     j.send(.@"operation.abort", {});
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog, .ConfirmAbortOperationDialog });

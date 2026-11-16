@@ -217,7 +217,8 @@ GitHub Desktop shows the same menu for the default branch.
   - Actions: `changes.filter`
 - `SelectAllChangesCheckbox`
   - Kind: tri-state checkbox
-  - Notes: "N changed files"; mixed state when partly included
+  - Notes: "N changed files"; on, off or mixed (some files included) as the view model's
+    `includeAll` says
   - Actions: `changes.includeAll.toggle`
 - `ChangedFileList`
   - Kind: list
@@ -275,8 +276,9 @@ GitHub Desktop shows the same menu for the default branch.
 Commit* → `commitOptions.toggle`.
 
 `ChangedFileContextMenu`: *Discard Changes…* (`changes.file.discard`), *Ignore File (Add to
-.gitignore)* (`changes.file.ignore`), *Ignore All .{ext} Files (Add to .gitignore)*
-(`changes.file.ignoreExtension`), *Copy File Path* (`file.copyPath`), *Copy Relative File Path*
+.gitignore)* (`changes.file.ignore`), *Ignore All \*.{ext} Files (Add to .gitignore)*
+(`changes.file.ignoreExtension`, only for a file with an extension, which the view model's
+`ignoreExtension` names), *Copy File Path* (`file.copyPath`), *Copy Relative File Path*
 (`file.copyRelativePath`), *Reveal in Finder* (`file.reveal`), *Open in {Editor}*
 (`file.openInEditor`), *Open with Default Program* (`file.openDefault`). With several files
 selected the labels become plural†.
@@ -358,7 +360,8 @@ this repository. Here are some friendly suggestions for what to do next." It hol
 
 `DiffSettingsPopover`: section *Whitespace* with `HideWhitespaceCheckbox` (help text: "Interacting
 with individual lines or hunks will be disabled while hiding whitespace"), and section *Diff display*
-with `DiffDisplayRadio` (Unified | Split). Actions: `diffSettings.hideWhitespace.toggle`,
+with `DiffDisplayRadio` (Unified | Split). The view model lists the layouts, each with whether it is
+selected, and whether white space is hidden. Actions: `diffSettings.hideWhitespace.toggle`,
 `diffSettings.layout.set`, `diffSettings.close`.
 
 **`StashView`**: title "Stashed changes", `DiscardStashButton` (`stash.discard`),
@@ -652,10 +655,13 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 ## 8. Banners and in-progress states
 
 - `MergeConflictsBanner`
-  - Text: "⚠ Resolve conflicts to continue merge into **{branch}**. *View conflicts*"
+  - Text: "⚠ Resolve 2 conflicted files to continue the merge", "All conflicts are resolved:
+    continue the merge" when none is left, and *View Conflicts*. The view model's `banner.text`
+    words it
   - Actions: `conflicts.view`
 - `RebaseConflictsBanner`†, `CherryPickConflictsBanner`†
-  - Text: Same, for rebase or cherry-pick
+  - Text: Same, for rebase, cherry-pick or revert; "1 conflicted file left" for conflicts a
+    command left that is over, such as a stash pop
   - Actions: `conflicts.view`
 - `SuccessBanner`
   - Text: "✓ Successfully merged **main** into **feature-x**", plus a close ✕. Variants for rebase,

@@ -106,17 +106,26 @@ test "the diff settings change how the diff is shown" {
     const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = true, .hunks = &.{hunk} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
+    var model = (try j.shown()).view_model.DiffSettingsPopover;
+    try expectEqual(2, model.layouts.len); // every layout, the one shown selected
+    try expectEqual(t.LayoutChoice{ .layout = .unified, .selected = true }, model.layouts[0]);
+    try expectEqual(t.LayoutChoice{ .layout = .split, .selected = false }, model.layouts[1]);
+    try expectEqualStrings("Split", t.Layout.text(model.layouts[1].layout));
+    try expect(!model.hideWhitespace);
     j.send(.@"diffSettings.layout.set", .{ .layout = .split });
     var settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
     try expectEqual(.split, settings.layout); // the request holds the settings as they will be
     try expect(!settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .DiffSettingsPopover });
+    model = (try j.shown()).view_model.DiffSettingsPopover;
+    try expect(!model.layouts[0].selected and model.layouts[1].selected);
     j.send(.@"diffSettings.hideWhitespace.toggle", {});
     settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
     try expectEqual(.split, settings.layout);
     try expect(settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
+    try expect((try j.shown()).view_model.DiffSettingsPopover.hideWhitespace);
     j.send(.@"diffSettings.close", {});
     const diff = try journey.linesOf((try j.shown()).view_model.ChangesView);
     try expectEqual(.split, diff.layout);

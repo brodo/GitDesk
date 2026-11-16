@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
 const M = core.M;
+const t = core.t;
 const must = uim.must;
 
 /// The title of the commit button: amending the last commit, or committing
@@ -25,6 +26,30 @@ pub fn branchLabel(a: Allocator, branch: []const u8) []const u8 {
 /// The commit just made, by its summary.
 pub fn lastCommit(a: Allocator, summary: []const u8) []const u8 {
     return must(a.print("Committed: {s}", .{summary}));
+}
+
+/// The item of a changed file's menu that ignores every file of its
+/// `extension`, which holds its dot.
+pub fn ignoreExtension(a: Allocator, extension: []const u8) []const u8 {
+    return must(a.print("Ignore All *{s} Files (Add to .gitignore)", .{extension}));
+}
+
+/// What the banner of `operation` says: what is left to do, with the
+/// number of `conflicts`, and what waits for it.
+pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32) []const u8 {
+    const files = if (conflicts == 1) "file" else "files";
+    const waits = switch (operation) {
+        .merge => "the merge",
+        .rebase => "the rebase",
+        .cherryPick => "the cherry-pick",
+        .revert => "the revert",
+        .conflictsLeft => {
+            if (conflicts == 0) return "No conflicted files are left";
+            return must(a.print("{d} conflicted {s} left", .{ conflicts, files }));
+        },
+    };
+    if (conflicts == 0) return must(a.print("All conflicts are resolved: continue {s}", .{waits}));
+    return must(a.print("Resolve {d} conflicted {s} to continue {s}", .{ conflicts, files, waits }));
 }
 
 /// What a notice says: that a request of `op` failed, and why if `cause`
@@ -180,4 +205,16 @@ test "the labels of the changes view" {
     const a = arena.allocator();
     try std.testing.expectEqualStrings("Branch: main", branchLabel(a, "main"));
     try std.testing.expectEqualStrings("Committed: Fix it", lastCommit(a, "Fix it"));
+    try std.testing.expectEqualStrings("Ignore All *.txt Files (Add to .gitignore)", ignoreExtension(a, ".txt"));
+}
+
+test "a banner names what waits and counts the conflicted files" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("Resolve 2 conflicted files to continue the merge", banner(a, .merge, 2));
+    try expectEqualStrings("Resolve 1 conflicted file to continue the cherry-pick", banner(a, .cherryPick, 1));
+    try expectEqualStrings("All conflicts are resolved: continue the rebase", banner(a, .rebase, 0));
+    try expectEqualStrings("1 conflicted file left", banner(a, .conflictsLeft, 1));
 }

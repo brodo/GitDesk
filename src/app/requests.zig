@@ -133,7 +133,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
         },
         .@"Op.IgnorePath" => .{ .pattern = switch (call.action) {
             .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
-                extension(p.path) orelse return invalid(op, "path has no extension"),
+                p.extension() orelse return invalid(op, "path has no extension"),
             })),
             .@"changes.file.ignore" => dupe(a, p.path),
         } },
@@ -222,13 +222,6 @@ fn currentWithout(app: *const App, removed: []const u8) ?[]const u8 {
     if (app.current.get()) |current| if (!core.eql(current, removed)) return current;
     for (app.repositoryList()) |known| if (!core.eql(known, removed)) return known;
     return null;
-}
-
-/// The extension of the file at `path`, with its dot.
-fn extension(path: []const u8) ?[]const u8 {
-    const file = forms.lastPart(path);
-    const dot = std.mem.findScalarLast(u8, file, '.') orelse return null;
-    return if (dot == 0 or dot + 1 == file.len) null else file[dot..];
 }
 
 /// The commits to pick and the branch to pick them onto: what the dialog

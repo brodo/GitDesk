@@ -181,15 +181,16 @@ below them.
 - [ ] **The changes view.** No filter, no undo of the last commit (its prompt is a dialog the
   shell doesn't draw), no discard or ignore in the menu of a file, no including of lines or
   hunks, no banner of a merge in progress, and no way to switch to the split layout, which
-  shows only when the saved state names it. The core lacks what each needs:
-  - the items of a file's menu that discard or ignore have no text (`src/app/texts.zig`), and
-    the one that ignores an extension names it, which the core would format
-  - `ChangesModel.banner` carries the operation and its conflicts and no words; `Operation`
-    has no text
-  - `Layout` has no text for its cases, "hide white space" has none, and
-    `DiffSettingsPopover` and `ChangesFilterPopover` are sheets with a name; the filter's
-    options and its state are in no model
-  - the state of "include all" (on, off or mixed) is in no model: the shell counts the rows
+  shows only when the saved state names it.
+  - the core has the words and the shell doesn't draw them: the items of a file's menu that
+    discard and ignore (`ChangedFileMenuModel`), the banner's text, the layouts and "hide
+    white space" of `DiffSettingsPopover`, and `ChangesModel.includeAll`, which the shell
+    still counts from the rows
+  - the filter is the shell's (`docs/architecture.md`, section 4), and
+    `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether
+    the filter text moves with the checkboxes, how the options combine, whether
+    `CommitSubmit.hasChangesHiddenByFilter` goes, and whether "include all" and a commit act
+    on the filtered files
   - the split layout shows the rows of the core one to one, a removed line left and an added
     one right, not paired
 - [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or

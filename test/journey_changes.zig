@@ -486,12 +486,26 @@ test "a file that goes away is no longer left out when it comes back" {
 test "including all toggles between every file and none" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    try expectEqual(.on, (try j.shown()).view_model.ChangesView.includeAll);
     j.send(.@"changes.includeAll.toggle", {});
     try expect(!j.state().repo.hasIncludedChanges);
+    try expectEqual(.off, (try j.shown()).view_model.ChangesView.includeAll);
     try expectEqualStrings("Commit to main", (try j.shown()).view_model.ChangesView.commitButton);
     try expect(!try j.can(.@"commit.submit"));
     j.send(.@"changes.includeAll.toggle", {});
     try expect(j.state().repo.hasIncludedChanges);
+    try expectEqual(.on, (try j.shown()).view_model.ChangesView.includeAll);
+}
+
+test "including all is mixed while some files are left out, and includes them all from there" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    try expectEqual(.mixed, (try j.shown()).view_model.ChangesView.includeAll);
+    j.send(.@"changes.includeAll.toggle", {});
+    try expectEqual(.on, (try j.shown()).view_model.ChangesView.includeAll);
+    j.notify(.{ .status = j.status(.{ .changes = &.{} }) });
+    try expectEqual(.off, (try j.shown()).view_model.ChangesView.includeAll); // nothing changed
 }
 
 test "commit options allow an empty commit and reach the request" {
@@ -736,6 +750,26 @@ test "ignoring a file or its extension sends the line for .gitignore" {
 
     j.send(.@"changes.file.contextMenu", .{ .path = "Makefile" });
     j.send(.@"changes.file.ignoreExtension", {});
-    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name); // it has none
+    try j.expectRejected(.not_available); // it has none
     try expectEqual(0, j.unresolved());
+}
+
+test "the menu of a changed file names the extension it ignores, and only a file with one has the item" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.contextMenu", .{ .path = "docs/notes.txt" });
+    try expectEqualStrings(
+        "Ignore All *.txt Files (Add to .gitignore)",
+        (try j.shown()).view_model.ChangedFileContextMenu.ignoreExtension.?,
+    );
+    try expect(try j.can(.@"changes.file.ignoreExtension"));
+    try expect(try j.can(.@"changes.file.ignore") and try j.can(.@"changes.file.discard"));
+    j.send(.dismiss, {});
+    for ([_][]const u8{ "Makefile", ".gitignore", "build/" }) |path| {
+        j.send(.@"changes.file.contextMenu", .{ .path = path });
+        try expectEqual(null, (try j.shown()).view_model.ChangedFileContextMenu.ignoreExtension);
+        try expect(!try j.can(.@"changes.file.ignoreExtension"));
+        try expect(try j.can(.@"changes.file.ignore"));
+        j.send(.dismiss, {});
+    }
 }

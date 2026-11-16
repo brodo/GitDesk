@@ -383,11 +383,15 @@ pub const machine: uim.Machine = .{
             .kind = .menu,
             .global = true,
             .params = t.Path,
-            .view_model = t.ViewModel,
+            .view_model = t.ChangedFileMenuModel,
             .actions = &.{
                 .{ .name = .@"changes.file.discard", .do = .to(.@"Prompt.DiscardChanges") },
                 .{ .name = .@"changes.file.ignore", .do = .to(.@"Op.IgnorePath") },
-                .{ .name = .@"changes.file.ignoreExtension", .do = .to(.@"Op.IgnorePath") },
+                .{
+                    .name = .@"changes.file.ignoreExtension",
+                    .do = .to(.@"Op.IgnorePath"),
+                    .when = .pathHasExtension,
+                },
                 .{ .name = .dismiss, .do = .back },
             },
         },
@@ -474,7 +478,7 @@ pub const machine: uim.Machine = .{
             .name = .DiffSettingsPopover,
             .kind = .popover,
             .global = true,
-            .view_model = t.ViewModel,
+            .view_model = t.DiffSettingsModel,
             .actions = &.{
                 .{ .name = .@"diffSettings.hideWhitespace.toggle", .do = .to(.@"Op.SaveDiffSettings") },
                 .{ .name = .@"diffSettings.layout.set", .do = .to(.@"Op.SaveDiffSettings"), .payload = t.DiffLayout },
@@ -1713,6 +1717,11 @@ pub const conditions = struct {
 
     pub fn hasPath(_: *const State, _: View, params: ViewParams) bool {
         return holds(.path, params);
+    }
+
+    /// The file of the menu of a changed file has an extension to ignore.
+    pub fn pathHasExtension(_: *const State, _: View, file: t.Path) bool {
+        return file.extension() != null;
     }
 
     pub fn branchPublished(s: *const State) bool {

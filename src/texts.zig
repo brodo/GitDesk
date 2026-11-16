@@ -35,7 +35,17 @@ pub const commit_description = "Description";
 pub const show_more_above = "Show more lines above";
 pub const show_more_below = "Show more lines below";
 
-// The menu of a changed file.
+// The banner of an operation that waits, or of conflicted files a command left.
+pub const view_conflicts = "View Conflicts";
+
+// The menu of a changed file. The item that ignores its extension is the view model's.
+pub const discard_changes = "Discard Changes\u{2026}";
+pub const ignore_file = "Ignore File (Add to .gitignore)";
 pub const open_in_editor = "Open in Editor";
 pub const copy_path = "Copy File Path";
 pub const copy_relative_path = "Copy Relative File Path";
+
+// The diff settings. A layout's text is its case's (`Layout.text`).
+pub const whitespace = "Whitespace";
+pub const hide_whitespace = "Hide Whitespace";
+pub const diff_display = "Diff display";

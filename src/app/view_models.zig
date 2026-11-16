@@ -17,9 +17,14 @@ const must = uim.must;
 /// The view model of `view`: its own content and the notice. The form of a
 /// view comes with the event, and the calls in flight, with their progress
 /// and what each is doing, with its `running`.
-pub fn of(a: Allocator, comptime view: M.View, app: *const App) M.ViewModelOf(view) {
+pub fn of(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
-    var model: Model = content(Model, a, app);
+    var model: Model = switch (view) {
+        .ChangedFileContextMenu => .{
+            .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
+        },
+        else => content(Model, a, app),
+    };
     model.notice = if (app.notice.get()) |failure| .{ .text = failure.text } else null;
     return model;
 }
@@ -33,8 +38,16 @@ fn content(comptime Model: type, a: Allocator, app: *const App) Model {
         t.BranchListModel => .{ .branches = branches(a, app) },
         t.ConflictsModel => .{ .operation = app.st().operation, .conflicts = app.st().conflicts },
         t.StashModel => .{ .branch = app.st().branch, .hasStash = app.st().stash },
+        t.DiffSettingsModel => diffSettings(a, app),
         else => .{},
     };
+}
+
+fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
+    const layouts = std.enums.values(t.Layout);
+    const choices = must(a.alloc(t.LayoutChoice, layouts.len));
+    for (choices, layouts) |*choice, layout| choice.* = .{ .layout = layout, .selected = layout == app.layout };
+    return .{ .layouts = choices, .hideWhitespace = app.hide_whitespace };
 }
 
 fn changes(a: Allocator, app: *const App) t.ChangesModel {
@@ -63,6 +76,7 @@ fn changes(a: Allocator, app: *const App) t.ChangesModel {
         .branch = s.branch,
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
+        .includeAll = if (included == 0) .off else if (included == s.changes.len) .on else .mixed,
         .diff = diffs.area(
             diff,
             if (selection.diff.get()) |loaded| loaded.content else .text,
@@ -76,6 +90,7 @@ fn changes(a: Allocator, app: *const App) t.ChangesModel {
         .banner = if (s.operation) |operation| .{
             .operation = operation,
             .conflicts = @intCast(s.conflicts.len),
+            .text = texts.banner(a, operation, @intCast(s.conflicts.len)),
         } else null,
     };
 }
