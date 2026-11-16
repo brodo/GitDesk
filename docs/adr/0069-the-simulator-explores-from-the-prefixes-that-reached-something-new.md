@@ -20,9 +20,14 @@ a session is already kept as steps that replay without the seed.
     routes,
   - one of the machine's error routes was taken, by any operation,
   - a task was started,
-  - a notification of a kind was sent.
+  - a notification of a kind was sent,
+  - a form was valid while its view was the top one.
 
   `Simulation(M).points` lists them all, built at compile time from the tables.
+- **A valid form is a point because of what it makes available.** An action that needs a
+  valid form is available only while the form is. The message that first makes a form valid
+  is the end of a prefix, where that action is available and was never sent, so a round goes
+  on from there.
 - **The runtime says which way it went.** A view, an action, an effect and its outcome are seen
   from outside. A case of a route, an error route and the end of a call that needed no effect
   are not, so a runtime takes an optional `probe`, which it tells each case and each error
@@ -42,8 +47,16 @@ a session is already kept as steps that replay without the seed.
   action available at its end that was never sent in that view, less each time it was chosen
   and found nothing. After the prefix, among the available actions those never sent in their
   view come first, a `quit` among them, which ends the round, and an effect that has not ended
-  with an error is held and failed first, with an error it has not ended with. The rest stays random, so the
-  order of results, the edits and the changes from outside vary as before.
+  with an error is held and failed first, with an error it has not ended with. Where the top
+  view accepts an action that needs a valid form and was never sent there, and its form is not
+  valid, an edit of that form comes first, before an action that is available and was never
+  sent: the tables say an edit is what is missing. The rest stays random, so the order of
+  results, the other edits and the changes from outside vary as before.
+- **An edit may fill the whole form.** An edit of a random session sets one field. In an
+  exploration one edit in four sets every field, and three in four where an edit comes first,
+  as a user fills a form from top to bottom: each field from what the world says a user could
+  pick, and from its type otherwise; a field with nothing to pick is left out. It is an `edit`
+  step like any other, so it replays and shrinks as one.
 - **A prefix that replays differently is a violation.** Every step of a prefix applies when it
   is replayed, and its last message reaches its point again: the core is deterministic. A step
   that is skipped, or a point that is not reached, is reported as two runs that differ are.
@@ -62,7 +75,8 @@ a session is already kept as steps that replay without the seed.
   reached: which of them a budget reaches changes with every change to the app core, the
   machine or the simulator.
 - **`simulate` stays.** A random session from the start is a round with the first prefix.
-  `simulate`, `replay` and `shrink` keep their signatures.
+  `simulate`, `replay` and `shrink` keep their signatures, and a random session draws from its
+  generator what it draws without an exploration: only a round prefers anything.
 
 ## Considered options
 
@@ -87,13 +101,23 @@ a session is already kept as steps that replay without the seed.
   a new view lowers it without anyone deciding to leave the view out.
 - **Only weights for the actions, no prefixes.** A session that prefers what is new still
   starts at the first view and has to find its way back with every seed.
+- **A point for an invalid form.** Most forms open invalid, so the point is reached by opening
+  the view, which is a point already, and its prefix ends where nothing new is available: it
+  steers nothing.
+- **A hook of the `World` that tells the simulator about forms,** such as which fields an
+  action needs. The tables already say which action needs a valid form and which form its
+  view has, and the event says whether the form is valid.
+- **An edit that fills the whole form every time.** A form that turns invalid again when one
+  field changes is a case of its own, and so is one that is valid with a field left as it was.
 
 ## Consequences
 
 - `uim/src/sim.zig` gets `Point`, `points`, `Coverage`, `Budget` and `explore`, and
   `uim/src/runtime.zig` the `probe`. `uim/test/sim_test.zig` explores a test machine with a
   view behind several choices, which random sessions of the same number of messages don't
-  reach, and one whose core answers a prefix differently the second time.
+  reach, one whose core answers a prefix differently the second time, and one with a dialog
+  whose form has four required fields, which random sessions of the same number of messages
+  open and don't fill in.
 - `test/simulation_test.zig` explores GitDesk with one seed and a budget in place of 30 seeds of
   300 messages, lists the points it accepts as not reached, and prints the others with the
   violation's steps when it fails.

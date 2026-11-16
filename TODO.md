@@ -56,13 +56,15 @@ below them.
   cherry-pick that wait, not for a revert (`REVERT_HEAD`), and `Operation` has no case for
   one: a `git revert` that stops at a conflict leaves conflicted files and no operation, as a
   stash pop does.
-- [ ] **Points the exploration's budget leaves out.** 45 points of `unreached` in
+- [ ] **Points the exploration's budget leaves out.** 33 points of `unreached` in
   `test/simulation_test.zig` are reachable as far as anyone knows: actions of context menus
   and popovers that need a tag on the selected commit, a merge in progress, a stash or a
-  branch that is unpublished or has diverged, the alias, tag and reset dialogs, amending, a
-  revert while a merge waits with conflicts, and two prompts turned off. The seed of the test
-  reaches 1351 of the 1491 points; other seeds reach up to some twenty more with the same
-  budget, and 2500 rounds (9 s) about five more. Which of them a round reaches changes with
+  branch that is unpublished or has diverged, the dialog that confirms removing a worktree,
+  amending, a reset that succeeds, a tag that fails, a revert or a restored stash while a
+  merge waits with conflicts, a form that turns invalid under the dialog that confirms a
+  rebase, and two prompts turned off. The seed of the test reaches 1378 of the 1506 points,
+  the valid form of each of the fifteen forms among them; seed 2 reaches six more with the
+  same budget, and 2500 rounds seven more. Which of them a round reaches changes with
   any change to the app core, the machine, the simulator or the fake git: the test lets a
   round reach one, and prints one that newly goes unreached, to add to the list.
 
@@ -190,7 +192,14 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   reads a `path` or a `sha` the view's params don't have, or one that opens the view it is in.
   `test/simulation_test.zig` accepts 95 of them by hand. The conditions are code, so the tables
   can't tell.
-- [ ] **A form an exploration seldom fills in** (open). A dialog whose form opens invalid has
-  one action never sent, its cancel, which a round prefers to an edit: the submit of the alias
-  and the tag dialog is among the points the budget leaves out. Nothing tells the simulator
-  that an edit is what makes an action of the view available.
+- [ ] **A prefix that ends at a valid form is seldom chosen** (open). The weight of a prefix
+  grows with the actions available at its end that were never sent there. A dialog with a
+  valid form has one or two, a main view some dozens, and GitDesk's corpus holds some 1400
+  prefixes for 2000 rounds, so a round seldom starts where a submit waits: it is sent when
+  the round that fills the form in goes on to it. Nothing weighs an action that is seldom
+  available more than one that is always there.
+- [ ] **An edit comes first while the action it serves can't become available** (open). A
+  round prefers an edit as long as the top view has an action that needs a valid form and was
+  never sent there. The tables don't say whether the action's condition holds or whether the
+  world has values that make the form valid, so such a round spends its messages on edits
+  until the action is sent once.
