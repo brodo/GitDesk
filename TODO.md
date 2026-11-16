@@ -184,10 +184,10 @@ below them.
 
 ## UI machine library (`uim/`)
 
-- [ ] **A message log through the C ABI.** A driver in Zig sets the runtime's `recorder`
-  ([ADR 0072](docs/adr/0072-the-runtime-tells-a-recorder-each-message-and-a-log-replays-them.md));
-  the C ABI makes the runtime inside `app_create` and sets none, so an app a shell drives
-  records no session.
+- [ ] **Nothing uses a recorded session.** A shell records one and fetches its text
+  ([ADR 0074](docs/adr/0074-a-shell-turns-recording-on-before-start-and-fetches-the-log-as-text.md)),
+  but the macOS shell calls neither `gd_record` nor `gd_recorded`, and no tool replays the
+  log of a report.
 - [ ] **A replay that takes another course.** A log holds messages, not events, the settings or
   the app core's model before `start`: a replay on a core made otherwise, or of an app core
   that isn't deterministic, differs without a word. A float that is NaN or infinite has no

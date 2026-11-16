@@ -7,7 +7,9 @@ messages reach it through different doors: the C ABI copies a C struct into a me
 queues it and drops an outcome nobody waits for, the simulator calls the runtime itself.
 
 - **The runtime tells a recorder.** `Runtime(M).recorder` is optional, as `probe` is, and a
-  host, the C ABI and the simulator leave it unset. Each message function tells it of the
+  host and the simulator leave it unset; the C ABI sets it and records when the shell asks
+  ([ADR 0074](0074-a-shell-turns-recording-on-before-start-and-fetches-the-log-as-text.md)).
+  Each message function tells it of the
   message with its data before it handles it: `Runtime(M).Input`, one case per function
   (`start`, `send`, `edit`, `resolve`, `progress`, `cancel`, `notify`, `start_task`,
   `refresh`, `refuse`). What a driver dropped never reached the runtime, and is not recorded;
@@ -52,5 +54,6 @@ queues it and drops an outcome nobody waits for, the simulator calls the runtime
   hooks were handed and the view shown.
 - The log holds no settings and no state of the app core before `start`: a replay makes its
   core as the recorded one was made.
-- A project that drives its core through the C ABI has no way yet to set a recorder: the
-  runtime is made inside `app_create`.
+- A shell that drives its core through the C ABI turns recording on with `<p>_record` and
+  fetches the text with `<p>_recorded`
+  ([ADR 0074](0074-a-shell-turns-recording-on-before-start-and-fetches-the-log-as-text.md)).
