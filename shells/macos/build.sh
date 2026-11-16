@@ -1,10 +1,12 @@
 #!/bin/sh
 # Builds the macOS shell on the core `zig build` wrote, and wraps it as .build/GitDesk.app.
-# `zig build shell` and `zig build run` call it once the core is built.
+# `zig build shell` and `zig build run` call it once the core is built. The app needs the system
+# it is built on, as the package's deployment target says (ADR 0087).
 set -e
 cd "$(dirname "$0")"
 swift build
 app=.build/GitDesk.app
 mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/Info.plist"
+plutil -replace LSMinimumSystemVersion -string "$(sw_vers -productVersion | cut -d. -f1).0" "$app/Contents/Info.plist"
 cp "$(swift build --show-bin-path)/GitDesk" "$app/Contents/MacOS/GitDesk"

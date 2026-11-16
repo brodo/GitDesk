@@ -1,7 +1,6 @@
 // `HistoryView`: the commits of the current branch, newest first, loaded a page at a time, of
-// which the user selects one or several; and the tabs that switch between the changes and the
-// history. Everything shown is of the last event, which the screen keeps and reads as the C
-// structs it holds; a click sends an action and changes nothing here.
+// which the user selects one or several. Everything shown is of the last event, which the screen
+// keeps and reads as the C structs it holds; a click sends an action and changes nothing here.
 
 import AppKit
 import CGitDesk
@@ -11,7 +10,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let core: Core
     /// The last event: what the list shows and which actions are offered.
     private var shown: Shown?
-    private let tabs: ViewTabs
     private let scroll = NSScrollView()
     /// The commits. The core has no words for the items of a commit's menu, so a right click
     /// asks for none.
@@ -32,7 +30,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     init(core: Core) {
         self.core = core
-        tabs = ViewTabs(core: core)
         view = NSView()
         super.init()
 
@@ -51,14 +48,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
 
-        let header = column([tabs.view], insets: 10)
-        let left = NSStackView(views: [header, scroll])
-        left.orientation = .vertical
-        left.spacing = 0
-        left.alignment = .leading
-        for part in [header, scroll] as [NSView] {
-            part.widthAnchor.constraint(equalTo: left.widthAnchor).isActive = true
-        }
+        // The commits run under the toolbar.
+        let left = NSView()
+        scroll.pin(to: left)
         left.width(320)
 
         let right = NSView()
@@ -67,7 +59,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         NSLayoutConstraint.activate([
             notice.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 10),
             notice.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -10),
-            notice.bottomAnchor.constraint(equalTo: right.bottomAnchor, constant: -8),
+            notice.topAnchor.constraint(equalTo: right.safeAreaLayoutGuide.topAnchor, constant: 10),
         ])
 
         let line = NSBox()
@@ -89,7 +81,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     func render(_ shown: Shown) {
         guard let model = gd_shown_HistoryView(shown.event.c)?.pointee else { return }
         self.shown = shown
-        tabs.render(shown)
         let commits = optional(model.has_commits, model.commits)
         loaded = Int(commits?.loaded ?? 0)
         first = commits.map { list($0.items, $0.items_len) } ?? list(nil, 0)
@@ -178,33 +169,5 @@ final class CommitCell: NSTableCellView {
         }
         unpushed.isHidden = commit == nil || commit?.pushed != 0
         unpushed.setAccessibilityIdentifier("unpushed:\(sha)")
-    }
-}
-
-/// The tabs of the main views: the changes and the history. A tab is enabled while the event
-/// offers its action, and pressed while its view is shown. The core has no words for them, so
-/// each shows a symbol.
-final class ViewTabs {
-    let view: NSStackView
-    private let changes: ActionButton
-    private let history: ActionButton
-
-    init(core: Core) {
-        changes = ActionButton("", identifier: "tab.changes") { core.send(gd_send_view_changes) }
-        history = ActionButton("", identifier: "tab.history") { core.send(gd_send_view_history) }
-        for (button, symbol) in [(changes, "square.and.pencil"), (history, "clock")] {
-            button.setButtonType(.pushOnPushOff)
-            button.bezelStyle = .rounded
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            button.imagePosition = .imageOnly
-        }
-        view = row([changes, history], spacing: 4)
-    }
-
-    func render(_ shown: Shown) {
-        changes.isEnabled = shown.can(GD_ACTION_view_changes)
-        history.isEnabled = shown.can(GD_ACTION_view_history)
-        changes.state = shown.view == GD_VIEW_ChangesView ? .on : .off
-        history.state = shown.view == GD_VIEW_HistoryView ? .on : .off
     }
 }

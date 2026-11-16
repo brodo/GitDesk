@@ -4,10 +4,15 @@
 // command per line; a command that fails ends the app with exit code 1.
 //
 //   wait <id>            until a view with this accessibility identifier is there and enabled
+//   gone <id>            until no view with this accessibility identifier is shown
 //   click <id>           a mouse click in the middle of the view
 //   rightclick <id>      a right click in the middle of the view
-//   menu <count>         until the open menu has this many items
+//   menu <count>         until the open menu has this many items, separators too
+//   pick <id>            chooses the item of the open menu with this identifier
 //   closemenu            closes the open menu without a choice
+//   closepopover         closes the open popover, as a click outside it does
+//   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n
+//   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
 //   expect <id> <text>   until the view shows a text that contains this one
 //   state <id> <state>   until the checkbox is on, off or mixed
@@ -17,29 +22,42 @@
 //   scroll <id> <row>    the table shows this row
 //   activate             as if the app became active again
 //   run <command>        a shell command, such as a change of the working tree from outside
-//   snapshot <file>      the window as a PNG, and its sheet as <file>.sheet.png
+//   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png and
+//                        its popover as <file>.popover.png
 //   sleep <ms>
 //   quit
 
 import AppKit
+import CGitDesk
 
 final class UIScript {
     private var commands: [[String]]
-    private let activate: () -> Void
-    private let quit: () -> Void
-    /// The menu that is open, if one is.
-    private let menu: () -> NSMenu?
+    private weak var shell: Shell?
+    private weak var core: Core?
     private var waited = 0.0
 
-    init?(activate: @escaping () -> Void, quit: @escaping () -> Void,
-           menu: @escaping () -> NSMenu?) {
+    init?(shell: Shell, core: Core) {
         guard let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"],
               let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
         commands = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
             .filter { !$0.isEmpty && !$0[0].hasPrefix("#") }
-        self.activate = activate
-        self.quit = quit
-        self.menu = menu
+        self.shell = shell
+        self.core = core
+    }
+
+    /// The menu that is open, if one is.
+    private func menu() -> NSMenu? {
+        shell?.openedMenu
+    }
+
+    /// The action called `name`: the id whose name the header gives as `name`.
+    private func action(named name: String) -> gd_action_id? {
+        (0 ..< 1024).lazy.map { gd_action_id(rawValue: $0) }.first { text(gd_action_name($0)) == name }
+    }
+
+    /// The window's view with its title bar and toolbar, or its content view.
+    private func frameView(of window: NSWindow) -> NSView? {
+        window.contentView?.superview ?? window.contentView
     }
 
     /// Tries the command again in a moment, until it has waited too long.
@@ -57,22 +75,63 @@ final class UIScript {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: run)
     }
 
+    /// Ends the app with exit code 1, and leaves a snapshot beside the script.
     private func fail(_ why: String) -> Never {
         FileHandle.standardError.write("ui script: \(why)\n".data(using: .utf8)!)
+        if let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"] { snapshot(path + ".failed.png") }
         exit(1)
     }
 
+    /// Writes each window that is shown as a PNG: the main one to `path`, a sheet to
+    /// `<path>.sheet.png` and a popover to `<path>.popover.png`.
+    private func snapshot(_ path: String) {
+        for window in NSApp.windows where window.isVisible {
+            guard let view = frameView(of: window), let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+            else { continue }
+            view.cacheDisplay(in: view.bounds, to: image)
+            let file = window.isSheet ? path + ".sheet.png"
+                : window === shell?.openedPopover?.contentViewController?.view.window ? path + ".popover.png"
+                : path
+            try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+        }
+    }
+
     private func find(_ id: String) -> NSView? {
+        // The deepest view with the identifier: a toolbar item's viewer takes that of its view.
         func search(_ view: NSView) -> NSView? {
-            if view.accessibilityIdentifier() == id, !view.isHiddenOrHasHiddenAncestor { return view }
             for child in view.subviews { if let found = search(child) { return found } }
+            if view.accessibilityIdentifier() == id, !view.isHiddenOrHasHiddenAncestor { return view }
             return nil
         }
-        // A sheet is in front of its window.
-        for window in NSApp.windows.reversed() {
-            if let content = window.contentView, let found = search(content) { return found }
+        // A sheet and a popover are in front of their window; the toolbar is in the window's frame.
+        for window in NSApp.windows.reversed() where window.isVisible {
+            if let frame = frameView(of: window), let found = search(frame) { return found }
         }
         return nil
+    }
+
+    /// Posts a key with modifiers, written as `cmd+shift+n`, to the key window.
+    private func press(_ keys: String) {
+        var parts = keys.split(separator: "+").map(String.init)
+        let key = parts.removeLast()
+        var flags: NSEvent.ModifierFlags = []
+        for part in parts {
+            switch part {
+            case "cmd": flags.insert(.command)
+            case "shift": flags.insert(.shift)
+            case "alt": flags.insert(.option)
+            case "ctrl": flags.insert(.control)
+            default: fail("unknown modifier \(part)")
+            }
+        }
+        let characters = key == "escape" ? "\u{1b}" : key == "return" ? "\r" : key
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible),
+              let down = NSEvent.keyEvent(
+                  with: .keyDown, location: .zero, modifierFlags: flags,
+                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                  characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0)
+        else { fail("no key event") }
+        NSApp.postEvent(down, atStart: false)
     }
 
     private func step() {
@@ -86,15 +145,35 @@ final class UIScript {
             if view == nil || (view as? NSControl)?.isEnabled == false {
                 return retry("\(argument) did not appear")
             }
+        case "gone":
+            if find(argument) != nil { return retry("\(argument) is still there") }
         case "menu":
             let items = menu()?.items.count ?? -1
             if items != Int(argument) { return retry("the menu has \(items) items, not \(argument)") }
+        case "pick":
+            guard let open = menu() else { return retry("no menu is open") }
+            guard let index = open.items.firstIndex(where: { $0.identifier?.rawValue == argument }) else {
+                fail("the menu has no item \(argument)")
+            }
+            if !open.items[index].isEnabled { fail("\(argument) is disabled") }
+            open.cancelTracking()
+            open.performActionForItem(at: index)
         case "closemenu":
             guard let open = menu() else { fail("no menu is open") }
             open.cancelTracking()
+        case "closepopover":
+            guard let popover = shell?.openedPopover else { return retry("no popover is open") }
+            popover.performClose(nil)
+        case "key":
+            press(argument)
+        case "send":
+            guard let id = action(named: argument) else { fail("no action \(argument)") }
+            core?.send(action: id)
         case "click", "rightclick":
             guard let view = find(argument), let window = view.window else { fail("no view \(argument)") }
             if (view as? NSControl)?.isEnabled == false { fail("\(argument) is disabled") }
+            // A sheet that is still closing takes the clicks of its window.
+            if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
             let at = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
             let types: [NSEvent.EventType] =
                 command[0] == "click" ? [.leftMouseDown, .leftMouseUp] : [.rightMouseDown, .rightMouseUp]
@@ -143,7 +222,7 @@ final class UIScript {
             guard let table = find(argument) as? NSTableView, let row = Int(rest) else { fail("no table \(argument)") }
             table.scrollRowToVisible(row)
         case "activate":
-            activate()
+            shell?.activated()
         case "run":
             let shell = Process()
             shell.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -152,17 +231,11 @@ final class UIScript {
             shell.waitUntilExit()
             if shell.terminationStatus != 0 { fail("the command failed") }
         case "snapshot":
-            for window in NSApp.windows where window.isVisible {
-                guard let view = window.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
-                else { continue }
-                view.cacheDisplay(in: view.bounds, to: image)
-                let path = window.isSheet ? argument + ".sheet.png" : argument
-                try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-            }
+            snapshot(argument)
         case "sleep":
             pause = (Double(argument) ?? 0) / 1000
         case "quit":
-            quit()
+            shell?.quit()
         default:
             fail("unknown command \(command[0])")
         }

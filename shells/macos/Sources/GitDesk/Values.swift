@@ -51,13 +51,31 @@ final class Shown {
     /// percent of any effect that reports a `gd_Progress`, read with the header's
     /// `gd_progress_as_Progress`.
     var busyProgress: (phase: String?, percent: Double?)? {
-        guard let progress = gd_progress_as_Progress(gd_blocking(event.c)) else { return nil }
-        let p = progress.pointee
-        return (optional(p.has_phase, p.phase), optional(p.has_percent, p.percent))
+        gd_blocking(event.c).flatMap { progress(of: $0.pointee) }
+    }
+
+    /// The calls in flight that the machine doesn't wait for: what runs beside the user, a task
+    /// among them.
+    var beside: [gd_running] {
+        list(c.running, c.running_len).filter { $0.mode != GD_MODE_BLOCKING }
+    }
+
+    /// The blocking call the machine waits for, if it can be cancelled and is not being cancelled.
+    var cancellableBlocking: gd_running? {
+        gd_blocking(event.c).map(\.pointee).flatMap { $0.cancellable != 0 && $0.cancelling == 0 ? $0 : nil }
     }
 
     func can(_ action: gd_action_id) -> Bool {
         list(c.actions, c.actions_len).contains(action)
+    }
+}
+
+/// The phase and the percent of a call's latest progress, if it reported a `gd_Progress`.
+func progress(of running: gd_running) -> (phase: String?, percent: Double?)? {
+    withUnsafePointer(to: running) { pointer in
+        gd_progress_as_Progress(pointer).map { p in
+            (optional(p.pointee.has_phase, p.pointee.phase), optional(p.pointee.has_percent, p.pointee.percent))
+        }
     }
 }
 

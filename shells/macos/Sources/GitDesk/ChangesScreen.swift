@@ -13,11 +13,15 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The changed files of its view model, which it holds.
     private var changed: UnsafeBufferPointer<gd_FileChange> = list(nil, 0)
 
-    private let tabs: ViewTabs
     private let branch = label(bold: true)
-    /// Whether the next commit includes every file, none, or some: what the rows say.
+    /// Whether the next commit includes every file, none, or some, as the model says.
     private let includeAll = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let notice = errorLabel(identifier: "changes.notice")
+    private let notice = label()
+    private let noticePill: GlassPanel
+    /// The banner of an operation that waits, and the button that shows its conflicts.
+    private let banner = label()
+    private let conflicts: ActionButton
+    private let bannerRow: NSStackView
     private let files = FileTable()
     private let diff = DiffList()
     private let placeholder = label(size: 15)
@@ -26,6 +30,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let formError = errorLabel(identifier: "commit.error")
     private let commit: ActionButton
     private let lastCommit = label(size: NSFont.smallSystemFontSize)
+    private let undo: ActionButton
     /// The selection of the file table is being set from an event, not by the user.
     private var applying = false
 
@@ -39,7 +44,15 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             core.edit(form, $0, gd_edit_CommitMessageForm_description)
         }
         commit = ActionButton("", identifier: "commit.submit") { core.submitCommit() }
-        tabs = ViewTabs(core: core)
+        commit.stands = GD_ACTION_commit_submit
+        undo = ActionButton(GD_TEXT_undo, identifier: "commit.undo") { core.send(gd_send_commit_undo) }
+        undo.stands = GD_ACTION_commit_undo
+        conflicts = ActionButton(GD_TEXT_view_conflicts, identifier: "banner.conflicts") {
+            core.send(gd_send_conflicts_view)
+        }
+        conflicts.stands = GD_ACTION_conflicts_view
+        bannerRow = row([banner, conflicts])
+        noticePill = GlassPanel(notice, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 14))
         view = NSView()
         super.init()
 
@@ -50,41 +63,66 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         branch.setAccessibilityIdentifier("changes.branch")
         lastCommit.setAccessibilityIdentifier("commit.last")
         lastCommit.textColor = .secondaryLabelColor
+        lastCommit.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
         placeholder.setAccessibilityIdentifier("diff.placeholder")
+        notice.textColor = .systemRed
+        notice.setAccessibilityIdentifier("changes.notice")
+        banner.setAccessibilityIdentifier("changes.banner")
+        banner.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         includeAll.allowsMixedState = true
         includeAll.target = self
         includeAll.action = #selector(toggleAll)
         includeAll.setAccessibilityIdentifier("changes.includeAll")
+        commit.bezelStyle = .glass
+        commit.tintProminence = .primary
+        undo.bezelStyle = .glass
 
-        let form_box = column([summary.field, details.scroll, formError, commit, lastCommit], insets: 10)
-        for control in [summary.field, details.scroll, commit] as [NSView] {
-            control.widthAnchor.constraint(equalTo: form_box.widthAnchor, constant: -20).isActive = true
+        // The left: the files, which run under the commit form, a bar of glass at the bottom.
+        let left = NSView()
+        let header = column([row([includeAll, branch], spacing: 6), bannerRow], insets: 10)
+        let formBox = column([summary.field, details.scroll, formError, commit, row([lastCommit, NSView(), undo])])
+        for control in formBox.arrangedSubviews {
+            control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
         }
         details.scroll.heightAnchor.constraint(equalToConstant: 72).isActive = true
-        let header = column([tabs.view, row([includeAll, branch], spacing: 6)], insets: 10)
-        let left = NSStackView(views: [header, files.scroll, form_box])
-        left.orientation = .vertical
-        left.spacing = 0
-        left.alignment = .leading
-        for part in [header, files.scroll, form_box] as [NSView] {
-            part.widthAnchor.constraint(equalTo: left.widthAnchor).isActive = true
+        let commitBar = GlassPanel(formBox, shape: .concentric(16),
+                                   padding: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
+        for part in [header, files.scroll, commitBar] as [NSView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            left.addSubview(part)
         }
+        files.scroll.automaticallyAdjustsContentInsets = false
+        let scrollsUnder = files.scroll.bottomAnchor.constraint(equalTo: left.bottomAnchor)
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor),
+            header.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: left.trailingAnchor),
+            files.scroll.topAnchor.constraint(equalTo: header.bottomAnchor),
+            files.scroll.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            files.scroll.trailingAnchor.constraint(equalTo: left.trailingAnchor),
+            scrollsUnder,
+            commitBar.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 10),
+            commitBar.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -10),
+            commitBar.bottomAnchor.constraint(equalTo: left.bottomAnchor, constant: -10),
+        ])
+        files.underBar = commitBar
         left.width(320)
 
+        // The right: the diff, which runs under the toolbar.
         let right = NSView()
         diff.scroll.pin(to: right)
-        placeholder.translatesAutoresizingMaskIntoConstraints = false
-        right.addSubview(placeholder)
-        notice.translatesAutoresizingMaskIntoConstraints = false
-        right.addSubview(notice)
+        for part in [placeholder, noticePill] as [NSView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            right.addSubview(part)
+        }
         NSLayoutConstraint.activate([
             placeholder.centerXAnchor.constraint(equalTo: right.centerXAnchor),
             placeholder.centerYAnchor.constraint(equalTo: right.centerYAnchor),
-            notice.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 10),
-            notice.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -10),
-            notice.bottomAnchor.constraint(equalTo: right.bottomAnchor, constant: -8),
+            noticePill.centerXAnchor.constraint(equalTo: right.centerXAnchor),
+            noticePill.widthAnchor.constraint(lessThanOrEqualTo: right.widthAnchor, constant: -40),
+            noticePill.topAnchor.constraint(equalTo: right.safeAreaLayoutGuide.topAnchor, constant: 10),
         ])
 
         let line = NSBox()
@@ -106,11 +144,15 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     func render(_ shown: Shown) {
         guard let model = gd_shown_ChangesView(shown.event.c)?.pointee else { return }
         self.shown = shown
-        tabs.render(shown)
         changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
         branch.stringValue = optional(model.has_branchLabel, model.branchLabel) ?? ""
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
+        noticePill.isHidden = model.has_notice == 0
+        banner.stringValue = model.has_banner != 0 ? text(model.banner.text) : ""
+        bannerRow.isHidden = model.has_banner == 0
+        conflicts.enable(shown)
+        conflicts.isHidden = !shown.can(GD_ACTION_conflicts_view)
 
         applying = true
         files.table.reloadData()
@@ -121,7 +163,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         applying = false
         includeAll.isEnabled = shown.can(GD_ACTION_changes_includeAll_toggle)
-        includeAll.state = includedState()
+        includeAll.state = ChangesScreen.state(of: model.includeAll)
 
         // The diff area is the rows of a diff, its case `lines`, or why there are none.
         let diff = model.diff.lines?.pointee
@@ -138,22 +180,26 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                 .joined(separator: "\n")
         }
         commit.title = text(model.commitButton)
-        commit.isEnabled = shown.can(GD_ACTION_commit_submit)
+        commit.enable(shown)
         lastCommit.stringValue = optional(model.has_lastCommit, model.lastCommit) ?? ""
+        undo.isHidden = !shown.can(GD_ACTION_commit_undo)
     }
 
     // ---- the file list ----
 
-    /// On if the rows include every file, off if they include none, mixed otherwise.
-    private func includedState() -> NSControl.StateValue {
-        let included = changed.filter { $0.included != 0 }.count
-        if included == 0 { return .off }
-        return included == changed.count ? .on : .mixed
+    private static func state(of includeAll: gd_IncludeAll) -> NSControl.StateValue {
+        switch includeAll {
+        case GD_IncludeAll_on: .on
+        case GD_IncludeAll_off: .off
+        default: .mixed
+        }
     }
 
     @objc private func toggleAll() {
         // The checkbox shows what the next event says, not what the click made of it.
-        includeAll.state = includedState()
+        if let model = shown.flatMap({ gd_shown_ChangesView($0.event.c)?.pointee }) {
+            includeAll.state = ChangesScreen.state(of: model.includeAll)
+        }
         guard let shown, shown.can(GD_ACTION_changes_includeAll_toggle) else { return }
         core.send(gd_send_changes_includeAll_toggle)
     }
@@ -186,10 +232,23 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 }
 
 /// The table of the changed files. A right click asks for the menu of the row under it.
-final class FileTable {
+final class FileTable: NSObject {
     let scroll = NSScrollView()
     let table = MenuTable()
     var contextMenu: (Int) -> Void = { _ in }
+    /// The bar of glass the rows scroll under: the last row can scroll out from under it.
+    weak var underBar: NSView? {
+        didSet {
+            underBar?.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(inset), name: NSView.frameDidChangeNotification, object: underBar)
+        }
+    }
+
+    @objc private func inset() {
+        guard let bar = underBar else { return }
+        scroll.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: bar.frame.height + 20, right: 0)
+    }
 
     final class MenuTable: NSTableView {
         var asked: (Int) -> Void = { _ in }
@@ -200,7 +259,8 @@ final class FileTable {
         }
     }
 
-    init() {
+    override init() {
+        super.init()
         let column = NSTableColumn(identifier: .init("file"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)

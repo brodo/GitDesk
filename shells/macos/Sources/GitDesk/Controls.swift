@@ -1,10 +1,18 @@
 // Small controls the views share.
 
 import AppKit
+import CGitDesk
 
-/// A button that sends what it stands for when it is clicked.
+/// A button that sends what it stands for when it is clicked: `run`, which sends `stands`, if set.
 final class ActionButton: NSButton {
-    private var run: () -> Void = {}
+    var run: () -> Void = {}
+    /// The action the button sends, which an event enables.
+    var stands: gd_action_id?
+
+    /// Enables the button if `shown` offers the action it stands for.
+    func enable(_ shown: Shown) {
+        isEnabled = stands.map(shown.can) ?? true
+    }
 
     convenience init(_ title: String, identifier: String, run: @escaping () -> Void) {
         self.init(title: title, target: nil, action: nil)
@@ -92,6 +100,59 @@ final class FormTextView: NSObject, NSTextViewDelegate {
     func show(_ value: String, current: Bool) {
         if current, value != text.string { text.string = value }
         placeholder.isHidden = !text.string.isEmpty
+    }
+}
+
+/// Floating chrome on Liquid Glass: `content` in a glass effect, inset by `padding`. Its corners
+/// are a capsule, or concentric with those of the window, and at least `radius` where the view
+/// is not in a corner of it.
+final class GlassPanel: NSGlassEffectView {
+    enum Shape {
+        case capsule
+        case concentric(CGFloat)
+    }
+
+    private let shape: Shape
+
+    init(_ content: NSView, shape: Shape, padding: NSEdgeInsets) {
+        self.shape = shape
+        super.init(frame: .zero)
+        switch shape {
+        case .capsule: cornerRadius = 18
+        case .concentric(let radius): cornerRadius = radius
+        }
+        let inner = NSView()
+        content.translatesAutoresizingMaskIntoConstraints = false
+        inner.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: inner.leadingAnchor, constant: padding.left),
+            content.trailingAnchor.constraint(equalTo: inner.trailingAnchor, constant: -padding.right),
+            content.topAnchor.constraint(equalTo: inner.topAnchor, constant: padding.top),
+            content.bottomAnchor.constraint(equalTo: inner.bottomAnchor, constant: -padding.bottom),
+        ])
+        contentView = inner
+        if #available(macOS 27, *) { effectIsInteractive = true }
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    @available(macOS 27, *)
+    override var cornerConfiguration: NSViewCornerConfiguration? {
+        switch shape {
+        case .capsule: .capsule
+        case .concentric(let radius): .uniformCorners(radius: .containerConcentric(radius))
+        }
+    }
+
+    /// The glass has one radius for its corners: the largest the configuration resolves to.
+    @available(macOS 27, *)
+    override func viewDidChangeEffectiveCornerRadii() {
+        super.viewDidChangeEffectiveCornerRadii()
+        guard let radii = effectiveCornerRadii else { return }
+        cornerRadius = max(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight)
     }
 }
 

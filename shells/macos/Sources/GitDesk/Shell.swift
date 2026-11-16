@@ -1,5 +1,7 @@
-// The window and what it shows: the main view of the top `shown` event, a sheet for a dialog,
-// a menu for a menu, and an overlay while the core waits for a blocking operation.
+// The window and what it shows: the main view of the top `shown` event under a unified toolbar,
+// a sheet for a dialog, a menu for a menu or a foldout, a popover for the diff settings, a glass
+// overlay while the core waits for a blocking call, and a glass pill with the calls that run
+// beside the user. The content runs under the toolbar; the chrome over it is glass.
 
 import AppKit
 import CGitDesk
@@ -12,34 +14,43 @@ protocol Screen: AnyObject {
 
 /// A dialog of the machine, as a sheet.
 protocol Sheet: AnyObject {
-    var window: NSWindow { get }
+    var window: SheetWindow { get }
     func render(_ shown: Shown)
 }
 
-final class Shell: NSObject {
+final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
     private let core: Core
     private let window: NSWindow
     private let content = NSView()
-    private let busy = BusyView()
+    private let toolbar: Toolbar
+    private let busy: BusyView
+    private let activity: ActivityView
     /// The main view on screen, with the view it draws.
     private var screen: (view: gd_view_id, screen: Screen)?
     private var sheet: (view: gd_view_id, sheet: Sheet)?
+    private var popover: (popover: NSPopover, settings: DiffSettingsView)?
     /// The event that was rendered last: what the user sees and acts on.
-    private var shown: Shown?
-    private var menuOpen = false
-    /// The menu that is open, for the script that drives the app.
+    private(set) var shown: Shown?
+    /// The menu view that is open, and the menu that draws it, for the script that drives the app.
+    private var menuView: gd_view_id?
     private(set) var openedMenu: NSMenu?
 
     init(core: Core) {
         self.core = core
+        toolbar = Toolbar(core: core)
+        busy = BusyView(core: core)
+        activity = ActivityView(core: core)
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         super.init()
         window.title = "GitDesk"
         window.minSize = NSSize(width: 800, height: 500)
+        window.toolbar = toolbar.toolbar
+        window.toolbarStyle = .unified
         window.contentView = content
+        activity.place(in: content)
         window.center()
         window.makeKeyAndOrderFront(nil)
     }
@@ -85,29 +96,43 @@ final class Shell: NSObject {
     }
 
     private func render(_ shown: Shown) {
+        toolbar.render(shown)
+        activity.render(shown)
+        if menuView != shown.view { openedMenu?.cancelTracking() }
+        if shown.view != GD_VIEW_DiffSettingsPopover { closePopover() }
         switch shown.kind {
         case GD_KIND_MAIN:
             closeSheet()
             if screen?.view != shown.view {
                 let next = makeScreen(shown.view)
                 screen?.screen.view.removeFromSuperview()
-                next.view.pin(to: content)
+                next.view.translatesAutoresizingMaskIntoConstraints = false
+                content.addSubview(next.view, positioned: .below, relativeTo: nil)
+                NSLayoutConstraint.activate([
+                    next.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+                    next.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+                    next.view.topAnchor.constraint(equalTo: content.topAnchor),
+                    next.view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+                ])
                 screen = (shown.view, next)
             }
             screen?.screen.render(shown)
-        case GD_KIND_MENU where shown.view == GD_VIEW_ChangedFileContextMenu:
+        case GD_KIND_MENU where Menus.draws(shown.view), GD_KIND_FOLDOUT where Menus.draws(shown.view):
             closeSheet()
             openMenu(shown)
+        case GD_KIND_POPOVER where shown.view == GD_VIEW_DiffSettingsPopover:
+            closeSheet()
+            openPopover(shown)
         default:
             if sheet?.view != shown.view {
                 closeSheet()
-                let next = makeSheet(shown.view)
+                let next = Dialogs.make(shown, core: core)
                 sheet = (shown.view, next)
                 window.beginSheet(next.window)
             }
             sheet?.sheet.render(shown)
         }
-        busy.show(shown.busy, progress: shown.busyProgress, over: sheet?.sheet.window.contentView ?? content)
+        busy.show(shown, over: sheet?.sheet.window.contentView ?? content)
     }
 
     private func closeSheet() {
@@ -127,69 +152,105 @@ final class Shell: NSObject {
         }
     }
 
-    private func makeSheet(_ view: gd_view_id) -> Sheet {
-        switch view {
-        case GD_VIEW_AddLocalRepositoryDialog: return AddLocalRepositorySheet(core: core)
-        case GD_VIEW_ErrorDialog: return ErrorSheet(core: core)
-        default: return UnbuiltSheet(core: core, view: view)
-        }
-    }
+    // ---- menus and foldouts ----
 
-    // ---- the menu of a changed file ----
-
-    private static let menuItems: [(action: gd_action_id, title: String, send: Send)] = [
-        (GD_ACTION_file_reveal, "Reveal in Finder", gd_send_file_reveal),
-        (GD_ACTION_file_openInEditor, GD_TEXT_open_in_editor, gd_send_file_openInEditor),
-        (GD_ACTION_file_openDefault, "Open with Default Program", gd_send_file_openDefault),
-        (GD_ACTION_file_copyPath, GD_TEXT_copy_path, gd_send_file_copyPath),
-        (GD_ACTION_file_copyRelativePath, GD_TEXT_copy_relative_path, gd_send_file_copyRelativePath),
-    ]
-
-    /// Opens the menu where the pointer is. Closing it without a choice dismisses the view.
+    /// Opens the menu of a menu view or a foldout: where the pointer is, or under the toolbar's
+    /// control that opened it. Closing it without a choice dismisses the view.
     private func openMenu(_ shown: Shown) {
-        if menuOpen { return }
-        let menu = NSMenu()
-        for (index, entry) in Shell.menuItems.enumerated() where shown.can(entry.action) {
-            let item = NSMenuItem(title: entry.title, action: #selector(picked(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-            menu.addItem(item)
-        }
-        menuOpen = true
+        if menuView == shown.view { return }
+        let menu = Menus.make(shown, core: core)
+        menuView = shown.view
+        let anchor = toolbar.anchor(for: shown.view)
         // The menu runs its own event loop until it closes. It is opened from the run loop, not
         // from a block of the main queue, which would hold up the core's events meanwhile.
         RunLoop.main.perform {
-            self.chosen = false
-            let at = self.content.convert(self.window.mouseLocationOutsideOfEventStream, from: nil)
-            self.openedMenu = menu
-            menu.popUp(positioning: nil, at: at, in: self.content)
+            self.openedMenu = menu.menu
+            if let anchor {
+                menu.menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 6), in: anchor)
+            } else {
+                let at = self.content.convert(self.window.mouseLocationOutsideOfEventStream, from: nil)
+                menu.menu.popUp(positioning: nil, at: at, in: self.content)
+            }
             self.openedMenu = nil
-            self.menuOpen = false
-            // The action of a chosen item has run by now.
-            if !self.chosen { self.core.send(gd_send_dismiss) }
+            self.menuView = nil
+            // The action of a chosen item has run by now. A view the core has left needs no dismiss.
+            if !menu.chosen, self.shown?.view == shown.view { self.core.send(gd_send_dismiss) }
         }
     }
 
-    private var chosen = false
+    // ---- the diff settings ----
 
-    @objc private func picked(_ item: NSMenuItem) {
-        chosen = true
-        core.send(Shell.menuItems[item.tag].send)
+    private func openPopover(_ shown: Shown) {
+        if let popover {
+            popover.settings.render(shown)
+            return
+        }
+        guard let anchor = toolbar.anchor(for: shown.view) else { return }
+        let settings = DiffSettingsView(core: core)
+        let controller = NSViewController()
+        controller.view = settings.view
+        let next = NSPopover()
+        next.contentViewController = controller
+        next.behavior = .transient
+        next.delegate = self
+        popover = (next, settings)
+        settings.render(shown)
+        next.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+    }
+
+    /// Closes the popover for an event that shows another view.
+    private func closePopover() {
+        guard let open = popover else { return }
+        popover = nil
+        open.popover.close()
+    }
+
+    /// The user closed the popover: the view is dismissed, if it is still the one shown.
+    func popoverDidClose(_: Notification) {
+        guard popover != nil else { return }
+        popover = nil
+        if shown?.view == GD_VIEW_DiffSettingsPopover, shown?.can(GD_ACTION_dismiss) == true {
+            core.send(gd_send_dismiss)
+        }
+    }
+
+    /// The popover that is open, for the script that drives the app.
+    var openedPopover: NSPopover? {
+        popover?.popover
+    }
+
+    // ---- the menu bar ----
+
+    /// An item of the menu bar is enabled while the event offers its action.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard let entry = MainMenu.entry(of: item) else { return true }
+        return shown?.can(entry.action) == true
+    }
+
+    @objc func menuBarItem(_ item: NSMenuItem) {
+        guard let entry = MainMenu.entry(of: item), shown?.can(entry.action) == true else { return }
+        core.send(entry.send)
     }
 }
 
-/// Covers a view while the core waits for a blocking operation, and says what it is doing and,
-/// once its effect reports progress, the phase and the percent.
+/// Covers a view while the core waits for a blocking call: glass in the middle that says what
+/// it is doing and, once its effect reports progress, the phase and the percent, with Cancel
+/// where the call can be cancelled.
 final class BusyView: NSView {
     private let spinner = NSProgressIndicator()
     private let text = label()
     private let bar = NSProgressIndicator()
     private let phase = label()
+    private let cancel: ActionButton
+    /// The blocking call Cancel cancels.
+    private var call: UInt64?
 
-    init() {
+    init(core: Core) {
+        cancel = ActionButton("Cancel", identifier: "busy.cancel") {}
         super.init(frame: .zero)
+        cancel.run = { [unowned self] in if let call { core.cancel(call) } }
         wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.7).cgColor
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.12).cgColor
         spinner.style = .spinning
         spinner.controlSize = .small
         bar.style = .bar
@@ -197,12 +258,16 @@ final class BusyView: NSView {
         bar.minValue = 0
         bar.maxValue = 100
         bar.widthAnchor.constraint(equalToConstant: 240).isActive = true
-        let stack = column([row([spinner, text]), bar, phase])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
+        let stack = column([row([spinner, text]), bar, phase, cancel])
+        stack.alignment = .centerX
+        let card = GlassPanel(stack, shape: .concentric(20),
+                              padding: NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24))
+        card.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(card)
         NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            card.centerXAnchor.constraint(equalTo: centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: centerYAnchor),
+            card.widthAnchor.constraint(greaterThanOrEqualToConstant: 280),
         ])
         setAccessibilityIdentifier("busy")
         text.setAccessibilityIdentifier("busy.doing")
@@ -215,19 +280,22 @@ final class BusyView: NSView {
         fatalError("not used")
     }
 
-    /// Shows the overlay over `parent` with what the core says it is `doing` and the `progress`
-    /// its effect reported, and takes it away while it does nothing that blocks.
-    func show(_ doing: String?, progress: (phase: String?, percent: Double?)?, over parent: NSView) {
-        guard let doing else {
+    /// Shows the overlay over `parent` with what the blocking call of `shown` is doing and the
+    /// progress its effect reported, and takes it away while nothing blocks.
+    func show(_ shown: Shown, over parent: NSView) {
+        guard let doing = shown.busy else {
             spinner.stopAnimation(nil)
             removeFromSuperview()
             return
         }
+        let progress = shown.busyProgress
         text.stringValue = doing
         bar.isHidden = progress?.percent == nil
         bar.doubleValue = progress?.percent ?? 0
         phase.isHidden = progress?.phase == nil
         phase.stringValue = progress?.phase ?? ""
+        call = shown.cancellableBlocking?.id
+        cancel.isHidden = call == nil
         if superview !== parent {
             removeFromSuperview()
             pin(to: parent)
@@ -235,9 +303,89 @@ final class BusyView: NSView {
         spinner.startAnimation(nil)
     }
 
-    // Clicks stop here.
+    // Clicks stop here, but for those on the card's controls.
     override func mouseDown(with _: NSEvent) {}
     override func hitTest(_ point: NSPoint) -> NSView? {
-        frame.contains(point) ? self : nil
+        guard frame.contains(point) else { return nil }
+        return super.hitTest(point) ?? self
+    }
+}
+
+/// The calls that run beside the user, a pill of glass at the bottom of the window: what each
+/// is doing, its progress, and Cancel where it can be cancelled. A call shows once it has run
+/// for a moment, so a quick read doesn't flash.
+final class ActivityView {
+    private let core: Core
+    private let rows = column([], spacing: 6)
+    private let panel: GlassPanel
+    /// The calls of the last event, by id, and since when this view has seen each.
+    private var seen: [UInt64: Date] = [:]
+    private var shown: Shown?
+    private static let delay = 0.4
+
+    init(core: Core) {
+        self.core = core
+        panel = GlassPanel(rows, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 14))
+        panel.isHidden = true
+        panel.setAccessibilityIdentifier("activity")
+    }
+
+    /// Floats the pill at the bottom of `parent`, in the middle.
+    func place(in parent: NSView) {
+        panel.translatesAutoresizingMaskIntoConstraints = false
+        parent.addSubview(panel)
+        NSLayoutConstraint.activate([
+            panel.centerXAnchor.constraint(equalTo: parent.centerXAnchor, constant: 160),
+            panel.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -14),
+            panel.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
+        ])
+    }
+
+    func render(_ shown: Shown) {
+        self.shown = shown
+        let now = Date()
+        let calls = shown.beside
+        seen = Dictionary(uniqueKeysWithValues: calls.map { ($0.id, seen[$0.id] ?? now) })
+        draw()
+        if calls.contains(where: { now.timeIntervalSince(seen[$0.id] ?? now) < ActivityView.delay }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + ActivityView.delay) { [weak self] in self?.draw() }
+        }
+    }
+
+    /// A row per call that has run for a moment.
+    private func draw() {
+        guard let shown else { return }
+        let now = Date()
+        let calls = shown.beside.filter { now.timeIntervalSince(seen[$0.id] ?? now) >= ActivityView.delay }
+        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for call in calls { rows.addArrangedSubview(row(of: call)) }
+        panel.isHidden = calls.isEmpty
+        panel.superview?.addSubview(panel, positioned: .above, relativeTo: nil)
+    }
+
+    private func row(of call: gd_running) -> NSView {
+        let spinner = NSProgressIndicator()
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.startAnimation(nil)
+        let doing = NSTextField(labelWithString: text(call.doing))
+        doing.setAccessibilityIdentifier("activity.doing")
+        var parts: [NSView] = [spinner, doing]
+        if let percent = progress(of: call)?.percent {
+            let bar = NSProgressIndicator()
+            bar.style = .bar
+            bar.isIndeterminate = false
+            bar.doubleValue = percent
+            bar.widthAnchor.constraint(equalToConstant: 120).isActive = true
+            parts.append(bar)
+        }
+        if call.cancellable != 0, call.cancelling == 0 {
+            let core = self.core
+            let id = call.id
+            let cancel = ActionButton("Cancel", identifier: "activity.cancel") { core.cancel(id) }
+            cancel.bezelStyle = .glass
+            parts.append(cancel)
+        }
+        return GitDesk.row(parts)
     }
 }

@@ -9,7 +9,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var script: UIScript?
 
     func applicationDidFinishLaunching(_: Notification) {
-        NSApp.mainMenu = MainMenu.make(quit: #selector(quit), target: self)
         guard let core = Core() else {
             let alert = NSAlert()
             alert.messageText = "GitDesk can't start"
@@ -19,13 +18,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let shell = Shell(core: core)
+        NSApp.mainMenu = MainMenu.make(shell: shell, quit: #selector(quit), target: self)
         core.receive = { [weak shell] event in shell?.receive(event) }
         self.core = core
         self.shell = shell
         core.start()
         NSApp.activate(ignoringOtherApps: true)
-        script = UIScript(activate: { [weak shell] in shell?.activated() }, quit: { [weak shell] in shell?.quit() },
-                          menu: { [weak shell] in shell?.openedMenu })
+        script = UIScript(shell: shell, core: core)
         script?.start()
     }
 
@@ -44,29 +43,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_: Notification) {
         core?.destroy()
-    }
-}
-
-/// The menus a text field needs to work: Quit, and Edit with its standard commands.
-enum MainMenu {
-    static func make(quit: Selector, target: AnyObject) -> NSMenu {
-        let main = NSMenu()
-        let app = NSMenu()
-        app.addItem(withTitle: "Quit GitDesk", action: quit, keyEquivalent: "q").target = target
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
-        edit.addItem(.separator())
-        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        for menu in [app, edit] {
-            let item = NSMenuItem()
-            item.submenu = menu
-            main.addItem(item)
-        }
-        return main
     }
 }
 

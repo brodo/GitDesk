@@ -188,17 +188,21 @@ below them.
 ## macOS shell (`shells/macos`)
 
 - [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
-  `ChangesView`, `HistoryView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Every other view
-  is a sheet with its name and a button that closes it, so branches, the remote, settings and
-  every confirmation are out of reach. The core has the words of every dialog: a
-  `ConfirmModel`, a `FormDialogModel` with a label per field of its form
-  (`gd_<Form>_label`), a `BranchPickModel`, and the models of `DeleteBranchDialog`,
-  `SwitchBranchDialog` and `ConflictsDialog`; the shell draws none of them. There are no menus beside Quit and Edit, no toolbar and no keyboard
-  shortcuts.
+  `ChangesView`, `HistoryView`, every dialog with a `ConfirmModel`, a `FormDialogModel` or a
+  `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`, `ConflictsDialog`,
+  `ErrorDialog` and `AboutDialog`, the menu of a changed file, `BranchListFoldout` as a menu
+  and `DiffSettingsPopover`. Any other view is a sheet that can only be closed. The core
+  lacks what the rest needs:
+  - an event doesn't say which kind its view model is, so the shell lists the views of each
+    kind
+  - no words open Merge, Squash and merge, Rebase, Rename branch or Delete branch, and the
+    menus "Branch" and "Repository" have no title, so the menu bar offers none of them and
+    the rebase dialog, with its warning about a force push, is never opened
+  - the remote's button and `RemoteActionMenu` have no words, so the button is a symbol
+  - `HistoryModel` has no current branch, so the toolbar names none in the history
 - [ ] **The history.** It lists the commits by their summary and tags, page by page, and
   sends the selected ones; the pane beside the list is empty. The core lacks what the rest
   needs:
-  - the two tabs are symbols: the shell doesn't draw the texts `changes` and `history`
   - a `CommitInfo` doesn't say whether it is selected, so the shell keeps the selection by
     row, which names another commit once the history changes under it; it has no author, time
     or description, and nothing words `total`
@@ -206,14 +210,7 @@ below them.
     nothing of" above), so `commit.select` loads a diff that shows in the changes view
   - no item of the commit's context menu has a text, so the menu isn't opened; comparing
     branches has no texts and no branches to compare with
-- [ ] **The changes view.** No filter, no undo of the last commit (its prompt is a dialog the
-  shell doesn't draw), no discard or ignore in the menu of a file, no including of lines or
-  hunks, no banner of a merge in progress, and no way to switch to the split layout, which
-  shows only when the saved state names it.
-  - the core has the words and the shell doesn't draw them: the items of a file's menu that
-    discard and ignore (`ChangedFileMenuModel`), the banner's text, the layouts and "hide
-    white space" of `DiffSettingsPopover`, and `ChangesModel.includeAll`, which the shell
-    still counts from the rows
+- [ ] **The changes view.** No filter and no including of lines or hunks.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
     `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether
     the filter text moves with the checkboxes, how the options combine, whether
@@ -224,11 +221,15 @@ below them.
 - [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
   copy something, and so the effects behind them, were never clicked: the UI script can't
   drive a panel another process draws, and the effects reach outside the app.
-- [ ] **Activity.** A request beside the user (a diff that loads, a refresh, a fetch) shows
-  nothing; only a blocking operation has an overlay, which shows the phase and the percent of
-  its progress. The progress of a detached call, and cancelling, have no view.
+- [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one
+  blocking call that can be cancelled is a clone, which no view of the shell starts.
+- [ ] **The look on screen is not checked.** The PNGs of the smoke test come from
+  `cacheDisplay`, which draws no glass
+  ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
+  they show the shapes of the glass views, not their material, and a hidden one as a faint
+  shape.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
-  built on. The UI script is part of the app in every build.
+  built on, which is macOS 26 at least. The UI script is part of the app in every build.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.

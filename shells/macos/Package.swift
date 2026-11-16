@@ -10,8 +10,10 @@ let repository = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 let core = repository.appendingPathComponent("zig-out/lib/libgitdesk.a").path
 
-// The core is built for the system it is built on, so the shell is too.
+// The core is built for the system it is built on, so the shell is too. The shell is drawn with
+// Liquid Glass, which needs macOS 26 (ADR 0087).
 let system = ProcessInfo.processInfo.operatingSystemVersion
+precondition(system.majorVersion >= 26, "GitDesk's macOS shell needs macOS 26 or later")
 
 let package = Package(
     name: "GitDesk",

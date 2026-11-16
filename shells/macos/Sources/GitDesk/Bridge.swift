@@ -207,6 +207,56 @@ final class Core {
         }
     }
 
+    /// An action whose payload is a `gd_Branch`.
+    func send(branch: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Branch>?) -> Void) {
+        guard let revision else { return }
+        CText.lend { text in
+            var payload = gd_Branch(branch: text(branch))
+            send(core, revision, &payload)
+        }
+    }
+
+    /// An action of the view shown by its id, without a payload: for the UI script, which drives
+    /// an action no control of this shell sends.
+    func send(action: gd_action_id) {
+        guard let revision else { return }
+        gd_send(core, revision, action, nil)
+    }
+
+    /// `branch.switch.submit`: whether the changes stay on the branch or come along.
+    func switchBranch(_ changes: gd_LeaveOrBring) {
+        guard let revision else { return }
+        var payload = gd_SwitchBranchChoice(changes: changes)
+        gd_send_branch_switch_submit(core, revision, &payload)
+    }
+
+    /// `branch.delete.submit`: whether the branch of the remote goes too, if the dialog asked.
+    func deleteBranch(remote: Bool?) {
+        guard let revision else { return }
+        var payload = gd_DeleteBranchChoice(has_deleteRemote: remote == nil ? 0 : 1,
+                                            deleteRemote: remote == true ? 1 : 0)
+        gd_send_branch_delete_submit(core, revision, &payload)
+    }
+
+    /// `repository.remove.submit`: whether the folder goes to the Trash.
+    func removeRepository(moveToTrash: Bool) {
+        guard let revision else { return }
+        var payload = gd_RemoveRepositoryChoice(has_moveToTrash: 1, moveToTrash: moveToTrash ? 1 : 0)
+        gd_send_repository_remove_submit(core, revision, &payload)
+    }
+
+    /// `diffSettings.layout.set`.
+    func setLayout(_ layout: gd_Layout) {
+        guard let revision else { return }
+        var payload = gd_DiffLayout(layout: layout)
+        gd_send_diffSettings_layout_set(core, revision, &payload)
+    }
+
+    /// Asks the core to cancel the call `id`, an entry of an event's `running`.
+    func cancel(_ id: UInt64) {
+        gd_cancel(core, id)
+    }
+
     /// `diff.expand`: the hunk, and the direction or both ways.
     func expand(hunk: UInt32, direction: gd_Direction?) {
         guard let revision else { return }
@@ -238,6 +288,13 @@ final class Core {
         guard let revision else { return }
         edits[form.rawValue, default: 0] += 1
         CText.lend { text in edit(core, revision, text(value)) }
+    }
+
+    /// An edit of one field of `form` that is not a text, such as a flag or an enum, with `edit`.
+    func edit<Value>(_ form: gd_form_id, _ value: Value, _ edit: (OpaquePointer?, UInt64, Value) -> Void) {
+        guard let revision else { return }
+        edits[form.rawValue, default: 0] += 1
+        edit(core, revision, value)
     }
 
     /// Whether `form` includes every edit sent, so its values are those to show.

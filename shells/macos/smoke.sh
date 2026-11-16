@@ -3,7 +3,11 @@
 # repository, including all files and none, the diff of a changed file with a line wider than
 # the view, and a commit with a description of two lines; then a second session that shows a
 # diff side by side, as the saved state says; then a third in the history: its pages, a
-# selected commit, and the way back to the changes. It runs in a temporary folder with a state and a
+# selected commit, and the way back to the changes; then a fourth with the menu bar's shortcuts,
+# the settings, the about dialog, the repository settings, a merge that stops on a conflict with
+# its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
+# new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
+# while it runs. It runs in a temporary folder with a state and a
 # home of its own: git, the app's and that of this script, finds its global config there. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
 # step in the folder it prints, and the log of the first session, which it records, as
@@ -33,11 +37,12 @@ snapshot $tmp/1-welcome.png
 click welcome.finish
 wait blank.addLocal
 click blank.addLocal
-wait addLocal.path
-type addLocal.path $tmp/repo
-wait addLocal.submit
+wait field:path
+expect dialog.title Add Local Repository
+type field:path $tmp/repo
+wait dialog.submit
 snapshot $tmp/2-add
-click addLocal.submit
+click dialog.submit
 rows changes.files 2
 expect changes.branch Branch: main
 expect diff.placeholder Select a file to see its changes
@@ -123,4 +128,125 @@ snapshot $tmp/8-changes-again.png
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
+
+# ---- dialogs, menus, the toolbar and activity ----
+# A branch whose change of a line conflicts with one on main, for a merge that stops.
+git checkout -q -b other
+sed -i '' 's/^1$/one/' numbers.txt
+git commit -qam "One"
+git checkout -q main
+sed -i '' 's/^1$/uno/' numbers.txt
+git commit -qam "Uno"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+# The menu bar's shortcuts: the history, the changes, the settings and the about dialog.
+key cmd+2
+wait history.commits
+key cmd+1
+wait changes.files
+key cmd+,
+expect dialog.title Settings
+expect field:name Ada Lovelace
+snapshot $tmp/9-settings
+click dialog.cancel
+gone dialog.title
+send app.about.open
+wait about.check
+click dialog.cancel
+gone about.check
+# Without a remote, the remote's button asks for one.
+click toolbar.remote
+expect dialog.title Repository Settings
+wait field:remoteUrl
+click dialog.cancel
+gone dialog.title
+# A merge that stops on a conflict, its dialog, the banner, and giving it up, which asks first.
+send branch.merge.open
+expect dialog.title Merge into main
+click branch:other
+expect dialog.status This will merge other into main
+snapshot $tmp/10-merge
+click dialog.submit
+expect dialog.title Resolve conflicts before Merge
+wait conflict:numbers.txt
+snapshot $tmp/11-conflicts
+click dialog.cancel
+expect changes.banner Resolve 1 conflicted file to continue the merge
+snapshot $tmp/12-banner.png
+click banner.conflicts
+wait conflicts.abort
+click conflicts.abort
+expect dialog.title Abort merge
+click dialog.submit
+gone changes.banner
+gone dialog.title
+# A commit and its undo, which asks first.
+rows changes.files 1
+type commit.summary Add new
+click commit.submit
+rows changes.files 0
+wait commit.undo
+click commit.undo
+expect dialog.title Undo Commit
+snapshot $tmp/13-undo
+click dialog.cancel
+gone dialog.title
+click commit.undo
+expect dialog.title Undo Commit
+click dialog.submit
+rows changes.files 1
+expect commit.summary Add new
+# The menu of a file: discarding asks first.
+rightclick file:new.txt
+pick menu.discard
+expect dialog.title Discard Changes
+snapshot $tmp/14-discard
+click dialog.cancel
+gone dialog.title
+# The diff settings: side by side, and hiding white space.
+click file:new.txt
+rows diff.lines 401
+click diff.settings
+wait diffSettings.hideWhitespace
+click layout:1
+wait diff.right
+click diffSettings.hideWhitespace
+state diffSettings.hideWhitespace on
+snapshot $tmp/15-settings.png
+closepopover
+gone diffSettings.hideWhitespace
+# A new branch from the list of branches; the changes come along.
+click toolbar.branch
+pick menu.newBranch
+expect dialog.title Create a Branch
+type field:name feature
+snapshot $tmp/16-branch
+click dialog.submit
+expect dialog.title Switch Branch
+snapshot $tmp/17-switch
+click choice:1
+click dialog.submit
+expect toolbar.branch feature
+expect changes.branch feature
+# Deleting the branch asks first.
+send branch.delete.open
+expect dialog.title Delete Branch
+snapshot $tmp/18-delete
+click dialog.cancel
+gone dialog.title
+# A remote that takes its time: publishing the branch runs beside the user, and is cancelled.
+run git -C $tmp/repo config protocol.ext.allow always && git -C $tmp/repo remote add origin 'ext::sleep 5'
+activate
+sleep 500
+click toolbar.remote
+wait activity.cancel
+expect activity.doing Publishing
+snapshot $tmp/19-activity.png
+click activity.cancel
+gone activity
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git branch --show-current)" = "feature"
+test -z "$(git status --porcelain --untracked-files=no | grep -v '^A  new.txt$')"
 echo "ok: $tmp"

@@ -40,8 +40,8 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 
 ## State of the implementation
 
-GitDesk runs on macOS as a first slice: the onboarding, adding a local repository, its changed
-files, the diff of a file and a commit. Its core, a library with a C ABI that a shell links, is
+GitDesk runs on macOS: the onboarding, adding a local repository, its changed files, the diff
+of a file, a commit and its undo, the history, branches, merging and its conflicts. Its core, a library with a C ABI that a shell links, is
 further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 61 operations,
@@ -112,12 +112,15 @@ further along than the shell.
   `libgitdesk.a`, a dynamic library and `gitdesk.h`. Tests drive it from the first start to a
   commit through the host, and to the changes of a real repository through the C functions.
 
-- **The macOS shell** (`shells/macos`) is a Swift package with AppKit views for that slice: the
-  onboarding, the blank slate, the dialog that adds a local repository, the changes view with
-  the file list, the diff as a virtualized list and the commit form, the history with its list of
-  commits, the error dialog and the
-  state of a blocking operation, with its progress. One file bridges the core's callbacks to the
-  main thread
+- **The macOS shell** (`shells/macos`) is a Swift package with AppKit views, drawn with Liquid
+  Glass on macOS 26 and later
+  ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
+  the onboarding, the blank slate, the changes view with the file list, the diff as a
+  virtualized list and the commit form, the history with its list of commits, the dialogs
+  (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
+  branches and the diff settings, a menu bar with shortcuts, the state of a blocking operation
+  with its progress, and the calls that run beside the user, which can be cancelled. One file
+  bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells
   the core when the app becomes active, so a change made elsewhere shows, and records a
   session to a file on request.
@@ -129,8 +132,9 @@ Not there yet:
 - **A file watcher.** A change made outside GitDesk shows when the shell says the app became
   active again ([ADR 0044](docs/adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)),
   or after the next operation.
-- **The shells.** The macOS shell draws four of the 57 views and has no menus; any other view
-  is a sheet that can only be closed. The Windows and the Linux shell don't exist.
+- **The shells.** The macOS shell draws the main views and the dialogs; the pane beside the
+  history, the remote's menu, the worktrees and the stash are not drawn, and a view it doesn't
+  draw is a sheet that can only be closed. The Windows and the Linux shell don't exist.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
 
@@ -162,7 +166,7 @@ cd uim; zig build test
 
 ### Running the app on macOS
 
-It needs Xcode's Swift toolchain. One command builds the core and the shell and runs GitDesk:
+It needs macOS 26 or later and Xcode's Swift toolchain with the SDK of macOS 27. One command builds the core and the shell and runs GitDesk:
 
 ```bash
 zig build run
@@ -178,8 +182,10 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`shells/macos/smoke.sh` runs a first session of the built app without a person, in a temporary
-folder: the onboarding, a repository, a diff and a commit, with a PNG of each step.
+`shells/macos/smoke.sh` runs four sessions of the built app without a person, in a temporary
+folder: the onboarding, a repository, a diff and a commit; a diff side by side; the history;
+and the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled,
+with a PNG of each step.
 
 When `GITDESK_RECORD` names a file, GitDesk records the session and writes its log there when
 it quits ([ADR 0080](docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
