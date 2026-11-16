@@ -74,9 +74,10 @@ const Repo = struct {
     commits: std.ArrayList(Commit) = .empty,
     /// The linked worktrees, by their paths.
     worktrees: std.ArrayList([]const u8) = .empty,
-    /// An effect changed it since the last status of it was read: a call whose status read failed
-    /// leaves the core with an older one, until the next.
-    unread: bool = false,
+    /// The version of the first status read of it since an effect last changed it, null until
+    /// one is read. A core whose status is older has not seen the change: the read failed, or
+    /// the core dropped what it read.
+    read_at: ?u64 = 0,
 };
 
 const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
@@ -369,7 +370,7 @@ pub const World = struct {
     /// A fresh status snapshot of `repo`, in `a`.
     pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         world.version += 1;
-        repo.unread = false;
+        if (repo.read_at == null) repo.read_at = world.version;
         const first_page = repo.commits.items[0..@min(repo.commits.items.len, t.page_size)];
         const commits = try a.alloc(t.CommitInfo, first_page.len);
         for (commits, first_page) |*info, commit| info.* = try infoOf(a, commit);
@@ -423,7 +424,7 @@ pub const World = struct {
             else => false,
         };
         if (!reads) if (job.request.subject) |subject| if (subject.repository) |path| if (world.find(path)) |repo| {
-            repo.unread = true;
+            repo.read_at = null;
         };
         return world.run(a, effect, request, job.request.subject) catch |e| return switch (e) {
             error.Failed => job.fail(.@"Git.Failed", world.cause),
@@ -1123,7 +1124,8 @@ pub const World = struct {
         const theirs = world.find(mine_path) orelse
             return problems.add("nothing is in flight, but {s} is current and not a repository", .{mine_path});
         const mine = shown_status orelse return;
-        if (theirs.unread) return;
+        // The core holds a status from before the repository last changed until it takes a newer one.
+        if (mine.version < theirs.read_at orelse return) return;
         const fresh = try world.status(problems.arena, theirs);
         const converged = .{ "branch", "branches", "changes", "stash", "operation", "conflicts", "ahead", "behind" };
         inline for (converged) |field| {

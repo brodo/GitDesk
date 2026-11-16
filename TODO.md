@@ -32,8 +32,8 @@ below them.
 - [ ] **A status read that fails after a command.** The command happened, but the core keeps
   the status from before it until the next one, and the saved state may already name another
   current repository than the core shows (`State.Open` done, `Git.Status` failed). The
-  simulation's invariant skips a repository changed since its last status was read
-  (`test/gitdesk_world.zig`, `unread`). Whether to read the status again, or to say that what
+  simulation's invariant skips a core whose status is older than the first read since the
+  repository last changed (`test/gitdesk_world.zig`, `read_at`). Whether to read the status again, or to say that what
   is shown is old, is open.
 - [ ] **More values that are one of several things.** `DiffArea` and `OpenRequest` are tagged
   unions ([ADR 0061](docs/adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)).
@@ -59,15 +59,6 @@ below them.
   1394 on average. Which of them a round reaches changes with any change to the app core, the
   machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
-- [ ] **A status read the core drops clears `unread`.** The fake git marks a repository read
-  whenever a `Git.Status` runs on it (`test/gitdesk_world.zig`, `status`), also when the core
-  drops the result, as it does for a `Op.LoadCompare` that a newer one abandoned. After a pull
-  whose status read failed, such a read makes the invariant compare the core's old status with
-  the repository. The committed seed and budget don't reach it; the shortest session known has
-  11 messages: `notify status`, `branch.compare`, `remote.primary`, finish `Git.Pull`, fail
-  the status with `Git.Failed`, `dialog.submit`, `compare.branch.select main`,
-  `compare.tab.ahead`, finish the first `Op.LoadCompare`'s status, and the core's `behind`
-  differs from the repository's.
 - [ ] **The fake git's stash pop.** It stops at a conflict in `app.js` by the seed alone, also
   when the stash doesn't touch that file, and pops over a changed file that real git would
   refuse to overwrite.

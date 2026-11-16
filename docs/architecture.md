@@ -327,9 +327,9 @@ messages. GitDesk's part of it:
   of the `World` calls: conflicted files exist only while the status names an operation.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the current repository, which is one on disk. With nothing in flight, the core keeps
-  nothing of a call, and its status equals the repository's unless the repository changed since
-  its last status was read: a step that fails after a command leaves the core with the status
-  before it, until the next. No notice and no error view reports `Internal` or a result that was
+  nothing of a call, and its status equals the repository's unless it is older than the first
+  read since an effect last changed the repository: a step that fails after a command, or a read
+  the core drops, leaves the core with the status before it, until the next. No notice and no error view reports `Internal` or a result that was
   refused.
 
 ## 6. Threads, the core actor and the C ABI
