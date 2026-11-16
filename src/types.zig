@@ -496,12 +496,19 @@ pub const Shas = struct {
     shas: []const []const u8,
 };
 
-pub const DropTarget = enum { commitList, commit, branch };
+/// Where dragged commits were dropped.
+pub const DropTarget = union(enum) {
+    /// Into the list of commits: just after the commit `sha`, or at the newest end without one.
+    commitList: MaybeSha,
+    /// On a commit, which they are squashed into.
+    commit: Commit,
+    /// On a branch, which they are picked onto.
+    branch: Branch,
+};
 
 pub const CommitDrag = struct {
     shas: []const []const u8,
     dropTarget: DropTarget,
-    onto: ?[]const u8 = null,
 };
 
 pub const StashModel = struct {
@@ -619,18 +626,23 @@ pub const DiscardParams = struct {
     wholeHunk: ?bool = null,
 };
 
-/// How much of the changes a discard throws away.
-pub const DiscardScope = enum { all, file, lines, hunk };
-
-pub const DiscardRequest = struct {
-    scope: DiscardScope,
-    /// The changed file, for every scope but `all`.
-    path: ?[]const u8 = null,
-    /// The lines of the diff, for `lines`; for `hunk`, lines of the hunk.
-    from: ?u32 = null,
-    to: ?u32 = null,
+/// A changed file whose changes a discard throws away.
+pub const DiscardFile = struct {
+    path: []const u8,
     /// The last commit has the file: it is restored from there, not deleted.
-    committed: bool = false,
+    committed: bool,
+};
+
+/// How much of the changes a discard throws away.
+pub const DiscardRequest = union(enum) {
+    /// Every change of the working tree.
+    all,
+    /// The changes of a file.
+    file: DiscardFile,
+    /// The lines `from` to `to` of the diff of a file.
+    lines: LineRange,
+    /// The hunk of the diff of a file that holds the lines `from` to `to`.
+    hunk: LineRange,
 };
 
 /// The app's state that survives a restart, as `State.Read` reads it.
@@ -708,7 +720,6 @@ pub const MergeRequest = struct {
 pub const CherryPickParams = struct {
     sha: ?[]const u8 = null,
     shas: ?[]const []const u8 = null,
-    onto: ?[]const u8 = null,
 };
 
 pub const ConflictChoice = enum { ours, theirs, undo };
@@ -729,19 +740,53 @@ pub const LoadDiffParams = struct {
     direction: ?Direction = null,
 };
 
-pub const DiffKind = enum { working, commit, commits, stash, expand };
+/// A file of the selected commits.
+pub const CommitsFile = struct {
+    shas: []const []const u8,
+    path: []const u8,
+};
 
-pub const DiffRequest = struct {
-    kind: DiffKind,
-    /// For `expand`: the kind of the diff that is shown, which gets more context.
-    of: ?DiffKind = null,
-    path: ?[]const u8 = null,
-    /// The selected commits: for `commits`, for `commit` (a file of them) and for expanding either.
-    shas: ?[]const []const u8 = null,
-    /// For `expand`: the lines of the new file to show, beside the changes
-    /// and the context around them.
-    shown: ?[]const LineSpan = null,
-    wholeFile: ?bool = null,
+/// Whose diff: a file of the working tree, a file of the selected commits,
+/// the selected commits with all their files, or a file of the stash.
+pub const DiffOf = union(enum) {
+    working: Path,
+    commit: CommitsFile,
+    commits: Shas,
+    stash: Path,
+
+    /// The file the diff is of; null for the diff of commits with all their files.
+    pub fn path(of: DiffOf) ?[]const u8 {
+        return switch (of) {
+            .working, .stash => |file| file.path,
+            .commit => |file| file.path,
+            .commits => null,
+        };
+    }
+};
+
+/// A diff that shows more of its file than the context around its changes.
+pub const ExpandedDiff = struct {
+    of: DiffOf,
+    /// The lines of the new file to show beside the changes and the context around them.
+    shown: []const LineSpan,
+};
+
+/// The diff to read, and how much of its file it shows.
+pub const DiffRequest = union(enum) {
+    /// The changes and the context around them.
+    plain: DiffOf,
+    /// The changes, the context around them, and more lines of the file.
+    expanded: ExpandedDiff,
+    /// The whole file.
+    wholeFile: DiffOf,
+
+    /// Whose diff it is.
+    pub fn of(request: DiffRequest) DiffOf {
+        return switch (request) {
+            .plain, .wholeFile => |diff| diff,
+            .expanded => |diff| diff.of,
+        };
+    }
 };
 
 /// The lines `from` to `to` of a file, counted from 1.

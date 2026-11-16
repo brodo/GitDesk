@@ -1497,7 +1497,7 @@ pub const machine: uim.Machine = .{
             .effects = &.{ .@"Git.Squash", .@"Git.Status" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
-            .params = t.CommitsOnto,
+            .params = t.Shas,
             .request = t.SquashRequest,
             .keeps = Kept,
             .subject = true,

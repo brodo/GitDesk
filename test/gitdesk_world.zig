@@ -502,7 +502,7 @@ pub const World = struct {
             },
             .@"Git.Diff" => {
                 _ = try world.subjectRepo(subject);
-                return .{ .path = request.path, .canExpand = !(request.wholeFile orelse false) };
+                return .{ .path = request.of().path(), .canExpand = request != .wholeFile };
             },
             .@"Git.Log" => {
                 const all = (try world.subjectRepo(subject)).commits.items;

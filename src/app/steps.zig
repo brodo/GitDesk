@@ -85,7 +85,7 @@ fn succeeded(
         if (!dropped) takeStatus(app, op, call, result);
         if (kept.failure) |failure| return .{ .fail = conflictOr(op, failure, result) };
         // What a refresh reads beside the status: the diff that is shown, if its file is still a change.
-        if (op == .@"Op.RefreshStatus") if (!dropped) if (call.request.diff) |diff| if (diff.path) |path| {
+        if (op == .@"Op.RefreshStatus") if (!dropped) if (call.request.diff) |diff| if (diff.of().path()) |path| {
             for (result.changes) |change| if (eql(change.path, path)) return .{ .@"Git.Diff" = diff };
         };
         return .done;
@@ -233,15 +233,17 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         },
         // All changes, or those of one file: it leaves the index as the last commit has it, and
         // the working tree follows, from the last commit or by deleting a file it doesn't have.
-        .@"Op.DiscardChanges" => switch (r.scope) {
+        .@"Op.DiscardChanges" => switch (r) {
             .all => &.{ .@"Git.ResetHard", .{ .@"Git.Clean" = .{} } },
-            .file, .lines, .hunk => &.{
-                .{ .@"Git.ResetIndex" = .{ .path = r.path } },
-                if (r.committed)
-                    .{ .@"Git.RestoreFile" = .{ .path = r.path.? } }
+            .file => |file| &.{
+                .{ .@"Git.ResetIndex" = .{ .path = file.path } },
+                if (file.committed)
+                    .{ .@"Git.RestoreFile" = .{ .path = file.path } }
                 else
-                    .{ .@"Git.Clean" = .{ .path = r.path } },
+                    .{ .@"Git.Clean" = .{ .path = file.path } },
             },
+            // The request builder refuses them: discarding single lines is not implemented.
+            .lines, .hunk => &.{},
         },
         .@"Op.IgnorePath" => &.{.{ .@"File.AppendLine" = .{ .path = ".gitignore", .line = r.pattern } }},
         .@"Op.UndoCommit" => &.{.@"Git.ResetSoft"},
@@ -514,20 +516,20 @@ fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
 /// Op.LoadDiff takes steps, so it is the one to show.
 fn diffLoaded(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
-    if (asked.kind == .commits) {
-        selection.file.clear();
-    } else if (asked.path) |path| {
+    if (asked.of().path()) |path| {
         // The status the model holds says the file is no change any more.
         if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
         selection.file.set(app.gpa, path);
-    }
+    } else selection.file.clear();
     selection.diff_shown = true;
     selection.diff_can_expand = diff.canExpand;
     selection.diff.set(app.gpa, diff);
     selection.diff_id = id;
     // A diff that was expanded stays so until another is selected.
-    if (asked.kind == .expand) {
-        if (asked.wholeFile orelse false) selection.whole_file = true else selection.expanded = true;
+    switch (asked) {
+        .plain => {},
+        .expanded => selection.expanded = true,
+        .wholeFile => selection.whole_file = true,
     }
 }
 
@@ -539,9 +541,9 @@ fn diffRefreshed(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) v
     if (!selection.diff_shown or selection.file_of != .working) return;
     if (id < selection.diff_id) return;
     const shown = selection.file.get() orelse return;
-    if (!eql(shown, asked.path orelse return)) return;
-    const whole = asked.wholeFile orelse false;
-    const expanded = asked.kind == .expand;
+    if (!eql(shown, asked.of().path() orelse return)) return;
+    const whole = asked == .wholeFile;
+    const expanded = asked != .plain;
     if (expanded != (selection.expanded or selection.whole_file) or whole != selection.whole_file) return;
     selection.diff_can_expand = diff.canExpand;
     selection.diff.set(app.gpa, diff);

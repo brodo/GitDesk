@@ -36,11 +36,10 @@ test "selecting a file highlights it at once and asks for its diff" {
     j.send(.@"changes.file.select", .{ .path = "app.js" });
 
     const request = try j.request(.@"Op.LoadDiff");
-    try expectEqual(.working, request.request.@"Op.LoadDiff".kind);
-    try expectEqualStrings("app.js", request.request.@"Op.LoadDiff".path.?);
+    try expectEqualStrings("app.js", request.request.@"Op.LoadDiff".plain.working.path);
     try expectEqualStrings(journey.demo, request.subject.?.repository.?);
     // The diff the call asks for is the one its request names.
-    try expectEqualStrings("app.js", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).path.?);
+    try expectEqualStrings("app.js", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
     var model = (try j.shown()).view_model.ChangesView;
     try expect(model.files.?[0].selected and !model.files.?[1].selected); // before the diff arrives
     try expectEqual(.nothingSelected, model.diff);
@@ -200,17 +199,13 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     try showDiff(j, two_hunks);
 
     j.send(.@"diff.expand", .{ .hunk = 1, .direction = .down });
-    var expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
-    try expectEqual(.expand, expand.kind);
-    try expectEqual(.working, expand.of.?); // the diff that gets more context
-    try expectEqual(null, expand.shas);
-    try expectEqualStrings("app.js", expand.path.?);
-    try expectEqual(false, expand.wholeFile.?);
+    var expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".expanded;
+    try expectEqualStrings("app.js", expand.of.working.path); // the diff that gets more context
     // The first hunk as it is shown, the second with twenty lines more below it.
     try std.testing.expectEqualSlices(
         t.LineSpan,
         &.{ .{ .from = 7, .to = 13 }, .{ .from = 50, .to = 77 } },
-        expand.shown.?,
+        expand.shown,
     );
 
     // The executor answers with the hunks as they are now; the next expansion starts from them.
@@ -220,18 +215,18 @@ test "expanding a diff asks for the lines its hunk grows by in the direction nam
     grown.hunks = &hunks;
     try showDiff(j, grown);
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
-    expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
+    expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".expanded;
     try std.testing.expectEqualSlices(
         t.LineSpan,
         &.{ .{ .from = 1, .to = 13 }, .{ .from = 50, .to = 77 } },
-        expand.shown.?,
+        expand.shown,
     );
     try showDiff(j, grown);
 
     // Without a direction it grows both ways; a hunk the diff doesn't have is refused.
     j.send(.@"diff.expand", .{ .hunk = 1 });
-    expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
-    try expectEqual(.{ 30, 97 }, .{ expand.shown.?[1].from, expand.shown.?[1].to });
+    expand = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".expanded;
+    try expectEqual(.{ 30, 97 }, .{ expand.shown[1].from, expand.shown[1].to });
     try showDiff(j, grown);
     j.send(.@"diff.expand", .{ .hunk = 2 });
     try expectEqual(0, j.unresolved());
@@ -263,16 +258,15 @@ test "the app became active: the status is read again, and the diff that is show
     try showDiff(j, two_hunks);
     j.send(.@"app.activated", {});
     request = try j.request(.@"Op.RefreshStatus");
-    try expectEqual(.working, request.request.@"Op.RefreshStatus".diff.?.kind);
-    try expectEqualStrings("app.js", request.request.@"Op.RefreshStatus".diff.?.path.?);
+    try expectEqualStrings("app.js", request.request.@"Op.RefreshStatus".diff.?.plain.working.path);
     try refreshWith(j, j.status(.{ .changes = more }), two_hunks);
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Status", .@"Git.Diff" });
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     try showDiff(j, two_hunks);
     j.send(.@"app.activated", {});
     const again = (try j.request(.@"Op.RefreshStatus")).request.@"Op.RefreshStatus".diff.?;
-    try expectEqual(.expand, again.kind);
-    try expectEqual(2, again.shown.?.len);
+    try expectEqualStrings("app.js", again.expanded.of.working.path);
+    try expectEqual(2, again.expanded.shown.len);
 
     // The file was edited outside: the fresh diff replaces the one shown.
     var edited = two_hunks;
@@ -315,7 +309,8 @@ test "an expansion asked for while a refresh runs waits for it, and comes after 
 
     // The refresh asks for the expanded diff as it is shown now; the next expansion waits for it.
     j.send(.@"app.activated", {});
-    try expectEqual(.expand, (try j.request(.@"Op.RefreshStatus")).request.@"Op.RefreshStatus".diff.?.kind);
+    const refresh = (try j.request(.@"Op.RefreshStatus")).request.@"Op.RefreshStatus";
+    try expectEqual(.expanded, std.meta.activeTag(refresh.diff.?));
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .down });
     try expectEqual(null, (try j.request(.@"Op.LoadDiff")).waitsFor());
     try expectEqual(.waiting, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
@@ -388,7 +383,7 @@ test "the latest file selection wins" {
     j.resolve(first, .{ .result = .{ .@"Git.Diff" = diffOf("app.js", true) } });
     // The late result is ignored.
     try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
-    try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).path.?);
+    try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
     var notes = two_hunks;
     notes.path = "notes.txt";
     j.resolve(second, .{ .result = .{ .@"Git.Diff" = notes } });
@@ -615,9 +610,8 @@ test "the path of a context menu reaches the discard" {
     j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
-    try expectEqual(.file, request.request.@"Op.DiscardChanges".scope);
-    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".path.?);
-    try expectEqual(null, request.request.@"Op.DiscardChanges".from);
+    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".file.path);
+    try expect(!request.request.@"Op.DiscardChanges".file.committed);
     // A new file: it leaves the index, and is deleted.
     try expectEqualStrings("notes.txt", (try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex")).path.?);
     try j.answer(.@"Op.DiscardChanges", .{ .@"Git.ResetIndex" = {} });
@@ -720,8 +714,7 @@ test "a discard says how much it throws away" {
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardAllChangesDialog });
     j.send(.@"dialog.submit", {});
     const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges";
-    try expectEqual(.all, discard.scope);
-    try expectEqual(null, discard.path);
+    try expectEqual(.all, discard);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.ResetHard", .@"Git.Clean", .@"Git.Status" });
 }

@@ -130,8 +130,7 @@ test "a prompt that is turned off runs the operation straight away" {
     j.send(.@"changes.file.discard", {});
     const request = try j.request(.@"Op.DiscardChanges");
     try expectEqualStrings("notes.txt", request.call.params.@"Op.DiscardChanges".path.?);
-    try expectEqual(.file, request.request.@"Op.DiscardChanges".scope);
-    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".path.?);
+    try expectEqualStrings("notes.txt", request.request.@"Op.DiscardChanges".file.path);
     try j.expectStack(&.{ .ChangesView, .ChangedFileContextMenu }); // no dialog asked
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
     try j.expectStack(&.{.ChangesView});

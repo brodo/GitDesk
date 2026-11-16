@@ -47,18 +47,17 @@ fn patch(
 pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
     try work.inSubject();
     const r = &work.run;
-    const whole = request.wholeFile orelse false;
-    const expand = request.kind == .expand;
-    const kind = if (expand) request.of orelse .working else request.kind;
-    const lines = if (expand) whole_file else context;
+    const lines = if (request == .plain) context else whole_file;
+    const of = request.of();
+    const file = of.path();
 
     var args: std.ArrayList([]const u8) = .empty;
     const a = work.arena;
     // A patch of a file that is not tracked ends with exit code 1: it differs from nothing.
     var differs_from_nothing = false;
-    switch (kind) {
-        .working => {
-            const path = request.path orelse return r.fail("no file is named", .{});
+    switch (of) {
+        .working => |working| {
+            const path = working.path;
             const tracked = try r.succeeds(&.{ literal, "ls-files", "--error-unmatch", "--", path });
             if (!tracked) {
                 differs_from_nothing = true;
@@ -69,8 +68,8 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
                 try args.appendSlice(a, &.{ "--", path });
             }
         },
-        .commit, .commits => {
-            const shas = request.shas orelse return r.fail("no commit is named", .{});
+        inline .commit, .commits => |commits| {
+            const shas = commits.shas;
             if (shas.len == 0) return r.fail("no commit is named", .{});
             if (shas.len == 1) {
                 try patch(a, &args, &.{ literal, "show", "--format=" }, lines, &.{shas[0]});
@@ -79,37 +78,38 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
                 const before = try a.print("{s}~1", .{shas[shas.len - 1]});
                 try patch(a, &args, &.{ literal, "diff" }, lines, &.{ before, shas[0] });
             }
-            if (request.path) |path| try args.appendSlice(a, &.{ "--", path });
+            if (file) |path| try args.appendSlice(a, &.{ "--", path });
         },
-        .stash => {
+        .stash => |stash| {
             try patch(a, &args, &.{ literal, "diff" }, lines, &.{ "stash@{0}^1", "stash@{0}" });
-            if (request.path) |path| try args.appendSlice(a, &.{ "--", path });
+            try args.appendSlice(a, &.{ "--", stash.path });
         },
-        .expand => return r.fail("a diff can't be expanded as an expanded diff", .{}),
     }
 
     const output = r.execLimited(args.items, diff_cap) catch |e| switch (e) {
-        error.OutputTooLong => return .{ .path = request.path, .canExpand = false, .content = .tooLong },
+        error.OutputTooLong => return .{ .path = file, .canExpand = false, .content = .tooLong },
         else => |other| return other,
     };
     if (output.code != 0 and !(differs_from_nothing and output.code == 1)) return r.failed(args.items, output);
     const read = try patch_of.parse(a, output.stdout);
     var loaded: t.LoadedDiff = .{
-        .path = request.path,
+        .path = file,
         .canExpand = false,
         .content = if (read.binary) .binary else .text,
     };
     // The hunks of several files are no diff of one.
-    if (request.path == null or read.files > 1 or read.binary) return loaded;
-    if (!expand or whole or read.whole) {
-        loaded.hunks = read.hunks;
-        loaded.canExpand = !expand and read.hunks.len != 0 and !read.whole;
-        return loaded;
+    if (file == null or read.files > 1 or read.binary) return loaded;
+    loaded.hunks = read.hunks;
+    switch (request) {
+        .plain => loaded.canExpand = read.hunks.len != 0 and !read.whole,
+        .wholeFile => {},
+        .expanded => |expanded| if (!read.whole) {
+            // The patch of the whole file is one hunk.
+            var all: std.ArrayList(t.DiffLine) = .empty;
+            for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
+            loaded.hunks = try patch_of.window(a, all.items, expanded.shown, &loaded.canExpand);
+        },
     }
-    // The patch of the whole file is one hunk.
-    var all: std.ArrayList(t.DiffLine) = .empty;
-    for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
-    loaded.hunks = try patch_of.window(a, all.items, request.shown orelse &.{}, &loaded.canExpand);
     return loaded;
 }
 

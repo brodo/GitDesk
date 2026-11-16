@@ -125,22 +125,11 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
             .layout = p.layout orelse app.layout,
             .hideWhitespace = if (p.layout == null) !app.hide_whitespace else app.hide_whitespace,
         },
+        // Lines of a file, or the hunk that holds them, are named by `from`.
         .@"Op.DiscardChanges" => discard: {
-            const scope: t.DiscardScope = if (p.path == null)
-                .all
-            else if (p.from == null)
-                .file
-            else if (p.wholeHunk orelse false)
-                .hunk
-            else
-                .lines;
-            if (scope == .lines or scope == .hunk)
-                return cannot(op, "discarding single lines of a file is not implemented");
-            break :discard .{
-                .scope = scope,
-                .path = if (p.path) |path| dupe(a, path) else null,
-                .committed = if (p.path) |path| committed(app, path) else false,
-            };
+            const path = p.path orelse break :discard .all;
+            if (p.from != null) return cannot(op, "discarding single lines of a file is not implemented");
+            break :discard .{ .file = .{ .path = dupe(a, path), .committed = committed(app, path) } };
         },
         .@"Op.IgnorePath" => .{ .pattern = switch (call.action) {
             .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
@@ -156,10 +145,24 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op
             break :undo .{ .message = dupe(a, s.commits[0].summary) };
         },
         .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
-        .@"Op.ReorderCommits" => uim.typed.clone(a, p),
+        .@"Op.ReorderCommits" => .{
+            .shas = uim.typed.clone(a, p.shas),
+            .onto = switch (call.action) {
+                .@"reorder.drag" => |drag| dupe(a, drag.onto),
+                .@"commit.drag" => |drag| switch (drag.dropTarget) {
+                    .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
+                    .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
+                },
+            },
+        },
         .@"Op.SquashCommits" => .{
             .shas = uim.typed.clone(a, p.shas),
-            .onto = dupe(a, p.onto orelse return invalid(op, "no commit to squash into is named")),
+            .onto = switch (call.action) {
+                .@"commit.drag" => |drag| switch (drag.dropTarget) {
+                    .commit => |target| dupe(a, target.sha),
+                    .commitList, .branch => return invalid(op, "the commits were not dropped on a commit"),
+                },
+            },
         },
         .@"Op.CreateTag" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
@@ -236,7 +239,10 @@ fn cherryPick(a: Allocator, app: *App, call: Rt.Call(.@"Op.CherryPick")) Rt.Prep
     const p = call.params;
     const branch = switch (call.action) {
         .@"dialog.submit" => formValues(.CherryPickDialog, app).branch orelse return no_branch,
-        .@"commit.drag" => p.onto orelse return invalid(op, "no branch to pick onto is named"),
+        .@"commit.drag" => |drag| switch (drag.dropTarget) {
+            .branch => |target| target.branch,
+            .commitList, .commit => return invalid(op, "the commits were not dropped on a branch"),
+        },
     };
     const one: [1][]const u8 = .{p.sha orelse ""};
     const shas: []const []const u8 = p.shas orelse &one;
@@ -366,47 +372,48 @@ fn loadDiff(a: Allocator, app: *App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared
     const op = .@"Op.LoadDiff";
     const p = call.params;
     const selection = &app.selection;
-    const of: core.FileOf = switch (call.action) {
-        .@"commit.select" => {
+    const of: core.FileOf, const path = switch (call.action) {
+        .@"commit.select" => |picked| {
             app.clearFileSelection();
-            selection.commits.setMaybe(app.gpa, p.shas);
-            return .{ .request = .{ .kind = .commits, .shas = uim.typed.clone(a, p.shas) } };
+            selection.commits.set(app.gpa, picked.shas);
+            return .{ .request = .{ .plain = .{ .commits = .{ .shas = uim.typed.clone(a, picked.shas) } } } };
         },
-        .@"diff.expandWholeFile" => return .{ .request = expanded(a, app, null, true) },
+        .@"diff.expandWholeFile" => return .{ .request = .{ .wholeFile = shownDiff(a, app) } },
         .@"diff.expand" => {
             // The hunk grows by the lines its direction names; the others stay as they are shown.
             const shown = diffs.spans(a, app.shownHunks(), p.hunk orelse 0, p.direction) orelse
                 return invalid(op, "the diff has no such hunk");
-            return .{ .request = expanded(a, app, shown, false) };
+            return .{ .request = .{ .expanded = .{ .of = shownDiff(a, app), .shown = shown } } };
         },
-        .@"commitFile.select" => .commit,
-        .@"stashFile.select" => .stash,
-        .@"changes.file.select" => .working,
+        .@"commitFile.select" => |file| .{ .commit, file.path },
+        .@"stashFile.select" => |file| .{ .stash, file.path },
+        .@"changes.file.select" => |file| .{ .working, file.path },
     };
     app.clearFileSelection();
-    selection.file.setMaybe(app.gpa, p.path);
+    selection.file.set(app.gpa, path);
     selection.file_of = of;
-    return .{ .request = .{
-        .kind = kindOf(of),
-        .path = if (p.path) |path| dupe(a, path) else null,
-        .shas = if (of == .commit) uim.typed.clone(a, selection.commits.get()) else null,
-    } };
+    return .{ .request = .{ .plain = diffOf(a, app, of, path) } };
 }
 
-/// The diff that is shown, with the lines `shown` of the new file beside
-/// its changes, or with the whole file.
-fn expanded(a: Allocator, app: *App, shown: ?[]const t.LineSpan, whole: bool) t.DiffRequest {
-    const selection = &app.selection;
-    // A diff without a file is the one of the selected commits.
-    const of: t.DiffKind = if (selection.file.get() == null) .commits else kindOf(selection.file_of);
-    return .{
-        .kind = .expand,
-        .of = of,
-        .path = if (selection.file.get()) |path| dupe(a, path) else null,
-        .shas = if (of == .commits or of == .commit) uim.typed.clone(a, selection.commits.get()) else null,
-        .shown = shown,
-        .wholeFile = whole,
+/// The diff of the file `path` of `of`; a file of commits is one of the selected commits.
+fn diffOf(a: Allocator, app: *App, of: core.FileOf, path: []const u8) t.DiffOf {
+    return switch (of) {
+        .working => .{ .working = .{ .path = dupe(a, path) } },
+        .stash => .{ .stash = .{ .path = dupe(a, path) } },
+        .commit => .{ .commit = .{
+            .shas = uim.typed.clone(a, app.selection.commits.get() orelse &.{}),
+            .path = dupe(a, path),
+        } },
     };
+}
+
+/// The diff that is shown: of the selected file, or of the selected commits
+/// if no file is selected.
+fn shownDiff(a: Allocator, app: *App) t.DiffOf {
+    const selection = &app.selection;
+    const path = selection.file.get() orelse
+        return .{ .commits = .{ .shas = uim.typed.clone(a, selection.commits.get() orelse &.{}) } };
+    return diffOf(a, app, selection.file_of, path);
 }
 
 /// The request that loads the diff of the working tree that is shown, as
@@ -415,17 +422,13 @@ fn shownWorkingDiff(a: Allocator, app: *App) ?t.DiffRequest {
     const selection = &app.selection;
     if (!selection.diff_shown or selection.file_of != .working) return null;
     const path = selection.file.get() orelse return null;
-    if (selection.whole_file) return expanded(a, app, null, true);
-    if (selection.expanded) return expanded(a, app, diffs.spans(a, app.shownHunks(), null, null), false);
-    return .{ .kind = .working, .path = dupe(a, path) };
-}
-
-fn kindOf(of: core.FileOf) t.DiffKind {
-    return switch (of) {
-        .working => .working,
-        .commit => .commit,
-        .stash => .stash,
-    };
+    const of = diffOf(a, app, .working, path);
+    if (selection.whole_file) return .{ .wholeFile = of };
+    if (selection.expanded) return .{ .expanded = .{
+        .of = of,
+        .shown = diffs.spans(a, app.shownHunks(), null, null) orelse &.{},
+    } };
+    return .{ .plain = of };
 }
 
 /// The changed files the next commit includes.

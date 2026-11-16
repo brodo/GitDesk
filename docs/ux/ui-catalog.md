@@ -719,7 +719,7 @@ conventions on top of it:
   `request`, and the request holds the values themselves: what the form holds, checked and
   cleaned (`CreateRepositoryRequest`, `RenameBranchRequest`, `TagRequest`), and what the params
   and the payload stand for (`DeleteBranchRequest` with the branch by its name, `DiscardRequest`
-  with its `scope`: `all`, `file`, `lines` or `hunk`). `diff.hunk.discard` sets the param
+  with a case for what it throws away: `all`, `file`, `lines` or `hunk`). `diff.hunk.discard` sets the param
   `wholeHunk`, so the confirmation dialog passes on that the hunk is meant. Everything opened
   outside GitDesk is an `OpenRequest` with a `target`: `editor`, `terminal`, `fileManager`,
   `defaultProgram` or `chooser` for a path; `help` for a `topic`; `gitConfig`

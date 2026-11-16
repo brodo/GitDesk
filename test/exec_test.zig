@@ -173,7 +173,7 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try s.write("work/image.bin", "\x00\x01\x02\x00binary");
 
     // A change in the middle of a file leaves lines the diff doesn't show.
-    const modified = try s.call(.@"Git.Diff", repo, .{ .kind = .working, .path = "a.txt" });
+    const modified = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
     try expectEqualStrings("a.txt", modified.path.?);
     try expect(modified.canExpand);
     try expectEqual(.text, modified.content);
@@ -192,63 +192,54 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try expectEqual(13, hunk.lines[7].newLine.?);
 
     // Expanded upwards by some lines: the hunk begins earlier, and lines are still left.
-    const up = try s.call(.@"Git.Diff", repo, .{
-        .kind = .expand,
-        .of = .working,
-        .path = "a.txt",
+    const up = try s.call(.@"Git.Diff", repo, .{ .expanded = .{
+        .of = .{ .working = .{ .path = "a.txt" } },
         .shown = &.{.{ .from = 4, .to = 13 }},
-        .wholeFile = false,
-    });
+    } });
     try expect(up.canExpand);
     try expectEqual(1, up.hunks.len);
     try expectEqualStrings("@@ -4,10 +4,10 @@", up.hunks[0].header);
     try expectEqualStrings("4", up.hunks[0].lines[0].text);
     try expectEqual(11, up.hunks[0].lines.len);
     // Up to the first line there is nothing left to show.
-    const top = try s.call(.@"Git.Diff", repo, .{
-        .kind = .expand,
-        .of = .working,
-        .path = "a.txt",
+    const top = try s.call(.@"Git.Diff", repo, .{ .expanded = .{
+        .of = .{ .working = .{ .path = "a.txt" } },
         .shown = &.{.{ .from = 1, .to = 40 }},
-    });
+    } });
     try expect(!top.canExpand);
     try expectEqualStrings("@@ -1,20 +1,20 @@", top.hunks[0].header);
 
     // Expanded to the whole file, it shows them all.
-    const whole = try s.call(.@"Git.Diff", repo, .{
-        .kind = .expand,
-        .of = .working,
-        .path = "a.txt",
-        .wholeFile = true,
-    });
+    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = .{ .working = .{ .path = "a.txt" } } });
     try expect(!whole.canExpand);
     try expectEqual(21, whole.hunks[0].lines.len);
 
     // A file that is new is shown whole, and a binary file has no lines.
-    const new = try s.call(.@"Git.Diff", repo, .{ .kind = .working, .path = "new.txt" });
+    const new = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "new.txt" } } });
     try expectEqualStrings("new.txt", new.path.?);
     try expect(!new.canExpand);
     try expectEqual(2, new.hunks[0].lines.len);
     try expectEqual(.{ .added, 2, true }, .{
         new.hunks[0].lines[1].kind, new.hunks[0].lines[1].newLine.?, new.hunks[0].lines[1].noNewline,
     });
-    const binary = try s.call(.@"Git.Diff", repo, .{ .kind = .working, .path = "image.bin" });
+    const binary = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "image.bin" } } });
     try expect(!binary.canExpand);
     try expectEqual(.binary, binary.content);
     try expectEqual(0, binary.hunks.len);
 
     // The diff of a commit is of all its files and has no lines; that of a file of it has.
     const head = std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
-    const commit = try s.call(.@"Git.Diff", repo, .{ .kind = .commits, .shas = &.{head} });
+    const commit = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{head} } } });
     try expectEqual(null, commit.path);
     try expectEqual(0, commit.hunks.len);
-    const file = try s.call(.@"Git.Diff", repo, .{ .kind = .commit, .shas = &.{head}, .path = "a.txt" });
+    const file = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = &.{head}, .path = "a.txt" } } });
     try expectEqualStrings("a.txt", file.path.?);
     try expectEqual(20, file.hunks[0].lines.len);
 
-    const cause = try s.expectFailure(.@"Git.Diff", repo, .{ .kind = .commits, .shas = &.{"0000000"} });
+    const cause = try s.expectFailure(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{"0000000"} } } });
     try expect(cause.len != 0);
-    try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.Diff", null, .{ .kind = .working }));
+    const nowhere: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.Diff", null, nowhere));
 }
 
 test "a diff that is longer than the cap is cut off" {
@@ -261,7 +252,7 @@ test "a diff that is longer than the cap is cut off" {
     for (0..text.len / line.len) |i| @memcpy(text[i * line.len ..][0..line.len], line);
     @memset(text[text.len / line.len * line.len ..], '\n');
     try s.write("work/big.txt", text);
-    const capped = try s.call(.@"Git.Diff", repo, .{ .kind = .working, .path = "big.txt" });
+    const capped = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "big.txt" } } });
     try expect(!capped.canExpand);
     try expectEqual(.tooLong, capped.content);
     try expectEqual(0, capped.hunks.len);

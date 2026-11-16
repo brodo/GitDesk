@@ -199,17 +199,16 @@ test "selecting commits and a file of a commit loads their diffs" {
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{ "b2", "a1" } });
     var request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
-    try expectEqual(.commits, request.kind);
-    try expectEqualStrings("a1", request.shas.?[1]);
+    try expectEqualStrings("a1", request.plain.commits.shas[1]);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false } }, j.status(.{}));
     try expect(j.state().selection.diffShown and j.state().selection.file == null);
 
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
-    try expectEqual(.commit, request.kind);
-    try expectEqualStrings("app.js", request.path.?);
-    try expectEqual(2, request.shas.?.len); // a file of the commits that are selected
-    try expectEqualStrings("b2", request.shas.?[0]);
+    const file = request.plain.commit;
+    try expectEqualStrings("app.js", file.path);
+    try expectEqual(2, file.shas.len); // a file of the commits that are selected
+    try expectEqualStrings("b2", file.shas[0]);
     try expectEqualStrings("app.js", j.state().selection.file.?);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
@@ -225,9 +224,8 @@ test "selecting commits and a file of a commit loads their diffs" {
     } }, j.status(.{}));
     j.send(.@"diff.expand", .{ .hunk = 0 });
     request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
-    try expectEqual(.expand, request.kind);
-    try expectEqual(.commit, request.of.?); // what is expanded: a file of these commits
-    try expectEqualStrings("a1", request.shas.?[1]);
+    // What is expanded: a file of these commits.
+    try expectEqualStrings("a1", request.expanded.of.commit.shas[1]);
 
     j.send(.@"commit.select", .{ .shas = &.{} });
     try j.expectStack(&.{ .HistoryView, .ErrorDialog });
@@ -289,18 +287,16 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"view.history", {});
-    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .commit, .onto = "a1" });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
     const squash = try j.request(.@"Op.SquashCommits");
     try expectEqualStrings("b2", squash.call.params.@"Op.SquashCommits".shas[0]);
-    try expectEqualStrings("a1", squash.call.params.@"Op.SquashCommits".onto.?);
     try expectEqualStrings("b2", squash.request.@"Op.SquashCommits".shas[0]);
     try expectEqualStrings("a1", squash.request.@"Op.SquashCommits".onto);
     try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 1, .behind = 2 }));
     try j.expectStack(&.{.HistoryView});
 
-    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .branch, .onto = "feature-x" });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
     const pick = try j.request(.@"Op.CherryPick");
-    try expectEqualStrings("feature-x", pick.call.params.@"Op.CherryPick".onto.?);
     try expectEqualStrings("b2", pick.request.@"Op.CherryPick".shas[0]);
     try expectEqualStrings("feature-x", pick.request.@"Op.CherryPick".branch); // where it was dropped
     try j.finishWith(.@"Op.CherryPick", j.status(.{}));
@@ -314,15 +310,23 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     try expectEqualStrings("a1", reorder.onto.?);
     try j.finishWith(.@"Op.ReorderCommits", j.status(.{}));
     try j.expectStack(&.{.HistoryView});
+
+    // Dropped into the list without a commit to follow, they go to the newest end.
+    j.send(.@"commit.drag", .{ .shas = &.{"a1"}, .dropTarget = .{ .commitList = .{} } });
+    const moved = (try j.request(.@"Op.ReorderCommits")).request.@"Op.ReorderCommits";
+    try expectEqualStrings("a1", moved.shas[0]);
+    try expectEqual(null, moved.onto);
+    try j.finishWith(.@"Op.ReorderCommits", j.status(.{}));
 }
 
-test "a commit dropped on nothing can't be squashed" {
+test "a commit dropped on a commit without a sha can't be squashed" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"view.history", {});
-    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .commit });
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "" } } });
     try j.expectStack(&.{ .HistoryView, .ErrorDialog });
     try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("sha must not be empty", (try j.shown()).@"error".?.cause);
     try expectEqual(0, j.unresolved());
 }
 

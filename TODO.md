@@ -35,28 +35,24 @@ below them.
   simulation's invariant skips a core whose status is older than the first read since the
   repository last changed (`test/gitdesk_world.zig`, `read_at`). Whether to read the status again, or to say that what
   is shown is old, is open.
-- [ ] **More values that are one of several things.** `DiffArea` and `OpenRequest` are tagged
-  unions ([ADR 0061](docs/adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)).
-  These are still an enum beside optional fields: `DiffRequest` (`kind` with `of`, `path`,
-  `shas`, `shown` and `wholeFile`, each for some kinds), `DiscardRequest` (`scope` with `path`,
-  `from` and `to`) and the payload `CommitDrag` (`dropTarget` with `onto`, which the machine's
-  route conditions read). `DiffRow` and `DiffLine` (`kind` with `oldLine` and `newLine`) are
-  items of long lists, which ADR 0061 leaves as they are.
 - [ ] **The rules of `src/app/check.zig` in a union.** A case is checked by the name of the
   field that holds the union, not by the name of the case, so a string case called `path`
-  isn't held to the rule of `path`.
+  isn't held to the rule of `path`. The cases of `OpenRequest` hold a string; those of
+  `DropTarget` hold a struct, whose fields are checked under their own names.
 - [ ] **The saved state after a removal that skipped a repository.** `State.Forget` saves the
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **Points the exploration's budget leaves out.** 19 points of `unreached` in
+- [ ] **Points the exploration's budget leaves out.** 37 points of `unreached` in
   `test/simulation_test.zig` are reachable as far as anyone knows: actions of the worktree's
   context menu that need an unpublished, behind or diverged branch, amending a commit (a pushed
   one among them), a revert that succeeds, fails or stops at a conflict, continuing an
   operation into a conflict again, a form that turns invalid under the dialog that confirms a
-  rebase or a commit, a write that fails while a repository is created, and two prompts turned
-  off. The seed of the test reaches 1392 of the 1506 points; seeds 1 to 8 reach 1388 to 1401,
-  1394 on average. Which of them a round reaches changes with any change to the app core, the
+  rebase or a commit, a write that fails while a repository is created, two prompts turned
+  off, checking out a commit and removing a worktree with their dialogs, copying a tag from two
+  context menus, and a file restored. The seed of the test reaches 1388 of the 1506 points;
+  seeds 2 to 4 reach 1397, 1399 and 1390, and reach the checkout of a commit and the removal
+  of a worktree. Which of them a round reaches changes with any change to the app core, the
   machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
 - [ ] **The fake git's stash pop.** It stops at a conflict in `app.js` by the seed alone, also

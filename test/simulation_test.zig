@@ -47,11 +47,14 @@ const file_actions = [_]M.Action{
 
 /// Points no round of this budget reached, though nothing found keeps the fake
 /// git from them: actions of the worktree's context menu that need a branch
-/// that is unpublished, behind or diverged; amending a commit, a pushed one
-/// among them; a revert that succeeds, fails or stops at a conflict, and an
-/// operation continued into a conflict again; a form that turns invalid under
-/// the dialog that confirms a rebase or a commit; a write that fails while a
-/// repository is created; and two prompts turned off. A round may reach one:
+/// that is unpublished, behind or diverged, and copying a tag from it or from
+/// the diff gutter's menu; amending a commit, a pushed one among them; checking
+/// out a commit; removing a worktree, and a removal that fails; a checkout that
+/// stashes the changes; discarding the changes of a file the last commit has; a
+/// revert that succeeds, fails or stops at a conflict, and an operation
+/// continued into a conflict again; a form that turns invalid under the dialog
+/// that confirms a rebase or a commit; a write that fails while a repository is
+/// created; and four prompts turned off. A round may reach one:
 /// which of them a budget reaches changes with the app core, the machine, the
 /// simulator and the fake git.
 const unreached = [_]Point{
@@ -61,8 +64,26 @@ const unreached = [_]Point{
     .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.pull" } },
     .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.submit" } },
     .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.cancel" } },
+    .{ .view = .ConfirmCheckoutCommitDialog },
+    .{ .view = .ConfirmRemoveWorktreeDialog },
+    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"commit.copyTag" } },
+    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
+    .{ .action = .{ .view = .ConfirmCheckoutCommitDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .ConfirmCheckoutCommitDialog, .action = .@"dialog.cancel" } },
+    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.cancel" } },
     .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
     .{ .case = .{ .route = .@"Amend.Route", .case = 0 } },
+    .{ .case = .{ .route = .@"Prompt.CheckoutCommit", .case = 0 } },
+    .{ .case = .{ .route = .@"Prompt.RemoveWorktree", .case = 0 } },
+    .{ .otherwise = .@"Checkout.Route" },
+    .{ .otherwise = .@"Amend.Route" },
+    .{ .otherwise = .@"Prompt.DiscardChanges" },
+    .{ .otherwise = .@"Prompt.UndoCommit" },
+    .{ .result = .@"Git.RestoreFile" },
+    .{ .result = .@"Git.CheckoutDetached" },
+    .{ .failed = .@"Git.WorktreeRemove" },
+    .{ .ended = .@"Op.CheckoutCommit" },
     .{ .ended = .@"Op.AmendCommit" },
     .{ .ended = .@"Op.RevertCommit" },
     .{ .failed = .@"File.Write" },

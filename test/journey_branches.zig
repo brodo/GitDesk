@@ -454,7 +454,7 @@ test "changes go to the stash and come back" {
     try expectEqualStrings("main", model.branch.?);
     try expect(model.hasStash.?);
     j.send(.@"stashFile.select", .{ .path = "app.js" });
-    try expectEqual(.stash, (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".kind);
+    try expectEqualStrings("app.js", (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".plain.stash.path);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } }, j.status(.{
         .changes = no_changes,
         .stash = true,
