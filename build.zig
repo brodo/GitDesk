@@ -124,8 +124,22 @@ pub fn build(b: *std.Build) void {
     });
     test_step.dependOn(&b.addRunArtifact(layers_tests).step);
 
+    // The replay of a session a shell recorded, on the app core: `zig build replay -- <log file>`.
+    const replay = b.createModule(.{
+        .root_source_file = b.path("tools/replay.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "uim", .module = uim },
+            .{ .name = "gitdesk_app", .module = app },
+        },
+    });
+    const run_replay = b.addRunArtifact(b.addExecutable(.{ .name = "gitdesk-replay", .root_module = replay }));
+    run_replay.addPassthruArgs();
+    b.step("replay", "Replay the log of a recorded session on the app core").dependOn(&run_replay.step);
+
     // The executors against real git in temporary repositories, through a host and through
-    // the exported C functions.
+    // the exported C functions, and a recorded session replayed.
     const core_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/core_test.zig"),
@@ -137,6 +151,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "gitdesk_app", .module = app },
                 .{ .name = "gitdesk_core", .module = core },
                 .{ .name = "gitdesk_h", .module = header_module },
+                .{ .name = "gitdesk_replay", .module = replay },
             },
         }),
     });

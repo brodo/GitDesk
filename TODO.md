@@ -223,10 +223,11 @@ below them.
   over all of them when the machine is compiled
   ([ADR 0077](docs/adr/0077-a-condition-names-the-variables-it-reads.md)), so a condition
   that can't run then doesn't compile, with Zig's error and none of the library's.
-- [ ] **Nothing uses a recorded session.** A shell records one and fetches its text
-  ([ADR 0074](docs/adr/0074-a-shell-turns-recording-on-before-start-and-fetches-the-log-as-text.md)),
-  but the macOS shell calls neither `gd_record` nor `gd_recorded`, and no tool replays the
-  log of a report.
+- [ ] **A session that doesn't quit leaves no log.** The macOS shell writes the log of a
+  recorded session when the app quits
+  ([ADR 0080](docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)):
+  a crash, or a UI script that fails, writes none, and a message still queued at the quit
+  is not in it.
 - [ ] **A replay that takes another course.** A log holds messages, not events, the settings or
   the app core's model before `start`: a replay on a core made otherwise, or of an app core
   that isn't deterministic, differs without a word. A float that is NaN or infinite has no
@@ -262,6 +263,10 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **A call that waits says nothing of what it is for** (open). `running` holds the
   operation and the progress of a call, not its request or its action, so a view model can't
   show what a waiting call is about to change, such as the file it will select.
+- [ ] **A replay says how its last message ended, not each** (open). `MessageLog(M).replay`
+  returns the event of the last message, so `tools/replay.zig` replays a log of one message
+  at a time to find the first one refused, and copies each. The type of a failure has no
+  name (`Rt.Failed`); the tool takes it from the event's field.
 - [ ] **Listing a module's root file means listing all its files** (open). The layers check
   reports an import of a file that isn't listed, so `test/layers_test.zig` repeats the
   library's list of files and breaks when the library adds one. Nothing marks a module's

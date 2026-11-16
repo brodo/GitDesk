@@ -6,7 +6,8 @@
 # selected commit, and the way back to the changes. It runs in a temporary folder with a state and a
 # home of its own: git, the app's and that of this script, finds its global config there. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
-# step in the folder it prints.
+# step in the folder it prints, and the log of the first session, which it records, as
+# session.log (`zig build replay -- <folder>/session.log` replays it).
 # Build first: `zig build shell`.
 set -e
 app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
@@ -70,8 +71,11 @@ rows changes.files 1
 snapshot $tmp/5-committed.png
 quit
 SCRIPT
-GITDESK_UI_SCRIPT="$tmp/script" "$app"
+GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$tmp/session.log" "$app"
 
+# The session was recorded, and the app wrote its log when it quit.
+test -s "$tmp/session.log"
+grep -q '^{"start":{}}' "$tmp/session.log"
 test "$(git log -1 --format='%an <%ae> %s')" = "Ada Lovelace <ada@example.com> Spell a number"
 test "$(git log -1 --format=%b)" = "$(printf 'Two hundred is words now.\nIt was a number.')"
 test "$(git status --porcelain)" = "?? new.txt"

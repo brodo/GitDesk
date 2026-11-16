@@ -62,11 +62,19 @@ final class Core {
     /// a form, those it refuses too. Main thread only.
     private var edits: [UInt32: UInt64] = [:]
 
+    /// The file the log of the session goes to when the core is destroyed, if the session is
+    /// recorded.
+    private let recordTo: String?
+
     /// Nil if the core can't be created. The core reads nothing of the process: the bridge fills
-    /// its settings from the environment of the shell (`Core.create`).
+    /// its settings from the environment of the shell (`Core.create`). When `GITDESK_RECORD`
+    /// names a file, the core records the session, and `destroy` writes its log there.
     init?() {
-        guard let core = Core.create(ProcessInfo.processInfo.environment) else { return nil }
+        let environment = ProcessInfo.processInfo.environment
+        guard let core = Core.create(environment) else { return nil }
         self.core = core
+        recordTo = environment["GITDESK_RECORD"].flatMap { $0.isEmpty ? nil : $0 }
+        if recordTo != nil { gd_record(core) }
     }
 
     /// A core, with settings filled from `environment`, the shell's:
@@ -127,13 +135,28 @@ final class Core {
         )
     }
 
-    /// Stops the core. No callback runs after it returns. Not from inside a callback.
+    /// Stops the core, after it wrote the log of a recorded session. No callback runs after it
+    /// returns. Not from inside a callback.
     func destroy() {
         guard !destroyed else { return }
         destroyed = true
+        if let recordTo { writeLog(to: recordTo) }
         gd_destroy(core)
         retained?.release()
         retained = nil
+    }
+
+    /// Writes the log of the messages the core received so far to the file at `path`. A file that
+    /// can't be written is reported on the standard error, and the app quits all the same.
+    private func writeLog(to path: String) {
+        guard let log = gd_recorded(core) else { return }
+        defer { gd_release_log(log) }
+        let text = Data(bytes: log.pointee.text, count: log.pointee.text_len)
+        do {
+            try text.write(to: URL(fileURLWithPath: path))
+        } catch {
+            FileHandle.standardError.write(Data("GitDesk: the log can't be written to \(path): \(error)\n".utf8))
+        }
     }
 
     // ---- from the core thread to the main thread ----

@@ -116,7 +116,8 @@ further along than the shell.
   state of a blocking operation, with its progress. One file bridges the core's callbacks to the
   main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells
-  the core when the app becomes active, so a change made elsewhere shows.
+  the core when the app becomes active, so a change made elsewhere shows, and records a
+  session to a file on request.
 
 Not there yet:
 
@@ -138,6 +139,7 @@ Not there yet:
 - `src/`: GitDesk's machine, its types and its app core; `src/core.zig` is the core as a
   library with the C ABI, and `src/exec/` its executors
 - `shells/macos/`: The macOS shell, a Swift package
+- `tools/`: The replay of a recorded session
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its
   simulation with a fake git, and the executors, the host and the C ABI against real git
@@ -177,6 +179,14 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 
 `shells/macos/smoke.sh` runs a first session of the built app without a person, in a temporary
 folder: the onboarding, a repository, a diff and a commit, with a PNG of each step.
+
+When `GITDESK_RECORD` names a file, GitDesk records the session and writes its log there when
+it quits ([ADR 0080](docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
+The log replays on the app core alone, without git, and the replay says where it ended:
+
+```bash
+zig build replay -- session.log
+```
 
 Other build steps:
 

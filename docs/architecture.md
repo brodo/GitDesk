@@ -272,8 +272,16 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/abi_test.zig`, which calls them through the header as a C compiler reads it
 - Shell
   - What: The macOS app through a first session: the onboarding, a repository, a diff, a commit
-  - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script. It is
-    not part of `zig build test`
+  - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script and records
+    its first session. It is not part of `zig build test`
+- Replay
+  - What: A session recorded through the `gd_` functions against a real repository replays on
+    the app core alone to the view it ended on, at the same revision, its refused message
+    refused again
+  - Uses: `test/replay_test.zig`, through `tools/replay.zig`, the tool
+    `zig build replay -- <log file>` runs on the log of a report. The log holds the outcome of
+    every effect, so the replay runs none and needs no git, no state and no settings
+    ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md))
 - The order of calls
   - What: A call of a repository waits for the call of that repository before it: a diff asked
     for while a refresh runs, the newer diff behind the one it replaced
@@ -540,6 +548,11 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 - **Becoming active.** The shell sends `app.activated` when the app becomes active and the
   event lists the action.
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
+- **Recording** ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
+  When `GITDESK_RECORD` names a file, the bridge calls `gd_record` before `gd_start`, and when
+  the app quits it writes the text `gd_recorded` hands it to that file and gives it back with
+  `gd_release_log`, before `gd_destroy`. `zig build replay -- <log file>` replays the log on
+  the app core and says where it ended (section 5).
 
 ## 7. Calls beside the user, cancelling, typed steps and long lists
 
