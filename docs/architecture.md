@@ -247,7 +247,11 @@ The levels are the library's. GitDesk's tests at each level:
   - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
     executors know no app core and no runtime; only `src/core.zig` puts them together; no file
     reads the process ([ADR 0059](adr/0059-a-test-checks-the-layers-from-the-source.md))
-  - Uses: `test/layers_test.zig`, which lists every file of `src/` with its layer
+  - Uses: `test/layers_test.zig`, which lists every file of `src/` with its layer and the
+    library's files, so that a path through `uim`, `gitdesk_machine` or `gitdesk_app` is followed
+    into their root files, and checks by type what the public declarations of the machine and
+    the app core hold, take and return
+    ([ADR 0073](adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md))
 - App core
   - What: Journeys through GitDesk's machine, with the steps of each call: "committing asks for
     `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"

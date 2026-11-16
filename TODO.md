@@ -241,9 +241,6 @@ below them.
   and a type made only inside a function, until a project checks an instance; a constant that
   is an expression and not a chain of names, and `@field` with a computed name; a name a
   module re-exports whose root file isn't listed, and a constant of a nested container.
-- [ ] **GitDesk's layers by type.** `test/layers_test.zig` checks the source only: it lists no
-  root file of a module (`File.ofModule`) and doesn't call `expectTypes` on the namespaces of
-  the app core, which the test's build would have to hand it as modules.
 
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 
@@ -265,6 +262,14 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **A call that waits says nothing of what it is for** (open). `running` holds the
   operation and the progress of a call, not its request or its action, so a view model can't
   show what a waiting call is about to change, such as the file it will select.
+- [ ] **Listing a module's root file means listing all its files** (open). The layers check
+  reports an import of a file that isn't listed, so `test/layers_test.zig` repeats the
+  library's list of files and breaks when the library adds one. Nothing marks a module's
+  files as followed and not checked, or lists a folder under one layer.
+- [ ] **The type check of the layers sees public declarations only** (open). The app core's
+  private namespaces (`requests`, `steps`, `view_models`, `texts`, `dialogs`) are checked
+  only where a public declaration reaches their types. It knows the types of `std` alone, so
+  a refused path of `uim` never matches by type.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

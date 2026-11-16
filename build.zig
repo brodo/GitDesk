@@ -105,15 +105,21 @@ pub fn build(b: *std.Build) void {
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
     }
 
-    // GitDesk's layers, read from its source, which is copied beside the test.
+    // GitDesk's layers, read from its source and the library's, which are copied beside the
+    // test, and checked by type on the modules of the machine and the app core.
     const layers_dir = b.addWriteFiles();
     _ = layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{".zig"} });
+    _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
     const layers_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = layers_dir.addCopyFile(b.path("test/layers_test.zig"), "layers_test.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = &.{.{ .name = "uim", .module = uim }},
+            .imports = &.{
+                .{ .name = "uim", .module = uim },
+                .{ .name = "gitdesk_machine", .module = machine },
+                .{ .name = "gitdesk_app", .module = app },
+            },
         }),
     });
     test_step.dependOn(&b.addRunArtifact(layers_tests).step);
