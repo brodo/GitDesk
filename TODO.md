@@ -73,12 +73,14 @@ below them.
 - [ ] **Executors for the other git operations.** Their steps are ordered in the app core, but
   these effects have no executor, so they reach the shell, which can only fail them:
   `Git.Clone`, `Git.SetRemote`, `Worktree.Open`, `Git.WorktreeAdd`, `Git.WorktreeRemove`,
-  `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, `Git.Merge`,
-  `Git.Rebase`, `Git.CherryPick`, `Git.Compare`, `Git.StashPush`, `Git.StashDrop`,
-  `Git.ResetMixed`, `Git.CheckoutDetached`, `Git.Reorder`, `Git.Squash`, `Git.Tag` and
-  `Git.TagDelete`. Each is one effect for now: deleting a branch and its remote branch may
-  want two steps. A shell fails each with `Shell.Unsupported`, which the core words as
-  "Couldn't do this: GitDesk can't do this here.": the words name no command.
+  `Git.Merge`, `Git.Rebase`, `Git.CherryPick`, `Git.Compare`, `Git.StashPush`,
+  `Git.StashDrop`, `Git.ResetMixed`, `Git.Reorder`, `Git.Squash`, `Git.Tag` and
+  `Git.TagDelete`. Each is one effect. A shell fails each with `Shell.Unsupported`, which the
+  core words as "Couldn't do this: GitDesk can't do this here.": the words name no command.
+- [ ] **Deleting a branch the remote already lost.** `Git.BranchDelete` deletes the branch of
+  the remote unless the last fetch saw it gone. If the remote deleted it since, the push fails
+  with git's words and the local branch stays. The fake git's `Git.BranchDelete`
+  (`test/gitdesk_world.zig`) has no branch of the remote to delete or to refuse.
 - [ ] **Continuing with nothing to commit.** A revert or a cherry-pick whose conflicts are all
   resolved to what the branch has leaves nothing to commit: `git revert --continue` fails, the
   operation still waits, and GitDesk offers no skip (`--skip`); only aborting ends it.

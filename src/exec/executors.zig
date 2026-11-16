@@ -24,6 +24,7 @@ pub const changes = @import("changes.zig");
 pub const patch = @import("patch.zig");
 pub const remote = @import("remote.zig");
 pub const conflicts = @import("conflicts.zig");
+pub const branches = @import("branches.zig");
 
 pub const M = gitdesk.M;
 pub const t = gitdesk.types;
@@ -64,6 +65,12 @@ pub const routed = [_]M.Effect{
     .@"Git.ResolveFile",
     .@"Git.Continue",
     .@"Git.Abort",
+    // Branches, and a commit checked out without one.
+    .@"Git.Branch",
+    .@"Git.Switch",
+    .@"Git.BranchRename",
+    .@"Git.BranchDelete",
+    .@"Git.CheckoutDetached",
     // The remote.
     .@"Git.Fetch",
     .@"Git.Pull",
@@ -169,6 +176,11 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.ResolveFile" => conflicts.resolveFile(work, request),
         .@"Git.Continue" => conflicts.continueWaiting(work),
         .@"Git.Abort" => conflicts.abortWaiting(work),
+        .@"Git.Branch" => branches.create(work, request),
+        .@"Git.Switch" => branches.switchTo(work, request.branch),
+        .@"Git.BranchRename" => branches.rename(work, request),
+        .@"Git.BranchDelete" => branches.delete(work, request),
+        .@"Git.CheckoutDetached" => branches.checkoutDetached(work, request.sha),
         .@"Git.Fetch" => remote.fetch(work, request),
         .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => remote.push(work, request),
@@ -243,4 +255,5 @@ test {
     _ = patch;
     _ = remote;
     _ = conflicts;
+    _ = branches;
 }

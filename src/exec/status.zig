@@ -79,6 +79,13 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     };
 }
 
+/// The default branch of the repository `r` runs in, as a snapshot names it.
+/// `current` is the current branch, null when HEAD is detached.
+pub fn defaultBranch(r: *Run, current: ?[]const u8) git.Error![]const u8 {
+    const refs = try parseRefs(r.arena, try r.out(&refs_args));
+    return refs.default orelse localDefault(refs.branches, current);
+}
+
 /// The default branch of a repository whose remote names none: `main` or
 /// `master` if there is one, else the current branch, else the first there is.
 fn localDefault(branches: []const []const u8, current: ?[]const u8) []const u8 {

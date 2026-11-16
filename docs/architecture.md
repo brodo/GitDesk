@@ -85,6 +85,8 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
       `Git.Add`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
     - commands that can stop at a conflict, and what follows one: `Git.Revert`, `Git.StashPop`,
       `Git.ResolveFile`, `Git.Continue`, `Git.Abort`
+    - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
+      `Git.CheckoutDetached` for a commit without a branch
     - the remote: `Git.Fetch`, `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
 - shell
@@ -96,9 +98,8 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
   - An effect without an executor is the shell's: that is the host's rule. The git commands that
     have none yet reach the shell this way, one effect each and followed by `Git.Status`, and a
     shell fails them with `gd_fail` and `Shell.Unsupported`. They are cloning (`Git.Clone`), the
-    remote's URL, worktrees, branches, merging, rebasing, cherry-picking, comparing, stashing
-    and dropping the stash, resetting and checking out a commit, reordering and squashing
-    commits, and tags
+    remote's URL, worktrees, merging, rebasing, cherry-picking, comparing, stashing and
+    dropping the stash, resetting to a commit, reordering and squashing commits, and tags
     ([TODO.md](../TODO.md)).
 - none
   - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
@@ -172,6 +173,14 @@ How an executor works:
   that were, and `Git.Continue` fails. The conflicts dialog offers to continue only while an
   operation other than `conflictsLeft` waits with no conflicted file, and to abort while the
   status names one.
+- **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
+  the switch after it. A switch, to a branch or to a commit without one, brings the changes of
+  the working tree along, and git refuses one it would overwrite. A renamed branch leaves its
+  upstream: under its new name it is unpublished, and the remote keeps the old one. Deleting a
+  branch deletes it merged or not; the current branch is left for the default branch first, and
+  the default branch is not deleted. Asked to, it deletes the branch of the remote its upstream
+  names first, if the last fetch saw it there, so a remote that refuses leaves the local branch
+  as it was.
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
   last commit has is restored from it, and a new one deleted, as the status the model holds
   says. Single lines and hunks can't be discarded yet.

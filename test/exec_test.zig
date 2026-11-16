@@ -439,6 +439,210 @@ test "an executor acts on the repository of its subject, and on no repository ar
     try expectEqual(1, (try s.call(.@"Git.Log", outer, .{ .offset = 0, .limit = 1 })).total);
 }
 
+// ---- branches ----
+
+/// The commit `rev` of the repository `name` names.
+fn revParse(s: *Sandbox, name: []const u8, rev: []const u8) ![]const u8 {
+    return std.mem.trimEnd(u8, try s.git(name, &.{ "rev-parse", "--verify", rev }), "\n");
+}
+
+/// Whether the branch `branch` of the repository `name` exists.
+fn hasBranch(s: *Sandbox, name: []const u8, branch: []const u8) !bool {
+    const full = try s.arena().print("refs/heads/{s}", .{branch});
+    return (try s.git(name, &.{ "for-each-ref", "--format=%(refname)", full })).len != 0;
+}
+
+test "a branch is made at the current commit or at another, and is not checked out" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "2\n", "Second");
+
+    try s.call(.@"Git.Branch", repo, .{ .name = "topic" });
+    try s.call(.@"Git.Branch", repo, .{ .name = "feature/old", .from = first });
+    const made = try s.status(repo);
+    try expectEqualStrings("main", made.branch);
+    try expectEqual(3, made.branches.len);
+    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic"));
+    try expectEqualStrings(first, try revParse(s, "work", "feature/old"));
+
+    // A name that is taken, one git doesn't allow, one that looks like an option and a start that isn't there.
+    const taken = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "topic" });
+    try expect(std.mem.find(u8, taken, "already exists") != null);
+    _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "two..dots" });
+    _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "--all" });
+    _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "nowhere", .from = "0000000" });
+    try expectEqual(3, (try s.status(repo)).branches.len);
+}
+
+test "a switch brings the changes along, and one that would overwrite them is refused" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "a on topic\n", "Change a on topic");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+
+    // A change of a file both branches have alike comes along.
+    try s.write("work/b.txt", "b, changed\n");
+    try s.call(.@"Git.Switch", repo, .{ .branch = "topic" });
+    const on_topic = try s.status(repo);
+    try expectEqualStrings("topic", on_topic.branch);
+    try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, on_topic.changes);
+    try expectEqualStrings("a on topic\n", try s.read("work/a.txt"));
+    try s.call(.@"Git.Switch", repo, .{ .branch = "main" });
+    try expectEqualStrings("main", (try s.status(repo)).branch);
+
+    // A change of a file the branches have differently would be lost: git refuses, and nothing changes.
+    try s.write("work/a.txt", "a, changed\n");
+    const blocked = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "topic" });
+    try expect(std.mem.find(u8, blocked, "would be overwritten") != null);
+    const stayed = try s.status(repo);
+    try expectEqualStrings("main", stayed.branch);
+    try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
+
+    _ = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "nowhere" });
+    _ = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "--detach" });
+    try expectEqualStrings("main", (try s.status(repo)).branch);
+}
+
+test "a commit is checked out without a branch, with the changes along" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "2\n", "Second");
+    try s.write("work/new.txt", "new\n");
+
+    try s.call(.@"Git.CheckoutDetached", repo, .{ .sha = first });
+    const detached = try s.status(repo);
+    try expectEqualStrings("HEAD", detached.branch);
+    try expectEqual(1, detached.totalCommits);
+    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectChanges(&.{.{ .path = "new.txt", .kind = .new }}, detached.changes);
+    try expectEqual(1, detached.branches.len);
+
+    _ = try s.expectFailure(.@"Git.CheckoutDetached", repo, .{ .sha = "0000000000000000000000000000000000000000" });
+    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    // Back on the branch from there.
+    try s.call(.@"Git.Switch", repo, .{ .branch = "main" });
+    try expectEqual(2, (try s.status(repo)).totalCommits);
+}
+
+test "a branch is renamed, the current one too, but not to a name that is taken" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+
+    try s.call(.@"Git.BranchRename", repo, .{ .branch = "topic", .name = "feature/topic" });
+    try expect(!try hasBranch(s, "work", "topic"));
+    try expect(try hasBranch(s, "work", "feature/topic"));
+    try s.call(.@"Git.BranchRename", repo, .{ .branch = "main", .name = "trunk" });
+    const renamed = try s.status(repo);
+    try expectEqualStrings("trunk", renamed.branch);
+    try expectEqual(2, renamed.branches.len);
+
+    const taken = try s.expectFailure(.@"Git.BranchRename", repo, .{ .branch = "trunk", .name = "feature/topic" });
+    try expect(std.mem.find(u8, taken, "already exists") != null);
+    _ = try s.expectFailure(.@"Git.BranchRename", repo, .{ .branch = "nowhere", .name = "somewhere" });
+    _ = try s.expectFailure(.@"Git.BranchRename", repo, .{ .branch = "trunk", .name = "two..dots" });
+    try expectEqualStrings("trunk", (try s.status(repo)).branch);
+}
+
+test "a branch is deleted merged or not, the current one after a switch to the default, never the default" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "unmerged" });
+    try s.commitFile("work", "b.txt", "b\n", "A commit only this branch has");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    _ = try s.git("work", &.{ "branch", "merged" });
+
+    // A branch with commits no other has is deleted all the same: the dialog says it can't be undone.
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "unmerged", .deleteRemote = false });
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "merged", .deleteRemote = true });
+    try expectEqual(1, (try s.status(repo)).branches.len);
+
+    // The current branch: the default branch is checked out first, with the changes along.
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "current" });
+    try s.write("work/new.txt", "new\n");
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "current", .deleteRemote = false });
+    const left = try s.status(repo);
+    try expectEqualStrings("main", left.branch);
+    try expectEqual(1, left.branches.len);
+    try expectChanges(&.{.{ .path = "new.txt", .kind = .new }}, left.changes);
+
+    // A current branch whose changes the switch would overwrite stays, and so does the change.
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "busy" });
+    try s.commitFile("work", "a.txt", "a on busy\n", "Change a on busy");
+    try s.write("work/a.txt", "a, changed\n");
+    const blocked = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "busy", .deleteRemote = false });
+    try expect(std.mem.find(u8, blocked, "would be overwritten") != null);
+    try expectEqualStrings("busy", (try s.status(repo)).branch);
+    try expect(try hasBranch(s, "work", "busy"));
+    try s.call(.@"Git.ResetHard", repo, {});
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+
+    const default = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "main", .deleteRemote = false });
+    try expect(std.mem.find(u8, default, "default branch") != null);
+    _ = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "nowhere", .deleteRemote = false });
+    try expect(try hasBranch(s, "work", "main"));
+}
+
+test "a published branch is deleted on the remote too when asked, and renaming one unpublishes it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
+    for ([_][]const u8{ "gone-too", "kept-there", "renamed" }) |branch| {
+        _ = try s.git("work", &.{ "branch", branch });
+        _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", branch });
+    }
+    _ = try s.git("work", &.{ "branch", "local-only" });
+    try expectEqual(4, (try s.status(repo)).published.len);
+
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "gone-too", .deleteRemote = true });
+    try expect(!try hasBranch(s, "work", "gone-too"));
+    try expect(!try hasBranch(s, "origin.git", "gone-too"));
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "kept-there", .deleteRemote = false });
+    try expect(!try hasBranch(s, "work", "kept-there"));
+    try expect(try hasBranch(s, "origin.git", "kept-there"));
+    // A branch the remote doesn't have: there is nothing to delete there.
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "local-only", .deleteRemote = true });
+    try expect(!try hasBranch(s, "work", "local-only"));
+
+    // The new name is unpublished, and the remote keeps the old one.
+    try s.call(.@"Git.BranchRename", repo, .{ .branch = "renamed", .name = "new-name" });
+    const after = try s.status(repo);
+    try expectEqual(1, after.published.len);
+    try expectEqualStrings("main", after.published[0]);
+    try expect(try hasBranch(s, "origin.git", "renamed"));
+    try expect(!try hasBranch(s, "origin.git", "new-name"));
+    try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", "new-name@{upstream}" });
+
+    // A remote that refuses: the local branch stays, with its upstream, to be tried again.
+    _ = try s.git("work", &.{ "branch", "refused" });
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "refused" });
+    _ = try s.git("origin.git", &.{ "config", "receive.denyDeletes", "true" });
+    _ = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "refused", .deleteRemote = true });
+    try expect(try hasBranch(s, "work", "refused"));
+    try expect(try hasBranch(s, "origin.git", "refused"));
+    try expectEqual(2, (try s.status(repo)).published.len);
+}
+
 // ---- the app's state and git's global config ----
 
 test "the first start has no state; the identity is written to git's global config" {

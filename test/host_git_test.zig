@@ -485,6 +485,67 @@ test "a restored stash that conflicts opens its conflicts, which are given up, a
     try expectEqualStrings("committed\n", try s.read("work/a.txt"));
 }
 
+test "a branch is created and checked out, renamed, refused a switch, and deleted while current" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
+    try s.commitFile("work", "a.txt", "a on other\n", "Change a on other");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    try expectEqual(.ChangesView, (try c.addRepository(repo)).view);
+
+    // Created from the dialog, then checked out: there is nothing to carry along.
+    _ = try c.send(.@"branch.new.open", {});
+    _ = try c.edit(.{ .CreateBranchDialog = .{ .name = "hot fix" } });
+    const created = try c.send(.@"dialog.submit", {});
+    try expectEqual(null, created.failed);
+    try expectEqual(.ChangesView, created.view);
+    try expectEqualStrings("hot-fix", created.status.branch);
+    try expectEqual(3, created.status.branches.len);
+    try expectEqualStrings("hot-fix\n", try s.git("work", &.{ "branch", "--show-current" }));
+
+    // Renamed, as the current branch.
+    _ = try c.send(.@"branch.rename.open", {});
+    _ = try c.edit(.{ .RenameBranchDialog = .{ .name = "hotfix" } });
+    const renamed = try c.send(.@"dialog.submit", {});
+    try expectEqual(null, renamed.failed);
+    try expectEqualStrings("hotfix", renamed.status.branch);
+
+    // A change the switch would overwrite: git refuses, the error says why, and the branch stays.
+    try s.write("work/a.txt", "a, changed\n");
+    _ = try c.refresh(repo);
+    _ = try c.send(.@"branchList.toggle", {});
+    const asked = try c.send(.@"branch.checkout", .{ .branch = "other" });
+    const refused = if (asked.view == .SwitchBranchDialog)
+        try c.send(.@"branch.switch.submit", .{ .changes = .bring })
+    else
+        asked;
+    try expectEqualStrings("Git.Failed", refused.failed.?);
+    try expect(std.mem.find(u8, refused.cause, "would be overwritten") != null);
+    try expectEqualStrings("hotfix", refused.status.branch);
+    var seen = refused;
+    while (seen.view != .ChangesView) seen = try c.send(.@"dialog.cancel", {});
+
+    // Deleted while current: the default branch is checked out first, with the change along.
+    _ = try s.git("work", &.{ "checkout", "--quiet", "HEAD", "--", "a.txt" });
+    try s.write("work/b.txt", "b\n");
+    _ = try c.refresh(repo);
+    const dialog = try c.send(.@"branch.delete.open", {});
+    try expectEqual(.DeleteBranchDialog, dialog.view);
+    const deleted = try c.send(.@"branch.delete.submit", .{ .deleteRemote = false });
+    try expectEqual(null, deleted.failed);
+    try expectEqual(.ChangesView, deleted.view);
+    try expectEqualStrings("main", deleted.status.branch);
+    try expectEqual(2, deleted.status.branches.len);
+    try expectEqual(1, deleted.status.changes.len);
+}
+
 test "a git command that is told to stop is killed" {
     const s = try Sandbox.create();
     defer s.destroy();

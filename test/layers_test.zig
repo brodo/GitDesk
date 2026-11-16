@@ -44,6 +44,7 @@ const files = [_]check.File{
     file("exec/patch.zig", .executors),
     file("exec/remote.zig", .executors),
     file("exec/conflicts.zig", .executors),
+    file("exec/branches.zig", .executors),
     file("exec/repositories.zig", .executors),
     file("exec/status.zig", .executors),
     file("exec/store.zig", .executors),

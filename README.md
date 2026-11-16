@@ -98,8 +98,8 @@ further along than the shell.
   the app's saved state, the identity in git's global config, the status of a repository, the
   top of a working tree, a new repository, a file of the working tree, the diff of a file with
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit, throwing
-  changes away, undoing a commit, fetch, pull and push with progress and cancelling, reverting a
-  commit, restoring the stash, and resolving, continuing and giving up the conflicts they and
+  changes away, undoing a commit, fetch, pull and push with progress and cancelling, making, switching, renaming
+  and deleting a branch, checking out a commit, reverting a commit, restoring the stash, and resolving, continuing and giving up the conflicts they and
   a merge, rebase or cherry-pick leave. A status names why files are conflicted
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). They are tested
   against real git in temporary repositories.
@@ -117,7 +117,7 @@ further along than the shell.
 
 Not there yet:
 
-- **Executors for the other git operations**: cloning, branches, merging, rebasing,
+- **Executors for the other git operations**: cloning, merging, rebasing,
   cherry-picking, stashing and dropping the stash, tags, worktrees and the rest of the history.
   The steps of such an operation are ordered in the app core, but its git command is an effect without an executor, which reaches
   the shell, and the shell can only fail it.
