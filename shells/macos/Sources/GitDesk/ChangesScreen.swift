@@ -13,6 +13,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The changed files of its view model, which it holds.
     private var changed: UnsafeBufferPointer<gd_FileChange> = list(nil, 0)
 
+    private let tabs: ViewTabs
     private let branch = label(bold: true)
     /// Whether the next commit includes every file, none, or some: what the rows say.
     private let includeAll = NSButton(checkboxWithTitle: "", target: nil, action: nil)
@@ -38,6 +39,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             core.edit(form, $0, gd_edit_CommitMessageForm_description)
         }
         commit = ActionButton("", identifier: "commit.submit") { core.submitCommit() }
+        tabs = ViewTabs(core: core)
         view = NSView()
         super.init()
 
@@ -61,7 +63,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             control.widthAnchor.constraint(equalTo: form_box.widthAnchor, constant: -20).isActive = true
         }
         details.scroll.heightAnchor.constraint(equalToConstant: 72).isActive = true
-        let header = column([row([includeAll, branch], spacing: 6)], insets: 10)
+        let header = column([tabs.view, row([includeAll, branch], spacing: 6)], insets: 10)
         let left = NSStackView(views: [header, files.scroll, form_box])
         left.orientation = .vertical
         left.spacing = 0
@@ -104,6 +106,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     func render(_ shown: Shown) {
         guard let model = gd_shown_ChangesView(shown.event.c)?.pointee else { return }
         self.shown = shown
+        tabs.render(shown)
         changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
         branch.stringValue = optional(model.has_branchLabel, model.branchLabel) ?? ""

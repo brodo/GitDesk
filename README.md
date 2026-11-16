@@ -109,7 +109,8 @@ further along than the shell.
 
 - **The macOS shell** (`shells/macos`) is a Swift package with AppKit views for that slice: the
   onboarding, the blank slate, the dialog that adds a local repository, the changes view with
-  the file list, the diff as a virtualized list and the commit form, the error dialog and the
+  the file list, the diff as a virtualized list and the commit form, the history with its list of
+  commits, the error dialog and the
   state of a blocking operation, with its progress. One file bridges the core's callbacks to the
   main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells

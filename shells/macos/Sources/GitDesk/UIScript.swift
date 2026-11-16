@@ -13,6 +13,7 @@
 //   state <id> <state>   until the checkbox is on, off or mixed
 //   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways
 //   rows <id> <count>    until the table has this many rows
+//   selected <id> <count>  until the table has this many rows selected
 //   scroll <id> <row>    the table shows this row
 //   activate             as if the app became active again
 //   run <command>        a shell command, such as a change of the working tree from outside
@@ -135,6 +136,9 @@ final class UIScript {
         case "rows":
             let rows = (find(argument) as? NSTableView)?.numberOfRows ?? -1
             if rows != Int(rest) { return retry("\(argument) has \(rows) rows, not \(rest)") }
+        case "selected":
+            let selected = (find(argument) as? NSTableView)?.selectedRowIndexes.count ?? -1
+            if selected != Int(rest) { return retry("\(argument) has \(selected) rows selected, not \(rest)") }
         case "scroll":
             guard let table = find(argument) as? NSTableView, let row = Int(rest) else { fail("no table \(argument)") }
             table.scrollRowToVisible(row)

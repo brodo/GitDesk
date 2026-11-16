@@ -2,7 +2,8 @@
 # Runs GitDesk through its first session without a person: the onboarding, adding a
 # repository, including all files and none, the diff of a changed file with a line wider than
 # the view, and a commit with a description of two lines; then a second session that shows a
-# diff side by side, as the saved state says. It runs in a temporary folder with a state and a
+# diff side by side, as the saved state says; then a third in the history: its pages, a
+# selected commit, and the way back to the changes. It runs in a temporary folder with a state and a
 # home of its own: git, the app's and that of this script, finds its global config there. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
 # step in the folder it prints.
@@ -86,6 +87,35 @@ click file:new.txt
 rows diff.lines 401
 wait diff.right
 snapshot $tmp/6-split.png
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+
+# ---- the history ----
+# A session on more commits than a page holds: switch to the history, load the next page, select
+# a commit, and switch back to the changes.
+for i in $(seq 1 60); do git commit -q --allow-empty -m "Commit $i"; done
+total="$(git rev-list --count HEAD)"
+cat > "$tmp/script" <<SCRIPT
+wait tab.history
+click tab.history
+rows history.commits 50
+expect commit:$(git rev-parse HEAD) Commit 60
+scroll history.commits 49
+rows history.commits $total
+scroll history.commits $((total - 1))
+expect commit:$(git rev-list --max-parents=0 HEAD) Add numbers
+scroll history.commits 0
+click commit:$(git rev-parse HEAD~1)
+selected history.commits 1
+sleep 300
+selected history.commits 1
+snapshot $tmp/7-history.png
+wait tab.changes
+click tab.changes
+wait changes.branch
+wait tab.history
+snapshot $tmp/8-changes-again.png
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"

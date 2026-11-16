@@ -192,6 +192,18 @@ final class Core {
         gd_send_diff_expand(core, revision, &payload)
     }
 
+    /// `commit.select`: the shas of the selected commits, in the order of the list.
+    func select(commits shas: [String]) {
+        guard let revision else { return }
+        CText.lend { text in
+            let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
+            pointers.withUnsafeBufferPointer { buffer in
+                var payload = gd_Shas(shas: buffer.baseAddress, shas_len: buffer.count)
+                gd_send_commit_select(core, revision, &payload)
+            }
+        }
+    }
+
     func submitCommit() {
         guard let revision else { return }
         var payload = gd_CommitSubmit(has_hasChangesHiddenByFilter: 0, hasChangesHiddenByFilter: 0)
@@ -230,5 +242,13 @@ final class Core {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let revision else { return nil }
         return gd_slice(core, revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(Window.init)
+    }
+
+    /// The commits `offset` to `offset + limit` of the history that is shown. Nil if the view
+    /// changed since the event that was rendered. On the main thread only.
+    func commitRows(offset: Int, limit: Int) -> Window? {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard let revision else { return nil }
+        return gd_slice(core, revision, GD_LIST_commits, UInt32(offset), UInt32(limit)).map(Window.init)
     }
 }

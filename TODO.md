@@ -140,11 +140,22 @@ below them.
 ## macOS shell (`shells/macos`)
 
 - [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
-  `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Every other view is a sheet with
-  its name and a button that closes it, so the history, branches, the remote, settings and
+  `ChangesView`, `HistoryView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Every other view
+  is a sheet with its name and a button that closes it, so branches, the remote, settings and
   every confirmation are out of reach. The dialogs wait for their words in the core ("Words
   for the dialogs" above). There are no menus beside Quit and Edit, no toolbar and no keyboard
   shortcuts.
+- [ ] **The history.** It lists the commits by their summary and tags, page by page, and
+  sends the selected ones; the pane beside the list is empty. The core lacks what the rest
+  needs:
+  - `view.changes` and `view.history` have no text, so the two tabs are symbols
+  - a `CommitInfo` doesn't say whether it is selected, so the shell keeps the selection by
+    row, which names another commit once the history changes under it; it has no author, time
+    or description, and nothing words `total`
+  - `HistoryModel` has no diff and no files of a commit ("Model what the views still show
+    nothing of" above), so `commit.select` loads a diff that shows in the changes view
+  - no item of the commit's context menu has a text, so the menu isn't opened; comparing
+    branches has no texts and no branches to compare with
 - [ ] **The changes view.** No filter, no undo of the last commit (its prompt is a dialog the
   shell doesn't draw), no discard or ignore in the menu of a file, no including of lines or
   hunks, no banner of a merge in progress, and no way to switch to the split layout, which

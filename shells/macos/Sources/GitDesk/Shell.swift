@@ -121,6 +121,7 @@ final class Shell: NSObject {
         case GD_VIEW_WelcomeConfigureGit: return WelcomeScreen(core: core)
         case GD_VIEW_NoRepositoriesView: return NoRepositoriesScreen(core: core)
         case GD_VIEW_ChangesView: return ChangesScreen(core: core)
+        case GD_VIEW_HistoryView: return HistoryScreen(core: core)
         case GD_VIEW_StartErrorView: return StartErrorScreen(core: core)
         default: return UnbuiltScreen(view: view)
         }
