@@ -1,12 +1,14 @@
 //! The executors of branches: making one, switching to one, renaming and
-//! deleting one, and checking out a commit without one. Each runs in the
-//! working tree of the call's subject and fails with what git said: a name
-//! that is taken, changes a switch would overwrite, a branch that is not there.
-//! A name is given to git after `--end-of-options`, so none is read as an option.
+//! deleting one, comparing the current one with another, and checking out a
+//! commit without one. Each runs in the working tree of the call's subject
+//! and fails with what git said: a name that is taken, changes a switch would
+//! overwrite, a branch that is not there. A name is given to git after
+//! `--end-of-options`, so none is read as an option.
 
 const std = @import("std");
 const executors = @import("executors.zig");
 const status = @import("status.zig");
+const changes = @import("changes.zig");
 const Work = executors.Work;
 const t = executors.t;
 
@@ -72,6 +74,32 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
         }
     }
     _ = try r.out(&.{ "branch", "--delete", "--force", "--end-of-options", branch });
+}
+
+/// The commits the current branch has that `branch` hasn't, and those
+/// `branch` has that the current one hasn't, each newest first, by their
+/// full shas. A branch without a commit has none of its own. It reads the
+/// commits and takes no lock.
+pub fn compare(work: *Work, branch: []const u8) !t.Compared {
+    try work.inSubject();
+    const r = &work.run;
+    var ahead: std.ArrayList([]const u8) = .empty;
+    var behind: std.ArrayList([]const u8) = .empty;
+    if (!try changes.hasHead(r)) {
+        var lines = std.mem.tokenizeAny(u8, try r.out(&.{ "rev-list", "--end-of-options", branch }), "\r\n");
+        while (lines.next()) |sha| try behind.append(work.arena, sha);
+        return .{ .ahead = ahead.items, .behind = behind.items };
+    }
+    // `<` marks a commit of the left side only, HEAD; `>` one of the right side only.
+    const range = try work.arena.print("HEAD...{s}", .{branch});
+    const text = try r.out(&.{ "rev-list", "--left-right", "--end-of-options", range });
+    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (lines.next()) |line| {
+        if (line.len < 2) continue;
+        const side = if (line[0] == '<') &ahead else if (line[0] == '>') &behind else continue;
+        try side.append(work.arena, line[1..]);
+    }
+    return .{ .ahead = ahead.items, .behind = behind.items };
 }
 
 /// The current branch, or null when HEAD is detached. A branch without a commit is current too.

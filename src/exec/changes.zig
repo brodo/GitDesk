@@ -116,7 +116,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
 }
 
 /// Whether the branch has a commit.
-fn hasHead(r: *git.Run) !bool {
+pub fn hasHead(r: *git.Run) !bool {
     return r.succeeds(&.{ "rev-parse", "--verify", "--quiet", "HEAD^{commit}" });
 }
 

@@ -1,0 +1,177 @@
+//! The executors that write commits of the current branch again: moving
+//! commits to another place in its history, and squashing commits into one.
+//! Each is an interactive rebase whose steps GitDesk writes
+//! (docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md):
+//! git hands the list of steps to its sequence editor, which is a shell
+//! function that writes the steps from a variable of the command's
+//! environment over it. A step that stops at a conflict leaves the rebase
+//! waiting, as `Git.Rebase` does, for `Git.Continue` or `Git.Abort`. Changes
+//! of the working tree make git refuse, and nothing changes; so does a merge
+//! among the commits that would be written again.
+
+const std = @import("std");
+const executors = @import("executors.zig");
+const Work = executors.Work;
+const t = executors.t;
+
+/// The variable of the environment that holds the steps of the rebase.
+const steps_variable = "GITDESK_REBASE_STEPS";
+
+/// git runs the sequence editor with a shell, with the file of the steps after it.
+const sequence_editor = "f() { printf '%s' \"$" ++ steps_variable ++ "\" > \"$1\"; }; f";
+
+/// Moves the commits `request.shas` to just after the commit `request.onto`
+/// in the history of the current branch, so that it is their parent, or to
+/// its newest end without one. The commits that move keep the order they
+/// have in the history; every other commit keeps its place.
+pub fn reorder(work: *Work, request: t.CommitsOnto) !void {
+    try work.inSubject();
+    const r = &work.run;
+    if (request.shas.len == 0) return r.fail("no commit to move is named", .{});
+    if (request.onto) |onto| for (request.shas) |sha| {
+        if (sameCommit(sha, onto)) return r.fail("{s} is not moved next to itself", .{sha});
+    };
+    const named = try work.arena.alloc([]const u8, request.shas.len + @intFromBool(request.onto != null));
+    @memcpy(named[0..request.shas.len], request.shas);
+    if (request.onto) |onto| named[named.len - 1] = onto;
+    const oldest = try oldestOf(work, named);
+    // When the commits move to just after the oldest commit named, that one and those before it stay.
+    const after_oldest = if (request.onto) |onto| sameCommit(oldest, onto) else false;
+    const base = if (after_oldest) oldest else try parentOf(work, oldest);
+    const history = try historyAfter(work, base);
+
+    const moves = try work.arena.alloc(bool, history.len);
+    @memset(moves, false);
+    for (request.shas) |sha| moves[try indexOf(work, history, sha)] = true;
+    const onto_at: ?usize = if (request.onto) |onto|
+        if (after_oldest) null else try indexOf(work, history, onto)
+    else
+        null;
+
+    var steps: std.Io.Writer.Allocating = .init(work.arena);
+    const w = &steps.writer;
+    if (after_oldest) try moved(w, history, moves, "pick");
+    for (history, moves, 0..) |sha, moving, i| {
+        if (moving) continue;
+        try w.print("pick {s}\n", .{sha});
+        if (onto_at == i) try moved(w, history, moves, "pick");
+    }
+    if (request.onto == null) try moved(w, history, moves, "pick");
+    try rebase(work, base, steps.written());
+}
+
+/// Squashes the commits `request.shas` into the commit `request.onto`: it
+/// keeps its place in the history of the current branch and takes their
+/// changes, and its message is its own followed by theirs, in the order of
+/// the history. Every other commit keeps its place.
+pub fn squash(work: *Work, request: t.SquashRequest) !void {
+    try work.inSubject();
+    const r = &work.run;
+    const named = try work.arena.alloc([]const u8, request.shas.len + 1);
+    @memcpy(named[0..request.shas.len], request.shas);
+    named[named.len - 1] = request.onto;
+    const base = try parentOf(work, try oldestOf(work, named));
+    const history = try historyAfter(work, base);
+
+    const target = try indexOf(work, history, request.onto);
+    const squashed = try work.arena.alloc(bool, history.len);
+    @memset(squashed, false);
+    for (request.shas) |sha| {
+        if (sameCommit(sha, request.onto)) continue;
+        squashed[try indexOf(work, history, sha)] = true;
+    }
+    if (std.mem.findScalar(bool, squashed, true) == null) {
+        return r.fail("no commit to squash into {s} is named", .{request.onto});
+    }
+
+    var steps: std.Io.Writer.Allocating = .init(work.arena);
+    const w = &steps.writer;
+    for (history, squashed, 0..) |sha, gone, i| {
+        if (gone) continue;
+        try w.print("pick {s}\n", .{sha});
+        if (i == target) try moved(w, history, squashed, "squash");
+    }
+    try rebase(work, base, steps.written());
+}
+
+/// Writes a step `command` for each commit of `history` that `marked` says.
+fn moved(w: *std.Io.Writer, history: []const []const u8, marked: []const bool, command: []const u8) !void {
+    for (history, marked) |sha, is| if (is) try w.print("{s} {s}\n", .{ command, sha });
+}
+
+/// Rebases the current branch from after `base`, or from its first commit,
+/// with `steps` as its list of steps.
+fn rebase(work: *Work, base: ?[]const u8, steps: []const u8) !void {
+    const r = &work.run;
+    const confined = r.env orelse return r.fail("no repository is open", .{});
+    var env = try confined.clone(work.arena);
+    try env.put("GIT_SEQUENCE_EDITOR", sequence_editor);
+    try env.put(steps_variable, steps);
+    r.env = &env;
+    defer r.env = confined;
+    // The user's `rebase.autoStash` would take changes of the working tree along; they make it refuse.
+    if (base) |from| {
+        _ = try r.out(&.{ "rebase", "--interactive", "--no-autostash", from });
+    } else {
+        _ = try r.out(&.{ "rebase", "--interactive", "--no-autostash", "--root" });
+    }
+}
+
+/// Whether `a` and `b` name the same commit: one is the other, or begins it.
+fn sameCommit(a: []const u8, b: []const u8) bool {
+    return std.mem.startsWith(u8, a, b) or std.mem.startsWith(u8, b, a);
+}
+
+/// Where the commit `sha` is in `history`; it fails unless it is there.
+fn indexOf(work: *Work, history: []const []const u8, sha: []const u8) !usize {
+    if (sha.len >= 4) for (history, 0..) |full, i| {
+        if (std.mem.startsWith(u8, full, sha)) return i;
+    };
+    return work.run.fail("{s} is not a commit of the current branch that can be written again", .{sha});
+}
+
+/// The oldest of the commits `named`, by its full sha: the one the others
+/// descend from. Commits of different lines of history have none.
+fn oldestOf(work: *Work, named: []const []const u8) ![]const u8 {
+    const r = &work.run;
+    const args = try work.arena.alloc([]const u8, named.len + 3);
+    @memcpy(args[0..3], &[_][]const u8{ "merge-base", "--octopus", "--end-of-options" });
+    @memcpy(args[3..], named);
+    const output = try r.exec(args);
+    const oldest = std.mem.trim(u8, output.stdout, " \r\n");
+    if (output.code == 1 and oldest.len == 0) return r.fail("the commits named have no history in common", .{});
+    if (output.code != 0) return r.failed(args, output);
+    return oldest;
+}
+
+/// The parent of the commit `sha`, by its full sha; null for a first commit.
+fn parentOf(work: *Work, sha: []const u8) !?[]const u8 {
+    const output = try work.run.exec(&.{ "rev-parse", "--verify", "--quiet", try work.arena.print("{s}^", .{sha}) });
+    if (output.code != 0) return null;
+    return std.mem.trim(u8, output.stdout, " \r\n");
+}
+
+/// The commits after `base` up to HEAD, or all of them up to HEAD, oldest
+/// first, by their full shas. It fails if one of them is a merge, which a
+/// rebase would leave out.
+fn historyAfter(work: *Work, base: ?[]const u8) ![]const []const u8 {
+    const r = &work.run;
+    const range = if (base) |from| try work.arena.print("{s}..HEAD", .{from}) else "HEAD";
+    const text = try r.out(&.{ "rev-list", "--reverse", "--parents", range });
+    var commits: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (lines.next()) |line| {
+        var fields = std.mem.tokenizeScalar(u8, line, ' ');
+        const sha = fields.next() orelse continue;
+        _ = fields.next();
+        if (fields.next() != null) return r.fail("the commit {s} is a merge, and is not written again", .{sha});
+        try commits.append(work.arena, sha);
+    }
+    return commits.items;
+}
+
+test "commits of a history are named by their full sha or the start of it" {
+    try std.testing.expect(sameCommit("0123456789abcdef", "0123456"));
+    try std.testing.expect(sameCommit("0123456", "0123456789abcdef"));
+    try std.testing.expect(!sameCommit("0123456789abcdef", "0123457"));
+}

@@ -1,9 +1,11 @@
-//! The executors that talk to a remote: fetch, pull and push. They report
-//! the progress git prints and stop when their call is cancelled. A push
-//! the remote refuses fails as `Git.PushRejected`; what the status says
-//! after a failure is the app core's to read.
+//! The executors that talk to a remote: clone, fetch, pull and push, and the
+//! one that sets the URL of `origin`. Those that talk to it report the
+//! progress git prints and stop when their call is cancelled. A push the
+//! remote refuses fails as `Git.PushRejected`; what the status says after a
+//! failure is the app core's to read.
 
 const std = @import("std");
+const Io = std.Io;
 const executors = @import("executors.zig");
 const Work = executors.Work;
 const t = executors.t;
@@ -28,6 +30,58 @@ fn remoteOf(work: *Work, branch: []const u8) ![]const u8 {
         if (first == null) first = name;
     }
     return first orelse r.fail("the repository has no remote", .{});
+}
+
+/// Clones `request.source` into the folder `request.path`, absolute, which
+/// must be missing or empty; git makes it, and the folders on the way to it
+/// are made first. A clone that fails leaves the folder as it was: git deletes
+/// what it made, and a clone that is cancelled is killed, so the folder is
+/// deleted here, or emptied if it was there before.
+pub fn clone(work: *Work, request: t.CloneRequest) !void {
+    const path = request.path;
+    if (!std.fs.path.isAbsolute(path)) return work.run.fail("{s} is not an absolute path", .{path});
+    const parent = std.fs.path.dirname(path) orelse return work.run.fail("{s} has no folder around it", .{path});
+    const cwd = Io.Dir.cwd();
+    cwd.createDirPath(work.io, parent) catch |e|
+        return work.run.fail("the folder {s} can't be created: {t}", .{ parent, e });
+    const before = try folderOf(work.io, path);
+    // The folder around the clone, with the environment of the repository it becomes.
+    work.run = work.run.confined(parent, try work.x.environments.of(work.io, path));
+    work.watch();
+    _ = work.run.out(&.{ "clone", "--progress", "--", request.source, path }) catch |e| {
+        if (e == error.Canceled and before != .full) {
+            cwd.deleteTree(work.io, path) catch {};
+            if (before == .empty) cwd.createDirPath(work.io, path) catch {};
+        }
+        return e;
+    };
+}
+
+/// What a folder holds.
+const Folder = enum { missing, empty, full };
+
+fn folderOf(io: Io, path: []const u8) !Folder {
+    var dir = Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch |e| return switch (e) {
+        error.FileNotFound => .missing,
+        // A file, or a folder that can't be read: nothing of it is touched.
+        else => .full,
+    };
+    defer dir.close(io);
+    var entries = dir.iterate();
+    return if (try entries.next(io) == null) .empty else .full;
+}
+
+/// Sets the URL of `origin` to `request.remoteUrl`, and adds `origin` if the
+/// repository has no remote of that name. Without a URL nothing changes.
+pub fn setRemote(work: *Work, request: t.RemoteSettings) !void {
+    try work.inSubject();
+    const url = request.remoteUrl orelse return;
+    const r = &work.run;
+    var names = std.mem.tokenizeAny(u8, try r.out(&.{"remote"}), "\r\n");
+    const known = while (names.next()) |name| {
+        if (std.mem.eql(u8, name, "origin")) break true;
+    } else false;
+    _ = try r.out(&.{ "remote", if (known) "set-url" else "add", "--", "origin", url });
 }
 
 /// Fetches the remote of `request.branch`.

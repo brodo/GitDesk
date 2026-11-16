@@ -92,17 +92,21 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
       `State.Rename`, `State.ShowDiffs`
     - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
-    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`
-    - changes of a working tree: `Git.Init`, `File.Write`, `File.AppendLine`, `Git.ResetIndex`,
-      `Git.Add`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
+    - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`
+    - making a repository: `Git.Init`, `Git.Clone`
+    - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
+      `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
     - commands that can stop at a conflict, and what follows one: `Git.Revert`, `Git.StashPop`,
       `Git.ResolveFile`, `Git.Continue`, `Git.Abort`
     - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
       `Git.CheckoutDetached` for a commit without a branch
     - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
       `Git.Rebase`, `Git.CherryPick`, `Git.ResetMixed`
+    - commits of the current branch written again: `Git.Reorder`, `Git.Squash`
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
-    - the remote: `Git.Fetch`, `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
+    - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
+    - the remote: `Git.SetRemote` for the URL of `origin`, `Git.Fetch`, `Git.Pull`, `Git.Push`
+      (plain, forced or publishing a branch)
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
 - shell
   - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
@@ -110,10 +114,9 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, a help topic or the global git config.
     It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
-  - An effect without an executor is the shell's: that is the host's rule. The git commands that
-    have none yet reach the shell this way, one effect each and followed by `Git.Status`, and a
-    shell fails them with `gd_fail` and `Shell.Unsupported`. They are cloning (`Git.Clone`), the
-    remote's URL, worktrees, comparing, and reordering and squashing commits
+  - An effect without an executor is the shell's: that is the host's rule. `Worktree.Open`, the
+    switch to another worktree of the repository, reaches the shell this way, followed by
+    `Git.Status`, and a shell fails it with `gd_fail` and `Shell.Unsupported`
     ([TODO.md](../TODO.md)).
 - none
   - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
@@ -134,7 +137,8 @@ How an executor works:
 - **It acts on the call's subject.** A git command runs in the working tree of the repository
   the subject names, and in no repository around it. `Git.Status` names the repository it
   reads, `Git.TopLevel` the folder whose working tree it looks for, and `Git.Init` the folder it
-  makes a repository; the commands of git's global config run in no repository.
+  makes a repository, and `Git.Clone` the folder it clones into; the commands of git's global
+  config run in no repository.
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
   `git for-each-ref`, `git remote`, `git rev-list` and `git log` with a format of GitDesk's
   own. It holds the branch, the default branch (the one `origin/HEAD` names, else `main` or
@@ -202,6 +206,19 @@ How an executor works:
   working tree has changes. A cherry-pick switches to its branch first and picks the commits
   in the order given. Each stops at a conflict as a revert does, and the status names it.
   Resetting to a commit keeps the changes in the working tree.
+- **Comparing** lists, newest first, the commits the current branch has that the other hasn't,
+  and those the other has that it hasn't (`git rev-list --left-right`); a branch without a
+  commit has none of its own.
+- **Reordering and squashing** are an interactive rebase whose steps GitDesk writes and hands to
+  git through its sequence editor
+  ([ADR 0090](adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
+  Commits move to just after another, which is then their parent, or to the newest end, and
+  keep their order in the history. A squash keeps the commit squashed into in its place, with
+  the messages of all of them. Either is refused over changes of the working tree and across a
+  merge, and a conflict waits as a rebase.
+- **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
+  branch of that name if only a remote has it. Removing one deletes its folder with any changes
+  in it; the main worktree and the one that is open are not removed.
 - **The stash and tags.** Stashing takes every change, untracked files too, and leaves ignored
   ones; git stacks stashes, and dropping or restoring takes the newest. A tag is annotated,
   with an empty message, so a push takes it along; deleting a tag deletes it here, not on the
@@ -210,8 +227,10 @@ How an executor works:
   last commit has is restored from it, and a new one deleted, as the status the model holds
   says. Single lines and hunks can't be discarded yet.
 - **The remote effects** run git with `--progress`, report the phase and the percentage it
-  prints, and kill git when their call is cancelled. They use the remote of the branch's
-  upstream, else `origin`.
+  prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
+  of the branch's upstream, else `origin`. A clone makes its folder and the folders on the way
+  to it; one that fails or is cancelled leaves the folder as it was: missing, or empty. Setting
+  the remote's URL sets that of `origin`, and adds `origin` where there is none.
 
 ## 4. Where state lives
 

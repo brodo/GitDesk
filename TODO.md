@@ -57,9 +57,9 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **The empty tree is not tested on Windows or in a sha256 repository.** The diff of a
-  file on a branch without a commit is against the tree `git hash-object -t tree /dev/null`
-  names (`src/exec/changes.zig`).
+- [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
+  commit is against the tree `git hash-object -t tree /dev/null` names
+  (`src/exec/changes.zig`).
 - [ ] **A page of the history that is no longer wanted ends as any call.** The status it
   reads is taken, and a failure of it shows as a notice
   ([ADR 0083](docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
@@ -89,12 +89,18 @@ below them.
 
 ## GitDesk executors (`src/exec/`)
 
-- [ ] **Executors for the other git operations.** Their steps are ordered in the app core, but
-  these effects have no executor, so they reach the shell, which can only fail them:
-  `Git.Clone`, `Git.SetRemote`, `Worktree.Open`, `Git.WorktreeAdd`, `Git.WorktreeRemove`,
-  `Git.Compare`, `Git.Reorder` and `Git.Squash`. Each is one effect. A shell fails each with
-  `Shell.Unsupported`, which the core words as "Couldn't do this: GitDesk can't do this
-  here.": the words name no command.
+- [ ] **Opening another worktree.** `Op.SwitchWorktree` asks for `Worktree.Open`, which has no
+  executor and reaches the shell, which can only fail it with `Shell.Unsupported`. Then it
+  reads the status of the repository that is open, not of the worktree. A core serves one
+  window: the app core could make the worktree current, as `Op.SwitchRepository` does with
+  `State.Open` and `Git.Status`, or a shell could open it in a window of its own.
+- [ ] **A squash takes git's message**: that of the commit squashed into, then the others'.
+  `SquashRequest` has no message a dialog could edit.
+- [ ] **A commit can't be moved below the oldest one**: `CommitsOnto.onto` is the commit that
+  becomes the parent of the moved ones.
+- [ ] **Reordering, squashing and a cancelled clone are not run on Windows.** The steps of the
+  rebase reach git through a shell function as its sequence editor
+  ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`):
   - the fake keeps one stash, which a second push joins and a drop or a pop empties; git
     stacks them, so `Status.stash` stays true while an older one is left. Dropping with no
@@ -108,6 +114,12 @@ below them.
     `conflictsLeft` in git
   - the fake rebases over changes of the working tree, which git refuses, and refuses a reset
     while an operation waits, which git does and so ends the operation
+  - the fake compares a branch by its unpushed commits, with none behind; git lists the commits
+    each branch has that the other hasn't
+  - the fake reorders and squashes over changes of the working tree, which git refuses, and
+    moves commits in the order of the request; the executor keeps their order in the history
+  - the fake removes the worktree that is open and clones into a folder that holds files; git
+    and the executors refuse both
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
   stash of a branch needs a decision, and a stash message that names the branch.
@@ -264,6 +276,9 @@ below them.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
+- [ ] **Many routes pass the compiler's limit of branches** (open). `Host.routesOf` checks for
+  an effect listed twice with a loop over all pairs at compile time, which passes the default
+  limit at about 45 effects; `Executors.create` raises it with `@setEvalBranchQuota`.
 - [ ] **A call that waits says nothing of what it is for** (open). `running` holds the
   operation and the progress of a call, not its request or its action, so a view model can't
   show what a waiting call is about to change, such as the file it will select.

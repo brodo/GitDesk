@@ -60,6 +60,8 @@ const files = [_]check.File{
     file("exec/branches.zig", .executors),
     file("exec/stash.zig", .executors),
     file("exec/tags.zig", .executors),
+    file("exec/worktrees.zig", .executors),
+    file("exec/rewrite.zig", .executors),
     file("exec/repositories.zig", .executors),
     file("exec/status.zig", .executors),
     file("exec/store.zig", .executors),

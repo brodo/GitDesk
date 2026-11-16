@@ -1682,3 +1682,381 @@ test "a push takes a new tag along, and deleting it leaves the remote's" {
     try expectEqualStrings("", try tagList(s, "work"));
     try expectEqualStrings("v1.0\n", try tagList(s, "origin.git"));
 }
+
+// ---- cloning, the remote's URL and worktrees ----
+
+/// Clones with the job `job`, on the thread of a host.
+fn cloneWith(s: *Sandbox, job: *sandbox.Host.TestJob(.@"Git.Clone")) !void {
+    try s.runJob(.@"Git.Clone", job);
+}
+
+/// Whether the folder `sub` of the sandbox is there and empty.
+fn isEmptyFolder(s: *Sandbox, sub: []const u8) !bool {
+    var dir = try std.Io.Dir.cwd().openDir(s.io, try s.path(sub), .{ .iterate = true });
+    defer dir.close(s.io);
+    var entries = dir.iterate();
+    return try entries.next(s.io) == null;
+}
+
+test "a clone makes its folder and the folders on the way, reports progress, and leaves nothing when it fails" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("origin");
+    try s.commitFile("origin", "a.txt", "a\n", "Add a");
+    try s.commitFile("origin", "b.txt", "b\n", "Add b");
+    // A URL, so git talks to the other side as to a remote and reports its progress.
+    const source = try s.arena().print("file://{s}", .{try s.path("origin")});
+
+    const repo = try s.path("clones/deep/work");
+    const clone = s.job(.@"Git.Clone", repo, .{ .source = source, .path = repo });
+    try s.runJob(.@"Git.Clone", clone);
+    try expectProgress(.@"Git.Clone", clone);
+    const cloned = try s.status(repo);
+    try expectEqualStrings("main", cloned.branch);
+    try expect(cloned.remote);
+    try expectEqual(.{ 0, 0, 2 }, .{ cloned.ahead, cloned.behind, cloned.totalCommits });
+    try expectEqualStrings("b\n", try s.read("clones/deep/work/b.txt"));
+
+    // A folder that holds something is not cloned into, and keeps what it holds.
+    try s.write("full/keep.txt", "keep\n");
+    const full = try s.path("full");
+    const refused = try s.expectFailure(.@"Git.Clone", full, .{ .source = source, .path = full });
+    try expect(std.mem.find(u8, refused, "already exists") != null);
+    try expectEqualStrings("keep\n", try s.read("full/keep.txt"));
+    // A source that isn't there leaves no folder.
+    const nowhere = try s.path("clones/nowhere");
+    _ = try s.expectFailure(.@"Git.Clone", nowhere, .{ .source = try s.path("missing"), .path = nowhere });
+    try expect(!try s.exists("clones/nowhere"));
+    _ = try s.expectFailure(.@"Git.Clone", null, .{ .source = source, .path = "relative/work" });
+
+    // Cancelled before it starts, it runs no git command, and an empty folder stays empty.
+    try std.Io.Dir.cwd().createDirPath(s.io, try s.path("empty"));
+    const empty = try s.path("empty");
+    const cancelled = s.job(.@"Git.Clone", empty, .{ .source = source, .path = empty });
+    cancelled.cancel(try s.executor(.@"Git.Clone"));
+    try std.testing.expectError(error.OpFailed, s.runJob(.@"Git.Clone", cancelled));
+    try expectEqual(.Cancelled, s.failure.?.name);
+    try expect(try isEmptyFolder(s, "empty"));
+}
+
+test "a clone that is cancelled while git runs is killed, and its folder deleted" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    // A remote that never answers: a command git talks to, which it is allowed to run here.
+    try s.write(sandbox.global_config, "[init]\n\tdefaultBranch = main\n[protocol \"ext\"]\n\tallow = always\n");
+    const repo = try s.path("work");
+    const made = try s.path("work/.git");
+    const job = s.job(.@"Git.Clone", repo, .{ .source = "ext::sleep 5", .path = repo });
+    var running = try s.io.concurrent(cloneWith, .{ s, job });
+    // git makes the folder before it talks to the remote.
+    var waited: usize = 0;
+    while (std.Io.Dir.cwd().access(s.io, made, .{})) |_| break else |_| {
+        waited += 1;
+        if (waited == 500) return error.CloneNeverStarted;
+        try s.io.sleep(.fromMilliseconds(10), .awake);
+    }
+    job.cancel(try s.executor(.@"Git.Clone"));
+    try std.testing.expectError(error.OpFailed, running.await(s.io));
+    try expectEqual(.Cancelled, s.failure.?.name);
+    try expect(!try s.exists("work"));
+}
+
+test "the URL of origin is set, origin added where there is none, and nothing changes without a URL" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    _ = try s.git("work", &.{ "remote", "add", "upstream", "https://example.com/upstream.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "https://example.com/one.git" });
+    try expectEqualStrings("https://example.com/one.git\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "https://example.com/two.git" });
+    try expectEqualStrings("https://example.com/two.git\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
+    try s.call(.@"Git.SetRemote", repo, .{});
+    try expectEqualStrings("https://example.com/two.git\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
+    try expectEqualStrings("origin\nupstream\n", try s.git("work", &.{"remote"}));
+    // A URL that looks like an option is a URL.
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "-x" });
+    try expectEqualStrings("-x\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
+    try expect((try s.status(repo)).remote);
+}
+
+test "a worktree is added with a branch checked out, and removed with its changes" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    _ = try s.git("work", &.{ "branch", "other" });
+
+    const tree = try s.path("trees/topic");
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    const added = try s.status(tree);
+    try expectEqualStrings("topic", added.branch);
+    try expectEqual(0, added.changes.len);
+    try expectEqualStrings("a\n", try s.read("trees/topic/a.txt"));
+
+    // A branch that is not there, or checked out in another worktree, and a folder that holds something.
+    _ = try s.expectFailure(.@"Git.WorktreeAdd", repo, .{ .path = try s.path("trees/x"), .branch = "nowhere" });
+    _ = try s.expectFailure(.@"Git.WorktreeAdd", repo, .{ .path = try s.path("trees/y"), .branch = "main" });
+    try s.write("trees/full/keep.txt", "keep\n");
+    _ = try s.expectFailure(.@"Git.WorktreeAdd", repo, .{ .path = try s.path("trees/full"), .branch = "other" });
+    try expectEqualStrings("keep\n", try s.read("trees/full/keep.txt"));
+
+    // Removed from a linked worktree too, with changes in it; the main one and the open one stay.
+    const other = try s.path("trees/other");
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = other, .branch = "other" });
+    try s.write("trees/topic/a.txt", "changed\n");
+    try s.write("trees/topic/new.txt", "new\n");
+    try s.call(.@"Git.WorktreeRemove", other, .{ .worktree = tree });
+    try expect(!try s.exists("trees/topic"));
+    try expect(std.mem.find(u8, try s.git("work", &.{ "worktree", "list" }), "trees/topic") == null);
+    const open = try s.expectFailure(.@"Git.WorktreeRemove", other, .{ .worktree = other });
+    try expect(std.mem.find(u8, open, "is open") != null);
+    const main = try s.expectFailure(.@"Git.WorktreeRemove", other, .{ .worktree = repo });
+    try expect(std.mem.find(u8, main, "main working tree") != null);
+    _ = try s.expectFailure(.@"Git.WorktreeRemove", repo, .{ .worktree = try s.path("trees/full") });
+    try expect(try s.exists("trees/full/keep.txt"));
+    try s.call(.@"Git.WorktreeRemove", repo, .{ .worktree = other });
+    try expect(!try s.exists("trees/other"));
+    // The branch of a removed worktree can be checked out again.
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+}
+
+// ---- comparing, and writing commits again ----
+
+test "a comparison lists the commits each branch has that the other hasn't, newest first" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    // On a branch without a commit, every commit of the other is one it lacks.
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "empty" });
+    const fresh = try s.call(.@"Git.Compare", repo, .{ .branch = "main" });
+    try expectEqual(0, fresh.ahead.len);
+    try expectEqual(1, fresh.behind.len);
+    try expectEqualStrings(try revParse(s, "work", "main"), fresh.behind[0]);
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    try commitOn(s, "work", "topic", "d.txt", "d\n", "Add d on topic");
+    const compared = try s.call(.@"Git.Compare", repo, .{ .branch = "topic" });
+    try expectEqual(2, compared.ahead.len);
+    try expectEqualStrings(try revParse(s, "work", "HEAD"), compared.ahead[0]);
+    try expectEqualStrings(try revParse(s, "work", "HEAD~1"), compared.ahead[1]);
+    try expectEqual(1, compared.behind.len);
+    try expectEqualStrings(try revParse(s, "work", "topic"), compared.behind[0]);
+
+    const same = try s.call(.@"Git.Compare", repo, .{ .branch = "main" });
+    try expectEqual(.{ 0, 0 }, .{ same.ahead.len, same.behind.len });
+    _ = try s.expectFailure(.@"Git.Compare", repo, .{ .branch = "nowhere" });
+    _ = try s.expectFailure(.@"Git.Compare", repo, .{ .branch = "--all" });
+}
+
+/// The summaries of the history of the repository `name`, newest first, one per line.
+fn summaries(s: *Sandbox, name: []const u8) ![]const u8 {
+    return s.git(name, &.{ "log", "--format=%s" });
+}
+
+/// A repository `work` with four commits, each adding its own file: `Add a` to `Add d`.
+fn fourCommits(s: *Sandbox) ![]const u8 {
+    const repo = try s.init("work");
+    for ([_][]const u8{ "a", "b", "c", "d" }) |name| {
+        const file = try s.arena().print("{s}.txt", .{name});
+        try s.commitFile("work", file, try s.arena().print("{s}\n", .{name}), try s.arena().print("Add {s}", .{name}));
+    }
+    return repo;
+}
+
+test "commits move to just after another, or to the newest end, the first commit too" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try fourCommits(s);
+    const a = try revParse(s, "work", "HEAD~3");
+    const d = try revParse(s, "work", "HEAD");
+
+    // The newest commit goes after the oldest: the commits it passes are written again, the oldest stays.
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{d}, .onto = a });
+    try expectEqualStrings("Add c\nAdd b\nAdd d\nAdd a\n", try summaries(s, "work"));
+    try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
+    const moved = try s.status(repo);
+    try expectEqual(null, moved.operation);
+    try expectEqual(0, moved.changes.len);
+
+    // Two commits keep the order they have in the history, whatever order they are named in.
+    const d2 = try revParse(s, "work", "HEAD~2");
+    const c2 = try revParse(s, "work", "HEAD");
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{ d2, c2 }, .onto = null });
+    try expectEqualStrings("Add c\nAdd d\nAdd b\nAdd a\n", try summaries(s, "work"));
+    // What comes before the oldest commit that moves keeps its sha.
+    try expectEqualStrings(a, try revParse(s, "work", "HEAD~3"));
+
+    // The first commit of the repository moves to the newest end, and back after another.
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{a}, .onto = null });
+    try expectEqualStrings("Add a\nAdd c\nAdd d\nAdd b\n", try summaries(s, "work"));
+    const root = try revParse(s, "work", "HEAD");
+    const first = try revParse(s, "work", "HEAD~3");
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{root}, .onto = first });
+    try expectEqualStrings("Add c\nAdd d\nAdd a\nAdd b\n", try summaries(s, "work"));
+    try expectEqualStrings("a.txt\nb.txt\nc.txt\nd.txt\n", try s.git("work", &.{ "ls-tree", "--name-only", "HEAD" }));
+
+    // What can't be moved: nothing, a commit next to itself, one of no history of the branch.
+    const head = try revParse(s, "work", "HEAD");
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{}, .onto = null });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{head}, .onto = head });
+    _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "elsewhere" });
+    try s.commitFile("work", "x.txt", "x\n", "Add x elsewhere");
+    const elsewhere = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{elsewhere}, .onto = null });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{"0000000000"}, .onto = null });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{"--root"}, .onto = null });
+    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+    try expectEqual(null, (try s.status(repo)).operation);
+}
+
+test "a reorder is refused over changes and across a merge, and one that conflicts waits as a rebase" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "f.txt", "0\n", "Base");
+    try s.commitFile("work", "f.txt", "1\n", "One");
+    try s.commitFile("work", "f.txt", "2\n", "Two");
+    const before = try revParse(s, "work", "HEAD");
+    const base = try revParse(s, "work", "HEAD~2");
+
+    // Changes of the working tree: git refuses, and nothing changes.
+    try s.write("work/f.txt", "changed\n");
+    const refused = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .onto = base });
+    try expect(std.mem.find(u8, refused, "unstaged changes") != null);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("changed\n", try s.read("work/f.txt"));
+    _ = try s.git("work", &.{ "checkout", "--quiet", "--", "f.txt" });
+
+    // `Two` changes what `One` wrote: moved before it, it conflicts, and the rebase waits.
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .onto = base });
+    const stopped = try s.status(repo);
+    try expectEqual(.rebase, stopped.operation.?);
+    try expectEqualStrings("f.txt", stopped.conflicts[0]);
+    try s.call(.@"Git.Abort", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("Two\nOne\nBase\n", try summaries(s, "work"));
+
+    // A merge among the commits to write again.
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side", "HEAD~1" });
+    try s.commitFile("work", "g.txt", "g\n", "Side");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    _ = try s.git("work", &.{ "merge", "--quiet", "--no-edit", "--no-ff", "side" });
+    const merged = try revParse(s, "work", "HEAD");
+    const merge = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .onto = base });
+    try expect(std.mem.find(u8, merge, "is a merge") != null);
+    try expectEqualStrings(merged, try revParse(s, "work", "HEAD"));
+}
+
+test "commits are squashed into another, which keeps its place and takes their messages" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try fourCommits(s);
+    const a = try revParse(s, "work", "HEAD~3");
+    const b = try revParse(s, "work", "HEAD~2");
+    const c = try revParse(s, "work", "HEAD~1");
+    const d = try revParse(s, "work", "HEAD");
+
+    // Newer commits into an older one.
+    try s.call(.@"Git.Squash", repo, .{ .shas = &.{ d, c }, .onto = b });
+    try expectEqualStrings("Add b\nAdd a\n", try summaries(s, "work"));
+    const body = try s.git("work", &.{ "log", "-1", "--format=%B" });
+    try expectEqualStrings("Add b\n\nAdd c\n\nAdd d", std.mem.trimEnd(u8, body, "\n"));
+    const files = try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" });
+    try expectEqualStrings("b.txt\nc.txt\nd.txt\n", files);
+    try expectEqualStrings(a, try revParse(s, "work", "HEAD~1"));
+    const squashed = try s.status(repo);
+    try expectEqual(null, squashed.operation);
+    try expectEqual(0, squashed.changes.len);
+
+    // Into the first commit of the repository.
+    try s.call(.@"Git.Squash", repo, .{ .shas = &.{try revParse(s, "work", "HEAD")}, .onto = a });
+    try expectEqualStrings("Add a\n", try summaries(s, "work"));
+    try expectEqualStrings("a.txt\nb.txt\nc.txt\nd.txt\n", try s.git("work", &.{ "ls-tree", "--name-only", "HEAD" }));
+
+    // An older commit into a newer one: it moves to it.
+    try s.commitFile("work", "e.txt", "e\n", "Add e");
+    try s.commitFile("work", "f.txt", "f\n", "Add f");
+    try s.commitFile("work", "g.txt", "g\n", "Add g");
+    try s.call(.@"Git.Squash", repo, .{
+        .shas = &.{try revParse(s, "work", "HEAD~2")},
+        .onto = try revParse(s, "work", "HEAD"),
+    });
+    try expectEqualStrings("Add g\nAdd f\nAdd a\n", try summaries(s, "work"));
+    try expectEqualStrings("e.txt\ng.txt\n", try s.git("work", &.{ "show", "--format=", "--name-only", "HEAD" }));
+
+    // Nothing to squash: the commit itself, or none.
+    const head = try revParse(s, "work", "HEAD");
+    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{head}, .onto = head });
+    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{}, .onto = head });
+    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{head}, .onto = "0000000000" });
+    try expectEqualStrings(head, try revParse(s, "work", "HEAD"));
+}
+
+test "a squash is refused over changes, and one that conflicts waits as a rebase" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "f.txt", "0\n", "Base");
+    try s.commitFile("work", "f.txt", "1\n", "One");
+    try s.commitFile("work", "f.txt", "2\n", "Two");
+    const before = try revParse(s, "work", "HEAD");
+    const base = try revParse(s, "work", "HEAD~2");
+
+    _ = try s.git("work", &.{ "rm", "--quiet", "--cached", "--", "f.txt" });
+    const refused = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{before}, .onto = base });
+    try expect(refused.len != 0);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    _ = try s.git("work", &.{ "reset", "--quiet" });
+
+    // `Two` changes what `One` wrote: squashed into `Base`, before `One`, it conflicts.
+    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{before}, .onto = base });
+    const stopped = try s.status(repo);
+    try expectEqual(.rebase, stopped.operation.?);
+    try expectEqualStrings("f.txt", stopped.conflicts[0]);
+    // Resolved and continued, the squash and the rest of the rebase are done.
+    try s.write("work/f.txt", "2\n");
+    _ = try s.git("work", &.{ "add", "--", "f.txt" });
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    const again = try s.status(repo);
+    try expectEqual(.rebase, again.operation.?);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .theirs });
+    try s.call(.@"Git.Continue", repo, {});
+    const done = try s.status(repo);
+    try expectEqual(null, done.operation);
+    try expectEqualStrings("One\nBase\n", try summaries(s, "work"));
+    try expectEqualStrings("1\n", try s.read("work/f.txt"));
+}
+
+// ---- repositories of sha256 ----
+
+test "in a repository of sha256, a file of a branch without a commit is diffed against the empty tree" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try std.Io.Dir.cwd().createDirPath(s.io, try s.path("wide"));
+    var init: sandbox.exec.git.Run = .{
+        .git = &s.executors.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = try s.path("wide"),
+        .env = &s.harness_env,
+    };
+    // A git that can't make one is skipped.
+    if (!try init.succeeds(&.{ "init", "--quiet", "--object-format=sha256" })) return error.SkipZigTest;
+    const repo = try s.path("wide");
+    try expectEqualStrings("sha256\n", try s.git("wide", &.{ "rev-parse", "--show-object-format" }));
+    try s.write("wide/a.txt", "1\n2\n");
+    const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    try expectEqual(1, diff.hunks.len);
+    try expectEqualStrings("@@ -0,0 +1,2 @@", diff.hunks[0].header);
+    try expectEqual(.added, diff.hunks[0].lines[1].kind);
+    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = .{ .working = .{ .path = "a.txt" } } });
+    try expectEqual(2, whole.hunks[0].lines.len);
+}

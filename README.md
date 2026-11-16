@@ -96,13 +96,14 @@ further along than the shell.
   against a fake git that answers each effect on every `zig build test`, from the prefixes that
   reached something new, and fails on a point of the machine no round reached that the test
   does not accept.
-- **The executors** (`src/exec/`) run real git for the first slice of the app, one effect each:
+- **The executors** (`src/exec/`) run real git, one effect each:
   the app's saved state, the identity in git's global config, the status of a repository, the
-  top of a working tree, a new repository, a file of the working tree, the diff of a file with
+  top of a working tree, a new repository, a clone, the remote's URL, a file of the working tree, the diff of a file with
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit, throwing
   changes away, undoing a commit, fetch, pull and push with progress and cancelling, making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
-  cherry-picking, resetting to a commit, reverting a commit, stashing, restoring and dropping
+  cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
+  squashing commits, adding and removing a worktree, stashing, restoring and dropping
   the stash, making and deleting a tag, and resolving, continuing and giving up the conflicts
   these leave. A status names why files are conflicted
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). They are tested
@@ -123,10 +124,8 @@ further along than the shell.
 
 Not there yet:
 
-- **Executors for the other git operations**: cloning, the remote's URL,
-  worktrees, comparing branches, and reordering and squashing commits. The steps of such an
-  operation are ordered in the app core, but its git command is an effect without an
-  executor, which reaches the shell, and the shell can only fail it.
+- **Opening another worktree.** Worktrees are added and removed, but switching to one is an
+  effect without an executor, which reaches the shell, and the shell can only fail it.
 - **A file watcher.** A change made outside GitDesk shows when the shell says the app became
   active again ([ADR 0044](docs/adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)),
   or after the next operation.

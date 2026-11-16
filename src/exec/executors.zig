@@ -10,8 +10,8 @@
 //! runs with `GIT_OPTIONAL_LOCKS=0`, and a read takes no lock of the repository.
 //!
 //! An effect that acts on a repository runs in the working tree of the
-//! call's subject; `Git.Status`, `Git.TopLevel` and `Git.Init` name the
-//! folder they read or make.
+//! call's subject; `Git.Status`, `Git.TopLevel`, `Git.Init` and `Git.Clone`
+//! name the folder they read or make.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -30,6 +30,8 @@ pub const integrate = @import("integrate.zig");
 pub const branches = @import("branches.zig");
 pub const stash = @import("stash.zig");
 pub const tags = @import("tags.zig");
+pub const worktrees = @import("worktrees.zig");
+pub const rewrite = @import("rewrite.zig");
 
 pub const M = gitdesk.M;
 pub const t = gitdesk.types;
@@ -53,8 +55,10 @@ pub const routed = [_]M.Effect{
     .@"Git.TopLevel",
     .@"Git.Diff",
     .@"Git.Log",
-    // Changes of a working tree.
+    .@"Git.Compare",
+    // Changes of a working tree, and making one.
     .@"Git.Init",
+    .@"Git.Clone",
     .@"File.Write",
     .@"File.AppendLine",
     .@"Git.ResetIndex",
@@ -75,6 +79,9 @@ pub const routed = [_]M.Effect{
     .@"Git.Rebase",
     .@"Git.CherryPick",
     .@"Git.ResetMixed",
+    // Commits of the current branch written again.
+    .@"Git.Reorder",
+    .@"Git.Squash",
     // Branches, and a commit checked out without one.
     .@"Git.Branch",
     .@"Git.Switch",
@@ -86,7 +93,11 @@ pub const routed = [_]M.Effect{
     .@"Git.StashDrop",
     .@"Git.Tag",
     .@"Git.TagDelete",
-    // The remote.
+    // Worktrees.
+    .@"Git.WorktreeAdd",
+    .@"Git.WorktreeRemove",
+    // The remote, and its URL.
+    .@"Git.SetRemote",
     .@"Git.Fetch",
     .@"Git.Pull",
     .@"Git.Push",
@@ -117,6 +128,9 @@ pub const Executors = struct {
     routes: [routed.len]Host.Route,
 
     pub fn create(gpa: Allocator, options: Options) Allocator.Error!*Executors {
+        // `Host.routesOf` compares each effect with those before it: more branches than the
+        // compiler's default for this many effects.
+        @setEvalBranchQuota(routed.len * routed.len);
         const x = try gpa.create(Executors);
         errdefer gpa.destroy(x);
         var inherited = try git.Git.init(gpa, options.git, options.git_environment);
@@ -176,8 +190,10 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Status" => repositories.readStatus(work, request.repository),
         .@"Git.TopLevel" => repositories.topLevel(work, request.path),
         .@"Git.Init" => repositories.initialize(work, request.path),
+        .@"Git.Clone" => remote.clone(work, request),
         .@"Git.Diff" => changes.diff(work, request),
         .@"Git.Log" => changes.log(work, request),
+        .@"Git.Compare" => branches.compare(work, request.branch),
         .@"File.Write" => changes.writeFile(work, request),
         .@"File.AppendLine" => changes.appendLine(work, request),
         .@"Git.ResetIndex" => changes.resetIndex(work, request.path),
@@ -196,6 +212,8 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Rebase" => integrate.rebase(work, request.branch),
         .@"Git.CherryPick" => integrate.cherryPick(work, request),
         .@"Git.ResetMixed" => integrate.resetMixed(work, request.sha),
+        .@"Git.Reorder" => rewrite.reorder(work, request),
+        .@"Git.Squash" => rewrite.squash(work, request),
         .@"Git.Branch" => branches.create(work, request),
         .@"Git.Switch" => branches.switchTo(work, request.branch),
         .@"Git.BranchRename" => branches.rename(work, request),
@@ -205,6 +223,9 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.StashDrop" => stash.drop(work),
         .@"Git.Tag" => tags.create(work, request),
         .@"Git.TagDelete" => tags.delete(work, request),
+        .@"Git.WorktreeAdd" => worktrees.add(work, request),
+        .@"Git.WorktreeRemove" => worktrees.remove(work, request),
+        .@"Git.SetRemote" => remote.setRemote(work, request),
         .@"Git.Fetch" => remote.fetch(work, request),
         .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => remote.push(work, request),
@@ -283,4 +304,6 @@ test {
     _ = branches;
     _ = stash;
     _ = tags;
+    _ = worktrees;
+    _ = rewrite;
 }
