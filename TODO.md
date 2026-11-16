@@ -58,18 +58,16 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **Points the exploration's budget leaves out.** 14 points of `unreached` in
-  `test/simulation_test.zig` are reachable as far as anyone knows: copying a tag from the
-  branch's context menu, amending a commit (a pushed one among them), a prompt to check out a
-  commit or to remove a worktree that is turned off, a file that can't be restored, an
-  operation continued into a conflict again, a revert that stops at a conflict, and a form
-  that turns invalid under the dialog that confirms a rebase or a commit. The seed of the
-  test, 2, reaches 1397 of the 1506 points; seed 1 reaches 1388. Which of them a round reaches changes with any change to the app core, the
+- [ ] **Points the exploration's budget leaves out.** 22 points of `unreached` in
+  `test/simulation_test.zig` are reachable as far as anyone knows: copying a tag from a
+  worktree's context menu, amending a commit (a pushed one among them), a prompt to check out
+  a commit that is turned off, the dialogs that confirm undoing a commit and removing a
+  worktree, a commit undone, a revert that ends without a conflict, removing a worktree that
+  fails, an operation continued into a conflict again, and a form that turns invalid under
+  the dialog that confirms a rebase. The seed of the test, 2, reaches 1389 of the 1506
+  points. Which of them a round reaches changes with any change to the app core, the
   machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
-- [ ] **The fake git's stash pop.** It stops at a conflict in `app.js` by the seed alone, also
-  when the stash doesn't touch that file, and pops over a changed file that real git would
-  refuse to overwrite.
 
 ### Open questions
 
@@ -87,7 +85,11 @@ below them.
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`):
   - the fake keeps one stash, which a second push joins and a drop or a pop empties; git
     stacks them, so `Status.stash` stays true while an older one is left. Dropping with no
-    stash and deleting a tag that isn't there succeed in the fake and fail in git
+    stash and deleting a tag that isn't there succeed in the fake and fail in git. A merge, a
+    pull, a cherry-pick and a revert don't count as commits since the stash, so a pop after
+    one never conflicts with it
+  - publishing a branch the remote still has, after it was deleted here only, is never
+    rejected in the fake
   - the fake picks onto the current branch whatever `CherryPickRequest.branch` says, and
     ignores the strategy of a merge; a squash that conflicts is a `merge` there and
     `conflictsLeft` in git
@@ -109,8 +111,7 @@ below them.
   leave the repository between two states.
 - [ ] **Deleting a branch the remote already lost.** `Git.BranchDelete` deletes the branch of
   the remote unless the last fetch saw it gone. If the remote deleted it since, the push fails
-  with git's words and the local branch stays. The fake git's `Git.BranchDelete`
-  (`test/gitdesk_world.zig`) has no branch of the remote to delete or to refuse.
+  with git's words and the local branch stays.
 - [ ] **Continuing with nothing to commit.** A revert or a cherry-pick whose conflicts are all
   resolved to what the branch has leaves nothing to commit: `git revert --continue` fails, the
   operation still waits, and GitDesk offers no skip (`--skip`); only aborting ends it.

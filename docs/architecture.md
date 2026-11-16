@@ -320,15 +320,21 @@ messages. GitDesk's part of it:
   a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick or revert that waits with a
   conflicted file, or a conflicted file a stash pop left, with the stash kept.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
-  revert, a reorder, a squash and a stash pop stop at a conflict one time in three, by the
+  revert, a reorder and a squash stop at a conflict one time in three, by the
   seed, what the command names and how many commits the repository has, so the same command
   stops again until the history changes. The repository is then in the middle of a merge,
   rebase, cherry-pick or revert with a conflicted file, and a rebase or a cherry-pick may stop
-  once more when it is continued; a stash pop brings the rest of the stash back, leaves the
+  once more when it is continued. A stash pop is refused, and keeps the stash, when it would
+  overwrite a change of the working tree to a file the stash holds, or an untracked file in
+  the way. It stops at a conflict one time in three in a file of the stash that the index or
+  a commit since the stash changed too: it brings the rest of the stash back, leaves the
   conflicted file with no operation and keeps the stash. The fake's status names the operation
   as the executor does, `conflictsLeft` for the conflicts of the pop. Resolving a file,
   continuing, aborting and giving up go as in git, and a command that needs a repository at
   rest, or an index without conflicted files, fails while one waits or a file is conflicted.
+- **The branches of the remote.** The fake knows which branches the remote has. Deleting a
+  branch leaves the remote's unless the request asks for it; asked, the remote refuses one
+  time in three, which keeps the local branch.
 - **Commands that change the history and the working trees.** Amending, resetting to a commit,
   reordering and squashing write commits again, which then differ from the remote's; a commit
   is checked out detached; tags are made and deleted; worktrees are added, opened and removed,

@@ -46,28 +46,37 @@ const file_actions = [_]M.Action{
 };
 
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: copying a tag from the branch's context menu; amending a
-/// commit, a pushed one among them; a prompt to check out a commit or to
-/// remove a worktree that is turned off; a file that can't be restored; an
-/// operation continued into a conflict again, and a revert that stops at one;
-/// and a form that turns invalid under the dialog that confirms a rebase or a
-/// commit. A round may reach one: which of them a budget reaches changes with
-/// the app core, the machine, the simulator and the fake git.
+/// git from them: copying a tag from a worktree's context menu; amending a
+/// commit, a pushed one among them; a prompt to check out a commit that is
+/// turned off, and one to undo a commit or to remove a worktree that is turned
+/// on, with its dialog; a commit undone, and a revert that ends without a
+/// conflict; removing a worktree that fails; an operation continued into a
+/// conflict again; and a form that turns invalid under the dialog that
+/// confirms a rebase. A round may reach one: which of them a budget reaches
+/// changes with the app core, the machine, the simulator and the fake git.
 const unreached = [_]Point{
     .{ .view = .AmendRequiresForcePushDialog },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"commit.copyTag" } },
+    .{ .view = .ConfirmUndoCommitDialog },
+    .{ .view = .ConfirmRemoveWorktreeDialog },
+    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"commit.copyTag" } },
     .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.submit" } },
     .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.cancel" } },
+    .{ .action = .{ .view = .ConfirmUndoCommitDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .ConfirmUndoCommitDialog, .action = .@"dialog.cancel" } },
+    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.cancel" } },
     .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
     .{ .case = .{ .route = .@"Amend.Route", .case = 0 } },
+    .{ .case = .{ .route = .@"Prompt.UndoCommit", .case = 0 } },
+    .{ .case = .{ .route = .@"Prompt.RemoveWorktree", .case = 0 } },
     .{ .otherwise = .@"Prompt.CheckoutCommit" },
-    .{ .otherwise = .@"Prompt.RemoveWorktree" },
-    .{ .failed = .@"Git.RestoreFile" },
+    .{ .result = .@"Git.Revert" },
+    .{ .failed = .@"Git.WorktreeRemove" },
     .{ .ended = .@"Op.AmendCommit" },
-    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
+    .{ .ended = .@"Op.UndoCommit" },
+    .{ .ended = .@"Op.RevertCommit" },
     .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
     .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
 };
 
 /// Each of `actions` in each of `views`.

@@ -45,7 +45,11 @@ const Repo = struct {
     branch: []const u8 = "main",
     default: []const u8 = "main",
     branches: std.ArrayList([]const u8) = .empty,
+    /// The branches with an upstream on the remote, which the remote has.
     published: std.ArrayList([]const u8) = .empty,
+    /// The branches the remote has: those published, and those it keeps of a branch deleted or
+    /// renamed here.
+    remote_branches: std.ArrayList([]const u8) = .empty,
     ahead: u32 = 0,
     behind: u32 = 0,
     /// Commits on the remote that a fetch has not seen yet.
@@ -55,6 +59,10 @@ const Repo = struct {
     /// The changed paths in the index.
     staged: std.ArrayList([]const u8) = .empty,
     stash: std.ArrayList(t.Change) = .empty,
+    /// The files in which the last commit differs from the one the stash was made on: those the
+    /// commits made since changed, and those of the commits dropped since. A pop merges the
+    /// stash's changes of them with these.
+    since: std.ArrayList([]const u8) = .empty,
     /// The merge, rebase, cherry-pick or revert that waits, as git keeps it. Conflicted files
     /// without one are those a command left that is over, which the status names.
     operation: ?t.Operation = null,
@@ -94,7 +102,8 @@ const detached = "HEAD";
 /// A repository GitDesk knows whose folder is gone.
 const gone = "/r/gone";
 
-/// The file a command that stops at a conflict leaves conflicted.
+/// The file a command that stops at a conflict leaves conflicted, but for a stash pop, which
+/// leaves those of the stash conflicted that it merges with other changes.
 const conflicted = "app.js";
 
 /// The fake git, with the app core it is checked against.
@@ -153,6 +162,7 @@ pub const World = struct {
         const first = try world.add("/r/gitdesk-ux-test", true);
         try first.branches.append(world.w(), "feature-x");
         try first.published.append(world.w(), "feature-x");
+        try first.remote_branches.append(world.w(), "feature-x");
         try first.changes.append(world.w(), .{ .path = "app.js", .kind = .modified });
         try first.changes.append(world.w(), .{ .path = "notes.txt", .kind = .new });
         try first.worktrees.appendSlice(world.w(), &.{ "/r/wt-1", "/r/wt-2" });
@@ -190,6 +200,7 @@ pub const World = struct {
         if (one(r, 5)) {
             repo.remote = false;
             repo.published.clearRetainingCapacity();
+            repo.remote_branches.clearRetainingCapacity();
             for (repo.commits.items) |*c| c.pushed = false;
         }
         switch (r.uintLessThan(u8, 6)) {
@@ -218,7 +229,11 @@ pub const World = struct {
             }
             if (repo.remote and one(r, 2)) repo.unpushed_tags = 1;
         }
-        if (one(r, 2)) try repo.stash.append(a, .{ .path = "README.md", .kind = .modified });
+        if (one(r, 2)) {
+            try repo.stash.append(a, .{ .path = "README.md", .kind = .modified });
+            // A commit since the stash changed the file the stash holds.
+            if (one(r, 2)) try world.record(repo, "Edit the README", &.{.{ .path = "README.md", .kind = .modified }});
+        }
         if (one(r, 3)) repo.worktrees.clearRetainingCapacity();
         switch (r.uintLessThan(u8, 6)) {
             0 => repo.changes.clearRetainingCapacity(),
@@ -269,7 +284,10 @@ pub const World = struct {
         const repo = try world.w().create(Repo);
         repo.* = .{ .path = try world.keep(path), .remote = remote };
         try repo.branches.append(world.w(), "main");
-        if (remote) try repo.published.append(world.w(), "main");
+        if (remote) {
+            try repo.published.append(world.w(), "main");
+            try repo.remote_branches.append(world.w(), "main");
+        }
         try repo.commits.append(world.w(), .{ .sha = try world.sha(), .summary = "Initial commit", .pushed = remote });
         try world.repos.append(world.w(), repo);
         return repo;
@@ -328,6 +346,14 @@ pub const World = struct {
             try repo.changes.append(a, .{ .path = conflicted, .kind = .modified });
             if (operation == .conflictsLeft) try repo.applied.append(a, conflicted);
         }
+    }
+
+    /// Does a stash pop stop at a conflict in `file` of the stash? One time in three where the
+    /// index or the commits since the stash changed the file too, if git tracks it.
+    fn popConflicts(world: *const World, repo: *const Repo, file: t.Change) bool {
+        if (file.kind == .new) return false;
+        if (!has(repo.staged.items, file.path) and !has(repo.since.items, file.path)) return false;
+        return world.conflicts(repo, .@"Git.StashPop", file.path);
     }
 
     /// The command that runs stops at a conflict, as `stopAt` leaves it, and fails.
@@ -412,6 +438,22 @@ pub const World = struct {
         };
         try repo.commits.insert(world.w(), 0, made);
         repo.ahead += 1;
+        try sinceStash(world.w(), repo, committed);
+    }
+
+    /// A commit that changed `moved` was made or dropped: the last commit differs in them from the
+    /// one the stash was made on.
+    fn sinceStash(a: Allocator, repo: *Repo, moved: []const t.Change) !void {
+        if (repo.stash.items.len == 0) return;
+        for (moved) |file| {
+            if (!has(repo.since.items, file.path)) try repo.since.append(a, file.path);
+        }
+    }
+
+    /// The stash of `repo` is popped or dropped.
+    fn dropStash(repo: *Repo) void {
+        repo.stash.clearRetainingCapacity();
+        repo.since.clearRetainingCapacity();
     }
 
     // ---- the executor ----
@@ -598,6 +640,7 @@ pub const World = struct {
                         repo.behind = 1;
                     }
                     head.summary = try world.keep(request.summary);
+                    try sinceStash(world.w(), repo, committed.items);
                 } else try world.record(repo, request.summary, committed.items);
             },
             .@"Git.ResetHard" => {
@@ -634,6 +677,7 @@ pub const World = struct {
                 for (head.files) |file| {
                     if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
                 }
+                try sinceStash(world.w(), repo, head.files);
                 repo.ahead -|= 1;
             },
 
@@ -667,8 +711,7 @@ pub const World = struct {
                         if (!repo.remote) return world.fail("{s} has no remote", .{repo.path});
                         if (!has(repo.branches.items, request.branch))
                             return world.fail("no branch {s}", .{request.branch});
-                        if (!has(repo.published.items, request.branch))
-                            try repo.published.append(world.w(), try world.keep(request.branch));
+                        try publish(world.w(), repo, held(repo.branches.items, request.branch).?);
                         return;
                     },
                 }
@@ -701,13 +744,28 @@ pub const World = struct {
                 repo.branches.items[index] = to;
                 remove(&repo.published, from);
             },
+            // As the executor does: the current branch is left for the default branch first. With
+            // `deleteRemote` the remote's branch goes next, if the branch has one, and a remote
+            // that refuses, one time in three, keeps it and the local branch. Without it the
+            // remote keeps its branch.
             .@"Git.BranchDelete" => {
                 const repo = try world.subjectRepo(subject);
                 const branch = request.branch;
-                if (eql(branch, repo.default)) return world.fail("{s} is the default branch", .{branch});
-                if (!has(repo.branches.items, branch)) return world.fail("there is no branch named {s}", .{branch});
-                // GitHub Desktop switches to the default branch first.
-                if (eql(repo.branch, branch)) repo.branch = repo.default;
+                if (eql(branch, repo.default))
+                    return world.fail("{s} is the default branch, and is not deleted", .{branch});
+                if (!has(repo.branches.items, branch)) return world.fail("error: branch '{s}' not found", .{branch});
+                if (eql(repo.branch, branch)) {
+                    try world.merged(repo);
+                    repo.branch = repo.default;
+                }
+                if (request.deleteRemote and has(repo.published.items, branch)) {
+                    if (world.chance(repo, effect, branch) % 3 == 0) return world.fail(
+                        " ! [remote rejected] {s} (pre-receive hook declined)\n" ++
+                            "error: failed to push some refs to 'origin'",
+                        .{branch},
+                    );
+                    remove(&repo.remote_branches, branch);
+                }
                 remove(&repo.branches, branch);
                 remove(&repo.published, branch);
             },
@@ -795,6 +853,7 @@ pub const World = struct {
                     for (dropped.files) |file| {
                         if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
                     }
+                    try sinceStash(world.w(), repo, dropped.files);
                 }
                 repo.staged.clearRetainingCapacity();
             },
@@ -848,23 +907,56 @@ pub const World = struct {
                 try world.merged(repo);
                 try stashChanges(world.w(), repo);
             },
-            // A pop that conflicts brings the rest of the stash back, leaves the conflicted file
-            // with no operation, and keeps the stash.
+            // As in git, the stash's changes of tracked files are merged, and its untracked files
+            // restored, each on its own. The merge is refused where the working tree changed a
+            // file the stash holds beyond the index, and stops at a conflict, now and then, where
+            // the stash and the index or the commits since both changed one. A pop that conflicts
+            // brings the rest of the stash back and leaves the conflicted files with no
+            // operation. Untracked files are restored only if none is in the way. A pop that
+            // fails in any of these keeps the stash.
             .@"Git.StashPop" => {
                 const repo = try world.subjectRepo(subject);
                 try world.merged(repo);
                 if (repo.stash.items.len == 0) return world.fail("there is no stash", .{});
-                const stops = !changed(repo, conflicted) and world.conflicts(repo, effect, repo.stash.items[0].path);
-                if (stops) try stopAt(world.w(), repo, .conflictsLeft, 0);
-                for (repo.stash.items) |file| {
-                    if (changed(repo, file.path)) continue;
-                    try repo.changes.append(world.w(), file);
-                    if (stops) try repo.applied.append(world.w(), file.path);
+                const in_way = for (repo.stash.items) |file| {
+                    if (file.kind == .new and changed(repo, file.path)) break file.path;
+                } else null;
+                const overwritten = for (repo.stash.items) |file| {
+                    if (file.kind != .new and changed(repo, file.path) and !has(repo.staged.items, file.path))
+                        break file.path;
+                } else null;
+                const stops = overwritten == null and for (repo.stash.items) |file| {
+                    if (world.popConflicts(repo, file)) break true;
+                } else false;
+                if (stops) {
+                    repo.resolved.clearRetainingCapacity();
+                    repo.applied.clearRetainingCapacity();
                 }
-                if (stops) return world.fail("CONFLICT (content): Merge conflict in {s}", .{conflicted});
-                repo.stash.clearRetainingCapacity();
+                for (repo.stash.items) |file| {
+                    if (if (file.kind == .new) in_way != null else overwritten != null) continue;
+                    const conflicting = world.popConflicts(repo, file);
+                    if (conflicting and !has(repo.conflicts.items, file.path))
+                        try repo.conflicts.append(world.w(), file.path);
+                    // Giving the conflicts up sets back what the merge changed, a change in the
+                    // index before it among them, and keeps the untracked files.
+                    if (stops and file.kind != .new and (!changed(repo, file.path) or conflicting) and
+                        !has(repo.applied.items, file.path)) try repo.applied.append(world.w(), file.path);
+                    if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
+                }
+                if (overwritten == null and in_way == null and !stops) return dropStash(repo);
+                return world.fail("{s}{s}The stash entry is kept in case you need it again.", .{
+                    if (overwritten) |path| try world.w().print(
+                        "error: Your local changes to the following files would be overwritten by merge:\n\t{s}\n" ++
+                            "Please commit your changes or stash them before you merge.\nAborting\n",
+                        .{path},
+                    ) else "",
+                    if (in_way) |path| try world.w().print(
+                        "{s} already exists, no checkout\nerror: could not restore untracked files from stash\n",
+                        .{path},
+                    ) else "",
+                });
             },
-            .@"Git.StashDrop" => (try world.subjectRepo(subject)).stash.clearRetainingCapacity(),
+            .@"Git.StashDrop" => dropStash(try world.subjectRepo(subject)),
             .@"Git.Tag" => {
                 const repo = try world.subjectRepo(subject);
                 const target = commitOf(repo, request.sha) orelse
@@ -895,6 +987,13 @@ pub const World = struct {
     fn fetch(repo: *Repo) void {
         repo.behind += repo.remote_ahead;
         repo.remote_ahead = 0;
+    }
+
+    /// The branch `branch` of `repo`, which lives as long as the world, is pushed to the remote
+    /// and has its upstream there.
+    fn publish(a: Allocator, repo: *Repo, branch: []const u8) !void {
+        if (!has(repo.published.items, branch)) try repo.published.append(a, branch);
+        if (!has(repo.remote_branches.items, branch)) try repo.remote_branches.append(a, branch);
     }
 
     fn pushed(repo: *Repo) void {
@@ -1047,7 +1146,7 @@ pub const World = struct {
             },
             // The changes are stashed, or the stash is dropped.
             7 => if (repo.stash.items.len != 0) {
-                repo.stash.clearRetainingCapacity();
+                dropStash(repo);
             } else if (repo.conflicts.items.len == 0) {
                 try stashChanges(w_, repo);
             },
@@ -1079,7 +1178,7 @@ pub const World = struct {
             12 => if (!repo.remote) {
                 repo.remote = true;
             } else if (has(repo.branches.items, repo.branch) and !has(repo.published.items, repo.branch)) {
-                try repo.published.append(w_, repo.branch);
+                try publish(w_, repo, repo.branch);
             },
             // A branch of its own, which the remote doesn't have yet.
             else => if (repo.conflicts.items.len == 0) {
