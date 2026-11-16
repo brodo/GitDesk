@@ -1574,6 +1574,16 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.BranchRename", .request = t.RenameBranchRequest },
         .{ .name = .@"Git.BranchDelete", .request = t.DeleteBranchRequest },
         .{ .name = .@"Git.CheckoutDetached", .request = t.Commit },
+        // ---- bringing commits from one place to another, and setting a branch back ----
+        .{ .name = .@"Git.Merge", .request = t.MergeRequest },
+        .{ .name = .@"Git.Rebase", .request = t.Branch },
+        .{ .name = .@"Git.CherryPick", .request = t.CherryPickRequest },
+        .{ .name = .@"Git.ResetMixed", .request = t.Commit },
+        // ---- the stash, and tags ----
+        .{ .name = .@"Git.StashPush" },
+        .{ .name = .@"Git.StashDrop" },
+        .{ .name = .@"Git.Tag", .request = t.TagRequest },
+        .{ .name = .@"Git.TagDelete", .request = t.Tags },
         // ---- the remote ----
         .{ .name = .@"Git.Fetch", .request = t.Branch, .progress = t.Progress },
         .{ .name = .@"Git.Pull", .request = t.Branch, .progress = t.Progress },
@@ -1590,17 +1600,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Worktree.Open", .request = t.Worktree },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
-        .{ .name = .@"Git.Merge", .request = t.MergeRequest },
-        .{ .name = .@"Git.Rebase", .request = t.Branch },
-        .{ .name = .@"Git.CherryPick", .request = t.CherryPickRequest },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
-        .{ .name = .@"Git.StashPush" },
-        .{ .name = .@"Git.StashDrop" },
-        .{ .name = .@"Git.ResetMixed", .request = t.Commit },
         .{ .name = .@"Git.Reorder", .request = t.CommitsOnto },
         .{ .name = .@"Git.Squash", .request = t.SquashRequest },
-        .{ .name = .@"Git.Tag", .request = t.TagRequest },
-        .{ .name = .@"Git.TagDelete", .request = t.Tags },
     },
     .tasks = &.{
         // Fetch the tracking remote in the background (the host starts it on a timer). Never

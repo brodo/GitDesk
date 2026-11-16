@@ -87,6 +87,9 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
       `Git.ResolveFile`, `Git.Continue`, `Git.Abort`
     - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
       `Git.CheckoutDetached` for a commit without a branch
+    - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
+      `Git.Rebase`, `Git.CherryPick`, `Git.ResetMixed`
+    - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
     - the remote: `Git.Fetch`, `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
 - shell
@@ -98,8 +101,7 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
   - An effect without an executor is the shell's: that is the host's rule. The git commands that
     have none yet reach the shell this way, one effect each and followed by `Git.Status`, and a
     shell fails them with `gd_fail` and `Shell.Unsupported`. They are cloning (`Git.Clone`), the
-    remote's URL, worktrees, merging, rebasing, cherry-picking, comparing, stashing and
-    dropping the stash, resetting to a commit, reordering and squashing commits, and tags
+    remote's URL, worktrees, comparing, and reordering and squashing commits
     ([TODO.md](../TODO.md)).
 - none
   - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
@@ -181,6 +183,17 @@ How an executor works:
   the default branch is not deleted. Asked to, it deletes the branch of the remote its upstream
   names first, if the last fetch saw it there, so a remote that refuses leaves the local branch
   as it was.
+- **Merging, rebasing and cherry-picking.** A merge fast-forwards when it can and else makes a
+  merge commit with git's message. Squashing commits the changes of the branch as one commit
+  with git's message, and commits nothing if they are in already; one that stops at a conflict
+  leaves `conflictsLeft`, since git keeps no merge to continue. A rebase is refused while the
+  working tree has changes. A cherry-pick switches to its branch first and picks the commits
+  in the order given. Each stops at a conflict as a revert does, and the status names it.
+  Resetting to a commit keeps the changes in the working tree.
+- **The stash and tags.** Stashing takes every change, untracked files too, and leaves ignored
+  ones; git stacks stashes, and dropping or restoring takes the newest. A tag is annotated,
+  with an empty message, so a push takes it along; deleting a tag deletes it here, not on the
+  remote.
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
   last commit has is restored from it, and a new one deleted, as the status the model holds
   says. Single lines and hunks can't be discarded yet.

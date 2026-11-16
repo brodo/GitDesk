@@ -546,6 +546,41 @@ test "a branch is created and checked out, renamed, refused a switch, and delete
     try expectEqual(1, deleted.status.changes.len);
 }
 
+test "a merge that stops at a conflict opens the conflicts, and is continued once a side is taken" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    _ = try c.addRepository(repo);
+    const dialog = try c.send(.@"branch.merge.open", {});
+    try expectEqual(.MergeDialog, dialog.view);
+    _ = try c.edit(.{ .MergeDialog = .{ .branch = "topic", .mergeOrSquash = .merge } });
+    const stopped = try c.send(.@"dialog.submit", {});
+    try expectEqual(.ConflictsDialog, stopped.view);
+    try expectEqualStrings("Git.MergeConflict", stopped.failed.?);
+    try expectEqual(.merge, stopped.status.operation.?);
+    try expectEqualStrings("a.txt", stopped.view_model.ConflictsDialog.conflicts.?[0]);
+    try expect(!stopped.can(.@"operation.continue"));
+
+    const resolved = try c.send(.@"conflict.useTheirs", .{ .path = "a.txt" });
+    try expectEqual(0, resolved.status.conflicts.len);
+    try expect(resolved.can(.@"operation.continue"));
+    const continued = try c.send(.@"operation.continue", {});
+    try expectEqual(null, continued.failed);
+    try expectEqual(null, continued.status.operation);
+    try expectEqualStrings("Merge branch 'topic'", continued.status.commits[0].summary);
+    try expectEqualStrings("theirs\n", try s.read("work/a.txt"));
+}
+
 test "a git command that is told to stop is killed" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -573,4 +608,53 @@ test "a git command that is told to stop is killed" {
     const took = began.durationTo(Io.Clock.awake.now(s.io));
     try expect(took.toSeconds() < 20);
     try expect(stopper.asked.load(.acquire) >= 4);
+}
+
+test "the changes are stashed and the stash dropped; a commit is tagged and its tag deleted" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/new.txt", "new\n");
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    try expectEqual(2, (try c.addRepository(repo)).status.changes.len);
+
+    // Stashed, the untracked file too.
+    const stashed = try c.send(.@"changes.stashAll", {});
+    try expectEqual(null, stashed.failed);
+    try expectEqual(.ChangesView, stashed.view);
+    try expect(stashed.status.stash);
+    try expectEqual(0, stashed.status.changes.len);
+    try expect(!try s.exists("work/new.txt"));
+
+    // Dropped from the stash view, after the prompt if it asks.
+    try expectEqual(.StashView, (try c.send(.@"stash.show", {})).view);
+    const asked = try c.send(.@"stash.discard", {});
+    const dropped = if (asked.view == .ConfirmDiscardStashDialog) try c.send(.@"dialog.submit", {}) else asked;
+    try expectEqual(null, dropped.failed);
+    try expectEqual(.ChangesView, dropped.view);
+    try expect(!dropped.status.stash);
+    try expectEqualStrings("", try s.git("work", &.{ "stash", "list" }));
+
+    // Tagged from the commit's menu in the history, and the tag deleted there.
+    const sha = (try c.send(.@"view.history", {})).status.commits[0].sha;
+    _ = try c.send(.@"commit.contextMenu", .{ .sha = sha });
+    try expectEqual(.CreateTagDialog, (try c.send(.@"commit.createTag", {})).view);
+    _ = try c.edit(.{ .CreateTagDialog = .{ .name = "v1.0" } });
+    const tagged = try c.send(.@"dialog.submit", {});
+    try expectEqual(null, tagged.failed);
+    try expectEqualStrings("v1.0", tagged.status.commits[0].tags[0]);
+    try expectEqualStrings("tag\n", try s.git("work", &.{ "cat-file", "-t", "v1.0" }));
+
+    _ = try c.send(.@"commit.contextMenu", .{ .sha = sha });
+    try expectEqual(.ConfirmDeleteTagDialog, (try c.send(.@"tag.delete", {})).view);
+    const untagged = try c.send(.@"dialog.submit", {});
+    try expectEqual(null, untagged.failed);
+    try expectEqual(0, untagged.status.commits[0].tags.len);
+    try expectEqualStrings("", try s.git("work", &.{ "tag", "--list" }));
 }

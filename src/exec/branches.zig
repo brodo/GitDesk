@@ -75,7 +75,7 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
 }
 
 /// The current branch, or null when HEAD is detached. A branch without a commit is current too.
-fn currentBranch(work: *Work) !?[]const u8 {
+pub fn currentBranch(work: *Work) !?[]const u8 {
     const output = try work.run.exec(&.{ "symbolic-ref", "--quiet", "--short", "HEAD" });
     if (output.code != 0) return null;
     return std.mem.trimEnd(u8, output.stdout, "\r\n");

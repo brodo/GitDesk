@@ -634,6 +634,335 @@ test "a published branch is deleted on the remote too when asked, and renaming o
     try expectEqual(2, (try s.status(repo)).published.len);
 }
 
+// ---- merging, rebasing, cherry-picking and resetting ----
+
+/// How many parents the commit `rev` of the repository `name` has.
+fn parentsOf(s: *Sandbox, name: []const u8, rev: []const u8) !usize {
+    const line = try s.git(name, &.{ "show", "--no-patch", "--format=%P", rev });
+    var parents = std.mem.tokenizeAny(u8, line, " \n");
+    var n: usize = 0;
+    while (parents.next()) |_| n += 1;
+    return n;
+}
+
+/// Makes the commit of `file` with `data` on the branch `branch` of the repository `name`, and
+/// goes back to the branch that was current.
+fn commitOn(
+    s: *Sandbox,
+    name: []const u8,
+    branch: []const u8,
+    file: []const u8,
+    data: []const u8,
+    summary: []const u8,
+) !void {
+    const current = std.mem.trimEnd(u8, try s.git(name, &.{ "branch", "--show-current" }), "\n");
+    _ = try s.git(name, &.{ "switch", "--quiet", branch });
+    try s.commitFile(name, file, data, summary);
+    _ = try s.git(name, &.{ "switch", "--quiet", current });
+}
+
+test "a merge fast-forwards or makes a merge commit, and one that stops at a conflict is continued or aborted" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try commitOn(s, "work", "topic", "b.txt", "b\n", "Add b on topic");
+
+    // The current branch has no commit of its own: it moves to the other, and then is up to date.
+    try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    try expectEqualStrings(try revParse(s, "work", "topic"), try revParse(s, "work", "main"));
+    try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    try expectEqual(2, (try s.status(repo)).totalCommits);
+
+    // Both have commits of their own: a merge commit with git's message, and a new file comes along.
+    try s.commitFile("work", "c.txt", "c\n", "Add c on main");
+    try commitOn(s, "work", "topic", "d.txt", "d\n", "Add d on topic");
+    try s.write("work/notes.txt", "notes\n");
+    try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    const merged = try s.status(repo);
+    try expectEqual(null, merged.operation);
+    try expectEqual(5, merged.totalCommits);
+    try expectEqualStrings("Merge branch 'topic'", merged.commits[0].summary);
+    try expectEqual(2, try parentsOf(s, "work", "HEAD"));
+    try expectChanges(&.{.{ .path = "notes.txt", .kind = .new }}, merged.changes);
+    try expectEqualStrings("d\n", try s.read("work/d.txt"));
+    try s.remove("work/notes.txt");
+
+    // Both changed the same line: the merge stops and waits as a merge, and is given up.
+    try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    const before = try revParse(s, "work", "HEAD");
+    const cause = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    try expect(std.mem.find(u8, cause, "CONFLICT") != null);
+    const stopped = try s.status(repo);
+    try expectEqual(.merge, stopped.operation.?);
+    try expectEqual(1, stopped.conflicts.len);
+    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    // Another merge doesn't start while one waits.
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqual(0, aborted.changes.len);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("ours\n", try s.read("work/a.txt"));
+
+    // Again, resolved and continued: a merge commit with the side taken.
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    const resolved = try s.status(repo);
+    try expectEqual(.merge, resolved.operation.?);
+    try expectEqual(0, resolved.conflicts.len);
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqual(0, continued.changes.len);
+    try expectEqualStrings("Merge branch 'topic'", continued.commits[0].summary);
+    try expectEqual(2, try parentsOf(s, "work", "HEAD"));
+    try expectEqualStrings("theirs\n", try s.read("work/a.txt"));
+
+    // A branch that is not there, a name that looks like an option, and a change the merge would overwrite.
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "nowhere", .strategy = .merge });
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "--abort", .strategy = .merge });
+    try commitOn(s, "work", "topic", "a.txt", "theirs again\n", "Change a on topic again");
+    try s.write("work/a.txt", "a, changed\n");
+    const blocked = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
+    try expect(std.mem.find(u8, blocked, "would be overwritten") != null);
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
+}
+
+test "a squash merge makes one commit of the changes of a branch, none when they are in, and may leave conflicts" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try commitOn(s, "work", "topic", "b.txt", "b\n", "Add b on topic");
+    try commitOn(s, "work", "topic", "c.txt", "c\n", "Add c on topic");
+    try s.commitFile("work", "d.txt", "d\n", "Add d on main");
+
+    try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
+    const squashed = try s.status(repo);
+    try expectEqual(null, squashed.operation);
+    try expectEqual(0, squashed.changes.len);
+    try expectEqual(3, squashed.totalCommits);
+    try expect(std.mem.startsWith(u8, squashed.commits[0].summary, "Squashed commit"));
+    try expectEqual(1, try parentsOf(s, "work", "HEAD"));
+    try expectEqualStrings("b\n", try s.read("work/b.txt"));
+    try expectEqualStrings("c\n", try s.read("work/c.txt"));
+    try expect(!try s.exists("work/.git/SQUASH_MSG"));
+
+    // The changes are in already: nothing is committed.
+    try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
+    try expectEqual(3, (try s.status(repo)).totalCommits);
+
+    // A squash that conflicts leaves the conflicts and no operation git continues; they are given up.
+    try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    const before = try revParse(s, "work", "HEAD");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
+    const stopped = try s.status(repo);
+    try expectEqual(.conflictsLeft, stopped.operation.?);
+    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    try s.call(.@"Git.Abort", repo, {});
+    const given_up = try s.status(repo);
+    try expectEqual(null, given_up.operation);
+    try expectEqual(0, given_up.changes.len);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("ours\n", try s.read("work/a.txt"));
+
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "nowhere", .strategy = .squash });
+}
+
+test "a rebase writes the commits of the branch again on top of another, and one that stops is continued or aborted" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b on topic");
+    try commitOn(s, "work", "main", "c.txt", "c\n", "Add c on main");
+
+    try s.call(.@"Git.Rebase", repo, .{ .branch = "main" });
+    const rebased = try s.status(repo);
+    try expectEqual(null, rebased.operation);
+    try expectEqualStrings("topic", rebased.branch);
+    try expectEqual(3, rebased.totalCommits);
+    try expectEqualStrings("Add b on topic", rebased.commits[0].summary);
+    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
+
+    // The merge strategy `rebase` does the same.
+    try commitOn(s, "work", "main", "d.txt", "d\n", "Add d on main");
+    try s.call(.@"Git.Merge", repo, .{ .branch = "main", .strategy = .rebase });
+    try expectEqual(4, (try s.status(repo)).totalCommits);
+    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
+
+    // A change of the working tree: git refuses, and nothing changes.
+    try commitOn(s, "work", "main", "e.txt", "e\n", "Add e on main");
+    try s.write("work/b.txt", "b, changed\n");
+    const refused = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+    try expect(std.mem.find(u8, refused, "unstaged changes") != null);
+    try expectEqual(4, (try s.status(repo)).totalCommits);
+    try expectEqualStrings("b, changed\n", try s.read("work/b.txt"));
+    _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
+
+    // Two commits that conflict: the rebase stops at the first and waits as a rebase; continued, it
+    // stops at the second, and continued once more, it is done.
+    try commitOn(s, "work", "main", "a.txt", "main 1\n", "Change a on main");
+    try s.commitFile("work", "a.txt", "topic 1\n", "First change of a on topic");
+    try s.commitFile("work", "a.txt", "topic 2\n", "Second change of a on topic");
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+    const first = try s.status(repo);
+    try expectEqual(.rebase, first.operation.?);
+    try expectEqualStrings("a.txt", first.conflicts[0]);
+    try s.write("work/a.txt", "main 1, topic 1\n");
+    _ = try s.git("work", &.{ "add", "a.txt" });
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    const second = try s.status(repo);
+    try expectEqual(.rebase, second.operation.?);
+    try expectEqualStrings("a.txt", second.conflicts[0]);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqual(0, continued.changes.len);
+    try expectEqualStrings("topic", continued.branch);
+    try expectEqualStrings("topic 2\n", try s.read("work/a.txt"));
+    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~3"));
+
+    // Stopped again, and given up: the branch is as it was.
+    try commitOn(s, "work", "main", "a.txt", "main 2\n", "Change a on main again");
+    const before = try revParse(s, "work", "HEAD");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "main", .strategy = .rebase });
+    try expectEqual(.rebase, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqual(0, aborted.changes.len);
+    try expectEqualStrings("topic", aborted.branch);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("topic 2\n", try s.read("work/a.txt"));
+
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "nowhere" });
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "--abort" });
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+}
+
+test "commits are picked onto the current branch or another, in the order given, and a pick that stops waits" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "release" });
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try commitOn(s, "work", "topic", "b.txt", "b\n", "Add b");
+    try commitOn(s, "work", "topic", "c.txt", "c\n", "Add c");
+    const b = try revParse(s, "work", "topic~1");
+    const c = try revParse(s, "work", "topic");
+
+    // Onto the current branch.
+    try s.call(.@"Git.CherryPick", repo, .{ .shas = &.{ b, c }, .branch = "main" });
+    const picked = try s.status(repo);
+    try expectEqual(null, picked.operation);
+    try expectEqualStrings("main", picked.branch);
+    try expectEqual(3, picked.totalCommits);
+    try expectEqualStrings("Add c", picked.commits[0].summary);
+    try expectEqualStrings("Add b", picked.commits[1].summary);
+
+    // Onto another branch, which is checked out first.
+    try s.call(.@"Git.CherryPick", repo, .{ .shas = &.{c}, .branch = "release" });
+    const onto = try s.status(repo);
+    try expectEqualStrings("release", onto.branch);
+    try expectEqual(2, onto.totalCommits);
+    try expectEqualStrings("Add c", onto.commits[0].summary);
+    try expect(try s.exists("work/c.txt"));
+    try expect(!try s.exists("work/b.txt"));
+
+    // Two commits, the first of which conflicts: it waits as a cherry-pick, and continued, the
+    // second is picked too.
+    try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
+    try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic");
+    const x = try revParse(s, "work", "topic~1");
+    const e = try revParse(s, "work", "topic");
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on release");
+    const cause = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{ x, e }, .branch = "release" });
+    try expect(std.mem.find(u8, cause, "could not apply") != null);
+    const stopped = try s.status(repo);
+    try expectEqual(.cherryPick, stopped.operation.?);
+    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqual(0, continued.changes.len);
+    try expectEqualStrings("Add e on topic", continued.commits[0].summary);
+    try expectEqualStrings("Change a on topic", continued.commits[1].summary);
+    try expectEqualStrings("theirs\n", try s.read("work/a.txt"));
+    try expectEqualStrings("e\n", try s.read("work/e.txt"));
+
+    // Stopped again, and given up: the branch is as it was.
+    try s.commitFile("work", "a.txt", "ours again\n", "Change a on release again");
+    const before = try revParse(s, "work", "HEAD");
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{x}, .branch = "release" });
+    try expectEqual(.cherryPick, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqual(0, aborted.changes.len);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("ours again\n", try s.read("work/a.txt"));
+
+    // A commit whose changes the branch has: nothing to commit, and the pick waits with no
+    // conflict; it can't be continued, only given up.
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{e}, .branch = "release" });
+    const empty = try s.status(repo);
+    try expectEqual(.cherryPick, empty.operation.?);
+    try expectEqual(0, empty.conflicts.len);
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    try s.call(.@"Git.Abort", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+
+    // A commit that is not there, one that looks like an option, and a branch that is not there.
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{
+        .shas = &.{"0000000000000000000000000000000000000000"},
+        .branch = "release",
+    });
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{"--abort"}, .branch = "release" });
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{c}, .branch = "nowhere" });
+    try expectEqualStrings("release", (try s.status(repo)).branch);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+}
+
+test "a reset sets the branch back to a commit, and what the commits after it changed is a change again" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "2\n", "Second");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+
+    try s.call(.@"Git.ResetMixed", repo, .{ .sha = first });
+    const reset = try s.status(repo);
+    try expectEqual(1, reset.totalCommits);
+    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "b.txt", .kind = .new },
+    }, reset.changes);
+    try expectEqualStrings("2\n", try s.read("work/a.txt"));
+    // Nothing is in the index.
+    _ = try s.git("work", &.{ "diff", "--cached", "--quiet" });
+
+    _ = try s.expectFailure(.@"Git.ResetMixed", repo, .{ .sha = "0000000000000000000000000000000000000000" });
+    _ = try s.expectFailure(.@"Git.ResetMixed", repo, .{ .sha = "--hard" });
+    try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("2\n", try s.read("work/a.txt"));
+}
+
 // ---- the app's state and git's global config ----
 
 test "the first start has no state; the identity is written to git's global config" {
@@ -1023,4 +1352,159 @@ test "a git that is not at the path the settings name is not found" {
     s.executors = try sandbox.exec.Executors.create(s.gpa, options);
     const cause = try s.expectFailure(.@"Git.Status", null, .{ .repository = repo });
     try expect(std.mem.find(u8, cause, "nowhere") != null);
+}
+
+// ---- the stash and tags ----
+
+/// How many stashes the repository `name` has.
+fn stashCount(s: *Sandbox, name: []const u8) !usize {
+    return std.mem.count(u8, try s.git(name, &.{ "stash", "list" }), "\n");
+}
+
+/// The tags of the repository `name`, one a line, sorted by name.
+fn tagList(s: *Sandbox, name: []const u8) ![]const u8 {
+    return s.git(name, &.{ "tag", "--list" });
+}
+
+test "stashing puts every change away, untracked files too, and restoring or dropping it ends it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", ".gitignore", "*.log\n", "Ignore logs");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/b.txt", "b, added\n");
+    _ = try s.git("work", &.{ "add", "b.txt" });
+    try s.write("work/new.txt", "new\n");
+    try s.write("work/build.log", "ignored\n");
+
+    try s.call(.@"Git.StashPush", repo, {});
+    const stashed = try s.status(repo);
+    try expect(stashed.stash);
+    try expectEqual(0, stashed.changes.len);
+    try expectEqualStrings("a\n", try s.read("work/a.txt"));
+    try expect(!try s.exists("work/new.txt"));
+    // An ignored file is no change, and stays.
+    try expect(try s.exists("work/build.log"));
+
+    // Restored, the untracked file comes back with the rest.
+    try s.call(.@"Git.StashPop", repo, {});
+    const restored = try s.status(repo);
+    try expect(!restored.stash);
+    try expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "b.txt", .kind = .modified },
+        .{ .path = "new.txt", .kind = .new },
+    }, restored.changes);
+
+    // Without a change, stashing makes no stash.
+    try s.call(.@"Git.StashPush", repo, {});
+    try s.call(.@"Git.StashPush", repo, {});
+    try expectEqual(1, try stashCount(s, "work"));
+
+    // Dropped, the changes are gone; once there is no stash, there is nothing to drop.
+    try s.call(.@"Git.StashDrop", repo, {});
+    const dropped = try s.status(repo);
+    try expect(!dropped.stash);
+    try expectEqual(0, dropped.changes.len);
+    try expectEqualStrings("b\n", try s.read("work/b.txt"));
+    const none = try s.expectFailure(.@"Git.StashDrop", repo, {});
+    try expect(std.mem.find(u8, none, "No stash entries") != null);
+}
+
+test "git keeps the stashes one above the other, and dropping one leaves those below it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/a.txt", "first\n");
+    try s.call(.@"Git.StashPush", repo, {});
+    try s.write("work/a.txt", "second\n");
+    try s.call(.@"Git.StashPush", repo, {});
+    try expectEqual(2, try stashCount(s, "work"));
+
+    try s.call(.@"Git.StashDrop", repo, {});
+    try expect((try s.status(repo)).stash);
+    try s.call(.@"Git.StashPop", repo, {});
+    try expectEqualStrings("first\n", try s.read("work/a.txt"));
+    try expect(!(try s.status(repo)).stash);
+}
+
+test "conflicted files can't be stashed, and the conflicts stay" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.gitFails("work", &.{ "merge", "--quiet", "topic" });
+
+    _ = try s.expectFailure(.@"Git.StashPush", repo, {});
+    const after = try s.status(repo);
+    try expect(!after.stash);
+    try expectEqual(.merge, after.operation.?);
+    try expectEqual(1, after.conflicts.len);
+}
+
+test "a commit is tagged with an annotated tag, and tags are deleted here only" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    const first = try revParse(s, "work", "HEAD");
+    try s.commitFile("work", "a.txt", "2\n", "Second");
+    const second = try revParse(s, "work", "HEAD");
+
+    try s.call(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = first });
+    try s.call(.@"Git.Tag", repo, .{ .name = "release/v2", .sha = second });
+    const tagged = try s.status(repo);
+    try expectEqual(1, tagged.commits[0].tags.len);
+    try expectEqualStrings("release/v2", tagged.commits[0].tags[0]);
+    try expectEqualStrings("v1.0", tagged.commits[1].tags[0]);
+    try expectEqualStrings("tag\n", try s.git("work", &.{ "cat-file", "-t", "v1.0" }));
+    try expectEqualStrings(first, try revParse(s, "work", "v1.0^{commit}"));
+
+    // A name that is taken, one git doesn't allow, one that looks like an option and a commit that isn't there.
+    const taken = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = second });
+    try expect(std.mem.find(u8, taken, "already exists") != null);
+    _ = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "two..dots", .sha = second });
+    _ = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "--list", .sha = second });
+    _ = try s.expectFailure(.@"Git.Tag", repo, .{ .name = "v3", .sha = "0000000000000000000000000000000000000000" });
+    try expectEqualStrings("release/v2\nv1.0\n", try tagList(s, "work"));
+    try expectEqualStrings(first, try revParse(s, "work", "v1.0^{commit}"));
+
+    // Both tags of a commit go at once.
+    _ = try s.git("work", &.{ "tag", "v2.0", second });
+    try s.call(.@"Git.TagDelete", repo, .{ .tags = &.{ "release/v2", "v2.0" } });
+    try expectEqualStrings("v1.0\n", try tagList(s, "work"));
+    try expectEqual(0, (try s.status(repo)).commits[0].tags.len);
+
+    // A tag that is not there fails, once the others are deleted; a name that looks like an option is a name.
+    const missing = try s.expectFailure(.@"Git.TagDelete", repo, .{ .tags = &.{ "v1.0", "nowhere" } });
+    try expect(std.mem.find(u8, missing, "not found") != null);
+    try expectEqualStrings("", try tagList(s, "work"));
+    _ = try s.expectFailure(.@"Git.TagDelete", repo, .{ .tags = &.{"--list"} });
+}
+
+test "a push takes a new tag along, and deleting it leaves the remote's" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
+
+    try s.call(.@"Git.Tag", repo, .{ .name = "v1.0", .sha = try revParse(s, "work", "HEAD") });
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
+    try expectEqualStrings("v1.0\n", try tagList(s, "origin.git"));
+
+    try s.call(.@"Git.TagDelete", repo, .{ .tags = &.{"v1.0"} });
+    try expectEqualStrings("", try tagList(s, "work"));
+    try expectEqualStrings("v1.0\n", try tagList(s, "origin.git"));
 }

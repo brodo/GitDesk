@@ -81,10 +81,32 @@ below them.
 - [ ] **Executors for the other git operations.** Their steps are ordered in the app core, but
   these effects have no executor, so they reach the shell, which can only fail them:
   `Git.Clone`, `Git.SetRemote`, `Worktree.Open`, `Git.WorktreeAdd`, `Git.WorktreeRemove`,
-  `Git.Merge`, `Git.Rebase`, `Git.CherryPick`, `Git.Compare`, `Git.StashPush`,
-  `Git.StashDrop`, `Git.ResetMixed`, `Git.Reorder`, `Git.Squash`, `Git.Tag` and
-  `Git.TagDelete`. Each is one effect. A shell fails each with `Shell.Unsupported`, which the
-  core words as "Couldn't do this: GitDesk can't do this here.": the words name no command.
+  `Git.Compare`, `Git.Reorder` and `Git.Squash`. Each is one effect. A shell fails each with
+  `Shell.Unsupported`, which the core words as "Couldn't do this: GitDesk can't do this
+  here.": the words name no command.
+- [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`):
+  - the fake keeps one stash, which a second push joins and a drop or a pop empties; git
+    stacks them, so `Status.stash` stays true while an older one is left. Dropping with no
+    stash and deleting a tag that isn't there succeed in the fake and fail in git
+  - the fake picks onto the current branch whatever `CherryPickRequest.branch` says, and
+    ignores the strategy of a merge; a squash that conflicts is a `merge` there and
+    `conflictsLeft` in git
+  - the fake rebases over changes of the working tree, which git refuses, and refuses a reset
+    while an operation waits, which git does and so ends the operation
+- [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
+  current branch; `git stash` and the status count the stashes of the whole repository. A
+  stash of a branch needs a decision, and a stash message that names the branch.
+- [ ] **The diff of the stash shows no new file.** A stash holds its untracked files in a third
+  parent, which the diff of the stash doesn't read (`src/exec/changes.zig`).
+- [ ] **The order of cherry-picked commits.** They are picked in the order of
+  `CherryPickRequest.shas`, which nothing says is oldest first; a selection sent newest first
+  conflicts or fails.
+- [ ] **A squash that conflicts** leaves the conflicts and no operation: once they are
+  resolved the user commits the changes, and git's `SQUASH_MSG` stays behind.
+- [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
+  first, as a switch of branches does.
+- [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
+  leave the repository between two states.
 - [ ] **Deleting a branch the remote already lost.** `Git.BranchDelete` deletes the branch of
   the remote unless the last fetch saw it gone. If the remote deleted it since, the push fails
   with git's words and the local branch stays. The fake git's `Git.BranchDelete`
