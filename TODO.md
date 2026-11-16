@@ -43,16 +43,13 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **Points the exploration's budget leaves out.** 37 points of `unreached` in
-  `test/simulation_test.zig` are reachable as far as anyone knows: actions of the worktree's
-  context menu that need an unpublished, behind or diverged branch, amending a commit (a pushed
-  one among them), a revert that succeeds, fails or stops at a conflict, continuing an
-  operation into a conflict again, a form that turns invalid under the dialog that confirms a
-  rebase or a commit, a write that fails while a repository is created, two prompts turned
-  off, checking out a commit and removing a worktree with their dialogs, copying a tag from two
-  context menus, and a file restored. The seed of the test reaches 1388 of the 1506 points;
-  seeds 2 to 4 reach 1397, 1399 and 1390, and reach the checkout of a commit and the removal
-  of a worktree. Which of them a round reaches changes with any change to the app core, the
+- [ ] **Points the exploration's budget leaves out.** 14 points of `unreached` in
+  `test/simulation_test.zig` are reachable as far as anyone knows: copying a tag from the
+  branch's context menu, amending a commit (a pushed one among them), a prompt to check out a
+  commit or to remove a worktree that is turned off, a file that can't be restored, an
+  operation continued into a conflict again, a revert that stops at a conflict, and a form
+  that turns invalid under the dialog that confirms a rebase or a commit. The seed of the
+  test, 2, reaches 1397 of the 1506 points; seed 1 reaches 1388. Which of them a round reaches changes with any change to the app core, the
   machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
 - [ ] **The fake git's stash pop.** It stops at a conflict in `app.js` by the seed alone, also
