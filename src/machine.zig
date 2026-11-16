@@ -1043,6 +1043,8 @@ pub const machine: uim.Machine = .{
     .subject = t.Subject,
     .settings = t.CoreSettings,
     // An operation lists the effects its steps ask for; the app core orders them (src/app/steps.zig).
+    // One that can change the working tree, the index, HEAD or the stash lists `Git.Diff` after its
+    // `Git.Status`: it reads the diff that is shown again once its commands are done.
     .operations = &.{
         // Load repositories, settings and the last selected repository.
         .{
@@ -1231,7 +1233,7 @@ pub const machine: uim.Machine = .{
         // git pull (merge or rebase per config).
         .{
             .name = .@"Op.Pull",
-            .effects = &.{ .@"Git.Pull", .@"Git.Status" },
+            .effects = &.{ .@"Git.Pull", .@"Git.Status", .@"Git.Diff" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
@@ -1291,7 +1293,7 @@ pub const machine: uim.Machine = .{
         // git switch, carrying uncommitted changes.
         .{
             .name = .@"Op.CheckoutBranch",
-            .effects = &.{ .@"Git.Switch", .@"Git.Status" },
+            .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff" },
             .then = .back,
             .params = t.MaybeBranch,
             .request = t.Branch,
@@ -1301,7 +1303,7 @@ pub const machine: uim.Machine = .{
         // Stash changes on the current branch, then switch.
         .{
             .name = .@"Op.StashAndCheckout",
-            .effects = &.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.Status" },
+            .effects = &.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.Status", .@"Git.Diff" },
             .then = .back,
             .params = t.MaybeBranch,
             .request = t.Branch,
@@ -1331,7 +1333,7 @@ pub const machine: uim.Machine = .{
         // Merge / squash-merge / rebase-merge the chosen branch into the current one.
         .{
             .name = .@"Op.Merge",
-            .effects = &.{ .@"Git.Merge", .@"Git.Status" },
+            .effects = &.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff" },
             .then = .home,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .request = t.MergeRequest,
@@ -1341,7 +1343,7 @@ pub const machine: uim.Machine = .{
         // Rebase the current branch onto the chosen base.
         .{
             .name = .@"Op.Rebase",
-            .effects = &.{ .@"Git.Rebase", .@"Git.Status" },
+            .effects = &.{ .@"Git.Rebase", .@"Git.Status", .@"Git.Diff" },
             .then = .home,
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
@@ -1354,7 +1356,7 @@ pub const machine: uim.Machine = .{
         // Cherry-pick commit(s) onto a branch.
         .{
             .name = .@"Op.CherryPick",
-            .effects = &.{ .@"Git.CherryPick", .@"Git.Status" },
+            .effects = &.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff" },
             .then = .home,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CherryPickParams,
@@ -1365,7 +1367,7 @@ pub const machine: uim.Machine = .{
         // Take ours/theirs for a file, or undo that choice.
         .{
             .name = .@"Op.ResolveConflictedFile",
-            .effects = &.{ .@"Git.ResolveFile", .@"Git.Status" },
+            .effects = &.{ .@"Git.ResolveFile", .@"Git.Status", .@"Git.Diff" },
             .then = .stay,
             .params = t.Path,
             .request = t.ResolveConflictRequest,
@@ -1386,7 +1388,7 @@ pub const machine: uim.Machine = .{
         // Commit the merge / continue the rebase, cherry-pick or revert.
         .{
             .name = .@"Op.ContinueOperation",
-            .effects = &.{ .@"Git.Continue", .@"Git.Status" },
+            .effects = &.{ .@"Git.Continue", .@"Git.Status", .@"Git.Diff" },
             .then = .home,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .keeps = Kept,
@@ -1399,7 +1401,7 @@ pub const machine: uim.Machine = .{
             .then = .home,
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"Git.Abort", .@"Git.Status" },
+            .effects = &.{ .@"Git.Abort", .@"Git.Status", .@"Git.Diff" },
         },
         // Load the diff for the selected file, commit(s) or stash file; expand context.
         .{
@@ -1418,7 +1420,6 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.RefreshStatus",
             .then = .stay,
             .mode = .concurrent,
-            .request = t.RefreshRequest,
             .keeps = Kept,
             .subject = true,
             .reads = true,
@@ -1455,7 +1456,14 @@ pub const machine: uim.Machine = .{
         // Discard file/line/hunk changes, or all changes (to Trash).
         .{
             .name = .@"Op.DiscardChanges",
-            .effects = &.{ .@"Git.ResetHard", .@"Git.Clean", .@"Git.ResetIndex", .@"Git.RestoreFile", .@"Git.Status" },
+            .effects = &.{
+                .@"Git.ResetHard",
+                .@"Git.Clean",
+                .@"Git.ResetIndex",
+                .@"Git.RestoreFile",
+                .@"Git.Status",
+                .@"Git.Diff",
+            },
             .then = .back,
             .params = t.DiscardParams,
             .request = t.DiscardRequest,
@@ -1465,7 +1473,7 @@ pub const machine: uim.Machine = .{
         // Append a path or extension pattern to .gitignore.
         .{
             .name = .@"Op.IgnorePath",
-            .effects = &.{ .@"File.AppendLine", .@"Git.Status" },
+            .effects = &.{ .@"File.AppendLine", .@"Git.Status", .@"Git.Diff" },
             .then = .back,
             .params = t.Path,
             .request = t.IgnoreRequest,
@@ -1502,7 +1510,7 @@ pub const machine: uim.Machine = .{
             .request = t.UndoCommitRequest,
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"Git.ResetSoft", .@"Git.Status" },
+            .effects = &.{ .@"Git.ResetSoft", .@"Git.Status", .@"Git.Diff" },
         },
         // git stash for the current branch.
         .{
@@ -1510,12 +1518,12 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"Git.StashPush", .@"Git.Status" },
+            .effects = &.{ .@"Git.StashPush", .@"Git.Status", .@"Git.Diff" },
         },
         // git stash pop.
         .{
             .name = .@"Op.RestoreStash",
-            .effects = &.{ .@"Git.StashPop", .@"Git.Status" },
+            .effects = &.{ .@"Git.StashPop", .@"Git.Status", .@"Git.Diff" },
             .then = .to(.ChangesView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .keeps = Kept,
@@ -1527,12 +1535,12 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"Git.StashDrop", .@"Git.Status" },
+            .effects = &.{ .@"Git.StashDrop", .@"Git.Status", .@"Git.Diff" },
         },
         // git reset --mixed to an unpushed commit.
         .{
             .name = .@"Op.ResetToCommit",
-            .effects = &.{ .@"Git.ResetMixed", .@"Git.Status" },
+            .effects = &.{ .@"Git.ResetMixed", .@"Git.Status", .@"Git.Diff" },
             .then = .to(.ChangesView),
             .params = t.Commit,
             .request = t.Commit,
@@ -1542,7 +1550,7 @@ pub const machine: uim.Machine = .{
         // Detached checkout of a commit.
         .{
             .name = .@"Op.CheckoutCommit",
-            .effects = &.{ .@"Git.CheckoutDetached", .@"Git.Status" },
+            .effects = &.{ .@"Git.CheckoutDetached", .@"Git.Status", .@"Git.Diff" },
             .then = .to(.ChangesView),
             .params = t.Commit,
             .request = t.Commit,
@@ -1552,7 +1560,7 @@ pub const machine: uim.Machine = .{
         // git revert.
         .{
             .name = .@"Op.RevertCommit",
-            .effects = &.{ .@"Git.Revert", .@"Git.Status" },
+            .effects = &.{ .@"Git.Revert", .@"Git.Status", .@"Git.Diff" },
             .then = .back,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.Commit,
@@ -1563,7 +1571,7 @@ pub const machine: uim.Machine = .{
         // Interactive rebase to move commits.
         .{
             .name = .@"Op.ReorderCommits",
-            .effects = &.{ .@"Git.Reorder", .@"Git.Status" },
+            .effects = &.{ .@"Git.Reorder", .@"Git.Status", .@"Git.Diff" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CommitsOnto,
@@ -1574,7 +1582,7 @@ pub const machine: uim.Machine = .{
         // Interactive rebase to squash commits.
         .{
             .name = .@"Op.SquashCommits",
-            .effects = &.{ .@"Git.Squash", .@"Git.Status" },
+            .effects = &.{ .@"Git.Squash", .@"Git.Status", .@"Git.Diff" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.Shas,
@@ -1709,8 +1717,12 @@ pub const Kept = struct {
     taken: u32 = 0,
     /// The status that ends the call was read.
     status_read: bool = false,
-    /// The error a command failed with: the operation fails with it once the status is read.
+    /// The error a command failed with: the operation fails with it once the status is read, and
+    /// the diff that is shown after it.
     failure: ?M.OpError = null,
+    /// The number of the diff the call asked for last: diffs are numbered as they are asked for
+    /// (`App.diff_reads`), and one asked for later is newer.
+    diff_read: u64 = 0,
     /// The working tree the call found or made: the top of a folder, a new repository.
     top: ?[]const u8 = null,
     /// Op.LoadAppState and Op.RemoveRepository: the repositories that may still open, the first

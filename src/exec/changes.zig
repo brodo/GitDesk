@@ -122,14 +122,13 @@ fn hasHead(r: *git.Run) !bool {
 
 // ---- history ----
 
-/// A page of the commits of the current branch.
+/// A page of the history of the commit `request.from`, whatever HEAD is now.
 pub fn log(work: *Work, request: t.HistoryPage) !t.HistoryResult {
     try work.inSubject();
     const r = &work.run;
-    const unborn = !try hasHead(r);
     const remote_refs = try r.out(&.{ "for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes" });
     const has_remote_refs = std.mem.trim(u8, remote_refs, " \r\n").len != 0;
-    const history = try status_of.History.read(r, unborn, has_remote_refs, request.offset, request.limit);
+    const history = try status_of.History.read(r, request.from, has_remote_refs, request.offset, request.limit);
     return .{ .commits = history.commits, .total = history.total };
 }
 

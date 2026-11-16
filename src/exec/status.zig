@@ -57,7 +57,7 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     if (!is_detached and !contains(branches, branch)) {
         branches = try std.mem.concat(a, []const u8, &.{ &.{branch}, branches });
     }
-    const history = try History.read(r, tree.unborn, refs.has_remote_refs, 0, first_page);
+    const history = try History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
     return .{
         .version = version,
         .repository = repository,
@@ -275,25 +275,28 @@ fn operationAt(r: *Run, text: []const u8) git.Error!?t.Operation {
 
 // ---- commits: git log ----
 
-/// A page of the commits of the current branch, newest first, and how many there are.
+/// A page of the history of a commit, newest first, and how many commits it has.
 pub const History = struct {
     total: u32,
     commits: []const t.CommitInfo,
 
     const format = "--format=%H%x1f%s%x1f%D%x1e";
-    const count_args = [_][]const u8{ "rev-list", "--count", "HEAD" };
 
-    /// `limit` commits after the first `offset`. Without a branch of a
-    /// remote, every commit is unpushed. The count and the page are read at
-    /// the same time; then which commits of the page a remote holds.
-    pub fn read(r: *Run, unborn: bool, has_remote_refs: bool, offset: u32, limit: u32) git.Error!History {
-        if (unborn) return .{ .total = 0, .commits = &.{} };
+    /// `limit` commits of the history of `tip` after its first `offset`:
+    /// `HEAD`, or the sha of a commit, which git reads as itself whatever HEAD
+    /// is. Null for a branch without a commit, which has none. Without a
+    /// branch of a remote, every commit is unpushed. The count and the page are
+    /// read at the same time; then which commits of the page a remote holds.
+    pub fn read(r: *Run, tip: ?[]const u8, has_remote_refs: bool, offset: u32, limit: u32) git.Error!History {
+        const from = tip orelse return .{ .total = 0, .commits = &.{} };
         const a = r.arena;
         const io = r.io;
         const log_args = [_][]const u8{
             "log",                                format,                                   "--decorate=full",
-            try a.print("--skip={d}", .{offset}), try a.print("--max-count={d}", .{limit}), "HEAD",
+            try a.print("--skip={d}", .{offset}), try a.print("--max-count={d}", .{limit}), "--end-of-options",
+            from,                                 "--",
         };
+        const count_args = [_][]const u8{ "rev-list", "--count", "--end-of-options", from, "--" };
         // Every command is awaited before a failure returns: each uses the arena of the work.
         var count_read = io.async(Run.outAlone, .{ r.*, &count_args });
         var log_read = if (limit != 0) io.async(Run.outAlone, .{ r.*, &log_args }) else null;

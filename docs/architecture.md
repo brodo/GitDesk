@@ -52,7 +52,8 @@ The cycle is the library's. What GitDesk adds:
 - **Requests that say everything.** `prepare` makes a call's request from the model once: the
   checked values of the form that was submitted, the branch, sha or path the params stand for,
   the path a folder and a name make (§7.3). Every step reads it to make the request of its
-  effect, so no step reads a model that changed while the call ran. No executor gets it.
+  effect, so no step reads a model that changed while the call ran, but the one that reads the
+  diff that is shown again after the status (§7.3). No executor gets it.
   `prepare` changes nothing: what a call changes when it starts, such as the file it selects,
   its first step changes (`started` in `app/steps.zig`). A call that waits for another of its
   repository starts once that one ends, so its first step checks the request against the model
@@ -418,8 +419,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   working tree is read with `git diff-index`, which leaves the index alone: a read takes no lock
   a command beside it needs. What a read brings may be a state between two commands of a call
   that changes the repository; that call ends with a status of its own, newer than any read
-  beside it, which replaces what the read showed. The diff of a file that is still a change
-  after it is not read again.
+  beside it, which replaces what the read showed. A call that can change the diff that is shown
+  then reads that diff again, and it replaces the one a read beside it brought
+  ([ADR 0082](adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md)).
 - **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when` reads
   `remoteStatus`. A fetch that starts waits for the call of its repository before it like any
   other call.
@@ -692,10 +694,17 @@ none crosses as JSON text.
 - **An expanded diff** is asked for with the lines of the new file it shows: `shown` in the
   request. The app core works them out from the hunks it holds, the hunk the action names and
   its direction (`src/app/diffs.zig`).
-- **A refresh** asks for the status, then for the diff of the working tree that is shown if its
-  file is still a change, with the request that would load it as it is shown. Its diff replaces
-  the one shown only if it was asked for as that one is shown, of the same file and expanded as
-  far, by a call newer than the one that read the diff shown: the model keeps that call's id.
+- **The diff shown, read again.** A refresh, and an operation that can change the working tree,
+  the index, HEAD or the stash, asks for the status, then for the diff that is shown if its file
+  is still a change, or still in the stash
+  ([ADR 0082](adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md)). It
+  asks for it as the selection asked for it last, `Selection.asked`, which is the one step that
+  reads the model and not the call's request; a diff that is still loading is asked for too. The
+  app core numbers each diff its steps ask for, and keeps the number of the one shown: a diff
+  asked for before it is dropped, whichever call asked for it. A diff read again replaces the one
+  shown if its file is still selected; the old one stays shown until it arrives. One that fails
+  leaves the diff as it is, and the operation ends as its commands did; a refresh fails with it.
+  The diff of commits names them by their shas, and is not read again.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
   with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
   concurrent call, to a notice
@@ -706,14 +715,17 @@ none crosses as JSON text.
 - **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
   declares the list `commits` of `CommitInfo` items for `slice`. Near the end of what's
   loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
-  `Op.LoadHistory {offset, limit}`, which asks for `Git.Log {offset, limit}`, then `Git.Status`.
+  `Op.LoadHistory {from, offset, limit}`, which asks for `Git.Log {from, offset, limit}`, then
+  `Git.Status`. `from` is the sha of the newest commit loaded, so the page is of that commit's
+  history whatever `HEAD` is while it is read
+  ([ADR 0083](adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
 - **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
   (`src/types.zig`). Status snapshots carry only the first page, which the executor reads with
   it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as
-  long as that first page is unchanged. A new commit shifts every page, so loading starts over,
-  and a page that is still loading then is dropped. A page whose call waited for another of the
-  repository continues the history if, when its call starts, it asks for what follows the
-  commits loaded then; otherwise it is dropped.
+  long as that first page is unchanged. A new commit shifts every page, so loading starts over.
+  A page is added when it arrives if it continues the commits loaded then: the commit it names
+  is the newest loaded, and it skips as many commits as are loaded. Otherwise it is dropped: the
+  history started over to another commit, or another page was added meanwhile.
 - **A page is followed by a status.** If that status starts the history over, the page
   continues a history that is gone, and loading starts over from the first page.
 - **Diffs.** Why: [ADR 0043](adr/0043-a-diff-is-hunks-of-lines-and-a-view-lists-rows.md). A

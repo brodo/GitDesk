@@ -80,6 +80,9 @@ const Repo = struct {
     pulling: bool = false,
     /// Newest first.
     commits: std.ArrayList(Commit) = .empty,
+    /// The commits as they were before a command dropped or wrote again some of them, the latest
+    /// last: git keeps a commit that left the branch, and reads its history by its sha.
+    former: std.ArrayList([]const Commit) = .empty,
     /// The linked worktrees, by their paths.
     worktrees: std.ArrayList([]const u8) = .empty,
     /// The version of the first status read of it since an effect last changed it, null until
@@ -547,7 +550,8 @@ pub const World = struct {
                 return .{ .path = request.of().path(), .canExpand = request != .wholeFile };
             },
             .@"Git.Log" => {
-                const all = (try world.subjectRepo(subject)).commits.items;
+                const all = historyOf(try world.subjectRepo(subject), request.from) orelse
+                    return world.fail("fatal: bad revision '{s}'", .{request.from});
                 const from = @min(request.offset, all.len);
                 const to = @min(all.len, from + request.limit);
                 const commits = try a.alloc(t.CommitInfo, to - from);
@@ -673,6 +677,7 @@ pub const World = struct {
             .@"Git.ResetSoft" => {
                 const repo = try world.subjectRepo(subject);
                 if (repo.commits.items.len < 2) return world.fail("there is no commit before HEAD", .{});
+                try world.retire(repo);
                 const head = repo.commits.orderedRemove(0);
                 for (head.files) |file| {
                     if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
@@ -847,6 +852,7 @@ pub const World = struct {
                 try world.atRest(repo);
                 const target = indexOfCommit(repo, request.sha) orelse
                     return world.fail("there is no commit {s}", .{request.sha});
+                if (target != 0) try world.retire(repo);
                 for (0..target) |_| {
                     const dropped = repo.commits.orderedRemove(0);
                     if (dropped.pushed) repo.behind += 1 else repo.ahead -|= 1;
@@ -873,6 +879,7 @@ pub const World = struct {
                 for (request.shas) |wanted| {
                     if (commitOf(repo, wanted) == null) return world.fail("there is no commit {s}", .{wanted});
                 }
+                try world.retire(repo);
                 var moved: std.ArrayList(Commit) = .empty;
                 // The oldest commit that moves, or one older.
                 var oldest: usize = 0;
@@ -891,6 +898,7 @@ pub const World = struct {
                 const repo = try world.subjectRepo(subject);
                 try world.atRest(repo);
                 if (commitOf(repo, request.onto) == null) return world.fail("there is no commit {s}", .{request.onto});
+                try world.retire(repo);
                 for (request.shas) |wanted| {
                     if (eql(wanted, request.onto)) continue;
                     const i = indexOfCommit(repo, wanted) orelse continue;
@@ -1039,6 +1047,24 @@ pub const World = struct {
         return &repo.commits.items[indexOfCommit(repo, wanted) orelse return null];
     }
 
+    /// The history of the commit `tip`, newest first: of the branch, or of the branch as it was
+    /// before the commit left it.
+    fn historyOf(repo: *const Repo, tip: []const u8) ?[]const Commit {
+        if (indexOfCommit(repo, tip)) |i| return repo.commits.items[i..];
+        var i = repo.former.items.len;
+        while (i > 0) {
+            i -= 1;
+            const was = repo.former.items[i];
+            for (was, 0..) |c, at| if (eql(c.sha, tip)) return was[at..];
+        }
+        return null;
+    }
+
+    /// Some commits of `repo` are about to leave its branch: their history is kept as it is.
+    fn retire(world: *World, repo: *Repo) !void {
+        try repo.former.append(world.w(), try world.w().dupe(Commit, repo.commits.items));
+    }
+
     /// The place of the commit among those of `repo`, the newest first.
     fn indexOfCommit(repo: *const Repo, wanted: []const u8) ?usize {
         for (repo.commits.items, 0..) |c, i| if (eql(c.sha, wanted)) return i;
@@ -1138,7 +1164,10 @@ pub const World = struct {
                 if (random.boolean()) fetch(repo);
             },
             // The last commit is written again, though the remote has it.
-            4 => if (resting and repo.remote and repo.commits.items[0].pushed) try world.rewritten(repo, 0),
+            4 => if (resting and repo.remote and repo.commits.items[0].pushed) {
+                try world.retire(repo);
+                try world.rewritten(repo, 0);
+            },
             // A branch is made, and checked out or left.
             5 => if (!has(repo.branches.items, outside_branch)) try repo.branches.append(w_, outside_branch),
             6 => if (repo.conflicts.items.len == 0) {

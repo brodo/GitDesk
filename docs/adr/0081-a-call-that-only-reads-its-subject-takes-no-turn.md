@@ -66,17 +66,18 @@ In GitDesk:
   executor numbers a snapshot when its read begins, and every writer ends with a status read
   after its commands, so its snapshot is newer than any read beside it, and the app core keeps
   the newest. A reader's snapshot that arrives later is older, and dropped.
-- **A page of the history is dropped if the history started over before it arrived.**
-  `page_abandoned` is set by the status that starts it over, as before; `started` sets it to
-  whether the page's offset differs from the commits loaded. A reader starts when it is made,
-  from a request made then, so that is false; the rule stays, and holds for a call that waits.
-- **A diff of the working tree read beside a writer is not read again after it.** The status the
-  writer ends with clears the selection of a file that is no change any more; the diff of one
-  that still is stays as it was read, as a diff read before the writer began does. The other
-  diffs name commits by their sha, and read the same whenever they are read.
+- **A page of the history names the commit it continues**
+  ([ADR 0083](0083-a-page-of-the-history-names-the-commit-it-continues.md)): the newest commit
+  loaded, by its sha, not `HEAD`. It reads the same whatever `HEAD` is while it runs, and is added
+  only if that commit is still the newest loaded, with as many commits loaded as it skips.
+- **A writer that can change the diff shown reads it again after its status**
+  ([ADR 0082](0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md)). The status
+  it ends with clears the selection of a file that is no change any more; the diff of one that
+  still is is read again, newer than a diff read beside the writer or before it. The diffs of
+  commits name them by their sha, and read the same whenever they are read.
 - **The results that no longer apply are dropped as before:** `dropped` (another repository is
-  current, or the page or the comparison was given up), and a refreshed diff older than the one
-  shown (`diffRefreshed`).
+  current, or the comparison was given up), a page that continues no history loaded (ADR 0083),
+  and a diff asked for before the one shown (ADR 0082).
 
 ## Considered options
 
@@ -97,10 +98,8 @@ In GitDesk:
   done all the same.
 - **Reading the history from a named commit,** `git log` from the sha of the first commit loaded
   in place of `HEAD`, so that a page read beside a writer always continues the history loaded.
-  The status the writer ends with starts the history over whenever its first page differs, and
-  `page_abandoned` drops a page that arrives after; what is left is a writer that moves `HEAD`
-  and back within one call while a page is read. It changes the request, the executor and the
-  fake git for that case.
+  [ADR 0083](0083-a-page-of-the-history-names-the-commit-it-continues.md) takes it, for a writer
+  that moves `HEAD` and back within one call while a page is read.
 
 ## Consequences
 

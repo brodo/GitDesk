@@ -354,14 +354,18 @@ test "the history comes in pages, with the tags of its commits" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
-    try expectEqual(0, (try s.call(.@"Git.Log", repo, .{ .offset = 0, .limit = 50 })).total);
+    // A branch without a commit has no history, and git knows no commit that isn't there.
+    try expectEqual(0, (try s.status(repo)).totalCommits);
+    const unknown = "0123456789012345678901234567890123456789";
+    _ = try s.expectFailure(.@"Git.Log", repo, .{ .from = unknown, .offset = 0, .limit = 50 });
     try s.commitFile("work", "a.txt", "1\n", "First");
     _ = try s.git("work", &.{ "tag", "v1" });
     _ = try s.git("work", &.{ "tag", "first" });
     try s.commitFile("work", "a.txt", "2\n", "Second, with: punctuation");
     try s.commitFile("work", "a.txt", "3\n", "Third");
+    const head = try revParse(s, "work", "HEAD");
 
-    const page = try s.call(.@"Git.Log", repo, .{ .offset = 1, .limit = 1 });
+    const page = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 1, .limit = 1 });
     try expectEqual(3, page.total);
     try expectEqual(1, page.commits.len);
     try expectEqualStrings("Second, with: punctuation", page.commits[0].summary);
@@ -373,14 +377,44 @@ test "the history comes in pages, with the tags of its commits" {
     try expectEqualStrings("Third", status.commits[0].summary);
     try expectEqualStrings(page.commits[0].sha, status.commits[1].sha);
 
-    const rest = try s.call(.@"Git.Log", repo, .{ .offset = 2, .limit = 50 });
+    const rest = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 2, .limit = 50 });
     try expectEqual(1, rest.commits.len);
     try expectEqualStrings("First", rest.commits[0].summary);
     try expectEqual(2, rest.commits[0].tags.len);
     try expectEqualStrings("first", rest.commits[0].tags[0]);
     try expectEqualStrings("v1", rest.commits[0].tags[1]);
-    const beyond = try s.call(.@"Git.Log", repo, .{ .offset = 3, .limit = 50 });
+    const beyond = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 3, .limit = 50 });
     try expectEqual(0, beyond.commits.len);
+}
+
+test "a page of the history named by a sha is the same whatever HEAD is" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    try s.commitFile("work", "a.txt", "2\n", "Second");
+    try s.commitFile("work", "a.txt", "3\n", "Third");
+    const head = try revParse(s, "work", "HEAD");
+    const before = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 1, .limit = 50 });
+    try expectEqual(3, before.total);
+    try expectEqual(2, before.commits.len);
+
+    // HEAD moves: back by a commit, to another branch with a commit of its own, detached; and
+    // the commit the page is named by leaves every branch.
+    const moves = [_][]const []const u8{
+        &.{ "reset", "--quiet", "--hard", "HEAD~1" },
+        &.{ "switch", "--quiet", "-c", "other" },
+        &.{ "commit", "--quiet", "--allow-empty", "-m", "Other" },
+        &.{ "checkout", "--quiet", "--detach", "HEAD~2" },
+    };
+    for (moves) |move| {
+        _ = try s.git("work", move);
+        const page = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 1, .limit = 50 });
+        try expectEqual(before.total, page.total);
+        try expectEqual(before.commits.len, page.commits.len);
+        for (before.commits, page.commits) |was, is| try expectEqualStrings(was.sha, is.sha);
+        try expectEqualStrings("Second", page.commits[0].summary);
+    }
 }
 
 test "the status knows a stash, a detached HEAD, a merge that waits and its conflicts" {
@@ -444,7 +478,8 @@ test "an executor acts on the repository of its subject, and on no repository ar
     empty.allowEmpty = true;
     _ = try s.expectFailure(.@"Git.Commit", try s.path("nowhere"), empty);
     try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.ResetSoft", null, {}));
-    try expectEqual(1, (try s.call(.@"Git.Log", outer, .{ .offset = 0, .limit = 1 })).total);
+    const head = try revParse(s, "outer", "HEAD");
+    try expectEqual(1, (try s.call(.@"Git.Log", outer, .{ .from = head, .offset = 0, .limit = 1 })).total);
 }
 
 // ---- branches ----

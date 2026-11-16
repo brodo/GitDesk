@@ -240,8 +240,7 @@ test "the app became active: the status is read again, and the diff that is show
     try expect(try j.can(.@"app.activated"));
     // Nothing is selected: the status alone.
     j.send(.@"app.activated", {});
-    var request = try j.request(.@"Op.RefreshStatus");
-    try expectEqual(null, request.request.@"Op.RefreshStatus".diff);
+    const request = try j.request(.@"Op.RefreshStatus");
     try expectEqualStrings(journey.demo, request.subject.?.repository.?);
     const more: []const t.Change = &.{
         .{ .path = "app.js", .kind = .modified },
@@ -253,18 +252,20 @@ test "the app became active: the status is read again, and the diff that is show
     try j.expectView(.ChangesView);
     try expectEqual(3, (try j.shown()).view_model.ChangesView.files.?.len);
 
-    // A diff is shown and was expanded: it is asked for again as it is shown.
+    // A diff is shown and was expanded: once the status is read, it is asked for again as it was
+    // asked for last.
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, two_hunks);
     j.send(.@"app.activated", {});
-    request = try j.request(.@"Op.RefreshStatus");
-    try expectEqualStrings("app.js", request.request.@"Op.RefreshStatus".diff.?.plain.working.path);
-    try refreshWith(j, j.status(.{ .changes = more }), two_hunks);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .changes = more }) });
+    try expectEqualStrings("app.js", (try j.step(.@"Op.RefreshStatus", .@"Git.Diff")).plain.working.path);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = two_hunks });
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Status", .@"Git.Diff" });
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     try showDiff(j, two_hunks);
     j.send(.@"app.activated", {});
-    const again = (try j.request(.@"Op.RefreshStatus")).request.@"Op.RefreshStatus".diff.?;
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .changes = more }) });
+    const again = try j.step(.@"Op.RefreshStatus", .@"Git.Diff");
     try expectEqualStrings("app.js", again.expanded.of.working.path);
     try expectEqual(2, again.expanded.shown.len);
 
@@ -272,7 +273,7 @@ test "the app became active: the status is read again, and the diff that is show
     var edited = two_hunks;
     edited.hunks = two_hunks.hunks[0..1];
     edited.canExpand = false;
-    try refreshWith(j, j.status(.{ .changes = more }), edited);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = edited });
     const diff = try linesOf((try j.shown()).view_model.ChangesView);
     try expectEqual(9, diff.lines.total);
     try expect(!diff.canExpand);
@@ -280,10 +281,11 @@ test "the app became active: the status is read again, and the diff that is show
     // A fresh diff of a file that is not the selected one any more is dropped. The selection
     // starts beside the refresh: both only read the repository.
     j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .changes = more }) });
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try expectEqual(.@"Git.Diff", (try j.request(.@"Op.LoadDiff")).waitsFor());
     try expectEqualStrings("notes.txt", j.state().selection.file.?);
-    try refreshWith(j, j.status(.{ .changes = more }), two_hunks);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = two_hunks });
     try showDiff(j, diffOf("notes.txt", false));
     // The diff of notes.txt, which has no lines, is shown, not the rows of app.js.
     try expectEqual(.noLinesChanged, (try j.shown()).view_model.ChangesView.diff);
@@ -308,11 +310,12 @@ test "an expansion asked for while a refresh runs starts beside it, and the refr
     try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Diff", .@"Git.Status" });
 
-    // The refresh asks for the expanded diff as it is shown now. Both only read the repository:
-    // the next expansion asks for its diff at once.
+    // The refresh asks for the expanded diff as it is shown, once its status is read. Both only
+    // read the repository: the next expansion asks for its diff at once.
     j.send(.@"app.activated", {});
-    const refresh = (try j.request(.@"Op.RefreshStatus")).request.@"Op.RefreshStatus";
-    try expectEqual(.expanded, std.meta.activeTag(refresh.diff.?));
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .branch = "fresh" }) });
+    try expectEqual(.expanded, std.meta.activeTag(try j.step(.@"Op.RefreshStatus", .@"Git.Diff")));
+    try expectEqualStrings("fresh", j.app.st().branch);
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .down });
     try expectEqual(.@"Git.Diff", (try j.request(.@"Op.LoadDiff")).waitsFor());
     try expectEqual(.begun, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
@@ -320,28 +323,170 @@ test "an expansion asked for while a refresh runs starts beside it, and the refr
     // The expansion ends first.
     try showDiff(j, two_hunks);
     try expect((try linesOf((try j.shown()).view_model.ChangesView)).lines.total > 9);
-    // The refresh's diff was asked for before it: the status is taken, and the diff is not.
-    try refreshWith(j, j.status(.{ .branch = "fresh" }), first);
-    try expectEqualStrings("fresh", j.app.st().branch);
+    // The refresh's diff was asked for before it: it is dropped.
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = first });
     try expect((try linesOf((try j.shown()).view_model.ChangesView)).lines.total > 9);
-    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Diff", .@"Git.Status", .@"Git.Diff" });
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Diff", .@"Git.Diff", .@"Git.Status" });
 }
 
-test "a refresh that finishes after an expansion it didn't ask for as expanded leaves the diff alone" {
+test "a refresh made while an expansion loads asks for the diff as it is expanded" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, two_hunks);
 
-    // The expansion is in flight when the refresh is asked for, so the refresh is newer
-    // but asks for the diff as it was shown before. It waits for the expansion.
+    // The expansion is in flight when the refresh's status is read: the refresh asks for the
+    // diff as the expansion did, and its diff, asked for later, is the one shown.
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .up });
     j.send(.@"app.activated", {});
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{}) });
+    try expectEqual(.expanded, std.meta.activeTag(try j.step(.@"Op.RefreshStatus", .@"Git.Diff")));
     var grown = two_hunks;
     grown.hunks = two_hunks.hunks[0..1];
-    try showDiff(j, grown);
-    try refreshWith(j, j.status(.{}), two_hunks);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Diff" = grown });
     try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
+    // The expansion's own diff arrives after it, older: it is dropped, and the diff stays expanded.
+    try showDiff(j, two_hunks);
+    try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
+    try expect(j.app.selection.expanded);
+}
+
+/// The remote has a commit the branch lacks, and the user pulls it.
+fn pull(j: *Journey) void {
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+}
+
+/// `two_hunks` with its first hunk alone: the file as a pull left it.
+fn pulled() t.LoadedDiff {
+    var diff = two_hunks;
+    diff.hunks = two_hunks.hunks[0..1];
+    diff.canExpand = false;
+    return diff;
+}
+
+test "a pull that changes the file shown reads its diff again once its status is read" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    pull(j);
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
+    // The diff stays shown while it is read again, as it was asked for.
+    try expectEqual(12, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
+    try expectEqualStrings("app.js", (try j.step(.@"Op.Pull", .@"Git.Diff")).plain.working.path);
+    try j.answer(.@"Op.Pull", .{ .@"Git.Diff" = pulled() });
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Pull", .@"Git.Status", .@"Git.Diff" });
+    try j.expectRunning(&.{});
+    const diff = try linesOf((try j.shown()).view_model.ChangesView);
+    try expectEqual(9, diff.lines.total);
+    try expect(!diff.canExpand);
+    try expectEqualStrings("app.js", j.state().selection.file.?);
+}
+
+test "a pull reads no diff when none is shown, or its file is no change any more" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    pull(j);
+    try j.finishWith(.@"Op.Pull", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Status" });
+
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    pull(j);
+    try j.finishWith(.@"Op.Pull", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .new }} }));
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Pull", .@"Git.Status" });
+    try expectEqual(null, j.state().selection.file);
+    try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
+
+    // The diff of a commit names it by its sha: it is not read again.
+    j.send(.@"view.history", {});
+    j.send(.@"commit.select", .{ .shas = &.{"b2"} });
+    try showDiff(j, diffOf(null, false));
+    pull(j);
+    try j.finishWith(.@"Op.Pull", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Pull", .@"Git.Status" });
+}
+
+test "a diff read during a pull, that arrives half done, is replaced once the pull ends" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    pull(j);
+    // The file is selected while the pull runs: its diff loads beside it, and reads the file as the
+    // pull left it half way.
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    try expectEqual(12, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
+    try j.expectRunning(&.{.@"Op.Pull"});
+
+    // The pull ends: the diff is read again, newer than the one shown, and replaces it.
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Diff" = pulled() });
+    try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
+    try j.expectRunning(&.{});
+}
+
+test "a diff read during a pull that arrives after the pull's own is dropped" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    pull(j);
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    _ = try j.step(.@"Op.LoadDiff", .@"Git.Diff");
+
+    // The pull ends while the diff loads: the file is read again for the pull, asked for later.
+    try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
+    try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
+    try expectEqualStrings("app.js", (try j.step(.@"Op.Pull", .@"Git.Diff")).plain.working.path);
+    try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff); // still loading
+    try j.answer(.@"Op.Pull", .{ .@"Git.Diff" = pulled() });
+    try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
+
+    // The diff the selection read half way through the pull arrives last, and is dropped.
+    try showDiff(j, two_hunks);
+    try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
+    try j.expectRunning(&.{});
+}
+
+test "a pull that stops at conflicts reads the diff shown again, then fails as a conflict" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    pull(j);
+    const conflicted = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} });
+    try j.failWith(.@"Op.Pull", .{ .name = .@"Git.Failed", .cause = "1 file" }, conflicted);
+    // A diff read again that fails leaves the diff as it is, and the call ends as its commands did.
+    try j.fail(.@"Op.Pull", .{ .name = .@"Git.Failed", .cause = "app.js: unmerged" });
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try expectEqual(2, j.app.shownHunks().len);
+}
+
+test "a stash that is gone takes the file of it shown with it; one that is there is read again" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"stash.show", {});
+    j.send(.@"stashFile.select", .{ .path = "app.js" });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = two_hunks });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    try expect(j.state().selection.diffShown);
+
+    // Stashing again makes another stash the newest: its file is read again.
+    j.send(.@"view.changes", {});
+    j.send(.@"changes.stashAll", {});
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
+    try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.Diff")).plain.stash.path);
+    try j.answer(.@"Op.StashAll", .{ .@"Git.Diff" = pulled() });
+    try expectEqual(1, j.app.shownHunks().len);
+
+    // The stash is dropped outside: the file of it is no longer selected.
+    j.notify(.{ .status = j.status(.{ .stash = false }) });
+    try expectEqual(null, j.state().selection.file);
+    try expect(!j.state().selection.diffShown);
 }
 
 test "a refresh that fails is a notice, and a dialog doesn't offer it" {

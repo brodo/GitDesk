@@ -9,7 +9,12 @@
 //! the operation can stop at them. What a step asks for is read from
 //! `call.request`, which `prepare` made once, and from what the call found on
 //! the way, which it keeps in `call.kept` (`Kept`), never from a model that
-//! changed while it ran.
+//! changed while it ran. The one step that reads the model is the diff that
+//! is shown, which a refresh and an operation that can change it read again
+//! after their status, as the selection asks for it then: a call that only
+//! reads the repository runs beside one that changes it, and what it read may
+//! be a state between two commands of that one
+//! (docs/adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md).
 
 const std = @import("std");
 const uim = @import("uim");
@@ -31,7 +36,17 @@ const eql = core.eql;
 pub const Kept = gitdesk.Kept;
 
 /// The next step of a call of `op`, once `last` ended (null for the first).
+/// A diff it asks for is numbered: one asked for later is newer.
 pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
+    const asked = nextOf(app, op, call, last);
+    if (comptime @hasField(M.Next(op), "Git.Diff")) if (asked == .@"Git.Diff") {
+        app.diff_reads += 1;
+        call.kept.diff_read = app.diff_reads;
+    };
+    return asked;
+}
+
+fn nextOf(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
     const ended = last orelse {
         started(app, op, call);
         return first(op, call);
@@ -54,16 +69,16 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
 /// that waits for one of its subject starts once its turn comes, so the model
 /// may have changed since its request was made (ADR 0079). A call that only
 /// reads the repository waits for none and starts when it is made (ADR 0081):
-/// so do the three below.
+/// so do the two below.
 fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     switch (op) {
-        // The page continues the history if it asks for what follows the commits loaded now; a
-        // status that starts the history over before the page arrives sets the flag again.
-        .@"Op.LoadHistory" => app.history.page_abandoned = call.request.offset != app.loadedCommits().len,
         // What is loading from now on was asked for as the model is now: no call of the
         // comparison older than this one takes a step after it.
         .@"Op.LoadCompare" => app.history.compare_abandoned = false,
-        .@"Op.LoadDiff" => selectDiff(app, call),
+        .@"Op.LoadDiff" => {
+            selectDiff(app, call);
+            app.selection.asked.set(app.gpa, call.request);
+        },
         else => {},
     }
 }
@@ -125,18 +140,47 @@ fn succeeded(
     if (effect == .@"Git.Status") {
         kept.status_read = true;
         if (!dropped) takeStatus(app, op, call, result);
-        if (kept.failure) |failure| return .{ .fail = conflictOr(op, failure, result) };
-        // What a refresh reads beside the status: the diff that is shown, if its file is still a change.
-        if (op == .@"Op.RefreshStatus") if (!dropped) if (call.request.diff) |diff| if (diff.of().path()) |path| {
-            for (result.changes) |change| if (eql(change.path, path)) return .{ .@"Git.Diff" = diff };
+        if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result);
+        if (comptime readsAgain(op)) if (!dropped) if (shownAgain(op, call, app)) |diff| {
+            return .{ .@"Git.Diff" = diff };
         };
-        return .done;
+        return end(op, call);
     }
     if (!dropped) fold(app, op, call, effect, result);
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
     kept.taken += 1;
-    if (kept.status_read) return .done;
+    if (kept.status_read) return end(op, call);
     return command(op, call, kept.taken) orelse status(op, call) orelse .done;
+}
+
+/// The end of a call whose status was read: it fails with the error of a
+/// command that failed, if one did.
+fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
+    return if (call.kept.failure) |failure| .{ .fail = failure } else .done;
+}
+
+/// Whether a call of `op` reads the diff that is shown again after its status:
+/// a refresh does, and so does an operation that can change what it shows.
+/// Loading a diff reads its own.
+fn readsAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.LoadDiff" and @hasField(M.Next(op), "Git.Diff");
+}
+
+/// The diff that is shown, as the selection asks for it now, if it can have
+/// changed: the diff of a file of the working tree that is still a change, or
+/// of a file of the stash while there is one. The diff of commits names them
+/// by their shas, and reads the same whenever it is read. It is asked for while
+/// it loads too: what the call that loads it reads may be older.
+fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?t.DiffRequest {
+    const selection = &app.selection;
+    const asked = selection.asked.get() orelse return null;
+    const path = asked.of().path() orelse return null;
+    switch (selection.file_of) {
+        .working => if (!app.isChanged(path)) return null,
+        .stash => if (!app.st().stash) return null,
+        .commit => return null,
+    }
+    return uim.typed.clone(call.keep, asked);
 }
 
 /// A step ended with `failed`. A command's error waits until the status it
@@ -167,7 +211,13 @@ fn stepFailed(
         }
         return .{ .fail = kept.failure orelse err };
     }
-    if (kept.status_read) return .{ .fail = err };
+    if (kept.status_read) {
+        // The diff that is shown read again after the commands of an operation that changes the
+        // repository says nothing of them: it stays as it is, and the call ends as they did.
+        const after_commands = comptime effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus";
+        if (after_commands) return end(op, call);
+        return .{ .fail = err };
+    }
     kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
     return status(op, call) orelse .{ .fail = err };
 }
@@ -393,12 +443,12 @@ fn fold(
             app.layout = call.request.layout;
             app.hide_whitespace = call.request.hideWhitespace;
         },
-        .@"Git.Diff" => switch (op) {
-            .@"Op.LoadDiff" => diffLoaded(app, call.id, call.request, result),
-            .@"Op.RefreshStatus" => diffRefreshed(app, call.id, call.request.diff.?, result),
-            else => {},
+        .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
+            diffLoaded(app, kept.diff_read, call.request, result);
+        } else {
+            diffRefreshed(app, kept.diff_read, call.step.?.@"Git.Diff", result);
         },
-        .@"Git.Log" => historyLoaded(app, result),
+        .@"Git.Log" => historyLoaded(app, call.step.?.@"Git.Log", result),
         .@"Git.Compare" => if (op == .@"Op.LoadCompare") {
             const history = &app.history;
             history.comparing = true;
@@ -525,11 +575,14 @@ fn canConflict(comptime op: M.Operation) bool {
 
 // ---- the folds ----
 
-/// Adds a page to the commits loaded so far.
-fn historyLoaded(app: *App, page: t.HistoryResult) void {
-    // A status since the request said the history changed: the page continues one that is gone.
-    if (app.history.page_abandoned) return;
+/// Adds a page to the commits loaded so far, if it continues them: it is of
+/// the history of the newest commit loaded, and starts where they end
+/// (docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md).
+/// A status since the request that started the history over, or a page
+/// asked for before another was added, continues no history loaded now.
+fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
     const loaded = app.loadedCommits();
+    if (loaded.len == 0 or !eql(loaded[0].sha, asked.from) or asked.offset != loaded.len) return;
     var more: std.ArrayList(t.CommitInfo) = .empty;
     defer more.deinit(app.gpa);
     must(more.appendSlice(app.gpa, loaded));
@@ -554,42 +607,51 @@ fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
     app.aliases.set(app.gpa, others.items);
 }
 
-/// The diff the call `id` asked for arrived. Only the latest call of
-/// Op.LoadDiff takes steps, so it is the one to show.
-fn diffLoaded(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
+/// The diff numbered `read` that Op.LoadDiff asked for arrived. Only the
+/// latest call of Op.LoadDiff takes steps, so it is the one to show, unless
+/// the diff was read again since, after a call that changed the repository.
+fn diffLoaded(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
+    if (read < selection.diff_read) return;
     if (asked.of().path()) |path| {
         // The status the model holds says the file is no change any more.
         if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
         selection.file.set(app.gpa, path);
     } else selection.file.clear();
+    shows(app, read, asked, diff);
+}
+
+/// The diff that is shown, numbered `read`, was read again as the selection
+/// asked for it. It replaces the one shown if the same file is still
+/// selected, of the working tree or of the stash, and no diff asked for after
+/// it is shown. It shows the diff of a file that is still loading too: the
+/// call that loads it asked for it earlier, and its diff is dropped.
+fn diffRefreshed(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
+    const selection = &app.selection;
+    if (read < selection.diff_read) return;
+    const of: core.FileOf = switch (asked.of()) {
+        .working => .working,
+        .stash => .stash,
+        .commit, .commits => return,
+    };
+    const selected = selection.file.get() orelse return;
+    if (selection.file_of != of or !eql(selected, asked.of().path().?)) return;
+    shows(app, read, asked, diff);
+}
+
+/// `diff`, the read numbered `read` of what `asked` names, is shown. A diff
+/// that was expanded stays so until another is selected.
+fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
+    const selection = &app.selection;
     selection.diff_shown = true;
     selection.diff_can_expand = diff.canExpand;
     selection.diff.set(app.gpa, diff);
-    selection.diff_id = id;
-    // A diff that was expanded stays so until another is selected.
+    selection.diff_read = read;
     switch (asked) {
         .plain => {},
         .expanded => selection.expanded = true,
         .wholeFile => selection.whole_file = true,
     }
-}
-
-/// The diff that is shown was read again by the call `id`. It replaces the
-/// one shown only if it was asked for as that one is shown: of the same file,
-/// expanded as far, and by a call newer than the one that read it.
-fn diffRefreshed(app: *App, id: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
-    const selection = &app.selection;
-    if (!selection.diff_shown or selection.file_of != .working) return;
-    if (id < selection.diff_id) return;
-    const shown = selection.file.get() orelse return;
-    if (!eql(shown, asked.of().path() orelse return)) return;
-    const whole = asked == .wholeFile;
-    const expanded = asked != .plain;
-    if (expanded != (selection.expanded or selection.whole_file) or whole != selection.whole_file) return;
-    selection.diff_can_expand = diff.canExpand;
-    selection.diff.set(app.gpa, diff);
-    selection.diff_id = id;
 }
 
 /// Which files the next commit includes. Lines and hunks are not modelled.

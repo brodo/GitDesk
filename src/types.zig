@@ -1063,11 +1063,6 @@ pub const LoadedDiff = struct {
     hunks: []const DiffHunk = &.{},
 };
 
-/// What a refresh reads beside the status: the diff that is shown, again.
-pub const RefreshRequest = struct {
-    diff: ?DiffRequest = null,
-};
-
 pub const SaveDiffSettingsParams = struct {
     layout: ?Layout = null,
 };
@@ -1145,7 +1140,12 @@ pub const CommitsOnto = struct {
     onto: ?[]const u8 = null,
 };
 
+/// A page of the history of the commit `from`: the `limit` commits after its
+/// first `offset`, newest first. `from` is the sha of the newest commit
+/// loaded, so the page continues the history loaded whatever HEAD is when
+/// it is read.
 pub const HistoryPage = struct {
+    from: []const u8,
     offset: u32,
     limit: u32,
 };

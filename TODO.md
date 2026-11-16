@@ -57,27 +57,25 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **The shown diff is not read again after a call that changes the repository.** A call
-  that only reads runs beside one that writes
-  ([ADR 0081](docs/adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)), so a diff
-  read during a pull may show the pull half done, and a diff of a file that is still a
-  change stays as it was read.
-- [ ] **A history page read beside a call that moves `HEAD` and back** within that call is
-  kept. A request that names the sha of the commit it starts from, and not `HEAD`, would
-  rule it out (ADR 0081, considered options).
+- [ ] **The diff of a file on a branch without a commit shows the index.** It is read with
+  `git diff --cached` (`src/exec/changes.zig`), so a change made to a staged file since
+  doesn't show.
+- [ ] **A page of the history that is no longer wanted ends as any call.** The status it
+  reads is taken, and a failure of it shows as a notice
+  ([ADR 0083](docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
 - [ ] **Reads beside a write on real git are not tested.** One test shows that the diff of
   the working tree leaves the index as it is; none runs a read while a commit or a pull
   holds the lock of the index. `--no-optional-locks` in `src/exec/status.zig` repeats what
   `GIT_OPTIONAL_LOCKS=0` says for every command.
 - [ ] **`compare_abandoned` may be redundant.** A newer call of `Op.LoadCompare` replaces the
   older one, which then takes no step, so nothing seems left for the flag to drop.
-- [ ] **Points the exploration's budget leaves out.** 15 points of `unreached` in
+- [ ] **Points the exploration's budget leaves out.** 19 points of `unreached` in
   `test/simulation_test.zig` are reachable as far as anyone knows: the dialog that says an
-  amend needs a force push and its two actions, publishing a branch from a worktree's
-  context menu, amending a commit, a prompt to check out a commit or to remove a worktree
-  that is turned off, a commit checked out and a reset that end with a result, and a form
-  that turns invalid under the dialog that confirms a rebase or a commit. The seed of the
-  test, 2, reaches 1396 of the 1411 points
+  amend needs a force push and its two actions, a force push from a repository's context
+  menu, amending a commit, a prompt to check out a commit, to undo one or to remove a
+  worktree that is turned off, a commit checked out, a reset and a revert that end with a
+  result, saving the diff settings, and a form that turns invalid under the dialog that
+  confirms a rebase or a commit. The seed of the test, 2, reaches 1392 of the 1411 points
   ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
   They need their condition and something more, so weighing a prefix by the condition alone
   doesn't reach them. Which of them a round reaches changes with any change to the app core,
@@ -98,6 +96,7 @@ below them.
   `Shell.Unsupported`, which the core words as "Couldn't do this: GitDesk can't do this
   here.": the words name no command.
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`):
+  - an amended commit keeps its sha in the fake; git makes a new one
   - the fake keeps one stash, which a second push joins and a drop or a pop empties; git
     stacks them, so `Status.stash` stays true while an older one is left. Dropping with no
     stash and deleting a tag that isn't there succeed in the fake and fail in git. A merge, a

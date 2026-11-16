@@ -114,8 +114,6 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
 
         // ---- the working tree and commits ----
         .@"Op.LoadDiff" => return loadDiff(a, app, call),
-        // What is shown of the working tree is read again.
-        .@"Op.RefreshStatus" => .{ .diff = shownWorkingDiff(a, app) },
         // Only picking a branch compares; the other actions change what is shown of it.
         .@"Op.LoadCompare" => .{ .branch = switch (call.action) {
             .@"compare.branch.select" => dupe(a, p.branch orelse return invalid(op, "no branch is picked")),
@@ -170,8 +168,13 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             .sha = dupe(a, p.sha orelse head(app) orelse return invalid(op, "there is no commit to tag")),
         },
         .@"Op.DeleteTag" => .{ .tags = tagsOf(a, app, p.sha) orelse return invalid(op, "the commit has no tag") },
-        // The next page starts where the loaded commits end.
-        .@"Op.LoadHistory" => .{ .offset = @intCast(app.loadedCommits().len), .limit = t.page_size },
+        // The next page of the history of the newest commit loaded starts where the loaded commits
+        // end. The first page comes with the status: a branch without a commit has no next one.
+        .@"Op.LoadHistory" => page: {
+            const loaded = app.loadedCommits();
+            if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
+            break :page .{ .from = dupe(a, loaded[0].sha), .offset = @intCast(loaded.len), .limit = t.page_size };
+        },
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
         else => {},
     };
@@ -401,21 +404,6 @@ fn shownDiff(a: Allocator, app: *const App) t.DiffOf {
     const path = selection.file.get() orelse
         return .{ .commits = .{ .shas = uim.typed.clone(a, selection.commits.get() orelse &.{}) } };
     return diffOf(a, app, selection.file_of, path);
-}
-
-/// The request that loads the diff of the working tree that is shown, as
-/// it is shown: with the lines it was expanded to. Null if none is shown.
-fn shownWorkingDiff(a: Allocator, app: *const App) ?t.DiffRequest {
-    const selection = &app.selection;
-    if (!selection.diff_shown or selection.file_of != .working) return null;
-    const path = selection.file.get() orelse return null;
-    const of = diffOf(a, app, .working, path);
-    if (selection.whole_file) return .{ .wholeFile = of };
-    if (selection.expanded) return .{ .expanded = .{
-        .of = of,
-        .shown = diffs.spans(a, app.shownHunks(), null, null) orelse &.{},
-    } };
-    return .{ .plain = of };
 }
 
 /// The changed files the next commit includes.

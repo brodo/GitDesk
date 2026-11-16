@@ -80,9 +80,13 @@ pub const Selection = struct {
     diff_can_expand: bool = false,
     /// The diff that is shown, with its hunks.
     diff: Held(t.LoadedDiff) = .{},
-    /// The id of the request that read the diff that is shown: a refresh
-    /// made before it is older than what is shown.
-    diff_id: u64 = 0,
+    /// The number of the read of the diff that is shown (`App.diff_reads`): a
+    /// diff asked for before it is older than what is shown.
+    diff_read: u64 = 0,
+    /// The diff of the selection as it was asked for last: the file, and how
+    /// far it is expanded. A call that reads the diff that is shown again
+    /// asks for this.
+    asked: Held(t.DiffRequest) = .{},
     /// The diff that is shown was expanded: hunk by hunk, or to the whole file.
     expanded: bool = false,
     whole_file: bool = false,
@@ -96,11 +100,6 @@ pub const HistoryModel = struct {
     /// The commits loaded so far, newest first.
     commits: Held([]const t.CommitInfo) = .{},
     total: u32 = 0,
-    /// The page that is loading continues a history that is gone. Only the
-    /// latest call of a concurrent operation is in flight, so one flag says
-    /// it of the one there is. A call sets it when it starts: its page
-    /// continues the commits loaded then if it asks for what follows them.
-    page_abandoned: bool = false,
     comparing: bool = false,
     /// The comparison that is loading was cleared since. A call that loads
     /// one clears it when it starts.
@@ -160,6 +159,10 @@ pub const App = struct {
     can_undo_commit: bool = false,
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
+    /// The number of the last diff a call asked for. A diff is numbered when
+    /// its step asks for it, so one asked for later has a higher number: its
+    /// read began later, and what it read is newer.
+    diff_reads: u64 = 0,
     history: HistoryModel = .{},
     /// Set by Op.CreateBranch for the checkout that follows it.
     created_branch: Held([]const u8) = .{},
@@ -191,6 +194,7 @@ pub const App = struct {
         app.changed_index.deinit(app.gpa);
         app.selection.file.clear();
         app.selection.diff.clear();
+        app.selection.asked.clear();
         app.selection.commit.clear();
         app.selection.commits.clear();
         app.history.commits.clear();
@@ -420,11 +424,7 @@ pub const App = struct {
     /// exempt from the first. `made_for` is the subject of the call.
     pub fn dropped(app: *const App, comptime op: M.Operation, made_for: ?t.Subject) bool {
         const about = made_for orelse return false;
-        switch (op) {
-            .@"Op.LoadHistory" => if (app.history.page_abandoned) return true,
-            .@"Op.LoadCompare" => if (app.history.compare_abandoned) return true,
-            else => {},
-        }
+        if (op == .@"Op.LoadCompare" and app.history.compare_abandoned) return true;
         if (comptime isRepositoryOp(op)) return false;
         if (about.globalConfig) return false;
         const current = app.current.get();
@@ -507,7 +507,8 @@ pub const App = struct {
         app.changed_index.clear();
         for (s.changes) |change| app.changed_index.add(app.gpa, change.path);
 
-        // The pages loaded so far are kept while the first page is unchanged.
+        // The pages loaded so far are kept while the first page is unchanged. A page still
+        // loading continues a history that is gone once it starts over (`historyLoaded`).
         const loaded = app.loadedCommits();
         const same_history = loaded.len >= s.commits.len and for (s.commits, loaded[0..s.commits.len]) |new, old| {
             if (!eql(new.sha, old.sha)) break false;
@@ -516,11 +517,7 @@ pub const App = struct {
             const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ s.commits, loaded[s.commits.len..] }));
             defer app.gpa.free(merged);
             app.history.commits.set(app.gpa, merged);
-        } else {
-            app.history.commits.set(app.gpa, s.commits);
-            // A page that is still loading continues a history that is gone.
-            app.history.page_abandoned = true;
-        }
+        } else app.history.commits.set(app.gpa, s.commits);
         app.history.total = s.totalCommits;
 
         // A file that is no longer changed is neither excluded nor selected.
@@ -533,6 +530,8 @@ pub const App = struct {
         if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
             if (!app.isChanged(path)) app.clearFileSelection();
         };
+        // Nor is a file of a stash that is gone.
+        if (app.selection.file_of == .stash and !s.stash) app.clearFileSelection();
     }
 
     pub fn clearFileSelection(app: *App) void {
@@ -541,7 +540,8 @@ pub const App = struct {
         app.selection.diff_shown = false;
         app.selection.diff_can_expand = false;
         app.selection.diff.clear();
-        app.selection.diff_id = 0;
+        app.selection.diff_read = 0;
+        app.selection.asked.clear();
         app.selection.expanded = false;
         app.selection.whole_file = false;
     }

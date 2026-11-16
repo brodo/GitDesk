@@ -34,9 +34,10 @@ In GitDesk:
   `App.dropped`, which only reads.
 - `started` in `app/steps.zig` is what a call changes when it starts. `Op.LoadDiff` selects its
   file, or its commits, there. `Op.LoadCompare` clears `compare_abandoned`: no older call of
-  the comparison takes a step after a newer one, since the newer one replaces it. `Op.LoadHistory`
-  sets `page_abandoned` to whether its offset differs from the number of commits loaded: its
-  page continues the history if it asks for what follows the commits loaded when it starts.
+  the comparison takes a step after a newer one, since the newer one replaces it. A page of the
+  history changes nothing when it starts: it names the commit it continues, and is checked against
+  the commits loaded when it arrives
+  ([ADR 0083](0083-a-page-of-the-history-names-the-commit-it-continues.md)).
 
 ## Considered options
 
@@ -46,9 +47,10 @@ In GitDesk:
   other hooks, for the same reason: a reader skips the docs.
 - **A hook of its own for a call that is made,** beside `prepare`, which writes. It is the
   write in `prepare` under another name, with the same timing.
-- **Clearing `page_abandoned` in the first step** as `prepare` cleared it. A history that starts
-  over while the call waits sets the flag, and the first step would clear it: a page that
-  continues the history as it was would be added to the new one, with a gap.
+- **Clearing a flag that drops a page of the history in the first step,** as `prepare` cleared
+  it. A history that starts over while the call waits sets the flag, and the first step would
+  clear it: a page that continues the history as it was would be added to the new one, with a gap.
+  Since ADR 0083 there is no such flag: a page names the commit it continues.
 - **Keeping the selection a file shows at once in the view model,** made from the calls in
   flight. `running` holds no request or action, and the view model would say what the model
   doesn't.
@@ -61,8 +63,7 @@ In GitDesk:
   while it waits changes nothing at all. `Op.LoadDiff`, `Op.LoadHistory` and `Op.LoadCompare`
   only read the repository and wait for none (ADR 0081): a file selected during a push is
   highlighted at once.
-- A page of the history is added when the history it continues is still the one loaded, even if
-  a status started it over meanwhile with as many commits loaded; one whose offset is not the
-  number of commits loaded when it starts is dropped.
+- A page of the history is added when the history it continues is still the one loaded: the
+  commit it names is the newest loaded, and its offset the number of commits loaded (ADR 0083).
 - `const` is shallow, as ADR 0062 says: `prepare` can still write through a pointer the app
   core holds. The compiler rules out a write to the app core's own fields, not that one.

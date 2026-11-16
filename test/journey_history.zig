@@ -54,10 +54,14 @@ test "the history loads in pages, and a window reads what is loaded" {
 
     j.send(.@"history.loadMore", {});
     const request = (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory";
+    // The page continues the history of the newest commit loaded, by its sha.
+    try expectEqualStrings("c70", request.from);
     try expectEqual(50, request.offset);
     try expectEqual(50, request.limit);
     try j.expectStack(&.{.HistoryView}); // the user goes on meanwhile
-    try expectEqual(50, (try j.step(.@"Op.LoadHistory", .@"Git.Log")).offset);
+    const log = try j.step(.@"Op.LoadHistory", .@"Git.Log");
+    try expectEqualStrings("c70", log.from);
+    try expectEqual(50, log.offset);
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
     try j.expectSteps(&.{ .@"Git.Log", .@"Git.Status" });
@@ -159,6 +163,41 @@ test "a page asked for during a push loads while the push runs" {
     try expectEqualStrings("c21", after[0].commits.sha);
     try expectEqualStrings("c20", after[1].commits.sha); // no gap
     try expectEqual(70, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+}
+
+test "a page read while HEAD moves and back continues the history, since it names its commit" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70, .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+    j.send(.@"history.loadMore", {});
+    try expectEqualStrings("c70", (try j.step(.@"Op.LoadHistory", .@"Git.Log")).from);
+    // A status read during the pull shows HEAD somewhere else, and the history starts over; the
+    // pull's own status shows it back where it was, with the first page as before.
+    j.notify(.{ .status = j.status(.{ .commits = commits(j, 90, 41), .totalCommits = 90 }) });
+    try expectEqualStrings("c90", j.app.loadedCommits()[0].sha);
+    try j.finishWith(.@"Op.Pull", longStatus(j));
+    // The page is of the history of c70 whatever HEAD was while it was read: it is added.
+    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
+    try expectEqual(70, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
+    try expectEqualStrings("c21", after[0].commits.sha);
+    try expectEqualStrings("c20", after[1].commits.sha);
+}
+
+test "a page of a commit that is not the newest loaded any more is dropped, as many commits loaded or not" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.send(.@"history.loadMore", {});
+    // Another history with as many commits loaded: the page continues none of it.
+    j.notify(.{ .status = j.status(.{ .commits = commits(j, 80, 31), .totalCommits = 80 }) });
+    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
+    const other = j.status(.{ .commits = commits(j, 80, 31), .totalCommits = 80 });
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, other);
+    const list = (try j.shown()).view_model.HistoryView.commits.?;
+    try expectEqual(50, list.loaded);
+    try expectEqualStrings("c80", list.items[0].sha);
 }
 
 test "a page asked for during a push whose status starts the history over is not added" {
