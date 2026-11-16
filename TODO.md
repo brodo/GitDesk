@@ -249,10 +249,9 @@ below them.
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
-- [ ] **A type C can't hold is named from its type, not from the machine.** The error names
-  the path from the type that crosses down to the field (`app.Pick.where.line: C has no type
-  for a u7`), not the action, effect or view the type belongs to: `M.crossing`
-  (`uim/src/compile.zig`) lists types without where each comes from.
+- [ ] **The place of a type that crosses is in a list beside it.** `M.crossing_at` names the
+  place of each type of `M.crossing` by index (`uim/src/compile.zig`); an entry that holds
+  both would need `uim/test/steps_test.zig` to find a type another way.
 
 ### Open questions
 
