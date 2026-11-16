@@ -13,44 +13,35 @@ const Point = S.Point;
 const seed = 2;
 const budget: S.Budget = .{ .rounds = 2000, .messages = 20 };
 
-/// The points no round can reach, by why. One that a round reaches fails the test.
-const never = own_view;
+/// The points no round can reach, by why. One that a round reaches fails the test. The fake
+/// git keeps none from the app core.
+const never = [_]Point{};
 
 /// The points the test accepts as not reached.
 const accepted = never ++ unreached;
 
-/// An action that opens the view it is in is not available there. The
-/// machine has no point for one whose condition reads nothing but the view;
-/// that of `stash.show` also reads whether there is a stash.
-const own_view = [_]Point{
-    .{ .action = .{ .view = .StashView, .action = .@"stash.show" } },
-};
-
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: force pushing, publishing a branch, viewing the conflicts and
-/// copying a tag from a worktree's context menu; amending a commit, and
-/// beginning to amend one that is not pushed; a prompt to check out a commit,
-/// to undo a commit or to remove a worktree that is turned off; restoring a
-/// file that ends with a result; resetting to a commit, which ends with a
-/// result and ends the call; a revert that stops at a conflict; and a form
-/// that turns invalid under the dialog that confirms a rebase. A round may
-/// reach one: which of them a budget reaches changes with the app core, the
-/// machine, the simulator and the fake git.
+/// git from them: amending a commit, and the dialog that warns that amending a
+/// pushed one requires a force push, with its actions; a prompt to check out a
+/// commit, to undo a commit or to remove a worktree that is turned off;
+/// restoring a file that ends with a result; a continued operation or a revert
+/// that stops at a conflict; and a form that turns invalid under the dialog
+/// that confirms a rebase. A round may reach one: which of them a budget
+/// reaches changes with the app core, the machine, the simulator and the fake
+/// git.
 const unreached = [_]Point{
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"commit.copyTag" } },
+    .{ .view = .AmendRequiresForcePushDialog },
+    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.cancel" } },
     .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
-    .{ .otherwise = .@"Amend.Route" },
+    .{ .case = .{ .route = .@"Amend.Route", .case = 0 } },
     .{ .otherwise = .@"Prompt.CheckoutCommit" },
     .{ .otherwise = .@"Prompt.UndoCommit" },
     .{ .otherwise = .@"Prompt.RemoveWorktree" },
     .{ .result = .@"Git.RestoreFile" },
-    .{ .result = .@"Git.ResetMixed" },
     .{ .ended = .@"Op.AmendCommit" },
-    .{ .ended = .@"Op.ResetToCommit" },
     .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
+    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
     .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
 };
 

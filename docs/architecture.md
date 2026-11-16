@@ -294,11 +294,11 @@ the steps that first reached a point or first made an action available that was 
 there, and goes on with random messages from there; one round in sixteen starts from nothing,
 with a new seed for the fake git. The machine has no point for an action whose condition can't
 hold in a view: one on a file or a commit, whose condition reads a `path` or a `sha` the view
-doesn't hold, and one that opens the view it is in, whose condition reads nothing but the view
+doesn't hold, and one that opens the view it is in, whose condition reads the view and, as
+`stash.show`'s does, a flag of the state, and holds there for no value of the flag
 ([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)). The test lists the
 points of the machine it accepts as not reached, as values of `Point`, each group with why:
-`stash.show` in the stash view, whose condition reads whether there is a stash beside the view,
-and those no round of this budget reached. It
+those no round can reach, none at present, and those no round of this budget reached. It
 fails on a violation, with the shortest steps that still violate, on any other point not
 reached, and on a point a round reached that the test says none can; one that only the budget
 leaves out may be reached. It runs the exploration on an allocator that checks for leaks
