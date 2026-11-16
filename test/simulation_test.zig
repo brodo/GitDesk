@@ -15,30 +15,10 @@ const seed = 1;
 const budget: S.Budget = .{ .rounds = 2000, .messages = 20 };
 
 /// The points no round can reach, by why. One that a round reaches fails the test.
-const never = form_invalid ++ own_view ++ path_or_sha;
+const never = own_view ++ path_or_sha;
 
 /// The points the test accepts as not reached.
 const accepted = never ++ unreached;
-
-/// An action that submits a form is available only while the form is valid,
-/// and nothing changes it before the app core checks it again.
-const form_invalid = [_]Point{
-    .{ .op_error = .{ .op = .@"Op.AddLocalRepository", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.AddWorktree", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.AmendCommit", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.CloneRepository", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.CompleteWelcome", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.CreateBranch", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.CreateRepository", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.CreateTag", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.RenameBranch", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.SaveAppSettings", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.SaveRepositorySettings", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.SetRepositoryAlias", .@"error" = .@"Form.Invalid" } },
-};
 
 /// An action that opens the view it is in is not available there.
 const own_view = [_]Point{
@@ -69,10 +49,12 @@ const file_actions = [_]M.Action{
 /// git from them. Most need a state of the repository, such as a tag on the
 /// selected commit, a merge in progress or an unpublished branch, while a
 /// rarely opened view is open; the others a form that is filled in a dialog
-/// few rounds open, a commit that is amended or reset, or a revert while a
-/// merge waits with conflicts. A round may reach one: which of them a budget
+/// few rounds open, a commit that is amended or reset, a revert while a
+/// merge waits with conflicts, or a form that turns invalid under the dialog
+/// that confirms a commit or a rebase. A round may reach one: which of them a budget
 /// reaches changes with the app core, the machine, the simulator and the fake git.
 const unreached = [_]Point{
+    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
     .{ .action = .{ .view = .BranchContextMenu, .action = .@"branch.publish" } },
     .{ .action = .{ .view = .BranchContextMenu, .action = .@"commit.copyTag" } },
     .{ .action = .{ .view = .BranchContextMenu, .action = .@"conflicts.view" } },

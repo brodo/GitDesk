@@ -56,12 +56,12 @@ below them.
   cherry-pick that wait, not for a revert (`REVERT_HEAD`), and `Operation` has no case for
   one: a `git revert` that stops at a conflict leaves conflicted files and no operation, as a
   stash pop does.
-- [ ] **Points the exploration's budget leaves out.** 44 points of `unreached` in
+- [ ] **Points the exploration's budget leaves out.** 45 points of `unreached` in
   `test/simulation_test.zig` are reachable as far as anyone knows: actions of context menus
   and popovers that need a tag on the selected commit, a merge in progress, a stash or a
   branch that is unpublished or has diverged, the alias, tag and reset dialogs, amending, a
   revert while a merge waits with conflicts, and two prompts turned off. The seed of the test
-  reaches 1351 of the 1505 points; other seeds reach up to some twenty more with the same
+  reaches 1351 of the 1491 points; other seeds reach up to some twenty more with the same
   budget, and 2500 rounds (9 s) about five more. Which of them a round reaches changes with
   any change to the app core, the machine, the simulator or the fake git: the test lets a
   round reach one, and prints one that newly goes unreached, to add to the list.

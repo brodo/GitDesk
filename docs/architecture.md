@@ -252,8 +252,8 @@ from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` explores Git
 seed in 2000 rounds of 20 messages (`test/simulation_test.zig`): each round replays the prefix
 of a point, the steps that first reached it, and goes on with random messages from there; one
 round in sixteen starts from nothing, with a new seed for the fake git. The test lists the
-points of the machine it accepts as not reached, as values of `Point`, each group with why: a
-form found invalid after its action was available, actions whose condition reads a param their
+points of the machine it accepts as not reached, as values of `Point`, each group with why:
+actions whose condition reads a param their
 view lacks or that open the view they are in, and those no round of this budget reached. It
 fails on a violation, with the shortest steps that still violate, on any other point not
 reached, and on a point a round reached that the test says none can; one that only the budget
