@@ -95,9 +95,14 @@ below them.
     one never conflicts with it
   - publishing a branch the remote still has, after it was deleted here only, is never
     rejected in the fake
-  - the fake picks onto the current branch whatever `CherryPickRequest.branch` says, and
-    ignores the strategy of a merge; a squash that conflicts is a `merge` there and
-    `conflictsLeft` in git
+  - the fake picks onto the current branch whatever `CherryPickRequest.branch` says, and picks
+    in the order of the request, where git picks oldest first; it ignores the strategy of a
+    merge
+  - the fake's commit leaves a merge, a cherry-pick or a revert waiting; git's ends a merge, a
+    squash merge and a pick or revert of one commit, and keeps a pick or revert of several
+    waiting while commits are left. A discard of every change ends a pick of several in the
+    fake; git keeps its sequencer. The fake's continue always makes a commit; git's skips a
+    commit that brings nothing
   - the fake rebases over changes of the working tree, which git refuses, and refuses a reset
     while an operation waits, which git does and so ends the operation
   - the fake compares a branch by its unpushed commits, with none behind; git lists the commits
@@ -109,13 +114,14 @@ below them.
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
   stash of a branch needs a decision, and a stash message that names the branch.
-- [ ] **The diff of the stash shows no new file.** A stash holds its untracked files in a third
-  parent, which the diff of the stash doesn't read (`src/exec/changes.zig`).
-- [ ] **The order of cherry-picked commits.** They are picked in the order of
-  `CherryPickRequest.shas`, which nothing says is oldest first; a selection sent newest first
-  conflicts or fails.
-- [ ] **A squash that conflicts** leaves the conflicts and no operation: once they are
-  resolved the user commits the changes, and git's `SQUASH_MSG` stays behind.
+- [ ] **A squash merge waits as a merge.** The status names `merge` while git keeps
+  `SQUASH_MSG`
+  ([ADR 0100](docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)), so the
+  words say merge; a case `Operation.squash` would need its wording, the machine's conditions
+  and the shells.
+- [ ] **What waits is not tested in every form**: an `edit` stop of a rebase, the
+  `rebase-apply` of `git am`, a `SQUASH_MSG` left from outside with nothing to commit, and a
+  hard reset during a pick of several commits, after which git keeps its sequencer.
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
@@ -123,15 +129,9 @@ below them.
 - [ ] **Deleting a branch the remote already lost.** `Git.BranchDelete` deletes the branch of
   the remote unless the last fetch saw it gone. If the remote deleted it since, the push fails
   with git's words and the local branch stays.
-- [ ] **Continuing with nothing to commit.** A revert or a cherry-pick whose conflicts are all
-  resolved to what the branch has leaves nothing to commit: `git revert --continue` fails, the
-  operation still waits, and GitDesk offers no skip (`--skip`); only aborting ends it.
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are: in a rebase, ours is
   the branch rebased onto, not the one rebased. A file deleted on one side has no version on
   that side, and taking it fails.
-- [ ] **Several commits of a cherry-pick or a revert.** The status finds `CHERRY_PICK_HEAD` and
-  `REVERT_HEAD`, not git's sequencer: once the commit that stopped is committed by hand, the
-  commits left to pick wait, and the status names no operation.
 - [ ] **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in
   the index before the pop is lost, and a file the stash had untracked stays
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). GitDesk leaves

@@ -24,6 +24,9 @@ pub const diff_cap = 4 * 1024 * 1024;
 const context = "-U3";
 const whole_file = "-U1000000";
 
+/// The commit of the files the newest stash took untracked, if it took any.
+const untracked_of_stash = "stash@{0}^3";
+
 /// Adds the command `command` for a patch with `lines` of context, then `what` to compare.
 /// Every patch is asked for without a diff program of the user's and without colours.
 fn patch(
@@ -83,7 +86,16 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             if (file) |path| try args.appendSlice(a, &.{ "--", path });
         },
         .stash => |stash| {
-            try patch(a, &args, &.{ literal, "diff" }, lines, &.{ "stash@{0}^1", "stash@{0}" });
+            // The stash is a commit of the working tree on the commit it was made on, and the files
+            // it took untracked are in its third parent, a commit of them alone: such a file is
+            // new, against nothing.
+            const untracked_file = try a.print("{s}:{s}", .{ untracked_of_stash, stash.path });
+            if (try r.succeeds(&.{ "cat-file", "-e", untracked_file })) {
+                const nothing = try emptyTree(r);
+                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ nothing, untracked_of_stash });
+            } else {
+                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ "stash@{0}^1", "stash@{0}" });
+            }
             try args.appendSlice(a, &.{ "--", stash.path });
         },
     }

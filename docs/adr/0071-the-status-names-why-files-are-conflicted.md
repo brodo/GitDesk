@@ -14,8 +14,11 @@ can't say what they are for, nor what giving up does.
   `conflictsLeft`.
 - **A revert that stops at a conflict is an operation in progress,** like a cherry-pick. The
   status executor finds it by `REVERT_HEAD`, after the folders of a rebase,
-  `CHERRY_PICK_HEAD` and `MERGE_HEAD`. A revert of one commit, which is what `Op.RevertCommit`
-  asks for, keeps no sequencer.
+  `CHERRY_PICK_HEAD` and `MERGE_HEAD`, and before `SQUASH_MSG`, a squash merge that waits as a
+  merge ([ADR 0100](0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)), and git's
+  sequencer, a cherry-pick or a revert with commits left
+  ([ADR 0091](0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md)).
+  A revert of one commit, which is what `Op.RevertCommit` asks for, keeps no sequencer.
 - **Conflicted files with no git operation behind them are `conflictsLeft`:** unmerged paths a
   command left that is over, such as a `git stash pop` that conflicted. The status executor
   names it when the working tree has a conflicted file and git keeps no file or folder of an
@@ -29,8 +32,11 @@ can't say what they are for, nor what giving up does.
   an operation.
 - **Continuing and aborting run the command of the operation git keeps.** The executors of
   `Git.Continue` and `Git.Abort` find it in the repository as the status does, and run
-  `git merge`, `git rebase`, `git cherry-pick` or `git revert` with `--continue` or `--abort`.
-  `Git.Continue` fails where git keeps no operation.
+  `git merge`, `git rebase`, `git cherry-pick` or `git revert` with `--continue` or `--abort`;
+  a commit that brings nothing once resolved is skipped with `--skip`
+  ([ADR 0092](0092-continuing-with-nothing-to-commit-skips-the-commit.md)), and a squash merge
+  is committed or given up as [ADR 0100](0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)
+  says. `Git.Continue` fails where git keeps no operation.
 - **Giving up a `conflictsLeft` is `git reset --merge`.** It sets the index back to the last
   commit and the files the command changed with it, and keeps the changes of the working tree
   that were never added to the index. After a stash pop the working tree is as it was before

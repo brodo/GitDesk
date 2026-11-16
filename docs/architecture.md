@@ -149,10 +149,14 @@ How an executor works:
   `master`), the branches and which of them have an upstream, the distance to the upstream,
   the changes, whether there is a stash, the operation in progress and its conflicts, and the
   first page of commits with their tags. The operation is the merge, rebase, cherry-pick or
-  revert git keeps a file or folder of, else `conflictsLeft` while a file is conflicted: the
+  revert git keeps a file or folder of: a squash merge that waits for its commit (`SQUASH_MSG`)
+  is a merge, and a cherry-pick or a revert of several commits is named while git's sequencer
+  has commits left. Else it is `conflictsLeft` while a file is conflicted: the
   conflicts of a command that is over, such as a stash pop, so a status with a conflicted file
   always names why
-  ([ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md)). A detached HEAD is the
+  ([ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md),
+  [ADR 0091](adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md),
+  [ADR 0100](adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)). A detached HEAD is the
   branch `HEAD`. A renamed file is
   a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
   by asking it.
@@ -190,7 +194,11 @@ How an executor works:
   the status after them has the conflicted files. Resolving a file checks out ours or theirs
   and adds it, or makes its conflict again with `git checkout -m`. `Git.Continue` and
   `Git.Abort` find the operation git keeps, as the status does, and run its command with
-  `--continue` or `--abort`; without one, `Git.Abort` gives up the conflicts a command left
+  `--continue` or `--abort`. A cherry-pick, a revert or a rebase that applies patches whose
+  commit brings nothing once resolved is continued with `--skip`: that commit is left out
+  ([ADR 0092](adr/0092-continuing-with-nothing-to-commit-skips-the-commit.md)). A squash merge
+  is continued with `git commit --no-edit`, and given up with `git reset --merge`. Without an
+  operation, `Git.Abort` gives up the conflicts a command left
   with `git reset --merge`, which keeps the changes never added to the index and loses those
   that were, and `Git.Continue` fails. The conflicts dialog offers to continue only while an
   operation other than `conflictsLeft` waits with no conflicted file, and to abort while the
@@ -206,9 +214,14 @@ How an executor works:
 - **Merging, rebasing and cherry-picking.** A merge fast-forwards when it can and else makes a
   merge commit with git's message. Squashing commits the changes of the branch as one commit
   with git's message, and commits nothing if they are in already; one that stops at a conflict
-  leaves `conflictsLeft`, since git keeps no merge to continue. A rebase is refused while the
-  working tree has changes. A cherry-pick switches to its branch first and picks the commits
-  in the order given. Each stops at a conflict as a revert does, and the status names it.
+  waits as a merge until it is committed
+  ([ADR 0100](adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)). A rebase is
+  refused while the working tree has changes. A cherry-pick switches to its branch first and
+  picks the commits oldest first, in the order of the history, whatever order the request
+  names them in; once the commit that stopped is committed by hand, the commits left wait to be
+  continued, and giving up keeps the commits made
+  ([ADR 0091](adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md)).
+  Each stops at a conflict as a revert does, and the status names it.
   Resetting to a commit keeps the changes in the working tree.
 - **Comparing** lists, newest first, the commits the current branch has that the other hasn't,
   and those the other has that it hasn't (`git rev-list --left-right`); a branch without a

@@ -20,8 +20,9 @@ const t = executors.t;
 ///   own, else a merge commit with git's message;
 /// - `squash`: one new commit with the changes of the branch's commits, and
 ///   git's message that lists them; nothing is committed when it brings no
-///   change. A squash that conflicts leaves conflicted files and no operation
-///   git continues;
+///   change, and git's message is removed. A squash that conflicts waits for
+///   its commit as a merge, with git's message kept for it
+///   (docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md);
 /// - `rebase`: the commits of the current branch are written again on top
 ///   of the branch, as `rebase` does.
 pub fn merge(work: *Work, request: t.MergeRequest) !void {
@@ -32,8 +33,12 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
         .merge => _ = try r.out(&.{ "merge", "--no-edit", "--end-of-options", branch }),
         .squash => {
             _ = try r.out(&.{ "merge", "--squash", "--end-of-options", branch });
-            // The index holds the squashed changes, and the message git wrote for them.
-            if (try r.succeeds(&.{ "diff", "--cached", "--quiet" })) return;
+            // The index holds the squashed changes, and `SQUASH_MSG` the message git wrote for them.
+            if (try r.succeeds(&.{ "diff-index", "--cached", "--quiet", "HEAD", "--" })) {
+                // Nothing to commit: a reset of the index, which equals the last commit, removes the message.
+                _ = try r.out(&.{ "reset", "--quiet" });
+                return;
+            }
             _ = try r.out(&.{ "commit", "--quiet", "--no-edit" });
         },
         .rebase => try rebase(work, branch),
@@ -48,20 +53,59 @@ pub fn rebase(work: *Work, branch: []const u8) !void {
 }
 
 /// Checks out the branch `request.branch` if it is not the current one, and
-/// picks the commits `request.shas` onto it, in the order given, each as a
-/// new commit with the message of the commit picked.
+/// picks the commits `request.shas` onto it, oldest first in the order of
+/// the history, whatever order the request names them in, each as a new
+/// commit with the message of the commit picked
+/// (docs/adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md).
 pub fn cherryPick(work: *Work, request: t.CherryPickRequest) !void {
     try work.inSubject();
     const r = &work.run;
     if (request.shas.len == 0) return r.fail("no commit to pick is named", .{});
+    const picks = try oldestFirst(work, request.shas);
     const current = try branches.currentBranch(work);
     if (current == null or !std.mem.eql(u8, current.?, request.branch)) {
         _ = try r.out(&.{ "switch", "--quiet", "--end-of-options", request.branch });
     }
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(work.arena, &.{ "cherry-pick", "--end-of-options" });
-    try args.appendSlice(work.arena, request.shas);
+    try args.appendSlice(work.arena, picks);
     _ = try r.out(args.items);
+}
+
+/// The commits `shas`, by their full shas, each once, in the order of the
+/// history: a commit after those it descends from. It fails for a name that
+/// is no commit.
+fn oldestFirst(work: *Work, shas: []const []const u8) ![]const []const u8 {
+    const r = &work.run;
+    const a = work.arena;
+    const named_args: []const []const u8 = &.{ "rev-list", "--no-walk=unsorted", "--end-of-options" };
+    const full = try lines(a, try r.out(try std.mem.concat(a, []const u8, &.{ named_args, shas })));
+    if (full.len < 2) return full;
+
+    // The walk goes back to the newest commit they all descend from, and no further; commits
+    // with none in common are walked to their first commits.
+    const common_args: []const []const u8 = &.{ "merge-base", "--octopus", "--end-of-options" };
+    const base_args = try std.mem.concat(a, []const u8, &.{ common_args, full });
+    const base = try r.exec(base_args);
+    if (base.code > 1) return r.failed(base_args, base);
+    const common = std.mem.trim(u8, base.stdout, " \r\n");
+    const bound: []const []const u8 = if (common.len != 0) &.{try a.print("^{s}^@", .{common})} else &.{};
+    const walk_args: []const []const u8 = &.{ "rev-list", "--topo-order", "--reverse", "--end-of-options" };
+    const history = try lines(a, try r.out(try std.mem.concat(a, []const u8, &.{ walk_args, full, bound })));
+
+    var wanted: std.StringHashMapUnmanaged(void) = .empty;
+    for (full) |sha| try wanted.put(a, sha, {});
+    var ordered: std.ArrayList([]const u8) = .empty;
+    for (history) |sha| if (wanted.remove(sha)) try ordered.append(a, sha);
+    return ordered.items;
+}
+
+/// The lines of `text` that are not empty, without their ends.
+fn lines(a: std.mem.Allocator, text: []const u8) ![]const []const u8 {
+    var list: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (it.next()) |line| try list.append(a, line);
+    return list.items;
 }
 
 /// Sets the current branch and the index back to the commit `sha`: what the

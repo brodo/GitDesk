@@ -847,25 +847,71 @@ test "a squash merge makes one commit of the changes of a branch, none when they
     try expectEqualStrings("c\n", try s.read("work/c.txt"));
     try expect(!try s.exists("work/.git/SQUASH_MSG"));
 
-    // The changes are in already: nothing is committed.
+    // The changes are in already: nothing is committed, and git's message of the squash is gone.
     try s.call(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
-    try expectEqual(3, (try s.status(repo)).totalCommits);
+    const unchanged = try s.status(repo);
+    try expectEqual(3, unchanged.totalCommits);
+    try expectEqual(null, unchanged.operation);
+    try expect(!try s.exists("work/.git/SQUASH_MSG"));
 
-    // A squash that conflicts leaves the conflicts and no operation git continues; they are given up.
+    // A squash that conflicts waits for its commit as a merge, and is given up.
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
+    try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic");
     try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
     const before = try revParse(s, "work", "HEAD");
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
     const stopped = try s.status(repo);
-    try expectEqual(.conflictsLeft, stopped.operation.?);
+    try expectEqual(.merge, stopped.operation.?);
     try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try expect(try s.exists("work/.git/SQUASH_MSG"));
     _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    try expectEqual(.merge, (try s.status(repo)).operation.?);
     try s.call(.@"Git.Abort", repo, {});
     const given_up = try s.status(repo);
     try expectEqual(null, given_up.operation);
     try expectEqual(0, given_up.changes.len);
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
     try expectEqualStrings("ours\n", try s.read("work/a.txt"));
+    try expect(!try s.exists("work/.git/SQUASH_MSG"));
+
+    // Again, resolved: it still waits, and continued, it is one commit with git's message.
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    const resolved = try s.status(repo);
+    try expectEqual(.merge, resolved.operation.?);
+    try expectEqual(0, resolved.conflicts.len);
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqual(0, continued.changes.len);
+    try expect(std.mem.startsWith(u8, continued.commits[0].summary, "Squashed commit"));
+    try expectEqual(1, try parentsOf(s, "work", "HEAD"));
+    try expectEqualStrings("theirs\n", try s.read("work/a.txt"));
+    try expectEqualStrings("e\n", try s.read("work/e.txt"));
+    try expect(!try s.exists("work/.git/SQUASH_MSG"));
+
+    // Resolved to what the branch has, it brings nothing: continuing commits nothing and ends it.
+    try commitOn(s, "work", "topic", "a.txt", "theirs again\n", "Change a on topic again");
+    try s.commitFile("work", "a.txt", "ours again\n", "Change a on main again");
+    const kept = try revParse(s, "work", "HEAD");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
+    try s.call(.@"Git.Continue", repo, {});
+    const nothing = try s.status(repo);
+    try expectEqual(null, nothing.operation);
+    try expectEqual(0, nothing.changes.len);
+    try expectEqualStrings(kept, try revParse(s, "work", "HEAD"));
+    try expect(!try s.exists("work/.git/SQUASH_MSG"));
+
+    // A commit of the user's while it waits ends it too.
+    try commitOn(s, "work", "topic", "a.txt", "theirs, third\n", "Change a on topic a third time");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try s.call(.@"Git.Commit", repo, message("Take the topic"));
+    const committed = try s.status(repo);
+    try expectEqual(null, committed.operation);
+    try expectEqualStrings("Take the topic", committed.commits[0].summary);
+    try expect(!try s.exists("work/.git/SQUASH_MSG"));
 
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "nowhere", .strategy = .squash });
 }
@@ -944,7 +990,7 @@ test "a rebase writes the commits of the branch again on top of another, and one
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
 }
 
-test "commits are picked onto the current branch or another, in the order given, and a pick that stops waits" {
+test "commits are picked onto the current branch or another, and a pick that stops waits" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -1009,12 +1055,15 @@ test "commits are picked onto the current branch or another, in the order given,
     try expectEqualStrings("ours again\n", try s.read("work/a.txt"));
 
     // A commit whose changes the branch has: nothing to commit, and the pick waits with no
-    // conflict; it can't be continued, only given up.
+    // conflict; continued, it is skipped, or given up.
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{e}, .branch = "release" });
     const empty = try s.status(repo);
     try expectEqual(.cherryPick, empty.operation.?);
     try expectEqual(0, empty.conflicts.len);
-    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    try s.call(.@"Git.Continue", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{e}, .branch = "release" });
     try s.call(.@"Git.Abort", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
 
@@ -1027,6 +1076,164 @@ test "commits are picked onto the current branch or another, in the order given,
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{c}, .branch = "nowhere" });
     try expectEqualStrings("release", (try s.status(repo)).branch);
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+}
+
+test "commits are picked oldest first, whatever order they are named in" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    for ([_][]const u8{ "release", "other", "mixed", "side" }) |branch| _ = try s.git("work", &.{ "branch", branch });
+    _ = try s.git("work", &.{ "branch", "topic" });
+    // The second changes what the first adds: picked the other way round, it would fail.
+    try commitOn(s, "work", "topic", "x.txt", "1\n", "Add x");
+    try commitOn(s, "work", "topic", "x.txt", "2\n", "Change x");
+    try commitOn(s, "work", "side", "y.txt", "y\n", "Add y on side");
+    const b = try revParse(s, "work", "topic~1");
+    const c = try revParse(s, "work", "topic");
+    const y = try revParse(s, "work", "side");
+
+    // Named newest first, as the history lists them, and oldest first.
+    try s.call(.@"Git.CherryPick", repo, .{ .shas = &.{ c, b }, .branch = "main" });
+    try s.call(.@"Git.CherryPick", repo, .{ .shas = &.{ b, c }, .branch = "release" });
+    for ([_][]const u8{ "main", "release" }) |branch| {
+        _ = try s.git("work", &.{ "switch", "--quiet", branch });
+        const picked = try s.status(repo);
+        try expectEqual(null, picked.operation);
+        try expectEqual(3, picked.totalCommits);
+        try expectEqualStrings("Change x", picked.commits[0].summary);
+        try expectEqualStrings("Add x", picked.commits[1].summary);
+        try expectEqualStrings("2\n", try s.read("work/x.txt"));
+    }
+
+    // A commit named twice, once by the start of its sha, is picked once.
+    try s.call(.@"Git.CherryPick", repo, .{ .shas = &.{ c[0..10], b, c }, .branch = "other" });
+    try expectEqual(3, (try s.status(repo)).totalCommits);
+
+    // Commits of two lines of the history: each line keeps its order.
+    try s.call(.@"Git.CherryPick", repo, .{ .shas = &.{ c, y, b }, .branch = "mixed" });
+    const mixed = try s.status(repo);
+    try expectEqual(4, mixed.totalCommits);
+    var x_at: [2]usize = undefined;
+    for (mixed.commits, 0..) |commit, i| {
+        if (std.mem.eql(u8, commit.summary, "Change x")) x_at[0] = i;
+        if (std.mem.eql(u8, commit.summary, "Add x")) x_at[1] = i;
+    }
+    try expect(x_at[0] < x_at[1]);
+    try expect(try s.exists("work/y.txt"));
+}
+
+test "a pick of several commits waits while commits are left, also after the one that stopped is committed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try commitOn(s, "work", "topic", "b.txt", "b\n", "Add b");
+    try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
+    try commitOn(s, "work", "topic", "c.txt", "c\n", "Add c");
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    const start = try revParse(s, "work", "HEAD");
+    const picks: []const []const u8 = &.{
+        try revParse(s, "work", "topic~2"), try revParse(s, "work", "topic~1"), try revParse(s, "work", "topic"),
+    };
+
+    // The second conflicts: the pick waits with it, and once it is committed, with the third left.
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = picks, .branch = "main" });
+    const stopped = try s.status(repo);
+    try expectEqual(.cherryPick, stopped.operation.?);
+    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try expectEqualStrings("Add b", stopped.commits[0].summary);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try s.call(.@"Git.Commit", repo, message("Take a from the topic"));
+    const committed = try s.status(repo);
+    try expectEqual(.cherryPick, committed.operation.?);
+    try expectEqual(0, committed.conflicts.len);
+    try expectEqual(0, committed.changes.len);
+    try expect(!try s.exists("work/c.txt"));
+    // Continued, the commit left is picked.
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqualStrings("Add c", continued.commits[0].summary);
+    try expectEqualStrings("Take a from the topic", continued.commits[1].summary);
+    try expectEqualStrings("Add b", continued.commits[2].summary);
+    try expect(try s.exists("work/c.txt"));
+    try expect(!try s.exists("work/.git/sequencer"));
+
+    // Given up after the commit: git ends the pick and keeps the commits made, the one by hand too.
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = picks, .branch = "main" });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try s.call(.@"Git.Commit", repo, message("Take a from the topic"));
+    const by_hand = try revParse(s, "work", "HEAD");
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqual(0, aborted.changes.len);
+    try expectEqualStrings(by_hand, try revParse(s, "work", "HEAD"));
+    try expect(!try s.exists("work/c.txt"));
+    try expect(!try s.exists("work/.git/sequencer"));
+
+    // Given up while the commit that stopped waits: the branch is as it was.
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
+    _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = picks, .branch = "main" });
+    try s.call(.@"Git.Abort", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings(start, try revParse(s, "work", "HEAD"));
+    try expect(!try s.exists("work/b.txt"));
+
+    // A revert of several commits, run in a terminal, waits the same way.
+    try s.commitFile("work", "g.txt", "g\n", "Add g");
+    try s.commitFile("work", "r.txt", "0\n", "R0");
+    try s.commitFile("work", "r.txt", "1\n", "R1");
+    try s.commitFile("work", "r.txt", "2\n", "R2");
+    try s.commitFile("work", "f.txt", "f\n", "Add f");
+    try s.gitFails("work", &.{ "revert", "--no-edit", "HEAD", "HEAD~2", "HEAD~4" });
+    try expectEqual(.revert, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "r.txt", .choice = .theirs });
+    try s.call(.@"Git.Commit", repo, message("Undo R1"));
+    const reverting = try s.status(repo);
+    try expectEqual(.revert, reverting.operation.?);
+    try expectEqual(0, reverting.conflicts.len);
+    try s.call(.@"Git.Continue", repo, {});
+    const reverted = try s.status(repo);
+    try expectEqual(null, reverted.operation);
+    try expectEqualStrings("Revert \"Add g\"", reverted.commits[0].summary);
+    try expectEqualStrings("Undo R1", reverted.commits[1].summary);
+    try expect(!try s.exists("work/g.txt"));
+    try expect(!try s.exists("work/f.txt"));
+}
+
+test "continuing a rebase whose commit was resolved to nothing drops that commit, with either backend" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "topic\n", "Change a on topic");
+    try s.commitFile("work", "b.txt", "b\n", "Add b on topic");
+    try commitOn(s, "work", "main", "a.txt", "main\n", "Change a on main");
+    const before = try revParse(s, "work", "topic");
+
+    for ([_][]const u8{ "merge", "apply" }) |backend| {
+        _ = try s.git("work", &.{ "reset", "--quiet", "--hard", before });
+        _ = try s.git("work", &.{ "config", "rebase.backend", backend });
+        _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+        try expectEqual(.rebase, (try s.status(repo)).operation.?);
+        const folder = try s.arena().print("work/.git/rebase-{s}", .{backend});
+        try expect(try s.exists(folder));
+        // In a rebase, ours is the branch rebased onto: its line is kept, and the commit brings nothing.
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
+        try s.call(.@"Git.Continue", repo, {});
+        const rebased = try s.status(repo);
+        try expectEqual(null, rebased.operation);
+        try expectEqual(0, rebased.changes.len);
+        try expectEqual(3, rebased.totalCommits);
+        try expectEqualStrings("Add b on topic", rebased.commits[0].summary);
+        try expectEqualStrings("Change a on main", rebased.commits[1].summary);
+        try expectEqualStrings("main\n", try s.read("work/a.txt"));
+    }
 }
 
 test "a reset sets the branch back to a commit, and what the commits after it changed is a change again" {
@@ -1256,11 +1463,19 @@ test "a revert that stops at a conflict waits as a revert, and is continued once
     const resolved = try s.status(repo);
     try expectEqual(.revert, resolved.operation.?);
     try expectEqual(0, resolved.conflicts.len);
-    // Keeping what the branch has leaves nothing to commit: git doesn't continue, and the revert waits.
-    _ = try s.expectFailure(.@"Git.Continue", repo, {});
-    try expectEqual(.revert, (try s.status(repo)).operation.?);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .undo });
     try expectEqual(1, (try s.status(repo)).conflicts.len);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
+    // Keeping what the branch has leaves nothing to commit: continuing skips the revert, and it is over.
+    try s.call(.@"Git.Continue", repo, {});
+    const skipped = try s.status(repo);
+    try expectEqual(null, skipped.operation);
+    try expectEqual(0, skipped.changes.len);
+    try expectEqual(3, skipped.totalCommits);
+    try expect(!try s.exists("work/.git/REVERT_HEAD"));
+
+    // Again, with the other side taken.
+    _ = try s.expectFailure(.@"Git.Revert", repo, .{ .sha = two });
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
     try expectEqualStrings("one\n", try s.read("work/a.txt"));
 
@@ -1585,6 +1800,45 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try expectEqualStrings("b\n", try s.read("work/b.txt"));
     const none = try s.expectFailure(.@"Git.StashDrop", repo, {});
     try expect(std.mem.find(u8, none, "No stash entries") != null);
+}
+
+test "the diff of a file of the stash shows it changed, added to the index, or untracked" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/staged.txt", "staged\n");
+    _ = try s.git("work", &.{ "add", "staged.txt" });
+    try s.write("work/notes/new file.txt", "one\ntwo\n");
+    try s.call(.@"Git.StashPush", repo, {});
+
+    const Expected = struct { path: []const u8, lines: []const t.DiffLineKind };
+    const files = [_]Expected{
+        .{ .path = "a.txt", .lines = &.{ .removed, .added } },
+        .{ .path = "staged.txt", .lines = &.{.added} },
+        .{ .path = "notes/new file.txt", .lines = &.{ .added, .added } },
+    };
+    for (files) |file| {
+        const of: t.DiffOf = .{ .stash = .{ .path = file.path } };
+        const diff = try s.call(.@"Git.Diff", repo, .{ .plain = of });
+        try expectEqual(.text, diff.content);
+        try expectEqual(1, diff.hunks.len);
+        try expectEqual(file.lines.len, diff.hunks[0].lines.len);
+        for (file.lines, diff.hunks[0].lines) |kind, line| try expectEqual(kind, line.kind);
+        const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = of });
+        try expectEqual(1, whole.hunks.len);
+    }
+    const untracked = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .stash = .{ .path = "notes/new file.txt" } } });
+    try expectEqualStrings("two", untracked.hunks[0].lines[1].text);
+
+    // A stash without untracked files has no commit of them.
+    try s.call(.@"Git.StashPop", repo, {});
+    _ = try s.git("work", &.{ "stash", "--quiet" });
+    const modified = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .stash = .{ .path = "a.txt" } } });
+    try expectEqual(1, modified.hunks.len);
+    const missing = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .stash = .{ .path = "notes/new file.txt" } } });
+    try expectEqual(0, missing.hunks.len);
 }
 
 test "git keeps the stashes one above the other, and dropping one leaves those below it" {

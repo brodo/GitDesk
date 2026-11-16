@@ -48,8 +48,10 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     const tree = try parseStatus(a, try tree_out.take(r));
     const refs = try parseRefs(a, try refs_out.take(r));
     const remotes = try remotes_out.take(r);
-    const in_progress = try operationAt(r, try paths_out.take(r)) orelse
-        if (tree.conflicts.len != 0) t.Operation.conflictsLeft else null;
+    const kept = try waitingAt(r, try paths_out.take(r));
+    const in_progress: ?t.Operation = if (kept) |w|
+        w.operation()
+    else if (tree.conflicts.len != 0) .conflictsLeft else null;
 
     const is_detached = std.mem.eql(u8, tree.head, "(detached)");
     const branch = if (is_detached) detached else tree.head;
@@ -236,7 +238,44 @@ fn contains(list: []const []const u8, item: []const u8) bool {
 
 // ---- the operation in progress ----
 
-/// The paths of the files and folders git keeps for an operation that waits.
+/// What waits to be continued, as git keeps it: each is a file or folder of
+/// the repository, looked for in this order.
+pub const Waiting = enum {
+    /// `rebase-merge`: a rebase by git's sequencer, which drops a commit that
+    /// a resolution left empty.
+    rebase_merge,
+    /// `rebase-apply`: a rebase that applies patches, which stops at one that
+    /// brings nothing.
+    rebase_apply,
+    /// `CHERRY_PICK_HEAD`: a commit is being picked.
+    cherry_pick,
+    /// `MERGE_HEAD`: a merge waits for its commit.
+    merge,
+    /// `REVERT_HEAD`: a commit is being reverted.
+    revert,
+    /// `SQUASH_MSG` and no `MERGE_HEAD`: a squash merge waits for its commit
+    /// (docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md).
+    squash_merge,
+    /// `sequencer/todo` that picks: commits are left to pick after one that
+    /// was committed by hand
+    /// (docs/adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md).
+    picks_left,
+    /// `sequencer/todo` that reverts: commits are left to revert.
+    reverts_left,
+
+    /// The operation a status names for it.
+    pub fn operation(w: Waiting) t.Operation {
+        return switch (w) {
+            .rebase_merge, .rebase_apply => .rebase,
+            .cherry_pick, .picks_left => .cherryPick,
+            .merge, .squash_merge => .merge,
+            .revert, .reverts_left => .revert,
+        };
+    }
+};
+
+/// The paths of the files and folders git keeps for what waits, in the order of `Waiting`'s
+/// cases up to the sequencer's list, which is last.
 const operation_args = [_][]const u8{
     "rev-parse",
     "--git-path",
@@ -249,27 +288,51 @@ const operation_args = [_][]const u8{
     "MERGE_HEAD",
     "--git-path",
     "REVERT_HEAD",
+    "--git-path",
+    "SQUASH_MSG",
+    "--git-path",
+    "sequencer/todo",
 };
 
-/// The merge, rebase, cherry-pick or revert that waits to be continued in
-/// the repository `r` runs in, if git keeps one.
-pub fn waiting(r: *Run) git.Error!?t.Operation {
-    return operationAt(r, try r.out(&operation_args));
+/// What waits to be continued in the repository `r` runs in, if git keeps
+/// anything.
+pub fn waiting(r: *Run) git.Error!?Waiting {
+    return waitingAt(r, try r.out(&operation_args));
 }
 
-/// The merge, rebase, cherry-pick or revert that waits to be continued. git
-/// keeps each as a file or folder of the repository; `text` is what
-/// `operation_args` printed, their paths.
-fn operationAt(r: *Run, text: []const u8) git.Error!?t.Operation {
-    const kinds = [_]t.Operation{ .rebase, .rebase, .cherryPick, .merge, .revert };
+/// What waits to be continued; `text` is what `operation_args` printed, the
+/// paths of what git keeps for it.
+fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
+    const kinds = [_]Waiting{ .rebase_merge, .rebase_apply, .cherry_pick, .merge, .revert, .squash_merge };
     var paths = std.mem.tokenizeAny(u8, text, "\r\n");
     for (kinds) |kind| {
-        const path = paths.next() orelse break;
-        const absolute = if (std.fs.path.isAbsolute(path))
-            path
-        else
-            try std.fs.path.join(r.arena, &.{ r.cwd, path });
-        if (Io.Dir.accessAbsolute(r.io, absolute, .{})) |_| return kind else |_| {}
+        const path = paths.next() orelse return null;
+        if (Io.Dir.accessAbsolute(r.io, try absoluteIn(r, path), .{})) |_| return kind else |_| {}
+    }
+    const todo_path = paths.next() orelse return null;
+    // The list of the commits a cherry-pick or a revert of several has left, the one that
+    // stopped first. git removes it once none is left.
+    const todo_file = try absoluteIn(r, todo_path);
+    const todo = Io.Dir.cwd().readFileAlloc(r.io, todo_file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
+    return sequencerKind(todo);
+}
+
+fn absoluteIn(r: *Run, path: []const u8) Allocator.Error![]const u8 {
+    return if (std.fs.path.isAbsolute(path)) path else std.fs.path.join(r.arena, &.{ r.cwd, path });
+}
+
+/// What the list of git's sequencer, `todo`, does: its first step picks or
+/// reverts. An empty list has nothing left.
+pub fn sequencerKind(todo: []const u8) ?Waiting {
+    var lines = std.mem.tokenizeAny(u8, todo, "\r\n");
+    while (lines.next()) |raw| {
+        const line = std.mem.trim(u8, raw, " \t");
+        if (line.len == 0 or line[0] == '#') continue;
+        const end = std.mem.findAny(u8, line, " \t") orelse line.len;
+        const word = line[0..end];
+        if (std.mem.eql(u8, word, "pick") or std.mem.eql(u8, word, "p")) return .picks_left;
+        if (std.mem.eql(u8, word, "revert")) return .reverts_left;
+        return null;
     }
     return null;
 }
@@ -435,6 +498,14 @@ test "the refs say which branches there are, which are published and which is th
     const local = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\n");
     try expectEqual(null, local.default);
     try expect(!local.has_remote_refs);
+}
+
+test "the list of git's sequencer picks or reverts, and an empty one has nothing left" {
+    try expectEqual(.picks_left, sequencerKind("pick 97d3840 t2\npick 9419577 t3\n").?);
+    try expectEqual(.reverts_left, sequencerKind("# left\n\nrevert 393e68d c2\r\n").?);
+    try expectEqual(t.Operation.cherryPick, sequencerKind("p 97d3840 t2\n").?.operation());
+    try expectEqual(null, sequencerKind(""));
+    try expectEqual(null, sequencerKind("exec make\n"));
 }
 
 test "name-rev names a commit after a branch of a remote, or calls it undefined" {
