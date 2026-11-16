@@ -179,6 +179,14 @@ pub const Journey = struct {
             must(j.asked.append(j.gpa, .{ .id = r.call.id, .op = r.call.op, .effect = r.waitsFor().? }));
     }
 
+    /// Switches to the repository `path`, whose status is `snapshot`.
+    pub fn switchTo(j: *Journey, path: []const u8, snapshot: t.Status) !void {
+        j.send(.@"repositoryList.toggle", {});
+        j.send(.@"repository.select", .{ .repository = path });
+        try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+        try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = snapshot });
+    }
+
     // ---- calls and their steps ----
 
     /// The newest call of `op` the runtime holds: in flight, waiting for its

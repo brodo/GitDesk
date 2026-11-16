@@ -592,7 +592,10 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   replaced call's effect in flight, whose outcome no step takes. A replaced call that changes the
   repository holds it until its effect ends. Clearing a comparison is a call of `Op.LoadCompare`
   too, so a comparison still loading is replaced, and never opens again
-  ([ADR 0084](adr/0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)).
+  ([ADR 0084](adr/0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)). Picking
+  its tab is `Op.ShowCompareTab`, which reads nothing, since a comparison holds both tabs: a
+  comparison still loading goes on
+  ([ADR 0085](adr/0085-picking-a-tab-of-a-comparison-loads-nothing.md)).
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`. Its errors become a notice such as "Couldn't
   fetch: offline".
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
@@ -609,11 +612,16 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   ends, the app core takes nothing of the step, and nothing of its failure; the call still takes
   its steps. It also ignores a snapshot of a repository that isn't current. Only the operations
   that change the current repository (open, create, clone, switch, remove) are exempt, and those
-  of git's global config.
+  of git's global config. A switch away and back makes the repository of a call current again:
+  a comparison or the diff of a file is shown only if it is what was asked for last
+  (`HistoryModel.compare_asked`, `Selection.asked`), which the switch cleared
+  ([ADR 0086](adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md)), a
+  page of the history only if it continues the commits loaded, and a status only if it is newer
+  than the one held.
 - **Calls name their subject.** The `subject` of every call, a `Subject`, holds the path of the
   repository it acts on, or says that it acts on git's global config
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)). `Subject` is the
-  machine's one subject type; the five operations the app core does itself have none.
+  machine's one subject type; the six operations the app core does itself have none.
 - **The calls in flight are the runtime's.** The app core keeps no table of them: the live
   state reads `remoteStatus` from the list the runtime hands it, the view models list no
   calls, and the `doing` hook words each call and its step for the event's `running`. `step`

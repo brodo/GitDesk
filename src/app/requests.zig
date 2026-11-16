@@ -114,10 +114,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
 
         // ---- the working tree and commits ----
         .@"Op.LoadDiff" => return loadDiff(a, app, call),
-        // Only picking a branch compares; the other actions change what is shown of it.
+        // Picking a branch compares it; clearing the comparison reads nothing.
         .@"Op.LoadCompare" => .{ .branch = switch (call.action) {
             .@"compare.branch.select" => dupe(a, p.branch orelse return invalid(op, "no branch is picked")),
-            .@"compare.clear", .@"compare.tab.ahead", .@"compare.tab.behind" => null,
+            .@"compare.clear" => null,
         } },
         // The layout it names, or hidden white space the other way round.
         .@"Op.SaveDiffSettings" => .{

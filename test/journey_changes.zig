@@ -859,6 +859,35 @@ test "an outcome for a repository that is no longer current is dropped" {
     try expectEqual(2, j.app.repositoryList().len);
 }
 
+test "a diff that loads while the user switches away and back is not shown" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    const diff = try j.idOf(.@"Op.LoadDiff");
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try j.switchTo(journey.demo, j.status(.{}));
+    // The switch cleared the selection: the diff that loads was asked for before it.
+    j.resolve(diff, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = true } } });
+    j.resolve(diff, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    try expectEqual(null, j.state().selection.file);
+    try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
+    try j.expectRunning(&.{});
+}
+
+test "a status read before the user switches away and back is older than the switch's" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"app.activated", {});
+    const refresh = try j.idOf(.@"Op.RefreshStatus");
+    // The executor numbers a snapshot when its read begins: this one began before the switches.
+    const early = j.status(.{ .branch = "early" });
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try j.switchTo(journey.demo, j.status(.{}));
+    j.resolve(refresh, .{ .result = .{ .@"Git.Status" = early } });
+    try expectEqualStrings("main", j.app.st().branch);
+    try j.expectRunning(&.{});
+}
+
 test "a payload that holds what its type can't rule out fails the operation" {
     const j = try Journey.start(.{});
     defer j.destroy();

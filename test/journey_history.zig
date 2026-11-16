@@ -278,6 +278,64 @@ test "a comparison that is still loading doesn't come back after it was cleared"
     try j.expectRunning(&.{});
 }
 
+test "a tab picked while a comparison loads leaves the comparison loading" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"view.history", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const first: t.Compared = .{ .ahead = &.{}, .behind = &.{"f1"} };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, j.status(.{}));
+    j.send(.@"compare.branch.select", .{ .branch = "main" });
+    j.send(.@"compare.tab.ahead", {});
+    // The comparison holds both tabs: picking one shows the other at once and loads nothing.
+    try expectEqual(.ahead, (try j.shown()).view_model.HistoryView.compare.?.tab);
+    const loaded: t.Compared = .{ .ahead = &.{ "m1", "m2" }, .behind = &.{} };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = loaded }, j.status(.{}));
+    const compare = (try j.shown()).view_model.HistoryView.compare.?;
+    try expectEqualStrings("main", compare.compareBranch.?);
+    try expectEqual(.ahead, compare.tab);
+    try expectEqual(2, compare.ahead.len);
+    try j.expectRunning(&.{});
+}
+
+test "a comparison that loads while the user switches away and back is not shown" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"view.history", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const id = try j.idOf(.@"Op.LoadCompare");
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try j.switchTo(journey.demo, j.status(.{}));
+    // The switch cleared the comparison: the one that loads was asked for before it.
+    const late: t.Compared = .{ .ahead = &.{}, .behind = &.{"f1"} };
+    j.resolve(id, .{ .result = .{ .@"Git.Compare" = late } });
+    j.resolve(id, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    try expect(!j.app.history.comparing);
+    try expectEqual(null, j.app.history.compare_branch.get());
+    try expectEqual(null, j.app.history.behind.get());
+    try j.expectRunning(&.{});
+}
+
+test "a page that loads while the user switches away and back is added if it continues the history loaded" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.send(.@"history.loadMore", {});
+    const id = try j.idOf(.@"Op.LoadHistory");
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try expectEqualStrings("b2", j.app.loadedCommits()[0].sha);
+    // The switch back loads the first page of the same history: the page names its newest commit
+    // and continues it, as it would have before the switch.
+    try j.switchTo(journey.demo, longStatus(j));
+    j.send(.@"view.history", {});
+    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
+    j.resolve(id, .{ .result = .{ .@"Git.Log" = page } });
+    j.resolve(id, .{ .result = .{ .@"Git.Status" = longStatus(j) } });
+    try expectEqual(70, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
+    try expectEqualStrings("c21", after[0].commits.sha);
+    try expectEqualStrings("c20", after[1].commits.sha);
+}
+
 test "selecting commits and a file of a commit loads their diffs" {
     const j = try Journey.start(.{});
     defer j.destroy();

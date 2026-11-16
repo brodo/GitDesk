@@ -2,9 +2,11 @@
 
 Comparing the current branch with another is `Op.LoadCompare`, a concurrent call that only reads
 its subject ([ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)). Its actions
-are picking a branch, which reads the comparison, and clearing it or picking a tab, which read
-nothing. The app core kept a flag, `compare_abandoned`, that dropped every step of a call of
-`Op.LoadCompare` after the comparison was cleared, and the first step of a call cleared it again.
+are picking a branch, which reads the comparison, and clearing it, which reads nothing; picking a
+tab is an operation of its own, which replaces no comparison
+([ADR 0085](0085-picking-a-tab-of-a-comparison-loads-nothing.md)). The app core kept a flag,
+`compare_abandoned`, that dropped every step of a call of `Op.LoadCompare` after the comparison
+was cleared, and the first step of a call cleared it again.
 
 Every way the flag was set is a call of `Op.LoadCompare` itself: `compare.clear`. The runtime
 replaces each older call of a concurrent operation when a newer one is made, and a replaced call
@@ -17,7 +19,9 @@ dropped nothing.
   for a repository that is no longer the current one, for every operation alike.
 - **A comparison loaded for another repository is dropped as any read of it.** Switching the
   repository clears the comparison (`App.setCurrent`), and the call that loads one was made for
-  the repository before.
+  the repository before. One that arrives after a switch back is shown only if it is the
+  comparison asked for last
+  ([ADR 0086](0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md)).
 
 ## Considered options
 
@@ -29,7 +33,9 @@ dropped nothing.
   ([ADR 0083](0083-a-page-of-the-history-names-the-commit-it-continues.md)). A page needs it
   because the calls of `Op.LoadHistory` are what HEAD and the status make of them, not only what
   replaces them; here only a newer call changes what is wanted, and the runtime has dropped the
-  older one by then.
+  older one by then. A switch to another repository and back changes it too:
+  [ADR 0086](0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md) takes it,
+  with the branch asked for last kept in the model.
 
 ## Consequences
 

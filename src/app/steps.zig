@@ -76,6 +76,7 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             selectDiff(app, call);
             app.selection.asked.set(app.gpa, call.request);
         },
+        .@"Op.LoadCompare" => app.history.compare_asked.setMaybe(app.gpa, call.request.branch),
         else => {},
     }
 }
@@ -108,7 +109,7 @@ fn first(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
         const subject = call.subject orelse return noRepository(op);
         if (subject.repository == null) return noRepository(op);
     }
-    // Only picking a branch compares; the other actions change what is shown of it.
+    // Clearing a comparison reads nothing.
     if (op == .@"Op.LoadCompare") {
         if (call.request.branch == null) return .done;
     }
@@ -350,6 +351,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.UpdatePartialSelection",
         .@"Op.SetCommitOption",
         .@"Op.SetMergeStrategy",
+        .@"Op.ShowCompareTab",
         .@"Op.BeginAmend",
         .@"Op.StopAmend",
         => &.{},
@@ -446,13 +448,7 @@ fn fold(
             diffRefreshed(app, kept.diff_read, call.step.?.@"Git.Diff", result);
         },
         .@"Git.Log" => historyLoaded(app, call.step.?.@"Git.Log", result),
-        .@"Git.Compare" => if (op == .@"Op.LoadCompare") {
-            const history = &app.history;
-            history.comparing = true;
-            history.compare_branch.setMaybe(app.gpa, call.request.branch);
-            history.ahead.set(app.gpa, result.ahead);
-            history.behind.set(app.gpa, result.behind);
-        },
+        .@"Git.Compare" => if (op == .@"Op.LoadCompare") compared(app, call.request.branch.?, result),
         else => {},
     }
 }
@@ -487,8 +483,11 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
                 history.ahead.clear();
                 history.behind.clear();
             },
-            .@"compare.tab.ahead" => app.history.tab = .ahead,
-            .@"compare.tab.behind" => app.history.tab = .behind,
+        },
+        // The comparison holds the commits of both tabs: a comparison still loading goes on.
+        .@"Op.ShowCompareTab" => app.history.tab = switch (call.action) {
+            .@"compare.tab.ahead" => .ahead,
+            .@"compare.tab.behind" => .behind,
         },
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
         .@"Op.SetCommitOption" => switch (call.params.option) {
@@ -593,6 +592,18 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
     app.history.total = page.total;
 }
 
+/// The comparison with `branch` arrived. It is shown if it is the comparison asked for last:
+/// clearing it, or switching to another repository and back, leaves none asked for
+/// (docs/adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md).
+fn compared(app: *App, branch: []const u8, result: t.Compared) void {
+    const history = &app.history;
+    if (!eql(history.compare_asked.get() orelse return, branch)) return;
+    history.comparing = true;
+    history.compare_branch.set(app.gpa, branch);
+    history.ahead.set(app.gpa, result.ahead);
+    history.behind.set(app.gpa, result.behind);
+}
+
 /// `repository` is shown as `alias` from now on.
 fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
     var others: std.ArrayList(t.RepositoryAlias) = .empty;
@@ -606,9 +617,12 @@ fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
 
 /// The diff numbered `read` that Op.LoadDiff asked for arrived. Only the
 /// latest call of Op.LoadDiff takes steps, so it is the one to show, unless
+/// the selection was cleared since, by a switch to another repository and
+/// back, a commit or a status that says its file is no change (ADR 0086), or
 /// the diff was read again since, after a call that changed the repository.
 fn diffLoaded(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
+    if (!uim.typed.eql(selection.asked.get() orelse return, asked)) return;
     if (read < selection.diff_read) return;
     if (asked.of().path()) |path| {
         // The status the model holds says the file is no change any more.

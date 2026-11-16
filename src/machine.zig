@@ -292,8 +292,8 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"compare.branch.select", .do = .to(.@"Op.LoadCompare"), .payload = t.Branch },
                 .{ .name = .@"compare.clear", .do = .to(.@"Op.LoadCompare"), .when = .comparing },
-                .{ .name = .@"compare.tab.behind", .do = .to(.@"Op.LoadCompare"), .when = .comparing },
-                .{ .name = .@"compare.tab.ahead", .do = .to(.@"Op.LoadCompare"), .when = .comparing },
+                .{ .name = .@"compare.tab.behind", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
+                .{ .name = .@"compare.tab.ahead", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
                 .{ .name = .@"compare.merge", .do = .to(.@"Op.Merge"), .when = .comparing },
                 .{ .name = .@"mergeStrategyMenu.open", .do = .to(.MergeStrategyMenu), .when = .comparing },
                 .{ .name = .@"commit.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Shas },
@@ -1425,7 +1425,7 @@ pub const machine: uim.Machine = .{
             .reads = true,
             .effects = &.{ .@"Git.Status", .@"Git.Diff" },
         },
-        // Compute ahead/behind commit lists against the compare branch.
+        // Compute ahead/behind commit lists against the compare branch, or clear them.
         .{
             .name = .@"Op.LoadCompare",
             .then = .stay,
@@ -1437,6 +1437,8 @@ pub const machine: uim.Machine = .{
             .reads = true,
             .effects = &.{ .@"Git.Compare", .@"Git.Status" },
         },
+        // Show the commits ahead or behind of the comparison, which holds both.
+        .{ .name = .@"Op.ShowCompareTab", .then = .stay, .mode = .concurrent },
         // Update which files/hunks/lines are included in the next commit.
         .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
         // Persist hide-whitespace and unified/split.

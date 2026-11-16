@@ -44,7 +44,7 @@ GitDesk runs on macOS as a first slice: the onboarding, adding a local repositor
 files, the diff of a file and a commit. Its core, a library with a C ABI that a shell links, is
 further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 60 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 61 operations,
   56 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
   library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at

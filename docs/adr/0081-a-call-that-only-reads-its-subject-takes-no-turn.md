@@ -78,7 +78,9 @@ In GitDesk:
 - **The results that no longer apply are dropped as before:** `dropped` (another repository is
   current), a comparison a newer call replaced
   ([ADR 0084](0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)), a page that continues no history
-  loaded (ADR 0083), and a diff asked for before the one shown (ADR 0082).
+  loaded (ADR 0083), a diff asked for before the one shown (ADR 0082), and a comparison or a diff
+  that is not what was asked for last, after a switch away and back
+  ([ADR 0086](0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md)).
 
 ## Considered options
 

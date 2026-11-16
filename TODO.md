@@ -63,21 +63,13 @@ below them.
 - [ ] **A page of the history that is no longer wanted ends as any call.** The status it
   reads is taken, and a failure of it shows as a notice
   ([ADR 0083](docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
-- [ ] **Picking a tab loses a comparison that is loading.** `compare.tab.ahead` and
-  `compare.tab.behind` are calls of `Op.LoadCompare` too, and the latest one wins
-  ([ADR 0084](docs/adr/0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)):
-  a tab picked while the comparison with a newly picked branch loads replaces that load, and
-  the comparison with the branch before stays shown.
-- [ ] **A comparison comes back after switching away and back.** A comparison of a
-  repository that loads while the user switches to another one and back is taken, since its
-  subject is the current repository again, though the switch cleared it.
 - [ ] **Points the exploration's budget leaves out.** 19 points of `unreached` in
   `test/simulation_test.zig` are reachable as far as anyone knows: the dialog that says an
   amend needs a force push and its two actions, a force push from a repository's context
   menu, amending a commit, a prompt to check out a commit, to undo one or to remove a
   worktree that is turned off, a commit checked out, a reset and a revert that end with a
   result, saving the diff settings, and a form that turns invalid under the dialog that
-  confirms a rebase or a commit. The seed of the test, 2, reaches 1392 of the 1411 points
+  confirms a rebase or a commit. The seed of the test, 2, reaches 1393 of the 1412 points
   ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
   They need their condition and something more, so weighing a prefix by the condition alone
   doesn't reach them. Which of them a round reaches changes with any change to the app core,

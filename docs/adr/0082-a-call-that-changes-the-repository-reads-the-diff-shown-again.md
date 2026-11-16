@@ -20,7 +20,9 @@ shown, so a diff loaded during a writer, by a newer call, was never replaced.
   the writer ends, which is not what was shown when it was made. The model keeps the request of
   the diff of the selection as it was asked for last (`Selection.asked`), set when a call of
   `Op.LoadDiff` starts: the file, and how far it is expanded. A diff that is still loading is asked
-  for too, since the call that loads it may have read the file half way.
+  for too, since the call that loads it may have read the file half way. The diff that call loads
+  is shown only if it is still the one asked for
+  ([ADR 0086](0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md)).
 - **It asks for none** when no file is selected, when the file of the working tree is no change
   any more (the status cleared the selection), when there is no stash any more (the status clears
   the selection of a file of the stash too), and for the diff of commits, which names them by their

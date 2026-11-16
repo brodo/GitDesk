@@ -101,7 +101,11 @@ pub const HistoryModel = struct {
     commits: Held([]const t.CommitInfo) = .{},
     total: u32 = 0,
     comparing: bool = false,
+    /// The branch the comparison shown is of.
     compare_branch: Held([]const u8) = .{},
+    /// The branch the comparison was asked for last, none once it is cleared or another
+    /// repository is current: a comparison that arrives is shown if it is of this branch.
+    compare_asked: Held([]const u8) = .{},
     tab: t.CompareTab = .behind,
     ahead: Held([]const []const u8) = .{},
     behind: Held([]const []const u8) = .{},
@@ -196,6 +200,7 @@ pub const App = struct {
         app.selection.commits.clear();
         app.history.commits.clear();
         app.history.compare_branch.clear();
+        app.history.compare_asked.clear();
         app.history.ahead.clear();
         app.history.behind.clear();
         app.created_branch.clear();
@@ -557,6 +562,7 @@ pub const App = struct {
         app.history.total = 0;
         app.history.comparing = false;
         app.history.compare_branch.clear();
+        app.history.compare_asked.clear();
         app.history.ahead.clear();
         app.history.behind.clear();
         app.amending = false;
