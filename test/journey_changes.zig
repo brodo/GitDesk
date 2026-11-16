@@ -565,6 +565,17 @@ test "a file selected during a push is selected at once, and its diff loads whil
     try expectEqual(0, j.app.st().ahead);
 }
 
+test "a file selected during a fetch has its diff loaded while the fetch runs" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"remote.fetch", {});
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try expectEqual(.begun, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
+    try showDiff(j, diffOf("notes.txt", false));
+    try expectEqualStrings("notes.txt", j.state().selection.file.?);
+    try j.expectRunning(&.{.@"Op.Fetch"});
+}
+
 test "a diff that can't be loaded is a notice, not a dialog" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -711,6 +722,20 @@ test "a commit that hides changes behind the filter asks first" {
     try expectEqual(2, (try j.request(.@"Op.Commit")).request.@"Op.Commit".paths.len);
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
     try j.expectStack(&.{.ChangesView});
+}
+
+test "a message emptied under the confirmation fails the commit, which closes over the message" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", .{ .hasChangesHiddenByFilter = true });
+    try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
+    j.edit(.{ .CommitMessageForm = .{ .summary = "" } });
+    j.send(.@"dialog.submit", {});
+    try expectEqual(0, j.unresolved()); // git is asked for nothing
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(.@"Form.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
 }
 
 test "undoing a commit puts its message back into the form" {
@@ -871,6 +896,21 @@ test "a diff that loads while the user switches away and back is not shown" {
     j.resolve(diff, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
     try expectEqual(null, j.state().selection.file);
     try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
+    try j.expectRunning(&.{});
+}
+
+test "a diff that fails after the user switched away and back ends quietly" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    const diff = try j.idOf(.@"Op.LoadDiff");
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try j.switchTo(journey.demo, j.status(.{}));
+    // The switch cleared the selection: the diff that fails was asked for before it.
+    j.resolve(diff, .{ .failure = .{ .name = .@"Git.Failed", .cause = "unreadable" } });
+    j.resolve(diff, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    try expectEqual(null, j.app.notice.get());
+    try expectEqual(null, j.state().selection.file);
     try j.expectRunning(&.{});
 }
 

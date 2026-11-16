@@ -393,18 +393,21 @@ fn openRebaseWarning(j: *Journey) !void {
 }
 
 /// Confirms the warning over a base that is no longer valid: the rebase fails
-/// with `Form.Invalid` before any step, the warning stays with the error, and
-/// the dialog under it shows why.
+/// with `Form.Invalid` before any step, the warning closes, and the dialog
+/// under it shows why on its field.
 fn expectInvalidBase(j: *Journey, why: []const u8) !void {
     j.send(.@"dialog.submit", {});
     try expectEqual(0, j.unresolved()); // git is asked for nothing
-    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
-    const failure = (try j.shown()).@"error".?;
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
+    const shown = try j.shown();
+    const failure = shown.@"error".?;
     try expectEqual(.@"Form.Invalid", failure.name);
     try expectEqualStrings(try std.fmt.allocPrint(j.arena.allocator(), "branch: {s}", .{why}), failure.cause);
-    j.send(.@"dialog.cancel", {});
-    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
-    try expectEqualStrings(why, (try j.form(.RebaseDialog)).errors.branch.?);
+    const form = try j.form(.RebaseDialog);
+    try expectEqualStrings(why, form.errors.branch.?);
+    try expect(!form.valid());
+    try expectEqual(null, shown.view_model.RebaseDialog.status); // no base to rebase onto is picked
+    try expect(!try j.can(.@"dialog.submit"));
 }
 
 test "a base edited under the warning about the force push to one that doesn't exist fails the rebase" {
@@ -413,6 +416,13 @@ test "a base edited under the warning about the force push to one that doesn't e
     try openRebaseWarning(j);
     j.edit(.{ .RebaseDialog = .{ .branch = "gone" } });
     try expectInvalidBase(j, "Branch gone no longer exists");
+    // Another base is picked, and the warning names it.
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+    const warning = (try j.shown()).view_model.ConfirmRebaseForcePushDialog.confirmation;
+    try expect(std.mem.indexOf(u8, warning.message, "onto feature-x") != null);
+    try expectEqual(null, (try j.shown()).@"error");
 }
 
 test "a base deleted while the warning about the force push is open fails the rebase" {

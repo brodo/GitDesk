@@ -60,21 +60,10 @@ below them.
 - [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
-- [ ] **A page of the history that is no longer wanted ends as any call.** The status it
-  reads is taken, and a failure of it shows as a notice
-  ([ADR 0083](docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
-- [ ] **The warning about a rebase's force push names a base that is gone.** A rebase
-  confirmed over a base that no longer exists fails with `Form.Invalid`, and the dialog
-  stays with the error; its message still names the base, and the form shows its error only
-  after Cancel.
-- [ ] **`Op.Merge` and `Op.CherryPick` route no `Form.Invalid`,** which their request
-  builders can return. Each is submitted with its valid form in one message, so none
-  occurs; one that did would open the ErrorDialog.
-- [ ] **Points the exploration's budget leaves out.** One point of `unreached` in
-  `test/simulation_test.zig` is reachable: removing a worktree with its prompt turned off.
-  The seed of the test, 2, reaches 1411 of the 1412 points in 4000 rounds of 80 messages,
-  which take about 38 seconds. Other seeds miss up to six points at that budget, mostly this
-  one, an amend that ends and the dialog that says an amend needs a force push. An action
+- [ ] **Points the exploration's budget leaves out.** Four points of `unreached` in
+  `test/simulation_test.zig` are reachable: the dialog that asks before a worktree is removed,
+  its two actions and the route's case that opens it. The seed of the test, 2, reaches 1408
+  of the 1412 points a round can reach in 4000 rounds of 80 messages. An action
   counts as sent once it was sent, so one that leads to a route whose case no round reached
   gets no more weight; weighing it is untested
   ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
@@ -152,10 +141,7 @@ below them.
   nothing in the index between its calls, so only a change added outside it is lost.
 - [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
   when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
-  operation. A refresh made while an expansion is in flight waits for it, and asks for the
-  diff as it was shown before, so its diff is dropped and the expansion's result is what shows.
-- [ ] **A diff waits behind a fetch.** A read waits for the call of its repository before it,
-  so the diff of a file selected while a fetch or a push runs loads when that ends.
+  operation.
 - [ ] **Discarding.** Single lines and hunks can't be discarded (`Git.Failed`). What is discarded
   is gone, not moved to the trash, and `Op.RemoveRepository` fails if it is asked to move the
   folder there: the trash is the platform's.

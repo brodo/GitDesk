@@ -467,6 +467,8 @@ pub const App = struct {
     /// are read. `step` hands it `call.read()`.
     fn failed(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
         if (app.dropped(op, call.subject)) return;
+        // A read whose result would be dropped ends quietly: what it was for is not wanted (ADR 0094).
+        if (call.request) |request| if (!steps.wanted(app, op, request)) return;
         const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null;
         if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
         // No dialog shows the failure of a concurrent call.

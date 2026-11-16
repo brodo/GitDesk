@@ -23,8 +23,9 @@ considered options and left it out; this takes it.
   started over to another does not, and neither does one with more or fewer commits loaded.
 - **`page_abandoned` and the rule of the first step go.** The check on arrival says what both said,
   from the page's own request: what a status changed meanwhile, and what the call found when it
-  started. A page that is dropped is no longer a call that is dropped: its status is taken, and a
-  failure of it is a notice, as for any read.
+  started. A page that is dropped is no longer a call that is dropped: its status is taken as
+  for any read, and a failure of it is no notice
+  ([ADR 0094](0094-a-read-that-is-not-wanted-ends-quietly.md)).
 - **The executor reads `git log` and `git rev-list --count` of the sha,** after `--end-of-options`
   and before `--`; the status reads them of `HEAD`. The fake git of the simulation keeps the
   history of the commits that left its branch, so a page of one reads as git reads it.

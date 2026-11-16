@@ -1335,7 +1335,10 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.Merge",
             .effects = &.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff" },
             .then = .home,
-            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .errors = &.{
+                .{ .name = .@"Form.Invalid", .do = .stay },
+                .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+            },
             .request = t.MergeRequest,
             .keeps = Kept,
             .subject = true,
@@ -1345,8 +1348,10 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.Rebase",
             .effects = &.{ .@"Git.Rebase", .@"Git.Status", .@"Git.Diff" },
             .then = .home,
+            // A base that is not valid any more is found only once the warning about the force push
+            // is confirmed: the warning closes, and the dialog under it shows why (ADR 0093).
             .errors = &.{
-                .{ .name = .@"Form.Invalid", .do = .stay },
+                .{ .name = .@"Form.Invalid", .do = .back },
                 .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
             },
             .request = t.Branch,
@@ -1358,7 +1363,10 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.CherryPick",
             .effects = &.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff" },
             .then = .home,
-            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .errors = &.{
+                .{ .name = .@"Form.Invalid", .do = .stay },
+                .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+            },
             .params = t.CherryPickParams,
             .request = t.CherryPickRequest,
             .keeps = Kept,
@@ -1487,7 +1495,9 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.Commit",
             .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" },
             .then = .back,
-            .errors = &.{.{ .name = .@"Form.Invalid", .do = .stay }},
+            // A message that is not valid any more is found only once the confirmation about the
+            // changes the filter hides is confirmed: it closes over the message (ADR 0093).
+            .errors = &.{.{ .name = .@"Form.Invalid", .do = .back }},
             .request = t.CommitRequest,
             .keeps = Kept,
             .subject = true,
@@ -1685,7 +1695,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"CLI.Install" },
         .{ .name = .@"External.Open", .request = t.OpenRequest },
         .{ .name = .@"Clipboard.Copy", .request = t.ClipboardText },
-        // ---- the shell's: git commands the core has no executor of yet ----
+        // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again;
+        // `Worktree.Open` has no executor and is the shell's ----
         .{ .name = .@"Git.Clone", .request = t.CloneRequest, .progress = t.Progress },
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },
         .{ .name = .@"Worktree.Open", .request = t.Worktree },

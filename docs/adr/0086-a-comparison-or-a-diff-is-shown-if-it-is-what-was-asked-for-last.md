@@ -20,8 +20,10 @@ away and back changes it too, and is no call of `Op.LoadCompare`.
   is no change any more, and a commit that is done, clear the selection.
 - **A comparison is shown if its branch, which its request names, is `compare_asked`.** A diff
   that `Op.LoadDiff` loads is shown if its request is `Selection.asked`, and not older than the
-  diff shown (ADR 0082). Anything else is dropped: what was asked for was cleared since. A newer
-  call of either operation replaces the older one, which takes no step, as before.
+  diff shown (ADR 0082). Anything else is dropped: what was asked for was cleared since. A call
+  whose result would be dropped so ends quietly, and its failure is no notice
+  ([ADR 0094](0094-a-read-that-is-not-wanted-ends-quietly.md)). A newer call of either
+  operation replaces the older one, which takes no step, as before.
 - **The other reads hold across a switch away and back as they are.** A page of the history is
   added if it continues the commits loaded when it arrives
   ([ADR 0083](0083-a-page-of-the-history-names-the-commit-it-continues.md)): after the switch

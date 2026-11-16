@@ -571,14 +571,38 @@ fn canConflict(comptime op: M.Operation) bool {
 
 // ---- the folds ----
 
-/// Adds a page to the commits loaded so far, if it continues them: it is of
-/// the history of the newest commit loaded, and starts where they end
+/// Whether what a call of `op` with `request` reads is still wanted, for a
+/// read whose result is shown only if it is: a page that continues the
+/// commits loaded, and a comparison or a diff that is what was asked for last.
+/// A read that is not wanted ends quietly: what it read is dropped, and so is
+/// its failure (docs/adr/0094-a-read-that-is-not-wanted-ends-quietly.md).
+/// Every other call is wanted.
+pub fn wanted(app: *const App, comptime op: M.Operation, request: M.OpRequestOf(op)) bool {
+    return switch (op) {
+        .@"Op.LoadHistory" => continues(app, request),
+        .@"Op.LoadCompare" => if (request.branch) |branch|
+            eql(app.history.compare_asked.get() orelse return false, branch)
+        else
+            true,
+        .@"Op.LoadDiff" => uim.typed.eql(app.selection.asked.get() orelse return false, request),
+        else => true,
+    };
+}
+
+/// Whether the page `asked` continues the commits loaded: it is of the
+/// history of the newest commit loaded, and starts where they end
 /// (docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md).
 /// A status since the request that started the history over, or a page
 /// asked for before another was added, continues no history loaded now.
-fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
+fn continues(app: *const App, asked: t.HistoryPage) bool {
     const loaded = app.loadedCommits();
-    if (loaded.len == 0 or !eql(loaded[0].sha, asked.from) or asked.offset != loaded.len) return;
+    return loaded.len != 0 and eql(loaded[0].sha, asked.from) and asked.offset == loaded.len;
+}
+
+/// Adds a page to the commits loaded so far, if it continues them.
+fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
+    if (!continues(app, asked)) return;
+    const loaded = app.loadedCommits();
     var more: std.ArrayList(t.CommitInfo) = .empty;
     defer more.deinit(app.gpa);
     must(more.appendSlice(app.gpa, loaded));
@@ -597,7 +621,7 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
 /// (docs/adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md).
 fn compared(app: *App, branch: []const u8, result: t.Compared) void {
     const history = &app.history;
-    if (!eql(history.compare_asked.get() orelse return, branch)) return;
+    if (!wanted(app, .@"Op.LoadCompare", .{ .branch = branch })) return;
     history.comparing = true;
     history.compare_branch.set(app.gpa, branch);
     history.ahead.set(app.gpa, result.ahead);
@@ -622,7 +646,7 @@ fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
 /// the diff was read again since, after a call that changed the repository.
 fn diffLoaded(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
     const selection = &app.selection;
-    if (!uim.typed.eql(selection.asked.get() orelse return, asked)) return;
+    if (!wanted(app, .@"Op.LoadDiff", asked)) return;
     if (read < selection.diff_read) return;
     if (asked.of().path()) |path| {
         // The status the model holds says the file is no change any more.

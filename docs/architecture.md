@@ -53,7 +53,11 @@ The cycle is the library's. What GitDesk adds:
   checked values of the form that was submitted, the branch, sha or path the params stand for,
   the path a folder and a name make (§7.3). A commit or a rebase confirmed in a dialog is checked
   against the form under it, the commit message or the rebase dialog: one that is no longer valid
-  fails the call with `Form.Invalid` before any step, and the dialog stays. Every step reads
+  fails the call with `Form.Invalid` before any step, the confirmation closes, and the form shows
+  why on its field
+  ([ADR 0093](adr/0093-a-confirmation-closes-when-the-form-under-it-is-no-longer-valid.md)). A
+  form submitted without a confirmation is checked in the message that submits it, and stays
+  open with the error should the check fail. Every step reads
   the request to make the request of its effect, so no step reads a model that changed while the
   call ran, but the one that reads the diff that is shown again after the status (§7.3). No
   executor gets it.
@@ -342,14 +346,16 @@ there, or first ended with values of what a condition reads that no message ende
 as the remote's status or a prompt turned off
 ([ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)), and
 goes on with random messages from there; one round in sixteen starts from nothing,
-with a new seed for the fake git. The machine has no point for an action whose condition can't
-hold in a view: one on a file or a commit, whose condition reads a `path` or a `sha` the view
-doesn't hold, and one that opens the view it is in, whose condition reads the view and, as
-`stash.show`'s does, a flag of the state, and holds there for no value of the flag
+with a new seed for the fake git.
+The machine has no point for an action whose condition can't hold in a view: one on a file or
+a commit, whose condition reads a `path` or a `sha` the view doesn't hold, and one that opens
+the view it is in, whose condition reads the view and, as `stash.show`'s does, a flag of the
+state, and holds there for no value of the flag
 ([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)). The test lists the
 points of the machine it accepts as not reached, as values of `Point`, each group with why:
-those no round can reach, none at present, and those no round of this budget reached. It
-fails on a violation, with the shortest steps that still violate, on any other point not
+those no round can reach, `Form.Invalid` of a merge and of a cherry-pick, whose forms are
+checked in the message that submits them, and those no round of this budget reached.
+It fails on a violation, with the shortest steps that still violate, on any other point not
 reached, and on a point a round reached that the test says none can; one that only the budget
 leaves out may be reached. It runs the exploration on an allocator that checks for leaks
 without recording a stack trace with every allocation, which would cost more than the
@@ -639,7 +645,9 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   (`HistoryModel.compare_asked`, `Selection.asked`), which the switch cleared
   ([ADR 0086](adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md)), a
   page of the history only if it continues the commits loaded, and a status only if it is newer
-  than the one held.
+  than the one held. A read whose result would be dropped so ends quietly: its status is taken
+  as any, and its failure is no notice
+  ([ADR 0094](adr/0094-a-read-that-is-not-wanted-ends-quietly.md)).
 - **Calls name their subject.** The `subject` of every call, a `Subject`, holds the path of the
   repository it acts on, or says that it acts on git's global config
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)). `Subject` is the
@@ -761,7 +769,9 @@ none crosses as JSON text.
   is the newest loaded, and it skips as many commits as are loaded. Otherwise it is dropped: the
   history started over to another commit, or another page was added meanwhile.
 - **A page is followed by a status.** If that status starts the history over, the page
-  continues a history that is gone, and loading starts over from the first page.
+  continues a history that is gone, and loading starts over from the first page. A page that
+  continues no history loaded when its call fails fails quietly: no notice says so
+  ([ADR 0094](adr/0094-a-read-that-is-not-wanted-ends-quietly.md)).
 - **Diffs.** Why: [ADR 0043](adr/0043-a-diff-is-hunks-of-lines-and-a-view-lists-rows.md). A
   diff is of one file. The diff of a change is of the file as the working tree has it, against the
   last commit, or against nothing on a branch without a commit; what the index holds of it doesn't

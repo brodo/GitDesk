@@ -220,6 +220,48 @@ test "a page asked for during a push whose status starts the history over is not
     try expect(try j.can(.@"history.loadMore"));
 }
 
+test "a page that fails while it is still wanted is a notice" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.send(.@"history.loadMore", {});
+    try j.failWith(.@"Op.LoadHistory", .{ .name = .@"Git.Failed", .cause = "unreadable" }, longStatus(j));
+    const failure = j.app.notice.get().?;
+    try expectEqual(.@"Op.LoadHistory", failure.op);
+    try expectEqualStrings("unreadable", failure.err.cause);
+    try j.expectStack(&.{.HistoryView});
+}
+
+test "a page that fails after the history started over ends quietly, and its status is taken" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.send(.@"history.loadMore", {});
+    j.notify(.{ .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }) });
+    // The page continues no history loaded: its failure says nothing of what is shown.
+    const after = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 2 });
+    try j.failWith(.@"Op.LoadHistory", .{ .name = .@"Git.Failed", .cause = "unreadable" }, after);
+    try expectEqual(null, j.app.notice.get());
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(2, j.app.st().ahead); // the status it read is the newest
+    try expectEqual(50, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    try j.expectRunning(&.{});
+}
+
+test "a comparison that fails after the user switched away and back ends quietly" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"view.history", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const id = try j.idOf(.@"Op.LoadCompare");
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
+    try j.switchTo(journey.demo, j.status(.{}));
+    // The switch cleared the comparison: the one that fails was asked for before it.
+    j.resolve(id, .{ .failure = .{ .name = .@"Git.Failed", .cause = "unknown revision" } });
+    j.resolve(id, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    try expectEqual(null, j.app.notice.get());
+    try expect(!j.app.history.comparing);
+    try j.expectRunning(&.{});
+}
+
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();

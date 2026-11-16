@@ -15,17 +15,26 @@ const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 
 /// The points no round can reach, by why. One that a round reaches fails the test. The fake
 /// git keeps none from the app core.
-const never = [_]Point{};
+const never = [_]Point{
+    // A merge and a cherry-pick check their form again as their request is built, but each is
+    // made from its dialog only by a submit that needs the form valid, in the same message and on
+    // the same model, or by an action that submits no form: no confirmation comes between.
+    .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
+    .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
+};
 
 /// The points the test accepts as not reached.
 const accepted = never ++ unreached;
 
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: removing a worktree with its prompt turned off. A round may
-/// reach one: which of them a budget reaches changes with the app core, the
-/// machine, the simulator and the fake git.
+/// git from them: removing a worktree, asked about or at once. A round may reach
+/// one: which of them a budget reaches changes with the app core, the machine,
+/// the simulator and the fake git.
 const unreached = [_]Point{
-    .{ .otherwise = .@"Prompt.RemoveWorktree" },
+    .{ .view = .ConfirmRemoveWorktreeDialog },
+    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.cancel" } },
+    .{ .case = .{ .route = .@"Prompt.RemoveWorktree", .case = 0 } },
 };
 
 fn isAccepted(p: Point) bool {
