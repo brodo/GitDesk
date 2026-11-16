@@ -166,9 +166,15 @@ below them.
 - [ ] **Progress a shell reports for an executor's effect** is accepted: it goes the way an
   executor's does (`Host.progress`), so the host can't tell the two apart, while a `resolve`
   of such an effect is refused as `not_available`.
-- [ ] **Layers by name, not by type.** `uim.layers` reads the names a file uses. A value of
-  `std.Io` that reaches a pure layer under another name, or IO behind a function pointer, is
-  not seen ([ADR 0059](docs/adr/0059-a-test-checks-the-layers-from-the-source.md)).
+- [ ] **What the layers check doesn't see**
+  ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
+  IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function
+  and a type made only inside a function, until a project checks an instance; a constant that
+  is an expression and not a chain of names, and `@field` with a computed name; a name a
+  module re-exports whose root file isn't listed, and a constant of a nested container.
+- [ ] **GitDesk's layers by type.** `test/layers_test.zig` checks the source only: it lists no
+  root file of a module (`File.ofModule`) and doesn't call `expectTypes` on the namespaces of
+  the app core, which the test's build would have to hand it as modules.
 
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 

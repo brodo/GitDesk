@@ -25,15 +25,17 @@ in `test/layers_test.zig`.
 ## Consequences
 
 - The rules of each layer are written in one place, as data, and break `zig build test`.
-- The check reads names, not types: a value of `std.Io` passed into a pure layer under another
-  name, or IO done through a function pointer, is not seen. It catches what a file names.
+- The check reads names, not types. [ADR 0073](0073-the-layers-check-follows-names-across-files-and-checks-types.md)
+  follows names across files and modules and adds a check by type beside it; IO done through a
+  function pointer, or through a value whose type is never named, is still not seen.
 - A new file needs a line in the test's list.
 
 ## Considered options
 
 - **A build step that greps the sources.** Refused: it can't tell code from comments and
   strings, and lives outside the tests.
-- **A check at compile time through `@typeInfo`.** Refused: types say nothing of what a
-  function body calls.
+- **A check at compile time through `@typeInfo`, in place of reading the source.** Refused:
+  types say nothing of what a function body calls. ADR 0073 adds one beside the source check,
+  for what a type holds.
 - **A checker of GitDesk's own, outside the library.** Refused: the layers are the library's,
   and every project built on it has an app core to keep pure.
