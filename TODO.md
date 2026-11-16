@@ -158,9 +158,9 @@ below them.
 - [ ] **Record and replay a message log.** The runtime plus an app core is deterministic, which
   the simulator relies on, but nothing records the messages of a session or replays them, as a
   bug report would need.
-- [ ] **Progress of a shell effect.** Only an executor reports progress: the C ABI exports no
-  function that reports it (`function_names`, `uim/src/abi.zig`), so the progress type of an
-  effect a shell runs is never filled, though the event would carry it.
+- [ ] **Progress a shell reports for an executor's effect** is accepted: it goes the way an
+  executor's does (`Host.progress`), so the host can't tell the two apart, while a `resolve`
+  of such an effect is refused as `not_available`.
 - [ ] **Layers by name, not by type.** `uim.layers` reads the names a file uses. A value of
   `std.Io` that reaches a pure layer under another name, or IO behind a function pointer, is
   not seen ([ADR 0059](docs/adr/0059-a-test-checks-the-layers-from-the-source.md)).
