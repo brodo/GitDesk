@@ -169,12 +169,9 @@ below them.
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
-- [ ] **Tests of what doesn't compile.** `test/check_test.zig` reads the problem of a machine
-  that the library's checks refuse. Nothing tests what Zig's compiler, the C ABI or the header
-  refuse: an unknown target, a type without a C layout, two things that need one C name, an
-  executor whose `run` has the wrong form for `Executor.typed` or `Host.routesOf`
-  (`uim/src/host.zig`, `requireRun`), a param of a view whose form has a field of its name and
-  another type (`uim/src/form_store.zig`, `checkParams`).
+- [ ] **A type without a C type names no field.** A field such as a `u7` fails with "C has no
+  type for a u7", which names neither the struct nor the field (`uim/src/cabi.zig`). Of the
+  layouts C lacks, `uim/test/refused/` tests the untagged union only.
 
 ### Open questions
 
