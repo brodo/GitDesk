@@ -285,6 +285,32 @@ test "removing the current repository shows the next one with its status" {
     try expect(j.state().repo.hasChanges);
 }
 
+test "removing the current repository skips one whose folder is gone" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ demo, "/r/gone", "/r/other" };
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
+
+    j.send(.@"repository.remove.open", {});
+    j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
+    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings(demo, forget.repository);
+    try expectEqualStrings("/r/gone", forget.current.?);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try expectEqual(null, j.app.current.get()); // none is current until one opens
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
+    try j.fail(.@"Op.RemoveRepository", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
+    const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
+    try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = other });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("/r/other", j.app.current.get().?);
+    try expectEqual(2, j.app.repositoryList().len); // the one that is gone stays in the list
+}
+
 test "removing a repository that is not the current one leaves the current one" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
     defer j.destroy();

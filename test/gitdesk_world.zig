@@ -84,6 +84,9 @@ const outside_branch = "side";
 /// What a detached HEAD is called as a branch, as the status of the executors calls it.
 const detached = "HEAD";
 
+/// A repository GitDesk knows whose folder is gone.
+const gone = "/r/gone";
+
 /// The file a command that stops at a conflict leaves conflicted.
 const conflicted = "app.js";
 
@@ -171,6 +174,10 @@ pub const World = struct {
             1 => world.current = null,
             2 => world.current = world.repos.items[1].path,
             else => {},
+        }
+        if (one(r, 4)) {
+            try world.known.insert(a, r.uintAtMost(usize, world.known.items.len), gone);
+            if (one(r, 2)) world.current = gone;
         }
 
         if (one(r, 5)) {

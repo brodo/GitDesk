@@ -45,27 +45,23 @@ below them.
 - [ ] **The rules of `src/app/check.zig` in a union.** A case is checked by the name of the
   field that holds the union, not by the name of the case, so a string case called `path`
   isn't held to the rule of `path`.
-- [ ] **What the fake git leaves out.** `test/gitdesk_world.zig` has no repository GitDesk
-  knows whose folder is gone, and no revert or stash pop that stops at a conflict of its own:
-  each breaks an invariant of the simulation (the two entries below, and "Conflicts without an
-  operation").
-- [ ] **Removing a repository can make one current whose folder is gone.** `Op.RemoveRepository`
-  makes the next repository GitDesk knows the current one before its status is read
-  (`src/app/requests.zig`, `currentWithout`; `src/app/steps.zig`, `repositoryRemoved`). If
-  that folder is gone, the status fails and the repository stays current with nothing to show,
-  where `Op.LoadAppState` goes on to the next one that opens. The simulation finds it as
-  "nothing is in flight, but … is current and not a repository" once the fake git knows such a
-  repository.
+- [ ] **What the fake git leaves out.** `test/gitdesk_world.zig` has no revert or stash pop that
+  stops at a conflict of its own: each breaks an invariant of the simulation (the entry below,
+  and "Conflicts without an operation").
+- [ ] **The saved state after a removal that skipped a repository.** `State.Forget` saves the
+  repository the request named as the current one. If its folder is gone and
+  `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
+  first, until a repository is opened; the next start skips it again.
 - [ ] **A revert in progress.** `src/exec/status.zig` looks for a merge, a rebase and a
   cherry-pick that wait, not for a revert (`REVERT_HEAD`), and `Operation` has no case for
   one: a `git revert` that stops at a conflict leaves conflicted files and no operation, as a
   stash pop does.
-- [ ] **Points the exploration's budget leaves out.** 48 points of `unreached` in
+- [ ] **Points the exploration's budget leaves out.** 44 points of `unreached` in
   `test/simulation_test.zig` are reachable as far as anyone knows: actions of context menus
   and popovers that need a tag on the selected commit, a merge in progress, a stash or a
   branch that is unpublished or has diverged, the alias, tag and reset dialogs, amending, a
   revert while a merge waits with conflicts, and two prompts turned off. The seed of the test
-  reaches 1347 of the 1505 points; other seeds reach up to some twenty more with the same
+  reaches 1351 of the 1505 points; other seeds reach up to some twenty more with the same
   budget, and 2500 rounds (9 s) about five more. Which of them a round reaches changes with
   any change to the app core, the machine, the simulator or the fake git: the test lets a
   round reach one, and prints one that newly goes unreached, to add to the list.

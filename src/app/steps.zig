@@ -41,7 +41,7 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
                     if (check.problem(result)) |why| return .{ .fail = .{ .name = .@"Result.Invalid", .cause = why } };
                     return succeeded(app, op, call, effect, result);
                 },
-                .failure => |err| return stepFailed(op, call, effect, err),
+                .failure => |err| return stepFailed(app, op, call, effect, err),
             }
         },
     }
@@ -102,7 +102,13 @@ fn succeeded(
 /// worded here, from the effect's request and what the platform said
 /// (ADR 0065); only `Git.Failed` skips a repository that is gone or becomes
 /// a conflict.
-fn stepFailed(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: M.Effect, failed: OpError) M.Next(op) {
+fn stepFailed(
+    app: *const App,
+    comptime op: M.Operation,
+    call: Rt.StepCall(op),
+    comptime effect: M.Effect,
+    failed: OpError,
+) M.Next(op) {
     const kept = call.kept;
     const err: OpError = if (texts.byPlatform(failed.name)) .{
         .name = failed.name,
@@ -110,7 +116,10 @@ fn stepFailed(comptime op: M.Operation, call: Rt.StepCall(op), comptime effect: 
     } else failed;
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
-        if (op == .@"Op.LoadAppState" and err.name == .@"Git.Failed") {
+        // So it is at the start, and once the current one was removed and none is current yet.
+        const looks_for_one = op == .@"Op.LoadAppState" or
+            (op == .@"Op.RemoveRepository" and app.current.get() == null);
+        if (looks_for_one and err.name == .@"Git.Failed" and kept.candidates.len != 0) {
             kept.candidates = kept.candidates[1..];
             return status(op, call) orelse .done;
         }
@@ -270,11 +279,10 @@ fn status(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
     if (kept.status_read) return null;
     const repository: ?[]const u8 = switch (op) {
-        .@"Op.LoadAppState" => if (kept.candidates.len != 0) kept.candidates[0] else null,
+        .@"Op.LoadAppState", .@"Op.RemoveRepository" => if (kept.candidates.len != 0) kept.candidates[0] else null,
         .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top,
         .@"Op.CloneRepository" => call.request.path,
         .@"Op.SwitchRepository" => call.request.repository,
-        .@"Op.RemoveRepository" => call.request.current,
         else => (call.subject orelse return null).repository,
     };
     return .{ .@"Git.Status" = .{ .repository = repository orelse return null } };
@@ -317,7 +325,23 @@ fn fold(
         },
         .@"Git.Identity" => app.identity.setMaybe(app.gpa, result.identity),
         .@"Git.TopLevel", .@"Git.Init" => kept.top = keep(op, call, result.path),
-        .@"State.Forget" => if (op == .@"Op.RemoveRepository") repositoryRemoved(app, call.request),
+        .@"State.Forget" => if (op == .@"Op.RemoveRepository") {
+            // The repository the request named is read first. If the current one was removed, none
+            // is current until one opens, and the others follow in their order.
+            const removed: t.RemoveRepositoryRequest = call.request;
+            const was_current = if (app.current.get()) |current| eql(current, removed.repository) else false;
+            repositoryRemoved(app, removed.repository);
+            var candidates: std.ArrayList([]const u8) = .empty;
+            if (removed.current) |next_one| must(candidates.append(call.keep, next_one));
+            if (was_current) {
+                app.setCurrent(null);
+                for (app.repositoryList()) |known| {
+                    if (removed.current == null or !eql(removed.current.?, known))
+                        must(candidates.append(call.keep, keep(op, call, known)));
+                }
+            }
+            kept.candidates = candidates.items;
+        },
         .@"State.Rename" => if (op == .@"Op.SetRepositoryAlias") {
             setAlias(app, call.request.repository, call.request.alias);
         },
@@ -347,7 +371,7 @@ fn fold(
 fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
     const read = call.step.?.@"Git.Status".repository;
     if (call.kept.failure == null) switch (op) {
-        .@"Op.LoadAppState" => app.setCurrent(read),
+        .@"Op.LoadAppState", .@"Op.RemoveRepository" => app.setCurrent(read),
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
         .@"Op.CloneRepository",
@@ -558,14 +582,12 @@ fn repositoryAdded(app: *App, path: []const u8) void {
     app.setCurrent(path);
 }
 
-/// GitDesk forgot a repository, and the one the request named is current;
-/// its status is read next.
-fn repositoryRemoved(app: *App, removed: t.RemoveRepositoryRequest) void {
+/// GitDesk forgot the repository `removed`: the list holds the others.
+fn repositoryRemoved(app: *App, removed: []const u8) void {
     var rest: std.ArrayList([]const u8) = .empty;
     defer rest.deinit(app.gpa);
     for (app.repositoryList()) |known| {
-        if (!eql(known, removed.repository)) must(rest.append(app.gpa, known));
+        if (!eql(known, removed)) must(rest.append(app.gpa, known));
     }
-    app.setCurrent(removed.current);
     app.repositories.set(app.gpa, rest.items);
 }

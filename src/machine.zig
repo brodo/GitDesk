@@ -1647,7 +1647,8 @@ pub const Kept = struct {
     failure: ?M.OpError = null,
     /// The working tree the call found or made: the top of a folder, a new repository.
     top: ?[]const u8 = null,
-    /// Op.LoadAppState: the repositories that may still open, the first of them being read.
+    /// Op.LoadAppState and Op.RemoveRepository: the repositories that may still open, the first
+    /// of them being read.
     candidates: []const []const u8 = &.{},
 };
 

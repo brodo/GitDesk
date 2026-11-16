@@ -274,6 +274,7 @@ messages. GitDesk's part of it:
   first on `main` with a remote, two changed files, two worktrees and a history of two pages,
   the welcome finished and an identity in git's config. The others change it by the seed: the
   welcome is pending, git knows no identity, GitDesk knows no repository or has none current,
+  or knows one whose folder is gone, which may be the current one,
   the repository has no remote, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
   a stash, no worktrees, a clean tree, or a merge, rebase or cherry-pick that waits with a
@@ -341,7 +342,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   folder the shell names in
   `gd_settings`, which must be absolute. At the start the app core reads it, then the identity,
   then the status of the repository that was current, then of each other one until one opens: a
-  repository whose folder is gone stays in the list.
+  repository whose folder is gone stays in the list. Removing the current repository goes the
+  same way: none is current until the status of one of the others is read, the first of them
+  first.
   The identity is `user.name` and `user.email` of git's global config.
 - **What git runs with** is named in `gd_settings`
   ([ADR 0056](adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)): the
