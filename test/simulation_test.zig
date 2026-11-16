@@ -15,24 +15,10 @@ const seed = 1;
 const budget: S.Budget = .{ .rounds = 2000, .messages = 20 };
 
 /// The points no round can reach, by why. One that a round reaches fails the test.
-const never = welcome ++ form_invalid ++ conflicts ++ prompts ++ own_view ++ path_or_sha;
+const never = form_invalid ++ own_view ++ path_or_sha;
 
 /// The points the test accepts as not reached.
 const accepted = never ++ unreached;
-
-/// The fake git has finished the welcome and knows who the user is, so the
-/// welcome never shows.
-const welcome = [_]Point{
-    .{ .view = .WelcomeConfigureGit },
-    .{ .action = .{ .view = .WelcomeConfigureGit, .action = .@"app.quit" } },
-    .{ .action = .{ .view = .WelcomeConfigureGit, .action = .@"dialog.submit" } },
-    .{ .case = .{ .route = .@"App.Route", .case = 0 } },
-    .{ .asked = .@"State.Welcomed" },
-    .{ .result = .@"State.Welcomed" },
-    .{ .failed = .@"State.Welcomed" },
-    .{ .ended = .@"Op.CompleteWelcome" },
-    .{ .op_error = .{ .op = .@"Op.CompleteWelcome", .@"error" = .@"Form.Invalid" } },
-};
 
 /// An action that submits a form is available only while the form is valid,
 /// and nothing changes it before the app core checks it again.
@@ -42,6 +28,7 @@ const form_invalid = [_]Point{
     .{ .op_error = .{ .op = .@"Op.AmendCommit", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.CloneRepository", .@"error" = .@"Form.Invalid" } },
+    .{ .op_error = .{ .op = .@"Op.CompleteWelcome", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.CreateBranch", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.CreateRepository", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.CreateTag", .@"error" = .@"Form.Invalid" } },
@@ -51,27 +38,6 @@ const form_invalid = [_]Point{
     .{ .op_error = .{ .op = .@"Op.SaveAppSettings", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.SaveRepositorySettings", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.SetRepositoryAlias", .@"error" = .@"Form.Invalid" } },
-};
-
-/// Only a merge of the branch `side` stops at a conflict in the fake git, and
-/// a merge in progress can only be continued without conflicts.
-const conflicts = [_]Point{
-    .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Git.MergeConflict" } },
-    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
-    .{ .op_error = .{ .op = .@"Op.Pull", .@"error" = .@"Git.MergeConflict" } },
-    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Git.MergeConflict" } },
-    .{ .op_error = .{ .op = .@"Op.ReorderCommits", .@"error" = .@"Git.MergeConflict" } },
-    .{ .op_error = .{ .op = .@"Op.RestoreStash", .@"error" = .@"Git.MergeConflict" } },
-    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
-    .{ .op_error = .{ .op = .@"Op.SquashCommits", .@"error" = .@"Git.MergeConflict" } },
-};
-
-/// The world's changes from outside turn off four prompts, and these three
-/// stay on.
-const prompts = [_]Point{
-    .{ .otherwise = .@"Prompt.CheckoutCommit" },
-    .{ .otherwise = .@"Prompt.DiscardStash" },
-    .{ .otherwise = .@"Prompt.RemoveWorktree" },
 };
 
 /// An action that opens the view it is in is not available there.
@@ -100,91 +66,60 @@ const file_actions = [_]M.Action{
 };
 
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: most need a state of the repository, such as a tag on the
+/// git from them. Most need a state of the repository, such as a tag on the
 /// selected commit, a merge in progress or an unpublished branch, while a
-/// rarely opened view is open, and rounds reach most of them with ten times the
-/// budget, which `zig build test` doesn't run. A round may reach one: which of
-/// them a budget reaches changes with the app core, the machine and the simulator.
+/// rarely opened view is open; the others a form that is filled in a dialog
+/// few rounds open, a commit that is amended or reset, or a revert while a
+/// merge waits with conflicts. A round may reach one: which of them a budget
+/// reaches changes with the app core, the machine, the simulator and the fake git.
 const unreached = [_]Point{
+    .{ .action = .{ .view = .BranchContextMenu, .action = .@"branch.delete.open" } },
     .{ .action = .{ .view = .BranchContextMenu, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"branch.updateFromDefault" } },
+    .{ .action = .{ .view = .BranchContextMenu, .action = .@"commit.copyTag" } },
     .{ .action = .{ .view = .BranchContextMenu, .action = .@"conflicts.view" } },
     .{ .action = .{ .view = .BranchContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"stash.show" } },
-    .{ .action = .{ .view = .ChangedFileContextMenu, .action = .@"branch.delete.open" } },
-    .{ .action = .{ .view = .ChangedFileContextMenu, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .ChangedFileContextMenu, .action = .@"branch.updateFromDefault" } },
+    .{ .action = .{ .view = .BranchContextMenu, .action = .@"remote.pull" } },
+    .{ .action = .{ .view = .BranchContextMenu, .action = .@"remote.push" } },
     .{ .action = .{ .view = .ChangedFileContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .ChangedFileContextMenu, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .ChangedFileContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .ChangesFilterPopover, .action = .@"branch.delete.open" } },
-    .{ .action = .{ .view = .ChangesFilterPopover, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .ChangesFilterPopover, .action = .@"branch.updateFromDefault" } },
     .{ .action = .{ .view = .ChangesFilterPopover, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .ChangesFilterPopover, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .ChangesFilterPopover, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .ChangesFilterPopover, .action = .@"stash.show" } },
-    .{ .action = .{ .view = .ChangesView, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .CommitContextMenu, .action = .@"branch.updateFromDefault" } },
-    .{ .action = .{ .view = .CommitContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .CommitContextMenu, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .CommittedFileContextMenu, .action = .@"branch.delete.open" } },
-    .{ .action = .{ .view = .CommittedFileContextMenu, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .CommittedFileContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .CommittedFileContextMenu, .action = .@"stash.show" } },
+    .{ .action = .{ .view = .ConfirmResetToCommitDialog, .action = .@"dialog.submit" } },
     .{ .action = .{ .view = .CreateAliasDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .CreateTagDialog, .action = .@"dialog.submit" } },
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"branch.delete.open" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"branch.publish" } },
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"branch.updateFromDefault" } },
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"conflicts.view" } },
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"remote.forcePush" } },
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"remote.pull" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"remote.push" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"stash.show" } },
-    .{ .action = .{ .view = .DiffSettingsPopover, .action = .@"branch.delete.open" } },
-    .{ .action = .{ .view = .DiffSettingsPopover, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .DiffSettingsPopover, .action = .@"branch.updateFromDefault" } },
     .{ .action = .{ .view = .DiffSettingsPopover, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .DiffSettingsPopover, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .DiffTextContextMenu, .action = .@"branch.delete.open" } },
-    .{ .action = .{ .view = .DiffTextContextMenu, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .DiffTextContextMenu, .action = .@"branch.updateFromDefault" } },
-    .{ .action = .{ .view = .DiffTextContextMenu, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .RemoteActionMenu, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .ReorderMode, .action = .@"branch.delete.open" } },
-    .{ .action = .{ .view = .ReorderMode, .action = .@"branch.updateFromDefault" } },
-    .{ .action = .{ .view = .ReorderMode, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .ReorderMode, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .ReorderMode, .action = .@"stash.show" } },
-    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"branch.delete.open" } },
     .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"branch.publish" } },
     .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"branch.updateFromDefault" } },
+    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"changes.stashAll" } },
     .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"commit.copyTag" } },
     .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"remote.push" } },
-    .{ .action = .{ .view = .StashView, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"branch.delete.open" } },
+    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"stash.show" } },
     .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"branch.publish" } },
     .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"branch.updateFromDefault" } },
     .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"conflicts.view" } },
     .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .WorktreeListFoldout, .action = .@"conflicts.view" } },
-    .{ .asked = .@"File.Write" },
+    .{ .asked = .@"Git.ResetMixed" },
+    .{ .asked = .@"Git.Tag" },
     .{ .asked = .@"State.Rename" },
     .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
     .{ .ended = .@"Op.AmendCommit" },
+    .{ .ended = .@"Op.CreateTag" },
+    .{ .ended = .@"Op.ResetToCommit" },
     .{ .ended = .@"Op.SetRepositoryAlias" },
-    .{ .failed = .@"File.Write" },
+    .{ .failed = .@"Git.ResetMixed" },
+    .{ .failed = .@"Git.Tag" },
     .{ .failed = .@"State.Rename" },
     .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
+    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
     .{ .otherwise = .@"Amend.Route" },
+    .{ .otherwise = .@"Prompt.CheckoutCommit" },
     .{ .otherwise = .@"Prompt.DiscardChanges" },
-    .{ .otherwise = .@"Prompt.ForcePush" },
-    .{ .otherwise = .@"Rebase.Route" },
-    .{ .result = .@"File.Write" },
+    .{ .result = .@"Git.ResetMixed" },
+    .{ .result = .@"Git.Tag" },
     .{ .result = .@"State.Rename" },
 };
 

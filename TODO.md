@@ -45,17 +45,30 @@ below them.
 - [ ] **The rules of `src/app/check.zig` in a union.** A case is checked by the name of the
   field that holds the union, not by the name of the case, so a string case called `path`
   isn't held to the rule of `path`.
-- [ ] **Points the fake git doesn't reach.** `test/simulation_test.zig` accepts them: the
-  welcome (the world has finished it and has an identity), a conflict of a pull, rebase,
-  cherry-pick, revert, reorder, squash or stash pop (only a merge of `side` conflicts), and the
-  prompts for discarding a stash, checking out a commit and removing a worktree, which
-  `disturb` never turns off.
-- [ ] **Points the exploration's budget leaves out.** 80 points of `unreached` in
-  `test/simulation_test.zig` are reachable as far as anyone knows, most of them with ten times
-  the rounds (about 60 s): actions of context menus and popovers that need a tag, a merge in
-  progress or an unpublished branch, and the tag and reset dialogs. Which of them a round
-  reaches changes with any change to the app core, the machine or the simulator: the test
-  lets a round reach one, and prints one that newly goes unreached, to add to the list.
+- [ ] **What the fake git leaves out.** `test/gitdesk_world.zig` has no repository GitDesk
+  knows whose folder is gone, and no revert or stash pop that stops at a conflict of its own:
+  each breaks an invariant of the simulation (the two entries below, and "Conflicts without an
+  operation").
+- [ ] **Removing a repository can make one current whose folder is gone.** `Op.RemoveRepository`
+  makes the next repository GitDesk knows the current one before its status is read
+  (`src/app/requests.zig`, `currentWithout`; `src/app/steps.zig`, `repositoryRemoved`). If
+  that folder is gone, the status fails and the repository stays current with nothing to show,
+  where `Op.LoadAppState` goes on to the next one that opens. The simulation finds it as
+  "nothing is in flight, but … is current and not a repository" once the fake git knows such a
+  repository.
+- [ ] **A revert in progress.** `src/exec/status.zig` looks for a merge, a rebase and a
+  cherry-pick that wait, not for a revert (`REVERT_HEAD`), and `Operation` has no case for
+  one: a `git revert` that stops at a conflict leaves conflicted files and no operation, as a
+  stash pop does.
+- [ ] **Points the exploration's budget leaves out.** 48 points of `unreached` in
+  `test/simulation_test.zig` are reachable as far as anyone knows: actions of context menus
+  and popovers that need a tag on the selected commit, a merge in progress, a stash or a
+  branch that is unpublished or has diverged, the alias, tag and reset dialogs, amending, a
+  revert while a merge waits with conflicts, and two prompts turned off. The seed of the test
+  reaches 1347 of the 1505 points; other seeds reach up to some twenty more with the same
+  budget, and 2500 rounds (9 s) about five more. Which of them a round reaches changes with
+  any change to the app core, the machine, the simulator or the fake git: the test lets a
+  round reach one, and prints one that newly goes unreached, to add to the list.
 
 ### Open questions
 
@@ -95,7 +108,8 @@ below them.
   commit of the repository.
 - [ ] **Unpushed tags.** `Status.unpushedTags` is always 0: finding them means asking the remote.
 - [ ] **Conflicts without an operation.** A `git stash pop` that conflicts leaves conflicted
-  files and no merge, rebase or cherry-pick, which the invariant of the simulation rules out.
+  files and no merge, rebase or cherry-pick, which the invariant of the simulation rules out
+  (`ConflictsNeedOperation`): the fake git's stash pop never stops at one.
 - [ ] **Very many files in one commit.** The paths of a commit are arguments of `git add`, so
   their total length is limited by the system.
 - [ ] **Credentials.** git never asks on a terminal (`GIT_TERMINAL_PROMPT=0`), and GitDesk has no
@@ -180,3 +194,7 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   reads a `path` or a `sha` the view's params don't have, or one that opens the view it is in.
   `test/simulation_test.zig` accepts 95 of them by hand. The conditions are code, so the tables
   can't tell.
+- [ ] **A form an exploration seldom fills in** (open). A dialog whose form opens invalid has
+  one action never sent, its cancel, which a round prefers to an edit: the submit of the alias
+  and the tag dialog is among the points the budget leaves out. Nothing tells the simulator
+  that an edit is what makes an action of the view available.

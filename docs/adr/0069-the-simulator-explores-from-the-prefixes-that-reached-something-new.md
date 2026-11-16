@@ -47,6 +47,9 @@ a session is already kept as steps that replay without the seed.
 - **A prefix that replays differently is a violation.** Every step of a prefix applies when it
   is replayed, and its last message reaches its point again: the core is deterministic. A step
   that is skipped, or a point that is not reached, is reported as two runs that differ are.
+- **A round starts from nothing now and then.** The first does, and one in `budget.starts`
+  after it, each with a seed of its own for a world that behaves at random
+  ([ADR 0070](0070-the-start-of-a-session-carries-the-seed-of-its-world.md)).
 - **One seed drives the exploration.** The choice of prefixes and every message after them come
   from the seed, so the same seed and budget give the same rounds, the same corpus and the same
   result. A violation carries the steps of its round, the prefix and what followed, and

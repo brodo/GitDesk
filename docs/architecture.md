@@ -243,34 +243,66 @@ of the process.
 
 ### 5.1 Simulation testing
 
-Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md) and
-[ADR 0069](adr/0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md).
+Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md),
+[ADR 0069](adr/0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md) and
+[ADR 0070](adr/0070-the-start-of-a-session-carries-the-seed-of-its-world.md).
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` explores GitDesk with one
 seed in 2000 rounds of 20 messages (`test/simulation_test.zig`): each round replays the prefix
-of a point, the steps that first reached it, and goes on with random messages from there. The
-test lists the points of the machine it accepts as not reached, as values of `Point`, each group
-with why: the welcome, which the fake git never needs, a form found invalid after its action
-was available, a conflict of another command than the merge of `side`, prompts the world never
-turns off, actions whose condition reads a param their view lacks or that open the view they
-are in, and those no round of this budget reached. It fails on a violation, with the shortest
-steps that still violate, on any other point not reached, and on a point a round reached
-that the test says none can; one that only the budget leaves out may be reached. It runs the exploration on an allocator that checks for leaks without recording a
-stack trace with every allocation, which would cost more than the messages. GitDesk's part of
-it:
+of a point, the steps that first reached it, and goes on with random messages from there; one
+round in sixteen starts from nothing, with a new seed for the fake git. The test lists the
+points of the machine it accepts as not reached, as values of `Point`, each group with why: a
+form found invalid after its action was available, actions whose condition reads a param their
+view lacks or that open the view they are in, and those no round of this budget reached. It
+fails on a violation, with the shortest steps that still violate, on any other point not
+reached, and on a point a round reached that the test says none can; one that only the budget
+leaves out may be reached. It runs the exploration on an allocator that checks for leaks
+without recording a stack trace with every allocation, which would cost more than the
+messages. GitDesk's part of it:
 
 - **A fake git** that answers each effect from repositories in memory, each about one command,
   one read or one change of the saved state, on the repository of the call's subject or the one
   the effect names. Like an executor, it reads what to do from the effect's request alone, and
-  fails an effect with `Git.Failed` or `Git.PushRejected`; a merge of the branch `side` stops at
-  a conflict. The simulator fails any step with any error an effect can end with, those of a
-  shell's platform among them, holds any in flight and changes the world between
-  two. The fake also changes a repository from outside, the way a terminal `git` would. It never
-  reports an error only the app core raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid`
-  and `Git.MergeConflict` are the machine's `core_errors`.
-- **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now, by
-  where the value goes: the `path` of a form is a folder, that of a payload a changed file.
+  fails an effect with `Git.Failed` or `Git.PushRejected`. The simulator fails any step with
+  any error an effect can end with, those of a shell's platform among them, holds any in
+  flight and changes the world between two. The fake never reports an error only the app core
+  raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid` and `Git.MergeConflict` are the
+  machine's `core_errors`.
+- **A state to start in, by the seed.** The simulator hands the fake a seed when a session
+  starts. One session in three starts in the ordinary state: two repositories, both known, the
+  first on `main` with a remote, two changed files, two worktrees and a history of two pages,
+  the welcome finished and an identity in git's config. The others change it by the seed: the
+  welcome is pending, git knows no identity, GitDesk knows no repository or has none current,
+  the repository has no remote, is on a published or an unpublished branch or on a detached
+  HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
+  a stash, no worktrees, a clean tree, or a merge, rebase or cherry-pick that waits with a
+  conflicted file.
+- **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
+  reorder and a squash stop at a conflict one time in three, by the seed, what the command
+  names and how many commits the repository has, so the same command stops again until the
+  history changes. The repository is then in the middle of a merge, rebase or cherry-pick with
+  a conflicted file; a rebase or a cherry-pick may stop once more when it is continued.
+  Resolving a file, continuing and aborting go as in git, and a command that needs a
+  repository at rest, or an index without conflicted files, fails while one waits: that is how
+  a revert and a stash that is restored end with `Git.MergeConflict`. Neither stops at a
+  conflict of its own: git would leave conflicted files and nothing the status calls an
+  operation.
+- **Commands that change the history and the working trees.** Amending, resetting to a commit,
+  reordering and squashing write commits again, which then differ from the remote's; a commit
+  is checked out detached; tags are made and deleted; worktrees are added, opened and removed,
+  and fail for one that is not there; an alias and the way diffs are shown are saved and read
+  back with the app's state.
+- **Changes from outside**, by the seed of their step, the way a terminal `git` or the
+  settings of another window would make them: a file is edited or an edit taken back, someone
+  pushes to the remote, the last commit is written again, a branch is made or checked out, the
+  changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
+  merge, rebase or cherry-pick stops at a conflict or is given up, a worktree is added or
+  removed, the remote is set or the branch published; and one prompt, or each of them, is
+  turned on or off, with the way a branch switch treats changes.
+- **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
+  the repository the app shows, by where the value goes: the `path` of a form is a folder, that
+  of a payload a changed file, a `worktree` one of the repository's.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
