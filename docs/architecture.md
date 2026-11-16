@@ -263,7 +263,9 @@ The levels are the library's. GitDesk's tests at each level:
     the journeys are in `test/journey_*.zig`, one file per part of the app
 - Executors
   - What: The executor of each effect against real git in temporary repositories: what it
-    reads, what it leaves in the repository and in the app's state, and how it fails
+    reads, what it leaves in the repository and in the app's state, and how it fails. The reads
+    (the status, the diff of a file, a page of the history) run while a command holds the lock
+    of the index, and leave the index and the lock as they are
   - Uses: `test/exec_test.zig`, which calls an executor the way a host does, without one, and
     the effects of a commit one after the other as the app core asks for them
     (`test/sandbox.zig`). The parsers of git's output have unit tests beside them in `src/exec/`

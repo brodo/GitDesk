@@ -12,6 +12,7 @@ const expectChanges = sandbox.expectChanges;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
+const expectEqualSlices = std.testing.expectEqualSlices;
 
 /// Twenty lines, so that a change of one of them leaves lines no diff shows.
 const ten_lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n";
@@ -1329,6 +1330,84 @@ test "giving up the conflicts a stash pop left loses what was in the index befor
     // The change in the index is gone, and the file the stash had untracked stays.
     try expectEqualStrings("c\n", try s.read("work/c.txt"));
     try expectChanges(&.{.{ .path = "new.txt", .kind = .new }}, given_up.changes);
+}
+
+// ---- reads beside a write ----
+
+/// Makes the index's record of the file `file` of the repository `name` stale: the file is made
+/// again with what it held, so git would refresh the index, and write it, on its next read.
+fn makeStale(s: *Sandbox, name: []const u8, file: []const u8) !void {
+    const sub = try std.fs.path.join(s.arena(), &.{ name, file });
+    const data = try s.read(sub);
+    try s.remove(sub);
+    try s.write(sub, data);
+}
+
+test "a read writes no index, though git would refresh it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    try makeStale(s, "work", "a.txt");
+    const index = try s.read("work/.git/index");
+    try expectEqual(0, (try s.status(repo)).changes.len);
+    _ = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    try expectEqualSlices(u8, index, try s.read("work/.git/index"));
+    // The index was stale: refreshing it writes it.
+    _ = try s.git("work", &.{ "update-index", "--refresh" });
+    try expect(!std.mem.eql(u8, index, try s.read("work/.git/index")));
+}
+
+test "the reads succeed while a command holds the lock of the index, and leave the index and the lock alone" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n2\n3\n", "First");
+    try s.commitFile("work", "b.txt", "b\n", "Second");
+    try s.write("work/a.txt", "1\ntwo\n3\n");
+    try s.write("work/new.txt", "new\n");
+    try makeStale(s, "work", "b.txt");
+    // A branch without a commit, with a file in its index: its diff is read from the index.
+    const fresh = try s.init("fresh");
+    try s.write("fresh/c.txt", "c\n");
+    _ = try s.git("fresh", &.{ "add", "--", "c.txt" });
+    try makeStale(s, "fresh", "c.txt");
+
+    // A command that changes the index holds its lock while it runs, as a commit beside the reads.
+    const locked = "held by a command\n";
+    for ([_][]const u8{ "work", "fresh" }) |name| {
+        try s.write(try std.fs.path.join(s.arena(), &.{ name, ".git/index.lock" }), locked);
+    }
+    const index = try s.read("work/.git/index");
+    const fresh_index = try s.read("fresh/.git/index");
+
+    const status = try s.status(repo);
+    try expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "new.txt", .kind = .new },
+    }, status.changes);
+    const working: t.DiffOf = .{ .working = .{ .path = "a.txt" } };
+    const plain = try s.call(.@"Git.Diff", repo, .{ .plain = working });
+    try expectEqual(1, plain.hunks.len);
+    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = working });
+    try expectEqual(1, whole.hunks.len);
+    const shown = [_]t.LineSpan{.{ .from = 1, .to = 3 }};
+    _ = try s.call(.@"Git.Diff", repo, .{ .expanded = .{ .of = working, .shown = &shown } });
+    const untracked = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "new.txt" } } });
+    try expectEqual(1, untracked.hunks.len);
+    const head = try revParse(s, "work", "HEAD");
+    const page = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50 });
+    try expectEqual(2, page.commits.len);
+
+    const fresh_status = try s.status(fresh);
+    try expectChanges(&.{.{ .path = "c.txt", .kind = .new }}, fresh_status.changes);
+    const staged = try s.call(.@"Git.Diff", fresh, .{ .plain = .{ .working = .{ .path = "c.txt" } } });
+    try expectEqual(1, staged.hunks.len);
+
+    try expectEqualSlices(u8, index, try s.read("work/.git/index"));
+    try expectEqualSlices(u8, fresh_index, try s.read("fresh/.git/index"));
+    try expectEqualStrings(locked, try s.read("work/.git/index.lock"));
+    try expectEqualStrings(locked, try s.read("fresh/.git/index.lock"));
 }
 
 test "a child of the core gets the variables of the settings, those GitDesk sets, and nothing else" {

@@ -13,9 +13,10 @@ names.
   exit codes. What git prints for people is passed on as the cause of an error and never read.
 - **The environment keeps git quiet and the same everywhere.** `GIT_TERMINAL_PROMPT=0`,
   `LC_ALL=C`, no pager and no editor are set beside the variables the settings name
-  ([ADR 0056](0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)). A status
-  is read with `--no-optional-locks`, so it never takes the lock of the index from a command the
-  user runs in a terminal.
+  ([ADR 0056](0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)). Every
+  command runs with `GIT_OPTIONAL_LOCKS=0`, so a status never takes the lock of the index from a
+  command the user runs in a terminal
+  ([ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)).
 - **git looks for a repository in the working tree and not above it.** A command runs with
   `GIT_CEILING_DIRECTORIES` set to the folder that holds the working tree. If the working tree
   is gone, the command fails; it never acts on a repository that happens to be around it.

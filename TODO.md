@@ -63,10 +63,9 @@ below them.
 - [ ] **A page of the history that is no longer wanted ends as any call.** The status it
   reads is taken, and a failure of it shows as a notice
   ([ADR 0083](docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
-- [ ] **Reads beside a write on real git are not tested.** One test shows that the diff of
-  the working tree leaves the index as it is; none runs a read while a commit or a pull
-  holds the lock of the index. `--no-optional-locks` in `src/exec/status.zig` repeats what
-  `GIT_OPTIONAL_LOCKS=0` says for every command.
+- [ ] **The diff a call reads after its commands is not tested against real git** as a
+  sequence; the journeys and the fake git cover it
+  ([ADR 0082](docs/adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md)).
 - [ ] **`compare_abandoned` may be redundant.** A newer call of `Op.LoadCompare` replaces the
   older one, which then takes no step, so nothing seems left for the flag to drop.
 - [ ] **Points the exploration's budget leaves out.** 19 points of `unreached` in
