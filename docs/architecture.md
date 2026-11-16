@@ -317,7 +317,7 @@ Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md),
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` explores GitDesk with one
-seed in 2000 rounds of 20 messages (`test/simulation_test.zig`): each round replays a prefix,
+seed in 4000 rounds of 80 messages (`test/simulation_test.zig`): each round replays a prefix,
 the steps that first reached a point, first made an action available that was never sent
 there, or first ended with values of what a condition reads that no message ended with, such
 as the remote's status or a prompt turned off

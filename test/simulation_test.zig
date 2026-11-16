@@ -11,7 +11,7 @@ const Point = S.Point;
 
 /// The seed of the exploration `zig build test` runs, and its budget.
 const seed = 2;
-const budget: S.Budget = .{ .rounds = 2000, .messages = 20 };
+const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 
 /// The points no round can reach, by why. One that a round reaches fails the test. The fake
 /// git keeps none from the app core.
@@ -21,34 +21,11 @@ const never = [_]Point{};
 const accepted = never ++ unreached;
 
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: force pushing from a repository's context menu; amending a
-/// commit, and the dialog that warns before amending a pushed one; a prompt to
-/// check out a commit, to remove a worktree or to undo a commit that is turned
-/// off; checking out a commit, a reset to a commit and a revert, each of which
-/// ends with a result and ends the call; saving the diff settings to the end;
-/// and a form that turns invalid under the dialog that confirms a rebase, or as
-/// a commit is made. A round may reach one: which of them a budget reaches
-/// changes with the app core, the machine, the simulator and the fake git.
+/// git from them: removing a worktree with its prompt turned off. A round may
+/// reach one: which of them a budget reaches changes with the app core, the
+/// machine, the simulator and the fake git.
 const unreached = [_]Point{
-    .{ .view = .AmendRequiresForcePushDialog },
-    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.submit" } },
-    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.cancel" } },
-    .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
-    .{ .case = .{ .route = .@"Amend.Route", .case = 0 } },
-    .{ .otherwise = .@"Prompt.CheckoutCommit" },
     .{ .otherwise = .@"Prompt.RemoveWorktree" },
-    .{ .otherwise = .@"Prompt.UndoCommit" },
-    .{ .result = .@"Git.CheckoutDetached" },
-    .{ .result = .@"Git.ResetMixed" },
-    .{ .result = .@"Git.Revert" },
-    .{ .ended = .@"Op.AmendCommit" },
-    .{ .ended = .@"Op.ResetToCommit" },
-    .{ .ended = .@"Op.CheckoutCommit" },
-    .{ .ended = .@"Op.RevertCommit" },
-    .{ .ended = .@"Op.SaveDiffSettings" },
-    .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
 };
 
 fn isAccepted(p: Point) bool {

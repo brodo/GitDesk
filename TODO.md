@@ -70,16 +70,15 @@ below them.
 - [ ] **`Op.Merge` and `Op.CherryPick` route no `Form.Invalid`,** which their request
   builders can return. Each is submitted with its valid form in one message, so none
   occurs; one that did would open the ErrorDialog.
-- [ ] **Points the exploration's budget leaves out.** 19 points of `unreached` in
-  `test/simulation_test.zig` are reachable as far as anyone knows: the dialog that says an
-  amend needs a force push and its two actions, a force push from a repository's context
-  menu, amending a commit, a prompt to check out a commit, to undo one or to remove a
-  worktree that is turned off, a commit checked out, a reset and a revert that end with a
-  result, saving the diff settings, and a form that turns invalid under the dialog that
-  confirms a rebase or a commit. The seed of the test, 2, reaches 1393 of the 1412 points
+- [ ] **Points the exploration's budget leaves out.** One point of `unreached` in
+  `test/simulation_test.zig` is reachable: removing a worktree with its prompt turned off.
+  The seed of the test, 2, reaches 1411 of the 1412 points in 4000 rounds of 80 messages,
+  which take about 38 seconds. Other seeds miss up to six points at that budget, mostly this
+  one, an amend that ends and the dialog that says an amend needs a force push. An action
+  counts as sent once it was sent, so one that leads to a route whose case no round reached
+  gets no more weight; weighing it is untested
   ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
-  They need their condition and something more, so weighing a prefix by the condition alone
-  doesn't reach them. Which of them a round reaches changes with any change to the app core,
+  Which of them a round reaches changes with any change to the app core,
   the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
 
