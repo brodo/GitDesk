@@ -51,9 +51,12 @@ The cycle is the library's. What GitDesk adds:
   step brought as it ends.
 - **Requests that say everything.** `prepare` makes a call's request from the model once: the
   checked values of the form that was submitted, the branch, sha or path the params stand for,
-  the path a folder and a name make (§7.3). Every step reads it to make the request of its
-  effect, so no step reads a model that changed while the call ran, but the one that reads the
-  diff that is shown again after the status (§7.3). No executor gets it.
+  the path a folder and a name make (§7.3). A commit or a rebase confirmed in a dialog is checked
+  against the form under it, the commit message or the rebase dialog: one that is no longer valid
+  fails the call with `Form.Invalid` before any step, and the dialog stays. Every step reads
+  the request to make the request of its effect, so no step reads a model that changed while the
+  call ran, but the one that reads the diff that is shown again after the status (§7.3). No
+  executor gets it.
   `prepare` changes nothing: what a call changes when it starts, such as the file it selects,
   its first step changes (`started` in `app/steps.zig`). A call that waits for another of its
   repository starts once that one ends, so its first step checks the request against the model

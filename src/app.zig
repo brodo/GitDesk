@@ -353,8 +353,10 @@ pub const App = struct {
     /// built (ADR 0005). The error to fail with, if it is not valid.
     fn recheck(app: *const App, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
         const form = submitted orelse switch (op) {
-            // A commit confirmed in a dialog is still made from the commit message.
+            // A commit confirmed in a dialog is still made from the commit message,
+            // and a rebase confirmed in one onto the base its dialog holds.
             .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
+            .@"Op.Rebase" => .RebaseDialog,
             else => return null,
         };
         switch (form) {

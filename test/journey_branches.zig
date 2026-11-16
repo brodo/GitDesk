@@ -383,6 +383,47 @@ test "rebasing a published branch warns about the force push first" {
     try expectEqual(.diverged, j.state().repo.remoteStatus);
 }
 
+/// Opens the rebase dialog, picks `feature-x` and submits it: main is
+/// published, so the warning about the force push opens over the dialog.
+fn openRebaseWarning(j: *Journey) !void {
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+}
+
+/// Confirms the warning over a base that is no longer valid: the rebase fails
+/// with `Form.Invalid` before any step, the warning stays with the error, and
+/// the dialog under it shows why.
+fn expectInvalidBase(j: *Journey, why: []const u8) !void {
+    j.send(.@"dialog.submit", {});
+    try expectEqual(0, j.unresolved()); // git is asked for nothing
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Form.Invalid", failure.name);
+    try expectEqualStrings(try std.fmt.allocPrint(j.arena.allocator(), "branch: {s}", .{why}), failure.cause);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
+    try expectEqualStrings(why, (try j.form(.RebaseDialog)).errors.branch.?);
+}
+
+test "a base edited under the warning about the force push to one that doesn't exist fails the rebase" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openRebaseWarning(j);
+    j.edit(.{ .RebaseDialog = .{ .branch = "gone" } });
+    try expectInvalidBase(j, "Branch gone no longer exists");
+}
+
+test "a base deleted while the warning about the force push is open fails the rebase" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openRebaseWarning(j);
+    j.notify(.{ .status = j.status(.{ .branches = &.{"main"} }) });
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+    try expectInvalidBase(j, "Branch feature-x no longer exists");
+}
+
 test "a cherry-pick that conflicts shows the conflicts over the history" {
     const j = try Journey.start(.{});
     defer j.destroy();

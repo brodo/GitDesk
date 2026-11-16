@@ -63,6 +63,13 @@ below them.
 - [ ] **A page of the history that is no longer wanted ends as any call.** The status it
   reads is taken, and a failure of it shows as a notice
   ([ADR 0083](docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
+- [ ] **The warning about a rebase's force push names a base that is gone.** A rebase
+  confirmed over a base that no longer exists fails with `Form.Invalid`, and the dialog
+  stays with the error; its message still names the base, and the form shows its error only
+  after Cancel.
+- [ ] **`Op.Merge` and `Op.CherryPick` route no `Form.Invalid`,** which their request
+  builders can return. Each is submitted with its valid form in one message, so none
+  occurs; one that did would open the ErrorDialog.
 - [ ] **Points the exploration's budget leaves out.** 19 points of `unreached` in
   `test/simulation_test.zig` are reachable as far as anyone knows: the dialog that says an
   amend needs a force push and its two actions, a force push from a repository's context
