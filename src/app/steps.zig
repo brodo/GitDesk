@@ -218,8 +218,8 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.RefreshStatus" => &.{},
         .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
         .@"Op.LoadHistory" => &.{.{ .@"Git.Log" = r }},
-        // The index is set back to the last commit, and the files are added to it; while a merge,
-        // rebase or cherry-pick waits, the index holds its result and is kept.
+        // The index is set back to the last commit, and the files are added to it; while the status
+        // names an operation, the index holds its result and is kept.
         .@"Op.Commit", .@"Op.AmendCommit" => &.{
             if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
             if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,

@@ -45,28 +45,23 @@ below them.
 - [ ] **The rules of `src/app/check.zig` in a union.** A case is checked by the name of the
   field that holds the union, not by the name of the case, so a string case called `path`
   isn't held to the rule of `path`.
-- [ ] **What the fake git leaves out.** `test/gitdesk_world.zig` has no revert or stash pop that
-  stops at a conflict of its own: each breaks an invariant of the simulation (the entry below,
-  and "Conflicts without an operation").
 - [ ] **The saved state after a removal that skipped a repository.** `State.Forget` saves the
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **A revert in progress.** `src/exec/status.zig` looks for a merge, a rebase and a
-  cherry-pick that wait, not for a revert (`REVERT_HEAD`), and `Operation` has no case for
-  one: a `git revert` that stops at a conflict leaves conflicted files and no operation, as a
-  stash pop does.
-- [ ] **Points the exploration's budget leaves out.** 33 points of `unreached` in
+- [ ] **Points the exploration's budget leaves out.** 36 points of `unreached` in
   `test/simulation_test.zig` are reachable as far as anyone knows: actions of context menus
-  and popovers that need a tag on the selected commit, a merge in progress, a stash or a
-  branch that is unpublished or has diverged, the dialog that confirms removing a worktree,
-  amending, a reset that succeeds, a tag that fails, a revert or a restored stash while a
-  merge waits with conflicts, a form that turns invalid under the dialog that confirms a
-  rebase, and two prompts turned off. The seed of the test reaches 1378 of the 1506 points,
-  the valid form of each of the fifteen forms among them; seed 2 reaches six more with the
-  same budget, and 2500 rounds seven more. Which of them a round reaches changes with
+  and popovers that need a tag on the selected commit, an operation in progress, a stash or a
+  branch that is unpublished, behind, ahead, diverged or not the default one, amending, a
+  revert that succeeds, a form that turns invalid under the dialog that confirms a rebase or a
+  commit, and three prompts turned off. The seed of the test reaches 1375 of the 1506 points,
+  the valid form of each of the fifteen forms among them; seed 2 reaches thirteen more with
+  the same budget, and 2500 rounds eight more. Which of them a round reaches changes with
   any change to the app core, the machine, the simulator or the fake git: the test lets a
   round reach one, and prints one that newly goes unreached, to add to the list.
+- [ ] **The fake git's stash pop.** It stops at a conflict in `app.js` by the seed alone, also
+  when the stash doesn't touch that file, and pops over a changed file that real git would
+  refuse to overwrite.
 
 ### Open questions
 
@@ -79,13 +74,24 @@ below them.
   these effects have no executor, so they reach the shell, which can only fail them:
   `Git.Clone`, `Git.SetRemote`, `Worktree.Open`, `Git.WorktreeAdd`, `Git.WorktreeRemove`,
   `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, `Git.Merge`,
-  `Git.Rebase`, `Git.CherryPick`, `Git.ResolveFile`, `Git.Continue`, `Git.Abort`,
-  `Git.Compare`, `Git.StashPush`, `Git.StashPop`, `Git.StashDrop`, `Git.ResetMixed`,
-  `Git.CheckoutDetached`, `Git.Revert`, `Git.Reorder`, `Git.Squash`, `Git.Tag` and
-  `Git.TagDelete`. Each is one effect for now: deleting a branch and its remote branch, and
-  continuing or aborting what waits (which differs for a merge, a rebase and a cherry-pick),
-  may want two steps or a request each. A shell fails each with `Shell.Unsupported`, which the
-  core words as "Couldn't do this: GitDesk can't do this here.": the words name no command.
+  `Git.Rebase`, `Git.CherryPick`, `Git.Compare`, `Git.StashPush`, `Git.StashDrop`,
+  `Git.ResetMixed`, `Git.CheckoutDetached`, `Git.Reorder`, `Git.Squash`, `Git.Tag` and
+  `Git.TagDelete`. Each is one effect for now: deleting a branch and its remote branch may
+  want two steps. A shell fails each with `Shell.Unsupported`, which the core words as
+  "Couldn't do this: GitDesk can't do this here.": the words name no command.
+- [ ] **Continuing with nothing to commit.** A revert or a cherry-pick whose conflicts are all
+  resolved to what the branch has leaves nothing to commit: `git revert --continue` fails, the
+  operation still waits, and GitDesk offers no skip (`--skip`); only aborting ends it.
+- [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are: in a rebase, ours is
+  the branch rebased onto, not the one rebased. A file deleted on one side has no version on
+  that side, and taking it fails.
+- [ ] **Several commits of a cherry-pick or a revert.** The status finds `CHERRY_PICK_HEAD` and
+  `REVERT_HEAD`, not git's sequencer: once the commit that stopped is committed by hand, the
+  commits left to pick wait, and the status names no operation.
+- [ ] **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in
+  the index before the pop is lost, and a file the stash had untracked stays
+  ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). GitDesk leaves
+  nothing in the index between its calls, so only a change added outside it is lost.
 - [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
   when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
   operation. A refresh made while an expansion is in flight waits for it, and asks for the
@@ -105,9 +111,6 @@ below them.
   takes them as the history lists them, newest first, and fails if the oldest is the first
   commit of the repository.
 - [ ] **Unpushed tags.** `Status.unpushedTags` is always 0: finding them means asking the remote.
-- [ ] **Conflicts without an operation.** A `git stash pop` that conflicts leaves conflicted
-  files and no merge, rebase or cherry-pick, which the invariant of the simulation rules out
-  (`ConflictsNeedOperation`): the fake git's stash pop never stops at one.
 - [ ] **Very many files in one commit.** The paths of a commit are arguments of `git add`, so
   their total length is limited by the system.
 - [ ] **Credentials.** git never asks on a terminal (`GIT_TERMINAL_PROMPT=0`), and GitDesk has no

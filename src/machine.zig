@@ -724,8 +724,8 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Resolve conflicts before Merge/Rebase/Cherry-pick. Closing leaves the operation in
-        // progress (banner).
+        // Resolve conflicts before Merge/Rebase/Cherry-pick/Revert, or those a command left that is
+        // over, such as a stash pop. Closing leaves them as they are (banner).
         .{
             .name = .ConflictsDialog,
             .kind = .dialog,
@@ -738,16 +738,16 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"conflict.openDefault", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
                 .{ .name = .@"conflict.reveal", .do = .to(.@"Op.OpenConflictExternally"), .payload = t.Path },
                 .{ .name = .@"conflict.openCommandLine", .do = .to(.@"Op.OpenConflictExternally") },
-                .{ .name = .@"operation.abort", .do = .to(.ConfirmAbortOperationDialog) },
                 .{
-                    .name = .@"operation.continue",
-                    .do = .to(.@"Op.ContinueOperation"),
-                    .when = .noConflictedFiles,
+                    .name = .@"operation.abort",
+                    .do = .to(.ConfirmAbortOperationDialog),
+                    .when = .operationInProgress,
                 },
+                .{ .name = .@"operation.continue", .do = .to(.@"Op.ContinueOperation"), .when = .canContinue },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // † Confirm aborting the merge/rebase/cherry-pick.
+        // † Confirm aborting the merge/rebase/cherry-pick/revert, or giving up the conflicts left.
         .{
             .name = .ConfirmAbortOperationDialog,
             .kind = .dialog,
@@ -1306,7 +1306,7 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Commit the merge / continue the rebase or cherry-pick.
+        // Commit the merge / continue the rebase, cherry-pick or revert.
         .{
             .name = .@"Op.ContinueOperation",
             .effects = &.{ .@"Git.Continue", .@"Git.Status" },
@@ -1315,7 +1315,8 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Abort the merge/rebase/cherry-pick.
+        // Abort the merge/rebase/cherry-pick/revert, or give up the conflicts a command left: the
+        // index and the files it changed go back to the last commit.
         .{
             .name = .@"Op.AbortOperation",
             .then = .home,
@@ -1561,6 +1562,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Clean", .request = t.MaybePath },
         .{ .name = .@"Git.RestoreFile", .request = t.Path },
         .{ .name = .@"Git.ResetSoft" },
+        // ---- commands that can stop at a conflict, and what follows one ----
+        .{ .name = .@"Git.Revert", .request = t.Commit },
+        .{ .name = .@"Git.StashPop" },
+        .{ .name = .@"Git.ResolveFile", .request = t.ResolveConflictRequest },
+        .{ .name = .@"Git.Continue" },
+        .{ .name = .@"Git.Abort" },
         // ---- the remote ----
         .{ .name = .@"Git.Fetch", .request = t.Branch, .progress = t.Progress },
         .{ .name = .@"Git.Pull", .request = t.Branch, .progress = t.Progress },
@@ -1584,16 +1591,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Merge", .request = t.MergeRequest },
         .{ .name = .@"Git.Rebase", .request = t.Branch },
         .{ .name = .@"Git.CherryPick", .request = t.CherryPickRequest },
-        .{ .name = .@"Git.ResolveFile", .request = t.ResolveConflictRequest },
-        .{ .name = .@"Git.Continue" },
-        .{ .name = .@"Git.Abort" },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
         .{ .name = .@"Git.StashPush" },
-        .{ .name = .@"Git.StashPop" },
         .{ .name = .@"Git.StashDrop" },
         .{ .name = .@"Git.ResetMixed", .request = t.Commit },
         .{ .name = .@"Git.CheckoutDetached", .request = t.Commit },
-        .{ .name = .@"Git.Revert", .request = t.Commit },
         .{ .name = .@"Git.Reorder", .request = t.CommitsOnto },
         .{ .name = .@"Git.Squash", .request = t.SquashRequest },
         .{ .name = .@"Git.Tag", .request = t.TagRequest },
@@ -1770,8 +1772,10 @@ pub const conditions = struct {
         return !s.selection.commitIsHead;
     }
 
-    pub fn noConflictedFiles(s: *const State) bool {
-        return s.repo.conflictedFiles == 0;
+    /// A merge, rebase, cherry-pick or revert waits, and no file is conflicted.
+    pub fn canContinue(s: *const State) bool {
+        const operation = s.repo.operation orelse return false;
+        return operation != .conflictsLeft and s.repo.conflictedFiles == 0;
     }
 
     pub fn welcomePending(s: *const State) bool {

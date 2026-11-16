@@ -451,6 +451,40 @@ test "a pull that ends in conflicts opens the conflicts, with the status git lef
     try expectEqualStrings("a.txt", pulled.view_model.ConflictsDialog.conflicts.?[0]);
 }
 
+test "a restored stash that conflicts opens its conflicts, which are given up, and the stash stays" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    try s.write("work/a.txt", "stashed\n");
+    _ = try s.git("work", &.{ "stash", "--quiet" });
+    try s.commitFile("work", "a.txt", "committed\n", "Change a");
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    const added = try c.addRepository(repo);
+    try expect(added.status.stash);
+    _ = try c.send(.@"stash.show", {});
+    const restored = try c.send(.@"stash.restore", {});
+    try expectEqual(.ConflictsDialog, restored.view);
+    try expectEqualStrings("Git.MergeConflict", restored.failed.?);
+    try expectEqual(.conflictsLeft, restored.status.operation.?);
+    try expect(restored.status.stash);
+    try expectEqualStrings("a.txt", restored.view_model.ConflictsDialog.conflicts.?[0]);
+    try expect(!restored.can(.@"operation.continue"));
+
+    const asked = try c.send(.@"operation.abort", {});
+    try expectEqual(.ConfirmAbortOperationDialog, asked.view);
+    const given_up = try c.send(.@"dialog.submit", {});
+    try expectEqual(null, given_up.failed);
+    try expectEqual(null, given_up.status.operation);
+    try expectEqual(0, given_up.status.conflicts.len);
+    try expect(given_up.status.stash);
+    try expectEqualStrings("committed\n", try s.read("work/a.txt"));
+}
+
 test "a git command that is told to stop is killed" {
     const s = try Sandbox.create();
     defer s.destroy();

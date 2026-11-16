@@ -615,6 +615,146 @@ test "a pull that stops at a conflict fails, and the status it left has the conf
     try expectEqualStrings("a.txt", left.conflicts[0]);
 }
 
+test "a revert that stops at a conflict waits as a revert, and is continued once resolved, or aborted" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\n", "One");
+    try s.commitFile("work", "a.txt", "two\n", "Two");
+    try s.commitFile("work", "a.txt", "three\n", "Three");
+    const two = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD~1" }), "\n");
+
+    // Undoing "Two" conflicts with "Three", which changed the same line after it.
+    const cause = try s.expectFailure(.@"Git.Revert", repo, .{ .sha = two });
+    try expect(cause.len != 0);
+    try expect(try s.exists("work/.git/REVERT_HEAD"));
+    const stopped = try s.status(repo);
+    try expectEqual(.revert, stopped.operation.?);
+    try expectEqual(1, stopped.conflicts.len);
+    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+
+    // A side is taken and added; undoing that makes the conflict again.
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
+    try expectEqualStrings("three\n", try s.read("work/a.txt"));
+    const resolved = try s.status(repo);
+    try expectEqual(.revert, resolved.operation.?);
+    try expectEqual(0, resolved.conflicts.len);
+    // Keeping what the branch has leaves nothing to commit: git doesn't continue, and the revert waits.
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    try expectEqual(.revert, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .undo });
+    try expectEqual(1, (try s.status(repo)).conflicts.len);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try expectEqualStrings("one\n", try s.read("work/a.txt"));
+
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqual(4, continued.totalCommits);
+    try expectEqualStrings("Revert \"Two\"", continued.commits[0].summary);
+    try expect(!try s.exists("work/.git/REVERT_HEAD"));
+
+    // Undoing "Three" now conflicts with that revert, and is given up: nothing of it is left.
+    const three = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD~1" }), "\n");
+    _ = try s.expectFailure(.@"Git.Revert", repo, .{ .sha = three });
+    try expectEqual(.revert, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqual(0, aborted.conflicts.len);
+    try expectEqual(0, aborted.changes.len);
+    try expectEqual(4, aborted.totalCommits);
+    try expectEqualStrings("one\n", try s.read("work/a.txt"));
+    try expect(!try s.exists("work/.git/REVERT_HEAD"));
+
+    // Nothing waits now: there is nothing to continue or to give up.
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    _ = try s.expectFailure(.@"Git.Abort", repo, {});
+}
+
+test "a stash pop that conflicts leaves conflicts and the stash, which are resolved or given up" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    try s.write("work/a.txt", "stashed\n");
+    try s.write("work/b.txt", "b, stashed\n");
+    _ = try s.git("work", &.{ "stash", "--quiet" });
+    try s.commitFile("work", "a.txt", "committed\n", "Change a");
+    // A change of a file the stash doesn't touch, which was never added.
+    try s.write("work/c.txt", "c, edited\n");
+
+    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
+    // git keeps nothing of the pop: the conflicts are left, and so is the stash.
+    const popped = try s.status(repo);
+    try expectEqual(.conflictsLeft, popped.operation.?);
+    try expectEqual(1, popped.conflicts.len);
+    try expectEqualStrings("a.txt", popped.conflicts[0]);
+    try expect(popped.stash);
+    try expectChanges(&.{
+        .{ .path = "b.txt", .kind = .modified },
+        .{ .path = "c.txt", .kind = .modified },
+        .{ .path = "a.txt", .kind = .modified },
+    }, popped.changes);
+    // There is nothing to continue.
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+
+    // Given up: the index and the files of the pop are those of the last commit, the edit that was
+    // never added stays, and the stash is still there.
+    try s.call(.@"Git.Abort", repo, {});
+    const given_up = try s.status(repo);
+    try expectEqual(null, given_up.operation);
+    try expectEqual(0, given_up.conflicts.len);
+    try expect(given_up.stash);
+    try expectChanges(&.{.{ .path = "c.txt", .kind = .modified }}, given_up.changes);
+    try expectEqualStrings("committed\n", try s.read("work/a.txt"));
+    try expectEqualStrings("b\n", try s.read("work/b.txt"));
+    try expectEqualStrings("c, edited\n", try s.read("work/c.txt"));
+
+    // Popped again, and resolved: once no file is conflicted, nothing is left to do.
+    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    const resolved = try s.status(repo);
+    try expectEqual(null, resolved.operation);
+    try expectEqual(0, resolved.conflicts.len);
+    try expect(resolved.stash);
+    try expectEqualStrings("stashed\n", try s.read("work/a.txt"));
+    // Undoing the choice makes the conflict again, from what git keeps of it.
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .undo });
+    try expectEqual(.conflictsLeft, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
+    try expectEqualStrings("committed\n", try s.read("work/a.txt"));
+    try expectEqual(null, (try s.status(repo)).operation);
+    _ = try s.expectFailure(.@"Git.Abort", repo, {});
+}
+
+test "giving up the conflicts a stash pop left loses what was in the index before it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    try s.write("work/a.txt", "stashed\n");
+    try s.write("work/new.txt", "new\n");
+    _ = try s.git("work", &.{ "stash", "--quiet", "--include-untracked" });
+    try s.commitFile("work", "a.txt", "committed\n", "Change a");
+    // Added to the index outside GitDesk; git pops the stash over it.
+    try s.write("work/c.txt", "c, added\n");
+    _ = try s.git("work", &.{ "add", "c.txt" });
+
+    _ = try s.expectFailure(.@"Git.StashPop", repo, {});
+    try expectEqual(.conflictsLeft, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.Abort", repo, {});
+    const given_up = try s.status(repo);
+    try expectEqual(null, given_up.operation);
+    try expect(given_up.stash);
+    // The change in the index is gone, and the file the stash had untracked stays.
+    try expectEqualStrings("c\n", try s.read("work/c.txt"));
+    try expectChanges(&.{.{ .path = "new.txt", .kind = .new }}, given_up.changes);
+}
+
 test "a child of the core gets the variables of the settings, those GitDesk sets, and nothing else" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;
     const s = try Sandbox.create();

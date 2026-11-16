@@ -23,6 +23,7 @@ pub const repositories = @import("repositories.zig");
 pub const changes = @import("changes.zig");
 pub const patch = @import("patch.zig");
 pub const remote = @import("remote.zig");
+pub const conflicts = @import("conflicts.zig");
 
 pub const M = gitdesk.M;
 pub const t = gitdesk.types;
@@ -57,6 +58,12 @@ pub const routed = [_]M.Effect{
     .@"Git.Clean",
     .@"Git.RestoreFile",
     .@"Git.ResetSoft",
+    // Commands that can stop at a conflict, and what follows one.
+    .@"Git.Revert",
+    .@"Git.StashPop",
+    .@"Git.ResolveFile",
+    .@"Git.Continue",
+    .@"Git.Abort",
     // The remote.
     .@"Git.Fetch",
     .@"Git.Pull",
@@ -157,6 +164,11 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Clean" => changes.clean(work, request.path),
         .@"Git.RestoreFile" => changes.restoreFile(work, request.path),
         .@"Git.ResetSoft" => changes.resetSoft(work),
+        .@"Git.Revert" => conflicts.revert(work, request.sha),
+        .@"Git.StashPop" => conflicts.stashPop(work),
+        .@"Git.ResolveFile" => conflicts.resolveFile(work, request),
+        .@"Git.Continue" => conflicts.continueWaiting(work),
+        .@"Git.Abort" => conflicts.abortWaiting(work),
         .@"Git.Fetch" => remote.fetch(work, request),
         .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => remote.push(work, request),
@@ -230,4 +242,5 @@ test {
     _ = changes;
     _ = patch;
     _ = remote;
+    _ = conflicts;
 }

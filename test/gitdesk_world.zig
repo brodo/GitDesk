@@ -55,10 +55,16 @@ const Repo = struct {
     /// The changed paths in the index.
     staged: std.ArrayList([]const u8) = .empty,
     stash: std.ArrayList(t.Change) = .empty,
+    /// The merge, rebase, cherry-pick or revert that waits, as git keeps it. Conflicted files
+    /// without one are those a command left that is over, which the status names.
     operation: ?t.Operation = null,
     conflicts: std.ArrayList([]const u8) = .empty,
-    /// The conflicted files of the operation that were resolved, which undoing brings back.
+    /// The conflicted files that were resolved, which undoing brings back: git keeps what it needs
+    /// for that until the index is set back.
     resolved: std.ArrayList([]const u8) = .empty,
+    /// The files that a command which left conflicts and is over changed, and were unchanged
+    /// before it: giving up its conflicts sets them back.
+    applied: std.ArrayList([]const u8) = .empty,
     /// How many commits the rebase or cherry-pick in progress still has to apply: continuing it
     /// stops at each.
     pending: u32 = 0,
@@ -213,15 +219,25 @@ pub const World = struct {
         }
         if (one(r, 2)) try repo.stash.append(a, .{ .path = "README.md", .kind = .modified });
         if (one(r, 3)) repo.worktrees.clearRetainingCapacity();
-        const operations = [_]t.Operation{ .merge, .rebase, .cherryPick };
         switch (r.uintLessThan(u8, 6)) {
             0 => repo.changes.clearRetainingCapacity(),
-            1 => {
-                const operation = operations[r.uintLessThan(usize, operations.len)];
-                try stopAt(a, repo, operation, if (operation == .merge) 0 else r.uintLessThan(u32, 2));
-            },
+            1 => try stopSomewhere(a, repo, r),
             else => {},
         }
+    }
+
+    /// `repo` stops at a conflict of a merge, rebase, cherry-pick or revert, or one a stash pop
+    /// left, which keeps the stash.
+    fn stopSomewhere(a: Allocator, repo: *Repo, r: std.Random) !void {
+        const operations = [_]t.Operation{ .merge, .rebase, .cherryPick, .revert, .conflictsLeft };
+        const operation = operations[r.uintLessThan(usize, operations.len)];
+        const pending: u32 = switch (operation) {
+            .rebase, .cherryPick => r.uintLessThan(u32, 2),
+            else => 0,
+        };
+        try stopAt(a, repo, operation, pending);
+        if (operation == .conflictsLeft and repo.stash.items.len == 0)
+            try repo.stash.append(a, .{ .path = conflicted, .kind = .modified });
     }
 
     /// True one time in `n`.
@@ -298,14 +314,19 @@ pub const World = struct {
     }
 
     /// A command stopped at a conflict: `repo` is in the middle of
-    /// `operation`, which has `pending` more commits to apply.
+    /// `operation`, which has `pending` more commits to apply. For
+    /// `conflictsLeft` the command is over, and git keeps nothing of it.
     fn stopAt(a: Allocator, repo: *Repo, operation: t.Operation, pending: u32) !void {
-        repo.operation = operation;
+        repo.operation = if (operation == .conflictsLeft) null else operation;
         repo.pending = pending;
         repo.conflicts.clearRetainingCapacity();
         repo.resolved.clearRetainingCapacity();
+        repo.applied.clearRetainingCapacity();
         try repo.conflicts.append(a, conflicted);
-        if (!changed(repo, conflicted)) try repo.changes.append(a, .{ .path = conflicted, .kind = .modified });
+        if (!changed(repo, conflicted)) {
+            try repo.changes.append(a, .{ .path = conflicted, .kind = .modified });
+            if (operation == .conflictsLeft) try repo.applied.append(a, conflicted);
+        }
     }
 
     /// The command that runs stops at a conflict, as `stopAt` leaves it, and fails.
@@ -315,9 +336,16 @@ pub const World = struct {
     }
 
     /// Fails unless `repo` is at rest: git starts no merge, rebase, cherry-pick or revert, and
-    /// rewrites no history, while one of them waits.
+    /// rewrites no history, while one of them waits or a file is conflicted.
     fn atRest(world: *World, repo: *const Repo) Failed!void {
         if (repo.operation) |operation| return world.fail("a {t} is in progress", .{operation});
+        try world.merged(repo);
+    }
+
+    /// Why `repo` has conflicted files, as the status executor says it: the operation git keeps,
+    /// else the conflicts a command left that is over.
+    fn operationOf(repo: *const Repo) ?t.Operation {
+        return repo.operation orelse if (repo.conflicts.items.len != 0) .conflictsLeft else null;
     }
 
     /// Fails while `repo` has conflicted files: git leaves no index that holds them.
@@ -358,7 +386,7 @@ pub const World = struct {
             .unpushedTags = repo.unpushed_tags,
             .changes = try a.dupe(t.Change, repo.changes.items),
             .stash = repo.stash.items.len != 0,
-            .operation = repo.operation,
+            .operation = operationOf(repo),
             .conflicts = try a.dupe([]const u8, repo.conflicts.items),
             .commits = commits,
             .totalCommits = @intCast(repo.commits.items.len),
@@ -573,10 +601,11 @@ pub const World = struct {
             },
             .@"Git.ResetHard" => {
                 const repo = try world.subjectRepo(subject);
-                // The index is that of the last commit again: no file is conflicted, and a merge
-                // or a cherry-pick that waited is given up.
+                // The index is that of the last commit again: no file is conflicted, and a merge,
+                // a cherry-pick or a revert that waited is given up.
                 repo.conflicts.clearRetainingCapacity();
                 repo.resolved.clearRetainingCapacity();
+                repo.applied.clearRetainingCapacity();
                 if (repo.operation != .rebase) {
                     repo.operation = null;
                     repo.pending = 0;
@@ -714,18 +743,18 @@ pub const World = struct {
                     try world.record(repo, summary, &.{});
                 }
             },
-            // A revert that stopped at a conflict would leave conflicted files and nothing the
-            // status calls an operation, so this one never does.
             .@"Git.Revert" => {
                 const repo = try world.subjectRepo(subject);
                 try world.atRest(repo);
                 const reverted = commitOf(repo, request.sha) orelse
                     return world.fail("there is no commit {s}", .{request.sha});
+                if (world.conflicts(repo, effect, request.sha)) return world.stop(repo, .revert, 0);
                 try world.record(repo, try a.print("Revert \"{s}\"", .{reverted.summary}), &.{});
             },
+            // A side is taken, or the conflict made again from what git keeps of it, with or
+            // without an operation that waits.
             .@"Git.ResolveFile" => {
                 const repo = try world.subjectRepo(subject);
-                if (repo.operation == null) return;
                 switch (request.choice) {
                     .ours, .theirs => if (indexOf(repo.conflicts.items, request.path)) |i| {
                         try repo.resolved.append(world.w(), repo.conflicts.orderedRemove(i));
@@ -745,10 +774,12 @@ pub const World = struct {
                 over(repo);
                 try world.record(repo, try a.print("Continued {t}", .{operation}), &.{});
             },
+            // Without an operation that waits, the conflicts a command left are given up.
             .@"Git.Abort" => {
                 const repo = try world.subjectRepo(subject);
-                if (repo.operation == null) return world.fail("nothing is in progress", .{});
-                over(repo);
+                if (repo.operation != null) return over(repo);
+                if (repo.conflicts.items.len == 0) return world.fail("nothing is in progress", .{});
+                giveUp(repo);
             },
             // The branch goes back to the commit, and what the commits after it changed is in the
             // working tree again.
@@ -814,19 +845,22 @@ pub const World = struct {
             .@"Git.StashPush" => {
                 const repo = try world.subjectRepo(subject);
                 try world.merged(repo);
-                try repo.stash.appendSlice(world.w(), repo.changes.items);
-                repo.changes.clearRetainingCapacity();
-                repo.staged.clearRetainingCapacity();
+                try stashChanges(world.w(), repo);
             },
-            // A stash that stopped at a conflict would leave conflicted files and no operation,
-            // so this one never does.
+            // A pop that conflicts brings the rest of the stash back, leaves the conflicted file
+            // with no operation, and keeps the stash.
             .@"Git.StashPop" => {
                 const repo = try world.subjectRepo(subject);
                 try world.merged(repo);
                 if (repo.stash.items.len == 0) return world.fail("there is no stash", .{});
+                const stops = !changed(repo, conflicted) and world.conflicts(repo, effect, repo.stash.items[0].path);
+                if (stops) try stopAt(world.w(), repo, .conflictsLeft, 0);
                 for (repo.stash.items) |file| {
-                    if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
+                    if (changed(repo, file.path)) continue;
+                    try repo.changes.append(world.w(), file);
+                    if (stops) try repo.applied.append(world.w(), file.path);
                 }
+                if (stops) return world.fail("CONFLICT (content): Merge conflict in {s}", .{conflicted});
                 repo.stash.clearRetainingCapacity();
             },
             .@"Git.StashDrop" => (try world.subjectRepo(subject)).stash.clearRetainingCapacity(),
@@ -868,14 +902,36 @@ pub const World = struct {
         for (repo.commits.items) |*c| c.pushed = true;
     }
 
-    /// The merge, rebase or cherry-pick of `repo` is over.
+    /// The merge, rebase, cherry-pick or revert of `repo` is over.
     fn over(repo: *Repo) void {
         repo.operation = null;
         repo.pending = 0;
         repo.pulling = false;
         repo.resolved.clearRetainingCapacity();
         repo.conflicts.clearRetainingCapacity();
+        repo.applied.clearRetainingCapacity();
         repo.changes.clearRetainingCapacity();
+        repo.staged.clearRetainingCapacity();
+    }
+
+    /// The changes of `repo` go to the stash, and the index and the working tree are those of the
+    /// last commit again.
+    fn stashChanges(a: Allocator, repo: *Repo) !void {
+        try repo.stash.appendSlice(a, repo.changes.items);
+        repo.changes.clearRetainingCapacity();
+        repo.staged.clearRetainingCapacity();
+        repo.resolved.clearRetainingCapacity();
+        repo.applied.clearRetainingCapacity();
+    }
+
+    /// The conflicts a command left that is over are given up, as `git reset --merge` does: the
+    /// index is that of the last commit, the files the command changed are set back, and the
+    /// changes that were never added stay.
+    fn giveUp(repo: *Repo) void {
+        for (repo.applied.items) |path| unchange(repo, path);
+        repo.conflicts.clearRetainingCapacity();
+        repo.resolved.clearRetainingCapacity();
+        repo.applied.clearRetainingCapacity();
         repo.staged.clearRetainingCapacity();
     }
 
@@ -965,7 +1021,7 @@ pub const World = struct {
         }
         const repo = world.shownRepo() orelse return null;
         const w_ = world.w();
-        const resting = repo.operation == null;
+        const resting = repo.operation == null and repo.conflicts.items.len == 0;
         switch (random.uintLessThan(u8, 15)) {
             // A file is edited, or an edit taken back.
             0, 1 => if (resting) {
@@ -992,9 +1048,7 @@ pub const World = struct {
             7 => if (repo.stash.items.len != 0) {
                 repo.stash.clearRetainingCapacity();
             } else if (repo.conflicts.items.len == 0) {
-                try repo.stash.appendSlice(w_, repo.changes.items);
-                repo.changes.clearRetainingCapacity();
-                repo.staged.clearRetainingCapacity();
+                try stashChanges(w_, repo);
             },
             // A commit is made, or the newest ones get the tags of a release.
             8 => if (resting) {
@@ -1006,12 +1060,13 @@ pub const World = struct {
                 try c.tags.append(w_, try w_.print("v2.{d}", .{world.made_outside}));
                 if (repo.remote) repo.unpushed_tags += 1;
             },
-            // A merge, rebase or cherry-pick stops at a conflict, or is given up.
-            10 => if (repo.operation) |_| over(repo) else {
-                const operations = [_]t.Operation{ .merge, .rebase, .cherryPick };
-                const operation = operations[random.uintLessThan(usize, operations.len)];
-                try stopAt(w_, repo, operation, if (operation == .merge) 0 else random.uintLessThan(u32, 2));
-            },
+            // A merge, rebase, cherry-pick or revert stops at a conflict, or a stash pop leaves
+            // one; or what waits is given up.
+            10 => if (repo.operation != null) {
+                over(repo);
+            } else if (repo.conflicts.items.len != 0) {
+                giveUp(repo);
+            } else try stopSomewhere(w_, repo, random),
             // A worktree is added, or the newest removed.
             11 => if (repo.worktrees.items.len < 2) {
                 world.made_outside += 1;

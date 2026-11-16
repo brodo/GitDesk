@@ -541,6 +541,10 @@ an action of its own for it, named below. Below, only the fields and any extra a
     button *Open in {Editor}* ▾ `ConflictedFileMenu`. Footer note "*Open in command line*, your tool
     of choice, or close to resolve manually."
   - Primary: Continue Merge (enabled when 0 conflicts), plus *Abort Merge*
+  - The same for a revert. For the conflicts a command left that is over, such as a stash pop
+    (`conflictsLeft`), there is nothing to continue: resolving the last file ends them, and
+    *Abort* gives them up while any is left
+    ([ADR 0071](../adr/0071-the-status-names-why-files-are-conflicted.md))
 - `ConflictedFileMenu`
   - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, *Use the modified file from
     {ours}*, *Use the modified file from {theirs}*

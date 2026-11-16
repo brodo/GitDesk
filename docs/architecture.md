@@ -83,6 +83,8 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`
     - changes of a working tree: `Git.Init`, `File.Write`, `File.AppendLine`, `Git.ResetIndex`,
       `Git.Add`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
+    - commands that can stop at a conflict, and what follows one: `Git.Revert`, `Git.StashPop`,
+      `Git.ResolveFile`, `Git.Continue`, `Git.Abort`
     - the remote: `Git.Fetch`, `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
 - shell
@@ -94,9 +96,9 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
   - An effect without an executor is the shell's: that is the host's rule. The git commands that
     have none yet reach the shell this way, one effect each and followed by `Git.Status`, and a
     shell fails them with `gd_fail` and `Shell.Unsupported`. They are cloning (`Git.Clone`), the
-    remote's URL, worktrees, branches, merging, rebasing, cherry-picking, conflicts, comparing,
-    the stash, resetting, checking out and reverting a commit, reordering and squashing commits,
-    and tags
+    remote's URL, worktrees, branches, merging, rebasing, cherry-picking, comparing, stashing
+    and dropping the stash, resetting and checking out a commit, reordering and squashing
+    commits, and tags
     ([TODO.md](../TODO.md)).
 - none
   - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
@@ -123,7 +125,12 @@ How an executor works:
   own. It holds the branch, the default branch (the one `origin/HEAD` names, else `main` or
   `master`), the branches and which of them have an upstream, the distance to the upstream,
   the changes, whether there is a stash, the operation in progress and its conflicts, and the
-  first page of commits with their tags. A detached HEAD is the branch `HEAD`. A renamed file is
+  first page of commits with their tags. The operation is the merge, rebase, cherry-pick or
+  revert git keeps a file or folder of, else `conflictsLeft` while a file is conflicted: the
+  conflicts of a command that is over, such as a stash pop, so a status with a conflicted file
+  always names why
+  ([ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md)). A detached HEAD is the
+  branch `HEAD`. A renamed file is
   a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
   by asking it.
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push the
@@ -153,9 +160,18 @@ How an executor works:
   command that fails with one of the three is followed by the status read as after any other,
   where the operation reads one.
 - **A commit** holds the files its request names and nothing else: the app core asks for the
-  index to be set back to the last commit and the files to be added to it. While a merge,
-  rebase or cherry-pick waits, the index holds its result and is kept: the app core asks for no
+  index to be set back to the last commit and the files to be added to it. While the status
+  names an operation, the index holds its result and is kept: the app core asks for no
   `Git.ResetIndex`.
+- **Conflicts.** A revert and a stash pop that stop at a conflict fail with what git said, and
+  the status after them has the conflicted files. Resolving a file checks out ours or theirs
+  and adds it, or makes its conflict again with `git checkout -m`. `Git.Continue` and
+  `Git.Abort` find the operation git keeps, as the status does, and run its command with
+  `--continue` or `--abort`; without one, `Git.Abort` gives up the conflicts a command left
+  with `git reset --merge`, which keeps the changes never added to the index and loses those
+  that were, and `Git.Continue` fails. The conflicts dialog offers to continue only while an
+  operation other than `conflictsLeft` waits with no conflicted file, and to abort while the
+  status names one.
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
   last commit has is restored from it, and a new one deleted, as the status the model holds
   says. Single lines and hunks can't be discarded yet.
@@ -244,8 +260,9 @@ of the process.
 ### 5.1 Simulation testing
 
 Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md),
-[ADR 0069](adr/0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md) and
-[ADR 0070](adr/0070-the-start-of-a-session-carries-the-seed-of-its-world.md).
+[ADR 0069](adr/0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md),
+[ADR 0070](adr/0070-the-start-of-a-session-carries-the-seed-of-its-world.md) and
+[ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md).
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` explores GitDesk with one
@@ -277,18 +294,18 @@ messages. GitDesk's part of it:
   or knows one whose folder is gone, which may be the current one,
   the repository has no remote, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
-  a stash, no worktrees, a clean tree, or a merge, rebase or cherry-pick that waits with a
-  conflicted file.
+  a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick or revert that waits with a
+  conflicted file, or a conflicted file a stash pop left, with the stash kept.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
-  reorder and a squash stop at a conflict one time in three, by the seed, what the command
-  names and how many commits the repository has, so the same command stops again until the
-  history changes. The repository is then in the middle of a merge, rebase or cherry-pick with
-  a conflicted file; a rebase or a cherry-pick may stop once more when it is continued.
-  Resolving a file, continuing and aborting go as in git, and a command that needs a
-  repository at rest, or an index without conflicted files, fails while one waits: that is how
-  a revert and a stash that is restored end with `Git.MergeConflict`. Neither stops at a
-  conflict of its own: git would leave conflicted files and nothing the status calls an
-  operation.
+  revert, a reorder, a squash and a stash pop stop at a conflict one time in three, by the
+  seed, what the command names and how many commits the repository has, so the same command
+  stops again until the history changes. The repository is then in the middle of a merge,
+  rebase, cherry-pick or revert with a conflicted file, and a rebase or a cherry-pick may stop
+  once more when it is continued; a stash pop brings the rest of the stash back, leaves the
+  conflicted file with no operation and keeps the stash. The fake's status names the operation
+  as the executor does, `conflictsLeft` for the conflicts of the pop. Resolving a file,
+  continuing, aborting and giving up go as in git, and a command that needs a repository at
+  rest, or an index without conflicted files, fails while one waits or a file is conflicted.
 - **Commands that change the history and the working trees.** Amending, resetting to a commit,
   reordering and squashing write commits again, which then differ from the remote's; a commit
   is checked out detached; tags are made and deleted; worktrees are added, opened and removed,
@@ -298,14 +315,15 @@ messages. GitDesk's part of it:
   settings of another window would make them: a file is edited or an edit taken back, someone
   pushes to the remote, the last commit is written again, a branch is made or checked out, the
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
-  merge, rebase or cherry-pick stops at a conflict or is given up, a worktree is added or
+  merge, rebase, cherry-pick or revert stops at a conflict or a stash pop leaves one, or what
+  waits is given up, a worktree is added or
   removed, the remote is set or the branch published; and one prompt, or each of them, is
   turned on or off, with the way a branch switch treats changes.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
   the repository the app shows, by where the value goes: the `path` of a form is a folder, that
   of a payload a changed file, a `worktree` one of the repository's.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
-  of the `World` calls: conflicted files exist only during a merge, rebase or cherry-pick.
+  of the `World` calls: conflicted files exist only while the status names an operation.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the current repository, which is one on disk. With nothing in flight, the core keeps
   nothing of a call, and its status equals the repository's unless the repository changed since

@@ -46,7 +46,17 @@ pub const Change = struct {
     kind: ChangeKind,
 };
 
-pub const Operation = enum { merge, rebase, cherryPick };
+/// Why a repository has conflicted files, or waits to be continued
+/// (docs/adr/0071-the-status-names-why-files-are-conflicted.md).
+pub const Operation = enum {
+    merge,
+    rebase,
+    cherryPick,
+    revert,
+    /// Conflicted files a command left that is over, such as a stash pop:
+    /// nothing waits to be continued, and resolving the last one ends it.
+    conflictsLeft,
+};
 
 /// How many commits a page of the history holds. A status carries the first
 /// page, and `Op.LoadHistory` asks for the next ones.
@@ -773,7 +783,7 @@ pub const CommitRequest = struct {
     paths: []const []const u8,
     allowEmpty: bool,
     options: []const CommitFlag,
-    /// A merge, rebase or cherry-pick waits: the index holds its result, and is not set back.
+    /// The status names an operation: the index holds its result, and is not set back.
     keepIndex: bool = false,
 };
 

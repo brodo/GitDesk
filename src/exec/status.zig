@@ -47,7 +47,8 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     const tree = try parseStatus(a, try tree_out.take(r));
     const refs = try parseRefs(a, try refs_out.take(r));
     const remotes = try remotes_out.take(r);
-    const in_progress = try operationAt(r, try paths_out.take(r));
+    const in_progress = try operationAt(r, try paths_out.take(r)) orelse
+        if (tree.conflicts.len != 0) t.Operation.conflictsLeft else null;
 
     const is_detached = std.mem.eql(u8, tree.head, "(detached)");
     const branch = if (is_detached) detached else tree.head;
@@ -238,13 +239,21 @@ const operation_args = [_][]const u8{
     "CHERRY_PICK_HEAD",
     "--git-path",
     "MERGE_HEAD",
+    "--git-path",
+    "REVERT_HEAD",
 };
 
-/// The merge, rebase or cherry-pick that waits to be continued. git keeps
-/// each as a file or folder of the repository; `text` is what
+/// The merge, rebase, cherry-pick or revert that waits to be continued in
+/// the repository `r` runs in, if git keeps one.
+pub fn waiting(r: *Run) git.Error!?t.Operation {
+    return operationAt(r, try r.out(&operation_args));
+}
+
+/// The merge, rebase, cherry-pick or revert that waits to be continued. git
+/// keeps each as a file or folder of the repository; `text` is what
 /// `operation_args` printed, their paths.
 fn operationAt(r: *Run, text: []const u8) git.Error!?t.Operation {
-    const kinds = [_]t.Operation{ .rebase, .rebase, .cherryPick, .merge };
+    const kinds = [_]t.Operation{ .rebase, .rebase, .cherryPick, .merge, .revert };
     var paths = std.mem.tokenizeAny(u8, text, "\r\n");
     for (kinds) |kind| {
         const path = paths.next() orelse break;

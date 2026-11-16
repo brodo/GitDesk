@@ -15,7 +15,7 @@ pub fn check(state: gitdesk.types.State, view: g.View, problems: *uim.sim.Proble
     if (state.selection.diffCanExpand and !state.selection.diffShown)
         try problems.add("ExpandNeedsDiff: a diff can only be expanded while it is shown", .{});
     if (repo.conflictedFiles > 0 and repo.operation == null) try problems.add(
-        "ConflictsNeedOperation: conflicted files exist only during a merge, rebase or cherry-pick",
+        "ConflictsNeedOperation: conflicted files exist only while the status names an operation",
         .{},
     );
     if (repo.branchPublished and !repo.hasRemote)
