@@ -209,9 +209,10 @@ below them.
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
-- [ ] **A type without a C type names no field.** A field such as a `u7` fails with "C has no
-  type for a u7", which names neither the struct nor the field (`uim/src/cabi.zig`). Of the
-  layouts C lacks, `uim/test/refused/` tests the untagged union only.
+- [ ] **A type C can't hold is named from its type, not from the machine.** The error names
+  the path from the type that crosses down to the field (`app.Pick.where.line: C has no type
+  for a u7`), not the action, effect or view the type belongs to: `M.crossing`
+  (`uim/src/compile.zig`) lists types without where each comes from.
 
 ### Open questions
 
