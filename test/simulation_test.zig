@@ -46,49 +46,32 @@ const file_actions = [_]M.Action{
 };
 
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them. Most need a state of the repository, such as a tag on the
-/// selected commit, an operation in progress, a stash, or a branch that is
-/// unpublished, behind, ahead, diverged or not the default one, while a rarely
-/// opened view is open; the others a prompt turned off, a commit that is
-/// amended, a revert that succeeds, or a form that turns invalid under the
-/// dialog that confirms a rebase or a commit. A round may reach one: which of
-/// them a budget reaches changes with the app core, the machine, the simulator
-/// and the fake git.
+/// git from them: actions of the worktree's context menu that need a branch
+/// that is unpublished, behind or diverged; amending a commit, a pushed one
+/// among them; a revert that succeeds, fails or stops at a conflict, and an
+/// operation continued into a conflict again; a form that turns invalid under
+/// the dialog that confirms a rebase or a commit; a write that fails while a
+/// repository is created; and two prompts turned off. A round may reach one:
+/// which of them a budget reaches changes with the app core, the machine, the
+/// simulator and the fake git.
 const unreached = [_]Point{
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"branch.updateFromDefault" } },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"remote.pull" } },
-    .{ .action = .{ .view = .BranchContextMenu, .action = .@"stash.show" } },
-    .{ .action = .{ .view = .ChangedFileContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .ChangesFilterPopover, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"remote.pull" } },
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"stash.show" } },
-    .{ .action = .{ .view = .DiffSettingsPopover, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .DiffSettingsPopover, .action = .@"conflicts.view" } },
-    .{ .action = .{ .view = .DiffTextContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .ReorderMode, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .RepositoryContextMenu, .action = .@"remote.pull" } },
+    .{ .view = .AmendRequiresForcePushDialog },
     .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"branch.publish" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"branch.updateFromDefault" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"commit.copyTag" } },
     .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.push" } },
+    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.pull" } },
+    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.cancel" } },
     .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
+    .{ .case = .{ .route = .@"Amend.Route", .case = 0 } },
     .{ .ended = .@"Op.AmendCommit" },
     .{ .ended = .@"Op.RevertCommit" },
+    .{ .failed = .@"File.Write" },
+    .{ .failed = .@"Git.Revert" },
     .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
+    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
     .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
-    .{ .otherwise = .@"Amend.Route" },
+    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
     .{ .otherwise = .@"Prompt.CheckoutCommit" },
-    .{ .otherwise = .@"Prompt.DiscardChanges" },
     .{ .otherwise = .@"Prompt.RemoveWorktree" },
     .{ .result = .@"Git.Revert" },
 };

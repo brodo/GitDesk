@@ -38,28 +38,51 @@ a session is already kept as steps that replay without the seed.
   deferral decisions, as a prefix. A point has one prefix; a shorter session that reaches it
   later takes its place. The start alone is the first prefix, so the corpus holds at most one
   prefix per point.
+- **A prefix is also kept where an action was first at hand.** An action point no session
+  reached has a prefix of its own up to the message after which the action was first available
+  in that view, and one up to the message after which it was first available in any view,
+  each replaced by a shorter one. Both are dropped when the point is reached. `Coverage` lists
+  only the prefixes of points reached. So a state that makes a rare action available is kept
+  though nothing new happened in it, and a round goes on from there. A prefix kept for several
+  points or reasons is kept once.
 - **A round replays a prefix and goes on from its end.** `explore(gpa, maker, seed, budget)`
   runs rounds. Each makes a fresh core, replays one prefix, sends `budget.messages` random
   messages after it and lets every request finish, with the invariants checked after every
   message as in a random session. `budget.rounds` bounds the rounds; the exploration ends
   before that when every point is reached.
-- **The choices follow what is left.** A prefix is chosen by weight: more with each
-  action available at its end that was never sent in that view, less each time it was chosen
-  and found nothing. After the prefix, among the available actions those never sent in their
-  view come first, a `quit` among them, which ends the round, and an effect that has not ended
-  with an error is held and failed first, with an error it has not ended with. Where the top
-  view accepts an action that needs a valid form and was never sent there, and its form is not
-  valid, an edit of that form comes first, before an action that is available and was never
-  sent: the tables say an edit is what is missing. The rest stays random, so the order of
-  results, the other edits and the changes from outside vary as before.
+- **The choices follow what is left.**
+  - **A prefix weighs what is rare at its end.** The simulator counts, for each action point,
+    how many messages ended with the action available in that view. An action available at the
+    end of a prefix adds `2^24 / (1 + that count)` if it was never sent in that view, and a
+    thirty-second of that for each other view that accepts it and where it was never sent. A
+    prefix weighs 1024 and what its actions add. So an action available once in a thousand
+    messages counts a thousand times as much as one every main view offers, and a state where a
+    global action is rare counts toward the menus that offer it too.
+  - **A dead end is paid for once.** A prefix is chosen, not a point, and each time its round
+    reaches no new point its weight is divided by one more: the points that share a prefix
+    share its record. A prefix after which the session finished, or kept for no point any
+    more, weighs nothing.
+  - **What was never done comes first after the prefix.** Among the available actions those
+    never sent in their view come first, a `quit` among them, which ends the round, and an
+    effect that has not ended with an error is held and failed first, with an error it has not
+    ended with.
+  - **An edit comes first while it may help.** Where the top view accepts an action that needs
+    a valid form and was never sent there, and its form is not valid, an edit of that form
+    comes first, before an action that is available and was never sent: the tables say an edit
+    is what is missing. After four edits of a round that left the form of that view invalid, it
+    no longer comes first there for the rest of the round: a world may have no values that make
+    the form valid.
+  - **The rest stays random,** so the order of results, the other edits and the changes from
+    outside vary as before.
 - **An edit may fill the whole form.** An edit of a random session sets one field. In an
   exploration one edit in four sets every field, and three in four where an edit comes first,
   as a user fills a form from top to bottom: each field from what the world says a user could
   pick, and from its type otherwise; a field with nothing to pick is left out. It is an `edit`
   step like any other, so it replays and shrinks as one.
 - **A prefix that replays differently is a violation.** Every step of a prefix applies when it
-  is replayed, and its last message reaches its point again: the core is deterministic. A step
-  that is skipped, or a point that is not reached, is reported as two runs that differ are.
+  is replayed, and its last message reaches its point again, or makes its action available
+  again: the core is deterministic. A step that is skipped, or a point that is not reached, is
+  reported as two runs that differ are.
 - **A round starts from nothing now and then.** The first does, and one in `budget.starts`
   after it, each with a seed of its own for a world that behaves at random
   ([ADR 0070](0070-the-start-of-a-session-carries-the-seed-of-its-world.md)).
@@ -110,6 +133,22 @@ a session is already kept as steps that replay without the seed.
 - **An edit that fills the whole form every time.** A form that turns invalid again when one
   field changes is a case of its own, and so is one that is valid with a field left as it was.
 
+The numbers below are GitDesk's points reached, the mean of seeds 1 to 8 with 2000 rounds of
+20 messages; the choices above reach 1394.3.
+
+- **Rarity with prefixes kept only for points reached.** 1381.6: a point left unreached was an
+  action available at no message end in its view, so no prefix ended where it was.
+- **A prefix chosen once per point it has.** 1381.1 against 1380.9 once per prefix: no gain.
+- **An action's worth split among the prefixes that offer it.** 1391.6 against 1390.8: noise.
+- **The never-sent action seen least often sent first.** 1385.0 against 1390.8: it is often one
+  no value can be made for.
+- **A send first after the prefix** whenever a never-sent action is available. 1391.8 against
+  1390.8: noise.
+- **A larger share for another view, or one without rarity.** A quarter: 1354.1, the global
+  actions of every menu outweigh what is rare; a constant share: 1387.0 against 1395.5.
+- **Counting only the messages after the prefix,** not those replayed. 1391.5 against 1393.9:
+  noise, and a prefix replayed often with its actions unsent should weigh less.
+
 ## Consequences
 
 - `uim/src/sim.zig` gets `Point`, `points`, `Coverage`, `Budget` and `explore`, and
@@ -117,7 +156,9 @@ a session is already kept as steps that replay without the seed.
   view behind several choices, which random sessions of the same number of messages don't
   reach, one whose core answers a prefix differently the second time, and one with a dialog
   whose form has four required fields, which random sessions of the same number of messages
-  open and don't fill in.
+  open and don't fill in, also with a world that has no values that make it valid. It explores
+  a machine whose global action is available only in a world one seed in eight starts, and
+  whose menu has a door chain behind that action.
 - `test/simulation_test.zig` explores GitDesk with one seed and a budget in place of 30 seeds of
   300 messages, lists the points it accepts as not reached, and prints the others with the
   violation's steps when it fails.
