@@ -25,6 +25,10 @@ which values of the state make a difference to the machine.
   meets a combination no round met is not fruitless, as one that reaches a point first is not.
 - **A prefix kept for values weighs as any other.** It weighs 1024 and what the actions
   available at its end add; the combination adds nothing. ADR 0069's weighting is unchanged.
+  An action whose route has a way no round took weighs as one never sent
+  ([ADR 0095](0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md)):
+  a prompt turned off is a combination of values, and sending the action again from there takes
+  the other way.
 - **A replayed prefix ends with its values again,** first at its last message: anything else is
   a violation, as a point not reached again is.
 

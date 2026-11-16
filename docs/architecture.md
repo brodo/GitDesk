@@ -346,7 +346,9 @@ there, or first ended with values of what a condition reads that no message ende
 as the remote's status or a prompt turned off
 ([ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)), and
 goes on with random messages from there; one round in sixteen starts from nothing,
-with a new seed for the fake git.
+with a new seed for the fake git. An action whose route has a way no round took counts as never
+sent: `worktree.remove` is sent again until it has both asked and removed at once
+([ADR 0095](adr/0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md)).
 The machine has no point for an action whose condition can't hold in a view: one on a file or
 a commit, whose condition reads a `path` or a `sha` the view doesn't hold, and one that opens
 the view it is in, whose condition reads the view and, as `stash.show`'s does, a flag of the
@@ -354,8 +356,8 @@ state, and holds there for no value of the flag
 ([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)). The test lists the
 points of the machine it accepts as not reached, as values of `Point`, each group with why:
 those no round can reach, `Form.Invalid` of a merge and of a cherry-pick, whose forms are
-checked in the message that submits them, and those no round of this budget reached.
-It fails on a violation, with the shortest steps that still violate, on any other point not
+checked in the message that submits them, and those no round of this budget reached, none at
+present. It fails on a violation, with the shortest steps that still violate, on any other point not
 reached, and on a point a round reached that the test says none can; one that only the budget
 leaves out may be reached. It runs the exploration on an allocator that checks for leaks
 without recording a stack trace with every allocation, which would cost more than the

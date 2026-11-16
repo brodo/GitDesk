@@ -60,13 +60,10 @@ below them.
 - [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
-- [ ] **Points the exploration's budget leaves out.** Four points of `unreached` in
-  `test/simulation_test.zig` are reachable: the dialog that asks before a worktree is removed,
-  its two actions and the route's case that opens it. The seed of the test, 2, reaches 1408
-  of the 1412 points a round can reach in 4000 rounds of 80 messages. An action
-  counts as sent once it was sent, so one that leads to a route whose case no round reached
-  gets no more weight; weighing it is untested
-  ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
+- [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, reaches every
+  point but the two no round can reach (1412 of 1414) in 4000 rounds of 80 messages. Of the
+  seeds 1 to 40, five miss one point: an amend that ends, a reset to a commit, or
+  `Form.Invalid` of a commit under its confirmation.
   Which of them a round reaches changes with any change to the app core,
   the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
@@ -226,6 +223,10 @@ below them.
   over all of them when the machine is compiled
   ([ADR 0077](docs/adr/0077-a-condition-names-the-variables-it-reads.md)), so a condition
   that can't run then doesn't compile, with Zig's error and none of the library's.
+- [ ] **A way of a route that no round can take keeps its action first.** An exploration
+  sends an action again while a case of the route it leads to was never taken
+  ([ADR 0095](docs/adr/0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md));
+  nothing tells it that a case can't be taken.
 - [ ] **A session that doesn't quit leaves no log.** The macOS shell writes the log of a
   recorded session when the app quits
   ([ADR 0080](docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)):

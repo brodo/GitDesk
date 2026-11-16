@@ -60,7 +60,9 @@ a session is already kept as steps that replay without the seed.
     how many messages ended with the action available in that view. An action available at the
     end of a prefix adds `2^24 / (1 + that count)` if it was never sent in that view, and a
     thirty-second of that for each other view that has a point of it and where it was never
-    sent. A
+    sent. An action that leads to a route counts as never sent while a way of the route was
+    never taken
+    ([ADR 0095](0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md)). A
     prefix weighs 1024 and what its actions add. So an action available once in a thousand
     messages counts a thousand times as much as one every main view offers, and a state where a
     global action is rare counts toward the menus that offer it too.
@@ -70,7 +72,8 @@ a session is already kept as steps that replay without the seed.
     share its record. A prefix after which the session finished, or kept for no point any
     more, weighs nothing.
   - **What was never done comes first after the prefix.** Among the available actions those
-    never sent in their view come first, a `quit` among them, which ends the round, and an
+    never sent in their view come first, and those that count as such (ADR 0095), a `quit`
+    among them, which ends the round, and an
     effect that has not ended with an error is held and failed first, with an error it has not
     ended with.
   - **An edit comes first while it may help.** Where the top view accepts an action that needs

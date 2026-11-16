@@ -27,15 +27,9 @@ const never = [_]Point{
 const accepted = never ++ unreached;
 
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: removing a worktree, asked about or at once. A round may reach
-/// one: which of them a budget reaches changes with the app core, the machine,
-/// the simulator and the fake git.
-const unreached = [_]Point{
-    .{ .view = .ConfirmRemoveWorktreeDialog },
-    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.submit" } },
-    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.cancel" } },
-    .{ .case = .{ .route = .@"Prompt.RemoveWorktree", .case = 0 } },
-};
+/// git from them: none at present. A round may reach one: which of them a budget
+/// reaches changes with the app core, the machine, the simulator and the fake git.
+const unreached = [_]Point{};
 
 fn isAccepted(p: Point) bool {
     for (accepted) |a| if (std.meta.eql(a, p)) return true;
