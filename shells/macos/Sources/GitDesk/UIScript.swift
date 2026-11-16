@@ -8,8 +8,10 @@
 //   rightclick <id>      a right click in the middle of the view
 //   menu <count>         until the open menu has this many items
 //   closemenu            closes the open menu without a choice
-//   type <id> <text>     the text into a text field
+//   type <id> <text>     the text into a text field; into a text view, with \n for a line break
 //   expect <id> <text>   until the view shows a text that contains this one
+//   state <id> <state>   until the checkbox is on, off or mixed
+//   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways
 //   rows <id> <count>    until the table has this many rows
 //   scroll <id> <row>    the table shows this row
 //   activate             as if the app became active again
@@ -103,12 +105,29 @@ final class UIScript {
                 NSApp.postEvent(event, atStart: false)
             }
         case "type":
-            guard let field = find(argument) as? NSTextField else { fail("no text field \(argument)") }
-            field.stringValue = rest
-            field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+            if let view = find(argument) as? NSTextView {
+                view.string = rest.replacingOccurrences(of: "\\n", with: "\n")
+                view.delegate?.textDidChange?(Notification(name: NSText.didChangeNotification, object: view))
+            } else {
+                guard let field = find(argument) as? NSTextField else { fail("no text field \(argument)") }
+                field.stringValue = rest
+                field.delegate?.controlTextDidChange?(
+                    Notification(name: NSControl.textDidChangeNotification, object: field))
+            }
+        case "state":
+            let state = (find(argument) as? NSButton)?.state
+            let name = state == .on ? "on" : state == .off ? "off" : state == .mixed ? "mixed" : "none"
+            if name != rest { return retry("\(argument) is \(name), not \(rest)") }
+        case "wider":
+            guard let view = find(argument), let clip = view.enclosingScrollView?.contentView else {
+                fail("no scrolled view \(argument)")
+            }
+            if view.frame.width <= clip.bounds.width {
+                return retry("\(argument) is \(view.frame.width) wide, no wider than \(clip.bounds.width)")
+            }
         case "expect":
             let view = find(argument)
-            let shown = (view as? NSControl)?.stringValue ?? ""
+            let shown = (view as? NSControl)?.stringValue ?? (view as? NSTextView)?.string ?? ""
             let title = (view as? NSButton)?.title ?? ""
             if !shown.contains(rest), !title.contains(rest) {
                 return retry("\(argument) shows \"\(shown)\(title)\", not \"\(rest)\"")

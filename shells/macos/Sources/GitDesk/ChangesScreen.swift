@@ -14,12 +14,14 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var changed: UnsafeBufferPointer<gd_FileChange> = list(nil, 0)
 
     private let branch = label(bold: true)
+    /// Whether the next commit includes every file, none, or some: what the rows say.
+    private let includeAll = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let notice = errorLabel(identifier: "changes.notice")
     private let files = FileTable()
     private let diff = DiffList()
     private let placeholder = label(size: 15)
     private let summary: FormField
-    private let details: FormField
+    private let details: FormTextView
     private let formError = errorLabel(identifier: "commit.error")
     private let commit: ActionButton
     private let lastCommit = label(size: NSFont.smallSystemFontSize)
@@ -32,7 +34,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         summary = FormField(placeholder: GD_TEXT_commit_summary, identifier: "commit.summary") {
             core.edit(form, $0, gd_edit_CommitMessageForm_summary)
         }
-        details = FormField(placeholder: GD_TEXT_commit_description, identifier: "commit.description") {
+        details = FormTextView(placeholder: GD_TEXT_commit_description, identifier: "commit.description") {
             core.edit(form, $0, gd_edit_CommitMessageForm_description)
         }
         commit = ActionButton("", identifier: "commit.submit") { core.submitCommit() }
@@ -49,12 +51,17 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
         placeholder.setAccessibilityIdentifier("diff.placeholder")
+        includeAll.allowsMixedState = true
+        includeAll.target = self
+        includeAll.action = #selector(toggleAll)
+        includeAll.setAccessibilityIdentifier("changes.includeAll")
 
-        let form_box = column([summary.field, details.field, formError, commit, lastCommit], insets: 10)
-        for control in [summary.field, details.field, commit] as [NSView] {
+        let form_box = column([summary.field, details.scroll, formError, commit, lastCommit], insets: 10)
+        for control in [summary.field, details.scroll, commit] as [NSView] {
             control.widthAnchor.constraint(equalTo: form_box.widthAnchor, constant: -20).isActive = true
         }
-        let header = column([branch], insets: 10)
+        details.scroll.heightAnchor.constraint(equalToConstant: 72).isActive = true
+        let header = column([row([includeAll, branch], spacing: 6)], insets: 10)
         let left = NSStackView(views: [header, files.scroll, form_box])
         left.orientation = .vertical
         left.spacing = 0
@@ -110,6 +117,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             files.table.deselectAll(nil)
         }
         applying = false
+        includeAll.isEnabled = shown.can(GD_ACTION_changes_includeAll_toggle)
+        includeAll.state = includedState()
 
         // The diff area is the rows of a diff, its case `lines`, or why there are none.
         let diff = model.diff.lines?.pointee
@@ -131,6 +140,20 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 
     // ---- the file list ----
+
+    /// On if the rows include every file, off if they include none, mixed otherwise.
+    private func includedState() -> NSControl.StateValue {
+        let included = changed.filter { $0.included != 0 }.count
+        if included == 0 { return .off }
+        return included == changed.count ? .on : .mixed
+    }
+
+    @objc private func toggleAll() {
+        // The checkbox shows what the next event says, not what the click made of it.
+        includeAll.state = includedState()
+        guard let shown, shown.can(GD_ACTION_changes_includeAll_toggle) else { return }
+        core.send(gd_send_changes_includeAll_toggle)
+    }
 
     func numberOfRows(in _: NSTableView) -> Int {
         changed.count
@@ -241,10 +264,14 @@ final class FileCell: NSTableCellView {
 
 /// The rows of a diff in a table that makes views for the rows on screen only. It knows how
 /// many rows the diff has and holds what it read them from: the first rows are of the event,
-/// the others of the windows `Core.diffRows` returns when their row scrolls into view.
+/// the others of the windows `Core.diffRows` returns when their row scrolls into view. The
+/// diff's `layout` says whether a row is one line or the old and the new side by side. The
+/// table is as wide as the widest row drawn so far, and scrolls sideways when that is wider
+/// than the view.
 final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let scroll = NSScrollView()
     private let table = NSTableView()
+    private let column = NSTableColumn(identifier: .init("line"))
     weak var core: Core?
     private var total = 0
     /// The event whose first rows are shown, and those rows.
@@ -253,27 +280,36 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The windows read since, by the index of their first row.
     private var windows: [Int: Window] = [:]
     private var canExpand = false
-    /// The file of the diff: another file starts at the top.
+    private var split = false
+    /// The width of the widest row drawn since the diff started at the top.
+    private var widest: CGFloat = 0
+    /// The file of the diff: another file, or another layout, starts at the top and the left.
     private var path: String?
     /// How many rows are read at once.
     private static let chunk = 200
 
     override init() {
         super.init()
-        let column = NSTableColumn(identifier: .init("line"))
-        column.resizingMask = .autoresizingMask
+        column.resizingMask = []
         table.addTableColumn(column)
         table.headerView = nil
         table.rowHeight = 18
         table.intercellSpacing = .zero
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        table.columnAutoresizingStyle = .noColumnAutoresizing
+        // No inset beside the column, which would make the table wider than the view.
+        table.style = .plain
         table.selectionHighlightStyle = .none
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("diff.lines")
         scroll.documentView = table
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(widen), name: NSView.frameDidChangeNotification, object: scroll.contentView)
     }
 
     /// Shows `diff`, which `shown` holds.
@@ -283,12 +319,33 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         first = diff.map { list($0.lines.items, $0.lines.items_len) } ?? list(nil, 0)
         windows = [:]
         self.canExpand = canExpand
-        table.reloadData()
         let shownPath = diff.flatMap { optional($0.has_path, $0.path) }
-        if shownPath != path {
+        let split = diff?.layout == GD_Layout_split
+        let restart = shownPath != path || split != self.split
+        if restart {
             path = shownPath
-            table.scrollRowToVisible(0)
+            self.split = split
+            widest = 0
+            widen()
         }
+        table.reloadData()
+        if restart {
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+    }
+
+    /// Widens the table to `width` if it is narrower, once the row being drawn is drawn.
+    private func fit(_ width: CGFloat) {
+        guard width > widest else { return }
+        widest = width
+        DispatchQueue.main.async { [weak self] in self?.widen() }
+    }
+
+    /// Makes the column as wide as the widest row, and at least as wide as the view.
+    @objc private func widen() {
+        let width = max(widest, scroll.contentSize.width)
+        if column.width != width { column.width = width }
     }
 
     func numberOfRows(in _: NSTableView) -> Int {
@@ -306,29 +363,45 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row index: Int) -> NSView? {
-        let cell = table.makeView(withIdentifier: DiffCell.id, owner: nil) as? DiffCell ?? DiffCell()
-        cell.show(row(index), canExpand: canExpand) { [weak core] hunk, direction in
+        let id = split ? DiffCell.splitId : DiffCell.id
+        let cell = table.makeView(withIdentifier: id, owner: nil) as? DiffCell ?? DiffCell(split: split)
+        let shownRow = row(index)
+        cell.show(shownRow, canExpand: canExpand) { [weak core] hunk, direction in
             core?.expand(hunk: hunk, direction: direction)
         }
+        fit(DiffCell.width(of: shownRow, split: split))
         return cell
     }
 }
 
-/// A row of a diff: the header of a hunk with its buttons, or a line with its numbers.
+/// A row of a diff: the header of a hunk with its buttons, or a line with its numbers. In the
+/// split layout the old side is on the left and the new on the right: a removed line on the
+/// left only, an added one on the right only, and a line of context on both.
 final class DiffCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("line")
+    static let splitId = NSUserInterfaceItemIdentifier("split")
     private static let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+    /// The width of a row besides its text: the numbers, the buttons and the spacing.
+    private static let frame: CGFloat = 170
+    private static let added = NSColor.systemGreen.withAlphaComponent(0.18)
+    private static let removed = NSColor.systemRed.withAlphaComponent(0.18)
+    private static let header = NSColor.systemBlue.withAlphaComponent(0.12)
+    private let split: Bool
     private let old = NSTextField(labelWithString: "")
     private let new = NSTextField(labelWithString: "")
+    /// The line, or in the split layout its old side.
     private let line = NSTextField(labelWithString: "")
+    /// The new side of the line in the split layout.
+    private let right = NSTextField(labelWithString: "")
     private let up = NSButton(title: "▲", target: nil, action: nil)
     private let down = NSButton(title: "▼", target: nil, action: nil)
     private var hunk: UInt32 = 0
     private var expand: (UInt32, gd_Direction?) -> Void = { _, _ in }
 
-    init() {
+    init(split: Bool) {
+        self.split = split
         super.init(frame: .zero)
-        identifier = DiffCell.id
+        identifier = split ? DiffCell.splitId : DiffCell.id
         wantsLayer = true
         for number in [old, new] {
             number.font = DiffCell.font
@@ -336,10 +409,14 @@ final class DiffCell: NSTableCellView {
             number.alignment = .right
             number.width(44)
         }
-        line.font = DiffCell.font
-        line.lineBreakMode = .byClipping
-        line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        line.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        for side in [line, right] {
+            side.font = DiffCell.font
+            side.lineBreakMode = .byClipping
+            side.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            // The sides take the room the numbers and the buttons leave.
+            side.setContentHuggingPriority(.init(1), for: .horizontal)
+        }
+        right.setAccessibilityIdentifier("diff.right")
         for (button, help) in [(up, GD_TEXT_show_more_above), (down, GD_TEXT_show_more_below)] {
             button.isBordered = false
             button.font = .systemFont(ofSize: 9)
@@ -349,9 +426,30 @@ final class DiffCell: NSTableCellView {
         }
         up.action = #selector(expandUp)
         down.action = #selector(expandDown)
-        let stack = row([old, new, line, up, down], spacing: 6)
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 8)
+        // The buttons of a hunk are in the gutter, which keeps its width on the other rows.
+        let stack = row(split ? [up, down, old, line, new, right] : [up, down, old, new, line], spacing: 6)
+        stack.detachesHiddenViews = false
+        if split { right.widthAnchor.constraint(equalTo: line.widthAnchor).isActive = true }
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 8)
         stack.pin(to: self)
+    }
+
+    /// The text of `row` as a side shows it: the sign, the line and the mark of a missing line break.
+    private static func line(of row: gd_DiffRow?) -> String {
+        let sign: String
+        switch row?.kind {
+        case GD_DiffRowKind_added?: sign = "+ "
+        case GD_DiffRowKind_removed?: sign = "- "
+        case GD_DiffRowKind_hunk?: sign = ""
+        default: sign = "  "
+        }
+        return sign + text(row?.text) + (row?.noNewline == 1 ? "  ⏎̸" : "")
+    }
+
+    /// How wide a row has to be to show all of the text of `row`.
+    static func width(of row: gd_DiffRow?, split: Bool) -> CGFloat {
+        let text = (line(of: row) as NSString).size(withAttributes: [.font: font]).width + 8
+        return frame + (split ? 2 * text : text)
     }
 
     @available(*, unavailable)
@@ -372,17 +470,28 @@ final class DiffCell: NSTableCellView {
         down.setAccessibilityIdentifier("expand.down:\(hunk)")
         old.stringValue = row.flatMap { optional($0.has_oldLine, $0.oldLine) }.map(String.init) ?? ""
         new.stringValue = row.flatMap { optional($0.has_newLine, $0.newLine) }.map(String.init) ?? ""
-        let sign: String
-        let color: NSColor
-        switch row?.kind {
-        case GD_DiffRowKind_added?: (sign, color) = ("+", NSColor.systemGreen.withAlphaComponent(0.18))
-        case GD_DiffRowKind_removed?: (sign, color) = ("-", NSColor.systemRed.withAlphaComponent(0.18))
-        case GD_DiffRowKind_hunk?: (sign, color) = ("", NSColor.systemBlue.withAlphaComponent(0.12))
-        default: (sign, color) = (" ", .clear)
-        }
-        line.stringValue = sign + (header ? "" : " ") + text(row?.text) + (row?.noNewline == 1 ? "  ⏎̸" : "")
+        let shown = DiffCell.line(of: row)
         line.textColor = header ? .secondaryLabelColor : .labelColor
-        layer?.backgroundColor = color.cgColor
+        guard split else {
+            line.stringValue = shown
+            switch row?.kind {
+            case GD_DiffRowKind_added?: layer?.backgroundColor = DiffCell.added.cgColor
+            case GD_DiffRowKind_removed?: layer?.backgroundColor = DiffCell.removed.cgColor
+            case GD_DiffRowKind_hunk?: layer?.backgroundColor = DiffCell.header.cgColor
+            default: layer?.backgroundColor = NSColor.clear.cgColor
+            }
+            return
+        }
+        // The header spans the row; each line is on its side, coloured there.
+        layer?.backgroundColor = (header ? DiffCell.header : .clear).cgColor
+        let added = row?.kind == GD_DiffRowKind_added
+        let removed = row?.kind == GD_DiffRowKind_removed
+        line.stringValue = added ? "" : shown
+        right.stringValue = header || removed ? "" : shown
+        for (side, color) in [(line, removed ? DiffCell.removed : nil), (right, added ? DiffCell.added : nil)] {
+            side.drawsBackground = color != nil
+            side.backgroundColor = color ?? .clear
+        }
     }
 
     @objc private func expandUp() {

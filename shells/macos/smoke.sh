@@ -1,8 +1,11 @@
 #!/bin/sh
 # Runs GitDesk through its first session without a person: the onboarding, adding a
-# repository, the diff of a changed file and a commit, in a temporary folder with a state and
-# a home of its own: git, the app's and that of this script, finds its global config there. It drives the app with its UI script (Sources/GitDesk/
-# UIScript.swift) and leaves PNGs of each step in the folder it prints.
+# repository, including all files and none, the diff of a changed file with a line wider than
+# the view, and a commit with a description of two lines; then a second session that shows a
+# diff side by side, as the saved state says. It runs in a temporary folder with a state and a
+# home of its own: git, the app's and that of this script, finds its global config there. It
+# drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
+# step in the folder it prints.
 # Build first: `zig build shell`.
 set -e
 app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
@@ -15,7 +18,8 @@ git init -q -b main .
 seq 1 400 > numbers.txt
 git add .
 git -c user.name=Test -c user.email=test@example.com commit -q -m "Add numbers"
-sed -i '' 's/^200$/two hundred/' numbers.txt
+# A line longer than the diff is wide.
+sed -i '' "s/^200\$/$(printf 'two hundred %.0s' $(seq 1 40))/" numbers.txt
 seq 1 400 > new.txt
 
 cat > "$tmp/script" <<SCRIPT
@@ -35,9 +39,16 @@ click addLocal.submit
 rows changes.files 2
 expect changes.branch Branch: main
 expect diff.placeholder Select a file to see its changes
+state changes.includeAll on
+click changes.includeAll
+state changes.includeAll off
+expect commit.submit Commit to main
+click changes.includeAll
+state changes.includeAll on
 snapshot $tmp/3-changes.png
 click file:numbers.txt
 rows diff.lines 9
+wider diff.lines
 snapshot $tmp/3-diff.png
 click expand.down:0
 rows diff.lines 29
@@ -47,7 +58,10 @@ scroll diff.lines 400
 sleep 300
 snapshot $tmp/4-long-diff.png
 click include:new.txt
+state changes.includeAll mixed
 type commit.summary Spell a number
+type commit.description Two hundred is words now.\nIt was a number.
+expect commit.description It was a number.
 expect commit.submit Commit 1 file to main
 click commit.submit
 expect commit.last Committed: Spell a number
@@ -58,7 +72,21 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 
 test "$(git log -1 --format='%an <%ae> %s')" = "Ada Lovelace <ada@example.com> Spell a number"
+test "$(git log -1 --format=%b)" = "$(printf 'Two hundred is words now.\nIt was a number.')"
 test "$(git status --porcelain)" = "?? new.txt"
 # The onboarding wrote the identity into the global config in the home of the test.
 grep -q "name = Ada Lovelace" "$tmp/home/.gitconfig"
+
+# A second session, with the diffs side by side as the saved state says.
+sed -i '' 's/"unified"/"split"/' "$tmp/state/state.json"
+grep -q '"split"' "$tmp/state/state.json"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click file:new.txt
+rows diff.lines 401
+wait diff.right
+snapshot $tmp/6-split.png
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
 echo "ok: $tmp"

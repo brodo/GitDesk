@@ -45,6 +45,56 @@ final class FormField: NSObject, NSTextFieldDelegate {
     }
 }
 
+/// A text of several lines of a form the core holds, which sends and shows its value as a
+/// `FormField` does. Its placeholder is a label over it while it is empty.
+final class FormTextView: NSObject, NSTextViewDelegate {
+    let scroll: NSScrollView
+    let text: NSTextView
+    private let placeholder: NSTextField
+    private let edited: (String) -> Void
+
+    init(placeholder: String, identifier: String, edited: @escaping (String) -> Void) {
+        scroll = NSTextView.scrollableTextView()
+        text = scroll.documentView as? NSTextView ?? NSTextView()
+        self.placeholder = Unclickable(labelWithString: placeholder)
+        self.edited = edited
+        super.init()
+        scroll.borderType = .bezelBorder
+        text.isRichText = false
+        text.allowsUndo = true
+        text.font = .systemFont(ofSize: NSFont.systemFontSize)
+        text.textContainerInset = NSSize(width: 2, height: 4)
+        text.setAccessibilityIdentifier(identifier)
+        text.delegate = self
+        self.placeholder.textColor = .placeholderTextColor
+        self.placeholder.font = text.font
+        self.placeholder.translatesAutoresizingMaskIntoConstraints = false
+        text.addSubview(self.placeholder)
+        NSLayoutConstraint.activate([
+            self.placeholder.leadingAnchor.constraint(equalTo: text.leadingAnchor, constant: 7),
+            self.placeholder.topAnchor.constraint(equalTo: text.topAnchor, constant: 4),
+        ])
+    }
+
+    /// A label that a click goes through, to the text under it.
+    private final class Unclickable: NSTextField {
+        override func hitTest(_: NSPoint) -> NSView? {
+            nil
+        }
+    }
+
+    func textDidChange(_: Notification) {
+        placeholder.isHidden = !text.string.isEmpty
+        edited(text.string)
+    }
+
+    /// Shows the value the core holds, if the event includes every edit sent.
+    func show(_ value: String, current: Bool) {
+        if current, value != text.string { text.string = value }
+        placeholder.isHidden = !text.string.isEmpty
+    }
+}
+
 func label(_ text: String = "", size: CGFloat = NSFont.systemFontSize, bold: Bool = false) -> NSTextField {
     let label = NSTextField(wrappingLabelWithString: text)
     label.font = bold ? .boldSystemFont(ofSize: size) : .systemFont(ofSize: size)

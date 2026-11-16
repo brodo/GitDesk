@@ -136,11 +136,20 @@ below them.
   its name and a button that closes it, so the history, branches, the remote, settings and
   every confirmation are out of reach. There are no menus beside Quit and Edit, no toolbar and
   no keyboard shortcuts.
-- [ ] **The changes view.** No "include all" checkbox, no filter, no undo of the last commit
-  (its prompt is a dialog the shell doesn't draw), no discard or ignore in the menu of a file,
-  no including of lines or hunks, no split layout, no banner of a merge in progress. A long
-  line of a diff is cut off at the edge: the list doesn't scroll sideways. The description of
-  a commit is a one-line field.
+- [ ] **The changes view.** No filter, no undo of the last commit (its prompt is a dialog the
+  shell doesn't draw), no discard or ignore in the menu of a file, no including of lines or
+  hunks, no banner of a merge in progress, and no way to switch to the split layout, which
+  shows only when the saved state names it. The core lacks what each needs:
+  - the items of a file's menu that discard or ignore have no text (`src/app/texts.zig`), and
+    the one that ignores an extension names it, which the core would format
+  - `ChangesModel.banner` carries the operation and its conflicts and no words; `Operation`
+    has no text
+  - `Layout` has no text for its cases, "hide white space" has none, and
+    `DiffSettingsPopover` and `ChangesFilterPopover` are sheets with a name; the filter's
+    options and its state are in no model
+  - the state of "include all" (on, off or mixed) is in no model: the shell counts the rows
+  - the split layout shows the rows of the core one to one, a removed line left and an added
+    one right, not paired
 - [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
   copy something, and so the effects behind them, were never clicked: the UI script can't
   drive a panel another process draws, and the effects reach outside the app.
