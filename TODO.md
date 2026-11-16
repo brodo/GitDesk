@@ -63,9 +63,6 @@ below them.
 - [ ] **A page of the history that is no longer wanted ends as any call.** The status it
   reads is taken, and a failure of it shows as a notice
   ([ADR 0083](docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
-- [ ] **The diff a call reads after its commands is not tested against real git** as a
-  sequence; the journeys and the fake git cover it
-  ([ADR 0082](docs/adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md)).
 - [ ] **`compare_abandoned` may be redundant.** A newer call of `Op.LoadCompare` replaces the
   older one, which then takes no step, so nothing seems left for the flag to drop.
 - [ ] **Points the exploration's budget leaves out.** 19 points of `unreached` in

@@ -341,6 +341,67 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     try expectEqualStrings(failure.text, unknown.view_model.HistoryView.notice.?.text);
 }
 
+/// The rows of the diff shown, which must have lines.
+fn diffRows(seen: *const Seen) ![]const t.DiffRow {
+    return switch (seen.view_model.ChangesView.diff) {
+        .lines => |lines| lines.lines.items,
+        else => error.TestExpectedLines,
+    };
+}
+
+fn hunkCount(rows: []const t.DiffRow) usize {
+    var n: usize = 0;
+    for (rows) |row| n += @intFromBool(row.kind == .hunk);
+    return n;
+}
+
+test "a call that changes the repository shows the diff of the selected file as its commands left it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const twenty = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n";
+    try s.commitFile("work", "a.txt", twenty, "Add a");
+    try s.write("work/a.txt", "1\ntwo\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n");
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    try expectEqual(.ChangesView, (try c.addRepository(repo)).view);
+    try expectEqual(null, (try c.commit("Change line two")).failed);
+
+    // A change far from the one committed, selected: its diff has one hunk.
+    try s.write("work/a.txt", "1\ntwo\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\neighteen\n19\n20\n");
+    try s.write("work/b.txt", "b\n");
+    _ = try c.refresh(repo);
+    const selected = try c.send(.@"changes.file.select", .{ .path = "a.txt" });
+    try expectEqual(1, hunkCount(try diffRows(selected)));
+
+    // Undoing the commit makes the change of line two a change again: the diff shown has both,
+    // with the file still selected and no new selection.
+    const asked = try c.send(.@"commit.undo", {});
+    const undone = if (asked.view == .ChangesView) asked else try c.send(.@"dialog.submit", {});
+    try expectEqual(null, undone.failed);
+    try expectEqual(.ChangesView, undone.view);
+    try expectEqual(1, undone.status.totalCommits);
+    try expect(fileNamed(undone.view_model.ChangesView.files.?, "a.txt").?.selected);
+    const rows = try diffRows(undone);
+    try expectEqual(2, hunkCount(rows));
+    for (rows) |row| {
+        if (row.kind == .added and std.mem.eql(u8, row.text, "two")) break;
+    } else return error.TestExpectedLineTwo;
+
+    // Discarding the file: it is no change any more, and the selection clears.
+    _ = try c.send(.@"changes.file.contextMenu", .{ .path = "a.txt" });
+    const confirm = try c.send(.@"changes.file.discard", {});
+    const discarded = if (confirm.view == .ChangesView) confirm else try c.send(.@"dialog.submit", {});
+    try expectEqual(null, discarded.failed);
+    try expectEqual(.ChangesView, discarded.view);
+    try expectEqual(null, fileNamed(discarded.view_model.ChangesView.files.?, "a.txt"));
+    try expectEqual(.nothingSelected, discarded.view_model.ChangesView.diff);
+    try expectEqualStrings(twenty, try s.read("work/a.txt"));
+}
+
 fn makeExecutable(s: *Sandbox, sub: []const u8) !void {
     var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
     defer file.close(s.io);
