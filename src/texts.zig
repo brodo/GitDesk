@@ -1,7 +1,8 @@
 //! The app's words that never change, the same on every platform: the
 //! machine's `texts`, which the header exports as `GD_TEXT_<name>`. Words
-//! with values in them are formatted by the app core (src/app/texts.zig), and
-//! the words of a platform stay in its shell.
+//! with values in them are formatted by the app core (src/app/texts.zig), the
+//! label of a field of a form is declared by its fields type (src/types.zig),
+//! and the words of a platform stay in its shell.
 
 // The onboarding.
 pub const welcome_title = "Welcome to GitDesk";
@@ -75,29 +76,3 @@ pub const copy_relative_path = "Copy Relative File Path";
 pub const whitespace = "Whitespace";
 pub const hide_whitespace = "Hide Whitespace";
 pub const diff_display = "Diff display";
-
-// The labels of the fields of the dialogs' forms: `<Form>_<field>`, named as the header names the
-// form's field (`GD_<Form>_<field>`), so a shell finds the label of every field. The machine
-// doesn't compile while a field has none. The title and the buttons of a dialog are its model's.
-pub const AppSettingsDialog_name = "Name";
-pub const AppSettingsDialog_email = "Email";
-pub const CreateRepositoryDialog_name = "Name";
-pub const CreateRepositoryDialog_path = "Local Path";
-pub const CreateRepositoryDialog_description = "Description";
-pub const CreateRepositoryDialog_readme = "Initialize this repository with a README";
-pub const AddLocalRepositoryDialog_path = "Local Path";
-pub const CloneRepositoryDialog_source = "URL";
-pub const CloneRepositoryDialog_path = "Local Path";
-pub const RepositorySettingsDialog_remoteUrl = "Primary Remote Repository (origin)";
-pub const CreateAliasDialog_alias = "Alias";
-pub const AddWorktreeDialog_name = "Worktree Name";
-pub const AddWorktreeDialog_path = "Local Path";
-pub const AddWorktreeDialog_branch = "Branch Name";
-pub const CreateBranchDialog_name = "Name";
-pub const RenameBranchDialog_name = "Name";
-pub const CreateTagDialog_name = "Name";
-pub const MergeDialog_branch = "Branch to merge";
-/// A strategy's text is its case's (`MergeOrSquash.text`).
-pub const MergeDialog_mergeOrSquash = "Merge strategy";
-pub const RebaseDialog_branch = "Base branch";
-pub const CherryPickDialog_branch = "Target branch";

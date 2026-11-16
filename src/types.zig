@@ -174,7 +174,9 @@ pub const ViewModel = struct {
 };
 
 // The fields of the forms. A form opens with the `initial` of its type, or with every field
-// null (`uim.FormStore`).
+// null (`uim.FormStore`). The fields type of a dialog's form labels each field (ADR 0076), and
+// forms of one fields type have the same labels; the header has `gd_<Form>_label(field)`. The
+// title and the buttons of a dialog are its model's.
 
 /// Where a form that makes a repository proposes to put it.
 pub const default_folder = "~/Documents/GitDesk";
@@ -184,18 +186,37 @@ pub const IdentityFields = struct {
     email: ?[]const u8 = null,
 
     pub const initial: IdentityFields = .{ .name = "", .email = "" };
+
+    pub fn label(field: std.meta.FieldEnum(IdentityFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+            .email => "Email",
+        };
+    }
 };
 
 pub const NameFields = struct {
     name: ?[]const u8 = null,
 
     pub const initial: NameFields = .{ .name = "" };
+
+    pub fn label(field: std.meta.FieldEnum(NameFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+        };
+    }
 };
 
 pub const PathFields = struct {
     path: ?[]const u8 = null,
 
     pub const initial: PathFields = .{ .path = "" };
+
+    pub fn label(field: std.meta.FieldEnum(PathFields)) []const u8 {
+        return switch (field) {
+            .path => "Local Path",
+        };
+    }
 };
 
 pub const CloneFields = struct {
@@ -203,18 +224,37 @@ pub const CloneFields = struct {
     path: ?[]const u8 = null,
 
     pub const initial: CloneFields = .{ .source = "", .path = default_folder };
+
+    pub fn label(field: std.meta.FieldEnum(CloneFields)) []const u8 {
+        return switch (field) {
+            .source => "URL",
+            .path => "Local Path",
+        };
+    }
 };
 
 pub const RemoteFields = struct {
     remoteUrl: ?[]const u8 = null,
 
     pub const initial: RemoteFields = .{ .remoteUrl = "" };
+
+    pub fn label(field: std.meta.FieldEnum(RemoteFields)) []const u8 {
+        return switch (field) {
+            .remoteUrl => "Primary Remote Repository (origin)",
+        };
+    }
 };
 
 pub const AliasFields = struct {
     alias: ?[]const u8 = null,
 
     pub const initial: AliasFields = .{ .alias = "" };
+
+    pub fn label(field: std.meta.FieldEnum(AliasFields)) []const u8 {
+        return switch (field) {
+            .alias => "Alias",
+        };
+    }
 };
 
 pub const WorktreeFields = struct {
@@ -223,6 +263,14 @@ pub const WorktreeFields = struct {
     branch: ?[]const u8 = null,
 
     pub const initial: WorktreeFields = .{ .name = "", .path = default_folder, .branch = "" };
+
+    pub fn label(field: std.meta.FieldEnum(WorktreeFields)) []const u8 {
+        return switch (field) {
+            .name => "Worktree Name",
+            .path => "Local Path",
+            .branch => "Branch Name",
+        };
+    }
 };
 
 pub const CommitMessageFields = struct {
@@ -244,10 +292,37 @@ pub const CreateRepositoryFields = struct {
         .description = "",
         .readme = false,
     };
+
+    pub fn label(field: std.meta.FieldEnum(CreateRepositoryFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+            .path => "Local Path",
+            .description => "Description",
+            .readme => "Initialize this repository with a README",
+        };
+    }
 };
 
-pub const BranchPickFields = struct {
+/// The branch a rebase puts the current one on top of.
+pub const RebaseFields = struct {
     branch: ?[]const u8 = null,
+
+    pub fn label(field: std.meta.FieldEnum(RebaseFields)) []const u8 {
+        return switch (field) {
+            .branch => "Base branch",
+        };
+    }
+};
+
+/// The branch a cherry-pick puts the commits on.
+pub const CherryPickFields = struct {
+    branch: ?[]const u8 = null,
+
+    pub fn label(field: std.meta.FieldEnum(CherryPickFields)) []const u8 {
+        return switch (field) {
+            .branch => "Target branch",
+        };
+    }
 };
 
 /// How the merge dialog brings the branch in.
@@ -269,6 +344,14 @@ pub const MergeFields = struct {
     mergeOrSquash: ?MergeOrSquash = null,
 
     pub const initial: MergeFields = .{ .mergeOrSquash = .merge };
+
+    /// A strategy's text is its case's (`MergeOrSquash.text`).
+    pub fn label(field: std.meta.FieldEnum(MergeFields)) []const u8 {
+        return switch (field) {
+            .branch => "Branch to merge",
+            .mergeOrSquash => "Merge strategy",
+        };
+    }
 };
 
 pub const Prompts = struct {

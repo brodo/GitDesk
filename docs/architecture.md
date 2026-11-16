@@ -483,7 +483,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 - **Words** ([ADR 0058](adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
-  labels, placeholders and buttons of the views, the tabs, the items of the menu of a changed
+  labels, placeholders and buttons of the views but the labels of the fields of a form, the tabs, the items of the menu of a changed
   file that are the app's own, the diff settings, and the controls that open a dialog. A case of an enum or a union has its text
   (`DiffArea.text`, `Layout.text`). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
@@ -499,8 +499,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `DeleteBranchModel` and `SwitchBranchModel` add the words of the choice their submit carries.
   A dialog with a form has a `FormDialogModel` (title, primary button, explanation), one that
   picks a branch a `BranchPickModel` (also the branches to pick from and what a submit does with
-  the one picked), and the label of each field is the text `GD_TEXT_<Form>_<field>`, named as
-  the header names the field. `ConflictsModel` words the title, the count of the files, the
+  the one picked), and the label of each field is declared by the form's fields type
+  (`src/types.zig`), which the header has as `gd_<Form>_label(field)`
+  ([ADR 0076](adr/0076-a-form-labels-its-fields-as-an-enum-words-its-cases.md)). `ConflictsModel` words the title, the count of the files, the
   items that take one side and the buttons, by the operation and the branch. The version the
   about dialog shows is the core's text `about_version`.
   The shell keeps the words of its platform: the

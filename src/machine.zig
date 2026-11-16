@@ -41,8 +41,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .RenameBranchDialog, .type = t.NameFields },
         .{ .name = .CreateTagDialog, .type = t.NameFields },
         .{ .name = .MergeDialog, .type = t.MergeFields },
-        .{ .name = .RebaseDialog, .type = t.BranchPickFields },
-        .{ .name = .CherryPickDialog, .type = t.BranchPickFields },
+        .{ .name = .RebaseDialog, .type = t.RebaseFields },
+        .{ .name = .CherryPickDialog, .type = t.CherryPickFields },
         .{ .name = .CommitMessageForm, .type = t.CommitMessageFields },
     },
     .global = &.{
@@ -1874,15 +1874,3 @@ pub const conditions = struct {
         return s.repo.hasRemote and s.repo.remoteStatus != .busy;
     }
 };
-
-// Every field of a dialog's form has a label among the texts, `<Form>_<field>`: a machine whose
-// dialog has a field without one doesn't compile.
-comptime {
-    for (machine.views) |view| {
-        const form = if (view.kind == .dialog) view.form orelse continue else continue;
-        for (@typeInfo(M.FieldsOf(@field(M.Form, @tagName(form)))).@"struct".field_names) |field| {
-            const label = @tagName(form) ++ "_" ++ field;
-            if (!@hasDecl(texts, label)) @compileError("no text " ++ label ++ " labels a field of a dialog");
-        }
-    }
-}

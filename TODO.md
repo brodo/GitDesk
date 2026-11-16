@@ -165,8 +165,8 @@ below them.
   `ChangesView`, `HistoryView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Every other view
   is a sheet with its name and a button that closes it, so branches, the remote, settings and
   every confirmation are out of reach. The core has the words of every dialog: a
-  `ConfirmModel`, a `FormDialogModel` with a text per field of its form
-  (`GD_TEXT_<Form>_<field>`), a `BranchPickModel`, and the models of `DeleteBranchDialog`,
+  `ConfirmModel`, a `FormDialogModel` with a label per field of its form
+  (`gd_<Form>_label`), a `BranchPickModel`, and the models of `DeleteBranchDialog`,
   `SwitchBranchDialog` and `ConflictsDialog`; the shell draws none of them. There are no menus beside Quit and Edit, no toolbar and no keyboard
   shortcuts.
 - [ ] **The history.** It lists the commits by their summary and tags, page by page, and
@@ -251,10 +251,6 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
-- [ ] **A label per field of a form** (open). A form of a machine declares no label for a
-  field, as an enum declares the text of a case, and the header has no
-  `gd_<Form>_label(field)`. GitDesk's labels are texts named `<Form>_<field>`, and a
-  `comptime` block of `src/machine.zig` fails the build for a field without one.
 - [ ] **Points no session can reach** (open). `Simulation(M).points` has a point for every
   action a view accepts, also a global one whose condition can't hold in that view: one that
   reads a `path` or a `sha` the view's params don't have, or one that opens the view it is in.

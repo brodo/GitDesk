@@ -29,11 +29,11 @@ differ mostly in their words, and the message of most names what the dialog acts
   strategy or the number of commits ("Merge into main", "Squash and merge"), the `branches` to
   pick from, every one but the current, and a `status` that says what a submit does with the
   branch the form holds.
-- **The label of a field is a text of the machine named by its form and its field,**
-  `<Form>_<field>`, which the header has as `GD_TEXT_<Form>_<field>` beside the field's
-  `GD_<Form>_<field>`. A label never changes, and a view model can't name a field: the enum of
-  a form's fields is the library's. A machine with a dialog whose field has no label doesn't
-  compile.
+- **The label of a field is declared by the form's fields type,** which the header has as
+  `gd_<Form>_label(field)`, taking the field's `GD_<Form>_<field>`
+  ([ADR 0076](0076-a-form-labels-its-fields-as-an-enum-words-its-cases.md)). A label never
+  changes, and a view model can't name a field: the enum of a form's fields is the library's.
+  The form of every dialog labels each of its fields.
 - **A dialog of its own kind carries the words that have values in them,** and reads the others
   from the header as any view does: `ConflictsModel` the title, the count of the files, the items
   that take one side and the buttons, which name the operation and the branch; `AboutDialog` has
@@ -59,9 +59,9 @@ differ mostly in their words, and the message of most names what the dialog acts
   shared by a kind of dialog is the place where one piece of code finds the words of many views.
 - **The labels of the fields in the view model,** a list in the order of the fields. Only the
   order would tie a label to its field, and every event would copy them.
-- **A label per field declared with the form,** as an enum declares the text of its cases, and
-  `<p>_<Form>_label(field)` in the header. The library's forms have no place for it; the texts
-  named by the form and the field stand in for it.
+- **A text of the machine per label, named by the form and the field,** `GD_TEXT_<Form>_<field>`.
+  A convention the library doesn't know, which a check of the app's own keeps whole; ADR 0076
+  gives the form its labels.
 - **The box as an action that turns the prompt off in the core.** The core would change a
   setting the shell keeps and sends, and the next `settings` notification would turn it on
   again.
@@ -73,6 +73,6 @@ differ mostly in their words, and the message of most names what the dialog acts
   model.
 - A journey checks the words of every confirmation and of every dialog with a form, and that
   every view with a `ConfirmModel` or a `FormDialogModel` is in its table.
-- `src/texts.zig` has a label per field of every dialog's form, and a `comptime` block of
-  `src/machine.zig` refuses a machine where one is missing.
+- The fields types of `src/types.zig` declare a label per field of every dialog's form; a
+  journey checks that every field of a dialog's form has one.
 - `docs/architecture.md` and `docs/ux/ui-catalog.md` say which model each kind of dialog has.

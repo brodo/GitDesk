@@ -378,9 +378,20 @@ test "every dialog with a form has a title and a primary button, and a label per
         if (!listed) std.debug.print("{t} is not in the table\n", .{view});
         try expect(listed);
     }
-    // A label is a text of the machine, named as the header names the field.
-    try expectEqualStrings("Initialize this repository with a README", M.texts.CreateRepositoryDialog_readme);
-    try expectEqualStrings("Branch Name", M.texts.AddWorktreeDialog_branch);
+    // The form of every dialog labels each of its fields, and forms of one fields type alike.
+    inline for (M.definition.views) |v| if (v.kind == .dialog) if (v.form) |name| {
+        const form = @field(M.Form, @tagName(name));
+        inline for (@typeInfo(M.FieldOf(form)).@"enum".field_names) |field| {
+            if (M.labelOf(form, @field(M.FieldOf(form), field)) == null)
+                std.debug.print("{t}.{s} has no label\n", .{ form, field });
+            try expect(M.labelOf(form, @field(M.FieldOf(form), field)) != null);
+        }
+    };
+    try expectEqualStrings("Initialize this repository with a README", M.labelOf(.CreateRepositoryDialog, .readme).?);
+    try expectEqualStrings("Branch Name", M.labelOf(.AddWorktreeDialog, .branch).?);
+    try expectEqualStrings("Base branch", M.labelOf(.RebaseDialog, .branch).?);
+    try expectEqualStrings("Target branch", M.labelOf(.CherryPickDialog, .branch).?);
+    try expectEqualStrings("Name", M.labelOf(.RenameBranchDialog, .name).?);
 }
 
 test "a dialog with a form says what its fields can't: where a branch starts, what a rename leaves" {

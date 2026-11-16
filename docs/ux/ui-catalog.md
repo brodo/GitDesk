@@ -466,8 +466,9 @@ beside the fields ("Your new branch will be based on your currently checked out 
 "main is on the remote. Renaming it here doesn't rename the branch on the remote."). `MergeDialog`,
 `RebaseDialog` and `CherryPickDialog` have a `BranchPickModel`: the title and the primary button
 with what they name, the branches to pick from (all but the current one), and a status line once
-a branch is picked ("This will merge feature-x into main"). The label of a field is the text
-`GD_TEXT_<Form>_<field>`: `GD_TEXT_CloneRepositoryDialog_source` is "URL". A confirmation has
+a branch is picked ("This will merge feature-x into main"). The label of a field is declared by
+the form's fields type ([ADR 0076](../adr/0076-a-form-labels-its-fields-as-an-enum-words-its-cases.md)):
+`gd_CloneRepositoryDialog_label(GD_CloneRepositoryDialog_source)` is "URL". A confirmation has
 the model section 7.4 names.
 
 ### 7.1 Repository
