@@ -10,6 +10,21 @@ below them.
   the About dialog. `HistoryView` and `StashView` have no view model for the diff they load, so
   its lines reach only `ChangesView`. Including single lines and hunks in a commit changes
   nothing in the model. `Op.CheckForUpdates` returns nothing.
+- [ ] **Words for the dialogs.** Every dialog, sheet and popover but `ConflictsDialog` has a
+  view model with a `notice` only, so a shell has nothing to draw one from
+  (`docs/ux/ui-catalog.md`, section 7, names the words):
+  - a confirmation has no title, message or text of its primary button, nothing says that it
+    destroys something or which button is the default, and none carries "do not show this
+    again" or an action that sets it. The message of several names a path, a commit, a tag, a
+    worktree or the operation, which the core would format; `Operation` has no text
+  - `RemoveRepositoryDialog`, `DeleteBranchDialog` and `SwitchBranchDialog` also lack the
+    words of the choice their submit carries, and whether the branch of the remote exists;
+    `LeaveOrBring` and `MergeOrSquash` have no text
+  - a form dialog has no title, no label or placeholder per field and no text of its primary
+    button; `MergeDialog`, `RebaseDialog` and `CherryPickDialog` have no branches to pick from
+  - `ConflictsDialog` has the operation and the conflicts and no words; `AboutDialog` has no
+    version; `error.openInTerminal`, `commit.undo`, `branch.new.open` and `changes.discardAll`
+    have no text, so nothing in the changes view opens their dialogs
 - [ ] **Worktrees.** `Op.SwitchWorktree` asks the shell for `Worktree.Open`, then reads the
   status of the current repository: nothing makes the worktree current. Nothing says whether a
   `worktree` is named by its path; `Op.OpenExternal` ignores the one of its params and opens the
@@ -127,8 +142,9 @@ below them.
 - [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Every other view is a sheet with
   its name and a button that closes it, so the history, branches, the remote, settings and
-  every confirmation are out of reach. There are no menus beside Quit and Edit, no toolbar and
-  no keyboard shortcuts.
+  every confirmation are out of reach. The dialogs wait for their words in the core ("Words
+  for the dialogs" above). There are no menus beside Quit and Edit, no toolbar and no keyboard
+  shortcuts.
 - [ ] **The changes view.** No filter, no undo of the last commit (its prompt is a dialog the
   shell doesn't draw), no discard or ignore in the menu of a file, no including of lines or
   hunks, no banner of a merge in progress, and no way to switch to the split layout, which
