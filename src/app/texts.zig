@@ -52,6 +52,440 @@ pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32) []const u8 {
     return must(a.print("Resolve {d} conflicted {s} to continue {s}", .{ conflicts, files, waits }));
 }
 
+/// A commit as a dialog names it: the first characters of its sha, and its
+/// summary where it is known.
+pub fn commitName(a: Allocator, sha: []const u8, summary: ?[]const u8) []const u8 {
+    const short = sha[0..@min(sha.len, 7)];
+    const said = summary orelse return short;
+    return must(a.print("{s} \u{201c}{s}\u{201d}", .{ short, said }));
+}
+
+/// Several names in a sentence: "v1", "v1 and v2", "v1, v2 and v3".
+pub fn listed(a: Allocator, names: []const []const u8) []const u8 {
+    if (names.len == 0) return "";
+    if (names.len == 1) return names[0];
+    const head = must(std.mem.join(a, ", ", names[0 .. names.len - 1]));
+    return must(a.print("{s} and {s}", .{ head, names[names.len - 1] }));
+}
+
+fn plural(count: usize, one: []const u8, more: []const u8) []const u8 {
+    return if (count == 1) one else more;
+}
+
+/// What a dialog asks before it acts, with the values its words name.
+pub const Asked = union(enum) {
+    /// The changes of a file; null for a file not named.
+    discardFile: ?[]const u8,
+    /// The changes of the lines `from` to `to` of a file.
+    discardLines: t.LineRange,
+    /// The hunk of a file that holds the line `from`.
+    discardHunk: t.LineRange,
+    /// Every change of the repository `name`, of `files` changed files.
+    discardAll: struct { name: []const u8, files: usize },
+    /// The stash of a branch.
+    discardStash: []const u8,
+    /// A commit, by its name (`commitName`).
+    checkoutCommit: []const u8,
+    /// The branch that is force pushed.
+    forcePush: []const u8,
+    /// The summary of the last commit, if it is known.
+    undoCommit: ?[]const u8,
+    /// The worktree, by its path.
+    removeWorktree: []const u8,
+    /// A commit of `files` included files to `branch`, some of which the filter hides.
+    commitHidden: struct { files: usize, branch: []const u8 },
+    /// The branch that is reset, and the commit it is reset to, by its name.
+    resetToCommit: struct { branch: []const u8, commit: []const u8 },
+    /// The tags of a commit that are deleted.
+    deleteTag: []const []const u8,
+    /// The published branch that is rebased, and the base it is rebased onto if one is picked.
+    rebaseForcePush: struct { branch: []const u8, base: ?[]const u8 },
+    /// The branch whose pushed last commit is amended.
+    amendForcePush: []const u8,
+    /// The branch whose push the remote rejected.
+    pushRejected: []const u8,
+    /// The operation that is aborted; null if none waits.
+    abort: ?t.Operation,
+    /// The repository GitDesk forgets, by its name and its path.
+    removeRepository: struct { name: []const u8, path: []const u8 },
+    /// The branch that is deleted.
+    deleteBranch: []const u8,
+    /// The branch with changes that is switched from.
+    switchBranch: []const u8,
+};
+
+/// The box of the dialog that deletes a branch, which deletes it on the remote too.
+pub const delete_remote_branch = "Yes, delete this branch on the remote";
+
+/// A choice of the dialog that switches from the branch `current` to
+/// `target` with changes.
+pub fn leaveOrBring(a: Allocator, choice: t.LeaveOrBring, current: []const u8, target: []const u8) []const u8 {
+    return switch (choice) {
+        .leave => must(a.print("Leave my changes on {s}", .{current})),
+        .bring => must(a.print("Bring my changes to {s}", .{target})),
+    };
+}
+
+/// What a dialog that asks before it acts says, and how its primary button looks.
+pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
+    return switch (asked) {
+        .discardFile => |path| .{
+            .title = "Discard Changes",
+            .message = if (path) |file|
+                must(a.print("Are you sure you want to discard all changes to {s}?", .{file}))
+            else
+                "Are you sure you want to discard these changes?",
+            .primary = "Discard Changes",
+            .destructive = true,
+        },
+        .discardLines => |lines| .{
+            .title = "Discard Changes",
+            .message = if (lines.from == lines.to)
+                must(a.print("Are you sure you want to discard the change to line {d} of {s}?", .{
+                    lines.from, lines.path,
+                }))
+            else
+                must(a.print("Are you sure you want to discard the changes to lines {d}\u{2013}{d} of {s}?", .{
+                    lines.from, lines.to, lines.path,
+                })),
+            .primary = "Discard Changes",
+            .destructive = true,
+        },
+        .discardHunk => |lines| .{
+            .title = "Discard Changes",
+            .message = must(a.print("Are you sure you want to discard the changes of the hunk at line {d} of {s}?", .{
+                lines.from, lines.path,
+            })),
+            .primary = "Discard Changes",
+            .destructive = true,
+        },
+        .discardAll => |all| .{
+            .title = "Discard All Changes",
+            .message = must(a.print("Are you sure you want to discard all changes to {d} {s} in {s}?", .{
+                all.files, plural(all.files, "file", "files"), all.name,
+            })),
+            .primary = "Discard All Changes",
+            .destructive = true,
+        },
+        .discardStash => |branch| .{
+            .title = "Discard Stash",
+            .message = must(a.print("Are you sure you want to discard the stash of {s}? Its changes are lost.", .{
+                branch,
+            })),
+            .primary = "Discard",
+            .destructive = true,
+        },
+        .checkoutCommit => |commit| .{
+            .title = "Checkout Commit",
+            .message = must(a.print(
+                "Checking out {s} leaves you on no branch. Commits you make there belong to no branch " ++
+                    "until you create one.",
+                .{commit},
+            )),
+            .primary = "Checkout commit",
+            .destructive = false,
+        },
+        .forcePush => |branch| .{
+            .title = "Are you sure you want to force push?",
+            .message = must(a.print(
+                "A force push rewrites the history of {s} on the remote. Anyone who has its commits will " ++
+                    "need to reset their branch to match it.",
+                .{branch},
+            )),
+            .primary = "I'm sure",
+            .destructive = true,
+        },
+        .undoCommit => |summary| .{
+            .title = "Undo Commit",
+            .message = if (summary) |said| must(a.print(
+                "Undo the commit \u{201c}{s}\u{201d}? Its changes stay in your files, and its summary goes back " ++
+                    "into the commit message.",
+                .{said},
+            )) else "Undo the last commit? Its changes stay in your files.",
+            .primary = "Undo",
+            .destructive = false,
+        },
+        .removeWorktree => |path| .{
+            .title = "Remove Worktree",
+            .message = must(a.print(
+                "Are you sure you want to remove the worktree at {s}? Its folder is deleted, with any changes in it.",
+                .{path},
+            )),
+            .primary = "Remove",
+            .destructive = true,
+        },
+        .commitHidden => |commit| .{
+            .title = "Commit Hidden Changes",
+            .message = must(a.print(
+                "Some of the {d} {s} this commit includes are hidden by the filter. Commit them all to {s}?",
+                .{ commit.files, plural(commit.files, "file", "files"), commit.branch },
+            )),
+            .primary = "Commit",
+            .destructive = false,
+        },
+        .resetToCommit => |reset| .{
+            .title = "Reset to Commit",
+            .message = must(a.print(
+                "Reset {s} to {s}? The commits after it are undone, and their changes stay in your files.",
+                .{ reset.branch, reset.commit },
+            )),
+            .primary = "Reset",
+            .destructive = true,
+        },
+        .deleteTag => |tags| .{
+            .title = if (tags.len > 1) "Delete Tags" else "Delete Tag",
+            .message = if (tags.len == 0)
+                "Are you sure you want to delete the tags of this commit?"
+            else
+                must(a.print("Are you sure you want to delete the {s} {s}?", .{
+                    plural(tags.len, "tag", "tags"), listed(a, tags),
+                })),
+            .primary = "Delete",
+            .destructive = true,
+        },
+        .rebaseForcePush => |rebase| .{
+            .title = "Rebase will require force push",
+            .message = if (rebase.base) |base| must(a.print(
+                "{s} is on the remote. Rebasing it onto {s} rewrites its commits, so you will need to force " ++
+                    "push it afterwards.",
+                .{ rebase.branch, base },
+            )) else must(a.print(
+                "{s} is on the remote. Rebasing it rewrites its commits, so you will need to force push it " ++
+                    "afterwards.",
+                .{rebase.branch},
+            )),
+            .primary = "Begin rebase",
+            .destructive = false,
+        },
+        .amendForcePush => |branch| .{
+            .title = "Amend Will Require Force Push",
+            .message = must(a.print(
+                "The last commit of {s} is on the remote already. If you amend it, you will need to force push " ++
+                    "the branch, which rewrites its history there.",
+                .{branch},
+            )),
+            .primary = "Begin Amend",
+            .destructive = false,
+        },
+        .pushRejected => |branch| .{
+            .title = "Newer Commits on Remote",
+            .message = must(a.print("The remote has commits that {s} doesn't have. Fetch them, then push again.", .{
+                branch,
+            })),
+            .primary = "Fetch",
+            .destructive = false,
+        },
+        .abort => |operation| abort(operation),
+        .removeRepository => |repository| .{
+            .title = "Remove Repository",
+            .message = must(a.print("Are you sure you want to remove {s} ({s}) from GitDesk?", .{
+                repository.name, repository.path,
+            })),
+            .primary = "Remove",
+            .destructive = true,
+        },
+        .deleteBranch => |branch| .{
+            .title = "Delete Branch",
+            .message = must(a.print("Delete the branch {s}? This action cannot be undone.", .{branch})),
+            .primary = "Delete",
+            .destructive = true,
+        },
+        .switchBranch => |branch| .{
+            .title = "Switch Branch",
+            .message = must(a.print("You have changes on {s}. What would you like to do with them?", .{branch})),
+            .primary = "Switch Branch",
+            .destructive = false,
+        },
+    };
+}
+
+/// The dialog that confirms aborting `operation`, or giving up the
+/// conflicts a command left.
+fn abort(operation: ?t.Operation) t.Confirmation {
+    const op = operation orelse return .{
+        .title = "Abort",
+        .message = "Nothing waits to be aborted.",
+        .primary = "Abort",
+        .destructive = true,
+    };
+    return switch (op) {
+        .merge => .{
+            .title = "Abort merge",
+            .message = "Aborting the merge puts the branch and its files back as they were before it. " ++
+                "What you resolved is lost.",
+            .primary = "Abort merge",
+            .destructive = true,
+        },
+        .rebase => .{
+            .title = "Abort rebase",
+            .message = "Aborting the rebase puts the branch and its files back as they were before it. " ++
+                "What you resolved is lost.",
+            .primary = "Abort rebase",
+            .destructive = true,
+        },
+        .cherryPick => .{
+            .title = "Abort cherry-pick",
+            .message = "Aborting the cherry-pick puts the branch and its files back as they were before it. " ++
+                "What you resolved is lost.",
+            .primary = "Abort cherry-pick",
+            .destructive = true,
+        },
+        .revert => .{
+            .title = "Abort revert",
+            .message = "Aborting the revert puts the branch and its files back as they were before it. " ++
+                "What you resolved is lost.",
+            .primary = "Abort revert",
+            .destructive = true,
+        },
+        .conflictsLeft => .{
+            .title = "Abort",
+            .message = "Aborting puts the conflicted files back as the last commit has them. " ++
+                "The changes the command left in them are lost.",
+            .primary = "Abort",
+            .destructive = true,
+        },
+    };
+}
+
+/// The title and the primary button of a dialog with a form, where they
+/// have no values in them.
+pub fn formDialog(comptime view: M.View) struct { []const u8, []const u8 } {
+    return switch (view) {
+        .CreateRepositoryDialog => .{ "Create a New Repository", "Create Repository" },
+        .AddLocalRepositoryDialog => .{ "Add Local Repository", "Add Repository" },
+        .CloneRepositoryDialog => .{ "Clone a Repository", "Clone" },
+        .RepositorySettingsDialog => .{ "Repository Settings", "Save" },
+        .CreateAliasDialog => .{ "Create Alias", "Create Alias" },
+        .AddWorktreeDialog => .{ "Add Worktree", "Create Worktree" },
+        .CreateBranchDialog => .{ "Create a Branch", "Create Branch" },
+        .RenameBranchDialog => .{ "Rename Branch", "Rename" },
+        .CreateTagDialog => .{ "Create a Tag", "Create Tag" },
+        .AppSettingsDialog => .{ "Settings", "Save" },
+        else => @compileError(@tagName(view) ++ " is no dialog with a form"),
+    };
+}
+
+/// The primary button of the dialog that renames `branch`.
+pub fn renameBranch(a: Allocator, branch: []const u8) []const u8 {
+    return must(a.print("Rename {s}", .{branch}));
+}
+
+/// Where a new branch starts: at `commit`, by its name, or at the current branch.
+pub fn newBranchBase(a: Allocator, branch: []const u8, commit: ?[]const u8) []const u8 {
+    if (commit) |name| return must(a.print("Your new branch will be based on the commit {s}.", .{name}));
+    return must(a.print("Your new branch will be based on your currently checked out branch ({s}).", .{branch}));
+}
+
+/// That renaming the published `branch` leaves the branch of the remote as it is.
+pub fn renameKeepsRemote(a: Allocator, branch: []const u8) []const u8 {
+    return must(a.print("{s} is on the remote. Renaming it here doesn't rename the branch on the remote.", .{branch}));
+}
+
+/// Which commit a new tag is added to, by its name.
+pub fn tagAt(a: Allocator, commit: []const u8) []const u8 {
+    return must(a.print("The tag will be added to {s}.", .{commit}));
+}
+
+/// Why the repository settings matter while the repository has no remote.
+pub const no_remote = "This repository has no remote. Enter the URL of one to push and pull.";
+
+/// The title of a dialog that picks a branch for `current`.
+pub fn mergeInto(a: Allocator, current: []const u8) []const u8 {
+    return must(a.print("Merge into {s}", .{current}));
+}
+
+pub fn rebaseTitle(a: Allocator, current: []const u8) []const u8 {
+    return must(a.print("Rebase {s}", .{current}));
+}
+
+pub const start_rebase = "Start rebase";
+
+/// The title of the dialog that picks `count` commits onto a branch.
+pub fn cherryPickTitle(a: Allocator, count: usize) []const u8 {
+    return must(a.print("Cherry-pick {d} {s} to a branch", .{ count, plural(count, "commit", "commits") }));
+}
+
+pub fn cherryPickButton(a: Allocator, count: usize) []const u8 {
+    return must(a.print("Cherry-pick {d} {s}", .{ count, plural(count, "commit", "commits") }));
+}
+
+/// What a merge of `picked` into `current` does, as `how` says.
+pub fn mergeStatus(a: Allocator, how: t.MergeOrSquash, picked: []const u8, current: []const u8) []const u8 {
+    return switch (how) {
+        .merge => must(a.print("This will merge {s} into {s}", .{ picked, current })),
+        .squash => must(a.print("This will squash the commits of {s} into one commit on {s}", .{ picked, current })),
+    };
+}
+
+/// What a rebase of `current` onto `base` does.
+pub fn rebaseStatus(a: Allocator, current: []const u8, base: []const u8) []const u8 {
+    return must(a.print("This will update {s} by applying its commits on top of {s}", .{ current, base }));
+}
+
+/// What picking `commit`, by its name, onto `branch` does.
+pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []const u8 {
+    return must(a.print("This will apply {s} to {s}", .{ commit, branch }));
+}
+
+/// The model of the conflicts dialog of `operation` on `branch`, with the
+/// files still `conflicted`, and its words.
+pub fn conflictsDialog(
+    a: Allocator,
+    operation: ?t.Operation,
+    branch: []const u8,
+    conflicted: []const []const u8,
+) t.ConflictsModel {
+    const left = conflicted.len;
+    const ours = must(a.print("Use the modified file from {s}", .{branch}));
+    const summary = if (left == 0)
+        "All conflicted files have been resolved"
+    else
+        must(a.print("{d} conflicted {s}", .{ left, plural(left, "file", "files") }));
+    const words: struct { []const u8, []const u8, []const u8, []const u8, ?[]const u8 } =
+        switch (operation orelse .conflictsLeft) {
+            .merge => .{
+                "Resolve conflicts before Merge",
+                ours,
+                "Use the modified file from the merged branch",
+                "Abort Merge",
+                "Continue Merge",
+            },
+            // A rebase replays the commits of the branch on the base: ours is the base.
+            .rebase => .{
+                "Resolve conflicts before Rebase",
+                "Use the modified file from the base",
+                ours,
+                "Abort Rebase",
+                "Continue Rebase",
+            },
+            .cherryPick => .{
+                "Resolve conflicts before Cherry-pick",
+                ours,
+                "Use the modified file from the picked commit",
+                "Abort Cherry-pick",
+                "Continue Cherry-pick",
+            },
+            .revert => .{
+                "Resolve conflicts before Revert",
+                ours,
+                "Use the file as the revert leaves it",
+                "Abort Revert",
+                "Continue Revert",
+            },
+            .conflictsLeft => .{ "Resolve conflicts", ours, "Use the incoming modified file", "Abort", null },
+        };
+    return .{
+        .operation = operation,
+        .conflicts = conflicted,
+        .title = words[0],
+        .summary = summary,
+        .useOurs = words[1],
+        .useTheirs = words[2],
+        .abortButton = words[3],
+        .continueButton = words[4],
+    };
+}
+
 /// What a notice says: that a request of `op` failed, and why if `cause`
 /// says it. The text is allocated in `a`.
 pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {

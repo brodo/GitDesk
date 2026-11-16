@@ -10,21 +10,20 @@ below them.
   the About dialog. `HistoryView` and `StashView` have no view model for the diff they load, so
   its lines reach only `ChangesView`. Including single lines and hunks in a commit changes
   nothing in the model. `Op.CheckForUpdates` returns nothing.
-- [ ] **Words for the dialogs.** Every dialog, sheet and popover but `ConflictsDialog` has a
-  view model with a `notice` only, so a shell has nothing to draw one from
-  (`docs/ux/ui-catalog.md`, section 7, names the words):
-  - a confirmation has no title, message or text of its primary button, nothing says that it
-    destroys something or which button is the default, and none carries "do not show this
-    again" or an action that sets it. The message of several names a path, a commit, a tag, a
-    worktree or the operation, which the core would format; `Operation` has no text
-  - `RemoveRepositoryDialog`, `DeleteBranchDialog` and `SwitchBranchDialog` also lack the
-    words of the choice their submit carries, and whether the branch of the remote exists;
-    `LeaveOrBring` and `MergeOrSquash` have no text
-  - a form dialog has no title, no label or placeholder per field and no text of its primary
-    button; `MergeDialog`, `RebaseDialog` and `CherryPickDialog` have no branches to pick from
-  - `ConflictsDialog` has the operation and the conflicts and no words; `AboutDialog` has no
-    version; `error.openInTerminal`, `commit.undo`, `branch.new.open` and `changes.discardAll`
-    have no text, so nothing in the changes view opens their dialogs
+- [ ] **What the dialogs' models leave out**
+  ([ADR 0075](docs/adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)):
+  - no confirmation carries "do not show this message again". The prompts come from a
+    `notify` and no request saves them ("Settings are not kept"), so an action that turned
+    one off would be undone by the next `notify`. Where they are kept is open: the core's
+    saved state, or the shell, with a submit that carries the box
+  - the box of `RemoveRepositoryDialog` that moves the folder to the trash has no text: the
+    trash is the platform's word, which the core would need through its settings
+  - `ConflictsDialog` has no count of conflicts per file, and the side of a merge that isn't
+    ours doesn't name the branch merged: the status carries neither
+  - the status line of `MergeDialog`, `RebaseDialog` and `CherryPickDialog` says what will
+    happen and counts no commits: no request counts them for a branch not compared
+  - `AboutDialog` has no release notes, and its version is a constant of the core (0.1, as
+    the shell's `Info.plist`), while `build.zig.zon` says 0.0.0
 - [ ] **Worktrees.** `Op.SwitchWorktree` asks the shell for `Worktree.Open`, then reads the
   status of the current repository: nothing makes the worktree current. Nothing says whether a
   `worktree` is named by its path; `Op.OpenExternal` ignores the one of its params and opens the
@@ -165,13 +164,15 @@ below them.
 - [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `HistoryView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Every other view
   is a sheet with its name and a button that closes it, so branches, the remote, settings and
-  every confirmation are out of reach. The dialogs wait for their words in the core ("Words
-  for the dialogs" above). There are no menus beside Quit and Edit, no toolbar and no keyboard
+  every confirmation are out of reach. The core has the words of every dialog: a
+  `ConfirmModel`, a `FormDialogModel` with a text per field of its form
+  (`GD_TEXT_<Form>_<field>`), a `BranchPickModel`, and the models of `DeleteBranchDialog`,
+  `SwitchBranchDialog` and `ConflictsDialog`; the shell draws none of them. There are no menus beside Quit and Edit, no toolbar and no keyboard
   shortcuts.
 - [ ] **The history.** It lists the commits by their summary and tags, page by page, and
   sends the selected ones; the pane beside the list is empty. The core lacks what the rest
   needs:
-  - `view.changes` and `view.history` have no text, so the two tabs are symbols
+  - the two tabs are symbols: the shell doesn't draw the texts `changes` and `history`
   - a `CommitInfo` doesn't say whether it is selected, so the shell keeps the selection by
     row, which names another commit once the history changes under it; it has no author, time
     or description, and nothing words `total`
@@ -250,6 +251,10 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
+- [ ] **A label per field of a form** (open). A form of a machine declares no label for a
+  field, as an enum declares the text of a case, and the header has no
+  `gd_<Form>_label(field)`. GitDesk's labels are texts named `<Form>_<field>`, and a
+  `comptime` block of `src/machine.zig` fails the build for a field without one.
 - [ ] **Points no session can reach** (open). `Simulation(M).points` has a point for every
   action a view accepts, also a global one whose condition can't hold in that view: one that
   reads a `path` or a `sha` the view's params don't have, or one that opens the view it is in.

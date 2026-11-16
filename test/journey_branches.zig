@@ -95,6 +95,17 @@ test "a new branch with uncommitted changes asks what to do with them" {
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.CreateBranch", j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }));
     try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
+    const asked = (try j.shown()).view_model.SwitchBranchDialog;
+    try expectEqualStrings("Switch Branch", asked.confirmation.title);
+    const message = "You have changes on main. What would you like to do with them?";
+    try expectEqualStrings(message, asked.confirmation.message);
+    try expect(!asked.confirmation.destructive);
+    // Each choice names its branch: the one created, which is checked out next.
+    try expectEqual(2, asked.changes.len);
+    try expectEqual(.leave, asked.changes[0].changes); // chosen when the dialog opens
+    try expectEqualStrings("Leave my changes on main", asked.changes[0].text);
+    try expectEqualStrings("Bring my changes to topic", asked.changes[1].text);
+    try expectEqualStrings("Bring my changes", t.LeaveOrBring.text(.bring));
 
     j.send(.@"branch.switch.submit", .{ .changes = .leave });
     const checkout = (try j.request(.@"Op.StashAndCheckout")).request.@"Op.StashAndCheckout";
@@ -165,6 +176,16 @@ test "a branch created elsewhere makes the open form invalid" {
     try expectEqualStrings("A branch named hotfix already exists", form.errors.name.?);
 }
 
+test "deleting a branch the remote doesn't have offers no box to delete it there" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .published = &.{"main"} }) });
+    j.send(.@"branchList.toggle", {});
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    j.send(.@"branch.delete.open", {});
+    try expect(!(try j.shown()).view_model.DeleteBranchDialog.remoteBranchExists);
+}
+
 test "branch actions act on the branch of the context menu" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -175,6 +196,12 @@ test "branch actions act on the branch of the context menu" {
     j.send(.@"branch.delete.open", {});
     try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog });
     try expect(j.state().repo.actsOnDefaultBranch); // the menu is closed
+    const asked = (try j.shown()).view_model.DeleteBranchDialog;
+    try expectEqualStrings("Delete the branch feature-x? This action cannot be undone.", asked.confirmation.message);
+    try expectEqualStrings("Delete", asked.confirmation.primary);
+    try expect(asked.confirmation.destructive);
+    try expect(asked.remoteBranchExists); // so the box shows
+    try expectEqualStrings("Yes, delete this branch on the remote", asked.deleteRemote);
 
     j.send(.@"branch.delete.submit", .{ .deleteRemote = true });
     const request = try j.request(.@"Op.DeleteBranch");
@@ -244,6 +271,13 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expectEqual(.merge, model.operation.?);
     try expectEqualStrings("app.js", model.conflicts.?[0]);
     try expect(!try j.can(.@"operation.continue"));
+    // Its words name the operation and the sides.
+    try expectEqualStrings("Resolve conflicts before Merge", model.title);
+    try expectEqualStrings("1 conflicted file", model.summary);
+    try expectEqualStrings("Use the modified file from main", model.useOurs);
+    try expectEqualStrings("Use the modified file from the merged branch", model.useTheirs);
+    try expectEqualStrings("Abort Merge", model.abortButton);
+    try expectEqualStrings("Continue Merge", model.continueButton.?);
 
     j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
     const resolve = (try j.request(.@"Op.ResolveConflictedFile")).request.@"Op.ResolveConflictedFile";
@@ -251,6 +285,8 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expectEqual(.theirs, resolve.choice);
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .merge }));
     try expect(try j.can(.@"operation.continue"));
+    const resolved = "All conflicted files have been resolved";
+    try expectEqualStrings(resolved, (try j.shown()).view_model.ConflictsDialog.summary);
 
     // Closing the dialog leaves the merge in progress, with a banner.
     j.send(.@"dialog.cancel", {});
@@ -299,7 +335,20 @@ test "a squash merge sends its strategy" {
     defer j.destroy();
     j.send(.@"branch.squashMerge.open", {});
     try expectEqual(.squash, (try j.form(.MergeDialog)).fields.mergeOrSquash.?);
+    var model = (try j.shown()).view_model.MergeDialog;
+    try expectEqualStrings("Merge into main", model.title);
+    try expectEqualStrings("Squash and merge", model.primary); // the strategy's text
+    try expectEqual(1, model.branches.len); // not the current branch
+    try expectEqualStrings("feature-x", model.branches[0]);
+    try expectEqual(null, model.status); // nothing is picked
     j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
+    model = (try j.shown()).view_model.MergeDialog;
+    try expectEqualStrings("This will squash the commits of feature-x into one commit on main", model.status.?);
+    j.edit(.{ .MergeDialog = .{ .mergeOrSquash = .merge } });
+    model = (try j.shown()).view_model.MergeDialog;
+    try expectEqualStrings("Create a merge commit", model.primary);
+    try expectEqualStrings("This will merge feature-x into main", model.status.?);
+    j.edit(.{ .MergeDialog = .{ .mergeOrSquash = .squash } });
     j.send(.@"dialog.submit", {});
     try expectEqual(.squash, (try j.request(.@"Op.Merge")).request.@"Op.Merge".strategy);
 }
@@ -313,9 +362,19 @@ test "rebasing a published branch warns about the force push first" {
         "Branch gone no longer exists",
         (try j.form(.RebaseDialog)).errors.branch.?,
     );
+    try expectEqual(null, (try j.shown()).view_model.RebaseDialog.status); // no branch to pick is picked
     j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    const model = (try j.shown()).view_model.RebaseDialog;
+    try expectEqualStrings("Rebase main", model.title);
+    try expectEqualStrings("Start rebase", model.primary);
+    try expectEqualStrings("This will update main by applying its commits on top of feature-x", model.status.?);
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+    // The warning names the base the dialog under it holds.
+    const rebase_force_push = "main is on the remote. Rebasing it onto feature-x rewrites its commits, " ++
+        "so you will need to force push it afterwards.";
+    const warned = (try j.shown()).view_model.ConfirmRebaseForcePushDialog.confirmation;
+    try expectEqualStrings(rebase_force_push, warned.message);
     j.send(.@"dialog.submit", {});
     // The base is read from the dialog under the warning.
     try expectEqualStrings("feature-x", (try j.request(.@"Op.Rebase")).request.@"Op.Rebase".branch);
@@ -332,6 +391,10 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
     j.send(.@"commit.cherryPick", {});
     try j.expectStack(&.{ .HistoryView, .CherryPickDialog });
     j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
+    const model = (try j.shown()).view_model.CherryPickDialog;
+    try expectEqualStrings("Cherry-pick 1 commit to a branch", model.title);
+    try expectEqualStrings("Cherry-pick 1 commit", model.primary);
+    try expectEqualStrings("This will apply a1 \u{201c}Initial commit\u{201d} to feature-x", model.status.?);
     j.send(.@"dialog.submit", {});
     const request = try j.request(.@"Op.CherryPick");
     try expectEqualStrings("a1", request.call.params.@"Op.CherryPick".sha.?);
@@ -404,8 +467,12 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try j.expectSteps(&.{ .@"Git.StashPop", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{ .StashView, .ConflictsDialog });
-    try expectEqual(.conflictsLeft, (try j.shown()).view_model.ConflictsDialog.operation.?);
+    const model = (try j.shown()).view_model.ConflictsDialog;
+    try expectEqual(.conflictsLeft, model.operation.?);
     try expect(j.state().repo.hasStash);
+    try expectEqualStrings("Resolve conflicts", model.title);
+    try expectEqualStrings("Abort", model.abortButton);
+    try expectEqual(null, model.continueButton); // nothing to continue: the dialog has no such button
     // Nothing waits to be continued; the conflicts can be given up.
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));

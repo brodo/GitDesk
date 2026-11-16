@@ -1,0 +1,189 @@
+//! The view models of the dialogs: their words, with what they name in them,
+//! so a shell draws each kind of dialog with one piece of code
+//! (docs/adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md). The
+//! words are formatted by texts.zig; this file finds the values they name in
+//! the view's params and the model.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const core = @import("../app.zig");
+const uim = @import("uim");
+const texts = @import("texts.zig");
+const forms = @import("forms.zig");
+const App = core.App;
+const M = core.M;
+const t = core.t;
+const must = uim.must;
+
+/// What the confirmation `view` says, with `params` its params.
+pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.Confirmation {
+    const s = app.st();
+    const asked: texts.Asked = switch (view) {
+        .ConfirmDiscardChangesDialog => discard: {
+            const path = params.path orelse break :discard .{ .discardFile = null };
+            const from = params.from orelse break :discard .{ .discardFile = path };
+            const lines: t.LineRange = .{ .path = path, .from = from, .to = params.to orelse from };
+            break :discard if (params.wholeHunk == true) .{ .discardHunk = lines } else .{ .discardLines = lines };
+        },
+        .ConfirmDiscardAllChangesDialog => .{ .discardAll = .{
+            .name = app.repositoryName(app.current.get() orelse ""),
+            .files = s.changes.len,
+        } },
+        .ConfirmDiscardStashDialog => .{ .discardStash = s.branch },
+        .ConfirmCheckoutCommitDialog => .{ .checkoutCommit = commitName(a, app, params.sha) },
+        .ConfirmForcePushDialog => .{ .forcePush = s.branch },
+        .ConfirmUndoCommitDialog => .{ .undoCommit = if (s.commits.len != 0) s.commits[0].summary else null },
+        .ConfirmRemoveWorktreeDialog => .{ .removeWorktree = params.worktree },
+        .ConfirmCommitFilteredChangesDialog => .{ .commitHidden = .{
+            .files = app.includedCount(),
+            .branch = s.branch,
+        } },
+        .ConfirmResetToCommitDialog => .{ .resetToCommit = .{
+            .branch = s.branch,
+            .commit = commitName(a, app, params.sha),
+        } },
+        .ConfirmDeleteTagDialog => .{ .deleteTag = tagsOf(app, params.sha) },
+        .ConfirmRebaseForcePushDialog => .{ .rebaseForcePush = .{
+            .branch = s.branch,
+            .base = if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
+        } },
+        .AmendRequiresForcePushDialog => .{ .amendForcePush = s.branch },
+        .PushRejectedDialog => .{ .pushRejected = s.branch },
+        .ConfirmAbortOperationDialog => .{ .abort = s.operation },
+        .RemoveRepositoryDialog => remove: {
+            const path = params.repository orelse app.current.get() orelse "";
+            break :remove .{ .removeRepository = .{ .name = app.repositoryName(path), .path = path } };
+        },
+        .DeleteBranchDialog => .{ .deleteBranch = params.branch orelse s.branch },
+        .SwitchBranchDialog => .{ .switchBranch = s.branch },
+        else => @compileError(@tagName(view) ++ " asks nothing before it acts"),
+    };
+    return texts.confirmation(a, asked);
+}
+
+/// The dialog that deletes the branch of `params`, or the current one.
+pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const App) t.DeleteBranchModel {
+    const s = app.st();
+    const branch = params.branch orelse s.branch;
+    return .{
+        .confirmation = confirmation(a, .DeleteBranchDialog, params, app),
+        .remoteBranchExists = s.remote and forms.contains(s.published, branch),
+        .deleteRemote = texts.delete_remote_branch,
+    };
+}
+
+/// The dialog that asks where the changes go when the current branch is
+/// switched to the one of `params`, or the one just created.
+pub fn switchBranch(a: Allocator, params: t.MaybeBranch, app: *const App) t.SwitchBranchModel {
+    const current = app.st().branch;
+    const target = params.branch orelse app.created_branch.get() orelse current;
+    const choices = std.enums.values(t.LeaveOrBring);
+    const changes = must(a.alloc(t.LeaveOrBringChoice, choices.len));
+    for (changes, choices) |*option, choice| option.* = .{
+        .changes = choice,
+        .text = texts.leaveOrBring(a, choice, current, target),
+    };
+    return .{ .confirmation = confirmation(a, .SwitchBranchDialog, params, app), .changes = changes };
+}
+
+/// What the dialog `view` with a form says beside its fields.
+pub fn formDialog(
+    a: Allocator,
+    comptime view: M.View,
+    params: M.ViewParamsOf(view),
+    app: *const App,
+) t.FormDialogModel {
+    const s = app.st();
+    const title, const primary = texts.formDialog(view);
+    return switch (view) {
+        .CreateBranchDialog => .{ .title = title, .primary = primary, .explanation = texts.newBranchBase(
+            a,
+            s.branch,
+            if (params.startPoint) |sha| commitName(a, app, sha) else null,
+        ) },
+        .RenameBranchDialog => renamed: {
+            const branch = params.branch orelse s.branch;
+            break :renamed .{
+                .title = title,
+                .primary = texts.renameBranch(a, branch),
+                .explanation = if (forms.contains(s.published, branch)) texts.renameKeepsRemote(a, branch) else null,
+            };
+        },
+        .CreateTagDialog => .{
+            .title = title,
+            .primary = primary,
+            .explanation = if (params.sha orelse head(app)) |sha| texts.tagAt(a, commitName(a, app, sha)) else null,
+        },
+        .RepositorySettingsDialog => .{
+            .title = title,
+            .primary = primary,
+            .explanation = if (s.remote) null else texts.no_remote,
+        },
+        else => .{ .title = title, .primary = primary },
+    };
+}
+
+/// What the dialog `view` that picks a branch says: the branches to pick
+/// from, and what a submit does with the one its form holds.
+pub fn branchPick(
+    a: Allocator,
+    comptime view: M.View,
+    params: M.ViewParamsOf(view),
+    app: *const App,
+) t.BranchPickModel {
+    const s = app.st();
+    var others: std.ArrayList([]const u8) = .empty;
+    for (s.branches) |branch| if (!core.eql(branch, s.branch)) must(others.append(a, branch));
+    const form = comptime M.formOf(view).?;
+    const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
+    // A branch to pick from, or none.
+    const picked: ?[]const u8 = if (values.branch) |branch|
+        (if (forms.contains(others.items, branch)) branch else null)
+    else
+        null;
+    return switch (view) {
+        .MergeDialog => merge: {
+            const how = values.mergeOrSquash orelse params.mergeOrSquash orelse .merge;
+            break :merge .{
+                .title = texts.mergeInto(a, s.branch),
+                .primary = how.text(),
+                .branches = others.items,
+                .status = if (picked) |branch| texts.mergeStatus(a, how, branch, s.branch) else null,
+            };
+        },
+        .RebaseDialog => .{
+            .title = texts.rebaseTitle(a, s.branch),
+            .primary = texts.start_rebase,
+            .branches = others.items,
+            .status = if (picked) |base| texts.rebaseStatus(a, s.branch, base) else null,
+        },
+        .CherryPickDialog => .{
+            .title = texts.cherryPickTitle(a, 1),
+            .primary = texts.cherryPickButton(a, 1),
+            .branches = others.items,
+            .status = if (picked) |branch| texts.cherryPickStatus(a, commitName(a, app, params.sha), branch) else null,
+        },
+        else => @compileError(@tagName(view) ++ " picks no branch"),
+    };
+}
+
+/// The sha of HEAD, if the repository has a commit.
+fn head(app: *const App) ?[]const u8 {
+    const commits = app.st().commits;
+    return if (commits.len != 0) commits[0].sha else null;
+}
+
+/// The commit `sha` by its name, with its summary if the history has loaded it.
+fn commitName(a: Allocator, app: *const App, sha: []const u8) []const u8 {
+    for (app.loadedCommits()) |commit| {
+        if (core.eql(commit.sha, sha)) return texts.commitName(a, sha, commit.summary);
+    }
+    return texts.commitName(a, sha, null);
+}
+
+/// The tags of the commit `sha`, or of the commit of the open CommitContextMenu.
+fn tagsOf(app: *const App, sha: ?[]const u8) []const []const u8 {
+    const wanted = sha orelse app.selection.commit.get() orelse return &.{};
+    for (app.loadedCommits()) |commit| if (core.eql(commit.sha, wanted)) return commit.tags;
+    return &.{};
+}

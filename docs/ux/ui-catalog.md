@@ -459,6 +459,17 @@ Every dialog has a title bar with a close ✕ (`dialog.cancel`), a body, and a f
 button is disabled until the form is valid. A dialog whose primary button carries a choice has
 an action of its own for it, named below. Below, only the fields and any extra actions are listed.
 
+The core gives each dialog its words in a model of its kind
+([ADR 0075](../adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)). A dialog with a
+form has a `FormDialogModel`: the title, the text of the primary button and an explanation
+beside the fields ("Your new branch will be based on your currently checked out branch (main).",
+"main is on the remote. Renaming it here doesn't rename the branch on the remote."). `MergeDialog`,
+`RebaseDialog` and `CherryPickDialog` have a `BranchPickModel`: the title and the primary button
+with what they name, the branches to pick from (all but the current one), and a status line once
+a branch is picked ("This will merge feature-x into main"). The label of a field is the text
+`GD_TEXT_<Form>_<field>`: `GD_TEXT_CloneRepositoryDialog_source` is "URL". A confirmation has
+the model section 7.4 names.
+
 ### 7.1 Repository
 
 - `CreateRepositoryDialog`
@@ -490,6 +501,8 @@ an action of its own for it, named below. Below, only the fields and any extra a
   - Fields / widgets: Warning text, path, ☐ Also move this repository to Trash
   - Primary: Remove (secondary style; Cancel is the default), `repository.remove.submit` with
     the choice
+  - Model: `ConfirmModel`, whose message names the repository and its path. The box names the
+    trash of the platform, so the shell words it
 - `AddWorktreeDialog`
   - Title: Add Worktree
   - Fields / widgets: Worktree Name, Local Path + *Choose…*, Branch Name (combo)
@@ -508,6 +521,9 @@ an action of its own for it, named below. Below, only the fields and any extra a
   - Fields / widgets: "You have changes on this branch. What would you like to do with them?" ◉
     *Leave my changes on {current}* (stash) / ○ *Bring my changes to {target}*
   - Primary: Switch Branch, `branch.switch.submit` with the choice
+  - Model: `SwitchBranchModel`, a `confirmation` and `changes`, a choice per case of
+    `LeaveOrBring` with the branch it names, the first chosen when the dialog opens.
+    `LeaveOrBring.text` is a choice without its branch
 - `RenameBranchDialog`
   - Title: Rename Branch
   - Fields / widgets: Warning when the branch tracks a remote, Name
@@ -517,6 +533,8 @@ an action of its own for it, named below. Below, only the fields and any extra a
   - Fields / widgets: "This action cannot be undone." ☐ Yes, delete this branch on the remote (when
     it exists there)
   - Primary: Delete (secondary; Cancel is the default), `branch.delete.submit` with the choice
+  - Model: `DeleteBranchModel`, a `confirmation`, the text of the box, and
+    `remoteBranchExists`, without which the box is not shown
 - `MergeDialog`
   - Title: Merge into {current}
   - Fields / widgets: `BranchPickerList` with filter, a status line ("⚠ There will be 1 conflicted
@@ -548,6 +566,10 @@ an action of its own for it, named below. Below, only the fields and any extra a
     (`conflictsLeft`), there is nothing to continue: resolving the last file ends them, and
     *Abort* gives them up while any is left
     ([ADR 0071](../adr/0071-the-status-names-why-files-are-conflicted.md))
+  - Model: `ConflictsModel`, the operation and the conflicted files, and the words that name
+    them: `title`, `summary` ("1 conflicted file"), `useOurs` and `useTheirs` ("Use the modified
+    file from main"), `abortButton`, and `continueButton`, which is null where nothing waits to
+    be continued. *Undo*, *Open in command line* and the footer note are texts of the machine
 - `ConflictedFileMenu`
   - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, *Use the modified file from
     {ours}*, *Use the modified file from {theirs}*
@@ -575,6 +597,17 @@ an action of its own for it, named below. Below, only the fields and any extra a
 
 These can be turned off in *Settings › Prompts*. Each has ☐ "Do not show this message again". The
 safe button (Cancel) is the default; the destructive button has the secondary style.
+
+Every dialog that asks before it acts and whose submit carries no choice the core words, these and
+`ConfirmRebaseForcePushDialog`, `AmendRequiresForcePushDialog`, `ConfirmAbortOperationDialog`
+and `PushRejectedDialog`, has the view model `ConfirmModel`. Its `confirmation` holds the
+title, the message, the text of the primary button and `destructive`: whether the primary
+button has the secondary style and Cancel is the default. The message names what the dialog
+acts on: "Are you sure you want to discard the changes to lines 3–5 of app.js?", "Reset main to
+a1 “Initial commit”?", "…delete the tags v1.0 and v1.1?". The model carries no box "Do not show
+this message again": the shell keeps the prompts and sends them with the `settings`
+notification, and nothing saves them
+([ADR 0075](../adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)).
 
 - `ConfirmRemoveRepositoryDialog` (= `RemoveRepositoryDialog`)
   - Setting key: `removingRepositories`
@@ -630,7 +663,8 @@ The dialog has side tabs; Save writes all of them at once.
 
 `WelcomeConfigureGit` (the onboarding on the first run: the name and email of the Git author, with
 *Finish* and *Quit*), `NoRepositoriesView` (blank slate: Create / Clone / Add buttons),
-`AboutDialog` (version, *Check for Updates*, release notes), `InstallCLIResultDialog`,
+`AboutDialog` (version, *Check for Updates*, release notes; the title, the version and the
+button are texts of the machine, and the version is the core's), `InstallCLIResultDialog`,
 `ErrorDialog` (title "Error", message, optional *Open in Terminal* / *Retry*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*), and `UpdateAvailableBanner`.
 

@@ -250,7 +250,19 @@ pub const BranchPickFields = struct {
     branch: ?[]const u8 = null,
 };
 
-pub const MergeOrSquash = enum { merge, squash };
+/// How the merge dialog brings the branch in.
+pub const MergeOrSquash = enum {
+    merge,
+    squash,
+
+    /// The choice of the split button, and the primary button while it is chosen.
+    pub fn text(choice: MergeOrSquash) []const u8 {
+        return switch (choice) {
+            .merge => "Create a merge commit",
+            .squash => "Squash and merge",
+        };
+    }
+};
 
 pub const MergeFields = struct {
     branch: ?[]const u8 = null,
@@ -652,7 +664,20 @@ pub const MaybeStartPoint = struct {
     startPoint: ?[]const u8 = null,
 };
 
-pub const LeaveOrBring = enum { leave, bring };
+/// Where the changes go when the branch is switched: they stay on the
+/// branch, stashed, or come along.
+pub const LeaveOrBring = enum {
+    leave,
+    bring,
+
+    /// The choice without the branches it names, which the dialog's model words.
+    pub fn text(choice: LeaveOrBring) []const u8 {
+        return switch (choice) {
+            .leave => "Leave my changes",
+            .bring => "Bring my changes",
+        };
+    }
+};
 
 pub const SwitchBranchChoice = struct {
     changes: LeaveOrBring,
@@ -668,10 +693,106 @@ pub const MergeParams = struct {
     mergeOrSquash: ?MergeOrSquash = null,
 };
 
+/// The view model of a dialog with a form. The label of a field is the
+/// text `<Form>_<field>` of the machine.
+pub const FormDialogModel = struct {
+    notice: ?Notice = null,
+    title: []const u8,
+    /// The text of the primary button, which submits the form.
+    primary: []const u8,
+    /// What the dialog says beside its fields, such as where a new branch
+    /// starts; null for nothing.
+    explanation: ?[]const u8 = null,
+};
+
+/// The view model of a dialog that picks a branch: to merge into the current
+/// one, to rebase it onto, or to pick a commit onto.
+pub const BranchPickModel = struct {
+    notice: ?Notice = null,
+    /// "Merge into main".
+    title: []const u8,
+    /// The text of the primary button, which submits the form.
+    primary: []const u8,
+    /// The branches to pick from: every branch but the current one.
+    branches: []const []const u8,
+    /// What a submit does with the branch picked: "This will merge
+    /// feature-x into main". Null while no branch to pick is picked.
+    status: ?[]const u8 = null,
+};
+
+/// What a dialog that asks before it acts says, and how its primary button
+/// looks. Cancel is the shell's word.
+pub const Confirmation = struct {
+    title: []const u8,
+    /// What the dialog asks or warns of, with what it names in it: a path,
+    /// lines, a commit, a tag, a worktree, a branch or the operation.
+    message: []const u8,
+    /// The text of the primary button, which submits.
+    primary: []const u8,
+    /// The primary button destroys something: it has the secondary style,
+    /// and Cancel is the default button. Otherwise the primary button is.
+    destructive: bool,
+};
+
+/// The view model of a dialog that asks before it acts, and whose submit
+/// carries no choice the core words. The submit of `RemoveRepositoryDialog`
+/// carries whether the repository goes to the trash, a box the shell words,
+/// since it names the trash of its platform.
+pub const ConfirmModel = struct {
+    notice: ?Notice = null,
+    confirmation: Confirmation,
+};
+
+/// The view model of the dialog that deletes a branch.
+pub const DeleteBranchModel = struct {
+    notice: ?Notice = null,
+    confirmation: Confirmation,
+    /// The remote has a branch of the name: only then the dialog shows the
+    /// box whose state the submit carries as `deleteRemote`.
+    remoteBranchExists: bool,
+    /// The text of that box.
+    deleteRemote: []const u8,
+};
+
+/// A choice of the dialog that switches branches with changes, in words
+/// that name the branches.
+pub const LeaveOrBringChoice = struct {
+    changes: LeaveOrBring,
+    /// "Leave my changes on main", "Bring my changes to feature-x".
+    text: []const u8,
+};
+
+/// The view model of the dialog that asks where the changes go when the
+/// branch is switched.
+pub const SwitchBranchModel = struct {
+    notice: ?Notice = null,
+    confirmation: Confirmation,
+    /// What the submit can carry as `changes`, in the order the dialog
+    /// offers them; the first is chosen when it opens.
+    changes: []const LeaveOrBringChoice,
+};
+
+/// The view model of the conflicts dialog: the conflicted files, and the
+/// words that name the operation and its sides.
 pub const ConflictsModel = struct {
     notice: ?Notice = null,
     operation: ?Operation = null,
+    /// The files that are still conflicted, a row each.
     conflicts: ?[]const []const u8 = null,
+    /// "Resolve conflicts before Merge".
+    title: []const u8,
+    /// How many files are left: "2 conflicted files", "All conflicted files
+    /// have been resolved".
+    summary: []const u8,
+    /// The items of a row's menu that resolve the file with one side:
+    /// "Use the modified file from main".
+    useOurs: []const u8,
+    useTheirs: []const u8,
+    /// The button that aborts: "Abort Merge".
+    abortButton: []const u8,
+    /// The button that continues: "Continue Merge"; null where nothing waits
+    /// to be continued.
+    continueButton: ?[]const u8 = null,
 };
 
 pub const DiscardParams = struct {

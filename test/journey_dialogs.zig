@@ -190,6 +190,251 @@ test "every view has a view model, and a view with a form holds its values while
     }
 }
 
+/// A confirmation, the params it opens with, and what it says.
+fn Asks(comptime view: M.View) type {
+    return struct {
+        params: M.ViewParamsOf(view),
+        title: []const u8,
+        message: []const u8,
+        primary: []const u8,
+        destructive: bool,
+    };
+}
+
+fn asks(comptime view: M.View, params: M.ViewParamsOf(view), words: [3][]const u8, destructive: bool) Asks(view) {
+    return .{
+        .params = params,
+        .title = words[0],
+        .message = words[1],
+        .primary = words[2],
+        .destructive = destructive,
+    };
+}
+
+test "every confirmation says what it asks, names what it acts on and whether it destroys it" {
+    const tagged: []const t.CommitInfo = &.{
+        .{ .sha = "b2c3d4e5f6", .summary = "Add app.js", .pushed = true, .tags = &.{ "v1.0", "v1.1" } },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = tagged, .operation = .merge }) });
+    const discard = "Are you sure you want to discard ";
+    const lines: t.DiscardParams = .{ .path = "app.js", .from = 3, .to = 5 };
+    const table = .{
+        .{ .ConfirmDiscardChangesDialog, asks(.ConfirmDiscardChangesDialog, .{ .path = "app.js" }, .{
+            "Discard Changes", discard ++ "all changes to app.js?", "Discard Changes",
+        }, true) },
+        .{ .ConfirmDiscardChangesDialog, asks(.ConfirmDiscardChangesDialog, lines, .{
+            "Discard Changes",
+            discard ++ "the changes to lines 3\u{2013}5 of app.js?",
+            "Discard Changes",
+        }, true) },
+        .{ .ConfirmDiscardChangesDialog, asks(.ConfirmDiscardChangesDialog, .{
+            .path = "app.js",
+            .from = 4,
+            .to = 4,
+            .wholeHunk = true,
+        }, .{
+            "Discard Changes", discard ++ "the changes of the hunk at line 4 of app.js?", "Discard Changes",
+        }, true) },
+        .{ .ConfirmDiscardAllChangesDialog, asks(.ConfirmDiscardAllChangesDialog, {}, .{
+            "Discard All Changes", discard ++ "all changes to 2 files in demo?", "Discard All Changes",
+        }, true) },
+        .{ .ConfirmDiscardStashDialog, asks(.ConfirmDiscardStashDialog, {}, .{
+            "Discard Stash", discard ++ "the stash of main? Its changes are lost.", "Discard",
+        }, true) },
+        .{ .ConfirmCheckoutCommitDialog, asks(.ConfirmCheckoutCommitDialog, .{ .sha = "a1" }, .{
+            "Checkout Commit",
+            "Checking out a1 \u{201c}Initial commit\u{201d} leaves you on no branch. Commits you make there " ++
+                "belong to no branch until you create one.",
+            "Checkout commit",
+        }, false) },
+        .{ .ConfirmForcePushDialog, asks(.ConfirmForcePushDialog, {}, .{
+            "Are you sure you want to force push?",
+            "A force push rewrites the history of main on the remote. Anyone who has its commits will need to " ++
+                "reset their branch to match it.",
+            "I'm sure",
+        }, true) },
+        .{ .ConfirmUndoCommitDialog, asks(.ConfirmUndoCommitDialog, {}, .{
+            "Undo Commit",
+            "Undo the commit \u{201c}Add app.js\u{201d}? Its changes stay in your files, and its summary goes back " ++
+                "into the commit message.",
+            "Undo",
+        }, false) },
+        .{ .ConfirmRemoveWorktreeDialog, asks(.ConfirmRemoveWorktreeDialog, .{ .worktree = "/r/demo-review" }, .{
+            "Remove Worktree",
+            "Are you sure you want to remove the worktree at /r/demo-review? Its folder is deleted, with any " ++
+                "changes in it.",
+            "Remove",
+        }, true) },
+        .{ .ConfirmCommitFilteredChangesDialog, asks(.ConfirmCommitFilteredChangesDialog, {}, .{
+            "Commit Hidden Changes",
+            "Some of the 2 files this commit includes are hidden by the filter. Commit them all to main?",
+            "Commit",
+        }, false) },
+        .{ .ConfirmResetToCommitDialog, asks(.ConfirmResetToCommitDialog, .{ .sha = "a1" }, .{
+            "Reset to Commit",
+            "Reset main to a1 \u{201c}Initial commit\u{201d}? The commits after it are undone, and their changes " ++
+                "stay in your files.",
+            "Reset",
+        }, true) },
+        .{ .ConfirmDeleteTagDialog, asks(.ConfirmDeleteTagDialog, .{ .sha = "b2c3d4e5f6" }, .{
+            "Delete Tags", "Are you sure you want to delete the tags v1.0 and v1.1?", "Delete",
+        }, true) },
+        .{ .ConfirmRebaseForcePushDialog, asks(.ConfirmRebaseForcePushDialog, {}, .{
+            "Rebase will require force push",
+            "main is on the remote. Rebasing it rewrites its commits, so you will need to force push it afterwards.",
+            "Begin rebase",
+        }, false) },
+        .{ .AmendRequiresForcePushDialog, asks(.AmendRequiresForcePushDialog, {}, .{
+            "Amend Will Require Force Push",
+            "The last commit of main is on the remote already. If you amend it, you will need to force push the " ++
+                "branch, which rewrites its history there.",
+            "Begin Amend",
+        }, false) },
+        .{ .PushRejectedDialog, asks(.PushRejectedDialog, {}, .{
+            "Newer Commits on Remote",
+            "The remote has commits that main doesn't have. Fetch them, then push again.",
+            "Fetch",
+        }, false) },
+        .{ .RemoveRepositoryDialog, asks(.RemoveRepositoryDialog, .{}, .{
+            "Remove Repository", "Are you sure you want to remove demo (/r/demo) from GitDesk?", "Remove",
+        }, true) },
+        .{ .ConfirmAbortOperationDialog, asks(.ConfirmAbortOperationDialog, {}, .{
+            "Abort merge",
+            "Aborting the merge puts the branch and its files back as they were before it. What you resolved is lost.",
+            "Abort merge",
+        }, true) },
+    };
+    inline for (table) |row| {
+        const view: M.View = row[0];
+        const expected = row[1];
+        const model = j.app.viewModel(j.arena.allocator(), view, expected.params, &.{});
+        const said = model.confirmation;
+        expectEqualStrings(expected.title, said.title) catch |e| return report(view, e);
+        expectEqualStrings(expected.message, said.message) catch |e| return report(view, e);
+        expectEqualStrings(expected.primary, said.primary) catch |e| return report(view, e);
+        expectEqual(expected.destructive, said.destructive) catch |e| return report(view, e);
+    }
+    // Every view whose model is a confirmation is in the table.
+    inline for (@typeInfo(M.View).@"enum".field_names) |name| {
+        const view = @field(M.View, name);
+        if (M.ViewModelOf(view) != t.ConfirmModel) continue;
+        const listed = inline for (table) |row| {
+            if (row[0] == view) break true;
+        } else false;
+        if (!listed) std.debug.print("{t} is not in the table\n", .{view});
+        try expect(listed);
+    }
+}
+
+fn report(view: M.View, e: anyerror) anyerror {
+    std.debug.print("  the confirmation of {t}\n", .{view});
+    return e;
+}
+
+test "a confirmation reached from a menu names the file it discards, and its submit discards it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"changes.file.discard", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
+    const asked = (try j.shown()).view_model.ConfirmDiscardChangesDialog.confirmation;
+    try expectEqualStrings("Are you sure you want to discard all changes to notes.txt?", asked.message);
+    try expectEqualStrings("Discard Changes", asked.primary);
+    try expect(asked.destructive); // Cancel is the default
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("notes.txt", (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".file.path);
+}
+
+test "every dialog with a form has a title and a primary button, and a label per field" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const table = .{
+        .{ .CreateRepositoryDialog, "Create a New Repository", "Create Repository" },
+        .{ .AddLocalRepositoryDialog, "Add Local Repository", "Add Repository" },
+        .{ .CloneRepositoryDialog, "Clone a Repository", "Clone" },
+        .{ .RepositorySettingsDialog, "Repository Settings", "Save" },
+        .{ .CreateAliasDialog, "Create Alias", "Create Alias" },
+        .{ .AddWorktreeDialog, "Add Worktree", "Create Worktree" },
+        .{ .CreateBranchDialog, "Create a Branch", "Create Branch" },
+        .{ .RenameBranchDialog, "Rename Branch", "Rename main" },
+        .{ .CreateTagDialog, "Create a Tag", "Create Tag" },
+        .{ .AppSettingsDialog, "Settings", "Save" },
+    };
+    inline for (table) |row| {
+        const view: M.View = row[0];
+        const model = j.app.viewModel(j.arena.allocator(), view, uim.typed.blank(M.ViewParamsOf(view)), &.{});
+        expectEqualStrings(row[1], model.title) catch |e| return report(view, e);
+        expectEqualStrings(row[2], model.primary) catch |e| return report(view, e);
+    }
+    inline for (@typeInfo(M.View).@"enum".field_names) |name| {
+        const view = @field(M.View, name);
+        if (M.ViewModelOf(view) != t.FormDialogModel) continue;
+        const listed = inline for (table) |row| {
+            if (row[0] == view) break true;
+        } else false;
+        if (!listed) std.debug.print("{t} is not in the table\n", .{view});
+        try expect(listed);
+    }
+    // A label is a text of the machine, named as the header names the field.
+    try expectEqualStrings("Initialize this repository with a README", M.texts.CreateRepositoryDialog_readme);
+    try expectEqualStrings("Branch Name", M.texts.AddWorktreeDialog_branch);
+}
+
+test "a dialog with a form says what its fields can't: where a branch starts, what a rename leaves" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.new.open", {});
+    var model = (try j.shown()).view_model.CreateBranchDialog;
+    const based = "Your new branch will be based on your currently checked out branch (main).";
+    try expectEqualStrings(based, model.explanation.?);
+    j.send(.@"dialog.cancel", {});
+
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.createBranch", .{ .startPoint = "a1" });
+    model = (try j.shown()).view_model.CreateBranchDialog;
+    const from_commit = "Your new branch will be based on the commit a1 \u{201c}Initial commit\u{201d}.";
+    try expectEqualStrings(from_commit, model.explanation.?);
+    j.send(.@"dialog.cancel", {});
+
+    j.send(.@"branch.rename.open", {});
+    model = (try j.shown()).view_model.RenameBranchDialog;
+    try expectEqualStrings("Rename main", model.primary);
+    const kept = "main is on the remote. Renaming it here doesn't rename the branch on the remote.";
+    try expectEqualStrings(kept, model.explanation.?);
+    j.send(.@"dialog.cancel", {});
+
+    j.send(.@"repository.settings.open", {});
+    try expectEqual(null, (try j.shown()).view_model.RepositorySettingsDialog.explanation); // it has a remote
+}
+
+test "the about dialog says the core's version, and the controls that open dialogs have words" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"app.about.open", {});
+    try j.expectStack(&.{ .ChangesView, .AboutDialog });
+    try expect(try j.can(.@"about.checkForUpdates"));
+    try expectEqualStrings("About GitDesk", M.texts.about_title);
+    try expectEqualStrings("Version 0.1", M.texts.about_version); // the core's: it reads nothing of its process
+    try expectEqualStrings("Check for Updates", M.texts.check_for_updates);
+    j.send(.@"dialog.cancel", {});
+    // The tabs, and the controls of the changes view and the menus that open a dialog.
+    try expectEqualStrings("Changes", M.texts.changes);
+    try expectEqualStrings("History", M.texts.history);
+    try expectEqualStrings("Undo", M.texts.undo);
+    try expectEqualStrings("New Branch\u{2026}", M.texts.new_branch_ellipsis);
+    try expectEqualStrings("Discard All Changes\u{2026}", M.texts.discard_all_changes_ellipsis);
+    try expectEqualStrings("Open in Terminal", M.texts.open_in_terminal);
+    try expectEqualStrings("Grant permission", M.texts.grant_permission);
+    try expectEqualStrings("Edit your global Git config file", M.texts.edit_git_config);
+    j.send(.@"changes.discardAll", {});
+    const asked = (try j.shown()).view_model.ConfirmDiscardAllChangesDialog.confirmation;
+    try expectEqualStrings("Discard All Changes", asked.title);
+}
+
 /// The request of the last action, which opens something outside GitDesk.
 fn opened(j: *Journey) !t.OpenRequest {
     const request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";

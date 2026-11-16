@@ -483,15 +483,27 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 - **Words** ([ADR 0058](adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
-  labels, placeholders and buttons of the views, the items of the menu of a changed file
-  that are the app's own and the diff settings. A case of an enum or a union has its text
+  labels, placeholders and buttons of the views, the tabs, the items of the menu of a changed
+  file that are the app's own, the diff settings, and the controls that open a dialog. A case of an enum or a union has its text
   (`DiffArea.text`, `Layout.text`). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
   commit just made, the banner of an operation that waits ("Resolve 2 conflicted files to
   continue the merge"), the item of a file's menu that ignores its extension ("Ignore All *.txt
   Files (Add to .gitignore)") and a notice, which the view model carries, the cause of a failure of the
   platform, which the error carries, and what a call in flight
-  is doing, which its entry in the event's `running` carries. The shell keeps the words of its platform: the
+  is doing, which its entry in the event's `running` carries. A dialog of a kind that many
+  views share carries all its words in the model of that kind, so one piece of code draws them
+  all ([ADR 0075](adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)): a dialog that
+  asks before it acts has a `ConfirmModel`, whose `confirmation` holds the title, the message
+  with what it names, the text of the primary button and whether that button is `destructive`;
+  `DeleteBranchModel` and `SwitchBranchModel` add the words of the choice their submit carries.
+  A dialog with a form has a `FormDialogModel` (title, primary button, explanation), one that
+  picks a branch a `BranchPickModel` (also the branches to pick from and what a submit does with
+  the one picked), and the label of each field is the text `GD_TEXT_<Form>_<field>`, named as
+  the header names the field. `ConflictsModel` words the title, the count of the files, the
+  items that take one side and the buttons, by the operation and the branch. The version the
+  about dialog shows is the core's text `about_version`.
+  The shell keeps the words of its platform: the
   app and Edit menus, Finder and the default program in the file menu, the standard buttons
   (OK, Cancel, Choose…) and its alerts when the core can't start or stops. It also says that a
   view is not built yet, with the name of its id. An effect that failed it reports with an error

@@ -30,6 +30,7 @@ const files = [_]check.File{
     file("texts.zig", .machine),
     file("app.zig", .app),
     file("app/check.zig", .app),
+    file("app/dialogs.zig", .app),
     file("app/diffs.zig", .app),
     file("app/forms.zig", .app),
     file("app/held.zig", .app),

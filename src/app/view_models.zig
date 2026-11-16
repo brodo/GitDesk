@@ -9,6 +9,7 @@ const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const diffs = @import("diffs.zig");
 const texts = @import("texts.zig");
+const dialogs = @import("dialogs.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -23,7 +24,14 @@ pub fn of(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app
         .ChangedFileContextMenu => .{
             .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
         },
-        else => content(Model, a, app),
+        else => switch (Model) {
+            t.ConfirmModel => .{ .confirmation = dialogs.confirmation(a, view, params, app) },
+            t.DeleteBranchModel => dialogs.deleteBranch(a, params, app),
+            t.SwitchBranchModel => dialogs.switchBranch(a, params, app),
+            t.FormDialogModel => dialogs.formDialog(a, view, params, app),
+            t.BranchPickModel => dialogs.branchPick(a, view, params, app),
+            else => content(Model, a, app),
+        },
     };
     model.notice = if (app.notice.get()) |failure| .{ .text = failure.text } else null;
     return model;
@@ -36,7 +44,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App) Model {
         t.HistoryModel => history(app),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
         t.BranchListModel => .{ .branches = branches(a, app) },
-        t.ConflictsModel => .{ .operation = app.st().operation, .conflicts = app.st().conflicts },
+        t.ConflictsModel => texts.conflictsDialog(a, app.st().operation, app.st().branch, app.st().conflicts),
         t.StashModel => .{ .branch = app.st().branch, .hasStash = app.st().stash },
         t.DiffSettingsModel => diffSettings(a, app),
         else => .{},
