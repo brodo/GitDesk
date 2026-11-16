@@ -8,9 +8,10 @@ out of step with the model, and a seed of the simulation would no longer replay.
 The runtime calls the reading hooks on a `*const` app core, and `App.of` refuses, at compile
 time, an app core whose reading hook takes a pointer it can write through:
 
-- **The reading hooks** are `state`, `viewModel`, `validate`, `doing`, `slice` and `subject`.
-  Their first parameter is `*const T`, or `T` by value.
-- **The other hooks** change the model and keep `*T`: `prepare`, `step`, `applyError`, `edit`,
+- **The reading hooks** are `state`, `prepare`, `viewModel`, `validate`, `doing`, `slice` and
+  `subject`. Their first parameter is `*const T`, or `T` by value. `prepare` is one of them
+  since [ADR 0079](0079-prepare-only-reads-and-a-call-changes-the-model-in-its-first-step.md).
+- **The other hooks** change the model and keep `*T`: `step`, `applyError`, `edit`,
   `onProgress`, `onExternal`, `onOpen` and `onClose`.
 - **The error** names the hook and what it must take, such as
   `App.viewModel must take *const App: it only reads`.

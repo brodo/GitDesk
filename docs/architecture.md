@@ -53,6 +53,10 @@ The cycle is the library's. What GitDesk adds:
   checked values of the form that was submitted, the branch, sha or path the params stand for,
   the path a folder and a name make (§7.3). Every step reads it to make the request of its
   effect, so no step reads a model that changed while the call ran. No executor gets it.
+  `prepare` changes nothing: what a call changes when it starts, such as the file it selects,
+  its first step changes (`started` in `app/steps.zig`). A call that waits for another of its
+  repository starts once that one ends, so its first step checks the request against the model
+  as it is then ([ADR 0079](adr/0079-prepare-only-reads-and-a-call-changes-the-model-in-its-first-step.md)).
 - **The status after every operation.** An operation that changes a repository ends with
   `Git.Status`, a fresh **status snapshot**, the way GitHub Desktop re-reads `git status` after
   each operation.
@@ -215,8 +219,9 @@ The library's rule, applied to GitDesk:
   - Why: Conditions and operations read them
 - Selection: the file, commits, compare branch
   - Owner: core
-  - Why: Operations act on it. A file is selected when its diff is asked for, not when the diff
-    arrives, so its row is highlighted at once
+  - Why: Operations act on it. A file is selected when the call that loads its diff starts, not
+    when the diff arrives, so its row is highlighted before the diff is read. A call that waits
+    for another of its repository, such as a push, starts once that one ends
 - Settings, last repository, recent branches
   - Owner: core
   - Why: They survive restarts
@@ -586,11 +591,13 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   hands `failed`, which `applyError` also calls, its call as the other hooks get it,
   `call.read()`
   ([ADR 0067](adr/0067-the-call-of-a-step-has-its-request-and-reads-as-the-call-of-the-other-hooks.md)).
-- **The hooks that only read take `*const App`**: `state`, `viewModel`, `validate`, `doing`,
-  `slice` and `subject`, and the functions they call, down to the view models of
-  `app/view_models.zig` and the checks of `app/forms.zig`. The forms are read through
+- **The hooks that only read take `*const App`**: `state`, `prepare`, `viewModel`, `validate`,
+  `doing`, `slice` and `subject`, and the functions they call, down to the request builders of
+  `app/requests.zig`, the view models of `app/view_models.zig` and the checks of
+  `app/forms.zig`, and `App.dropped`, which the steps ask. The forms are read through
   `FormStore.get`. What is worth keeping is kept by a hook that changes the model, such as
-  `step` ([ADR 0062](adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md)).
+  `step` ([ADR 0062](adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md),
+  [ADR 0079](adr/0079-prepare-only-reads-and-a-call-changes-the-model-in-its-first-step.md)).
 - **Which action led to an operation** is `call.action`, an enum of the actions that can
   reach that operation. The request builders and the steps switch over it without an `else`,
   so an action that newly reaches an operation doesn't compile until it is handled.
@@ -669,7 +676,9 @@ none crosses as JSON text.
   (`src/types.zig`). Status snapshots carry only the first page, which the executor reads with
   it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as
   long as that first page is unchanged. A new commit shifts every page, so loading starts over,
-  and a page that is still loading then is dropped.
+  and a page that is still loading then is dropped. A page whose call waited for another of the
+  repository continues the history if, when its call starts, it asks for what follows the
+  commits loaded then; otherwise it is dropped.
 - **A page is followed by a status.** If that status starts the history over, the page
   continues a history that is gone, and loading starts over from the first page.
 - **Diffs.** Why: [ADR 0043](adr/0043-a-diff-is-hunks-of-lines-and-a-view-lists-rows.md). A

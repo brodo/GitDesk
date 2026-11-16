@@ -1,4 +1,5 @@
-//! The request builders: what `prepare` makes of a call, once. A request has
+//! The request builders: what `prepare` makes of a call, once, from a model
+//! they only read (ADR 0079). A request has
 //! the type its operation names, and is allocated in the arena of the call,
 //! since the model may change while the call runs.
 //!
@@ -21,7 +22,7 @@ const must = uim.must;
 /// The request of a call of `op`. It holds what its steps need beside the
 /// repository of the subject: the checked values of a form, and what the
 /// call's params and payload name, as the values they stand for.
-pub fn build(a: Allocator, comptime op: M.Operation, app: *App, call: Rt.Call(op)) Rt.Prepared(op) {
+pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.Call(op)) Rt.Prepared(op) {
     const p = call.params;
     const request: M.OpRequestOf(op) = switch (op) {
         // A remote operation acts on the branch that is current when it is made.
@@ -189,7 +190,7 @@ fn cannot(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
 
 /// Whether the last commit has the file at `path`, as the status the model
 /// holds says: a new file is in none.
-fn committed(app: *App, path: []const u8) bool {
+fn committed(app: *const App, path: []const u8) bool {
     const s = app.st();
     if (s.totalCommits == 0) return false;
     for (s.changes) |change| if (core.eql(change.path, path)) return change.kind != .new;
@@ -201,13 +202,13 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 }
 
 /// The sha of HEAD, if the repository has a commit.
-fn head(app: *App) ?[]const u8 {
+fn head(app: *const App) ?[]const u8 {
     const commits = app.st().commits;
     return if (commits.len != 0) commits[0].sha else null;
 }
 
 /// The tags of the commit `sha`, or of the commit of the open CommitContextMenu; null if it has none.
-fn tagsOf(a: Allocator, app: *App, sha: ?[]const u8) ?[]const []const u8 {
+fn tagsOf(a: Allocator, app: *const App, sha: ?[]const u8) ?[]const []const u8 {
     const wanted = sha orelse app.selection.commit.get() orelse return null;
     for (app.loadedCommits()) |known| {
         if (!core.eql(known.sha, wanted)) continue;
@@ -226,7 +227,7 @@ fn currentWithout(app: *const App, removed: []const u8) ?[]const u8 {
 
 /// The commits to pick and the branch to pick them onto: what the dialog
 /// holds, or what a drag dropped on a branch.
-fn cherryPick(a: Allocator, app: *App, call: Rt.Call(.@"Op.CherryPick")) Rt.Prepared(.@"Op.CherryPick") {
+fn cherryPick(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CherryPick")) Rt.Prepared(.@"Op.CherryPick") {
     const op = .@"Op.CherryPick";
     const no_branch: Rt.Prepared(op) = .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } };
     const p = call.params;
@@ -276,7 +277,7 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
 fn external(
     a: Allocator,
     comptime op: M.Operation,
-    app: *App,
+    app: *const App,
     opened: Opened,
     p: t.OpenExternalParams,
 ) Rt.Prepared(op) {
@@ -296,7 +297,7 @@ fn external(
 }
 
 /// What a copy action puts on the clipboard.
-fn clipboardText(a: Allocator, app: *App, call: Rt.Call(.@"Op.CopyToClipboard")) []const u8 {
+fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipboard")) []const u8 {
     const p = call.params;
     const repository = p.repository orelse app.current.get() orelse "";
     return dupe(a, switch (call.action) {
@@ -324,19 +325,19 @@ fn text(a: Allocator, value: ?[]const u8) []const u8 {
 }
 
 /// The values of `form`, or those it starts with if it is not open.
-fn formValues(comptime form: M.Form, app: *App) M.FieldsOf(form) {
+fn formValues(comptime form: M.Form, app: *const App) M.FieldsOf(form) {
     return app.forms.get(form) orelse uim.FormStore(M).initial(form);
 }
 
 /// The branch to check out: the one picked in the UI, or the one
 /// Op.CreateBranch just created, which continues with the checkout.
-fn checkoutTarget(a: Allocator, app: *App, picked: ?[]const u8) []const u8 {
+fn checkoutTarget(a: Allocator, app: *const App, picked: ?[]const u8) []const u8 {
     return dupe(a, picked orelse app.created_branch.get() orelse app.st().branch);
 }
 
 /// What to merge into the current branch: the compared branch, the default
 /// branch, or what the merge dialog holds.
-fn merge(a: Allocator, app: *App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op.Merge") {
+fn merge(a: Allocator, app: *const App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op.Merge") {
     switch (call.action) {
         .@"compare.merge" => {
             const branch = app.history.compare_branch.get() orelse
@@ -358,17 +359,13 @@ fn merge(a: Allocator, app: *App, call: Rt.Call(.@"Op.Merge")) Rt.Prepared(.@"Op
     } };
 }
 
-/// The diff to load. A file the user selects is selected at once, before
-/// its diff arrives, so its row is highlighted without waiting; so are the
-/// commits of the history, which the diff of a file of theirs is asked with.
-fn loadDiff(a: Allocator, app: *App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared(.@"Op.LoadDiff") {
+/// The diff to load. The call selects its file, or its commits, when it
+/// starts (steps.zig).
+fn loadDiff(a: Allocator, app: *const App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared(.@"Op.LoadDiff") {
     const op = .@"Op.LoadDiff";
     const p = call.params;
-    const selection = &app.selection;
     const of: core.FileOf, const path = switch (call.action) {
         .@"commit.select" => |picked| {
-            app.clearFileSelection();
-            selection.commits.set(app.gpa, picked.shas);
             return .{ .request = .{ .plain = .{ .commits = .{ .shas = uim.typed.clone(a, picked.shas) } } } };
         },
         .@"diff.expandWholeFile" => return .{ .request = .{ .wholeFile = shownDiff(a, app) } },
@@ -382,14 +379,11 @@ fn loadDiff(a: Allocator, app: *App, call: Rt.Call(.@"Op.LoadDiff")) Rt.Prepared
         .@"stashFile.select" => |file| .{ .stash, file.path },
         .@"changes.file.select" => |file| .{ .working, file.path },
     };
-    app.clearFileSelection();
-    selection.file.set(app.gpa, path);
-    selection.file_of = of;
     return .{ .request = .{ .plain = diffOf(a, app, of, path) } };
 }
 
 /// The diff of the file `path` of `of`; a file of commits is one of the selected commits.
-fn diffOf(a: Allocator, app: *App, of: core.FileOf, path: []const u8) t.DiffOf {
+fn diffOf(a: Allocator, app: *const App, of: core.FileOf, path: []const u8) t.DiffOf {
     return switch (of) {
         .working => .{ .working = .{ .path = dupe(a, path) } },
         .stash => .{ .stash = .{ .path = dupe(a, path) } },
@@ -402,7 +396,7 @@ fn diffOf(a: Allocator, app: *App, of: core.FileOf, path: []const u8) t.DiffOf {
 
 /// The diff that is shown: of the selected file, or of the selected commits
 /// if no file is selected.
-fn shownDiff(a: Allocator, app: *App) t.DiffOf {
+fn shownDiff(a: Allocator, app: *const App) t.DiffOf {
     const selection = &app.selection;
     const path = selection.file.get() orelse
         return .{ .commits = .{ .shas = uim.typed.clone(a, selection.commits.get() orelse &.{}) } };
@@ -411,7 +405,7 @@ fn shownDiff(a: Allocator, app: *App) t.DiffOf {
 
 /// The request that loads the diff of the working tree that is shown, as
 /// it is shown: with the lines it was expanded to. Null if none is shown.
-fn shownWorkingDiff(a: Allocator, app: *App) ?t.DiffRequest {
+fn shownWorkingDiff(a: Allocator, app: *const App) ?t.DiffRequest {
     const selection = &app.selection;
     if (!selection.diff_shown or selection.file_of != .working) return null;
     const path = selection.file.get() orelse return null;
@@ -425,7 +419,7 @@ fn shownWorkingDiff(a: Allocator, app: *App) ?t.DiffRequest {
 }
 
 /// The changed files the next commit includes.
-fn includedPaths(a: Allocator, app: *App) []const []const u8 {
+fn includedPaths(a: Allocator, app: *const App) []const []const u8 {
     var paths: std.ArrayList([]const u8) = .empty;
     for (app.st().changes) |change| {
         if (!app.isExcluded(change.path)) must(paths.append(a, dupe(a, change.path)));
@@ -434,7 +428,7 @@ fn includedPaths(a: Allocator, app: *App) []const []const u8 {
 }
 
 /// A commit, or the amended last commit, from the commit form and the files that are included.
-fn commit(a: Allocator, app: *App) t.CommitRequest {
+fn commit(a: Allocator, app: *const App) t.CommitRequest {
     const message = app.forms.get(.CommitMessageForm).?;
     var options: std.ArrayList(t.CommitFlag) = .empty;
     if (app.bypass_hooks) must(options.append(a, .bypassHooks));

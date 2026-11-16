@@ -394,6 +394,23 @@ test "the latest file selection wins" {
     try j.expectRunning(&.{});
 }
 
+test "a file selected during a push is selected when its call starts" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    j.send(.@"remote.push", {});
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try expectEqual(.waiting, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
+    // The push holds the repository: the call has not started, and nothing is selected yet.
+    try expectEqual(null, j.state().selection.file);
+    try expect(!(try j.shown()).view_model.ChangesView.files.?[1].selected);
+
+    try j.finishWith(.@"Op.Push", j.status(.{}));
+    try expectEqualStrings("notes.txt", j.state().selection.file.?);
+    try expect((try j.shown()).view_model.ChangesView.files.?[1].selected);
+    try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
+}
+
 test "a diff that can't be loaded is a notice, not a dialog" {
     const j = try Journey.start(.{});
     defer j.destroy();

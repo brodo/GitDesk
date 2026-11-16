@@ -57,13 +57,21 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **Points the exploration's budget leaves out.** 12 points of `unreached` in
-  `test/simulation_test.zig` are reachable as far as anyone knows: copying a tag from a
-  worktree's context menu, amending a commit, a prompt to undo a commit or to remove a
-  worktree that is turned off, a revert and a reset to a commit that end with a result, and
-  a form that turns invalid under the dialog that confirms a rebase, or a commit of changes
-  the filter hides. The seed of the test, 2, reaches 1399 of the 1411 points; seeds 1 to 8
-  reach 1392 to 1402, 1397 on average
+- [ ] **A file selected behind a running call is highlighted late.** `Op.LoadDiff` selects its
+  file, or its commits, in its first step
+  ([ADR 0079](docs/adr/0079-prepare-only-reads-and-a-call-changes-the-model-in-its-first-step.md)).
+  While another call of the repository runs, such as a fetch, the call waits, and the row is
+  highlighted only once that one ends. An operation without a subject and without effects
+  that selects, followed by `Op.LoadDiff`, would highlight it at once.
+- [ ] **`compare_abandoned` may be redundant.** A newer call of `Op.LoadCompare` replaces the
+  older one, which then takes no step, so nothing seems left for the flag to drop.
+- [ ] **Points the exploration's budget leaves out.** 17 points of `unreached` in
+  `test/simulation_test.zig` are reachable as far as anyone knows: pulling, force pushing
+  and copying a tag from a worktree's context menu, amending a commit, a prompt to check out
+  a commit, to undo one or to remove a worktree that is turned off, a file written, a commit
+  checked out and a reset that end with a result, a file that can't be restored, a revert
+  that conflicts, and a form that turns invalid under the dialog that confirms a rebase. The
+  seed of the test, 2, reaches 1394 of the 1411 points
   ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
   They need their condition and something more, so weighing a prefix by the condition alone
   doesn't reach them. Which of them a round reaches changes with any change to the app core,
@@ -257,6 +265,9 @@ below them.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
+- [ ] **A call that waits says nothing of what it is for** (open). `running` holds the
+  operation and the progress of a call, not its request or its action, so a view model can't
+  show what a waiting call is about to change, such as the file it will select.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

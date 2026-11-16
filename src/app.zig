@@ -97,11 +97,13 @@ pub const HistoryModel = struct {
     commits: Held([]const t.CommitInfo) = .{},
     total: u32 = 0,
     /// The page that is loading continues a history that is gone. Only the
-    /// latest request of a concurrent operation is in flight, so one flag
-    /// says it of the one there is; the next request clears it.
+    /// latest call of a concurrent operation is in flight, so one flag says
+    /// it of the one there is. A call sets it when it starts: its page
+    /// continues the commits loaded then if it asks for what follows them.
     page_abandoned: bool = false,
     comparing: bool = false,
-    /// The comparison that is loading was cleared since.
+    /// The comparison that is loading was cleared since. A call that loads
+    /// one clears it when it starts.
     compare_abandoned: bool = false,
     compare_branch: Held([]const u8) = .{},
     tab: t.CompareTab = .behind,
@@ -387,18 +389,13 @@ pub const App = struct {
 
     // ---- hooks: a call's request, and what it acts on ----
 
-    pub fn prepare(app: *App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
+    /// The request of a call, made from the model, which stays as it is: what a
+    /// call changes when it starts, its first step changes (ADR 0079).
+    pub fn prepare(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) Rt.Prepared(op) {
         if (check.problem(call.action) orelse check.problem(call.params)) |why|
             return .{ .fail = .{ .name = .@"Input.Invalid", .cause = why } };
         if (app.recheck(a, op, call.form)) |invalid| return .{ .fail = invalid };
-        const prepared = requests.build(a, op, app, call);
-        // What is loading from now on was asked for as the model is now.
-        if (prepared == .request) switch (op) {
-            .@"Op.LoadHistory" => app.history.page_abandoned = false,
-            .@"Op.LoadCompare" => app.history.compare_abandoned = false,
-            else => {},
-        };
-        return prepared;
+        return requests.build(a, op, app, call);
     }
 
     /// A call acts on the repository that was current when it was made, if
@@ -421,7 +418,7 @@ pub const App = struct {
     /// one, or what it was for has since been given up. The operations that
     /// change the current repository, and those of git's global config, are
     /// exempt from the first. `made_for` is the subject of the call.
-    pub fn dropped(app: *App, comptime op: M.Operation, made_for: ?t.Subject) bool {
+    pub fn dropped(app: *const App, comptime op: M.Operation, made_for: ?t.Subject) bool {
         const about = made_for orelse return false;
         switch (op) {
             .@"Op.LoadHistory" => if (app.history.page_abandoned) return true,

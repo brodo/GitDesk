@@ -32,7 +32,10 @@ pub const Kept = gitdesk.Kept;
 
 /// The next step of a call of `op`, once `last` ended (null for the first).
 pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
-    const ended = last orelse return first(op, call);
+    const ended = last orelse {
+        started(app, op, call);
+        return first(op, call);
+    };
     switch (ended) {
         inline else => |outcome, tag| {
             const effect = @field(M.Effect, @tagName(tag));
@@ -45,6 +48,42 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
             }
         },
     }
+}
+
+/// What a call changes in the model when it starts, at its first step. A call
+/// that waits for one of its subject starts once its turn comes, so the model
+/// may have changed since its request was made (ADR 0079).
+fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
+    switch (op) {
+        // The page continues the history if it asks for what follows the commits loaded now.
+        .@"Op.LoadHistory" => app.history.page_abandoned = call.request.offset != app.loadedCommits().len,
+        // What is loading from now on was asked for as the model is now: no call of the
+        // comparison older than this one takes a step after it.
+        .@"Op.LoadCompare" => app.history.compare_abandoned = false,
+        .@"Op.LoadDiff" => selectDiff(app, call),
+        else => {},
+    }
+}
+
+/// A file the user selects is selected when its call starts, before its diff
+/// arrives, so its row is highlighted without waiting for it; so are the
+/// commits of the history, which the diff of a file of theirs is asked with.
+fn selectDiff(app: *App, call: Rt.StepCall(.@"Op.LoadDiff")) void {
+    const selection = &app.selection;
+    const of: core.FileOf, const path = switch (call.action) {
+        .@"commit.select" => |picked| {
+            app.clearFileSelection();
+            selection.commits.set(app.gpa, picked.shas);
+            return;
+        },
+        .@"diff.expandWholeFile", .@"diff.expand" => return,
+        .@"commitFile.select" => |file| .{ .commit, file.path },
+        .@"stashFile.select" => |file| .{ .stash, file.path },
+        .@"changes.file.select" => |file| .{ .working, file.path },
+    };
+    app.clearFileSelection();
+    selection.file.set(app.gpa, path);
+    selection.file_of = of;
 }
 
 /// The first step: the first command, or the status, or nothing at all.

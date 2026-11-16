@@ -266,7 +266,7 @@ const EmptyApp = struct {
         return std.mem.zeroes(R.State);
     }
 
-    pub fn prepare(_: *EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) R.Prepared(op) {
+    pub fn prepare(_: *const EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) R.Prepared(op) {
         return .{ .request = uim.typed.blank(g.OpRequestOf(op)) };
     }
 

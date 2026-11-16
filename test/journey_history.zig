@@ -138,6 +138,56 @@ test "a page followed by a status of a history that started over is not kept" {
     try expectEqual(71, (try j.shown()).view_model.HistoryView.commits.?.loaded);
 }
 
+test "a page asked for during a push continues the history as it is when its call starts" {
+    const j = try inLongHistory();
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70, .ahead = 1 }) });
+    j.send(.@"remote.push", {});
+    j.send(.@"history.loadMore", {});
+    const load = try j.idOf(.@"Op.LoadHistory");
+    try expectEqual(50, (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory".offset);
+    try expect(!j.rt.awaits(load)); // the push holds the repository
+    // The push ends with a history that started over: a commit was made meanwhile.
+    try j.finishWith(.@"Op.Push", j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71 }));
+    try expectEqual(50, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+
+    // The call starts now, and its page follows the 50 commits loaded of the new history.
+    try expectEqual(50, (try j.step(.@"Op.LoadHistory", .@"Git.Log")).offset);
+    const page: t.HistoryResult = .{ .commits = commits(j, 21, 1), .total = 71 };
+    const same = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71 });
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, same);
+    try expectEqual(71, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
+    try expectEqualStrings("c22", after[0].commits.sha);
+    try expectEqualStrings("c21", after[1].commits.sha); // no gap
+}
+
+test "a page asked for during a push that left fewer commits loaded is not added" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const long = j.status(.{ .commits = commits(j, 120, 71), .totalCommits = 120, .ahead = 1 });
+    j.notify(.{ .status = long });
+    j.send(.@"view.history", {});
+    j.send(.@"history.loadMore", {});
+    const second: t.HistoryResult = .{ .commits = commits(j, 70, 21), .total = 120 };
+    const unchanged = j.status(.{ .commits = commits(j, 120, 71), .totalCommits = 120, .ahead = 1 });
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = second }, unchanged);
+    try expectEqual(100, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+
+    j.send(.@"remote.push", {});
+    j.send(.@"history.loadMore", {});
+    try expectEqual(100, (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory".offset);
+    // The history starts over while the page waits for the push: 50 commits are loaded, not 100.
+    const started_over = j.status(.{ .commits = commits(j, 121, 72), .totalCommits = 121 });
+    try j.finishWith(.@"Op.Push", started_over);
+    const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 121 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
+    const list = (try j.shown()).view_model.HistoryView.commits.?;
+    try expectEqual(50, list.loaded);
+    try expectEqualStrings("c121", list.items[0].sha);
+    try expect(try j.can(.@"history.loadMore"));
+}
+
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();
