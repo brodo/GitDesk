@@ -22,7 +22,66 @@ pub const machine: uim.Machine = .{
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
     // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts.
     .core_errors = &.{ .@"Form.Invalid", .@"Input.Invalid", .@"Result.Invalid", .@"Git.MergeConflict" },
-    .conditions = conditions,
+    .conditions = &.{
+        .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .notInChangesView, .reads = &.{.view} },
+        .{ .name = .notInHistoryView, .reads = &.{.view} },
+        .{ .name = .hasStashAndNotInStashView, .reads = &.{ .state(.@"repo.hasStash"), .view } },
+        .{ .name = .remoteIdle, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .canFetch, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .canPull, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .canPush, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .remoteDiverged, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .branchUnpublished, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .actsOnNonDefaultBranch, .reads = &.{.state(.@"repo.actsOnDefaultBranch")} },
+        .{ .name = .branchIsNotDefault, .reads = &.{.state(.@"repo.branchIsDefault")} },
+        .{ .name = .hasChanges, .reads = &.{.state(.@"repo.hasChanges")} },
+        .{ .name = .operationInProgress, .reads = &.{.state(.@"repo.operation")} },
+        .{ .name = .hasPath, .reads = &.{.param(.path)} },
+        .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
+        .{ .name = .branchPublished, .reads = &.{.state(.@"repo.branchPublished")} },
+        .{ .name = .commitPushed, .reads = &.{.state(.@"selection.commitPushed")} },
+        .{ .name = .hasSha, .reads = &.{.param(.sha)} },
+        .{ .name = .commitHasTag, .reads = &.{.state(.@"selection.commitHasTag")} },
+        .{ .name = .diffCanExpand, .reads = &.{.state(.@"selection.diffCanExpand")} },
+        .{ .name = .diffShown, .reads = &.{.state(.@"selection.diffShown")} },
+        .{ .name = .canCommit, .reads = &.{
+            .state(.@"repo.amending"),
+            .state(.@"repo.hasIncludedChanges"),
+            .state(.@"repo.allowEmptyCommit"),
+        } },
+        .{ .name = .canUndoCommit, .reads = &.{.state(.@"repo.canUndoCommit")} },
+        .{ .name = .amending, .reads = &.{.state(.@"repo.amending")} },
+        .{ .name = .comparing, .reads = &.{.state(.@"history.comparing")} },
+        .{ .name = .historyHasMore, .reads = &.{.state(.@"history.hasMore")} },
+        .{ .name = .hasStash, .reads = &.{.state(.@"repo.hasStash")} },
+        .{ .name = .commitIsHead, .reads = &.{.state(.@"selection.commitIsHead")} },
+        .{ .name = .commitNotPushed, .reads = &.{.state(.@"selection.commitPushed")} },
+        .{ .name = .commitIsNotHead, .reads = &.{.state(.@"selection.commitIsHead")} },
+        .{ .name = .canContinue, .reads = &.{ .state(.@"repo.operation"), .state(.@"repo.conflictedFiles") } },
+        .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
+        .{ .name = .noRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
+        .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
+            .payload,
+            .state(.@"settings.prompts.committingHiddenChanges"),
+        } },
+        .{ .name = .droppedOnCommitList, .reads = &.{.payload} },
+        .{ .name = .droppedOnCommit, .reads = &.{.payload} },
+        .{ .name = .remoteAhead, .reads = &.{.state(.@"repo.remoteStatus")} },
+        .{ .name = .noChanges, .reads = &.{.state(.@"repo.hasChanges")} },
+        .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
+        .{ .name = .bringsChangesOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
+        .{ .name = .choseToLeaveChanges, .reads = &.{.payload} },
+        .{ .name = .promptsDiscardingChanges, .reads = &.{.state(.@"settings.prompts.discardingChanges")} },
+        .{ .name = .promptsDiscardingStash, .reads = &.{.state(.@"settings.prompts.discardingStash")} },
+        .{ .name = .promptsCheckingOutCommit, .reads = &.{.state(.@"settings.prompts.checkingOutCommit")} },
+        .{ .name = .promptsForcePushing, .reads = &.{.state(.@"settings.prompts.forcePushing")} },
+        .{ .name = .promptsUndoCommit, .reads = &.{.state(.@"settings.prompts.undoCommit")} },
+        .{ .name = .promptsRemovingWorktrees, .reads = &.{.state(.@"settings.prompts.removingWorktrees")} },
+        .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
+        .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{ .state(.@"repo.hasRemote"), .state(.@"repo.remoteStatus") } },
+    },
+    .holds = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
     .notifications = &.{
         .{ .name = .status, .type = t.Status },
@@ -1641,236 +1700,227 @@ pub const Kept = struct {
     candidates: []const []const u8 = &.{},
 };
 
-/// The conditions the machine names. Each takes what it reads, in the order
-/// state, top view, params, payload, error.
+/// The functions of the machine's conditions (`machine.conditions`). Each
+/// takes the variables its condition reads, in their order.
 pub const conditions = struct {
-    /// Does the top view hold the param `name`?
-    fn holds(comptime param: @TypeOf(.name), params: ViewParams) bool {
-        const name = @tagName(param);
-        switch (params) {
-            inline else => |p| {
-                if (@TypeOf(p) == void or !@hasField(@TypeOf(p), name)) return false;
-                const value = @field(p, name);
-                return if (@typeInfo(@TypeOf(value)) == .optional) value != null else true;
-            },
-        }
+    pub fn hasNoRemote(remoteStatus: t.RemoteStatus) bool {
+        return remoteStatus == .noRemote;
     }
 
-    pub fn hasNoRemote(s: *const State) bool {
-        return s.repo.remoteStatus == .noRemote;
-    }
-
-    pub fn notInChangesView(_: *const State, view: View) bool {
+    pub fn notInChangesView(view: View) bool {
         return view != .ChangesView;
     }
 
-    pub fn notInHistoryView(_: *const State, view: View) bool {
+    pub fn notInHistoryView(view: View) bool {
         return view != .HistoryView;
     }
 
-    pub fn hasStashAndNotInStashView(s: *const State, view: View) bool {
-        return s.repo.hasStash and view != .StashView;
+    pub fn hasStashAndNotInStashView(stashed: bool, view: View) bool {
+        return stashed and view != .StashView;
     }
 
-    pub fn remoteIdle(s: *const State) bool {
-        return s.repo.remoteStatus != .busy;
+    pub fn remoteIdle(remoteStatus: t.RemoteStatus) bool {
+        return remoteStatus != .busy;
     }
 
-    pub fn canFetch(s: *const State) bool {
-        return !(s.repo.remoteStatus == .noRemote or s.repo.remoteStatus == .busy);
+    pub fn canFetch(remoteStatus: t.RemoteStatus) bool {
+        return !(remoteStatus == .noRemote or remoteStatus == .busy);
     }
 
-    pub fn canPull(s: *const State) bool {
-        return s.repo.remoteStatus == .behind or s.repo.remoteStatus == .diverged;
+    pub fn canPull(remoteStatus: t.RemoteStatus) bool {
+        return remoteStatus == .behind or remoteStatus == .diverged;
     }
 
-    pub fn canPush(s: *const State) bool {
-        return switch (s.repo.remoteStatus) {
+    pub fn canPush(remoteStatus: t.RemoteStatus) bool {
+        return switch (remoteStatus) {
             .ahead, .unpublishedBranch, .noRemote => true,
             else => false,
         };
     }
 
-    pub fn remoteDiverged(s: *const State) bool {
-        return s.repo.remoteStatus == .diverged;
+    pub fn remoteDiverged(remoteStatus: t.RemoteStatus) bool {
+        return remoteStatus == .diverged;
     }
 
-    pub fn branchUnpublished(s: *const State) bool {
-        return s.repo.remoteStatus == .unpublishedBranch;
+    pub fn branchUnpublished(remoteStatus: t.RemoteStatus) bool {
+        return remoteStatus == .unpublishedBranch;
     }
 
-    pub fn actsOnNonDefaultBranch(s: *const State) bool {
-        return !s.repo.actsOnDefaultBranch;
+    pub fn actsOnNonDefaultBranch(actsOnDefaultBranch: bool) bool {
+        return !actsOnDefaultBranch;
     }
 
-    pub fn branchIsNotDefault(s: *const State) bool {
-        return !s.repo.branchIsDefault;
+    pub fn branchIsNotDefault(branchIsDefault: bool) bool {
+        return !branchIsDefault;
     }
 
-    pub fn hasChanges(s: *const State) bool {
-        return s.repo.hasChanges;
+    pub fn hasChanges(value: bool) bool {
+        return value;
     }
 
-    pub fn operationInProgress(s: *const State) bool {
-        return s.repo.operation != null;
+    pub fn operationInProgress(operation: ?t.Operation) bool {
+        return operation != null;
     }
 
-    pub fn hasPath(_: *const State, _: View, params: ViewParams) bool {
-        return holds(.path, params);
+    /// The top view holds a path: one that holds none, or holds it null, doesn't call it.
+    pub fn hasPath(_: []const u8) bool {
+        return true;
     }
 
     /// The file of the menu of a changed file has an extension to ignore.
-    pub fn pathHasExtension(_: *const State, _: View, file: t.Path) bool {
+    pub fn pathHasExtension(path: []const u8) bool {
+        const file: t.Path = .{ .path = path };
         return file.extension() != null;
     }
 
-    pub fn branchPublished(s: *const State) bool {
-        return s.repo.branchPublished;
+    pub fn branchPublished(value: bool) bool {
+        return value;
     }
 
-    pub fn commitPushed(s: *const State) bool {
-        return s.selection.commitPushed;
+    pub fn commitPushed(value: bool) bool {
+        return value;
     }
 
-    pub fn hasSha(_: *const State, _: View, params: ViewParams) bool {
-        return holds(.sha, params);
+    /// The top view holds a commit's sha: one that holds none doesn't call it.
+    pub fn hasSha(_: []const u8) bool {
+        return true;
     }
 
-    pub fn commitHasTag(s: *const State) bool {
-        return s.selection.commitHasTag;
+    pub fn commitHasTag(value: bool) bool {
+        return value;
     }
 
-    pub fn diffCanExpand(s: *const State) bool {
-        return s.selection.diffCanExpand;
+    pub fn diffCanExpand(value: bool) bool {
+        return value;
     }
 
-    pub fn diffShown(s: *const State) bool {
-        return s.selection.diffShown;
+    pub fn diffShown(value: bool) bool {
+        return value;
     }
 
-    pub fn canCommit(s: *const State) bool {
-        return s.repo.amending or s.repo.hasIncludedChanges or s.repo.allowEmptyCommit;
+    pub fn canCommit(isAmending: bool, hasIncludedChanges: bool, allowEmptyCommit: bool) bool {
+        return isAmending or hasIncludedChanges or allowEmptyCommit;
     }
 
-    pub fn canUndoCommit(s: *const State) bool {
-        return s.repo.canUndoCommit;
+    pub fn canUndoCommit(value: bool) bool {
+        return value;
     }
 
-    pub fn amending(s: *const State) bool {
-        return s.repo.amending;
+    pub fn amending(value: bool) bool {
+        return value;
     }
 
-    pub fn comparing(s: *const State) bool {
-        return s.history.comparing;
+    pub fn comparing(value: bool) bool {
+        return value;
     }
 
-    pub fn historyHasMore(s: *const State) bool {
-        return s.history.hasMore;
+    pub fn historyHasMore(hasMore: bool) bool {
+        return hasMore;
     }
 
-    pub fn hasStash(s: *const State) bool {
-        return s.repo.hasStash;
+    pub fn hasStash(value: bool) bool {
+        return value;
     }
 
-    pub fn commitIsHead(s: *const State) bool {
-        return s.selection.commitIsHead;
+    pub fn commitIsHead(value: bool) bool {
+        return value;
     }
 
-    pub fn commitNotPushed(s: *const State) bool {
-        return !s.selection.commitPushed;
+    pub fn commitNotPushed(pushed: bool) bool {
+        return !pushed;
     }
 
-    pub fn commitIsNotHead(s: *const State) bool {
-        return !s.selection.commitIsHead;
+    pub fn commitIsNotHead(head: bool) bool {
+        return !head;
     }
 
     /// A merge, rebase, cherry-pick or revert waits, and no file is conflicted.
-    pub fn canContinue(s: *const State) bool {
-        const operation = s.repo.operation orelse return false;
-        return operation != .conflictsLeft and s.repo.conflictedFiles == 0;
+    pub fn canContinue(operation: ?t.Operation, conflictedFiles: u32) bool {
+        const waiting = operation orelse return false;
+        return waiting != .conflictsLeft and conflictedFiles == 0;
     }
 
-    pub fn welcomePending(s: *const State) bool {
-        return !s.app.welcomeCompleted;
+    pub fn welcomePending(welcomeCompleted: bool) bool {
+        return !welcomeCompleted;
     }
 
-    pub fn noRepositories(s: *const State) bool {
-        return !s.app.hasRepositories;
+    pub fn noRepositories(hasRepositories: bool) bool {
+        return !hasRepositories;
     }
 
-    pub fn commitHidesChangesAndPromptIsOn(s: *const State, _: ?View, _: Context, payload: Payload) bool {
+    pub fn commitHidesChangesAndPromptIsOn(payload: Payload, promptIsOn: bool) bool {
         return (switch (payload) {
             .CommitSubmit => |p| p.hasChangesHiddenByFilter == true,
             else => false,
-        }) and s.settings.prompts.committingHiddenChanges;
+        }) and promptIsOn;
     }
 
-    pub fn droppedOnCommitList(_: *const State, _: ?View, _: Context, payload: Payload) bool {
+    pub fn droppedOnCommitList(payload: Payload) bool {
         return (switch (payload) {
             .CommitDrag => |p| p.dropTarget == .commitList,
             else => false,
         });
     }
 
-    pub fn droppedOnCommit(_: *const State, _: ?View, _: Context, payload: Payload) bool {
+    pub fn droppedOnCommit(payload: Payload) bool {
         return (switch (payload) {
             .CommitDrag => |p| p.dropTarget == .commit,
             else => false,
         });
     }
 
-    pub fn remoteAhead(s: *const State) bool {
-        return s.repo.remoteStatus == .ahead;
+    pub fn remoteAhead(remoteStatus: t.RemoteStatus) bool {
+        return remoteStatus == .ahead;
     }
 
-    pub fn noChanges(s: *const State) bool {
-        return !s.repo.hasChanges;
+    pub fn noChanges(changes: bool) bool {
+        return !changes;
     }
 
-    pub fn asksOnBranchSwitch(s: *const State) bool {
-        return s.settings.branchSwitchBehavior == .ask;
+    pub fn asksOnBranchSwitch(behavior: t.BranchSwitchBehavior) bool {
+        return behavior == .ask;
     }
 
-    pub fn bringsChangesOnBranchSwitch(s: *const State) bool {
-        return s.settings.branchSwitchBehavior == .bring;
+    pub fn bringsChangesOnBranchSwitch(behavior: t.BranchSwitchBehavior) bool {
+        return behavior == .bring;
     }
 
-    pub fn choseToLeaveChanges(_: *const State, _: ?View, _: Context, payload: Payload) bool {
+    pub fn choseToLeaveChanges(payload: Payload) bool {
         return (switch (payload) {
             .SwitchBranchChoice => |p| p.changes == .leave,
             else => false,
         });
     }
 
-    pub fn promptsDiscardingChanges(s: *const State) bool {
-        return s.settings.prompts.discardingChanges;
+    pub fn promptsDiscardingChanges(value: bool) bool {
+        return value;
     }
 
-    pub fn promptsDiscardingStash(s: *const State) bool {
-        return s.settings.prompts.discardingStash;
+    pub fn promptsDiscardingStash(value: bool) bool {
+        return value;
     }
 
-    pub fn promptsCheckingOutCommit(s: *const State) bool {
-        return s.settings.prompts.checkingOutCommit;
+    pub fn promptsCheckingOutCommit(value: bool) bool {
+        return value;
     }
 
-    pub fn promptsForcePushing(s: *const State) bool {
-        return s.settings.prompts.forcePushing;
+    pub fn promptsForcePushing(value: bool) bool {
+        return value;
     }
 
-    pub fn promptsUndoCommit(s: *const State) bool {
-        return s.settings.prompts.undoCommit;
+    pub fn promptsUndoCommit(value: bool) bool {
+        return value;
     }
 
-    pub fn promptsRemovingWorktrees(s: *const State) bool {
-        return s.settings.prompts.removingWorktrees;
+    pub fn promptsRemovingWorktrees(value: bool) bool {
+        return value;
     }
 
-    pub fn promptsRemovingRepositories(s: *const State) bool {
-        return s.settings.prompts.removingRepositories;
+    pub fn promptsRemovingRepositories(value: bool) bool {
+        return value;
     }
 
-    pub fn hasRemoteAndRemoteIdle(s: *const State) bool {
-        return s.repo.hasRemote and s.repo.remoteStatus != .busy;
+    pub fn hasRemoteAndRemoteIdle(hasRemote: bool, remoteStatus: t.RemoteStatus) bool {
+        return hasRemote and remoteStatus != .busy;
     }
 };

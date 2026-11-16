@@ -13,7 +13,8 @@ a session is already kept as steps that replay without the seed.
   one thing of the tables that happened, `Simulation(M).Point`, a union named with the machine's
   enums:
   - a view was shown,
-  - an action a view accepts was sent there while available,
+  - an action a view accepts was sent there while available, where its condition can hold
+    ([ADR 0077](0077-a-condition-names-the-variables-it-reads.md)),
   - a case of a route was taken, or its `otherwise`,
   - an effect was asked for, ended with a result, or ended with an error,
   - a call of an operation ended without an error, or the operation took one of its error
@@ -54,7 +55,8 @@ a session is already kept as steps that replay without the seed.
   - **A prefix weighs what is rare at its end.** The simulator counts, for each action point,
     how many messages ended with the action available in that view. An action available at the
     end of a prefix adds `2^24 / (1 + that count)` if it was never sent in that view, and a
-    thirty-second of that for each other view that accepts it and where it was never sent. A
+    thirty-second of that for each other view that has a point of it and where it was never
+    sent. A
     prefix weighs 1024 and what its actions add. So an action available once in a thousand
     messages counts a thousand times as much as one every main view offers, and a state where a
     global action is rare counts toward the menus that offer it too.

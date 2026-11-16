@@ -57,14 +57,13 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **Points the exploration's budget leaves out.** 22 points of `unreached` in
-  `test/simulation_test.zig` are reachable as far as anyone knows: copying a tag from a
-  worktree's context menu, amending a commit (a pushed one among them), a prompt to check out
-  a commit that is turned off, the dialogs that confirm undoing a commit and removing a
-  worktree, a commit undone, a revert that ends without a conflict, removing a worktree that
-  fails, an operation continued into a conflict again, and a form that turns invalid under
-  the dialog that confirms a rebase. The seed of the test, 2, reaches 1389 of the 1506
-  points. Which of them a round reaches changes with any change to the app core, the
+- [ ] **Points the exploration's budget leaves out.** 15 points of `unreached` in
+  `test/simulation_test.zig` are reachable as far as anyone knows: force pushing, publishing
+  a branch, viewing the conflicts and copying a tag from a worktree's context menu, amending
+  a commit, a prompt to check out a commit, to undo a commit or to remove a worktree that is
+  turned off, a file restored, a reset to a commit, a revert that stops at a conflict, and a
+  form that turns invalid under the dialog that confirms a rebase. The seed of the test, 2,
+  reaches 1396 of the 1412 points. Which of them a round reaches changes with any change to the app core, the
   machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
 
@@ -251,9 +250,10 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
-- [ ] **Points no session can reach** (open). `Simulation(M).points` has a point for every
-  action a view accepts, also a global one whose condition can't hold in that view: one that
-  reads a `path` or a `sha` the view's params don't have, or one that opens the view it is in.
-  `test/simulation_test.zig` accepts 95 of them by hand. The conditions are code, so the tables
-  can't tell. A point of an action that is available in another view still counts toward the
-  weight of a prefix that ends there, though no round can send it in its own view.
+- [ ] **A point no session can reach** (open). A condition names the variables it reads
+  ([ADR 0077](docs/adr/0077-a-condition-names-the-variables-it-reads.md)), so the machine
+  has no point for an action whose condition reads a param its view lacks, or nothing but the
+  view. One that reads the view and a value of the state still has its point where the view
+  alone keeps it from holding: `stash.show` in `StashView`, which `test/simulation_test.zig`
+  accepts by hand. Trying a condition over every value of a variable with few would rule it
+  out.

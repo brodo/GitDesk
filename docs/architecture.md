@@ -11,7 +11,8 @@ GitDesk uses it. Its sections have the same numbers as the library's, and each o
 library's section.
 
 - [uim/docs/ui-machine-format.md](../uim/docs/ui-machine-format.md): The machine format
-- [src/machine.zig](../src/machine.zig): GitDesk's machine and its conditions, and
+- [src/machine.zig](../src/machine.zig): GitDesk's machine and its conditions, each with the
+  values of the live state, the view or the params it reads, and
   [src/types.zig](../src/types.zig) its types. A machine with a mistake doesn't compile
 - [src/app.zig](../src/app.zig): GitDesk's app core, with its request builders, the steps of
   each operation, view models and forms in `src/app/`
@@ -291,10 +292,13 @@ from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` explores Git
 seed in 2000 rounds of 20 messages (`test/simulation_test.zig`): each round replays a prefix,
 the steps that first reached a point or first made an action available that was never sent
 there, and goes on with random messages from there; one round in sixteen starts from nothing,
-with a new seed for the fake git. The test lists the
+with a new seed for the fake git. The machine has no point for an action whose condition can't
+hold in a view: one on a file or a commit, whose condition reads a `path` or a `sha` the view
+doesn't hold, and one that opens the view it is in, whose condition reads nothing but the view
+([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)). The test lists the
 points of the machine it accepts as not reached, as values of `Point`, each group with why:
-actions whose condition reads a param their
-view lacks or that open the view they are in, and those no round of this budget reached. It
+`stash.show` in the stash view, whose condition reads whether there is a stash beside the view,
+and those no round of this budget reached. It
 fails on a violation, with the shortest steps that still violate, on any other point not
 reached, and on a point a round reached that the test says none can; one that only the budget
 leaves out may be reached. It runs the exploration on an allocator that checks for leaks

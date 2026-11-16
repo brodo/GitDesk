@@ -6,7 +6,6 @@
 
 const std = @import("std");
 const world = @import("gitdesk_world.zig");
-const M = @import("gitdesk_app").M;
 const S = world.S;
 const Point = S.Point;
 
@@ -15,78 +14,45 @@ const seed = 2;
 const budget: S.Budget = .{ .rounds = 2000, .messages = 20 };
 
 /// The points no round can reach, by why. One that a round reaches fails the test.
-const never = own_view ++ path_or_sha;
+const never = own_view;
 
 /// The points the test accepts as not reached.
 const accepted = never ++ unreached;
 
-/// An action that opens the view it is in is not available there.
+/// An action that opens the view it is in is not available there. The
+/// machine has no point for one whose condition reads nothing but the view;
+/// that of `stash.show` also reads whether there is a stash.
 const own_view = [_]Point{
-    .{ .action = .{ .view = .ChangesView, .action = .@"view.changes" } },
-    .{ .action = .{ .view = .HistoryView, .action = .@"view.history" } },
     .{ .action = .{ .view = .StashView, .action = .@"stash.show" } },
 };
 
-/// The actions on a file need a `path` in the view's params, and copying a
-/// commit's sha a `sha`, which these views don't have.
-const path_or_sha = each(&.{
-    .BranchContextMenu,     .BranchListFoldout, .ChangesFilterPopover, .ChangesView,         .DiffSettingsPopover,
-    .DiffTextContextMenu,   .HistoryView,       .RemoteActionMenu,     .ReorderMode,         .RepositoryContextMenu,
-    .RepositoryListFoldout, .StashView,         .WorktreeContextMenu,  .WorktreeListFoldout,
-}, &(file_actions ++ .{.@"commit.copySha"})) ++
-    each(&.{ .ChangedFileContextMenu, .CommittedFileContextMenu, .DiffGutterContextMenu }, &.{.@"commit.copySha"}) ++
-    each(&.{.CommitContextMenu}, &file_actions);
-
-const file_actions = [_]M.Action{
-    .@"file.reveal",
-    .@"file.openInEditor",
-    .@"file.openDefault",
-    .@"file.copyPath",
-    .@"file.copyRelativePath",
-};
-
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: copying a tag from a worktree's context menu; amending a
-/// commit, a pushed one among them; a prompt to check out a commit that is
-/// turned off, and one to undo a commit or to remove a worktree that is turned
-/// on, with its dialog; a commit undone, and a revert that ends without a
-/// conflict; removing a worktree that fails; an operation continued into a
-/// conflict again; and a form that turns invalid under the dialog that
-/// confirms a rebase. A round may reach one: which of them a budget reaches
-/// changes with the app core, the machine, the simulator and the fake git.
+/// git from them: force pushing, publishing a branch, viewing the conflicts and
+/// copying a tag from a worktree's context menu; amending a commit, and
+/// beginning to amend one that is not pushed; a prompt to check out a commit,
+/// to undo a commit or to remove a worktree that is turned off; restoring a
+/// file that ends with a result; resetting to a commit, which ends with a
+/// result and ends the call; a revert that stops at a conflict; and a form
+/// that turns invalid under the dialog that confirms a rebase. A round may
+/// reach one: which of them a budget reaches changes with the app core, the
+/// machine, the simulator and the fake git.
 const unreached = [_]Point{
-    .{ .view = .AmendRequiresForcePushDialog },
-    .{ .view = .ConfirmUndoCommitDialog },
-    .{ .view = .ConfirmRemoveWorktreeDialog },
+    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.forcePush" } },
+    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"branch.publish" } },
+    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"conflicts.view" } },
     .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"commit.copyTag" } },
-    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.submit" } },
-    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.cancel" } },
-    .{ .action = .{ .view = .ConfirmUndoCommitDialog, .action = .@"dialog.submit" } },
-    .{ .action = .{ .view = .ConfirmUndoCommitDialog, .action = .@"dialog.cancel" } },
-    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.submit" } },
-    .{ .action = .{ .view = .ConfirmRemoveWorktreeDialog, .action = .@"dialog.cancel" } },
     .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
-    .{ .case = .{ .route = .@"Amend.Route", .case = 0 } },
-    .{ .case = .{ .route = .@"Prompt.UndoCommit", .case = 0 } },
-    .{ .case = .{ .route = .@"Prompt.RemoveWorktree", .case = 0 } },
+    .{ .otherwise = .@"Amend.Route" },
     .{ .otherwise = .@"Prompt.CheckoutCommit" },
-    .{ .result = .@"Git.Revert" },
-    .{ .failed = .@"Git.WorktreeRemove" },
+    .{ .otherwise = .@"Prompt.UndoCommit" },
+    .{ .otherwise = .@"Prompt.RemoveWorktree" },
+    .{ .result = .@"Git.RestoreFile" },
+    .{ .result = .@"Git.ResetMixed" },
     .{ .ended = .@"Op.AmendCommit" },
-    .{ .ended = .@"Op.UndoCommit" },
-    .{ .ended = .@"Op.RevertCommit" },
-    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
+    .{ .ended = .@"Op.ResetToCommit" },
     .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
+    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
 };
-
-/// Each of `actions` in each of `views`.
-fn each(comptime views: []const M.View, comptime actions: []const M.Action) [views.len * actions.len]Point {
-    var out: [views.len * actions.len]Point = undefined;
-    for (views, 0..) |view, i| {
-        for (actions, 0..) |action, k| out[i * actions.len + k] = .{ .action = .{ .view = view, .action = action } };
-    }
-    return out;
-}
 
 fn isAccepted(p: Point) bool {
     for (accepted) |a| if (std.meta.eql(a, p)) return true;
