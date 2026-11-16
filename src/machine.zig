@@ -288,7 +288,7 @@ pub const machine: uim.Machine = .{
             .kind = .main,
             .global = true,
             .view_model = t.HistoryModel,
-            .lists = &.{.{ .name = .commits, .type = t.CommitInfo }},
+            .lists = &.{ .{ .name = .commits, .type = t.CommitInfo }, .{ .name = .diffLines, .type = t.DiffRow } },
             .actions = &.{
                 .{ .name = .@"compare.branch.select", .do = .to(.@"Op.LoadCompare"), .payload = t.Branch },
                 .{ .name = .@"compare.clear", .do = .to(.@"Op.LoadCompare"), .when = .comparing },
@@ -319,6 +319,7 @@ pub const machine: uim.Machine = .{
             .kind = .main,
             .global = true,
             .view_model = t.StashModel,
+            .lists = &.{.{ .name = .diffLines, .type = t.DiffRow }},
             .requires = .{ .holds = .hasStash, .otherwise = .to(.ChangesView) },
             .actions = &.{
                 .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
@@ -377,12 +378,12 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Drop-down under RemoteActionMenuButton: Fetch, Force push (when diverged).
+        // Drop-down under RemoteActionMenuButton: Fetch, Force push (when diverged), both global.
         .{
             .name = .RemoteActionMenu,
             .kind = .menu,
             .global = true,
-            .view_model = t.ViewModel,
+            .view_model = t.RemoteMenuModel,
             .actions = &.{
                 .{ .name = .dismiss, .do = .back },
             },
@@ -499,7 +500,7 @@ pub const machine: uim.Machine = .{
             .kind = .menu,
             .global = true,
             .params = t.Commit,
-            .view_model = t.ViewModel,
+            .view_model = t.CommitMenuModel,
             .actions = &.{
                 .{ .name = .@"commit.amend", .do = .to(.@"Amend.Route"), .when = .commitIsHead },
                 .{

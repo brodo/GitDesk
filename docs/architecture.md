@@ -572,12 +572,22 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
   labels, placeholders and buttons of the views but the labels of the fields of a form, the tabs, the items of the menu of a changed
-  file that are the app's own, the diff settings, and the controls that open a dialog. A case of an enum or a union has its text
+  file that are the app's own, the diff settings, and the controls that open a dialog. The menus
+  Repository and Branch of the menu bar are the app's, and so are their names and items
+  (`GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_merge_into_current_branch_ellipsis`,
+  …), as are the items of a commit's menu
+  ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)). A case of an enum or a union has its text
   (`DiffArea.text`, `Layout.text`). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
   commit just made, the banner of an operation that waits ("Resolve 2 conflicted files to
   continue the merge"), the item of a file's menu that ignores its extension ("Ignore All *.txt
-  Files (Add to .gitignore)") and a notice, which the view model carries, the cause of a failure of the
+  Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
+  items of the menu under it, which each main view's model carries
+  ([ADR 0096](adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)), who wrote a
+  commit and when, the count of the commits and of a commit's files, the item of a commit's menu
+  that deletes its tags
+  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md))
+  and a notice, which the view model carries, the cause of a failure of the
   platform, which the error carries, and what a call in flight
   is doing, which its entry in the event's `running` carries. A dialog of a kind that many
   views share carries all its words in the model of that kind, so one piece of code draws them
@@ -593,7 +603,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   items that take one side and the buttons, by the operation and the branch. The version the
   about dialog shows is the core's text `about_version`.
   The shell keeps the words of its platform: the
-  app and Edit menus, Finder and the default program in the file menu, the standard buttons
+  app, File, Edit, View, Window and Help menus by their names, Finder and the default program in
+  the file menu, the standard buttons
   (OK, Cancel, Choose…) and its alerts when the core can't start or stops. It also says that a
   view is not built yet, with the name of its id. An effect that failed it reports with an error
   of the machine and what the platform said, and writes no sentence of its own.
@@ -742,12 +753,15 @@ none crosses as JSON text.
     trash, discarding single lines, undoing the first commit.
 - **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
   and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
-  undoes from the model, which goes into the commit form once the call is done.
+  undoes from the model, its summary and its description, which go into the commit form once the
+  call is done.
   `Op.RemoveRepository` reads the status of the repository its request names as current
   afterwards, so that one is shown with its status at once; without one left, it reads none.
 - **The diff of a commit** is asked for with the commits that are selected: the request of a
   file of theirs, and of more context for a diff, carries their shas and says which diff it
-  expands.
+  expands. Selecting commits asks for their diff without a file, whose `files` are those they
+  change: the app core keeps them while a file of theirs is picked, and the history lists them
+  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
 - **An expanded diff** is asked for with the lines of the new file it shows: `shown` in the
   request. The app core works them out from the hunks it holds, the hunk the action names and
   its direction (`src/app/diffs.zig`).
@@ -770,7 +784,10 @@ none crosses as JSON text.
 ### 7.4 Long lists: pages in the core, windows for the shell
 
 - **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
-  declares the list `commits` of `CommitInfo` items for `slice`. Near the end of what's
+  declares the list `commits` of `CommitInfo` items for `slice`. An item of either says whether
+  its commit is selected, by its sha, and who wrote it when, in words (`byline`)
+  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+  Near the end of what's
   loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
   `Op.LoadHistory {from, offset, limit}`, which asks for `Git.Log {from, offset, limit}`, then
   `Git.Status`. `from` is the sha of the newest commit loaded, so the page is of that commit's
@@ -793,9 +810,11 @@ none crosses as JSON text.
   matter, as a commit adds the files it names as the working tree has them. The executor reads
   its patch up to a cap of 4 MiB into hunks of lines
   (`src/exec/patch.zig`): each line with its kind and its numbers in the old and the new file.
-  The app core keeps the hunks of the diff that is shown. The view model of `ChangesView`
-  carries `diff.lines: {total, items}`, the first 200 rows, where a row is the header of a hunk
-  or one of its lines, and `ChangesView` declares the list `diffLines` of `DiffRow` items for
+  The app core keeps the hunks of the diff that is shown. A diff is shown in the view of the
+  file's kind: that of a change in `ChangesView`, of a file of the selected commits in
+  `HistoryView`, of a file of the stash in `StashView`. The view model of each carries
+  `diff.lines: {total, items}`, the first 200 rows, where a row is the header of a hunk
+  or one of its lines, and each declares the list `diffLines` of `DiffRow` items for
   `slice`. A binary file and a patch beyond the cap have no lines, which `diff.content` says.
 - **Expanding a diff.** The executor reads the patch of the whole file and cuts out the hunks
   that show its changes, three lines of context around them and the lines the request names. A

@@ -544,3 +544,171 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("a1", (try j.request(.@"Op.CheckoutCommit")).request.@"Op.CheckoutCommit".sha);
 }
+
+/// Who wrote the commits of `authored`: 2026-11-17 13:03 UTC, at +0100.
+const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794920580, .offset = 60 };
+
+/// Two commits of Ada's, the newest with a description and a tag.
+const authored: []const t.CommitInfo = &.{
+    .{
+        .sha = "b2c3d4e5f6",
+        .summary = "Add app.js",
+        .pushed = true,
+        .tags = &.{"v1"},
+        .author = ada,
+        .description = "Why.",
+    },
+    .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{}, .author = ada },
+};
+
+test "the history names its branch, counts its commits and says who wrote each" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x", .commits = authored }) });
+    j.send(.@"view.history", {});
+    const model = (try j.shown()).view_model.HistoryView;
+    try expectEqualStrings("feature-x", model.branch.?);
+    try expectEqualStrings("2 commits", model.commitsLabel);
+    const first = model.commits.?.items[0];
+    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", first.byline.?);
+    try expectEqualStrings("Why.", first.description.?);
+    try expect(!first.selected);
+    try expectEqual(.noCommitSelected, std.meta.activeTag(model.diff));
+    try expectEqual(null, model.files);
+    try expectEqual(null, model.commit);
+}
+
+test "a commit says whether it is selected, by its sha, as the history changes under it" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = authored }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.select", .{ .shas = &.{"a1"} });
+    var items = (try j.shown()).view_model.HistoryView.commits.?.items;
+    try expect(!items[0].selected and items[1].selected); // at once, before the diff arrives
+    // A new commit shifts the rows: the selection stays with the commit.
+    const newer: t.CommitInfo = .{ .sha = "c9", .summary = "More", .pushed = false, .tags = &.{} };
+    const more = [_]t.CommitInfo{newer} ++ authored[0..2].*;
+    j.notify(.{ .status = j.status(.{ .commits = &more, .totalCommits = 3, .ahead = 1 }) });
+    items = (try j.shown()).view_model.HistoryView.commits.?.items;
+    try expect(!items[1].selected and items[2].selected);
+    const window = j.rt.slice(j.arena.allocator(), .commits, 1, 2, null).?;
+    try expect(!window[0].commits.selected and window[1].commits.selected);
+    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", window[1].commits.byline.?);
+}
+
+test "a selected commit shows its details, its files, and the diff of the file picked" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = authored }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
+    var model = (try j.shown()).view_model.HistoryView;
+    const details = model.commit.?;
+    try expectEqualStrings("b2c3d4e", details.shortSha);
+    try expectEqualStrings("Add app.js", details.summary);
+    try expectEqualStrings("Why.", details.description.?);
+    try expectEqualStrings("Ada Lovelace <ada@example.com>", details.author.?);
+    try expectEqualStrings("2026-11-17 14:03 +0100", details.date.?);
+    try expectEqualStrings("v1", details.tags[0]);
+    try expectEqual(null, model.files); // the files come with the diff of the commit
+    try expectEqual(null, model.filesLabel);
+
+    const files: []const t.Change = &.{
+        .{ .path = "app.js", .kind = .new },
+        .{ .path = "notes.txt", .kind = .modified },
+    };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
+        .commits = authored,
+    }));
+    model = (try j.shown()).view_model.HistoryView;
+    try expectEqual(2, model.files.?.len);
+    try expectEqualStrings("app.js", model.files.?[0].path);
+    try expectEqual(.new, model.files.?[0].kind);
+    try expect(!model.files.?[0].selected);
+    try expectEqualStrings("2 changed files", model.filesLabel.?);
+    try expectEqual(.nothingSelected, std.meta.activeTag(model.diff));
+
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    model = (try j.shown()).view_model.HistoryView;
+    try expect(model.files.?[0].selected); // at once
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
+        .path = "app.js",
+        .canExpand = true,
+        .hunks = &.{.{
+            .header = "@@ -0,0 +1 @@",
+            .oldStart = 0,
+            .oldLines = 0,
+            .newStart = 1,
+            .newLines = 1,
+            .lines = &.{.{ .kind = .added, .newLine = 1, .text = "let app;" }},
+        }},
+    } }, j.status(.{ .commits = authored }));
+    model = (try j.shown()).view_model.HistoryView;
+    try expectEqual(2, model.files.?.len); // the files of the commit stay
+    const diff = switch (model.diff) {
+        .lines => |shown| shown,
+        else => return error.TestExpectedLines,
+    };
+    try expectEqualStrings("app.js", diff.path.?);
+    try expectEqual(2, diff.lines.total);
+    try expectEqualStrings("let app;", diff.lines.items[1].text);
+    const rows = j.rt.slice(j.arena.allocator(), .diffLines, 1, 5, null).?;
+    try expectEqualStrings("let app;", rows[0].diffLines.text);
+
+    // The changes view shows the diffs of its own files only.
+    j.send(.@"view.changes", {});
+    try expectEqual(.nothingSelected, std.meta.activeTag((try j.shown()).view_model.ChangesView.diff));
+    try expectEqual(null, j.rt.slice(j.arena.allocator(), .diffLines, 0, 5, null));
+
+    // Two commits selected have no details of one, and their files come with their diff.
+    j.send(.@"view.history", {});
+    j.send(.@"commit.select", .{ .shas = &.{ "b2c3d4e5f6", "a1" } });
+    model = (try j.shown()).view_model.HistoryView;
+    try expectEqual(null, model.commit);
+    try expectEqual(null, model.files);
+}
+
+test "the items of a commit's menu that name its tags are its model's" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    const tagged = [_]t.CommitInfo{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{ "v1", "stable" } },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .commits = &tagged }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    try expectEqualStrings("Delete Tags v1 and stable", (try j.shown()).view_model.CommitContextMenu.deleteTag.?);
+    j.send(.dismiss, {});
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expectEqual(null, (try j.shown()).view_model.CommitContextMenu.deleteTag);
+}
+
+test "amending and undoing a commit bring back its description too" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = authored, .ahead = 1 }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "b2c3d4e5f6" });
+    j.send(.@"commit.amend", {});
+    try j.expectStack(&.{ .HistoryView, .AmendRequiresForcePushDialog }); // it is pushed
+    j.send(.@"dialog.submit", {});
+    var message = (try j.form(.CommitMessageForm)).fields;
+    try expectEqualStrings("Add app.js", message.summary.?);
+    try expectEqualStrings("Why.", message.description.?);
+    j.send(.@"amend.stop", {});
+
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Fix it", .description = "Because." } });
+    j.send(.@"commit.submit", .{});
+    const made = [_]t.CommitInfo{
+        .{ .sha = "c3", .summary = "Fix it", .pushed = false, .tags = &.{}, .description = "Because." },
+    } ++ authored[0..2].*;
+    try j.finishWith(.@"Op.Commit", j.status(.{ .commits = &made, .totalCommits = 3, .ahead = 1, .changes = &.{} }));
+    j.send(.@"commit.undo", {});
+    j.send(.@"dialog.submit", {});
+    try j.finishWith(.@"Op.UndoCommit", j.status(.{ .commits = authored }));
+    message = (try j.form(.CommitMessageForm)).fields;
+    try expectEqualStrings("Fix it", message.summary.?);
+    try expectEqualStrings("Because.", message.description.?);
+}

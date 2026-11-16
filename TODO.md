@@ -6,10 +6,18 @@ below them.
 ## GitDesk app core
 
 - [ ] **Model what the views still show nothing of.** These views have a view model with a
-  `notice` only: the worktree list, the files of a commit and of the stash, and
-  the About dialog. `HistoryView` and `StashView` have no view model for the diff they load, so
-  its lines reach only `ChangesView`. Including single lines and hunks in a commit changes
-  nothing in the model. `Op.CheckForUpdates` returns nothing.
+  `notice` only: the worktree list and the About dialog. Including single lines and hunks in a
+  commit changes nothing in the model. `Op.CheckForUpdates` returns nothing.
+- [ ] **A diff's actions in a view that doesn't show it.** `selection.diffShown` and
+  `diffCanExpand` are of the diff shown, whichever view shows it: a commit's or the stash's
+  diff offers `diff.expand`, `diff.line.toggleInclude` and `diff.hunk.toggleInclude` in the
+  changes view, which shows only its own
+  ([ADR 0097](docs/adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+- [ ] **No clock.** A commit's time is a date in the author's zone, not how long ago, and the
+  remote's button has no "Last fetched".
+- [ ] **Words without a model.** *Update from {default}* of the Branch menu names the default
+  branch, and the menu bar has no model; the branch foldout doesn't word "Choose a branch to
+  merge into {current}" ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
 - [ ] **What the dialogs' models leave out**
   ([ADR 0075](docs/adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)):
   - no confirmation carries "do not show this message again". The prompts come from a
@@ -37,9 +45,6 @@ below them.
   why it opened, and the branch is published in a second step.
 - [ ] **Tags of a commit.** `Op.DeleteTag` deletes every tag of its commit; the machine has no
   way to pick one of several.
-- [ ] **The message of a commit.** `Op.UndoCommit` puts the summary of the commit it undoes
-  back into the commit form, from the commits the model holds, and amend mode starts with the
-  summary alone: a `CommitInfo` has no description.
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
   through `uim.Host` with the fake git on threads yet.
@@ -119,6 +124,12 @@ below them.
   ([ADR 0100](docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)), so the
   words say merge; a case `Operation.squash` would need its wording, the machine's conditions
   and the shells.
+- [ ] **What a commit, the stash and the remote need from git.** `Git.Status` doesn't fill
+  `Status.remoteName`, `Status.stashFiles` or the author and description of a commit;
+  `Git.Log` doesn't fill the author and description; the diff of commits without a file
+  doesn't fill `LoadedDiff.files`. Until they do, the history shows no byline, author or
+  files, the stash no files, undo and amend bring back the summary alone, and the remote's
+  button says its verb without the remote's name.
 - [ ] **What waits is not tested in every form**: an `edit` stop of a rebase, the
   `rebase-apply` of `git am`, a `SQUASH_MSG` left from outside with nothing to commit, and a
   hard reset during a pick of several commits, after which git keeps its sequencer.
@@ -174,25 +185,19 @@ below them.
   `ChangesView`, `HistoryView`, every dialog with a `ConfirmModel`, a `FormDialogModel` or a
   `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`, `ConflictsDialog`,
   `ErrorDialog` and `AboutDialog`, the menu of a changed file, `BranchListFoldout` as a menu
-  and `DiffSettingsPopover`. Any other view is a sheet that can only be closed. The core
-  lacks what the rest needs:
-  - an event doesn't say which kind its view model is, so the shell lists the views of each
-    kind
-  - no words open Merge, Squash and merge, Rebase, Rename branch or Delete branch, and the
-    menus "Branch" and "Repository" have no title, so the menu bar offers none of them and
-    the rebase dialog, with its warning about a force push, is never opened
-  - the remote's button and `RemoteActionMenu` have no words, so the button is a symbol
-  - `HistoryModel` has no current branch, so the toolbar names none in the history
+  and `DiffSettingsPopover`. Any other view is a sheet that can only be closed. It lists the
+  views of each kind of view model ("Library friction"). The core has the words and the
+  shell doesn't draw them: the menus Repository and Branch, the remote's button with its
+  title, subtitle and badge, `RemoteActionMenu`, and the current branch in the history
+  ([ADR 0096](docs/adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md),
+  [ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
 - [ ] **The history.** It lists the commits by their summary and tags, page by page, and
-  sends the selected ones; the pane beside the list is empty. The core lacks what the rest
-  needs:
-  - a `CommitInfo` doesn't say whether it is selected, so the shell keeps the selection by
-    row, which names another commit once the history changes under it; it has no author, time
-    or description, and nothing words `total`
-  - `HistoryModel` has no diff and no files of a commit ("Model what the views still show
-    nothing of" above), so `commit.select` loads a diff that shows in the changes view
-  - no item of the commit's context menu has a text, so the menu isn't opened; comparing
-    branches has no texts and no branches to compare with
+  sends the selected ones, which it keeps by row. The core words the rest and nothing draws
+  it: a commit's byline and whether it is selected, the pane beside the list with the
+  commit's details, files and diff, the menu of a commit, and the files and the diff of the
+  stash
+  ([ADR 0097](docs/adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+  Comparing branches has no texts and no branches to compare with.
 - [ ] **The changes view.** No filter and no including of lines or hunks.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
     `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether
@@ -213,7 +218,8 @@ below them.
   shape.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
-- [ ] **The smoke test** is a script beside the package, not a step of `zig build test`.
+- [ ] **The smoke test** is a script beside the package, not a step of `zig build test`. It
+  fails while the display is asleep: a sheet that follows another never shows.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 
@@ -264,6 +270,15 @@ below them.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
+- [ ] **An event doesn't name the type of its view model** (open). The header ties a view to
+  its view model only by a comment of `gd_view_id`, and reads a call's progress by its type
+  (`gd_progress_as_<Type>`) but no view model so: a shell that draws every view with a
+  `ConfirmModel`, a `FormDialogModel` or a `BranchPickModel` with one piece of code lists the
+  views of each. A `gd_shown_as_<Type>(event)`, NULL for a view whose view model is of another
+  type, would let it name none.
+- [ ] **The layers check refuses `std.time` whole** (open), the calendar of `std.time.epoch`
+  too, which does no IO: the app core words a commit's date with a `civil` of its own
+  (`src/app/texts.zig`).
 - [ ] **Many routes pass the compiler's limit of branches** (open). `Host.routesOf` checks for
   an effect listed twice with a loop over all pairs at compile time, which passes the default
   limit at about 45 effects; `Executors.create` raises it with `@setEvalBranchQuota`.

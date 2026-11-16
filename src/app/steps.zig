@@ -90,6 +90,8 @@ fn selectDiff(app: *App, call: Rt.StepCall(.@"Op.LoadDiff")) void {
         .@"commit.select" => |picked| {
             app.clearFileSelection();
             selection.commits.set(app.gpa, picked.shas);
+            // Their files come with their diff.
+            selection.commit_files.clear();
             return;
         },
         .@"diff.expandWholeFile", .@"diff.expand" => return,
@@ -499,7 +501,11 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
         .@"Op.BeginAmend" => {
             app.amending = true;
             const commits = app.st().commits;
-            app.forms.edit(.CommitMessageForm, .{ .summary = if (commits.len != 0) commits[0].summary else "" });
+            const last: ?t.CommitInfo = if (commits.len != 0) commits[0] else null;
+            app.forms.edit(.CommitMessageForm, .{
+                .summary = if (last) |commit| commit.summary else "",
+                .description = if (last) |commit| commit.description orelse "" else "",
+            });
         },
         .@"Op.StopAmend" => {
             app.amending = false;
@@ -521,7 +527,10 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
         // The message of the commit that was undone goes back into the form.
         .@"Op.UndoCommit" => {
             app.can_undo_commit = false;
-            app.forms.edit(.CommitMessageForm, .{ .summary = call.request.message });
+            app.forms.edit(.CommitMessageForm, .{
+                .summary = call.request.message,
+                .description = call.request.description,
+            });
         },
         .@"Op.CompleteWelcome" => {
             app.welcome_completed = true;
@@ -653,6 +662,8 @@ fn diffLoaded(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) vo
         if (selection.file_of == .working and !app.isChanged(path)) return app.clearFileSelection();
         selection.file.set(app.gpa, path);
     } else selection.file.clear();
+    // The diff of commits without a file names the files they change, which the history lists.
+    if (asked.of() == .commits) selection.commit_files.set(app.gpa, diff.files);
     shows(app, read, asked, diff);
 }
 

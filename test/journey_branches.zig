@@ -590,6 +590,43 @@ test "changes go to the stash and come back" {
     try expect(!j.state().repo.hasStash);
 }
 
+test "the stash view lists the files of the stash and shows the diff of the one picked" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const stashed: []const t.Change = &.{
+        .{ .path = "app.js", .kind = .modified },
+        .{ .path = "new.txt", .kind = .new },
+    };
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }) });
+    j.send(.@"stash.show", {});
+    var model = (try j.shown()).view_model.StashView;
+    try expectEqual(2, model.files.?.len);
+    try expectEqual(.new, model.files.?[1].kind);
+    try expectEqual(.nothingSelected, std.meta.activeTag(model.diff));
+    try expectEqualStrings("Fetch origin", model.remote.title);
+
+    j.send(.@"stashFile.select", .{ .path = "new.txt" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
+        .path = "new.txt",
+        .canExpand = false,
+        .hunks = &.{.{
+            .header = "@@ -0,0 +1 @@",
+            .oldStart = 0,
+            .oldLines = 0,
+            .newStart = 1,
+            .newLines = 1,
+            .lines = &.{.{ .kind = .added, .newLine = 1, .text = "new" }},
+        }},
+    } }, j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }));
+    model = (try j.shown()).view_model.StashView;
+    try expect(model.files.?[1].selected and !model.files.?[0].selected);
+    try expectEqual(2, model.diff.lines.lines.total);
+    try expectEqual(2, j.rt.slice(j.arena.allocator(), .diffLines, 0, 10, null).?.len);
+    // A diff of the stash is not the changes view's.
+    j.send(.@"view.changes", {});
+    try expectEqual(.noChanges, std.meta.activeTag((try j.shown()).view_model.ChangesView.diff));
+}
+
 test "the stash view closes when the stash is gone" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -613,4 +650,38 @@ test "a branch of a menu is renamed by its name" {
     const rename = (try j.request(.@"Op.RenameBranch")).request.@"Op.RenameBranch";
     try expectEqualStrings("feature-x", rename.branch);
     try expectEqualStrings("feature-y", rename.name); // cleaned, as the form says it will be
+}
+
+test "the items of the Branch menu open their dialogs from every main view, in the core's words" {
+    const texts = journey.M.texts;
+    try expectEqualStrings("Branch", texts.branch_menu);
+    try expectEqualStrings("Repository", texts.repository_menu);
+    try expectEqualStrings("Rebase Current Branch\u{2026}", texts.rebase_current_branch_ellipsis);
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x", .stash = true }) });
+    const Item = struct { journey.M.Action, journey.M.View };
+    const items = [_]Item{
+        .{ .@"branch.merge.open", .MergeDialog },
+        .{ .@"branch.squashMerge.open", .MergeDialog },
+        .{ .@"branch.rebase.open", .RebaseDialog },
+        .{ .@"branch.rename.open", .RenameBranchDialog },
+        .{ .@"branch.delete.open", .DeleteBranchDialog },
+    };
+    j.refresh();
+    for (0..3) |round| {
+        // The changes view, the history, the stash.
+        if (round == 1) j.send(.@"view.history", {});
+        if (round == 2) j.send(.@"stash.show", {});
+        const under = (try j.shown()).view;
+        inline for (items) |item| {
+            try expect(try j.can(item[0]));
+            j.send(item[0], {});
+            try j.expectStack(&.{ under, item[1] });
+            j.send(.@"dialog.cancel", {});
+        }
+    }
+    // The squash and merge opens the merge dialog with its strategy.
+    j.send(.@"branch.squashMerge.open", {});
+    try expectEqualStrings("Squash and merge", (try j.shown()).view_model.MergeDialog.primary);
 }

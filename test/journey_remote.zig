@@ -238,3 +238,91 @@ test "a cancelled clone leaves the dialog open with its input" {
     try expectEqualStrings("/r/engine.git", j.app.current.get().?);
     try expectEqual(2, j.app.repositoryList().len);
 }
+
+test "the remote's button says what a click does, as the route takes it, and counts the commits" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const Case = struct { over: journey.Over, action: t.RemoteAction, title: []const u8, op: ?journey.M.Operation };
+    const cases = [_]Case{
+        .{ .over = .{}, .action = .fetch, .title = "Fetch origin", .op = .@"Op.Fetch" },
+        .{ .over = .{ .ahead = 2 }, .action = .push, .title = "Push origin", .op = .@"Op.Push" },
+        .{ .over = .{ .behind = 1 }, .action = .pull, .title = "Pull origin", .op = .@"Op.Pull" },
+        .{ .over = .{ .ahead = 2, .behind = 1 }, .action = .pull, .title = "Pull origin", .op = .@"Op.Pull" },
+        .{ .over = .{ .published = &.{} }, .action = .publish, .title = "Publish branch", .op = .@"Op.PublishBranch" },
+        .{ .over = .{ .remote = false, .remoteName = null }, .action = .addRemote, .title = "Add remote", .op = null },
+        // A status that names no remote: the button says the verb alone.
+        .{ .over = .{ .remoteName = null }, .action = .fetch, .title = "Fetch", .op = .@"Op.Fetch" },
+    };
+    for (cases) |case| {
+        j.notify(.{ .status = j.status(case.over) });
+        const button = (try j.shown()).view_model.ChangesView.remote;
+        try expectEqual(case.action, button.action);
+        try expectEqualStrings(case.title, button.title);
+        try expect(!button.busy);
+        try expectEqual(case.over.ahead, button.ahead);
+        try expectEqual(case.over.behind, button.behind);
+        j.send(.@"remote.primary", {});
+        if (case.op) |op| {
+            try j.finishWith(op, j.status(case.over));
+        } else {
+            try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
+            j.send(.@"dialog.cancel", {});
+        }
+    }
+}
+
+test "the remote's button words its subtitle and its counts" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .behind = 1 }) });
+    var button = (try j.shown()).view_model.ChangesView.remote;
+    try expectEqualStrings("2\u{2191} 1\u{2193}", button.badge.?);
+    try expectEqual(null, button.subtitle);
+    j.notify(.{ .status = j.status(.{ .published = &.{} }) });
+    button = (try j.shown()).view_model.ChangesView.remote;
+    try expectEqualStrings("Publish this branch to origin", button.subtitle.?);
+    try expectEqual(null, button.badge);
+    j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null }) });
+    button = (try j.shown()).view_model.ChangesView.remote;
+    try expectEqualStrings("Enter the URL of this repository's remote", button.subtitle.?);
+}
+
+test "while a call of the remote runs, the button says which, in every main view" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
+    j.send(.@"remote.push", {});
+    var button = (try j.shown()).view_model.ChangesView.remote;
+    try expect(button.busy);
+    try expectEqualStrings("Pushing to origin", button.title);
+    try expectEqualStrings("Hang on\u{2026}", button.subtitle.?);
+    try expectEqual(.push, button.action); // what a click does once the push is over
+    try expect(!try j.can(.@"remote.primary"));
+
+    j.send(.@"view.history", {});
+    try expectEqualStrings("Pushing to origin", (try j.shown()).view_model.HistoryView.remote.title);
+    try j.finishWith(.@"Op.Push", j.status(.{}));
+    button = (try j.shown()).view_model.HistoryView.remote;
+    try expect(!button.busy);
+    try expectEqualStrings("Fetch origin", button.title);
+
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"stash.show", {});
+    j.send(.@"remote.fetch", {});
+    try expectEqualStrings("Fetching origin", (try j.shown()).view_model.StashView.remote.title);
+}
+
+test "the menu under the remote's button words its items with the remote" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .behind = 1 }) });
+    j.send(.@"remoteMenu.toggle", {});
+    try j.expectView(.RemoteActionMenu);
+    const menu = (try j.shown()).view_model.RemoteActionMenu;
+    try expectEqualStrings("Fetch origin", menu.fetch.title);
+    try expectEqualStrings("Fetch the latest changes from origin", menu.fetch.description.?);
+    try expectEqualStrings("Force push origin", menu.forcePush.title);
+    try expectEqualStrings("Overwrite any changes on origin with your local changes", menu.forcePush.description.?);
+    try expect(try j.can(.@"remote.fetch"));
+    try expect(try j.can(.@"remote.forcePush")); // diverged
+}

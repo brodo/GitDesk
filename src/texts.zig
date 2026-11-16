@@ -44,9 +44,57 @@ pub const history = "History";
 // The changes view: undoing the commit just made (`commit.undo`).
 pub const undo = "Undo";
 
+// The menus of the menu bar that are the app's (docs/adr/0098-the-app-names-its-own-menus.md).
+// The app menu, File, Edit, View, Window and Help are the platform's.
+pub const repository_menu = "Repository";
+pub const branch_menu = "Branch";
+
 // Items of the menus that open a dialog.
 pub const new_branch_ellipsis = "New Branch\u{2026}";
 pub const discard_all_changes_ellipsis = "Discard All Changes\u{2026}";
+// Branch › … (`branch.rename.open`, `branch.delete.open`), and the menu of a branch.
+pub const rename_ellipsis = "Rename\u{2026}";
+pub const delete_ellipsis = "Delete\u{2026}";
+// Branch › … (`branch.merge.open`, `branch.squashMerge.open`, `branch.rebase.open`).
+pub const merge_into_current_branch_ellipsis = "Merge into Current Branch\u{2026}";
+pub const squash_and_merge_into_current_branch_ellipsis = "Squash and Merge into Current Branch\u{2026}";
+pub const rebase_current_branch_ellipsis = "Rebase Current Branch\u{2026}";
+// Repository › … (`repository.remove.open`, `worktree.new.open`, `repository.settings.open`).
+pub const remove_ellipsis = "Remove\u{2026}";
+pub const new_worktree_ellipsis = "New Worktree\u{2026}";
+pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
+// The menu of a branch (`branch.checkoutInWorktree`).
+pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
+
+// Items of the menus that act at once.
+// Repository › … (`remote.push`, `remote.pull`, `remote.fetch`).
+pub const push = "Push";
+pub const pull = "Pull";
+pub const fetch = "Fetch";
+// Branch › … (`changes.stashAll`, `branch.compare`), and the menu of a branch (`branch.copyName`).
+pub const stash_all_changes = "Stash All Changes";
+pub const compare_to_branch = "Compare to Branch";
+pub const copy_branch_name = "Copy Branch Name";
+// View › … (`stash.show`).
+pub const show_stashed_changes = "Show Stashed Changes";
+
+// The menu of a commit. The item that deletes its tags names them and is its model's.
+pub const amend_commit_ellipsis = "Amend Commit\u{2026}";
+pub const reset_to_commit_ellipsis = "Reset to Commit\u{2026}";
+pub const checkout_commit = "Checkout Commit";
+pub const reorder_commit = "Reorder Commit";
+pub const revert_changes_in_commit = "Revert Changes in Commit";
+pub const create_branch_from_commit = "Create Branch from Commit";
+pub const create_tag_ellipsis = "Create Tag\u{2026}";
+pub const cherry_pick_commit_ellipsis = "Cherry-pick Commit\u{2026}";
+pub const copy_sha = "Copy SHA";
+pub const copy_tag = "Copy Tag";
+
+// The stash view (`stash.restore`, `stash.discard`).
+pub const stashed_changes = "Stashed Changes";
+pub const restore = "Restore";
+pub const discard = "Discard";
+pub const restore_explanation = "Restore will move your stashed files to the Changes list.";
 
 // The banner of an operation that waits, or of conflicted files a command left.
 pub const view_conflicts = "View Conflicts";

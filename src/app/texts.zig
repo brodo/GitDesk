@@ -486,6 +486,124 @@ pub fn conflictsDialog(
     };
 }
 
+/// The title and the subtitle of the remote's button: what a click does with the remote `remote`,
+/// named where it is known, or what the call of `busy` that runs does.
+pub fn remoteButton(
+    a: Allocator,
+    action: t.RemoteAction,
+    busy: ?M.Operation,
+    remote: ?[]const u8,
+) struct { []const u8, ?[]const u8 } {
+    if (busy) |op| {
+        const doing_now: []const u8 = switch (op) {
+            .@"Op.Fetch" => named(a, "Fetching", remote),
+            .@"Op.Pull" => named(a, "Pulling", remote),
+            .@"Op.Push", .@"Op.ForcePush" => named(a, "Pushing to", remote),
+            .@"Op.PublishBranch" => "Publishing branch",
+            .@"Op.CloneRepository" => "Cloning a repository",
+            else => "Working",
+        };
+        return .{ doing_now, "Hang on\u{2026}" };
+    }
+    return switch (action) {
+        .addRemote => .{ "Add remote", "Enter the URL of this repository's remote" },
+        .publish => .{ "Publish branch", if (remote) |name|
+            must(a.print("Publish this branch to {s}", .{name}))
+        else
+            "Publish this branch to the remote" },
+        .push => .{ named(a, "Push", remote), null },
+        .pull => .{ named(a, "Pull", remote), null },
+        .fetch => .{ named(a, "Fetch", remote), null },
+    };
+}
+
+/// `verb` and the remote it acts on, if it is known: "Fetch origin", "Fetch".
+fn named(a: Allocator, verb: []const u8, remote: ?[]const u8) []const u8 {
+    const name = remote orelse return verb;
+    return must(a.print("{s} {s}", .{ verb, name }));
+}
+
+/// The counts of the remote's button: "2↑", "1↓", "2↑ 1↓"; null while both are 0.
+pub fn remoteBadge(a: Allocator, ahead: u32, behind: u32) ?[]const u8 {
+    if (ahead == 0 and behind == 0) return null;
+    if (behind == 0) return must(a.print("{d}\u{2191}", .{ahead}));
+    if (ahead == 0) return must(a.print("{d}\u{2193}", .{behind}));
+    return must(a.print("{d}\u{2191} {d}\u{2193}", .{ ahead, behind }));
+}
+
+/// The items of the menu under the remote's button, which name `remote` where it is known.
+pub fn remoteMenu(a: Allocator, remote: ?[]const u8) struct { t.MenuItem, t.MenuItem } {
+    const name = remote orelse "the remote";
+    return .{
+        .{
+            .title = named(a, "Fetch", remote),
+            .description = must(a.print("Fetch the latest changes from {s}", .{name})),
+        },
+        .{
+            .title = named(a, "Force push", remote),
+            .description = must(a.print("Overwrite any changes on {s} with your local changes", .{name})),
+        },
+    };
+}
+
+/// How many commits a history has: "1 commit", "70 commits".
+pub fn commitCount(a: Allocator, count: usize) []const u8 {
+    return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
+}
+
+/// How many files selected commits change: "1 changed file", "3 changed files".
+pub fn changedFiles(a: Allocator, count: usize) []const u8 {
+    return must(a.print("{d} changed {s}", .{ count, plural(count, "file", "files") }));
+}
+
+/// The item of a commit's menu that deletes its `tags`: "Delete Tag v1", "Delete Tags v1 and v2".
+pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
+    if (tags.len == 0) return null;
+    return must(a.print("Delete {s} {s}", .{ plural(tags.len, "Tag", "Tags"), listed(a, tags) }));
+}
+
+/// When `author` wrote a commit, in their time zone: "2026-11-17 14:03", with the zone after it
+/// if `zone`: "2026-11-17 14:03 +0100".
+pub fn date(a: Allocator, author: t.Author, zone: bool) []const u8 {
+    const day_seconds = 24 * 60 * 60;
+    const there = author.time +| @as(i64, author.offset) * 60;
+    const seconds: u32 = @intCast(@mod(there, day_seconds));
+    const year, const month, const day = civil(@divFloor(there, day_seconds));
+    const shown = must(a.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}", .{
+        year, @as(u32, @intCast(month)), @as(u32, @intCast(day)), seconds / 3600, seconds % 3600 / 60,
+    }));
+    if (!zone) return shown;
+    const east = author.offset >= 0;
+    const minutes: u16 = @abs(author.offset);
+    return must(a.print("{s} {s}{d:0>2}{d:0>2}", .{ shown, if (east) "+" else "-", minutes / 60, minutes % 60 }));
+}
+
+/// The year, month and day of the day `days` after 1970-01-01, in the proleptic Gregorian
+/// calendar (Howard Hinnant's `civil_from_days`).
+fn civil(days: i64) struct { i64, i64, i64 } {
+    const z = days + 719468;
+    const era = @divFloor(z, 146097);
+    const of_era = z - era * 146097;
+    const year_of_era = @divFloor(of_era - @divFloor(of_era, 1460) + @divFloor(of_era, 36524) -
+        @divFloor(of_era, 146096), 365);
+    const of_year = of_era - (365 * year_of_era + @divFloor(year_of_era, 4) - @divFloor(year_of_era, 100));
+    const shifted = @divFloor(5 * of_year + 2, 153); // March is 0
+    const day = of_year - @divFloor(153 * shifted + 2, 5) + 1;
+    const month = if (shifted < 10) shifted + 3 else shifted - 9;
+    const year = year_of_era + era * 400;
+    return .{ if (month <= 2) year + 1 else year, month, day };
+}
+
+/// Who wrote a commit and when, as a row of the history says it: "Ada Lovelace · 2026-11-17 14:03".
+pub fn byline(a: Allocator, author: t.Author) []const u8 {
+    return must(a.print("{s} \u{00b7} {s}", .{ author.name, date(a, author, false) }));
+}
+
+/// The author of a commit, as its details name them: "Ada Lovelace <ada@example.com>".
+pub fn authorName(a: Allocator, author: t.Author) []const u8 {
+    return must(a.print("{s} <{s}>", .{ author.name, author.email }));
+}
+
 /// What a notice says: that a request of `op` failed, and why if `cause`
 /// says it. The text is allocated in `a`.
 pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
@@ -640,6 +758,40 @@ test "the labels of the changes view" {
     try std.testing.expectEqualStrings("Branch: main", branchLabel(a, "main"));
     try std.testing.expectEqualStrings("Committed: Fix it", lastCommit(a, "Fix it"));
     try std.testing.expectEqualStrings("Ignore All *.txt Files (Add to .gitignore)", ignoreExtension(a, ".txt"));
+}
+
+test "a date is the author's, in their time zone" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    // 2026-11-17 13:03 UTC, written at +0100.
+    const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794920580, .offset = 60 };
+    try expectEqualStrings("2026-11-17 14:03", date(a, ada, false));
+    try expectEqualStrings("2026-11-17 14:03 +0100", date(a, ada, true));
+    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", byline(a, ada));
+    try expectEqualStrings("Ada Lovelace <ada@example.com>", authorName(a, ada));
+    const west: t.Author = .{ .name = "B", .email = "b@x", .time = 1794920580, .offset = -330 };
+    try expectEqualStrings("2026-11-17 07:33 -0530", date(a, west, true));
+    try expectEqualStrings("1969-12-31 23:59", date(a, .{ .name = "", .email = "", .time = -5 }, false));
+    try expectEqualStrings("2000-02-29 00:00", date(a, .{ .name = "", .email = "", .time = 951782400 }, false));
+}
+
+test "the remote's button and menu name the remote where it is known" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("Fetch origin", remoteButton(a, .fetch, null, "origin")[0]);
+    try expectEqualStrings("Pull", remoteButton(a, .pull, null, null)[0]);
+    try expectEqualStrings("Publish this branch to origin", remoteButton(a, .publish, null, "origin")[1].?);
+    try expectEqualStrings("Pushing to upstream", remoteButton(a, .push, .@"Op.ForcePush", "upstream")[0]);
+    try expectEqualStrings("2\u{2191} 1\u{2193}", remoteBadge(a, 2, 1).?);
+    try std.testing.expectEqual(null, remoteBadge(a, 0, 0));
+    try expectEqualStrings("Force push origin", remoteMenu(a, "origin")[1].title);
+    try expectEqualStrings("Delete Tags v1 and v2", deleteTags(a, &.{ "v1", "v2" }).?);
+    try expectEqualStrings("1 commit", commitCount(a, 1));
+    try expectEqualStrings("3 changed files", changedFiles(a, 3));
 }
 
 test "a banner names what waits and counts the conflicted files" {

@@ -43,11 +43,13 @@ pub const Over = struct {
     branches: []const []const u8 = &.{ "main", "feature-x" },
     published: []const []const u8 = &.{ "main", "feature-x" },
     remote: bool = true,
+    remoteName: ?[]const u8 = "origin",
     ahead: u32 = 0,
     behind: u32 = 0,
     unpushedTags: u32 = 0,
     changes: []const t.Change = &.{ .{ .path = "app.js", .kind = .modified }, .{ .path = "notes.txt", .kind = .new } },
     stash: bool = false,
+    stashFiles: []const t.Change = &.{},
     operation: ?t.Operation = null,
     conflicts: []const []const u8 = &.{},
     commits: []const t.CommitInfo = &.{

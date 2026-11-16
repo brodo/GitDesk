@@ -94,6 +94,8 @@ pub const Selection = struct {
     commit: Held([]const u8) = .{},
     /// The commits selected in the history: the diff of a file of theirs is asked for with them.
     commits: Held([]const []const u8) = .{},
+    /// The files the selected commits change, once their diff without a file arrived.
+    commit_files: Held([]const t.Change) = .{},
 };
 
 pub const HistoryModel = struct {
@@ -198,6 +200,7 @@ pub const App = struct {
         app.selection.asked.clear();
         app.selection.commit.clear();
         app.selection.commits.clear();
+        app.selection.commit_files.clear();
         app.history.commits.clear();
         app.history.compare_branch.clear();
         app.history.compare_asked.clear();
@@ -273,13 +276,31 @@ pub const App = struct {
     }
 
     pub fn remoteStatus(app: *const App, running: []const Running) t.RemoteStatus {
-        for (running) |request| if (isRemoteOp(request.op)) return .busy;
+        if (app.remoteCall(running) != null) return .busy;
         const s = app.st();
         if (!s.remote) return .noRemote;
         if (!forms.contains(s.published, s.branch)) return .unpublishedBranch;
         const ahead = s.ahead > 0 or s.unpushedTags > 0;
         if (ahead and s.behind > 0) return .diverged;
         return if (ahead) .ahead else if (s.behind > 0) .behind else .upToDate;
+    }
+
+    /// What the remote's button does once no call of the remote runs: the way
+    /// `RemoteAction.Route` takes by the status of the remote then.
+    pub fn remoteAction(app: *const App) t.RemoteAction {
+        return switch (app.remoteStatus(&.{})) {
+            .noRemote => .addRemote,
+            .unpublishedBranch => .publish,
+            .ahead => .push,
+            .behind, .diverged => .pull,
+            .upToDate, .busy => .fetch,
+        };
+    }
+
+    /// The call of the remote that runs, if one does: `remoteStatus` is `busy` while it runs.
+    pub fn remoteCall(_: *const App, running: []const Running) ?M.Operation {
+        for (running) |request| if (isRemoteOp(request.op)) return request.op;
+        return null;
     }
 
     fn facts(app: *const App) forms.Facts {
@@ -562,6 +583,7 @@ pub const App = struct {
         app.clearFileSelection();
         app.selection.commit.clear();
         app.selection.commits.clear();
+        app.selection.commit_files.clear();
         app.history.commits.clear();
         app.history.total = 0;
         app.history.comparing = false;
@@ -587,13 +609,23 @@ pub const App = struct {
         a: Allocator,
         comptime view: M.View,
         params: M.ViewParamsOf(view),
-        _: []const Running,
+        running: []const Running,
     ) M.ViewModelOf(view) {
-        return view_models.of(a, view, params, app);
+        return view_models.of(a, view, params, app, running);
     }
 
-    /// A window of a long list: the commits loaded so far, or the rows of
-    /// the diff that is shown. The view model says how many there are.
+    /// The diff that is shown, if it is of a file of `of`: the view of that
+    /// kind shows it with its rows. The diff of commits without a file shows
+    /// their files, and no rows.
+    pub fn shownDiffOf(app: *const App, of: FileOf) ?t.LoadedDiff {
+        const selection = &app.selection;
+        if (!selection.diff_shown or selection.file_of != of or selection.file.get() == null) return null;
+        return selection.diff.get();
+    }
+
+    /// A window of a long list: the commits loaded so far, as the history
+    /// lists them, or the rows of the diff that is shown, in the view of its
+    /// kind. The view model says how many there are.
     pub fn slice(
         app: *const App,
         a: Allocator,
@@ -608,10 +640,16 @@ pub const App = struct {
                 if (view != .HistoryView) return null;
                 const loaded = app.loadedCommits();
                 const from = @min(offset, loaded.len);
-                return loaded[from..@min(loaded.len, from +| limit)];
+                return view_models.listed(a, app, loaded[from..@min(loaded.len, from +| limit)]);
             },
             .diffLines => {
-                if (view != .ChangesView or !app.selection.diff_shown) return null;
+                const of: FileOf = switch (view) {
+                    .ChangesView => .working,
+                    .HistoryView => .commit,
+                    .StashView => .stash,
+                    else => return null,
+                };
+                if (app.shownDiffOf(of) == null) return null;
                 return diffs.rows(a, app.shownHunks(), offset, limit);
             },
         }

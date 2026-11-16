@@ -36,7 +36,12 @@ const Commit = struct {
     tags: std.ArrayList([]const u8) = .empty,
     /// The changes it committed, which undoing it brings back.
     files: []const t.Change = &.{},
+    /// The message after the summary.
+    description: []const u8 = "",
 };
+
+/// Who wrote every commit of the fake, and when: 2026-11-17 14:03 +0100.
+const author: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794920580, .offset = 60 };
 
 const Repo = struct {
     /// Where it is on disk: this identifies it.
@@ -411,11 +416,13 @@ pub const World = struct {
             .branches = try a.dupe([]const u8, repo.branches.items),
             .published = try a.dupe([]const u8, repo.published.items),
             .remote = repo.remote,
+            .remoteName = if (repo.remote) "origin" else null,
             .ahead = repo.ahead,
             .behind = repo.behind,
             .unpushedTags = repo.unpushed_tags,
             .changes = try a.dupe(t.Change, repo.changes.items),
             .stash = repo.stash.items.len != 0,
+            .stashFiles = try a.dupe(t.Change, repo.stash.items),
             .operation = operationOf(repo),
             .conflicts = try a.dupe([]const u8, repo.conflicts.items),
             .commits = commits,
@@ -429,6 +436,8 @@ pub const World = struct {
             .summary = commit.summary,
             .pushed = commit.pushed,
             .tags = try a.dupe([]const u8, commit.tags.items),
+            .author = author,
+            .description = if (commit.description.len != 0) commit.description else null,
         };
     }
 
@@ -546,8 +555,17 @@ pub const World = struct {
                 return .{ .path = repo.path };
             },
             .@"Git.Diff" => {
-                _ = try world.subjectRepo(subject);
-                return .{ .path = request.of().path(), .canExpand = request != .wholeFile };
+                const repo = try world.subjectRepo(subject);
+                // The diff of commits without a file names the files they changed.
+                var touched: std.ArrayList(t.Change) = .empty;
+                switch (request.of()) {
+                    // A commit that left the branch is still git's; the fake knows its files no more.
+                    .commits => |picked| for (picked.shas) |named| if (commitOf(repo, named)) |commit| {
+                        for (commit.files) |file| if (!hasChange(touched.items, file.path)) try touched.append(a, file);
+                    },
+                    .working, .commit, .stash => {},
+                }
+                return .{ .path = request.of().path(), .canExpand = request != .wholeFile, .files = touched.items };
             },
             .@"Git.Log" => {
                 const all = historyOf(try world.subjectRepo(subject), request.from) orelse
@@ -651,13 +669,17 @@ pub const World = struct {
                         .summary = try world.keep(request.summary),
                         .pushed = false,
                         .files = all.items,
+                        .description = try world.keep(request.description),
                     };
                     if (old.pushed) {
                         repo.ahead = 1;
                         repo.behind = 1;
                     }
                     try sinceStash(world.w(), repo, committed.items);
-                } else try world.record(repo, request.summary, committed.items);
+                } else {
+                    try world.record(repo, request.summary, committed.items);
+                    repo.commits.items[0].description = try world.keep(request.description);
+                }
             },
             .@"Git.ResetHard" => {
                 const repo = try world.subjectRepo(subject);
@@ -1267,7 +1289,9 @@ pub const World = struct {
         // The core holds a status from before the repository last changed until it takes a newer one.
         if (mine.version < theirs.read_at orelse return) return;
         const fresh = try world.status(problems.arena, theirs);
-        const converged = .{ "branch", "branches", "changes", "stash", "operation", "conflicts", "ahead", "behind" };
+        const converged = .{
+            "branch", "branches", "changes", "stash", "stashFiles", "operation", "conflicts", "ahead", "behind",
+        };
         inline for (converged) |field| {
             if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(
                 "nothing is in flight, but the core's status differs from the repository in " ++ field,

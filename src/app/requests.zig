@@ -141,7 +141,10 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         .@"Op.UndoCommit" => undo: {
             const s = app.st();
             if (s.totalCommits < 2 or s.commits.len == 0) return cannot(op, "there is no commit to undo");
-            break :undo .{ .message = dupe(a, s.commits[0].summary) };
+            break :undo .{
+                .message = dupe(a, s.commits[0].summary),
+                .description = dupe(a, s.commits[0].description orelse ""),
+            };
         },
         .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
         .@"Op.ReorderCommits" => .{

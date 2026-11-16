@@ -130,6 +130,15 @@ One mode per value of `repo.remoteStatus` of the state:
 `{remote}` is the tracking remote of the current branch. On a fork it is `upstream/<branch>`,
 as in "Fetch upstream/videotoolbox".
 
+The model of each main view (`ChangesModel`, `HistoryModel`, `StashModel`) carries the button as
+`remote`, a `RemoteButton`: `action`, what a click does (`addRemote`, `publish`, `push`, `pull`
+or `fetch`, the way `RemoteAction.Route` takes), `busy`, the `title` and `subtitle` worded
+above with the remote the status names ("Fetch origin"), the counts `ahead` and `behind`, and
+`badge`, both in words ("2↑ 1↓"). While a call of the remote runs, the title says which
+("Pushing to origin") and the subtitle is "Hang on…". GitDesk keeps no time of the last fetch,
+so the subtitle "Last fetched …" is not there
+([ADR 0096](../adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)).
+
 ### 3.2 `RemoteActionMenu` (drop-down under `RemoteActionMenuButton`)
 
 - `FetchMenuItem`
@@ -141,6 +150,9 @@ as in "Fetch upstream/videotoolbox".
     changes"
   - Visible when: diverged
   - Action: `remote.forcePush`
+
+Its model, `RemoteMenuModel`, words both items, `fetch` and `forcePush`, each a `MenuItem` of a
+title and a description. An item is there while the event offers its action.
 
 ## 4. Foldouts (toolbar drop-down panels)
 
@@ -367,7 +379,9 @@ selected, and whether white space is hidden. Actions: `diffSettings.hideWhitespa
 **`StashView`**: title "Stashed changes", `DiscardStashButton` (`stash.discard`),
 `RestoreStashButton` (`stash.restore`), the help text "**Restore** will move your stashed files to
 the Changes list.", `StashFileList` (`stashFile.select`), and a diff. When the stash is gone, for example
-dropped in a terminal, the view gives way to `ChangesView`.
+dropped in a terminal, the view gives way to `ChangesView`. The title, the buttons and the help
+text are texts of the machine; `StashModel` has the `files` of the stash, each with whether it
+is selected, and the `diff` of the one picked, a `DiffArea` as the changes view has.
 
 **Conflicted file in the list**: the row shows red ⚠, and the diff shows the conflict markers
 (`<<<<<<< HEAD`, `||||||| base`, `=======`, `>>>>>>> main`).
@@ -396,7 +410,10 @@ dropped in a terminal, the view gives way to `ChangesView`.
 - `CommitRow`
   - Kind: row
   - Notes: Summary, `AuthorAvatar`, author name · relative time, `TagBadge` (e.g. `v0.1`),
-    `UnpushedIndicator` (↑ pill)
+    `UnpushedIndicator` (↑ pill). A `CommitInfo` says whether it is `selected`, and has the
+    author and the time in words as `byline`, "Ada Lovelace · 2026-11-17 14:03": GitDesk's core
+    has no clock, so the time is the date, not how long ago
+    ([ADR 0097](../adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md))
 - `CompareMergeButton`
   - Kind: split button
   - Notes: Footer while comparing: "Create a merge commit ▾"
@@ -417,6 +434,9 @@ dropped in a terminal, the view gives way to `ChangesView`.
 | Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
 | Copy SHA                  | `commit.copySha`      | –                          |
 | Copy Tag                  | `commit.copyTag`      | the commit has a tag       |
+
+The items are texts of the machine (`GD_TEXT_amend_commit_ellipsis`, …) but the one that deletes
+the tags, which names them: `CommitMenuModel.deleteTag`, "Delete Tags v1 and v2".
 
 ### 6.2 `CommitDetailsView` (main pane, History tab)
 
@@ -449,6 +469,13 @@ dropped in a terminal, the view gives way to `ChangesView`.
 
 `CommittedFileContextMenu`: *Reveal in Finder*, *Open in {Editor}*, *Open with Default Program*,
 *Copy File Path*, *Copy Relative File Path*.
+
+`HistoryModel` has what the pane shows: `commit`, the `CommitDetails` of the one commit selected
+(its sha and its first characters, summary, description, author as "Name <email>", the date in
+the author's time zone and the tags), the `files` of the selected commits with `filesLabel`
+("3 changed files"), and the `diff` of the file picked, a `DiffArea` whose case
+`noCommitSelected` says "No commit selected". It also has the current `branch`, the remote's
+button and `commitsLabel`, the count of the commits in words.
 
 `CompareEmptyView`: illustration with "No commit selected".
 
@@ -734,6 +761,17 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - Window: Standard macOS items
 - Help: Report Issue…, Contact GitHub Support…, Show User Guides, Show Keyboard Shortcuts, Show Logs
   in Finder → `help.open` (with a `topic`)
+
+The menus Repository and Branch, and the items of each that are the app's, are texts of the
+machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_TEXT_pull`,
+`GD_TEXT_fetch`, `GD_TEXT_remove_ellipsis`, `GD_TEXT_new_worktree_ellipsis`,
+`GD_TEXT_repository_settings_ellipsis`, `GD_TEXT_new_branch_ellipsis`, `GD_TEXT_rename_ellipsis`,
+`GD_TEXT_delete_ellipsis`, `GD_TEXT_discard_all_changes_ellipsis`, `GD_TEXT_stash_all_changes`,
+`GD_TEXT_compare_to_branch`, `GD_TEXT_merge_into_current_branch_ellipsis`,
+`GD_TEXT_squash_and_merge_into_current_branch_ellipsis` and
+`GD_TEXT_rebase_current_branch_ellipsis`. The app menu, File, Edit, View, Window and Help are named
+by the platform ([ADR 0098](../adr/0098-the-app-names-its-own-menus.md)). *Update from
+{default}* names a branch, and no model carries it yet.
 
 ## 10. State machine conventions ([src/machine.zig](../../src/machine.zig))
 

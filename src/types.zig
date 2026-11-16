@@ -41,11 +41,33 @@ pub const Hunk = struct {
     hunk: u32,
 };
 
+/// A commit of the history. The executors of `Git.Status` and `Git.Log` read what git says of it;
+/// the app core adds what a view shows of it, `selected` and `byline`, in what the history lists
+/// (docs/adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md).
 pub const CommitInfo = struct {
     sha: []const u8,
     summary: []const u8,
     pushed: bool,
     tags: []const []const u8,
+    /// Who wrote it, and when; null where the executor read none.
+    author: ?Author = null,
+    /// The message after the summary, without the blank line between them; null for none.
+    description: ?[]const u8 = null,
+    /// The commit is one of those selected in the history. A result leaves it false.
+    selected: bool = false,
+    /// Who wrote it and when, in words: "Ada Lovelace · 2026-11-17 14:03". Null in a result, and
+    /// where the author is not known.
+    byline: ?[]const u8 = null,
+};
+
+/// Who wrote a commit, and when, as git keeps it.
+pub const Author = struct {
+    name: []const u8,
+    email: []const u8,
+    /// When it was written: seconds since 1970-01-01 00:00 UTC.
+    time: i64,
+    /// The author's time zone then, in minutes east of UTC: 60 for +0100.
+    offset: i16 = 0,
 };
 
 pub const ChangeKind = enum { new, modified, deleted };
@@ -82,11 +104,16 @@ pub const Status = struct {
     branches: []const []const u8,
     published: []const []const u8,
     remote: bool,
+    /// The remote that fetch, pull and push of the branch use: that of its upstream, else
+    /// `origin`. Null without a remote, and where the executor read none.
+    remoteName: ?[]const u8 = null,
     ahead: u32,
     behind: u32,
     unpushedTags: u32,
     changes: []const Change,
     stash: bool,
+    /// The files the newest stash holds, its untracked ones among them; empty without a stash.
+    stashFiles: []const Change = &.{},
     operation: ?Operation = null,
     conflicts: []const []const u8,
     /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
@@ -380,6 +407,52 @@ pub const App = struct {
 
 pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
 
+/// What the remote's button does when it is clicked: the way `RemoteAction.Route` takes.
+pub const RemoteAction = enum {
+    /// Opens the repository settings, where the URL of a remote is entered.
+    addRemote,
+    publish,
+    push,
+    pull,
+    fetch,
+};
+
+/// The remote's button of the toolbar, as the model of a main view carries it
+/// (docs/adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md).
+pub const RemoteButton = struct {
+    /// What a click does once no call of the remote runs; `remote.primary` is offered while none does.
+    action: RemoteAction,
+    /// A call of the remote runs: the title and the subtitle say which.
+    busy: bool,
+    /// "Fetch origin", "Push origin", "Publish branch", "Pushing to origin".
+    title: []const u8,
+    /// "Publish this branch to origin"; null for nothing.
+    subtitle: ?[]const u8 = null,
+    /// The commits the branch has that its upstream hasn't.
+    ahead: u32,
+    /// The commits its upstream has that the branch hasn't.
+    behind: u32,
+    /// Both counts, in words: "2↑ 1↓"; null while both are 0.
+    badge: ?[]const u8 = null,
+};
+
+/// An item of a menu whose words have values in them.
+pub const MenuItem = struct {
+    title: []const u8,
+    /// What the item does, in words; null for nothing.
+    description: ?[]const u8 = null,
+};
+
+/// The view model of the menu under the remote's button. An item is there while the event offers
+/// its action: `remote.fetch`, `remote.forcePush`.
+pub const RemoteMenuModel = struct {
+    notice: ?Notice = null,
+    /// "Fetch origin", "Fetch the latest changes from origin".
+    fetch: MenuItem,
+    /// "Force push origin", "Overwrite any changes on origin with your local changes".
+    forcePush: MenuItem,
+};
+
 pub const Repo = struct {
     remoteStatus: RemoteStatus,
     hasChanges: bool,
@@ -548,12 +621,13 @@ pub const DiffView = struct {
     lines: DiffRows,
 };
 
-/// What the diff area of the changes view shows: the rows of a diff, or why
-/// there are none.
+/// What the diff area of the changes view, the history or the stash shows:
+/// the rows of a diff, or why there are none.
 pub const DiffArea = union(enum) {
     /// The working tree has no changes.
     noChanges,
-    /// There are changes, and no file is selected.
+    /// There are files to pick, and none of them is selected: of the changes,
+    /// of the selected commits, or of the stash.
     nothingSelected,
     /// The diff of the selected file, with its rows.
     lines: DiffView,
@@ -563,12 +637,15 @@ pub const DiffArea = union(enum) {
     tooLong,
     /// The diff of the selected file has no lines, such as an empty new file.
     noLinesChanged,
+    /// The history has no commit selected.
+    noCommitSelected,
 
     /// What the diff area says in place of the rows: nothing for `lines`,
     /// which shows the rows.
     pub fn text(area: std.meta.Tag(DiffArea)) []const u8 {
         return switch (area) {
             .noChanges => "No local changes",
+            .noCommitSelected => "No commit selected",
             .nothingSelected => "Select a file to see its changes",
             .lines => "",
             .binary => "This is a binary file",
@@ -595,6 +672,7 @@ pub const IncludeAll = enum { on, off, mixed };
 pub const ChangesModel = struct {
     notice: ?Notice = null,
     branch: ?[]const u8 = null,
+    remote: RemoteButton,
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
     files: ?[]const FileChange = null,
@@ -639,8 +717,50 @@ pub const Compare = struct {
 
 pub const HistoryModel = struct {
     notice: ?Notice = null,
+    /// The current branch, whose history is listed.
+    branch: ?[]const u8 = null,
+    remote: RemoteButton,
     commits: ?CommitList = null,
+    /// How many commits the history has, in words: "70 commits".
+    commitsLabel: []const u8,
     compare: ?Compare = null,
+    /// The commit selected, when it is one and loaded.
+    commit: ?CommitDetails = null,
+    /// The files the selected commits change, as their diff without a file read them.
+    files: ?[]const CommittedFile = null,
+    /// How many, in words: "3 changed files"; null while no commit is selected.
+    filesLabel: ?[]const u8 = null,
+    /// The diff of the selected file of the selected commits, or why there is none.
+    diff: DiffArea,
+};
+
+/// A file of the selected commits or of the stash.
+pub const CommittedFile = struct {
+    path: []const u8,
+    kind: ChangeKind,
+    /// Its diff is the one shown.
+    selected: bool,
+};
+
+/// The commit selected in the history, as its details show it.
+pub const CommitDetails = struct {
+    sha: []const u8,
+    /// The first characters of the sha.
+    shortSha: []const u8,
+    summary: []const u8,
+    description: ?[]const u8 = null,
+    /// "Ada Lovelace <ada@example.com>"; null where the history doesn't know the author.
+    author: ?[]const u8 = null,
+    /// When it was written, in the author's time zone: "2026-11-17 14:03 +0100".
+    date: ?[]const u8 = null,
+    tags: []const []const u8,
+};
+
+/// The view model of the menu of a commit. Its other items are texts of the machine.
+pub const CommitMenuModel = struct {
+    notice: ?Notice = null,
+    /// The item that deletes the commit's tags: "Delete Tag v1.0"; null for a commit without one.
+    deleteTag: ?[]const u8 = null,
 };
 
 pub const Shas = struct {
@@ -665,7 +785,12 @@ pub const CommitDrag = struct {
 pub const StashModel = struct {
     notice: ?Notice = null,
     branch: ?[]const u8 = null,
+    remote: RemoteButton,
     hasStash: ?bool = null,
+    /// The files the stash holds.
+    files: ?[]const CommittedFile = null,
+    /// The diff of the selected file of the stash, or why there is none.
+    diff: DiffArea,
 };
 
 pub const ReorderDrag = struct {
@@ -1061,6 +1186,9 @@ pub const LoadedDiff = struct {
     canExpand: bool,
     content: DiffContent = .text,
     hunks: []const DiffHunk = &.{},
+    /// The files a diff of commits without a file changes, in the order git lists them; empty for
+    /// the diff of a file.
+    files: []const Change = &.{},
 };
 
 pub const SaveDiffSettingsParams = struct {
@@ -1119,6 +1247,8 @@ pub const FileLine = struct {
 pub const UndoCommitRequest = struct {
     /// The summary of the commit that is undone.
     message: []const u8,
+    /// Its description, empty where it has none or the history doesn't know it.
+    description: []const u8 = "",
 };
 
 /// How a push goes beside pushing the branch and the tags of its commits.
