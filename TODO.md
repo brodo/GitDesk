@@ -223,9 +223,6 @@ below them.
   over all of them when the machine is compiled
   ([ADR 0077](docs/adr/0077-a-condition-names-the-variables-it-reads.md)), so a condition
   that can't run then doesn't compile, with Zig's error and none of the library's.
-- [ ] **A prefix kept for its values that replays otherwise.** The simulator's violation for a
-  prefix that doesn't end with the values it first ended with has no test
-  ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
 - [ ] **Nothing uses a recorded session.** A shell records one and fetches its text
   ([ADR 0074](docs/adr/0074-a-shell-turns-recording-on-before-start-and-fetches-the-log-as-text.md)),
   but the macOS shell calls neither `gd_record` nor `gd_recorded`, and no tool replays the
