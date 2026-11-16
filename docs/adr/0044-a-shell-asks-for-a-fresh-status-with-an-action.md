@@ -4,9 +4,10 @@ GitDesk has no file watcher. A shell tells the core that the app became active a
 the global action `app.activated`, which starts `Op.RefreshStatus`.
 
 - **`Op.RefreshStatus` is a concurrent operation with an executor.** Its subject is the current
-  repository, so it waits for the calls before it on that repository like every other git
-  work ([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)). It
-  reads a status snapshot, which the app core takes like the status of any result.
+  repository ([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)),
+  which it only reads, so it starts beside a call of that repository that runs
+  ([ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)). It reads a status
+  snapshot, which the app core takes like the status of any result.
 - **It reads the diff that is shown again.** The request holds the request of the diff of the
   working tree that is shown, as it is shown, expanded or not. The executor reads it if its
   file is still a change. The app core drops the diff if another file was selected meanwhile,

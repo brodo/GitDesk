@@ -57,21 +57,27 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **A file selected behind a running call is highlighted late.** `Op.LoadDiff` selects its
-  file, or its commits, in its first step
-  ([ADR 0079](docs/adr/0079-prepare-only-reads-and-a-call-changes-the-model-in-its-first-step.md)).
-  While another call of the repository runs, such as a fetch, the call waits, and the row is
-  highlighted only once that one ends. An operation without a subject and without effects
-  that selects, followed by `Op.LoadDiff`, would highlight it at once.
+- [ ] **The shown diff is not read again after a call that changes the repository.** A call
+  that only reads runs beside one that writes
+  ([ADR 0081](docs/adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)), so a diff
+  read during a pull may show the pull half done, and a diff of a file that is still a
+  change stays as it was read.
+- [ ] **A history page read beside a call that moves `HEAD` and back** within that call is
+  kept. A request that names the sha of the commit it starts from, and not `HEAD`, would
+  rule it out (ADR 0081, considered options).
+- [ ] **Reads beside a write on real git are not tested.** One test shows that the diff of
+  the working tree leaves the index as it is; none runs a read while a commit or a pull
+  holds the lock of the index. `--no-optional-locks` in `src/exec/status.zig` repeats what
+  `GIT_OPTIONAL_LOCKS=0` says for every command.
 - [ ] **`compare_abandoned` may be redundant.** A newer call of `Op.LoadCompare` replaces the
   older one, which then takes no step, so nothing seems left for the flag to drop.
-- [ ] **Points the exploration's budget leaves out.** 17 points of `unreached` in
-  `test/simulation_test.zig` are reachable as far as anyone knows: pulling, force pushing
-  and copying a tag from a worktree's context menu, amending a commit, a prompt to check out
-  a commit, to undo one or to remove a worktree that is turned off, a file written, a commit
-  checked out and a reset that end with a result, a file that can't be restored, a revert
-  that conflicts, and a form that turns invalid under the dialog that confirms a rebase. The
-  seed of the test, 2, reaches 1394 of the 1411 points
+- [ ] **Points the exploration's budget leaves out.** 15 points of `unreached` in
+  `test/simulation_test.zig` are reachable as far as anyone knows: the dialog that says an
+  amend needs a force push and its two actions, publishing a branch from a worktree's
+  context menu, amending a commit, a prompt to check out a commit or to remove a worktree
+  that is turned off, a commit checked out and a reset that end with a result, and a form
+  that turns invalid under the dialog that confirms a rebase or a commit. The seed of the
+  test, 2, reaches 1396 of the 1411 points
   ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
   They need their condition and something more, so weighing a prefix by the condition alone
   doesn't reach them. Which of them a round reaches changes with any change to the app core,

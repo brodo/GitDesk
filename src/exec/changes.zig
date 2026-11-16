@@ -62,10 +62,12 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             if (!tracked) {
                 differs_from_nothing = true;
                 try patch(a, &args, &.{ "diff", "--no-index" }, lines, &.{ "--", "/dev/null", path });
+            } else if (try hasHead(r)) {
+                // The plumbing command: `git diff` refreshes the index, and writes it under its lock.
+                try patch(a, &args, &.{ literal, "diff-index", "-p" }, lines, &.{ "HEAD", "--", path });
             } else {
-                try patch(a, &args, &.{ literal, "diff" }, lines, &.{});
-                try args.append(a, if (try hasHead(r)) "HEAD" else "--cached");
-                try args.appendSlice(a, &.{ "--", path });
+                // Without a commit, what the index holds: this reads the index alone.
+                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ "--cached", "--", path });
             }
         },
         inline .commit, .commits => |commits| {

@@ -11,7 +11,9 @@ was not free of consequences.
 
 A call is made when it is sent, and takes its first step at once, unless a call of its
 subject holds the turn: then it waits, and takes its first step once that one ends. Between
-the two the model can change, by the steps of that call or by a notification.
+the two the model can change, by the steps of that call or by a notification. A call that only
+reads its subject never waits
+([ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)).
 
 - **`prepare` is a reading hook.** The runtime calls it on a `*const` app core, and `App.of`
   refuses one that takes `*T`, with ADR 0062's error:
@@ -55,11 +57,12 @@ In GitDesk:
 
 - `prepare` is a function of the model and the call. It can be asked for a request without
   sending anything, and asking twice gives the same request.
-- A call that waits for one of its subject changes nothing until its turn: a file selected
-  during a push is highlighted when the push ends and its diff starts loading. A call replaced
-  while it waits changes nothing at all.
-- A page of the history asked for while a call of the repository ran is added when the history
-  it continues is still the one loaded, even if a status started it over meanwhile with as
-  many commits loaded; one whose offset is not the number of commits loaded then is dropped.
+- A call that waits for one of its subject changes nothing until its turn. A call replaced
+  while it waits changes nothing at all. `Op.LoadDiff`, `Op.LoadHistory` and `Op.LoadCompare`
+  only read the repository and wait for none (ADR 0081): a file selected during a push is
+  highlighted at once.
+- A page of the history is added when the history it continues is still the one loaded, even if
+  a status started it over meanwhile with as many commits loaded; one whose offset is not the
+  number of commits loaded when it starts is dropped.
 - `const` is shallow, as ADR 0062 says: `prepare` can still write through a pointer the app
   core holds. The compiler rules out a write to the app core's own fields, not that one.

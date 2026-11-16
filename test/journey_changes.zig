@@ -278,10 +278,11 @@ test "the app became active: the status is read again, and the diff that is show
     try expect(!diff.canExpand);
 
     // A fresh diff of a file that is not the selected one any more is dropped. The selection
-    // waits for the refresh: the calls of one repository run one at a time.
+    // starts beside the refresh: both only read the repository.
     j.send(.@"app.activated", {});
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try expectEqual(null, (try j.request(.@"Op.LoadDiff")).waitsFor());
+    try expectEqual(.@"Git.Diff", (try j.request(.@"Op.LoadDiff")).waitsFor());
+    try expectEqualStrings("notes.txt", j.state().selection.file.?);
     try refreshWith(j, j.status(.{ .changes = more }), two_hunks);
     try showDiff(j, diffOf("notes.txt", false));
     // The diff of notes.txt, which has no lines, is shown, not the rows of app.js.
@@ -295,7 +296,7 @@ test "the app became active: the status is read again, and the diff that is show
     try expectEqual(null, j.state().selection.file);
 }
 
-test "an expansion asked for while a refresh runs waits for it, and comes after it" {
+test "an expansion asked for while a refresh runs starts beside it, and the refresh's older diff leaves it alone" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
@@ -307,21 +308,23 @@ test "an expansion asked for while a refresh runs waits for it, and comes after 
     try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Diff", .@"Git.Status" });
 
-    // The refresh asks for the expanded diff as it is shown now; the next expansion waits for it.
+    // The refresh asks for the expanded diff as it is shown now. Both only read the repository:
+    // the next expansion asks for its diff at once.
     j.send(.@"app.activated", {});
     const refresh = (try j.request(.@"Op.RefreshStatus")).request.@"Op.RefreshStatus";
     try expectEqual(.expanded, std.meta.activeTag(refresh.diff.?));
     j.send(.@"diff.expand", .{ .hunk = 0, .direction = .down });
-    try expectEqual(null, (try j.request(.@"Op.LoadDiff")).waitsFor());
-    try expectEqual(.waiting, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
+    try expectEqual(.@"Git.Diff", (try j.request(.@"Op.LoadDiff")).waitsFor());
+    try expectEqual(.begun, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
+
+    // The expansion ends first.
+    try showDiff(j, two_hunks);
+    try expect((try linesOf((try j.shown()).view_model.ChangesView)).lines.total > 9);
+    // The refresh's diff was asked for before it: the status is taken, and the diff is not.
     try refreshWith(j, j.status(.{ .branch = "fresh" }), first);
     try expectEqualStrings("fresh", j.app.st().branch);
-    try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
-
-    // Then the expansion takes its steps.
-    try showDiff(j, two_hunks);
-    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Diff", .@"Git.Diff", .@"Git.Status" });
     try expect((try linesOf((try j.shown()).view_model.ChangesView)).lines.total > 9);
+    try j.expectSteps(&.{ .@"Git.Status", .@"Git.Diff", .@"Git.Status", .@"Git.Diff" });
 }
 
 test "a refresh that finishes after an expansion it didn't ask for as expanded leaves the diff alone" {
@@ -377,13 +380,13 @@ test "the latest file selection wins" {
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     const second = try j.idOf(.@"Op.LoadDiff");
     try expectEqual(1, (try j.shown()).running.len); // the newer call replaced the older one
-    // The older one's effect still holds the repository: the newer one waits for it.
-    try expectEqual(null, (try j.request(.@"Op.LoadDiff")).waitsFor());
+    // A diff only reads the repository: the newer one asks for its diff beside the older one's.
+    try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
+    try expect(j.rt.awaits(first));
 
     j.resolve(first, .{ .result = .{ .@"Git.Diff" = diffOf("app.js", true) } });
     // The late result is ignored.
     try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
-    try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
     var notes = two_hunks;
     notes.path = "notes.txt";
     j.resolve(second, .{ .result = .{ .@"Git.Diff" = notes } });
@@ -394,21 +397,27 @@ test "the latest file selection wins" {
     try j.expectRunning(&.{});
 }
 
-test "a file selected during a push is selected when its call starts" {
+test "a file selected during a push is selected at once, and its diff loads while the push runs" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     j.send(.@"remote.push", {});
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try expectEqual(.waiting, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
-    // The push holds the repository: the call has not started, and nothing is selected yet.
-    try expectEqual(null, j.state().selection.file);
-    try expect(!(try j.shown()).view_model.ChangesView.files.?[1].selected);
-
-    try j.finishWith(.@"Op.Push", j.status(.{}));
+    // A diff only reads the repository: its call starts beside the push.
+    try expectEqual(.begun, j.rt.turnOf(try j.idOf(.@"Op.LoadDiff")).?);
     try expectEqualStrings("notes.txt", j.state().selection.file.?);
     try expect((try j.shown()).view_model.ChangesView.files.?[1].selected);
     try expectEqualStrings("notes.txt", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
+
+    // The diff, and the status read after it, arrive while the push still runs.
+    try showDiff(j, diffOf("notes.txt", false));
+    try expectEqual(.noLinesChanged, (try j.shown()).view_model.ChangesView.diff);
+    try j.expectRunning(&.{.@"Op.Push"});
+    // The push ends with its own status, newer than the one the diff read: the file stays selected.
+    try j.finishWith(.@"Op.Push", j.status(.{}));
+    try expectEqualStrings("notes.txt", j.state().selection.file.?);
+    try expect((try j.shown()).view_model.ChangesView.files.?[1].selected);
+    try expectEqual(0, j.app.st().ahead);
 }
 
 test "a diff that can't be loaded is a notice, not a dialog" {

@@ -76,7 +76,9 @@ further along than the shell.
   ([ADR 0063](docs/adr/0063-a-call-keeps-a-value-of-the-app-cores-between-its-steps.md)). In
   `step` the call always has its request, and reads as the call the other hooks get
   ([ADR 0067](docs/adr/0067-the-call-of-a-step-has-its-request-and-reads-as-the-call-of-the-other-hooks.md)).
-  The calls of one subject run one at a time. `send` in Zig takes the payload of its action
+  The calls of one subject run one at a time, but for those of an operation that only reads
+  it, which run beside the others
+  ([ADR 0081](docs/adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)). `send` in Zig takes the payload of its action
   ([ADR 0047](docs/adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)),
   which has one payload type in the whole machine and reaches the app core in the case of its
   action ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).

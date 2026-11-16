@@ -21,33 +21,29 @@ const never = [_]Point{};
 const accepted = never ++ unreached;
 
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: pulling, force-pushing and copying a tag from a worktree's
-/// context menu; amending a commit, and beginning to amend one that is not
-/// pushed; a prompt to check out a commit, to undo a commit or to remove a
-/// worktree that is turned off; checking out a commit and a reset to a commit,
-/// each of which ends with a result and ends the call; a revert that ends in a
-/// conflict; writing a file of a new repository, and restoring a file that
-/// fails; and a form that turns invalid under the dialog that confirms a
-/// rebase. A round may reach one: which of them a budget reaches changes with
-/// the app core, the machine, the simulator and the fake git.
+/// git from them: publishing a branch from a worktree's context menu; amending
+/// a commit, and the dialog that warns before amending a pushed one; a prompt
+/// to check out a commit or to remove a worktree that is turned off; checking out a commit and a reset to a
+/// commit, each of which ends with a result and ends the call; and a form that
+/// turns invalid under the dialog that confirms a rebase, or as a commit is
+/// made. A round may reach one: which of them a budget reaches changes with the
+/// app core, the machine, the simulator and the fake git.
 const unreached = [_]Point{
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.pull" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"remote.forcePush" } },
-    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"commit.copyTag" } },
+    .{ .view = .AmendRequiresForcePushDialog },
+    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"branch.publish" } },
+    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.submit" } },
+    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.cancel" } },
     .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
-    .{ .otherwise = .@"Amend.Route" },
+    .{ .case = .{ .route = .@"Amend.Route", .case = 0 } },
     .{ .otherwise = .@"Prompt.CheckoutCommit" },
-    .{ .otherwise = .@"Prompt.UndoCommit" },
     .{ .otherwise = .@"Prompt.RemoveWorktree" },
-    .{ .result = .@"File.Write" },
     .{ .result = .@"Git.CheckoutDetached" },
     .{ .result = .@"Git.ResetMixed" },
-    .{ .failed = .@"Git.RestoreFile" },
     .{ .ended = .@"Op.AmendCommit" },
     .{ .ended = .@"Op.ResetToCommit" },
     .{ .ended = .@"Op.CheckoutCommit" },
     .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
+    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
 };
 
 fn isAccepted(p: Point) bool {

@@ -27,7 +27,9 @@ simulation runs it. An executor does one piece of IO and decides nothing.
 - **The calls of one subject run one at a time.** A call whose subject equals that of a call
   that has begun waits for it to end before its first step is handed out, so no fetch comes
   between the add and the commit of another call. The order is the runtime's, and data: the
-  simulation sees it. A call without a subject waits for none.
+  simulation sees it. A call without a subject waits for none, and a call of an operation that
+  only reads its subject waits for none and holds no turn
+  ([ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)).
 - **Cancelling** tells the executor of the effect in flight. The step ends with `Cancelled`,
   which `step` is handed, so the app core says what is left to do before the operation ends.
 - **An executor is written on the types of one effect**, and the host routes by effect:
@@ -76,7 +78,8 @@ calls. A journey reads: "committing asks for `Git.ResetIndex`, then `Git.Add {pa
   a call that stops half way is a case it finds.
 - The runtime compares subjects, so a subject is a value that can be compared, and what is
   serialized apart from a repository, such as git's global config, says so in its subject.
-- A read waits for the call before it on its repository, a diff behind a fetch.
+- A call waits for the call before it on its repository, unless its operation says that it only
+  reads it (ADR 0081): a diff loads beside a fetch.
 - An error needs no status as its data where `step` reads the status before it fails the
   operation.
 - The request a shell sees of an effect is the effect's, not the operation's.

@@ -1037,8 +1037,9 @@ pub const machine: uim.Machine = .{
             .{ .when = .promptsRemovingRepositories, .do = .to(.RemoveRepositoryDialog) },
         }, .otherwise = .to(.@"Op.RemoveRepository") },
     },
-    // What a call acts on: a repository, or git's global config. The calls of one subject run
-    // one at a time.
+    // What a call acts on: a repository, or git's global config. The calls of one subject that
+    // change it run one at a time; an operation with `reads` changes nothing of its subject, and
+    // its calls run beside them (ADR 0081).
     .subject = t.Subject,
     .settings = t.CoreSettings,
     // An operation lists the effects its steps ask for; the app core orders them (src/app/steps.zig).
@@ -1050,6 +1051,7 @@ pub const machine: uim.Machine = .{
             .errors = &.{.{ .name = .any, .do = .to(.StartErrorView) }},
             .keeps = Kept,
             .subject = true,
+            .reads = true,
             .effects = &.{ .@"State.Read", .@"Git.Identity", .@"Git.Status" },
         },
         // Write git user.name/user.email and mark onboarding complete.
@@ -1076,6 +1078,7 @@ pub const machine: uim.Machine = .{
             .then = .stay,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
             .effects = &.{.@"Notifications.RequestPermission"},
         },
         // Check for a newer app version.
@@ -1084,10 +1087,18 @@ pub const machine: uim.Machine = .{
             .then = .stay,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
             .effects = &.{.@"Updates.Check"},
         },
         // Install the command-line helper.
-        .{ .name = .@"Op.InstallCLI", .then = .back, .keeps = Kept, .subject = true, .effects = &.{.@"CLI.Install"} },
+        .{
+            .name = .@"Op.InstallCLI",
+            .then = .back,
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+            .effects = &.{.@"CLI.Install"},
+        },
         // Open in editor/terminal/Finder/browser/default program (what, from the action and params).
         .{
             .name = .@"Op.OpenExternal",
@@ -1097,6 +1108,7 @@ pub const machine: uim.Machine = .{
             .request = t.OpenRequest,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
         },
         // Copy a name, path, SHA, tag or diff text (what from params).
         .{
@@ -1107,6 +1119,7 @@ pub const machine: uim.Machine = .{
             .request = t.ClipboardText,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
         },
         // git init + optional README/.gitignore/LICENSE + initial commit.
         .{
@@ -1368,6 +1381,7 @@ pub const machine: uim.Machine = .{
             .request = t.OpenRequest,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
         },
         // Commit the merge / continue the rebase, cherry-pick or revert.
         .{
@@ -1396,6 +1410,7 @@ pub const machine: uim.Machine = .{
             .request = t.DiffRequest,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
             .effects = &.{ .@"Git.Diff", .@"Git.Status" },
         },
         // Read the status of the repository again, and the diff that is shown.
@@ -1406,6 +1421,7 @@ pub const machine: uim.Machine = .{
             .request = t.RefreshRequest,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
             .effects = &.{ .@"Git.Status", .@"Git.Diff" },
         },
         // Compute ahead/behind commit lists against the compare branch.
@@ -1417,6 +1433,7 @@ pub const machine: uim.Machine = .{
             .request = t.MaybeBranch,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
             .effects = &.{ .@"Git.Compare", .@"Git.Status" },
         },
         // Update which files/hunks/lines are included in the next commit.
@@ -1593,6 +1610,7 @@ pub const machine: uim.Machine = .{
             .request = t.HistoryPage,
             .keeps = Kept,
             .subject = true,
+            .reads = true,
             .effects = &.{ .@"Git.Log", .@"Git.Status" },
         },
     },

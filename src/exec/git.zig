@@ -35,6 +35,9 @@ pub const Git = struct {
         .{ "GIT_PAGER", "cat" },
         .{ "GIT_EDITOR", "true" },
         .{ "GIT_MERGE_AUTOEDIT", "no" },
+        // No lock a command can do without: a read runs beside a command that changes the
+        // repository (ADR 0081), and must not take the lock of the index from it.
+        .{ "GIT_OPTIONAL_LOCKS", "0" },
     };
 
     /// The variables of each field of `GitEnvironment` on the platform the

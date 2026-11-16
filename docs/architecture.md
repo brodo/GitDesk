@@ -57,6 +57,9 @@ The cycle is the library's. What GitDesk adds:
   its first step changes (`started` in `app/steps.zig`). A call that waits for another of its
   repository starts once that one ends, so its first step checks the request against the model
   as it is then ([ADR 0079](adr/0079-prepare-only-reads-and-a-call-changes-the-model-in-its-first-step.md)).
+  A call that only reads the repository waits for none, and starts when it is made: a file
+  selected during a push is selected at once, and its diff loads while the push runs
+  ([ADR 0081](adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)).
 - **The status after every operation.** An operation that changes a repository ends with
   `Git.Status`, a fresh **status snapshot**, the way GitHub Desktop re-reads `git status` after
   each operation.
@@ -283,8 +286,9 @@ The levels are the library's. GitDesk's tests at each level:
     every effect, so the replay runs none and needs no git, no state and no settings
     ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md))
 - The order of calls
-  - What: A call of a repository waits for the call of that repository before it: a diff asked
-    for while a refresh runs, the newer diff behind the one it replaced
+  - What: A call that changes a repository waits for the one before it, and a read starts
+    beside it: a diff asked for while a push or a refresh runs, the newer diff beside the one it
+    replaced, a page of the history during a push
   - Uses: The journeys; the runtime's order is the library's and tested there
 
 A test with git runs in a temporary folder outside every repository, with the app's state in a
@@ -396,14 +400,26 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **Timers.** A timer starts `AutoFetch` every five minutes.
 - **Changes from outside.** There is no file watcher. The status is fresh after each
   operation, and after `Op.RefreshStatus`, which a shell starts with the action `app.activated`
-  when the app becomes active again. It waits for the call of the repository before it like
-  any other call.
-- **The calls of one subject run one at a time**, in the runtime's order, so a fetch started by
-  a task never comes between the add and the commit of another call. A call acts on the
-  repository that was current when it was made; one that opens, makes or forgets a repository
-  acts on that one, and the calls that read or write git's global config have the subject
-  `{globalConfig: true}`. The calls of different subjects run at the same time. The executors
-  hold no lock for it.
+  when the app becomes active again. It only reads the repository, and starts beside a call of
+  it that runs.
+- **The calls that change one subject run one at a time**, in the runtime's order, so a fetch
+  started by a task never comes between the add and the commit of another call. A call acts on
+  the repository that was current when it was made; one that opens, makes or forgets a
+  repository acts on that one, and the calls that read or write git's global config have the
+  subject `{globalConfig: true}`. The calls of different subjects run at the same time. The
+  executors hold no lock for it.
+- **The calls that only read their subject run beside them**
+  ([ADR 0081](adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)). Their operations
+  say `reads`: loading a diff, a page of the history, a comparison or the status
+  (`Op.LoadDiff`, `Op.LoadHistory`, `Op.LoadCompare`, `Op.RefreshStatus`), loading the app's
+  state, and the shell's effects that touch no repository (opening something, copying,
+  notifications, updates, the command-line helper). A call of one starts when it is made, and
+  no call waits for it. git runs with `GIT_OPTIONAL_LOCKS=0`, and the diff of a file of the
+  working tree is read with `git diff-index`, which leaves the index alone: a read takes no lock
+  a command beside it needs. What a read brings may be a state between two commands of a call
+  that changes the repository; that call ends with a status of its own, newer than any read
+  beside it, which replaces what the read showed. The diff of a file that is still a change
+  after it is not read again.
 - **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when` reads
   `remoteStatus`. A fetch that starts waits for the call of its repository before it like any
   other call.
@@ -425,7 +441,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   that is missing fails the operation as `Git.Failed`, with a cause that names the path. A
   child gets the variables of the fields of `gitEnvironment` that are set, and those GitDesk
   sets on purpose (`GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, `LANGUAGE=C`, `GIT_PAGER=cat`,
-  `GIT_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`), and nothing else. A shell fills each field from a
+  `GIT_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`, `GIT_OPTIONAL_LOCKS=0`), and nothing else. A shell fills each field from a
   variable of its own environment, the same one the core sets for git:
 
   | Field            | macOS and Linux   | Windows              |
@@ -568,17 +584,19 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 
 - **One slot** means two git operations that change the repository never run at once.
 - **Latest wins.** Selecting three files in a row makes three diff calls, and only the last
-  takes its steps. A replaced call's effect in flight holds the repository until it ends, so the
-  newest waits for it.
+  takes its steps. A diff only reads the repository, so the newest starts at once, beside the
+  replaced call's effect in flight, whose outcome no step takes. A replaced call that changes the
+  repository holds it until its effect ends.
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`. Its errors become a notice such as "Couldn't
   fetch: offline".
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
   `AutoFetch` from starting during a push.
-- **Ordering.** The executor of `Git.Status` numbers the snapshots it reads (`version`), and
-  the runtime runs the calls of one repository one at a time, so they reach the app core in the
-  order they were read. The app core ignores a snapshot older than the one it holds, such as a
-  `notify` that arrives late.
+- **Ordering.** The executor of `Git.Status` numbers the snapshots when their read begins
+  (`version`). A call that changes the repository reads its status after its commands, so its
+  snapshot is newer than any read beside it by a call that only reads. The app core ignores a
+  snapshot older than the one it holds, such as one a read brings after the call beside it
+  ended, or a `notify` that arrives late.
 - **Switching repositories.** A call belongs to the repository that was current when it was
   made. What the model holds of a repository (its status, the selection, the history) is
   forgotten when another becomes current. If another repository is current when a step of it

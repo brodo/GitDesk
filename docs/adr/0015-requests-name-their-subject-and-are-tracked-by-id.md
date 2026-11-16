@@ -5,8 +5,9 @@ made. In GitDesk that is the path of the repository that was current then, and a
 on it. The app core keeps its record of a request in flight under the request's id, which each
 call carries, and it is told about every request's end, including one that a newer request
 replaced (`Superseded`). The runtime reads the subject for one thing: the calls of one subject
-run one at a time
-([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+that write it run one at a time
+([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md),
+[ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)).
 
 ## Considered options
 

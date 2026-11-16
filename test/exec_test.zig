@@ -242,6 +242,23 @@ test "the diff of a file has its hunks and lines, and says whether it can be exp
     try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.Diff", null, nowhere));
 }
 
+test "a diff of the working tree reads the index and leaves it as it is" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    // The file is as committed, with another time than the index holds for it: a command that
+    // refreshes the index writes it, and takes its lock from a command that changes it.
+    const long_ago: std.Io.Timestamp = .fromNanoseconds(978_307_200 * 1_000_000_000);
+    try std.Io.Dir.cwd().setTimestamps(s.io, try s.path("work/a.txt"), .{ .modify_timestamp = .{ .new = long_ago } });
+    const before = try s.read("work/.git/index");
+    const same = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    try expectEqual(0, same.hunks.len);
+    const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = .{ .working = .{ .path = "a.txt" } } });
+    try expectEqual(0, whole.hunks.len);
+    try expectEqualStrings(before, try s.read("work/.git/index"));
+}
+
 test "a diff that is longer than the cap is cut off" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -1298,6 +1315,7 @@ test "a child of the core gets the variables of the settings, those GitDesk sets
         .{ "GIT_PAGER", "cat" },
         .{ "GIT_EDITOR", "true" },
         .{ "GIT_MERGE_AUTOEDIT", "no" },
+        .{ "GIT_OPTIONAL_LOCKS", "0" },
         // What the settings of the sandbox name.
         .{ "PATH", s.git_environment.searchPath.? },
         .{ "HOME", try s.path("home") },

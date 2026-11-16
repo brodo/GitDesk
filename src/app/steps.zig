@@ -52,10 +52,13 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
 
 /// What a call changes in the model when it starts, at its first step. A call
 /// that waits for one of its subject starts once its turn comes, so the model
-/// may have changed since its request was made (ADR 0079).
+/// may have changed since its request was made (ADR 0079). A call that only
+/// reads the repository waits for none and starts when it is made (ADR 0081):
+/// so do the three below.
 fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     switch (op) {
-        // The page continues the history if it asks for what follows the commits loaded now.
+        // The page continues the history if it asks for what follows the commits loaded now; a
+        // status that starts the history over before the page arrives sets the flag again.
         .@"Op.LoadHistory" => app.history.page_abandoned = call.request.offset != app.loadedCommits().len,
         // What is loading from now on was asked for as the model is now: no call of the
         // comparison older than this one takes a step after it.

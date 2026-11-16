@@ -4,8 +4,10 @@
 //! effect, gets its request and the call's subject, and runs one git
 //! command, one read of several such as the status, or one change of the
 //! saved state. It decides nothing: which step follows which is the app
-//! core's (src/app/steps.zig), and the runtime runs the calls of one
-//! repository one at a time.
+//! core's (src/app/steps.zig), and the runtime runs the calls that change one
+//! repository one at a time, and those that only read it beside them
+//! (docs/adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md). git
+//! runs with `GIT_OPTIONAL_LOCKS=0`, and a read takes no lock of the repository.
 //!
 //! An effect that acts on a repository runs in the working tree of the
 //! call's subject; `Git.Status`, `Git.TopLevel` and `Git.Init` name the
@@ -107,9 +109,10 @@ pub const Executors = struct {
     git: git.Git,
     environments: git.Environments,
     store: store.Store,
-    /// The number of the last status snapshot. The runtime runs the calls of
-    /// one repository one at a time, so its snapshots are numbered in the
-    /// order they are read.
+    /// The number of the last status snapshot. A snapshot is numbered when
+    /// its read begins: one read beside a call that changes the repository
+    /// may see it half done, and that call's own snapshot, read after its
+    /// commands, has a higher number.
     version: std.atomic.Value(u64) = .init(0),
     routes: [routed.len]Host.Route,
 
