@@ -46,6 +46,10 @@ a session is already kept as steps that replay without the seed.
   only the prefixes of points reached. So a state that makes a rare action available is kept
   though nothing new happened in it, and a round goes on from there. A prefix kept for several
   points or reasons is kept once.
+- **A prefix is also kept where values a condition reads were first met**
+  ([ADR 0078](0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)): one per
+  combination of the values of a condition's input, and a round that meets one first is not
+  fruitless.
 - **A round replays a prefix and goes on from its end.** `explore(gpa, maker, seed, budget)`
   runs rounds. Each makes a fresh core, replays one prefix, sends `budget.messages` random
   messages after it and lets every request finish, with the invariants checked after every
@@ -61,7 +65,8 @@ a session is already kept as steps that replay without the seed.
     messages counts a thousand times as much as one every main view offers, and a state where a
     global action is rare counts toward the menus that offer it too.
   - **A dead end is paid for once.** A prefix is chosen, not a point, and each time its round
-    reaches no new point its weight is divided by one more: the points that share a prefix
+    reaches no new point, and meets no new combination of values, its weight is divided by one
+    more: the points that share a prefix
     share its record. A prefix after which the session finished, or kept for no point any
     more, weighs nothing.
   - **What was never done comes first after the prefix.** Among the available actions those
@@ -82,8 +87,8 @@ a session is already kept as steps that replay without the seed.
   pick, and from its type otherwise; a field with nothing to pick is left out. It is an `edit`
   step like any other, so it replays and shrinks as one.
 - **A prefix that replays differently is a violation.** Every step of a prefix applies when it
-  is replayed, and its last message reaches its point again, or makes its action available
-  again: the core is deterministic. A step that is skipped, or a point that is not reached, is
+  is replayed, and its last message reaches its point again, makes its action available
+  again, or first ends with its values again: the core is deterministic. A step that is skipped, or a point that is not reached, is
   reported as two runs that differ are.
 - **A round starts from nothing now and then.** The first does, and one in `budget.starts`
   after it, each with a seed of its own for a world that behaves at random

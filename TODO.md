@@ -57,14 +57,17 @@ below them.
   repository the request named as the current one. If its folder is gone and
   `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
   first, until a repository is opened; the next start skips it again.
-- [ ] **Points the exploration's budget leaves out.** 13 points of `unreached` in
-  `test/simulation_test.zig` are reachable as far as anyone knows: amending a commit, a
-  pushed one among them, a prompt to check out a commit, to undo a commit or to remove a
-  worktree that is turned off, a file restored, an operation continued into a conflict again,
-  a revert that stops at a conflict, and a form that turns invalid under the dialog that
-  confirms a rebase. The seed of the test, 2, reaches 1398 of the 1411 points. Which of them
-  a round reaches changes with any change to the app core, the
-  machine, the simulator or the fake git: the test lets a round reach one, and prints one that
+- [ ] **Points the exploration's budget leaves out.** 12 points of `unreached` in
+  `test/simulation_test.zig` are reachable as far as anyone knows: copying a tag from a
+  worktree's context menu, amending a commit, a prompt to undo a commit or to remove a
+  worktree that is turned off, a revert and a reset to a commit that end with a result, and
+  a form that turns invalid under the dialog that confirms a rebase, or a commit of changes
+  the filter hides. The seed of the test, 2, reaches 1399 of the 1411 points; seeds 1 to 8
+  reach 1392 to 1402, 1397 on average
+  ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
+  They need their condition and something more, so weighing a prefix by the condition alone
+  doesn't reach them. Which of them a round reaches changes with any change to the app core,
+  the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
 
 ### Open questions
@@ -208,6 +211,13 @@ below them.
 
 ## UI machine library (`uim/`)
 
+- [ ] **A condition runs at compile time.** One whose variables each have few values is tried
+  over all of them when the machine is compiled
+  ([ADR 0077](docs/adr/0077-a-condition-names-the-variables-it-reads.md)), so a condition
+  that can't run then doesn't compile, with Zig's error and none of the library's.
+- [ ] **A prefix kept for its values that replays otherwise.** The simulator's violation for a
+  prefix that doesn't end with the values it first ended with has no test
+  ([ADR 0078](docs/adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
 - [ ] **Nothing uses a recorded session.** A shell records one and fetches its text
   ([ADR 0074](docs/adr/0074-a-shell-turns-recording-on-before-start-and-fetches-the-log-as-text.md)),
   but the macOS shell calls neither `gd_record` nor `gd_recorded`, and no tool replays the

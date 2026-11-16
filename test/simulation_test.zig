@@ -21,28 +21,27 @@ const never = [_]Point{};
 const accepted = never ++ unreached;
 
 /// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them: amending a commit, and the dialog that warns that amending a
-/// pushed one requires a force push, with its actions; a prompt to check out a
-/// commit, to undo a commit or to remove a worktree that is turned off;
-/// restoring a file that ends with a result; a continued operation or a revert
-/// that stops at a conflict; and a form that turns invalid under the dialog
-/// that confirms a rebase. A round may reach one: which of them a budget
+/// git from them: copying a tag from a worktree's context menu; amending a
+/// commit, and beginning to amend one that is not pushed; a prompt to undo a
+/// commit or to remove a worktree that is turned off; a revert and a reset to
+/// a commit, each of which ends with a result and ends the call; and a form
+/// that turns invalid under the dialog that confirms a rebase, or a commit of
+/// changes the filter hides. A round may reach one: which of them a budget
 /// reaches changes with the app core, the machine, the simulator and the fake
 /// git.
 const unreached = [_]Point{
-    .{ .view = .AmendRequiresForcePushDialog },
-    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.submit" } },
-    .{ .action = .{ .view = .AmendRequiresForcePushDialog, .action = .@"dialog.cancel" } },
+    .{ .action = .{ .view = .WorktreeContextMenu, .action = .@"commit.copyTag" } },
     .{ .case = .{ .route = .@"Commit.Route", .case = 0 } },
-    .{ .case = .{ .route = .@"Amend.Route", .case = 0 } },
-    .{ .otherwise = .@"Prompt.CheckoutCommit" },
+    .{ .otherwise = .@"Amend.Route" },
     .{ .otherwise = .@"Prompt.UndoCommit" },
     .{ .otherwise = .@"Prompt.RemoveWorktree" },
-    .{ .result = .@"Git.RestoreFile" },
+    .{ .result = .@"Git.Revert" },
+    .{ .result = .@"Git.ResetMixed" },
     .{ .ended = .@"Op.AmendCommit" },
+    .{ .ended = .@"Op.ResetToCommit" },
+    .{ .ended = .@"Op.RevertCommit" },
     .{ .op_error = .{ .op = .@"Op.Rebase", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
-    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
+    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
 };
 
 fn isAccepted(p: Point) bool {

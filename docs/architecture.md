@@ -284,14 +284,18 @@ of the process.
 
 Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md),
 [ADR 0069](adr/0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md),
-[ADR 0070](adr/0070-the-start-of-a-session-carries-the-seed-of-its-world.md) and
-[ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md).
+[ADR 0070](adr/0070-the-start-of-a-session-carries-the-seed-of-its-world.md),
+[ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md) and
+[ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md).
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` explores GitDesk with one
 seed in 2000 rounds of 20 messages (`test/simulation_test.zig`): each round replays a prefix,
-the steps that first reached a point or first made an action available that was never sent
-there, and goes on with random messages from there; one round in sixteen starts from nothing,
+the steps that first reached a point, first made an action available that was never sent
+there, or first ended with values of what a condition reads that no message ended with, such
+as the remote's status or a prompt turned off
+([ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)), and
+goes on with random messages from there; one round in sixteen starts from nothing,
 with a new seed for the fake git. The machine has no point for an action whose condition can't
 hold in a view: one on a file or a commit, whose condition reads a `path` or a `sha` the view
 doesn't hold, and one that opens the view it is in, whose condition reads the view and, as

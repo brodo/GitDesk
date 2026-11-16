@@ -134,5 +134,6 @@ that is.
   or a commit in a view that holds no `path` or `sha`, and those that open the view they are
   in, have none. `test/simulation_test.zig` lists no point no round can reach in place of 95.
   The seed reaches 1398 points in place of 1389.
-- The TODO item "Points no session can reach" closes. Weighing a prefix by the values of the
-  variables at its end is the next step.
+- The TODO item "Points no session can reach" closes. The simulator keeps a prefix where the
+  values a condition reads were first met
+  ([ADR 0078](0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)).
