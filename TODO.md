@@ -231,9 +231,10 @@ below them.
   the app core's model before `start`: a replay on a core made otherwise, or of an app core
   that isn't deterministic, differs without a word. A float that is NaN or infinite has no
   JSON, and no test writes one.
-- [ ] **Progress a shell reports for an executor's effect** is accepted: it goes the way an
-  executor's does (`Host.progress`), so the host can't tell the two apart, while a `resolve`
-  of such an effect is refused as `not_available`.
+- [ ] **The C ABI's `progress` and `resolve` don't name their `not_available` refusal.** The
+  doc comments in `uim/src/abi.zig` list the other refusals of the two.
+- [ ] **An executor's progress from an older job of a call** is not held against the call's
+  current job; the runtime refuses only progress of another effect's case (`wrong_payload`).
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function
