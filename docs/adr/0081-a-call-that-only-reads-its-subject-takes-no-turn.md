@@ -76,8 +76,9 @@ In GitDesk:
   still is is read again, newer than a diff read beside the writer or before it. The diffs of
   commits name them by their sha, and read the same whenever they are read.
 - **The results that no longer apply are dropped as before:** `dropped` (another repository is
-  current, or the comparison was given up), a page that continues no history loaded (ADR 0083),
-  and a diff asked for before the one shown (ADR 0082).
+  current), a comparison a newer call replaced
+  ([ADR 0084](0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)), a page that continues no history
+  loaded (ADR 0083), and a diff asked for before the one shown (ADR 0082).
 
 ## Considered options
 

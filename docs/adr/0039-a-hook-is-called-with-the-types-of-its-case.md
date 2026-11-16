@@ -80,8 +80,11 @@ work around go with it. Nothing changes for a shell.
 ## Consequences
 
 - GitDesk's app core has no table of the requests in flight, no `submittedForm`, no `onProgress`
-  and no case of a union by name. Whether a loading page of the history or a comparison was
-  given up is one flag each: only the latest request of a concurrent operation is in flight.
+  and no case of a union by name. Only the latest request of a concurrent operation is in
+  flight: a page of the history is checked against the commits loaded when it arrives
+  ([ADR 0083](0083-a-page-of-the-history-names-the-commit-it-continues.md)), and a comparison
+  that is given up was replaced by the call that cleared it
+  ([ADR 0084](0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)).
 - The simulation's invariant that the app core and the runtime agree on what is in flight goes,
   as do the tests of a hook that returns another case.
 - A hook is compiled once per case it is called for. A hook that only makes sense for some

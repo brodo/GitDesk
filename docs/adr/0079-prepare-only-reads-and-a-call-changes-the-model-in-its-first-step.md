@@ -33,8 +33,9 @@ In GitDesk:
 - `App.prepare`, `requests.build` and every request builder take `*const App`. So does
   `App.dropped`, which only reads.
 - `started` in `app/steps.zig` is what a call changes when it starts. `Op.LoadDiff` selects its
-  file, or its commits, there. `Op.LoadCompare` clears `compare_abandoned`: no older call of
-  the comparison takes a step after a newer one, since the newer one replaces it. A page of the
+  file, or its commits, there. A comparison changes nothing when it starts: no older call of it
+  takes a step after a newer one, since the newer one replaces it
+  ([ADR 0084](0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)). A page of the
   history changes nothing when it starts: it names the commit it continues, and is checked against
   the commits loaded when it arrives
   ([ADR 0083](0083-a-page-of-the-history-names-the-commit-it-continues.md)).

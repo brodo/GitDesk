@@ -69,12 +69,9 @@ fn nextOf(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.L
 /// that waits for one of its subject starts once its turn comes, so the model
 /// may have changed since its request was made (ADR 0079). A call that only
 /// reads the repository waits for none and starts when it is made (ADR 0081):
-/// so do the two below.
+/// so does the one below.
 fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     switch (op) {
-        // What is loading from now on was asked for as the model is now: no call of the
-        // comparison older than this one takes a step after it.
-        .@"Op.LoadCompare" => app.history.compare_abandoned = false,
         .@"Op.LoadDiff" => {
             selectDiff(app, call);
             app.selection.asked.set(app.gpa, call.request);
@@ -481,14 +478,14 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
     switch (op) {
         .@"Op.LoadCompare" => switch (call.action) {
             .@"compare.branch.select" => {},
+            // A comparison still loading is a call of this operation, which this one replaced: it
+            // takes no step after this (ADR 0084).
             .@"compare.clear" => {
                 const history = &app.history;
                 history.comparing = false;
                 history.compare_branch.clear();
                 history.ahead.clear();
                 history.behind.clear();
-                // A comparison that is still loading must not open it again.
-                history.compare_abandoned = true;
             },
             .@"compare.tab.ahead" => app.history.tab = .ahead,
             .@"compare.tab.behind" => app.history.tab = .behind,

@@ -590,7 +590,9 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 - **Latest wins.** Selecting three files in a row makes three diff calls, and only the last
   takes its steps. A diff only reads the repository, so the newest starts at once, beside the
   replaced call's effect in flight, whose outcome no step takes. A replaced call that changes the
-  repository holds it until its effect ends.
+  repository holds it until its effect ends. Clearing a comparison is a call of `Op.LoadCompare`
+  too, so a comparison still loading is replaced, and never opens again
+  ([ADR 0084](adr/0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)).
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`. Its errors become a notice such as "Couldn't
   fetch: offline".
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,

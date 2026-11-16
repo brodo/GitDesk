@@ -101,9 +101,6 @@ pub const HistoryModel = struct {
     commits: Held([]const t.CommitInfo) = .{},
     total: u32 = 0,
     comparing: bool = false,
-    /// The comparison that is loading was cleared since. A call that loads
-    /// one clears it when it starts.
-    compare_abandoned: bool = false,
     compare_branch: Held([]const u8) = .{},
     tab: t.CompareTab = .behind,
     ahead: Held([]const []const u8) = .{},
@@ -419,12 +416,10 @@ pub const App = struct {
 
     /// True if the outcome of a step of `op` says nothing about what is shown
     /// now: the call was made for a repository that is no longer the current
-    /// one, or what it was for has since been given up. The operations that
-    /// change the current repository, and those of git's global config, are
-    /// exempt from the first. `made_for` is the subject of the call.
+    /// one. The operations that change the current repository, and those of
+    /// git's global config, are exempt. `made_for` is the subject of the call.
     pub fn dropped(app: *const App, comptime op: M.Operation, made_for: ?t.Subject) bool {
         const about = made_for orelse return false;
-        if (op == .@"Op.LoadCompare" and app.history.compare_abandoned) return true;
         if (comptime isRepositoryOp(op)) return false;
         if (about.globalConfig) return false;
         const current = app.current.get();
