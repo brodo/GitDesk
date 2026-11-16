@@ -155,9 +155,14 @@ below them.
 
 ## UI machine library (`uim/`)
 
-- [ ] **Record and replay a message log.** The runtime plus an app core is deterministic, which
-  the simulator relies on, but nothing records the messages of a session or replays them, as a
-  bug report would need.
+- [ ] **A message log through the C ABI.** A driver in Zig sets the runtime's `recorder`
+  ([ADR 0072](docs/adr/0072-the-runtime-tells-a-recorder-each-message-and-a-log-replays-them.md));
+  the C ABI makes the runtime inside `app_create` and sets none, so an app a shell drives
+  records no session.
+- [ ] **A replay that takes another course.** A log holds messages, not events, the settings or
+  the app core's model before `start`: a replay on a core made otherwise, or of an app core
+  that isn't deterministic, differs without a word. A float that is NaN or infinite has no
+  JSON, and no test writes one.
 - [ ] **Progress a shell reports for an executor's effect** is accepted: it goes the way an
   executor's does (`Host.progress`), so the host can't tell the two apart, while a `resolve`
   of such an effect is refused as `not_available`.
