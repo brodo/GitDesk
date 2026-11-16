@@ -626,6 +626,8 @@ pub const World = struct {
             },
             .@"Git.Commit" => {
                 const repo = try world.subjectRepo(subject);
+                if (request.amend and repo.commits.items.len == 0)
+                    return world.fail("there is no commit to amend", .{});
                 var committed: std.ArrayList(t.Change) = .empty;
                 var i: usize = 0;
                 while (i < repo.changes.items.len) {
@@ -637,13 +639,23 @@ pub const World = struct {
                 }
                 repo.staged.clearRetainingCapacity();
                 if (request.amend) {
-                    const head = &repo.commits.items[0];
-                    if (head.pushed) {
-                        head.pushed = false;
+                    // A new commit replaces the last one, which keeps its tags and its sha.
+                    try world.retire(repo);
+                    const old = repo.commits.items[0];
+                    var all: std.ArrayList(t.Change) = .empty;
+                    try all.appendSlice(world.w(), old.files);
+                    for (committed.items) |file| if (!hasChange(all.items, file.path))
+                        try all.append(world.w(), file);
+                    repo.commits.items[0] = .{
+                        .sha = try world.sha(),
+                        .summary = try world.keep(request.summary),
+                        .pushed = false,
+                        .files = all.items,
+                    };
+                    if (old.pushed) {
                         repo.ahead = 1;
                         repo.behind = 1;
                     }
-                    head.summary = try world.keep(request.summary);
                     try sinceStash(world.w(), repo, committed.items);
                 } else try world.record(repo, request.summary, committed.items);
             },
@@ -1278,6 +1290,11 @@ fn indexOf(list: []const []const u8, item: []const u8) ?usize {
 
 fn has(list: []const []const u8, item: []const u8) bool {
     return indexOf(list, item) != null;
+}
+
+fn hasChange(list: []const t.Change, path: []const u8) bool {
+    for (list) |c| if (eql(c.path, path)) return true;
+    return false;
 }
 
 /// `item` as the list holds it, which lives as long as the world.

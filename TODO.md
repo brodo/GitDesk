@@ -95,7 +95,6 @@ below them.
   `Shell.Unsupported`, which the core words as "Couldn't do this: GitDesk can't do this
   here.": the words name no command.
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`):
-  - an amended commit keeps its sha in the fake; git makes a new one
   - the fake keeps one stash, which a second push joins and a drop or a pop empties; git
     stacks them, so `Status.stash` stays true while an older one is left. Dropping with no
     stash and deleting a tag that isn't there succeed in the fake and fail in git. A merge, a
