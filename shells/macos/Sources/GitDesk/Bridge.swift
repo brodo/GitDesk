@@ -16,6 +16,35 @@ enum Delivery {
     case effect(Effect)
 }
 
+/// The C copies of Swift strings for the length of one call to the core: `lend` hands its body a
+/// `CText`, each string the body passes to it is copied, and every copy is freed when the body
+/// returns. A pointer it hands out is valid only inside that body.
+final class CText {
+    private var owned: [UnsafeMutablePointer<CChar>] = []
+
+    private init() {}
+
+    /// Runs `body` with a `CText`, and frees each copy it made when `body` returns.
+    static func lend<Result>(_ body: (CText) throws -> Result) rethrows -> Result {
+        let text = CText()
+        defer { text.owned.forEach { free($0) } }
+        return try body(text)
+    }
+
+    /// A C copy of `value`, NUL-terminated.
+    func callAsFunction(_ value: String) -> UnsafePointer<CChar> {
+        let copy = strdup(value)!
+        owned.append(copy)
+        return UnsafePointer(copy)
+    }
+
+    /// An optional string of the header: whether there is one, and its C copy or NULL.
+    func optional(_ value: String?) -> (UInt8, UnsafePointer<CChar>?) {
+        guard let value else { return (0, nil) }
+        return (1, self(value))
+    }
+}
+
 /// A typed send of the header, for an action without a payload.
 typealias Send = (OpaquePointer?, UInt64) -> Void
 
@@ -51,27 +80,19 @@ final class Core {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("GitDesk").path
         else { return nil }
-        var owned: [UnsafeMutablePointer<CChar>] = []
-        defer { owned.forEach { free($0) } }
-        func text(_ value: String) -> UnsafePointer<CChar> {
-            let copy = strdup(value)!
-            owned.append(copy)
-            return UnsafePointer(copy)
+        return CText.lend { text in
+            func variable(_ name: String) -> (UInt8, UnsafePointer<CChar>?) { text.optional(environment[name]) }
+            var git = gd_GitEnvironment()
+            (git.has_searchPath, git.searchPath) = variable("PATH")
+            (git.has_home, git.home) = variable("HOME")
+            (git.has_user, git.user) = variable("USER")
+            (git.has_tempDir, git.tempDir) = variable("TMPDIR")
+            (git.has_sshAgentSocket, git.sshAgentSocket) = variable("SSH_AUTH_SOCK")
+            (git.has_xdgConfigHome, git.xdgConfigHome) = variable("XDG_CONFIG_HOME")
+            var settings = gd_settings(
+                stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])), gitEnvironment: git)
+            return gd_create(&settings)
         }
-        func variable(_ name: String) -> (UInt8, UnsafePointer<CChar>?) {
-            guard let value = environment[name] else { return (0, nil) }
-            return (1, text(value))
-        }
-        var git = gd_GitEnvironment()
-        (git.has_searchPath, git.searchPath) = variable("PATH")
-        (git.has_home, git.home) = variable("HOME")
-        (git.has_user, git.user) = variable("USER")
-        (git.has_tempDir, git.tempDir) = variable("TMPDIR")
-        (git.has_sshAgentSocket, git.sshAgentSocket) = variable("SSH_AUTH_SOCK")
-        (git.has_xdgConfigHome, git.xdgConfigHome) = variable("XDG_CONFIG_HOME")
-        var settings = gd_settings(
-            stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])), gitEnvironment: git)
-        return gd_create(&settings)
     }
 
     /// The first executable `git` in an absolute folder of `searchPath`, else `/usr/bin/git`.
@@ -121,7 +142,9 @@ final class Core {
     private func post(_ delivery: Delivery) {
         lock.lock()
         if case .event(let event) = delivery, event.type == GD_EVENT_SHOWN {
-            waiting.removeAll { if case .event(let old) = $0 { return old.type == GD_EVENT_SHOWN } else { return false } }
+            waiting.removeAll {
+                if case .event(let old) = $0 { return old.type == GD_EVENT_SHOWN } else { return false }
+            }
         }
         waiting.append(delivery)
         let schedule = !scheduled
@@ -155,8 +178,8 @@ final class Core {
     /// An action whose payload is a `gd_Path`.
     func send(path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Path>?) -> Void) {
         guard let revision else { return }
-        path.withCString { path in
-            var payload = gd_Path(path: path)
+        CText.lend { text in
+            var payload = gd_Path(path: text(path))
             send(core, revision, &payload)
         }
     }
@@ -179,7 +202,7 @@ final class Core {
     func edit(_ form: gd_form_id, _ value: String, _ edit: (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) {
         guard let revision else { return }
         edits[form.rawValue, default: 0] += 1
-        value.withCString { edit(core, revision, $0) }
+        CText.lend { text in edit(core, revision, text(value)) }
     }
 
     /// Whether `form` includes every edit sent, so its values are those to show.
@@ -196,7 +219,7 @@ final class Core {
 
     /// Reports that an effect failed with the error of `failure`, and what the platform said.
     func fail(_ effect: Effect, _ failure: Failure) {
-        failure.said.withCString { gd_fail(core, effect.c.pointee.request_id, failure.error, $0) }
+        CText.lend { text in gd_fail(core, effect.c.pointee.request_id, failure.error, text(failure.said)) }
     }
 
     // ---- queries ----

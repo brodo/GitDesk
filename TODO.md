@@ -150,10 +150,6 @@ below them.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
-- [ ] **Text passed to the core.** Swift lends a C pointer to a `String` only inside a closure,
-  so the bridge copies every string of `gd_settings` with `strdup` and frees it after
-  `gd_create` (`shells/macos/Sources/GitDesk/Bridge.swift:57`). A helper that owns the copies
-  for the length of one call would serve every struct with text the shell passes.
 
 ## UI machine library (`uim/`)
 
