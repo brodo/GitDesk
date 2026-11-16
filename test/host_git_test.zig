@@ -265,6 +265,15 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqualStrings("Change line six", commits.items[0].summary);
         try expectEqualStrings("Add a", commits.items[1].summary);
         try expect(!commits.items[0].pushed);
+        try expect(std.mem.startsWith(u8, commits.items[0].byline.?, "Ada Lovelace · "));
+        // Selected, it shows its author and the files it changes.
+        const picked = try c.send(.@"commit.select", .{ .shas = &.{commits.items[0].sha} });
+        try expectEqual(null, picked.failed);
+        const details = picked.view_model.HistoryView;
+        try expectEqualStrings("Ada Lovelace <ada@example.com>", details.commit.?.author.?);
+        try expectEqual(1, details.files.?.len);
+        try expectEqualStrings("a.txt", details.files.?[0].path);
+        try expectEqual(.modified, details.files.?[0].kind);
         try expectEqualStrings("Change line six\n", try s.git("work", &.{ "log", "-1", "--format=%s" }));
         try expectEqualStrings("M\ta.txt\n", try s.git("work", &.{ "show", "--format=", "--name-status", "HEAD" }));
 
@@ -693,8 +702,17 @@ test "the changes are stashed and the stash dropped; a commit is tagged and its 
     try expectEqual(0, stashed.status.changes.len);
     try expect(!try s.exists("work/new.txt"));
 
+    // The stash view lists its files, the untracked one as new.
+    const shown = try c.send(.@"stash.show", {});
+    try expectEqual(.StashView, shown.view);
+    const files = shown.view_model.StashView.files.?;
+    try expectEqual(2, files.len);
+    try expectEqualStrings("a.txt", files[0].path);
+    try expectEqual(.modified, files[0].kind);
+    try expectEqualStrings("new.txt", files[1].path);
+    try expectEqual(.new, files[1].kind);
+
     // Dropped from the stash view, after the prompt if it asks.
-    try expectEqual(.StashView, (try c.send(.@"stash.show", {})).view);
     const asked = try c.send(.@"stash.discard", {});
     const dropped = if (asked.view == .ConfirmDiscardStashDialog) try c.send(.@"dialog.submit", {}) else asked;
     try expectEqual(null, dropped.failed);

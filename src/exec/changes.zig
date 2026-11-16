@@ -43,7 +43,7 @@ fn patch(
 
 /// Reads the diff the request names: the hunks of its file, and whether
 /// more context can be asked for. A diff of commits without a file has no
-/// hunks: it is of several files.
+/// hunks: it is of several files, which it lists.
 ///
 /// An expanded diff is cut out of the patch of the whole file: the changes,
 /// the context around them and the lines the request names.
@@ -73,7 +73,8 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
                 try patch(a, &args, &.{ literal, "diff-index", "-p" }, lines, &.{ base, "--", path });
             }
         },
-        inline .commit, .commits => |commits| {
+        .commits => |commits| return filesOf(r, commits.shas),
+        .commit => |commits| {
             const shas = commits.shas;
             if (shas.len == 0) return r.fail("no commit is named", .{});
             if (shas.len == 1) {
@@ -83,7 +84,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
                 const before = try a.print("{s}~1", .{shas[shas.len - 1]});
                 try patch(a, &args, &.{ literal, "diff" }, lines, &.{ before, shas[0] });
             }
-            if (file) |path| try args.appendSlice(a, &.{ "--", path });
+            try args.appendSlice(a, &.{ "--", commits.path });
         },
         .stash => |stash| {
             // The stash is a commit of the working tree on the commit it was made on, and the files
@@ -125,6 +126,46 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         },
     }
     return loaded;
+}
+
+/// The diff of the commits `shas` without a file: the files they change, in git's order, with
+/// a renamed file as a deleted and a new one. One commit is diffed against its first parent, the
+/// first commit of a repository against nothing; several, newest first as the history lists them,
+/// from before the oldest to the newest.
+fn filesOf(r: *git.Run, shas: []const []const u8) !t.LoadedDiff {
+    if (shas.len == 0) return r.fail("no commit is named", .{});
+    const a = r.arena;
+    const listed = [_][]const u8{ "--no-ext-diff", "--no-color", "--no-renames", "--name-status", "-z" };
+    var args: std.ArrayList([]const u8) = .empty;
+    if (shas.len == 1) {
+        // A merge commit against its first parent, the first commit against nothing.
+        try args.appendSlice(a, &.{ "show", "--format=", "--no-show-signature" });
+        try args.appendSlice(a, &.{ "--diff-merges=first-parent", "--root" });
+        try args.appendSlice(a, &listed);
+        try args.appendSlice(a, &.{ "--end-of-options", shas[0], "--" });
+    } else {
+        const parent = try a.print("{s}~1", .{shas[shas.len - 1]});
+        const has_parent = try r.succeeds(&.{
+            "rev-parse", "--verify", "--quiet", "--end-of-options", try a.print("{s}^{{commit}}", .{parent}),
+        });
+        const before = if (has_parent) parent else try emptyTree(r);
+        try args.append(a, "diff");
+        try args.appendSlice(a, &listed);
+        try args.appendSlice(a, &.{ "--end-of-options", before, shas[0], "--" });
+    }
+    const listing = r.execLimited(args.items, diff_cap) catch |e| switch (e) {
+        error.OutputTooLong => return .{ .canExpand = false, .content = .tooLong },
+        else => |other| return other,
+    };
+    if (listing.code != 0) return r.failed(args.items, listing);
+    var files: std.ArrayList(t.Change) = .empty;
+    var fields = std.mem.splitScalar(u8, listing.stdout, 0);
+    while (fields.next()) |status| {
+        if (status.len == 0) continue;
+        const path = fields.next() orelse break;
+        try files.append(a, .{ .path = path, .kind = status_of.kindOfStatus(status[0]) });
+    }
+    return .{ .canExpand = false, .files = files.items };
 }
 
 /// Whether the branch has a commit.

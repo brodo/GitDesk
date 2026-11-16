@@ -103,6 +103,10 @@ below them.
   - the fake picks onto the current branch whatever `CherryPickRequest.branch` says, and picks
     in the order of the request, where git picks oldest first; it ignores the strategy of a
     merge
+  - the fake's files of several commits are those of each commit, newest first; git lists
+    what changed from before the oldest to the newest, by path, so a file added and deleted
+    between them is absent. The fake keeps the stash's files in its own order, always names
+    the remote `origin`, and gives every commit one author
   - the fake's commit leaves a merge, a cherry-pick or a revert waiting; git's ends a merge, a
     squash merge and a pick or revert of one commit, and keeps a pick or revert of several
     waiting while commits are left. A discard of every change ends a pick of several in the
@@ -124,12 +128,10 @@ below them.
   ([ADR 0100](docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)), so the
   words say merge; a case `Operation.squash` would need its wording, the machine's conditions
   and the shells.
-- [ ] **What a commit, the stash and the remote need from git.** `Git.Status` doesn't fill
-  `Status.remoteName`, `Status.stashFiles` or the author and description of a commit;
-  `Git.Log` doesn't fill the author and description; the diff of commits without a file
-  doesn't fill `LoadedDiff.files`. Until they do, the history shows no byline, author or
-  files, the stash no files, undo and amend bring back the summary alone, and the remote's
-  button says its verb without the remote's name.
+- [ ] **The oldest git the executors run with is not known.** The files of a commit and of the
+  stash are read with `--diff-merges`, which git has since 2.31; the tests ran with 2.54.
+- [ ] **A branch with a remote and no branch to merge.** The status names `origin` for it
+  (`%(upstream:remotename)` needs both), while fetch, pull and push use the remote it has.
 - [ ] **What waits is not tested in every form**: an `edit` stop of a rebase, the
   `rebase-apply` of `git am`, a `SQUASH_MSG` left from outside with nothing to commit, and a
   hard reset during a pick of several commits, after which git keeps its sequencer.

@@ -144,11 +144,14 @@ How an executor works:
   makes a repository, and `Git.Clone` the folder it clones into; the commands of git's global
   config run in no repository.
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
-  `git for-each-ref`, `git remote`, `git rev-list` and `git log` with a format of GitDesk's
-  own. It holds the branch, the default branch (the one `origin/HEAD` names, else `main` or
-  `master`), the branches and which of them have an upstream, the distance to the upstream,
-  the changes, whether there is a stash, the operation in progress and its conflicts, and the
-  first page of commits with their tags. The operation is the merge, rebase, cherry-pick or
+  `git for-each-ref`, `git remote`, `git rev-list`, `git log` with a format of GitDesk's
+  own and, with a stash, `git log` of the stash's commits. It holds the branch, the default
+  branch (the one `origin/HEAD` names, else `main` or `master`), the branches and which of them
+  have an upstream, the remote the branch's fetch, pull and push use (that of its upstream,
+  else `origin`, else the first there is), the distance to the upstream, the changes, the files
+  of the newest stash, the operation in progress and its conflicts, and the first page of
+  commits. The files of the stash are its changes against the commit it was made on, and the
+  untracked files it took, which are new. The operation is the merge, rebase, cherry-pick or
   revert git keeps a file or folder of: a squash merge that waits for its commit (`SQUASH_MSG`)
   is a merge, and a cherry-pick or a revert of several commits is named while git's sequencer
   has commits left. Else it is `conflictsLeft` while a file is conflicted: the
@@ -160,6 +163,17 @@ How an executor works:
   branch `HEAD`. A renamed file is
   a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
   by asking it.
+- **The history** is read a page at a time, by `Git.Status` for the first and `Git.Log` for the
+  next ones, with `git log -z` and fields that NUL ends, which no message holds: of each commit
+  its sha, its tags, its summary, its author's name and email, the time with the author's time
+  zone, and its description, the message after the summary without the line ends after it
+  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+  Which commits of the page are pushed `git name-rev` says.
+- **A diff** is of a file of the working tree, of the stash or of the selected commits, and
+  holds its hunks. The diff of the selected commits without a file holds no hunks but the files
+  they change, in git's order, a renamed file as a deleted and a new one: one commit against its
+  first parent, the first commit of a repository against nothing, and several from before the
+  oldest to the newest.
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push the
   remote refuses is `Git.PushRejected`.
 - **A failure of the platform** is one of three errors without data, which a shell fails an

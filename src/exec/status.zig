@@ -3,7 +3,8 @@
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
 //! output run at the same time: four, then the count and the first page of
-//! the history, then the one that says which commits of the page are pushed.
+//! the history, and the files of the stash if there is one, then the one that
+//! says which commits of the page are pushed.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -24,11 +25,19 @@ const status_args = [_][]const u8{
 };
 const refs_args = [_][]const u8{
     "for-each-ref",
-    "--format=%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)",
+    "--format=%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)%00%(upstream:remotename)",
     "refs/heads",
     "refs/remotes",
 };
 const remote_args = [_][]const u8{"remote"};
+/// The files of the newest stash, a commit a record each, which starts with `P` and its parents:
+/// the stash, whose changes are against its first parent, the commit it was made on; and its
+/// third parent if it has one, a commit without a parent of the untracked files it took.
+const stash_files_args = [_][]const u8{
+    "log",           "-z",           "--no-color",                 "--no-show-signature", "--no-renames",
+    "--name-status", "--root",       "--diff-merges=first-parent", "--format=P%P",        "--end-of-options",
+    "stash@{0}",     "^stash@{0}^1", "^stash@{0}^2",               "--",
+};
 
 /// A fresh snapshot of the repository `r` runs in, numbered `version`, with
 /// the first `first_page` commits. `repository` is the path that identifies it.
@@ -60,7 +69,13 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     if (!is_detached and !contains(branches, branch)) {
         branches = try std.mem.concat(a, []const u8, &.{ &.{branch}, branches });
     }
-    const history = try History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
+    // The files of the stash are read beside the history, and awaited before a failure of it returns.
+    var stash_read = if (tree.stashes != 0) io.async(Run.outAlone, .{ r.*, &stash_files_args }) else null;
+    const history_read = History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
+    const stash_out: ?Run.Alone = if (stash_read) |*f| f.await(io) else null;
+    const history = try history_read;
+    const stash_files = if (stash_out) |out| try parseStashFiles(a, try out.take(r)) else &.{};
+    const remote_name = remoteNameOf(refs, if (is_detached) null else branch, remotes);
     return .{
         .version = version,
         .repository = repository,
@@ -68,13 +83,15 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
         .defaultBranch = refs.default orelse localDefault(branches, if (is_detached) null else branch),
         .branches = branches,
         .published = refs.published,
-        .remote = std.mem.trim(u8, remotes, " \r\n").len != 0,
+        .remote = remote_name != null,
+        .remoteName = remote_name,
         .ahead = tree.ahead,
         .behind = tree.behind,
         // Which tags the remote lacks is known only by asking it.
         .unpushedTags = 0,
         .changes = tree.changes,
         .stash = tree.stashes != 0,
+        .stashFiles = stash_files,
         .operation = in_progress,
         .conflicts = tree.conflicts,
         .commits = history.commits,
@@ -87,6 +104,19 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
 pub fn defaultBranch(r: *Run, current: ?[]const u8) git.Error![]const u8 {
     const refs = try parseRefs(r.arena, try r.out(&refs_args));
     return refs.default orelse localDefault(refs.branches, current);
+}
+
+/// The remote that fetch, pull and push of `branch` use, as remote.zig finds it: that of its
+/// upstream, else `origin`, else the first there is. `remotes` is what `git remote` printed, and
+/// `branch` is null when HEAD is detached. Null without a remote.
+fn remoteNameOf(refs: Refs, branch: ?[]const u8, remotes: []const u8) ?[]const u8 {
+    var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
+    const first = names.peek() orelse return null;
+    if (branch) |current| for (refs.upstreams) |upstream| {
+        if (std.mem.eql(u8, upstream.branch, current)) return upstream.remote;
+    };
+    while (names.next()) |name| if (std.mem.eql(u8, name, "origin")) return name;
+    return first;
 }
 
 /// The default branch of a repository whose remote names none: `main` or
@@ -193,14 +223,22 @@ pub const Refs = struct {
     default: ?[]const u8 = null,
     /// Whether any branch of a remote is known.
     has_remote_refs: bool = false,
+    /// The remote of each branch whose upstream is on one.
+    upstreams: []const Upstream = &.{},
+
+    pub const Upstream = struct {
+        branch: []const u8,
+        remote: []const u8,
+    };
 };
 
 /// Reads the output of `git for-each-ref` with the format
-/// `%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)`.
+/// `%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)%00%(upstream:remotename)`.
 pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     var refs: Refs = .{};
     var branches: std.ArrayList([]const u8) = .empty;
     var published: std.ArrayList([]const u8) = .empty;
+    var upstreams: std.ArrayList(Refs.Upstream) = .empty;
     var lines = std.mem.tokenizeScalar(u8, text, '\n');
     while (lines.next()) |line| {
         var fields = std.mem.splitScalar(u8, line, 0);
@@ -208,9 +246,14 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
         const symref = fields.next() orelse "";
         const upstream = fields.next() orelse "";
         const track = fields.next() orelse "";
+        const upstream_remote = fields.next() orelse "";
         if (cut(name, "refs/heads/")) |branch| {
             try branches.append(a, branch);
             if (upstream.len != 0 and !std.mem.eql(u8, track, "[gone]")) try published.append(a, branch);
+            // An upstream that is a branch of the repository itself is on the remote `.`, which is none.
+            if (upstream_remote.len != 0 and !std.mem.eql(u8, upstream_remote, ".")) {
+                try upstreams.append(a, .{ .branch = branch, .remote = upstream_remote });
+            }
         } else if (cut(name, "refs/remotes/")) |remote_ref| {
             refs.has_remote_refs = true;
             // `origin/HEAD` points to `refs/remotes/origin/main`.
@@ -224,7 +267,40 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     }
     refs.branches = branches.items;
     refs.published = published.items;
+    refs.upstreams = upstreams.items;
     return refs;
+}
+
+// ---- the stash: git log of its commits ----
+
+/// Reads the output of `stash_files_args`: the changes of the stash, and the untracked files it
+/// took, which are new. A record of a commit is `P` and its parents, then a status and a path for
+/// each file; the commit of the untracked files has no parent.
+pub fn parseStashFiles(a: Allocator, text: []const u8) Allocator.Error![]const t.Change {
+    var changes: std.ArrayList(t.Change) = .empty;
+    var untracked = false;
+    var fields = std.mem.splitScalar(u8, text, 0);
+    while (fields.next()) |raw| {
+        // git puts a line end between a record's parents and its files.
+        const field = std.mem.trimStart(u8, raw, "\r\n");
+        if (field.len == 0) continue;
+        if (field[0] == 'P') {
+            untracked = field.len == 1;
+            continue;
+        }
+        const path = fields.next() orelse break;
+        try changes.append(a, .{ .path = path, .kind = if (untracked) .new else kindOfStatus(field[0]) });
+    }
+    return changes.items;
+}
+
+/// The kind of a change from its letter in `git diff --name-status --no-renames`.
+pub fn kindOfStatus(letter: u8) t.ChangeKind {
+    return switch (letter) {
+        'A' => .new,
+        'D' => .deleted,
+        else => .modified,
+    };
 }
 
 fn cut(text: []const u8, prefix: []const u8) ?[]const u8 {
@@ -344,7 +420,10 @@ pub const History = struct {
     total: u32,
     commits: []const t.CommitInfo,
 
-    const format = "--format=%H%x1f%s%x1f%D%x1e";
+    /// A record of `fields` fields for each commit, each ended by NUL with `-z`: no message can
+    /// hold one. The date is raw, the seconds and the time zone.
+    const format = "--format=%H%x00%an%x00%ae%x00%ad%x00%s%x00%D%x00%b";
+    const fields = 7;
 
     /// `limit` commits of the history of `tip` after its first `offset`:
     /// `HEAD`, or the sha of a commit, which git reads as itself whatever HEAD
@@ -356,9 +435,12 @@ pub const History = struct {
         const a = r.arena;
         const io = r.io;
         const log_args = [_][]const u8{
-            "log",                                format,                                   "--decorate=full",
-            try a.print("--skip={d}", .{offset}), try a.print("--max-count={d}", .{limit}), "--end-of-options",
-            from,                                 "--",
+            "log",                                    "-z",
+            format,                                   "--date=raw",
+            "--decorate=full",                        "--no-color",
+            "--no-show-signature",                    try a.print("--skip={d}", .{offset}),
+            try a.print("--max-count={d}", .{limit}), "--end-of-options",
+            from,                                     "--",
         };
         const count_args = [_][]const u8{ "rev-list", "--count", "--end-of-options", from, "--" };
         // Every command is awaited before a failure returns: each uses the arena of the work.
@@ -402,26 +484,50 @@ fn parseNamed(line: []const u8) ?struct { []const u8, []const u8 } {
     return .{ line[0..space], std.mem.trim(u8, line[space + 1 ..], " ") };
 }
 
-/// Reads the output of `git log` with `History.format` and
-/// `--decorate=full`: a record per commit of its sha, its summary and the
-/// refs that point to it. The tags are sorted by name; `pushed` is left false.
+/// Reads the output of `git log -z --date=raw --decorate=full` with
+/// `History.format`: a record per commit of its sha, its author's name, email
+/// and date, its summary, the refs that point to it and its description. The
+/// tags are sorted by name; `pushed` is left false.
 pub fn parseLog(a: Allocator, text: []const u8) Allocator.Error![]t.CommitInfo {
     var commits: std.ArrayList(t.CommitInfo) = .empty;
-    var records = std.mem.splitScalar(u8, text, 0x1e);
-    while (records.next()) |raw| {
-        const record = std.mem.trimStart(u8, raw, "\r\n");
-        if (record.len == 0) continue;
-        var fields = std.mem.splitScalar(u8, record, 0x1f);
-        const sha = fields.next() orelse continue;
-        const summary = fields.next() orelse "";
-        var tags: std.ArrayList([]const u8) = .empty;
-        var names = std.mem.tokenizeSequence(u8, fields.next() orelse "", ", ");
-        while (names.next()) |name| if (cut(name, "tag: refs/tags/")) |tag| try tags.append(a, tag);
+    var fields = std.mem.splitScalar(u8, text, 0);
+    while (true) {
+        var record: [History.fields][]const u8 = undefined;
+        for (&record) |*field| field.* = fields.next() orelse return commits.items;
+        const sha, const name, const email, const date, const summary, const refs, const body = record;
         if (sha.len == 0) continue;
+        var tags: std.ArrayList([]const u8) = .empty;
+        var names = std.mem.tokenizeSequence(u8, refs, ", ");
+        while (names.next()) |ref| if (cut(ref, "tag: refs/tags/")) |tag| try tags.append(a, tag);
         std.mem.sort([]const u8, tags.items, {}, before);
-        try commits.append(a, .{ .sha = sha, .summary = summary, .pushed = false, .tags = tags.items });
+        const description = std.mem.trimEnd(u8, body, "\r\n");
+        try commits.append(a, .{
+            .sha = sha,
+            .summary = summary,
+            .pushed = false,
+            .tags = tags.items,
+            .author = authorOf(name, email, date),
+            .description = if (description.len != 0) description else null,
+        });
     }
-    return commits.items;
+}
+
+/// The author of a commit from its name, email and raw date, `1700000000 -0330`; null for a date
+/// that is not one.
+fn authorOf(name: []const u8, email: []const u8, date: []const u8) ?t.Author {
+    const space = std.mem.findScalar(u8, date, ' ') orelse return null;
+    const time = std.fmt.parseInt(i64, date[0..space], 10) catch return null;
+    const zone = date[space + 1 ..];
+    if (zone.len != 5) return null;
+    for (zone[1..]) |c| if (!std.ascii.isDigit(c)) return null;
+    const sign: i16 = switch (zone[0]) {
+        '+' => 1,
+        '-' => -1,
+        else => return null,
+    };
+    const hours: i16 = (zone[1] - '0') * 10 + (zone[2] - '0');
+    const minutes: i16 = (zone[3] - '0') * 10 + (zone[4] - '0');
+    return .{ .name = name, .email = email, .time = time, .offset = sign * (hours * 60 + minutes) };
 }
 
 fn before(_: void, a: []const u8, b: []const u8) bool {
@@ -481,19 +587,27 @@ test "a branch without a commit is unborn, and a clean tree has no changes" {
 test "the refs say which branches there are, which are published and which is the default" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const text = "refs/heads/feature/x\x00\x00\x00\n" ++
-        "refs/heads/main\x00\x00origin/main\x00[ahead 1]\n" ++
-        "refs/heads/old\x00\x00origin/old\x00[gone]\n" ++
+    const text = "refs/heads/feature/x\x00\x00\x00\x00\n" ++
+        "refs/heads/local\x00\x00main\x00\x00.\n" ++
+        "refs/heads/main\x00\x00origin/main\x00[ahead 1]\x00origin\n" ++
+        "refs/heads/old\x00\x00fork/old\x00[gone]\x00fork\n" ++
         "refs/remotes/fork/HEAD\x00refs/remotes/fork/dev\x00\x00\n" ++
         "refs/remotes/origin/HEAD\x00refs/remotes/origin/trunk\x00\x00\n" ++
         "refs/remotes/origin/main\x00\x00\x00\n";
     const refs = try parseRefs(arena.allocator(), text);
-    try expectEqual(3, refs.branches.len);
+    try expectEqual(4, refs.branches.len);
     try expectEqualStrings("feature/x", refs.branches[0]);
-    try expectEqual(1, refs.published.len);
-    try expectEqualStrings("main", refs.published[0]);
+    try expectEqual(2, refs.published.len);
+    try expectEqualStrings("main", refs.published[1]);
     try expectEqualStrings("trunk", refs.default.?);
     try expect(refs.has_remote_refs);
+
+    // The remote of a branch is that of its upstream, else origin, else the first there is.
+    try expectEqualStrings("fork", remoteNameOf(refs, "old", "fork\norigin\n").?);
+    try expectEqualStrings("origin", remoteNameOf(refs, "local", "fork\norigin\n").?);
+    try expectEqualStrings("origin", remoteNameOf(refs, null, "fork\norigin\n").?);
+    try expectEqualStrings("fork", remoteNameOf(refs, "feature/x", "fork\n").?);
+    try expectEqual(null, remoteNameOf(refs, "main", ""));
 
     const local = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\n");
     try expectEqual(null, local.default);
@@ -516,18 +630,55 @@ test "name-rev names a commit after a branch of a remote, or calls it undefined"
     try expectEqual(null, parseNamed("ghi"));
 }
 
-test "a log record has a sha, a summary and the tags of the commit" {
+test "a log record has a sha, an author, a summary, the tags and the description of the commit" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const text = "abc\x1fFix, the: thing\x1f" ++
-        "HEAD -> refs/heads/main, tag: refs/tags/v1.0, tag: refs/tags/v1, refs/remotes/origin/main\x1e\n" ++
-        "def\x1f\x1f\x1e\n";
+    const text = "abc\x00Zoë\x00z@example.com\x001700000000 -0330\x00Fix, the: thing\x00" ++
+        "HEAD -> refs/heads/main, tag: refs/tags/v1.0, tag: refs/tags/v1, refs/remotes/origin/main\x00" ++
+        "One\x1f\x1e\n\nTwo\n\n\x00" ++
+        "def\x00Ada\x00ada@example.com\x001700000000 +0100\x00\x00\x00\x00";
     const commits = try parseLog(arena.allocator(), text);
     try expectEqual(2, commits.len);
     try expectEqualStrings("abc", commits[0].sha);
     try expectEqualStrings("Fix, the: thing", commits[0].summary);
     try expectEqual(2, commits[0].tags.len);
     try expectEqualStrings("v1.0", commits[0].tags[1]);
+    const author = commits[0].author.?;
+    try expectEqualStrings("Zoë", author.name);
+    try expectEqualStrings("z@example.com", author.email);
+    try expectEqual(.{ 1700000000, -210 }, .{ author.time, author.offset });
+    try expectEqualStrings("One\x1f\x1e\n\nTwo", commits[0].description.?);
     try expectEqualStrings("", commits[1].summary);
     try expectEqual(0, commits[1].tags.len);
+    try expectEqual(60, commits[1].author.?.offset);
+    try expectEqual(null, commits[1].description);
+}
+
+test "a date that is not raw has no author" {
+    try expectEqual(null, authorOf("a", "e", "yesterday"));
+    try expectEqual(null, authorOf("a", "e", "1700000000 +01:00"));
+    try expectEqual(0, authorOf("a", "e", "0 +0000").?.offset);
+}
+
+test "the files of a stash are its changes and the untracked files it took" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const text = "Pc309 1143 c5ce\x00\nM\x00a\x00D\x00c\x00A\x00d\x00\x00P\x00\nA\x00u/x y\x00";
+    const files = try parseStashFiles(arena.allocator(), text);
+    const expected = [_]t.Change{
+        .{ .path = "a", .kind = .modified },
+        .{ .path = "c", .kind = .deleted },
+        .{ .path = "d", .kind = .new },
+        .{ .path = "u/x y", .kind = .new },
+    };
+    try expectEqual(expected.len, files.len);
+    for (expected, files) |want, got| {
+        try expectEqualStrings(want.path, got.path);
+        try expectEqual(want.kind, got.kind);
+    }
+    // A stash of untracked files alone has no changes of its own.
+    const untracked = try parseStashFiles(arena.allocator(), "Pc309 1143 c5ce\x00P\x00\nD\x00Pfile\x00");
+    try expectEqual(1, untracked.len);
+    try expectEqualStrings("Pfile", untracked[0].path);
+    try expectEqual(.new, untracked[0].kind);
 }

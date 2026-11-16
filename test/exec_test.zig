@@ -458,6 +458,185 @@ test "a page of the history named by a sha is the same whatever HEAD is" {
     }
 }
 
+test "a commit of the history has its author, with the time zone, and its description" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    // A body of several paragraphs, kept as written with its trailing blank lines, and bytes a
+    // separator of fields could be.
+    try s.write("work/a.txt", "2\n");
+    _ = try s.git("work", &.{
+        "commit",             "--quiet",                                                              "--all",
+        "--cleanup=verbatim", "--date=1700000000 -0330",
+        "--author=Zoë Ångström <zoe@example.com>",
+        "-m",                 "Second, with: punctuation\n\nOne\nparagraph\x1f\x1e\n\nAnother\n\n\n",
+    });
+    const head = try revParse(s, "work", "HEAD");
+
+    const status = try s.status(repo);
+    try expectEqual(2, status.commits.len);
+    const page = try s.call(.@"Git.Log", repo, .{ .from = head, .offset = 0, .limit = 50 });
+    try expectEqual(2, page.commits.len);
+    for ([_][]const t.CommitInfo{ status.commits, page.commits }) |commits| {
+        const second = commits[0];
+        try expectEqualStrings("Second, with: punctuation", second.summary);
+        try expectEqualStrings("One\nparagraph\x1f\x1e\n\nAnother", second.description.?);
+        const author = second.author.?;
+        try expectEqualStrings("Zoë Ångström", author.name);
+        try expectEqualStrings("zoe@example.com", author.email);
+        try expectEqual(.{ 1700000000, -210 }, .{ author.time, author.offset });
+        try expect(!second.selected);
+        try expectEqual(null, second.byline);
+
+        const first = commits[1];
+        try expectEqualStrings("First", first.summary);
+        try expectEqual(null, first.description);
+        try expectEqualStrings("Ada Lovelace", first.author.?.name);
+        try expectEqualStrings("ada@example.com", first.author.?.email);
+    }
+
+    // A time zone east of UTC with minutes.
+    try s.write("work/a.txt", "3\n");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--all", "--date=1700000000 +0545", "-m", "Third" });
+    const third = (try s.status(repo)).commits[0];
+    try expectEqual(345, third.author.?.offset);
+    try expectEqual(null, third.description);
+}
+
+test "the status names the remote of the branch's upstream, else origin, else the first there is" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const without = try s.status(repo);
+    try expect(!without.remote);
+    try expectEqual(null, without.remoteName);
+
+    _ = try s.git("work", &.{ "remote", "add", "fork", try s.path("fork.git") });
+    try expectEqualStrings("fork", (try s.status(repo)).remoteName.?);
+    _ = try s.git("work", &.{ "remote", "add", "origin", try s.path("origin.git") });
+    const both = try s.status(repo);
+    try expect(both.remote);
+    try expectEqualStrings("origin", both.remoteName.?);
+
+    // The upstream is on fork, whether or not a fetch has seen its branch.
+    _ = try s.git("work", &.{ "config", "branch.main.remote", "fork" });
+    _ = try s.git("work", &.{ "config", "branch.main.merge", "refs/heads/main" });
+    try expectEqualStrings("fork", (try s.status(repo)).remoteName.?);
+    // An upstream that is a branch of the repository itself is on no remote.
+    _ = try s.git("work", &.{ "config", "branch.main.remote", "." });
+    try expectEqualStrings("origin", (try s.status(repo)).remoteName.?);
+    // A detached HEAD has no upstream.
+    _ = try s.git("work", &.{ "config", "branch.main.remote", "fork" });
+    _ = try s.git("work", &.{ "checkout", "--quiet", "--detach" });
+    try expectEqualStrings("origin", (try s.status(repo)).remoteName.?);
+}
+
+test "the status lists the files of the newest stash, its untracked ones as new" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "gone.txt", "gone\n", "Add gone");
+    try expectEqual(0, (try s.status(repo)).stashFiles.len);
+
+    try s.write("work/a.txt", "a, changed\n");
+    _ = try s.git("work", &.{ "mv", "b.txt", "renamed.txt" });
+    try s.remove("work/gone.txt");
+    try s.write("work/staged.txt", "staged\n");
+    _ = try s.git("work", &.{ "add", "staged.txt" });
+    try s.write("work/notes/new file.txt", "new\n");
+    try s.call(.@"Git.StashPush", repo, {});
+    const stashed = try s.status(repo);
+    try expect(stashed.stash);
+    try expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "b.txt", .kind = .deleted },
+        .{ .path = "gone.txt", .kind = .deleted },
+        .{ .path = "renamed.txt", .kind = .new },
+        .{ .path = "staged.txt", .kind = .new },
+        .{ .path = "notes/new file.txt", .kind = .new },
+    }, stashed.stashFiles);
+
+    // The newest stash, of untracked files alone; then one without untracked files.
+    try s.write("work/only.txt", "only\n");
+    try s.call(.@"Git.StashPush", repo, {});
+    try expectChanges(&.{.{ .path = "only.txt", .kind = .new }}, (try s.status(repo)).stashFiles);
+    try s.call(.@"Git.StashDrop", repo, {});
+    try s.call(.@"Git.StashDrop", repo, {});
+    try s.write("work/a.txt", "a, again\n");
+    _ = try s.git("work", &.{ "stash", "--quiet" });
+    try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, (try s.status(repo)).stashFiles);
+    try s.call(.@"Git.StashDrop", repo, {});
+    const none = try s.status(repo);
+    try expect(!none.stash);
+    try expectEqual(0, none.stashFiles.len);
+}
+
+test "the diff of commits without a file lists the files they change, the first commit's too" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("work/a.txt", "a\n");
+    try s.write("work/b c.txt", "b\n");
+    _ = try s.git("work", &.{ "add", "--all" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "First" });
+    _ = try s.git("work", &.{ "mv", "b c.txt", "d.txt" });
+    try s.write("work/a.txt", "a, changed\n");
+    _ = try s.git("work", &.{ "commit", "--quiet", "--all", "-m", "Rename and change" });
+    try s.commitFile("work", "e.txt", "e\n", "Add e");
+    const shas = [_][]const u8{
+        try revParse(s, "work", "HEAD"), try revParse(s, "work", "HEAD~1"), try revParse(s, "work", "HEAD~2"),
+    };
+
+    const Case = struct { shas: []const []const u8, files: []const t.Change };
+    const cases = [_]Case{
+        .{ .shas = shas[2..], .files = &.{
+            .{ .path = "a.txt", .kind = .new },
+            .{ .path = "b c.txt", .kind = .new },
+        } },
+        .{ .shas = shas[1..2], .files = &.{
+            .{ .path = "a.txt", .kind = .modified },
+            .{ .path = "b c.txt", .kind = .deleted },
+            .{ .path = "d.txt", .kind = .new },
+        } },
+        .{ .shas = shas[0..2], .files = &.{
+            .{ .path = "a.txt", .kind = .modified },
+            .{ .path = "b c.txt", .kind = .deleted },
+            .{ .path = "d.txt", .kind = .new },
+            .{ .path = "e.txt", .kind = .new },
+        } },
+        // From the first commit on: against nothing.
+        .{ .shas = &shas, .files = &.{
+            .{ .path = "a.txt", .kind = .new },
+            .{ .path = "d.txt", .kind = .new },
+            .{ .path = "e.txt", .kind = .new },
+        } },
+    };
+    for (cases) |case| {
+        const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = case.shas } } });
+        try expectEqual(null, diff.path);
+        try expectEqual(0, diff.hunks.len);
+        try expectChanges(case.files, diff.files);
+    }
+
+    // A merge commit changes what it brought to its first parent.
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side", "HEAD~1" });
+    try s.commitFile("work", "side.txt", "side\n", "Add side");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
+    const merge = try revParse(s, "work", "HEAD");
+    const merged = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{merge} } } });
+    try expectChanges(&.{.{ .path = "side.txt", .kind = .new }}, merged.files);
+
+    // A file of a commit has no list of files.
+    const one = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = shas[1..2], .path = "a.txt" } } });
+    try expectEqual(0, one.files.len);
+    try expectEqual(1, one.hunks.len);
+}
+
 test "the status knows a stash, a detached HEAD, a merge that waits and its conflicts" {
     const s = try Sandbox.create();
     defer s.destroy();
