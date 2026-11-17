@@ -7,11 +7,12 @@ import AppKit
 import CGitDesk
 
 enum Menus {
-    /// The views a menu draws: the menus of a changed file, a file of a commit, a commit and a
-    /// branch, the remote's menu, and the list of branches.
+    /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
+    /// branch and the gutter of a diff, the remote's menu, and the list of branches.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
-         GD_VIEW_BranchContextMenu, GD_VIEW_RemoteActionMenu, GD_VIEW_BranchListFoldout].contains(view)
+         GD_VIEW_BranchContextMenu, GD_VIEW_DiffGutterContextMenu, GD_VIEW_RemoteActionMenu,
+         GD_VIEW_BranchListFoldout].contains(view)
     }
 
     /// A menu of a view, and whether the user chose one of its items. An item can have a menu of
@@ -82,6 +83,10 @@ enum Menus {
             }
             open.separate()
             fileItems(open, shown: shown, core: core)
+        } else if gd_shown_DiffGutterContextMenu(event) != nil {
+            // The core words no item of `diff.hunk.discard`, which the menu leaves out.
+            open.add(GD_TEXT_discard_changes, id: "menu.discardLines", action: GD_ACTION_diff_line_discard,
+                     in: shown) { core.send(gd_send_diff_line_discard) }
         } else if gd_shown_CommittedFileContextMenu(event) != nil {
             fileItems(open, shown: shown, core: core)
         } else if let model = gd_shown_CommitContextMenu(event)?.pointee {

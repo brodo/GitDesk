@@ -1,7 +1,9 @@
 #!/bin/sh
 # Runs GitDesk through its first session without a person: the onboarding, adding a
 # repository, including all files and none, the diff of a changed file with a line wider than
-# the view, and a commit with a description of two lines; then a second session that shows a
+# the view, and a commit with a description of two lines; then a session that picks lines of a
+# file in the diff's gutter by a click, a hunk's header and a drag, and commits them, and one
+# that discards a line from the gutter's menu; then a session that shows a
 # diff side by side, as the saved state says; then a third in the history: its pages, a merge
 # marked, a selected commit, and the way back to the changes; then a fourth with the menu bar's shortcuts,
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
@@ -91,6 +93,87 @@ test "$(git log -1 --format=%b)" = "$(printf 'Two hundred is words now.\nIt was 
 test "$(git status --porcelain)" = "?? new.txt"
 # The onboarding wrote the identity into the global config in the home of the test.
 grep -q "name = Ada Lovelace" "$tmp/home/.gitconfig"
+
+# ---- lines of a file ----
+# A file with a changed line in each of two hunks. Rows of the diff, from 0: the header of the
+# first hunk, 3 lines of context, -5, +five, 3 lines of context; the header of the second hunk,
+# 3 lines of context, -25, +twenty-five, 3 lines of context.
+seq 1 30 > lines.txt
+git add lines.txt
+git commit -qm "Add lines"
+sed -i '' 's/^5$/five/; s/^25$/twenty-five/' lines.txt
+changed="$(cat lines.txt)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click include:new.txt
+state include:new.txt off
+click file:lines.txt
+rows diff.lines 18
+mark diff.lines 0 on
+mark diff.lines 1 none
+mark diff.lines 4 on
+mark diff.lines 5 on
+# A click leaves the added line of the first hunk out: the hunk and the file are included in part.
+gutter diff.lines 5
+mark diff.lines 5 off
+mark diff.lines 4 on
+mark diff.lines 0 mixed
+state include:lines.txt mixed
+state changes.includeAll mixed
+# A click on the header of the second hunk leaves it out, a drag over its lines picks them, and
+# a click on the header, now included whole, leaves it out again.
+gutter diff.lines 9
+mark diff.lines 9 off
+mark diff.lines 13 off
+mark diff.lines 14 off
+drag diff.lines 13 14
+mark diff.lines 13 on
+mark diff.lines 14 on
+mark diff.lines 9 on
+snapshot $tmp/5a-lines.png
+gutter diff.lines 9
+mark diff.lines 9 off
+mark diff.lines 14 off
+mark diff.lines 4 on
+state include:lines.txt mixed
+type commit.summary Remove five
+expect commit.submit Commit 1 file to main
+click commit.submit
+expect commit.last Committed: Remove five
+state include:lines.txt on
+snapshot $tmp/5b-lines-committed.png
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+# The commit holds the removed line of the first hunk, and nothing else; the rest is still a change.
+test "$(git show HEAD:lines.txt)" = "$(seq 1 30 | sed '5d')"
+test "$(git show --name-only --format= HEAD)" = "lines.txt"
+test "$(cat lines.txt)" = "$changed"
+test "$(git status --porcelain)" = "$(printf ' M lines.txt\n?? new.txt')"
+
+# A line discarded from the gutter's menu: the added line of the first hunk, row 4 now, after a
+# confirmation.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+click file:lines.txt
+rows diff.lines 17
+mark diff.lines 4 on
+rightgutter diff.lines 4
+item menu.discardLines
+pick menu.discardLines
+expect dialog.title Discard Changes
+snapshot $tmp/5c-discard-line
+# A click the script posts on a button with a destructive action does nothing on the system the
+# test was written on, so the script sends what the button sends.
+send dialog.submit
+gone dialog.title
+rows diff.lines 9
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(cat lines.txt)" = "$(seq 1 30 | sed '5d; s/^25$/twenty-five/')"
+git checkout -q -- lines.txt
+test "$(git status --porcelain)" = "?? new.txt"
 
 # A second session, with the diffs side by side as the saved state says.
 sed -i '' 's/"unified"/"split"/' "$tmp/state/state.json"

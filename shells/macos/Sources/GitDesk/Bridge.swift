@@ -305,6 +305,26 @@ final class Core {
         gd_send_diff_expand(core, revision, &payload)
     }
 
+    /// An action whose payload is a `gd_LineRange`: the rows `from` to `to` of the diff of the file
+    /// at `path`, the first row being 1.
+    func send(lines path: String, from: Int, to: Int,
+              _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_LineRange>?) -> Void) {
+        guard let revision else { return }
+        CText.lend { text in
+            var payload = gd_LineRange(path: text(path), from: UInt32(from), to: UInt32(to))
+            send(core, revision, &payload)
+        }
+    }
+
+    /// `diff.hunk.toggleInclude`: the hunk `hunk` of the diff of the file at `path`.
+    func toggleInclude(hunk: UInt32, path: String) {
+        guard let revision else { return }
+        CText.lend { text in
+            var payload = gd_Hunk(path: text(path), hunk: hunk)
+            gd_send_diff_hunk_toggleInclude(core, revision, &payload)
+        }
+    }
+
     /// `commit.select`: the shas of the selected commits, in the order of the list.
     func select(commits shas: [String]) {
         guard let revision else { return }

@@ -196,9 +196,9 @@ below them.
   a branch to cherry-pick, since the list of branches is a menu; a drop below the last loaded
   row has no target (`DropTarget.commitList` names the commit that becomes the parent); and
   the mark of a merge has no help, for which the core has no words.
-- [ ] **The changes view.** No filter and no including or discarding of lines or hunks: it
-  draws neither `FileChange.inclusion`, `DiffView.selectable` nor a row's `inclusion` and
-  `toggles` ([ADR 0112](docs/adr/0112-the-next-commit-includes-lines-of-a-file.md)).
+- [ ] **The changes view.** No filter. The menu of the diff's gutter has one item, with the
+  words of discarding changes, and none for a hunk: `DiffGutterContextMenu` has no model with
+  words. The marks of the gutter have no help.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
     `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether
     the filter text moves with the checkboxes, how the options combine, whether
@@ -212,7 +212,8 @@ below them.
   branch's menu opened with a real right click in the list of branches (the UI script asks
   for it as the click does), the items that copy a sha, a tag or a branch's name, the items
   of a committed file's menu, which the smoke test lists and never picks, a drag of commits
-  in the history, which the UI script can't make, and the
+  in the history, which the UI script can't make, a drag and a right click in the diff's
+  gutter with a real mouse, and the
   shortcut ⌘⌫ of Remove…, which takes the key from a text field. No tooltip was seen on
   hover, nor how a folder is cut in a narrow pane.
 - [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one
@@ -228,7 +229,9 @@ below them.
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`. It
   fails while the display is asleep or the screen is locked: a sheet that follows another
-  never shows.
+  never shows. A click the UI script posts on a sheet's button with a destructive action
+  did nothing while the screen was locked, so the session that discards a line sends the
+  action; whether it does on an unlocked screen is not known.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 

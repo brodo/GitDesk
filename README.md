@@ -117,7 +117,7 @@ further along than the shell.
   Glass on macOS 26 and later
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
   the onboarding, the blank slate, the changes view with the file list, the diff as a
-  virtualized list and the commit form, the history with its commits, the details, files and
+  virtualized list whose gutter includes and discards lines and hunks, and the commit form, the history with its commits, the details, files and
   diff of a commit and the menus of a commit and of its files, the stashed changes, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
@@ -186,7 +186,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`shells/macos/smoke.sh` runs five sessions of the built app without a person, in a temporary
+`shells/macos/smoke.sh` runs seven sessions of the built app without a person, in a temporary
 folder: the onboarding, a repository, a diff and a commit; a diff side by side; the history;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and

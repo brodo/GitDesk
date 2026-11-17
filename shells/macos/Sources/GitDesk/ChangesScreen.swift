@@ -289,7 +289,8 @@ final class FileTable: NSObject {
     }
 }
 
-/// A row of the file list: whether the next commit includes the file, its folder and its name,
+/// A row of the file list: whether the next commit includes all of the file, some of its lines or
+/// none, its folder and its name,
 /// and the mark of its kind.
 final class FileCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("file")
@@ -297,10 +298,13 @@ final class FileCell: NSTableCellView {
     private let kind = NSImageView()
     private let path = FileName()
     private var toggled: () -> Void = {}
+    /// What the event says the next commit includes of the file.
+    private var inclusion = NSControl.StateValue.off
 
     init() {
         super.init(frame: .zero)
         identifier = FileCell.id
+        include.allowsMixedState = true
         include.target = self
         include.action = #selector(clicked)
         kind.setContentHuggingPriority(.required, for: .horizontal)
@@ -316,7 +320,12 @@ final class FileCell: NSTableCellView {
 
     func show(_ file: gd_FileChange, canToggle: Bool, toggled: @escaping () -> Void) {
         let shownPath = text(file.path)
-        include.state = file.included != 0 ? .on : .off
+        inclusion = switch file.inclusion {
+        case GD_Inclusion_all: .on
+        case GD_Inclusion_some: .mixed
+        default: .off
+        }
+        include.state = inclusion
         include.isEnabled = canToggle
         include.setAccessibilityIdentifier("include:\(shownPath)")
         path.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: shownPath,
@@ -327,7 +336,7 @@ final class FileCell: NSTableCellView {
 
     @objc private func clicked() {
         // The checkbox shows what the next event says, not what the click made of it.
-        include.state = include.state == .on ? .off : .on
+        include.state = inclusion
         toggled()
     }
 }
