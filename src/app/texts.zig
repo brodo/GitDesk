@@ -474,9 +474,14 @@ pub fn conflictsDialog(
             },
             .conflictsLeft => .{ "Resolve conflicts", ours, "Use the incoming modified file", "Abort", null },
         };
+    const rows = must(a.alloc(t.ConflictedFile, conflicted.len));
+    for (rows, conflicted) |*row, path| {
+        const file: t.Path = .{ .path = path };
+        row.* = .{ .path = path, .folder = file.folder(), .name = file.name() };
+    }
     return .{
         .operation = operation,
-        .conflicts = conflicted,
+        .conflicts = rows,
         .title = words[0],
         .summary = summary,
         .useOurs = words[1],
@@ -517,6 +522,20 @@ pub fn remoteButton(
     };
 }
 
+/// What a click on the remote's button does, as its help, with the commits it moves and the
+/// remote `remote`, named where it is known: "Push 2 commits to origin", "Fetch the latest
+/// changes from origin".
+pub fn remoteHelp(a: Allocator, action: t.RemoteAction, ahead: u32, behind: u32, remote: ?[]const u8) []const u8 {
+    const name = remote orelse "the remote";
+    return switch (action) {
+        .addRemote => "Add the URL of a remote, to publish this repository",
+        .publish => must(a.print("Publish this branch to {s}", .{name})),
+        .push => must(a.print("Push {d} {s} to {s}", .{ ahead, plural(ahead, "commit", "commits"), name })),
+        .pull => must(a.print("Pull {d} {s} from {s}", .{ behind, plural(behind, "commit", "commits"), name })),
+        .fetch => must(a.print("Fetch the latest changes from {s}", .{name})),
+    };
+}
+
 /// `verb` and the remote it acts on, if it is known: "Fetch origin", "Fetch".
 fn named(a: Allocator, verb: []const u8, remote: ?[]const u8) []const u8 {
     const name = remote orelse return verb;
@@ -551,7 +570,8 @@ pub fn commitCount(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
 }
 
-/// How many files selected commits change: "1 changed file", "3 changed files".
+/// How many files changed, in the working tree or in selected commits: "1 changed file",
+/// "3 changed files".
 pub fn changedFiles(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} changed {s}", .{ count, plural(count, "file", "files") }));
 }
@@ -602,6 +622,27 @@ pub fn byline(a: Allocator, author: t.Author) []const u8 {
 /// The author of a commit, as its details name them: "Ada Lovelace <ada@example.com>".
 pub fn authorName(a: Allocator, author: t.Author) []const u8 {
     return must(a.print("{s} <{s}>", .{ author.name, author.email }));
+}
+
+/// The initials of a name, for an avatar: the first letter of its first word and of its last,
+/// in capitals: "AL" of "Ada Lovelace", "G" of "grace". A letter outside ASCII is kept as it is.
+/// Null for a name without a word.
+pub fn initials(a: Allocator, name: []const u8) ?[]const u8 {
+    var words = std.mem.tokenizeAny(u8, name, &std.ascii.whitespace);
+    const first = words.next() orelse return null;
+    var last = first;
+    while (words.next()) |word| last = word;
+    var out: std.ArrayList(u8) = .empty;
+    must(out.appendSlice(a, initial(first)));
+    if (last.ptr != first.ptr) must(out.appendSlice(a, initial(last)));
+    for (out.items) |*c| c.* = std.ascii.toUpper(c.*);
+    return out.items;
+}
+
+/// The first character of `word`, whole: the bytes of its first code point.
+fn initial(word: []const u8) []const u8 {
+    const len = std.unicode.utf8ByteSequenceLength(word[0]) catch 1;
+    return word[0..@min(len, word.len)];
 }
 
 /// What a notice says: that a request of `op` failed, and why if `cause`
@@ -777,6 +818,18 @@ test "a date is the author's, in their time zone" {
     try expectEqualStrings("2000-02-29 00:00", date(a, .{ .name = "", .email = "", .time = 951782400 }, false));
 }
 
+test "the initials of an author are those of the first and the last word of the name" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("AL", initials(a, "Ada Lovelace").?);
+    try expectEqualStrings("AL", initials(a, " ada  augusta lovelace ").?);
+    try expectEqualStrings("G", initials(a, "grace").?);
+    try expectEqualStrings("\u{00e9}B", initials(a, "\u{00e9}mile Borel").?);
+    try std.testing.expectEqual(null, initials(a, "  "));
+}
+
 test "the remote's button and menu name the remote where it is known" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -792,6 +845,9 @@ test "the remote's button and menu name the remote where it is known" {
     try expectEqualStrings("Delete Tags v1 and v2", deleteTags(a, &.{ "v1", "v2" }).?);
     try expectEqualStrings("1 commit", commitCount(a, 1));
     try expectEqualStrings("3 changed files", changedFiles(a, 3));
+    try expectEqualStrings("Push 1 commit to origin", remoteHelp(a, .push, 1, 0, "origin"));
+    try expectEqualStrings("Pull 2 commits from the remote", remoteHelp(a, .pull, 0, 2, null));
+    try expectEqualStrings("Fetch the latest changes from origin", remoteHelp(a, .fetch, 0, 0, "origin"));
 }
 
 test "a banner names what waits and counts the conflicted files" {

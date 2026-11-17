@@ -153,7 +153,14 @@ test "a worktree for the branch of a menu starts with that branch" {
     j.send(.@"branch.checkoutInWorktree", {});
     const form = try j.form(.AddWorktreeDialog);
     try expectEqualStrings("feature-x", form.fields.branch.?);
-    try expectEqualStrings("Required", form.errors.name.?);
+    // The name is empty and untouched: its error says nothing yet, and the form is not valid
+    // (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
+    try expectEqualStrings("", form.errors.name.?);
+    try expect(!form.valid());
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .AddWorktreeDialog = .{ .name = "re" } });
+    j.edit(.{ .AddWorktreeDialog = .{ .name = "" } });
+    try expectEqualStrings("Required", (try j.form(.AddWorktreeDialog)).errors.name.?);
     j.edit(.{ .AddWorktreeDialog = .{ .name = "review" } });
     j.send(.@"dialog.submit", {});
     const request = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";

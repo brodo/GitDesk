@@ -31,11 +31,6 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
         }
     }
 
-    /// The path of the file the model says is selected.
-    var selectedPath: String? {
-        shownFiles.first { $0.selected != 0 }.map { text($0.path) }
-    }
-
     /// Shows `given`, which an event holds; a click selects one where `canSelect`.
     func render(_ given: UnsafeBufferPointer<gd_CommittedFile>, canSelect: Bool) {
         shownFiles = given

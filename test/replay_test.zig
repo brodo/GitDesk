@@ -154,7 +154,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
         .lines => |lines| lines,
         else => return error.TestExpectedLines,
     };
-    try expectEqualStrings("a.txt", diff.path.?);
+    try expectEqualStrings("a.txt", diff.path);
 
     // What the tool prints.
     var out: Io.Writer.Allocating = .init(gpa);

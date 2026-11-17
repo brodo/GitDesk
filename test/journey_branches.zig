@@ -247,7 +247,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     j.send(.@"branch.merge.open", {});
     var form = try j.form(.MergeDialog);
     try expectEqual(.merge, form.fields.mergeOrSquash.?);
-    try expectEqualStrings("Choose a branch", form.errors.branch.?);
+    try expectEqualStrings("", form.errors.branch.?); // nothing picked yet, and nothing said
     j.edit(.{ .MergeDialog = .{ .branch = "main" } });
     form = try j.form(.MergeDialog);
     try expectEqualStrings("Already on main", form.errors.branch.?);
@@ -269,7 +269,9 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog }); // in place of the merge dialog
     const model = (try j.shown()).view_model.ConflictsDialog;
     try expectEqual(.merge, model.operation.?);
-    try expectEqualStrings("app.js", model.conflicts.?[0]);
+    try expectEqualStrings("app.js", model.conflicts.?[0].path);
+    try expectEqualStrings("app.js", model.conflicts.?[0].name);
+    try expectEqual(null, model.conflicts.?[0].folder);
     try expect(!try j.can(.@"operation.continue"));
     // Its words name the operation and the sides.
     try expectEqualStrings("Resolve conflicts before Merge", model.title);

@@ -132,7 +132,7 @@ const Shell = struct {
                 seen.diff_area = model.diff.tag;
                 if (model.diff.tag == h.GD_DiffArea_lines) {
                     const diff: *const h.gd_DiffView = model.diff.lines;
-                    if (diff.has_path != 0) seen.diff = try a.dupe(u8, std.mem.span(diff.path));
+                    seen.diff = try a.dupe(u8, std.mem.span(diff.path));
                     seen.diff_can_expand = diff.canExpand != 0;
                     seen.rows_total = diff.lines.total;
                     const rows = try a.alloc(Seen.Row, diff.lines.items_len);

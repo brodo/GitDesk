@@ -386,7 +386,9 @@ test "selecting commits and a file of a commit loads their diffs" {
     var request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqualStrings("a1", request.plain.commits.shas[1]);
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false } }, j.status(.{}));
-    try expect(j.state().selection.diffShown and j.state().selection.file == null);
+    // The diff of commits without a file shows their files, and no diff of a file.
+    try expect(j.state().selection.diffOf == null and j.state().selection.file == null);
+    try expect(!try j.can(.@"diff.text.contextMenu"));
 
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
@@ -571,6 +573,7 @@ test "the history names its branch, counts its commits and says who wrote each" 
     try expectEqualStrings("2 commits", model.commitsLabel);
     const first = model.commits.?.items[0];
     try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", first.byline.?);
+    try expectEqualStrings("AL", first.initials.?);
     try expectEqualStrings("Why.", first.description.?);
     try expect(!first.selected);
     try expectEqual(.noCommitSelected, std.meta.activeTag(model.diff));
@@ -595,6 +598,7 @@ test "a commit says whether it is selected, by its sha, as the history changes u
     const window = j.rt.slice(j.arena.allocator(), .commits, 1, 2, null).?;
     try expect(!window[0].commits.selected and window[1].commits.selected);
     try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", window[1].commits.byline.?);
+    try expectEqualStrings("AL", window[1].commits.initials.?);
 }
 
 test "a selected commit shows its details, its files, and the diff of the file picked" {
@@ -609,6 +613,9 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try expectEqualStrings("Add app.js", details.summary);
     try expectEqualStrings("Why.", details.description.?);
     try expectEqualStrings("Ada Lovelace <ada@example.com>", details.author.?);
+    try expectEqualStrings("Ada Lovelace", details.authorName.?);
+    try expectEqualStrings("ada@example.com", details.authorEmail.?);
+    try expectEqualStrings("AL", details.initials.?);
     try expectEqualStrings("2026-11-17 14:03 +0100", details.date.?);
     try expectEqualStrings("v1", details.tags[0]);
     try expectEqual(null, model.files); // the files come with the diff of the commit
@@ -650,16 +657,31 @@ test "a selected commit shows its details, its files, and the diff of the file p
         .lines => |shown| shown,
         else => return error.TestExpectedLines,
     };
-    try expectEqualStrings("app.js", diff.path.?);
+    try expectEqualStrings("app.js", diff.path);
+    try expectEqualStrings("app.js", diff.name);
+    try expectEqual(null, diff.folder);
     try expectEqual(2, diff.lines.total);
     try expectEqualStrings("let app;", diff.lines.items[1].text);
     const rows = j.rt.slice(j.arena.allocator(), .diffLines, 1, 5, null).?;
     try expectEqualStrings("let app;", rows[0].diffLines.text);
+    // The history expands the diff of a commit's file, and offers the menu over its text.
+    try expect(diff.canExpand);
+    try expect(try j.can(.@"diff.expand"));
+    try expect(try j.can(.@"diff.text.contextMenu"));
 
-    // The changes view shows the diffs of its own files only.
+    // The changes view shows the diffs of its own files only, and offers no action of another's
+    // (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
     j.send(.@"view.changes", {});
     try expectEqual(.nothingSelected, std.meta.activeTag((try j.shown()).view_model.ChangesView.diff));
     try expectEqual(null, j.rt.slice(j.arena.allocator(), .diffLines, 0, 5, null));
+    inline for (.{
+        .@"diff.expand",
+        .@"diff.line.toggleInclude",
+        .@"diff.hunk.toggleInclude",
+        .@"diff.gutter.contextMenu",
+        .@"diff.text.contextMenu",
+        .@"diffSettings.open",
+    }) |action| try expect(!try j.can(action));
 
     // Two commits selected have no details of one, and their files come with their diff.
     j.send(.@"view.history", {});

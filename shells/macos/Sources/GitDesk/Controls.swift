@@ -33,8 +33,6 @@ final class ActionButton: NSButton {
 final class FormField: NSObject, NSTextFieldDelegate {
     let field: NSTextField
     private let edited: (String) -> Void
-    /// The user typed in the field since the core last set its value.
-    private var typed = false
 
     init(placeholder: String, identifier: String, edited: @escaping (String) -> Void) {
         field = NSTextField(string: "")
@@ -46,7 +44,6 @@ final class FormField: NSObject, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_: Notification) {
-        typed = true
         edited(field.stringValue)
     }
 
@@ -54,13 +51,6 @@ final class FormField: NSObject, NSTextFieldDelegate {
     func show(_ value: String, current: Bool) {
         guard current, value != field.stringValue else { return }
         field.stringValue = value
-        typed = false
-    }
-
-    /// Whether the error of the field is shown: not under a field that is empty and untouched,
-    /// whose placeholder says what it needs.
-    var showsError: Bool {
-        typed || !field.stringValue.isEmpty
     }
 }
 

@@ -451,7 +451,7 @@ final class ConflictsSheet: DialogFrame {
 
     override func render(_ shown: Shown) {
         guard let model = gd_shown_ConflictsDialog(shown.event.c)?.pointee else { return }
-        let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len).map { text($0) } : []
+        let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len).map { text($0.path) } : []
         if conflicts != paths {
             paths = conflicts
             files.arrangedSubviews.forEach { $0.removeFromSuperview() }

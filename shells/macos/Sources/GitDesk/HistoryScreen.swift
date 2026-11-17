@@ -153,8 +153,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
                      canSelect: shown.can(GD_ACTION_commitFile_select))
         bottom.hide(0, model.has_files == 0 && model.has_filesLabel == 0)
-        let path = model.diff.lines.flatMap { optional($0.pointee.has_path, $0.pointee.path) } ?? files.selectedPath
-        diff.render(model.diff, of: shown, path: path)
+        diff.render(model.diff, of: shown, path: model.diff.lines.map { text($0.pointee.path) })
     }
 
     /// Selects the rows of the commits the model says are selected: those the event carries, those

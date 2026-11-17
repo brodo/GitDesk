@@ -137,7 +137,13 @@ above with the remote the status names ("Fetch origin"), the counts `ahead` and 
 `badge`, both in words ("2↑ 1↓"). While a call of the remote runs, the title says which
 ("Pushing to origin") and the subtitle is "Hang on…". GitDesk keeps no time of the last fetch,
 so the subtitle "Last fetched …" is not there
-([ADR 0096](../adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)).
+([ADR 0096](../adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)). Its `help`
+says what a click does with the commits and the remote ("Push 2 commits to origin"), and
+`hasMenu` says that the button of the menu under it is shown: while the repository has a
+remote. The help of the other buttons of the toolbar is a text of the machine
+(`GD_TEXT_changes_help`, `GD_TEXT_history_help`, `GD_TEXT_current_branch_help`,
+`GD_TEXT_remote_menu_help`, `GD_TEXT_diff_settings_help`,
+[ADR 0104](../adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)).
 
 ### 3.2 `RemoteActionMenu` (drop-down under `RemoteActionMenuButton`)
 
@@ -229,15 +235,16 @@ GitHub Desktop shows the same menu for the default branch.
   - Actions: `changes.filter`
 - `SelectAllChangesCheckbox`
   - Kind: tri-state checkbox
-  - Notes: "N changed files"; on, off or mixed (some files included) as the view model's
-    `includeAll` says
+  - Notes: "N changed files", the view model's `filesLabel`; on, off or mixed (some files
+    included) as the view model's `includeAll` says
   - Actions: `changes.includeAll.toggle`
 - `ChangedFileList`
   - Kind: list
 - `ChangedFileRow`
   - Kind: row
-  - Notes: `IncludeCheckbox`, path, `FileStatusIcon` (added = green ⊞, modified = yellow ⊡,
-    deleted†, renamed†, conflicted = red ⚠)
+  - Notes: `IncludeCheckbox`, path as its `folder` and `name`
+    ([ADR 0103](../adr/0103-a-file-row-carries-its-folder-and-its-name.md)), `FileStatusIcon`
+    (added = green ⊞, modified = yellow ⊡, deleted†, renamed†, conflicted = red ⚠)
   - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`
 - `StashedChangesButton`
   - Kind: row button "Stashed Changes ›"
@@ -413,7 +420,9 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     `UnpushedIndicator` (↑ pill). A `CommitInfo` says whether it is `selected`, and has the
     author and the time in words as `byline`, "Ada Lovelace · 2026-11-17 14:03": GitDesk's core
     has no clock, so the time is the date, not how long ago
-    ([ADR 0097](../adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md))
+    ([ADR 0097](../adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+    Its `initials` ("AL") are the avatar's
+    ([ADR 0105](../adr/0105-a-commits-author-has-a-name-an-email-and-initials.md))
 - `CompareMergeButton`
   - Kind: split button
   - Notes: Footer while comparing: "Create a merge commit ▾"
@@ -460,7 +469,7 @@ the tags, which names them: `CommitMenuModel.deleteTag`, "Delete Tags v1 and v2"
   - Kind: "N changed files"
 - `CommittedFileRow`
   - Kind: row
-  - Notes: path and `FileStatusIcon`
+  - Notes: path as its `folder` and `name`, and `FileStatusIcon`
   - Actions: `commitFile.select`, `commitFile.contextMenu`
 - `CommitDiff`
   - Kind: diff
@@ -468,11 +477,14 @@ the tags, which names them: `CommitMenuModel.deleteTag`, "Delete Tags v1 and v2"
   - Actions: `diffSettings.open`
 
 `CommittedFileContextMenu`: *Reveal in Finder*, *Open in {Editor}*, *Open with Default Program*,
-*Copy File Path*, *Copy Relative File Path*.
+*Copy File Path*, *Copy Relative File Path*. Its items name no value, so its model is
+`ViewModel`: the texts of the machine and the platform's words word it
+([ADR 0103](../adr/0103-a-file-row-carries-its-folder-and-its-name.md)).
 
 `HistoryModel` has what the pane shows: `commit`, the `CommitDetails` of the one commit selected
-(its sha and its first characters, summary, description, author as "Name <email>", the date in
-the author's time zone and the tags), the `files` of the selected commits with `filesLabel`
+(its sha and its first characters, summary, description, author as "Name <email>" and as
+`authorName`, `authorEmail` and `initials` apart, the date in the author's time zone and the
+tags), the `files` of the selected commits with `filesLabel`
 ("3 changed files"), and the `diff` of the file picked, a `DiffArea` whose case
 `noCommitSelected` says "No commit selected". It also has the current `branch`, the remote's
 button and `commitsLabel`, the count of the commits in words.
@@ -788,8 +800,10 @@ conventions on top of it:
 * **Global actions.** The menu bar, toolbar and keyboard shortcuts are the top-level `global`
   actions. Main views, foldouts and most menus accept them; dialogs don't.
 * **Availability** is the condition an action names as its `when`, a function of `conditions`:
-  `diff.expand` names `diffCanExpand`, which reads `selection.diffCanExpand` of the
-  state, and `view.history` names `notInHistoryView`, which reads the top view.
+  `diff.expand` names `diffCanExpand`, which reads the top view and `selection.diffOf` and
+  `selection.diffCanExpand` of the state, so a diff's actions are offered in the view that
+  shows it ([ADR 0102](../adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)), and
+  `view.history` names `notInHistoryView`, which reads the top view.
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
   `repository`, `worktree`, or a line range. Shared shapes are types of `types.zig`
   (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
@@ -828,7 +842,7 @@ conventions on top of it:
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
     canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasRemote}`
-  * `selection.{file, diffShown, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
+  * `selection.{file, diffOf, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
   * `history.comparing`
   * `settings.{prompts.*, branchSwitchBehavior}`
   * `forms.<FormId>`

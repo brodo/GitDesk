@@ -55,6 +55,6 @@ commit's file that only the changes view showed.
   the commit's tags.
 - The executors of `Git.Status`, `Git.Log` and `Git.Diff` fill the new fields; until they do,
   the byline, the details' author and the files are null.
-- The state's `selection.diffShown` and `selection.diffCanExpand` are of the diff that is
-  shown, whichever view shows it: an action of a diff is offered in a main view that doesn't
-  show it.
+- A diff's actions are offered in the view that shows it, which the state's `selection.diffOf`
+  and the conditions that read the view say
+  ([ADR 0102](0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)).

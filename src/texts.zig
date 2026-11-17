@@ -41,6 +41,15 @@ pub const show_more_below = "Show more lines below";
 pub const changes = "Changes";
 pub const history = "History";
 
+// The help of the toolbar's buttons: the tabs, the current branch (`branchList.toggle`), the
+// button of the remote's menu (`remoteMenu.toggle`) and the diff settings (`diffSettings.open`).
+// The help of the remote's button names the remote and is its model's (`RemoteButton.help`).
+pub const changes_help = "Show the changes of the working tree";
+pub const history_help = "Show the history of the current branch";
+pub const current_branch_help = "Switch to another branch, or create one";
+pub const remote_menu_help = "More actions of the remote";
+pub const diff_settings_help = "Change how diffs are shown";
+
 // The changes view: undoing the commit just made (`commit.undo`).
 pub const undo = "Undo";
 

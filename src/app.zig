@@ -71,7 +71,18 @@ pub const empty_status: t.Status = .{
 };
 
 /// What the selected file is a file of.
-pub const FileOf = enum { working, commit, stash };
+pub const FileOf = t.FileOf;
+
+/// The fields of a form the user edited, by their index in the form's fields type.
+pub const Touched = std.bit_set.Integer(max_fields);
+const max_fields = 16;
+
+comptime {
+    for (@typeInfo(M.Form).@"enum".field_names) |name| {
+        if (@typeInfo(M.FieldsOf(@field(M.Form, name))).@"struct".field_names.len > max_fields)
+            @compileError("the form " ++ name ++ " has more fields than `Touched` holds");
+    }
+}
 
 pub const Selection = struct {
     file: Held([]const u8) = .{},
@@ -178,6 +189,10 @@ pub const App = struct {
     notice: Held(Failure) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
+    /// The fields of each form the user edited since the form opened or the core last set it.
+    /// The error of a field that is empty shows once it is touched
+    /// (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
+    touched: std.EnumArray(M.Form, Touched) = .initFill(.empty),
 
     pub fn create(gpa: Allocator) *App {
         const app = must(gpa.create(App));
@@ -341,8 +356,8 @@ pub const App = struct {
             },
             .selection = .{
                 .file = app.selection.file.get(),
-                .diffShown = app.selection.diff_shown,
-                .diffCanExpand = app.selection.diff_can_expand,
+                .diffOf = app.diffShownOf(),
+                .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
                 .commitIsHead = if (commit) |c| s.commits.len != 0 and eql(c.sha, s.commits[0].sha) else false,
                 .commitPushed = if (commit) |c| c.pushed else false,
                 .commitHasTag = if (commit) |c| c.tags.len != 0 else false,
@@ -357,17 +372,30 @@ pub const App = struct {
 
     // ---- hooks: forms ----
 
-    /// Field edits from the shell. The steps of a call edit the forms too.
+    /// Field edits from the shell: each field an edit sends is touched. The steps of a call edit
+    /// the forms too, through the store, which touches nothing.
     pub fn edit(app: *App, comptime form: M.Form, fields: M.FieldsOf(form)) void {
         app.forms.edit(form, fields);
+        const touched = app.touched.getPtr(form);
+        inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
+            if (@field(fields, name) != null) touched.set(i);
+        }
+    }
+
+    /// The fields of `form` are as the core set them: none is touched.
+    pub fn untouch(app: *App, comptime form: M.Form) void {
+        app.touched.set(form, .empty);
     }
 
     /// The values of `form` as the model holds them, checked against the
     /// model as it is now. The runtime asks for the form of the top view,
-    /// which is open.
+    /// which is open. The error of a field that is empty and untouched says
+    /// nothing yet: its text is empty, and the form is still not valid.
     pub fn validate(app: *const App, a: Allocator, comptime form: M.Form) Rt.Checked(form) {
         const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
-        return forms.validate(a, form, app.facts(), values);
+        var checked = forms.validate(a, form, app.facts(), values);
+        forms.hideUntouched(form, &checked, app.touched.get(form));
+        return checked;
     }
 
     /// Checks the form the call of `op` submits again, as the request is
@@ -392,7 +420,10 @@ pub const App = struct {
 
     pub fn onOpen(app: *App, comptime view: M.View, params: M.ViewParamsOf(view)) void {
         // The commit message outlives its view: it opens with the app core.
-        if (comptime M.formOf(view) != .CommitMessageForm) app.forms.openFor(view, params);
+        if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
+            app.forms.openFor(view, params);
+            app.untouch(form);
+        };
         switch (view) {
             // What the model knows: the identity from git's config, loaded at start.
             .WelcomeConfigureGit, .AppSettingsDialog => if (app.identity.get()) |identity| {
@@ -406,7 +437,10 @@ pub const App = struct {
 
     pub fn onClose(app: *App, comptime view: M.View, _: M.ViewParamsOf(view)) void {
         if (comptime M.formOf(view)) |form| {
-            if (form != .CommitMessageForm) app.forms.close(form);
+            if (form != .CommitMessageForm) {
+                app.forms.close(form);
+                app.untouch(form);
+            }
         }
         switch (view) {
             .BranchContextMenu => app.menu_branch.clear(),
@@ -618,9 +652,16 @@ pub const App = struct {
     /// kind shows it with its rows. The diff of commits without a file shows
     /// their files, and no rows.
     pub fn shownDiffOf(app: *const App, of: FileOf) ?t.LoadedDiff {
+        if (app.diffShownOf() != of) return null;
+        return app.selection.diff.get();
+    }
+
+    /// The kind of the file whose diff is shown, which says the view that shows it; null while
+    /// the diff of no file is: the diff of commits without a file shows their files.
+    pub fn diffShownOf(app: *const App) ?FileOf {
         const selection = &app.selection;
-        if (!selection.diff_shown or selection.file_of != of or selection.file.get() == null) return null;
-        return selection.diff.get();
+        if (!selection.diff_shown or selection.file.get() == null) return null;
+        return selection.file_of;
     }
 
     /// A window of a long list: the commits loaded so far, as the history

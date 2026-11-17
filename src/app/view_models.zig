@@ -77,6 +77,8 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
         .ahead = s.ahead,
         .behind = s.behind,
         .badge = texts.remoteBadge(a, s.ahead, s.behind),
+        .help = texts.remoteHelp(a, action, s.ahead, s.behind, remoteName(app)),
+        .hasMenu = s.remote,
     };
 }
 
@@ -93,18 +95,22 @@ pub fn listed(a: Allocator, app: *const App, commits: []const t.CommitInfo) []co
     for (out) |*commit| {
         commit.selected = forms.contains(picked, commit.sha);
         commit.byline = if (commit.author) |author| texts.byline(a, author) else null;
+        commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
     return out;
 }
 
 /// The diff of a file of `kind` as the view of that kind shows it, or why there is none: `none`
-/// while no such diff is shown.
+/// while no such diff is shown. It can be expanded where its view offers `diff.expand`.
 fn diffArea(a: Allocator, app: *const App, kind: core.FileOf, none: t.DiffArea) t.DiffArea {
     const loaded = app.shownDiffOf(kind) orelse return none;
     const hunks = loaded.hunks;
+    const file: t.Path = .{ .path = app.selection.file.get().? };
     const shown: t.DiffView = .{
-        .path = app.selection.file.get(),
-        .canExpand = app.selection.diff_can_expand,
+        .path = file.path,
+        .folder = file.folder(),
+        .name = file.name(),
+        .canExpand = app.selection.diff_can_expand and kind != .stash,
         .layout = app.layout,
         .hideWhitespace = app.hide_whitespace,
         .lines = .{
@@ -125,11 +131,16 @@ fn committedFiles(
     const selection = &app.selection;
     const selected: ?[]const u8 = if (selection.file_of == kind) selection.file.get() else null;
     const out = must(a.alloc(t.CommittedFile, changed.len));
-    for (out, changed) |*file, change| file.* = .{
-        .path = change.path,
-        .kind = change.kind,
-        .selected = if (selected) |path| core.eql(path, change.path) else false,
-    };
+    for (out, changed) |*file, change| {
+        const named: t.Path = .{ .path = change.path };
+        file.* = .{
+            .path = change.path,
+            .folder = named.folder(),
+            .name = named.name(),
+            .kind = change.kind,
+            .selected = if (selected) |path| core.eql(path, change.path) else false,
+        };
+    }
     return out;
 }
 
@@ -145,18 +156,24 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
     const selection = &app.selection;
     const selected: ?[]const u8 = if (selection.file_of == .working) selection.file.get() else null;
     const files = must(a.alloc(t.FileChange, s.changes.len));
-    for (files, s.changes) |*file, change| file.* = .{
-        .path = change.path,
-        .kind = change.kind,
-        .included = !app.isExcluded(change.path),
-        .selected = if (selected) |path| core.eql(path, change.path) else false,
-    };
+    for (files, s.changes) |*file, change| {
+        const named: t.Path = .{ .path = change.path };
+        file.* = .{
+            .path = change.path,
+            .folder = named.folder(),
+            .name = named.name(),
+            .kind = change.kind,
+            .included = !app.isExcluded(change.path),
+            .selected = if (selected) |path| core.eql(path, change.path) else false,
+        };
+    }
     const included = app.includedCount();
     return .{
         .branch = s.branch,
         .remote = remoteButton(a, app, running),
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
+        .filesLabel = texts.changedFiles(a, s.changes.len),
         .includeAll = if (included == 0) .off else if (included == s.changes.len) .on else .mixed,
         .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges),
         .commitButton = texts.commitButton(a, app.amending, included, s.branch),
@@ -210,6 +227,9 @@ fn details(a: Allocator, app: *const App, sha: []const u8) ?t.CommitDetails {
             .summary = commit.summary,
             .description = commit.description,
             .author = if (commit.author) |author| texts.authorName(a, author) else null,
+            .authorName = if (commit.author) |author| author.name else null,
+            .authorEmail = if (commit.author) |author| author.email else null,
+            .initials = if (commit.author) |author| texts.initials(a, author.name) else null,
             .date = if (commit.author) |author| texts.date(a, author, true) else null,
             .tags = commit.tags,
         };

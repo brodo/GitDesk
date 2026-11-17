@@ -290,7 +290,11 @@ The library's rule, applied to GitDesk:
     from the model after, and sets it when a call is done: the summary after an undone commit or when amending starts.
     The commit message outlives `ChangesView`; another form is forgotten when its view closes
   - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
-    and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them
+    and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them. The app
+    core keeps which fields the user edited since the form opened or the core set it
+    (`App.touched`); the error of a field that is empty and untouched is the empty text, so the
+    form is not valid and a shell shows nothing under it
+    ([ADR 0101](adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md))
 - Expanded or collapsed sections, the changes-filter text
   - Owner: shell
   - Why: Nothing reads them yet; they move to the core as soon as a rule does (for example
@@ -603,9 +607,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   continue the merge"), the item of a file's menu that ignores its extension ("Ignore All *.txt
   Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
   items of the menu under it, which each main view's model carries
-  ([ADR 0096](adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)), who wrote a
-  commit and when, the count of the commits and of a commit's files, the item of a commit's menu
-  that deletes its tags
+  ([ADR 0096](adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)) and the help
+  of the remote's button
+  ([ADR 0104](adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)), who wrote a
+  commit and when, and the initials of the author
+  ([ADR 0105](adr/0105-a-commits-author-has-a-name-an-email-and-initials.md)), the count of the
+  commits, of the changes and of a commit's files, the item of a commit's menu that deletes its
+  tags
   ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md))
   and a notice, which the view model carries, the cause of a failure of the
   platform, which the error carries, and what a call in flight
@@ -631,7 +639,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
-  refuses too. It reads the error of a field with `gd_<Form>_error`.
+  refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it as it is: the
+  core says nothing yet under a field that is empty and untouched (ADR 0101).
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
   Finder, the default program, the editor for plain text or Terminal (`External.Open`), and
   resolves each with `gd_resolve_<Effect>`. It fails one with `gd_fail` and `Path.Missing` where
@@ -832,13 +841,19 @@ none crosses as JSON text.
   (`src/exec/patch.zig`): each line with its kind and its numbers in the old and the new file.
   The app core keeps the hunks of the diff that is shown. A diff is shown in the view of the
   file's kind: that of a change in `ChangesView`, of a file of the selected commits in
-  `HistoryView`, of a file of the stash in `StashView`. The view model of each carries
-  `diff.lines: {total, items}`, the first 200 rows, where a row is the header of a hunk
-  or one of its lines, and each declares the list `diffLines` of `DiffRow` items for
-  `slice`. A binary file and a patch beyond the cap have no lines, which `diff.content` says.
+  `HistoryView`, of a file of the stash in `StashView`. Its actions are offered in that view
+  alone: the state's `selection.diffOf` says the kind, and the conditions `diffShown` and
+  `diffCanExpand` read the view
+  ([ADR 0102](adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)). The view model of
+  each carries `diff.lines: {total, items}`, the first 200 rows, where a row is the header of a
+  hunk or one of its lines, and the file's `path`, `folder` and `name`, as a file row has them
+  ([ADR 0103](adr/0103-a-file-row-carries-its-folder-and-its-name.md)); each declares the list
+  `diffLines` of `DiffRow` items for `slice`. A binary file and a patch beyond the cap have no
+  lines, which `diff.content` says.
 - **Expanding a diff.** The executor reads the patch of the whole file and cuts out the hunks
   that show its changes, three lines of context around them and the lines the request names. A
   diff can be expanded while a line of its file is not shown: not a file that is new or
   deleted, not a binary one, not a diff of the whole file, and not one beyond the cap. The diff
-  of commits without a file is of several files: it has no lines and can't be expanded.
+  of commits without a file is of several files: it has no lines and can't be expanded. The
+  changes view and the history expand their diffs; the stash view expands nothing.
 - A diff followed by a status in which its file is no change any more is not shown.

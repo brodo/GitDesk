@@ -278,13 +278,21 @@ test "the remote's button words its subtitle and its counts" {
     var button = (try j.shown()).view_model.ChangesView.remote;
     try expectEqualStrings("2\u{2191} 1\u{2193}", button.badge.?);
     try expectEqual(null, button.subtitle);
+    // Its help says what a click does, and the button of its menu is shown with a remote
+    // (docs/adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md).
+    try expectEqualStrings("Pull 1 commit from origin", button.help);
+    try expect(button.hasMenu);
     j.notify(.{ .status = j.status(.{ .published = &.{} }) });
     button = (try j.shown()).view_model.ChangesView.remote;
     try expectEqualStrings("Publish this branch to origin", button.subtitle.?);
+    try expectEqualStrings("Publish this branch to origin", button.help);
     try expectEqual(null, button.badge);
+    try expect(button.hasMenu); // fetching is offered for a branch not published
     j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null }) });
     button = (try j.shown()).view_model.ChangesView.remote;
     try expectEqualStrings("Enter the URL of this repository's remote", button.subtitle.?);
+    try expect(!button.hasMenu);
+    try expect(!try j.can(.@"remote.fetch") and !try j.can(.@"remote.forcePush"));
 }
 
 test "while a call of the remote runs, the button says which, in every main view" {

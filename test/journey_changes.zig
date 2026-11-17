@@ -50,7 +50,8 @@ test "selecting a file highlights it at once and asks for its diff" {
     try showDiff(j, two_hunks);
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status" });
     model = (try j.shown()).view_model.ChangesView;
-    try expectEqualStrings("app.js", (try linesOf(model)).path.?);
+    try expectEqualStrings("app.js", (try linesOf(model)).path);
+    try expectEqualStrings("app.js", (try linesOf(model)).name);
     try expect((try linesOf(model)).canExpand);
     try j.expectRunning(&.{});
     try expect(try j.can(.@"diff.expand"));
@@ -472,7 +473,10 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = two_hunks });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
-    try expect(j.state().selection.diffShown);
+    try expectEqual(.stash, j.state().selection.diffOf.?);
+    // The stash view expands nothing, though the diff could show more of its file.
+    try expect(!(try j.shown()).view_model.StashView.diff.lines.canExpand);
+    try expect(!try j.can(.@"diff.expand"));
 
     // Stashing again makes another stash the newest: its file is read again.
     j.send(.@"view.changes", {});
@@ -486,7 +490,7 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     // The stash is dropped outside: the file of it is no longer selected.
     j.notify(.{ .status = j.status(.{ .stash = false }) });
     try expectEqual(null, j.state().selection.file);
-    try expect(!j.state().selection.diffShown);
+    try expectEqual(null, j.state().selection.diffOf);
 }
 
 test "a refresh that fails is a notice, and a dialog doesn't offer it" {
@@ -514,7 +518,7 @@ test "a diff that comes with a status in which its file is no change is not show
     try expect(!model.files.?[0].selected);
     try expectEqual(.nothingSelected, model.diff);
     try expectEqual(null, j.state().selection.file);
-    try expect(!j.state().selection.diffShown);
+    try expectEqual(null, j.state().selection.diffOf);
 }
 
 test "the latest file selection wins" {
@@ -537,7 +541,7 @@ test "the latest file selection wins" {
     j.resolve(second, .{ .result = .{ .@"Git.Diff" = notes } });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
     const model = (try j.shown()).view_model.ChangesView;
-    try expectEqualStrings("notes.txt", (try linesOf(model)).path.?);
+    try expectEqualStrings("notes.txt", (try linesOf(model)).path);
     try expect(model.files.?[1].selected and !model.files.?[0].selected);
     try j.expectRunning(&.{});
 }
@@ -604,7 +608,7 @@ test "a selected file that is no longer changed is not selected" {
     j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }) });
     const state = j.state();
     try expectEqual(null, state.selection.file);
-    try expect(!state.selection.diffShown and !state.selection.diffCanExpand);
+    try expect(state.selection.diffOf == null and !state.selection.diffCanExpand);
 }
 
 test "leaving a file out needs no request and shapes the commit" {
@@ -736,6 +740,46 @@ test "a message emptied under the confirmation fails the commit, which closes ov
     try j.expectStack(&.{.ChangesView});
     try expectEqual(.@"Form.Invalid", (try j.shown()).@"error".?.name);
     try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
+}
+
+test "the summary says it is required once it was touched, and not after a commit empties it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // Empty and untouched: the error says nothing, and the form is not valid.
+    var form = try j.form(.CommitMessageForm);
+    try expectEqualStrings("", form.errors.summary.?);
+    try expect(!form.valid() and !try j.can(.@"commit.submit"));
+    // A description typed touches the summary not.
+    j.edit(.{ .CommitMessageForm = .{ .description = "Why." } });
+    try expectEqualStrings("", (try j.form(.CommitMessageForm)).errors.summary.?);
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Up" } });
+    j.edit(.{ .CommitMessageForm = .{ .summary = " " } });
+    try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", .{});
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
+    // The commit emptied the form: the core set it, and nothing is touched.
+    form = try j.form(.CommitMessageForm);
+    try expectEqualStrings("", form.fields.summary.?);
+    try expectEqualStrings("", form.errors.summary.?);
+}
+
+test "a file row has its folder and its name, and the list counts the files" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const nested: []const t.Change = &.{
+        .{ .path = "src/app/main.zig", .kind = .modified },
+        .{ .path = "README.md", .kind = .new },
+    };
+    j.notify(.{ .status = j.status(.{ .changes = nested }) });
+    const model = (try j.shown()).view_model.ChangesView;
+    try expectEqualStrings("2 changed files", model.filesLabel);
+    try expectEqualStrings("src/app/", model.files.?[0].folder.?);
+    try expectEqualStrings("main.zig", model.files.?[0].name);
+    try expectEqual(null, model.files.?[1].folder);
+    try expectEqualStrings("README.md", model.files.?[1].name);
+    j.notify(.{ .status = j.status(.{ .changes = &.{} }) });
+    try expectEqualStrings("0 changed files", (try j.shown()).view_model.ChangesView.filesLabel);
 }
 
 test "undoing a commit puts its message back into the form" {

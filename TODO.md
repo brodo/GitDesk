@@ -8,11 +8,6 @@ below them.
 - [ ] **Model what the views still show nothing of.** These views have a view model with a
   `notice` only: the worktree list and the About dialog. Including single lines and hunks in a
   commit changes nothing in the model. `Op.CheckForUpdates` returns nothing.
-- [ ] **A diff's actions in a view that doesn't show it.** `selection.diffShown` and
-  `diffCanExpand` are of the diff shown, whichever view shows it: a commit's or the stash's
-  diff offers `diff.expand`, `diff.line.toggleInclude` and `diff.hunk.toggleInclude` in the
-  changes view, which shows only its own
-  ([ADR 0097](docs/adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
 - [ ] **No clock.** A commit's time is a date in the author's zone, not how long ago, and the
   remote's button has no "Last fetched".
 - [ ] **Words without a model.** *Update from {default}* of the Branch menu names the default
@@ -177,25 +172,23 @@ below them.
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
   and a branch, `RemoteActionMenu`, `BranchListFoldout` as a menu and `DiffSettingsPopover`.
   Any other view is a sheet that can only be closed. It lists the views of each kind of view
-  model ("Library friction"). The core lacks what the rest needs:
-  - `CommittedFileContextMenu` has no model with words, so a committed file has no menu
-  - no model says when the remote's menu button hides, so it shows in every mode
-  - the menu bar has no Window or Help menu, and no *Update from {default}*, which no model
-    words; Show Stashed Changes has no shortcut
-  - the arrows that expand a hunk follow `DiffView.canExpand`, which is true on the diff of a
-    commit and of the stash, where nothing expands
-  - the shell hides a field's error while the field is empty and untouched; a form has no
-    touched state per field, which would put that rule in the core
-  - `DiffView.path` is null for the diff of a commit or of the stash; the diff's header shows
-    the selected file of the list instead
+  model ("Library friction"). Not drawn, though the core has it:
+  - a committed file has no menu: `CommittedFileContextMenu` is drawn from the texts of its
+    items ([ADR 0103](docs/adr/0103-a-file-row-carries-its-folder-and-its-name.md))
+  - the remote's menu button shows in every mode, whatever `RemoteButton.hasMenu` says, and
+    no toolbar button shows its help
+    ([ADR 0104](docs/adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md))
+  - a file row shows its path whole, not its `folder` and `name`; a commit shows no
+    `initials`, and its details don't set the author's name apart from the email
+    ([ADR 0105](docs/adr/0105-a-commits-author-has-a-name-an-email-and-initials.md));
+    the header of the file list shows `branchLabel`, not `ChangesModel.filesLabel`
+
+  The core lacks what the rest needs: the menu bar has no Window or Help menu, and no
+  *Update from {default}*, which no model words; Show Stashed Changes has no shortcut.
 - [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
   don't remember them. The remote's button shows its title only, with the subtitle as its
-  help. The core lacks what a fuller layout needs: a count of the changed files in
-  `ChangesModel`, as `HistoryModel.filesLabel` is, so the header of the file list shows
-  `branchLabel`; an avatar or initials and a relative date of a commit; the author's name
-  apart from the email; a path split into its folder and its name; and words for the help
-  of a toolbar button. Menu items have no symbols: none drew on the system they were tried
-  on.
+  help. The core lacks a relative date of a commit, which needs a clock. Menu items have no
+  symbols: none drew on the system they were tried on.
 - [ ] **The history.** Comparing branches has no texts and no branches to compare with.
 - [ ] **The changes view.** No filter and no including of lines or hunks.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
@@ -223,7 +216,8 @@ below them.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`. It
-  fails while the display is asleep: a sheet that follows another never shows.
+  fails while the display is asleep or the screen is locked: a sheet that follows another
+  never shows.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 
@@ -280,6 +274,13 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   `ConfirmModel`, a `FormDialogModel` or a `BranchPickModel` with one piece of code lists the
   views of each. A `gd_shown_as_<Type>(event)`, NULL for a view whose view model is of another
   type, would let it name none.
+- [ ] **A field can't be invalid without an error to show** (open). A form is valid when no
+  field has an error, and a field has no state of being touched or shown: the app core keeps
+  which fields were edited, and gives a field that is empty and untouched an empty error
+  ([ADR 0101](docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md)).
+- [ ] **The app core is not told of a submit that was refused** (open). Neither the
+  runtime's refusal of a form that isn't valid nor a `Form.Invalid` of `prepare` reaches the
+  app core, so it can't show every error after one.
 - [ ] **The layers check refuses `std.time` whole** (open), the calendar of `std.time.epoch`
   too, which does no IO: the app core words a commit's date with a `civil` of its own
   (`src/app/texts.zig`).

@@ -506,10 +506,12 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
                 .summary = if (last) |commit| commit.summary else "",
                 .description = if (last) |commit| commit.description orelse "" else "",
             });
+            app.untouch(.CommitMessageForm);
         },
         .@"Op.StopAmend" => {
             app.amending = false;
             app.forms.open(.CommitMessageForm);
+            app.untouch(.CommitMessageForm);
         },
         .@"Op.Commit", .@"Op.AmendCommit" => {
             app.can_undo_commit = op == .@"Op.Commit";
@@ -517,6 +519,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             app.clearExcluded();
             app.clearFileSelection();
             app.forms.open(.CommitMessageForm);
+            app.untouch(.CommitMessageForm);
         },
         // The checkout that follows reads the branch that was created.
         .@"Op.CreateBranch" => app.created_branch.set(app.gpa, call.request.name),
@@ -531,6 +534,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
                 .summary = call.request.message,
                 .description = call.request.description,
             });
+            app.untouch(.CommitMessageForm);
         },
         .@"Op.CompleteWelcome" => {
             app.welcome_completed = true;

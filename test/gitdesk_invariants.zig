@@ -12,8 +12,8 @@ pub fn check(state: gitdesk.types.State, view: g.View, problems: *uim.sim.Proble
     const repo = state.repo;
     if (repo.hasIncludedChanges and !repo.hasChanges)
         try problems.add("IncludedChangesAreChanges: only a changed file can be included in a commit", .{});
-    if (state.selection.diffCanExpand and !state.selection.diffShown)
-        try problems.add("ExpandNeedsDiff: a diff can only be expanded while it is shown", .{});
+    if (state.selection.diffCanExpand and state.selection.diffOf == null)
+        try problems.add("ExpandNeedsDiff: a diff can only be expanded while the diff of a file is shown", .{});
     if (repo.conflictedFiles > 0 and repo.operation == null) try problems.add(
         "ConflictsNeedOperation: conflicted files exist only while the status names an operation",
         .{},

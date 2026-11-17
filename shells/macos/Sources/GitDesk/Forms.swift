@@ -40,10 +40,10 @@ enum FormFields {
         let hint: (UnsafePointer<gd_form>?, Field) -> UnsafePointer<CChar>?
         let fields: (UnsafePointer<gd_event>?) -> UnsafePointer<Fields>?
 
-        /// The label, the error and the hint of `field`, under the control. The error shows where
-        /// `showsError` says.
+        /// The label, the error and the hint of `field`, under the control. The core says when the
+        /// error shows: it is empty under a field that is empty and untouched.
         private func row(_ name: String, _ field: Field, control: NSView,
-                         show: @escaping (Shown, Bool) -> Void, showsError: @escaping () -> Bool,
+                         show: @escaping (Shown, Bool) -> Void,
                          attach: @escaping (NSWindow) -> Void = { _ in }) -> Row {
             let title = GitDesk.label(GitDesk.text(label(field)))
             title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
@@ -55,7 +55,7 @@ enum FormFields {
             view.setCustomSpacing(6, after: title)
             return Row(view: view, render: { shown, current in
                 show(shown, current)
-                error.stringValue = showsError() ? GitDesk.text(self.error(shown.c.form, field)) : ""
+                error.stringValue = GitDesk.text(self.error(shown.c.form, field))
                 error.isHidden = error.stringValue.isEmpty
                 hint.stringValue = GitDesk.text(self.hint(shown.c.form, field))
                 hint.isHidden = hint.stringValue.isEmpty
@@ -88,7 +88,7 @@ enum FormFields {
             return row(name, field, control: control, show: { shown, current in
                 let fields = self.fields(shown.event.c)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
-            }, showsError: { input.showsError }, attach: { host = $0 })
+            }, attach: { host = $0 })
         }
 
         /// A checkbox, whose title is the label.

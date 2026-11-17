@@ -238,7 +238,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
             .lines => |lines| lines,
             else => return error.TestExpectedLines,
         };
-        try expectEqualStrings("a.txt", diff.path.?);
+        try expectEqualStrings("a.txt", diff.path);
         try expect(diff.canExpand);
         try expect(fileNamed(selected.view_model.ChangesView.files.?, "a.txt").?.selected);
         try expectEqual(null, selected.view_model.ChangesView.notice);
@@ -518,7 +518,7 @@ test "a pull that ends in conflicts opens the conflicts, with the status git lef
     try expectEqualStrings("Git.MergeConflict", pulled.failed.?);
     try expectEqual(.merge, pulled.status.operation.?);
     try expectEqual(1, pulled.status.conflicts.len);
-    try expectEqualStrings("a.txt", pulled.view_model.ConflictsDialog.conflicts.?[0]);
+    try expectEqualStrings("a.txt", pulled.view_model.ConflictsDialog.conflicts.?[0].path);
 }
 
 test "a restored stash that conflicts opens its conflicts, which are given up, and the stash stays" {
@@ -542,7 +542,7 @@ test "a restored stash that conflicts opens its conflicts, which are given up, a
     try expectEqualStrings("Git.MergeConflict", restored.failed.?);
     try expectEqual(.conflictsLeft, restored.status.operation.?);
     try expect(restored.status.stash);
-    try expectEqualStrings("a.txt", restored.view_model.ConflictsDialog.conflicts.?[0]);
+    try expectEqualStrings("a.txt", restored.view_model.ConflictsDialog.conflicts.?[0].path);
     try expect(!restored.can(.@"operation.continue"));
 
     const asked = try c.send(.@"operation.abort", {});
@@ -638,7 +638,7 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     try expectEqual(.ConflictsDialog, stopped.view);
     try expectEqualStrings("Git.MergeConflict", stopped.failed.?);
     try expectEqual(.merge, stopped.status.operation.?);
-    try expectEqualStrings("a.txt", stopped.view_model.ConflictsDialog.conflicts.?[0]);
+    try expectEqualStrings("a.txt", stopped.view_model.ConflictsDialog.conflicts.?[0].path);
     try expect(!stopped.can(.@"operation.continue"));
 
     const resolved = try c.send(.@"conflict.useTheirs", .{ .path = "a.txt" });

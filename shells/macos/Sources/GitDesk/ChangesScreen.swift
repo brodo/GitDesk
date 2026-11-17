@@ -171,15 +171,13 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         includeAll.isEnabled = shown.can(GD_ACTION_changes_includeAll_toggle)
         includeAll.state = ChangesScreen.state(of: model.includeAll)
 
-        diff.render(model.diff, of: shown, path: model.diff.lines.flatMap { optional($0.pointee.has_path,
-                                                                                     $0.pointee.path) })
+        diff.render(model.diff, of: shown, path: model.diff.lines.map { text($0.pointee.path) })
 
         if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.event.c)?.pointee {
             let current = core.includesEdits(form)
             summary.show(optional(fields.has_summary, fields.summary) ?? "", current: current)
             details.show(optional(fields.has_description, fields.description) ?? "", current: current)
-            let summaryError = summary.showsError
-                ? text(gd_CommitMessageForm_error(shown.c.form, GD_CommitMessageForm_summary)) : ""
+            let summaryError = text(gd_CommitMessageForm_error(shown.c.form, GD_CommitMessageForm_summary))
             let descriptionError = text(gd_CommitMessageForm_error(shown.c.form, GD_CommitMessageForm_description))
             formError.stringValue = [summaryError, descriptionError].filter { !$0.isEmpty }.joined(separator: "\n")
             formError.isHidden = formError.stringValue.isEmpty

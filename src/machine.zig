@@ -43,8 +43,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitPushed, .reads = &.{.state(.@"selection.commitPushed")} },
         .{ .name = .hasSha, .reads = &.{.param(.sha)} },
         .{ .name = .commitHasTag, .reads = &.{.state(.@"selection.commitHasTag")} },
-        .{ .name = .diffCanExpand, .reads = &.{.state(.@"selection.diffCanExpand")} },
-        .{ .name = .diffShown, .reads = &.{.state(.@"selection.diffShown")} },
+        .{ .name = .diffCanExpand, .reads = &.{
+            .view,
+            .state(.@"selection.diffOf"),
+            .state(.@"selection.diffCanExpand"),
+        } },
+        .{ .name = .diffShown, .reads = &.{ .view, .state(.@"selection.diffOf") } },
         .{ .name = .canCommit, .reads = &.{
             .state(.@"repo.amending"),
             .state(.@"repo.hasIncludedChanges"),
@@ -1834,12 +1838,18 @@ pub const conditions = struct {
         return value;
     }
 
-    pub fn diffCanExpand(value: bool) bool {
-        return value;
+    /// The diff of a file is shown in this view, and lines of its file it doesn't show can be shown
+    /// there: in the view that shows it, or in the menu over its text. The stash view expands
+    /// nothing (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
+    pub fn diffCanExpand(view: View, of: ?t.FileOf, canExpand: bool) bool {
+        const shown = of orelse return false;
+        if (!canExpand or shown == .stash) return false;
+        return view == .DiffTextContextMenu or showsDiffOf(view, shown);
     }
 
-    pub fn diffShown(value: bool) bool {
-        return value;
+    /// The diff of a file is shown in this view, the one of the file's kind.
+    pub fn diffShown(view: View, of: ?t.FileOf) bool {
+        return showsDiffOf(view, of orelse return false);
     }
 
     pub fn canCommit(isAmending: bool, hasIncludedChanges: bool, allowEmptyCommit: bool) bool {
@@ -1968,3 +1978,12 @@ pub const conditions = struct {
         return hasRemote and remoteStatus != .busy;
     }
 };
+
+/// Whether `view` is the main view that shows the diff of a file of the kind `of`.
+pub fn showsDiffOf(view: View, of: t.FileOf) bool {
+    return switch (of) {
+        .working => view == .ChangesView,
+        .commit => view == .HistoryView,
+        .stash => view == .StashView,
+    };
+}

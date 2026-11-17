@@ -20,7 +20,25 @@ pub const Path = struct {
         const dot = std.mem.findScalarLast(u8, file, '.') orelse return null;
         return if (dot == 0 or dot + 1 == file.len) null else file[dot..];
     }
+
+    /// The folder the file is in, with the slash after it: `docs/api/` of `docs/api/notes.txt`.
+    /// A file at the top of the working tree has none. The folder and the name make the path.
+    pub fn folder(p: Path) ?[]const u8 {
+        const slash = std.mem.findScalarLast(u8, p.path, '/') orelse return null;
+        return p.path[0 .. slash + 1];
+    }
+
+    /// The name of the file, without its folder: `notes.txt` of `docs/api/notes.txt`.
+    pub fn name(p: Path) []const u8 {
+        const slash = std.mem.findScalarLast(u8, p.path, '/') orelse return p.path;
+        return p.path[slash + 1 ..];
+    }
 };
+
+/// What kind of file a diff is of, and so which main view shows it: a change of the working
+/// tree in `ChangesView`, a file of the selected commits in `HistoryView`, a file of the stash in
+/// `StashView`.
+pub const FileOf = enum { working, commit, stash };
 
 pub const Branch = struct {
     branch: []const u8,
@@ -58,6 +76,9 @@ pub const CommitInfo = struct {
     /// Who wrote it and when, in words: "Ada Lovelace · 2026-11-17 14:03". Null in a result, and
     /// where the author is not known.
     byline: ?[]const u8 = null,
+    /// The initials of the author's name, for an avatar: "AL" of "Ada Lovelace". Null in a
+    /// result, and where the author is not known or the name is blank.
+    initials: ?[]const u8 = null,
 };
 
 /// Who wrote a commit, and when, as git keeps it.
@@ -434,6 +455,11 @@ pub const RemoteButton = struct {
     behind: u32,
     /// Both counts, in words: "2↑ 1↓"; null while both are 0.
     badge: ?[]const u8 = null,
+    /// What a click does, as the button's help: "Push 2 commits to origin".
+    help: []const u8,
+    /// The button of the menu under it is shown: false without a remote, where the menu has no
+    /// item to offer (docs/adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md).
+    hasMenu: bool,
 };
 
 /// An item of a menu whose words have values in them.
@@ -473,7 +499,11 @@ pub const Repo = struct {
 
 pub const Selection = struct {
     file: ?[]const u8 = null,
-    diffShown: bool,
+    /// The kind of the file whose diff is shown, which says the view that shows it; null while
+    /// none is. A diff's actions are offered in that view alone
+    /// (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
+    diffOf: ?FileOf = null,
+    /// The diff shown has lines of its file it doesn't show.
     diffCanExpand: bool,
     commitIsHead: bool,
     commitPushed: bool,
@@ -516,8 +546,14 @@ pub const HelpOpen = struct {
     topic: HelpTopic,
 };
 
+/// A changed file, as the list of the changes shows it. Its path is the folder and the name
+/// (docs/adr/0103-a-file-row-carries-its-folder-and-its-name.md).
 pub const FileChange = struct {
     path: []const u8,
+    /// The folder it is in, with the slash after it: `docs/`; null at the top of the working tree.
+    folder: ?[]const u8 = null,
+    /// Its name without the folder: `notes.txt`.
+    name: []const u8,
     kind: ChangeKind,
     included: bool,
     selected: bool,
@@ -611,10 +647,15 @@ pub const DiffRows = struct {
     items: []const DiffRow,
 };
 
-/// A diff of a text file with lines, as a view shows it.
+/// A diff of a text file with lines, as a view shows it: of a change, of a file of the selected
+/// commits or of a file of the stash.
 pub const DiffView = struct {
-    /// Null for the diff of a commit.
-    path: ?[]const u8 = null,
+    /// The file the diff is of, its folder and its name, as a file row has them.
+    path: []const u8,
+    folder: ?[]const u8 = null,
+    name: []const u8,
+    /// The view that shows it offers `diff.expand`, and a line of the file is not shown. The
+    /// stash view expands nothing.
     canExpand: bool,
     layout: Layout,
     hideWhitespace: bool,
@@ -676,6 +717,8 @@ pub const ChangesModel = struct {
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
     files: ?[]const FileChange = null,
+    /// How many files changed, in words: "3 changed files".
+    filesLabel: []const u8,
     /// Whether the next commit includes every changed file, none or some; off
     /// when nothing changed.
     includeAll: IncludeAll,
@@ -737,6 +780,10 @@ pub const HistoryModel = struct {
 /// A file of the selected commits or of the stash.
 pub const CommittedFile = struct {
     path: []const u8,
+    /// The folder it is in, with the slash after it; null at the top of the working tree.
+    folder: ?[]const u8 = null,
+    /// Its name without the folder.
+    name: []const u8,
     kind: ChangeKind,
     /// Its diff is the one shown.
     selected: bool,
@@ -751,6 +798,12 @@ pub const CommitDetails = struct {
     description: ?[]const u8 = null,
     /// "Ada Lovelace <ada@example.com>"; null where the history doesn't know the author.
     author: ?[]const u8 = null,
+    /// The author's name and email apart, and the initials of the name, for an avatar
+    /// (docs/adr/0105-a-commits-author-has-a-name-an-email-and-initials.md); null where the
+    /// history doesn't know the author, and the initials where the name is blank.
+    authorName: ?[]const u8 = null,
+    authorEmail: ?[]const u8 = null,
+    initials: ?[]const u8 = null,
     /// When it was written, in the author's time zone: "2026-11-17 14:03 +0100".
     date: ?[]const u8 = null,
     tags: []const []const u8,
@@ -980,13 +1033,22 @@ pub const SwitchBranchModel = struct {
     changes: []const LeaveOrBringChoice,
 };
 
+/// A conflicted file, as a row of the conflicts dialog shows it.
+pub const ConflictedFile = struct {
+    path: []const u8,
+    /// The folder it is in, with the slash after it; null at the top of the working tree.
+    folder: ?[]const u8 = null,
+    /// Its name without the folder.
+    name: []const u8,
+};
+
 /// The view model of the conflicts dialog: the conflicted files, and the
 /// words that name the operation and its sides.
 pub const ConflictsModel = struct {
     notice: ?Notice = null,
     operation: ?Operation = null,
     /// The files that are still conflicted, a row each.
-    conflicts: ?[]const []const u8 = null,
+    conflicts: ?[]const ConflictedFile = null,
     /// "Resolve conflicts before Merge".
     title: []const u8,
     /// How many files are left: "2 conflicted files", "All conflicted files
