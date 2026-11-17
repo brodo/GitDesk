@@ -225,6 +225,28 @@ final class Core {
         }
     }
 
+    /// `commit.drag` of the commits `shas` dropped in the list of commits: with `tag`
+    /// `GD_DropTarget_commitList` just after the commit `sha`, with `GD_DropTarget_commit` onto it.
+    func drag(commits shas: [String], _ tag: gd_DropTarget_tag, sha: String) {
+        guard let revision else { return }
+        CText.lend { text in
+            let pointers: [UnsafePointer<CChar>?] = shas.map { text($0) }
+            let place = gd_MaybeSha(has_sha: 1, sha: text(sha))
+            let commit = gd_Commit(sha: text(sha))
+            withUnsafePointer(to: place) { place in
+                withUnsafePointer(to: commit) { commit in
+                    pointers.withUnsafeBufferPointer { buffer in
+                        let target = gd_DropTarget(
+                            tag: tag, commitList: tag == GD_DropTarget_commitList ? place : nil,
+                            commit: tag == GD_DropTarget_commit ? commit : nil, branch: nil)
+                        var payload = gd_CommitDrag(shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: target)
+                        gd_send_commit_drag(core, revision, &payload)
+                    }
+                }
+            }
+        }
+    }
+
     /// `commit.createBranch`: the commit the branch starts at.
     func createBranch(from sha: String) {
         guard let revision else { return }

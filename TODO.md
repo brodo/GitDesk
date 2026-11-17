@@ -177,9 +177,12 @@ below them.
 - [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
   don't remember them. The core lacks a relative date of a commit, which needs a clock. Menu items have no
   symbols: none drew on the system they were tried on.
-- [ ] **The history.** Comparing branches has no texts and no branches to compare with. A row
-  doesn't mark a merge (`CommitInfo.merge`), and a drag starts from a commit that isn't
-  `rewritable`, and may drop on one.
+- [ ] **The history.** Comparing branches has no texts and no branches to compare with.
+  Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
+  `rewritable` rows only. `ReorderMode` is a sheet that can only be closed; nothing drops on
+  a branch to cherry-pick, since the list of branches is a menu; a drop below the last loaded
+  row has no target (`DropTarget.commitList` names the commit that becomes the parent); and
+  the mark of a merge has no help, for which the core has no words.
 - [ ] **The changes view.** No filter and no including of lines or hunks.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
     `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether
@@ -193,7 +196,8 @@ below them.
   drive a panel another process draws, and the effects reach outside the app. Nor were a
   branch's menu opened with a real right click in the list of branches (the UI script asks
   for it as the click does), the items that copy a sha, a tag or a branch's name, the items
-  of a committed file's menu, which the smoke test lists and never picks, and the
+  of a committed file's menu, which the smoke test lists and never picks, a drag of commits
+  in the history, which the UI script can't make, and the
   shortcut ⌘⌫ of Remove…, which takes the key from a text field. No tooltip was seen on
   hover, nor how a folder is cut in a narrow pane.
 - [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one

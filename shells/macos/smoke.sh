@@ -2,8 +2,8 @@
 # Runs GitDesk through its first session without a person: the onboarding, adding a
 # repository, including all files and none, the diff of a changed file with a line wider than
 # the view, and a commit with a description of two lines; then a second session that shows a
-# diff side by side, as the saved state says; then a third in the history: its pages, a
-# selected commit, and the way back to the changes; then a fourth with the menu bar's shortcuts,
+# diff side by side, as the saved state says; then a third in the history: its pages, a merge
+# marked, a selected commit, and the way back to the changes; then a fourth with the menu bar's shortcuts,
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
 # new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
@@ -106,8 +106,14 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 
 # ---- the history ----
-# A session on more commits than a page holds: switch to the history, load the next page, select
-# a commit, and switch back to the changes.
+# A session on more commits than a page holds, a merge among them: switch to the history, load
+# the next page, find the merge marked, select a commit, and switch back to the changes.
+git checkout -q -b side
+git commit -q --allow-empty -m "Side"
+git checkout -q main
+git merge -q --no-ff -m "Merge side" side
+git branch -q -d side
+merge="$(git rev-parse HEAD)"
 for i in $(seq 1 60); do git commit -q --allow-empty -m "Commit $i"; done
 total="$(git rev-list --count HEAD)"
 cat > "$tmp/script" <<SCRIPT
@@ -115,10 +121,14 @@ wait tab.history
 click tab.history
 rows history.commits 50
 expect commit:$(git rev-parse HEAD) Commit 60
+gone merge:$(git rev-parse HEAD)
 scroll history.commits 49
 rows history.commits $total
 scroll history.commits $((total - 1))
 expect commit:$(git rev-list --max-parents=0 HEAD) Add numbers
+expect commit:$merge Merge side
+wait merge:$merge
+snapshot $tmp/7-merge.png
 scroll history.commits 0
 click commit:$(git rev-parse HEAD~1)
 selected history.commits 1

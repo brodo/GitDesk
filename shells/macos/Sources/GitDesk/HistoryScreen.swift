@@ -1,8 +1,8 @@
 // `HistoryView`: the commits of the current branch, newest first, loaded a page at a time, of
 // which the user selects one or several; beside them the selected commit's details, the files
 // of the selected commits and the diff of the file picked. Everything shown is of the last
-// event, which the screen keeps and reads as the C structs it holds; a click sends an action and
-// changes nothing here.
+// event, which the screen keeps and reads as the C structs it holds; a click or a drag of
+// commits sends an action and changes nothing here.
 
 import AppKit
 import CGitDesk
@@ -40,6 +40,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var syncPending = false
     /// How many commits are read at once.
     private static let chunk = 200
+    /// The sha of a dragged commit, one per row dragged.
+    private static let commitType = NSPasteboard.PasteboardType("org.gitdesk.commit")
 
     init(core: Core) {
         self.core = core
@@ -70,6 +72,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         table.delegate = self
         table.setAccessibilityIdentifier("history.commits")
         table.asked = { [weak self] row in self?.openMenu(row) }
+        table.registerForDraggedTypes([HistoryScreen.commitType])
+        table.setDraggingSourceOperationMask(.move, forLocal: true)
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -215,6 +219,39 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         if !shas.isEmpty { core.select(commits: shas) }
     }
 
+    // ---- dragging commits: a drop between two rows moves them, a drop on a row squashes them ----
+
+    /// The commit of `row`, dragged with the other selected rows if it is selected. Only commits the
+    /// model says a reorder or a squash can write again are dragged (`rewritable`).
+    func tableView(_: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
+        guard let shown, shown.can(GD_ACTION_commit_drag), let dragged = commit(row) else { return nil }
+        let rows = table.isRowSelected(row) ? table.selectedRowIndexes : IndexSet(integer: row)
+        guard rows.allSatisfy({ commit($0)?.rewritable == 1 }) else { return nil }
+        let item = NSPasteboardItem()
+        item.setString(text(dragged.sha), forType: HistoryScreen.commitType)
+        return item
+    }
+
+    /// A drop of commits of this list just above a loaded row, or on one that can be written again.
+    func tableView(_: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
+                   proposedDropOperation operation: NSTableView.DropOperation) -> NSDragOperation {
+        guard (info.draggingSource as? NSTableView) === table, let shown, shown.can(GD_ACTION_commit_drag),
+              row < loaded, let target = commit(row) else { return [] }
+        if operation == .on, target.rewritable == 0 { return [] }
+        return .move
+    }
+
+    /// Sends `commit.drag`: above a row, the commits go just after the row's commit, their new
+    /// parent; on a row, they are squashed into its commit.
+    func tableView(_: NSTableView, acceptDrop info: any NSDraggingInfo, row: Int,
+                   dropOperation operation: NSTableView.DropOperation) -> Bool {
+        let shas = info.draggingPasteboard.pasteboardItems?.compactMap { $0.string(forType: HistoryScreen.commitType) }
+        guard let shas, !shas.isEmpty, row < loaded, let target = commit(row) else { return false }
+        core.drag(commits: shas, operation == .on ? GD_DropTarget_commit : GD_DropTarget_commitList,
+                  sha: text(target.sha))
+        return true
+    }
+
     private func openMenu(_ row: Int) {
         guard let shown, row >= 0, row < loaded, shown.can(GD_ACTION_commit_contextMenu),
               let commit = commit(row) else { return }
@@ -308,13 +345,14 @@ final class TagBadge: Badge {
 }
 
 /// A row of the history: the initials of its author, the summary of a commit over its byline,
-/// its tags, and an arrow while it is not pushed.
+/// its tags, the mark of a merge, and an arrow while it is not pushed.
 final class CommitCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("commit")
     private let avatar = Avatar(size: 24)
     private let summary = NSTextField(labelWithString: "")
     private let byline = NSTextField(labelWithString: "")
     private let tags = row([], spacing: 4)
+    private let merge = symbol("arrow.triangle.merge", size: 12)
     private let unpushed = symbol("arrow.up.circle", size: 13)
 
     init() {
@@ -331,9 +369,12 @@ final class CommitCell: NSTableCellView {
         lines.setContentHuggingPriority(.init(1), for: .horizontal)
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         tags.setContentHuggingPriority(.required, for: .horizontal)
-        let stack = row([avatar, lines, tags, unpushed], spacing: 6)
+        let stack = row([avatar, lines, tags, merge, unpushed], spacing: 6)
+        // The lines take the width the others leave, however short their text.
+        stack.distribution = .fill
         stack.setCustomSpacing(10, after: avatar)
-        // A commit without initials keeps their place, so the summaries line up.
+        // A commit without initials keeps their place, so the summaries line up, and the marks
+        // keep theirs at the end of every row, so they line up too.
         stack.detachesHiddenViews = false
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
         stack.pin(to: self)
@@ -359,6 +400,8 @@ final class CommitCell: NSTableCellView {
         for name in list(commit?.tags, commit?.tags_len ?? 0).map({ text($0) }) {
             tags.addArrangedSubview(TagBadge(name, identifier: "tag:\(name)"))
         }
+        merge.isHidden = commit?.merge != 1
+        merge.setAccessibilityIdentifier("merge:\(sha)")
         unpushed.isHidden = commit == nil || commit?.pushed != 0
         unpushed.setAccessibilityIdentifier("unpushed:\(sha)")
     }
