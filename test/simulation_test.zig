@@ -21,6 +21,10 @@ const never = [_]Point{
     // the same model, or by an action that submits no form: no confirmation comes between.
     .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
+    // The app core gives one interval for each source, so neither is on twice at once
+    // (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md).
+    .{ .source_twice = .@"Fetch.Due" },
+    .{ .source_twice = .@"Watch.Due" },
 };
 
 /// The points the test accepts as not reached.

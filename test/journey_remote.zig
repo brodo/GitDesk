@@ -206,14 +206,14 @@ test "AutoFetch fetches in the background and never navigates" {
     defer j.destroy();
     j.send(.@"branch.new.open", {});
     j.edit(.{ .CreateBranchDialog = .{ .name = "topic" } });
-    j.startTask(.AutoFetch);
+    try j.startTask(.AutoFetch);
     const request = try j.request(.@"Op.Fetch");
     try expectEqual(.AutoFetch, request.call.task.?);
     try expectEqualStrings("main", request.request.@"Op.Fetch".branch);
     try expectEqual(.busy, j.state().repo.remoteStatus);
     try expectEqual(.AutoFetch, (try j.shown()).running[0].task.?);
-    j.startTask(.AutoFetch);
-    try j.expectRejected(.already_running);
+    // Its source is off while the remote is busy, the fetch's own call among what keeps it busy.
+    try std.testing.expectError(error.SourceOff, j.startTask(.AutoFetch));
 
     try j.failWith(.@"Op.Fetch", .{ .name = .@"Git.Failed", .cause = "offline" }, j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .CreateBranchDialog }); // the dialog and its input stay
@@ -224,7 +224,7 @@ test "AutoFetch fetches in the background and never navigates" {
     try expectEqualStrings("Couldn't fetch: offline", model.notice.?.text);
     try expectEqual(null, (try j.shown()).@"error");
 
-    j.startTask(.AutoFetch);
+    try j.startTask(.AutoFetch);
     try j.finishWith(.@"Op.Fetch", j.status(.{ .behind = 3 }));
     try expectEqual(null, (try j.shown()).view_model.CreateBranchDialog.notice); // it worked this time
     try expectEqual(.behind, j.state().repo.remoteStatus);
@@ -235,11 +235,10 @@ test "AutoFetch doesn't start during a push, or without a remote" {
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     j.send(.@"remote.push", {});
-    j.startTask(.AutoFetch);
-    try j.expectRejected(.not_available);
+    // The source that starts it is off: its condition is the task's.
+    try std.testing.expectError(error.SourceOff, j.startTask(.AutoFetch));
     try j.finishWith(.@"Op.Push", j.status(.{ .remote = false, .published = &.{} }));
-    j.startTask(.AutoFetch);
-    try j.expectRejected(.not_available);
+    try std.testing.expectError(error.SourceOff, j.startTask(.AutoFetch));
 }
 
 test "progress comes with the call's entry in the event" {

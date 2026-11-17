@@ -1842,12 +1842,18 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Folder.Watch", .result = t.Watched },
     },
     .tasks = &.{
-        // Fetch the tracking remote in the background (the host starts it on a timer). Never
-        // navigates.
+        // Fetch the tracking remote in the background, started by `Fetch.Due`. Never navigates.
         .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasRemoteAndRemoteIdle },
-        // Wait for changes from outside while a working tree is open (ADR 0136); the host starts
-        // it on a timer, and a call of it waits until it moves to another.
+        // Wait for changes from outside while a working tree is open (ADR 0136), started by
+        // `Watch.Due`; a call of it waits until it moves to another.
         .{ .name = .WatchChanges, .op = .@"Op.WatchChanges", .when = .repositoryOpen },
+    },
+    // Intervals, each with the condition of its task, which the host runs with `uim.host.every`
+    // and the app core's `sources` sets
+    // (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md).
+    .sources = &.{
+        .{ .name = .@"Fetch.Due", .starts = &.{.AutoFetch}, .when = .hasRemoteAndRemoteIdle, .request = uim.Every },
+        .{ .name = .@"Watch.Due", .starts = &.{.WatchChanges}, .when = .repositoryOpen, .request = uim.Every },
     },
 };
 

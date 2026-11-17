@@ -101,7 +101,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     const gd = h.gd_create(&settings) orelse return error.NoCore;
     defer h.gd_destroy(gd);
     h.gd_record(gd);
-    h.gd_start(gd, Shell.onEvent, null, &shell);
+    h.gd_start(gd, Shell.onEvent, null, null, &shell);
 
     // The onboarding, a repository, a message for a view that is gone, and a diff.
     var seen = try shell.next();

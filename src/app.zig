@@ -54,6 +54,14 @@ pub const OpError = Rt.OpError;
 /// A request in flight, as the runtime hands it to `state` and `viewModel`.
 pub const Running = Rt.Running;
 
+/// How often the current repository is fetched in the background: the interval of `Fetch.Due`.
+pub const auto_fetch_every: uim.Every = .minutes(5);
+/// How often the task that waits for changes from outside is started: the interval of
+/// `Watch.Due`. A call of it waits until the watcher moves to another working tree, so this is
+/// how late it waits on the next one
+/// (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+pub const watch_every: uim.Every = .seconds(5);
+
 /// What the model holds of a repository before its first status arrives.
 pub const empty_status: t.Status = .{
     .version = 0,
@@ -489,6 +497,16 @@ pub const App = struct {
             .commits = app.loadedCommits(),
             .worktrees = s.worktrees,
             .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
+        };
+    }
+
+    // ---- hooks: the sources ----
+
+    /// The interval of each source, while its condition holds: one run each.
+    pub fn sources(_: *const App, _: Allocator, comptime source: M.Source) []const M.SourceRequestOf(source) {
+        return switch (source) {
+            .@"Fetch.Due" => &.{auto_fetch_every},
+            .@"Watch.Due" => &.{watch_every},
         };
     }
 

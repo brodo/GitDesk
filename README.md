@@ -46,11 +46,13 @@ branches, merging, rebasing and their conflicts, the stash, and fetch, pull and 
 further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 63 operations,
-  62 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
-  library's checks.
+  62 effects, 15 forms, two background tasks (`AutoFetch` and `WatchChanges`) and the two
+  sources with an interval that start them (`Fetch.Due` and `Watch.Due`). It compiles, so it
+  passes the library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
-  effects, timers and cancelling) and the C ABI. `uim-gen` writes a C header with a struct for
+  effects, the runs of sources, each on a thread of its own, `uim.host.every` for an interval,
+  and cancelling) and the C ABI. `uim-gen` writes a C header with a struct for
   every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
   that read and send each value as its struct; a shell keeps each event until it releases it
   ([ADR 0046](docs/adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).

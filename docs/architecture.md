@@ -29,7 +29,7 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 - Runtime: the library, unchanged
 - App core: the model of repositories, the request builders, the steps of each operation, the
   view models and form validators (`src/app.zig`)
-- Host / bridge: the library, with GitDesk's routes and timers
+- Host / bridge: the library, with GitDesk's routes of its effects and of its sources
 - Executors: Zig executors for git, files and the app's saved state (`src/exec/`), one per
   effect. They run the `git` command line
   ([ADR 0042](adr/0042-executors-run-the-git-command-line.md)). GitDesk is a client for plain
@@ -95,7 +95,9 @@ The cycle is the library's. What GitDesk adds:
   A shell also sends the action `app.activated` when the app becomes active again, which runs
   `Op.RefreshStatus` ([ADR 0044](adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)).
 - **Background work**: a periodic fetch, as the task `AutoFetch`, and the wait for changes from
-  outside, as `WatchChanges` (§7.1).
+  outside, as `WatchChanges` (§7.1), each started by a source with an interval, `Fetch.Due` and
+  `Watch.Due`
+  ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)).
 - **Values a type can't rule out.** The app core checks a value where it comes in: an empty
   path in a payload fails the operation with `Input.Invalid`, and a result that holds one is
   refused with `Result.Invalid`, like a failure
@@ -568,9 +570,15 @@ Why: [ADR 0006](adr/0006-one-core-thread-events-by-callback.md).
 The core thread, the mailbox, the host and the C ABI are the library's. What GitDesk adds:
 
 - **The project** (`src/core.zig`) is what `uim.abi` builds a core from: the machine, the app
-  core, the executors as the host's routes, and two timers.
-- **Timers.** A timer starts `AutoFetch` every five minutes, and one `WatchChanges` every five
-  seconds; a call of it that waits holds the task, so the timer matters once a call ended.
+  core, the executors as the host's routes, and `uim.host.every` as the runner of its two
+  sources.
+- **Intervals.** The source `Fetch.Due` starts `AutoFetch` every five minutes while a remote is
+  idle, and `Watch.Due` starts `WatchChanges` every five seconds while a repository is open:
+  each has the condition of its task, so it is off while its task has no use, and its interval
+  starts again when it is on again. A call of `WatchChanges` that waits holds the task, so the
+  interval matters once a call ended. The app core gives the intervals (`auto_fetch_every` and
+  `watch_every` of `src/app.zig`), and the machine names no source of the shell's
+  ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)).
 - **Changes from outside.** The file watcher is the executors' (`src/exec/watcher.zig`, with
   nightwatch, on macOS with FSEvents): it watches the working tree whose status was read last,
   and the git folders of it outside it, and leaves out what git writes beside a change. The
@@ -601,9 +609,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   beside it, which replaces what the read showed. A call that can change the diff that is shown
   then reads that diff again, and it replaces the one a read beside it brought
   ([ADR 0082](adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md)).
-- **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when` reads
-  `remoteStatus`. A fetch that starts waits for the call of its repository before it like any
-  other call.
+- **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when`, and
+  that of its source, read `remoteStatus`, so `Fetch.Due` is off meanwhile. A fetch that starts
+  waits for the call of its repository before it like any other call.
 - **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
   is done, the repositories, the current one, their aliases, the worktree each has open in
   place of its own folder, how a diff is shown, and the app's settings: which confirmations
@@ -821,9 +829,10 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   its tab is `Op.ShowCompareTab`, which reads nothing, since a comparison holds both tabs: a
   comparison still loading goes on
   ([ADR 0085](adr/0085-picking-a-tab-of-a-comparison-loads-nothing.md)).
-- **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`. Its errors become a notice such as "Couldn't
-  fetch: offline". `WatchChanges: {op: Op.WatchChanges, when: repositoryOpen}` waits for a change
-  from outside, and its errors become "Couldn't read the changes: …".
+- **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`, which `Fetch.Due` starts. Its errors become
+  a notice such as "Couldn't fetch: offline". `WatchChanges: {op: Op.WatchChanges, when:
+  repositoryOpen}`, which `Watch.Due` starts, waits for a change from outside, and its errors
+  become "Couldn't read the changes: …".
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
   `AutoFetch` from starting during a push.

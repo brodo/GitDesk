@@ -131,6 +131,8 @@ final class Core {
                 guard let context, let effect else { return }
                 Unmanaged<Core>.fromOpaque(context).takeUnretainedValue().post(.effect(Effect(effect)))
             },
+            // Every source of the machine runs in the core: the shell runs none.
+            nil,
             bridge.toOpaque()
         )
     }

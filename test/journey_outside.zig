@@ -19,7 +19,7 @@ const moved: t.Watched = .{ .seen = .moved };
 test "a change from outside is read as a refresh reads it, and the call waits again" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.startTask(.WatchChanges);
+    try j.startTask(.WatchChanges);
     const request = try j.request(.@"Op.WatchChanges");
     try expectEqual(.WatchChanges, request.call.task.?);
     try expectEqualStrings(journey.demo, request.subject.?.repository.?);
@@ -27,7 +27,7 @@ test "a change from outside is read as a refresh reads it, and the call waits ag
     // It waits unseen: the core has no words for it.
     const waiting = (try j.shown()).running[0];
     try expectEqual(0, waiting.doing.len);
-    j.startTask(.WatchChanges);
+    try j.startTask(.WatchChanges);
     try j.expectRejected(.already_running);
 
     try j.answer(.@"Op.WatchChanges", .{ .@"Folder.Watch" = changed });
@@ -46,7 +46,7 @@ test "a change from outside reads the diff that is shown again" {
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } }, j.status(.{}));
-    j.startTask(.WatchChanges);
+    try j.startTask(.WatchChanges);
     try j.answer(.@"Op.WatchChanges", .{ .@"Folder.Watch" = changed });
     try j.answer(.@"Op.WatchChanges", .{ .@"Git.Status" = j.status(.{}) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.WatchChanges", .@"Git.Diff")).plain.working.path);
@@ -58,13 +58,13 @@ test "a change from outside reads the diff that is shown again" {
 test "the wait ends once the watcher moved, or another repository is open" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.startTask(.WatchChanges);
+    try j.startTask(.WatchChanges);
     try j.answer(.@"Op.WatchChanges", .{ .@"Folder.Watch" = moved });
     try j.expectRunning(&.{});
     try expectEqual(null, j.app.notice.get());
 
     // A change of the repository left says nothing of the one open: nothing is read.
-    j.startTask(.WatchChanges);
+    try j.startTask(.WatchChanges);
     const left = try j.idOf(.@"Op.WatchChanges");
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
     j.asked.clearRetainingCapacity();
@@ -72,19 +72,19 @@ test "the wait ends once the watcher moved, or another repository is open" {
     try j.expectSteps(&.{});
     try j.expectRunning(&.{});
     // The next one waits on the repository open.
-    j.startTask(.WatchChanges);
+    try j.startTask(.WatchChanges);
     try expectEqualStrings("/r/other", (try j.request(.@"Op.WatchChanges")).subject.?.repository.?);
 }
 
 test "no wait starts while no repository is open, and a status it can't read is a notice" {
     const blank = try Journey.start(.{ .blank = true });
     defer blank.destroy();
-    blank.startTask(.WatchChanges);
-    try blank.expectRejected(.not_available);
+    // Its source is off.
+    try std.testing.expectError(error.SourceOff, blank.startTask(.WatchChanges));
 
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.startTask(.WatchChanges);
+    try j.startTask(.WatchChanges);
     try j.answer(.@"Op.WatchChanges", .{ .@"Folder.Watch" = changed });
     try j.fail(.@"Op.WatchChanges", .{ .name = .@"Git.Failed", .cause = "index file corrupt" });
     try j.expectView(.ChangesView);

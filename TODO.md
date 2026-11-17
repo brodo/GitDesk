@@ -275,6 +275,16 @@ below them.
   ([ADR 0130](docs/adr/0130-the-header-reads-a-view-model-by-its-type-too.md)), and a constant of
   a route's way that names a param no target declares
   ([ADR 0132](docs/adr/0132-a-way-of-a-route-sets-constant-params.md)).
+- [ ] **No run of an exploration ends by itself**
+  ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)). A
+  world says what a run posts, and an interval posts by itself, but the simulator sends no
+  `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
+  holds none.
+- [ ] **A source on twice is a point of every source with a type of request.** An app core
+  that gives one request, as one of an interval does, has a point no round can reach, which
+  its simulation test accepts.
+- [ ] **A shell's runs at `destroy`.** The C ABI tells the shell of no run turned off when the
+  core is destroyed: the shell stops its own runs.
 - [ ] **The entries of a `Shown` event carry no record of their call**
   ([ADR 0131](docs/adr/0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)):
   a driver that hands them to `state` or `viewModel` gets no `call(op)`.
@@ -311,21 +321,17 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again.
-- [ ] **A project has no handle on its host**
-  ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md), not
-  built). An
-  executor can't send the core a message of its own, so the watcher of the working tree is a
-  task that waits on a blocking effect, which a timer of `src/core.zig` starts every five
-  seconds
+- [ ] **The watcher of the working tree is a task that waits on a blocking effect** (decided,
+  not built). The machine names its sources and the host runs them
+  ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)), and
+  the source `Watch.Due` starts `WatchChanges` every five seconds while a repository is open
   ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
-  Building it replaces the host's timers by sources with an interval, so the two timers of
-  `src/core.zig` become sources in the same change, and the simulation's course for seed 2
-  changes. Decided for once it is built, and not built: the watcher is a source that starts a
-  task which reads the changes, and the tick of ADR 0152 a source with an interval
+  The watcher is to be a source that starts a task which reads the changes, and the tick of
+  ADR 0152 a source with an interval
   ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
-- [ ] **The runtime records a `start_task` that can't start** (open). A recorded session logs
-  one of `WatchChanges` every five seconds, also while the task runs; a watcher that is a
-  source needs no timer.
+- [ ] **The runtime records a `post_task` that can't start** (open). A recorded session logs
+  one of `Watch.Due` every five seconds, also while `WatchChanges` runs; a watcher that is a
+  source starts none.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

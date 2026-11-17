@@ -160,9 +160,20 @@ pub const Journey = struct {
         j.collect();
     }
 
-    pub fn startTask(j: *Journey, task: M.Task) void {
-        j.ev = j.rt.startTask(task);
+    /// The interval of the source that starts `task` is due: the run of that source starts it,
+    /// as `uim.host.every` does. `error.SourceOff` while no run of the source is on.
+    pub fn startTask(j: *Journey, task: M.Task) !void {
+        const on = j.runOf(M.sourceOfTask(task).?) orelse return error.SourceOff;
+        j.ev = j.rt.postTask(on.id, task);
         j.collect();
+    }
+
+    /// The run of `source` that is on, if one is.
+    pub fn runOf(j: *Journey, source: M.Source) ?Rt.Run {
+        const runs = j.rt.runsOn(j.gpa);
+        defer j.gpa.free(runs);
+        for (runs) |on| if (on.source == source) return on;
+        return null;
     }
 
     /// An executor reports progress for the effect the call `id` waits for.
@@ -183,6 +194,8 @@ pub const Journey = struct {
     fn collect(j: *Journey) void {
         for (j.rt.takeStarted()) |r|
             must(j.asked.append(j.gpa, .{ .id = r.call.id, .op = r.call.op, .effect = r.waitsFor().? }));
+        // The runs of the sources are read from the runtime, when a journey asks for one.
+        _ = j.rt.takeSources();
     }
 
     /// Switches to the repository `path`, whose status is `snapshot`.

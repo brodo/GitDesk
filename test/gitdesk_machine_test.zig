@@ -289,6 +289,15 @@ const EmptyApp = struct {
         return std.mem.zeroes(g.Subject);
     }
 
+    /// No source is on.
+    pub fn sources(
+        _: *const EmptyApp,
+        _: std.mem.Allocator,
+        comptime source: g.Source,
+    ) []const g.SourceRequestOf(source) {
+        return &.{};
+    }
+
     pub fn viewModel(
         _: *const EmptyApp,
         _: std.mem.Allocator,
@@ -401,7 +410,7 @@ test "the C ABI runs the machine: the shell is asked to read the saved state" {
     const settings = try uim.cabi.write(arena.allocator(), nowhere);
     const core = C.create(&settings).?;
     defer C.destroy(core);
-    C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, &first);
+    C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, null, &first);
     try first.seen.waitTimeout(first.io, .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } });
     // Without routes, every effect is the shell's: the first is the first step of loading the app's state.
     try std.testing.expectEqual(@backingInt(g.Effect.@"State.Read"), first.effect_id.load(.acquire));
