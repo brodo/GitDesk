@@ -222,10 +222,8 @@ below them.
   words of discarding changes, and none for a hunk: `DiffGutterContextMenu` has no model with
   words. The marks of the gutter have no help.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
-    `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether
-    the filter text moves with the checkboxes, how the options combine, whether
-    `CommitSubmit.hasChangesHiddenByFilter` goes, and whether "include all" and a commit act
-    on the filtered files
+    `ChangesFilterPopover` has no model. Decided, not built: the app core filters the files
+    ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md))
   - the split layout shows the rows of the core one to one, a removed line left and an added
     one right, not paired
 - [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
