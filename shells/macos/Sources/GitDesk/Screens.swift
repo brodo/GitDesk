@@ -17,6 +17,33 @@ private func centered(_ inner: NSView, width: CGFloat) -> NSView {
     return view
 }
 
+/// The top of a view of its own: a large symbol over the title and what it explains, centred.
+private func intro(symbol name: String, title: String, explanation: String?) -> NSView {
+    let image = symbol(name, size: 44, weight: .light, color: .secondaryLabelColor)
+    let heading = label(title, size: 22)
+    heading.font = .systemFont(ofSize: 22, weight: .bold)
+    heading.alignment = .center
+    var parts: [NSView] = [image, heading]
+    if let explanation {
+        let text = label(explanation)
+        text.textColor = .secondaryLabelColor
+        text.alignment = .center
+        text.preferredMaxLayoutWidth = 400
+        parts.append(text)
+    }
+    let stack = column(parts, spacing: 8)
+    stack.alignment = .centerX
+    stack.setCustomSpacing(16, after: image)
+    return stack
+}
+
+/// The label over a field of a form.
+private func fieldLabel(_ text: String) -> NSTextField {
+    let title = label(text)
+    title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
+    return title
+}
+
 /// `WelcomeConfigureGit`: the name and the email of the git author.
 final class WelcomeScreen: Screen {
     let view: NSView
@@ -40,15 +67,28 @@ final class WelcomeScreen: Screen {
         finish = ActionButton(GD_TEXT_finish, identifier: "welcome.finish") { core.send(gd_send_dialog_submit) }
         finish.keyEquivalent = "\r"
         quit = ActionButton(GD_TEXT_quit, identifier: "welcome.quit") { core.send(gd_send_app_quit) }
+        let fields = column([
+            fieldLabel(GD_TEXT_name), name.field, nameError,
+            fieldLabel(GD_TEXT_email), email.field, emailError,
+        ], spacing: 6)
+        fields.setCustomSpacing(16, after: nameError)
+        for field in [name.field, email.field] {
+            field.controlSize = .large
+            field.width(400)
+        }
+        for button in [quit, finish] {
+            button.controlSize = .large
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 88).isActive = true
+        }
+        let buttons = row([NSView(), quit, finish])
         let stack = column([
-            label(GD_TEXT_welcome_title, size: 24, bold: true),
-            label(GD_TEXT_welcome_explanation),
-            label(GD_TEXT_name, bold: true), name.field, nameError,
-            label(GD_TEXT_email, bold: true), email.field, emailError,
-            row([quit, finish]),
-        ])
-        for field in [name.field, email.field] { field.width(420) }
-        view = centered(stack, width: 420)
+            intro(symbol: "person.crop.circle.badge.checkmark", title: GD_TEXT_welcome_title,
+                  explanation: GD_TEXT_welcome_explanation),
+            fields, buttons,
+        ], spacing: 28)
+        stack.alignment = .centerX
+        buttons.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        view = centered(stack, width: 400)
     }
 
     func render(_ shown: Shown) {
@@ -56,8 +96,12 @@ final class WelcomeScreen: Screen {
             let current = core.includesEdits(form)
             name.show(optional(fields.has_name, fields.name) ?? "", current: current)
             email.show(optional(fields.has_email, fields.email) ?? "", current: current)
-            nameError.stringValue = text(gd_WelcomeConfigureGit_error(shown.c.form, GD_WelcomeConfigureGit_name))
-            emailError.stringValue = text(gd_WelcomeConfigureGit_error(shown.c.form, GD_WelcomeConfigureGit_email))
+            nameError.stringValue = name.showsError
+                ? text(gd_WelcomeConfigureGit_error(shown.c.form, GD_WelcomeConfigureGit_name)) : ""
+            emailError.stringValue = email.showsError
+                ? text(gd_WelcomeConfigureGit_error(shown.c.form, GD_WelcomeConfigureGit_email)) : ""
+            nameError.isHidden = nameError.stringValue.isEmpty
+            emailError.isHidden = emailError.stringValue.isEmpty
         }
         finish.isEnabled = shown.can(GD_ACTION_dialog_submit)
         quit.isEnabled = shown.can(GD_ACTION_app_quit)
@@ -73,11 +117,15 @@ final class NoRepositoriesScreen: Screen {
         add = ActionButton(GD_TEXT_add_local_repository_ellipsis, identifier: "blank.addLocal") {
             core.send(gd_send_repository_addLocal_open)
         }
-        view = centered(column([
-            label(GD_TEXT_no_repositories_title, size: 24, bold: true),
-            label(GD_TEXT_no_repositories_explanation),
+        add.controlSize = .large
+        add.tintProminence = .primary
+        let stack = column([
+            intro(symbol: "folder.badge.plus", title: GD_TEXT_no_repositories_title,
+                  explanation: GD_TEXT_no_repositories_explanation),
             add,
-        ]), width: 420)
+        ], spacing: 24)
+        stack.alignment = .centerX
+        view = centered(stack, width: 400)
     }
 
     func render(_ shown: Shown) {
@@ -95,8 +143,19 @@ final class StartErrorScreen: Screen {
     init(core: Core) {
         retry = ActionButton(GD_TEXT_try_again, identifier: "start.retry") { core.send(gd_send_start_retry) }
         quit = ActionButton(GD_TEXT_quit, identifier: "start.quit") { core.send(gd_send_app_quit) }
-        view = centered(column([label(GD_TEXT_start_failed_title, size: 24, bold: true), cause, row([quit, retry])]),
-                        width: 420)
+        cause.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        cause.textColor = .secondaryLabelColor
+        cause.isSelectable = true
+        cause.alignment = .center
+        for button in [quit, retry] { button.controlSize = .large }
+        retry.tintProminence = .primary
+        let stack = column([
+            intro(symbol: "exclamationmark.triangle", title: GD_TEXT_start_failed_title, explanation: nil),
+            cause, row([quit, retry]),
+        ], spacing: 20)
+        stack.alignment = .centerX
+        cause.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        view = centered(stack, width: 400)
     }
 
     func render(_ shown: Shown) {

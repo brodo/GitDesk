@@ -40,19 +40,22 @@ enum FormFields {
         let hint: (UnsafePointer<gd_form>?, Field) -> UnsafePointer<CChar>?
         let fields: (UnsafePointer<gd_event>?) -> UnsafePointer<Fields>?
 
-        /// The label, the error and the hint of `field`, under the control.
+        /// The label, the error and the hint of `field`, under the control. The error shows where
+        /// `showsError` says.
         private func row(_ name: String, _ field: Field, control: NSView,
-                         show: @escaping (Shown, Bool) -> Void,
+                         show: @escaping (Shown, Bool) -> Void, showsError: @escaping () -> Bool,
                          attach: @escaping (NSWindow) -> Void = { _ in }) -> Row {
-            let title = GitDesk.label(GitDesk.text(label(field)), bold: true)
+            let title = GitDesk.label(GitDesk.text(label(field)))
+            title.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
             let error = errorLabel(identifier: "field:\(name).error")
             let hint = GitDesk.label(size: NSFont.smallSystemFontSize)
             hint.textColor = .secondaryLabelColor
-            for text in [error, hint] { text.preferredMaxLayoutWidth = 480 }
+            for text in [error, hint] { text.preferredMaxLayoutWidth = DialogFrame.width - 40 }
             let view = column([title, control, error, hint], spacing: 4)
+            view.setCustomSpacing(6, after: title)
             return Row(view: view, render: { shown, current in
                 show(shown, current)
-                error.stringValue = GitDesk.text(self.error(shown.c.form, field))
+                error.stringValue = showsError() ? GitDesk.text(self.error(shown.c.form, field)) : ""
                 error.isHidden = error.stringValue.isEmpty
                 hint.stringValue = GitDesk.text(self.hint(shown.c.form, field))
                 hint.isHidden = hint.stringValue.isEmpty
@@ -65,6 +68,7 @@ enum FormFields {
                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormField(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
+            input.field.controlSize = .large
             input.field.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
             var host: NSWindow?
             let choose = ActionButton("Choose…", identifier: "field:\(name).choose") {
@@ -79,11 +83,12 @@ enum FormFields {
                     core.edit(id, url.path, edit)
                 }
             }
+            choose.controlSize = .large
             let control: NSView = folder ? GitDesk.row([input.field, choose]) : input.field
             return row(name, field, control: control, show: { shown, current in
                 let fields = self.fields(shown.event.c)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
-            }, attach: { host = $0 })
+            }, showsError: { input.showsError }, attach: { host = $0 })
         }
 
         /// A checkbox, whose title is the label.

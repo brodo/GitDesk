@@ -67,6 +67,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         remote.render(button)
         branch.title = name ?? ""
         branch.imagePosition = name == nil ? .imageOnly : .imageLeading
+        // A main view of no repository, such as the onboarding, has none of the controls.
+        for item in toolbar.items { item.isHidden = button == nil }
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -94,14 +96,14 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 }
 
 /// The remote's button, `RemoteButton`: a symbol for what a click does, or a spinner while a call
-/// of the remote runs, the title over the subtitle, and the badge with the commits the remote
-/// lacks or has. Beside it the button of the remote's menu.
+/// of the remote runs, the title on one line, with the subtitle as its help, and the badge with
+/// the commits the remote lacks or has. Beside it the button of the remote's menu.
 final class RemoteControl {
     let view: NSStackView
     private let button: ActionButton
     let menuButton: ActionButton
     private let spinner = NSProgressIndicator()
-    private let badge = label(size: NSFont.smallSystemFontSize, bold: true)
+    private let badge = Badge(tint: .controlAccentColor)
 
     init(core: Core) {
         button = ActionButton("", identifier: "toolbar.remote") { core.send(gd_send_remote_primary) }
@@ -112,27 +114,29 @@ final class RemoteControl {
         menuButton = ActionButton("", identifier: "toolbar.remoteMenu") { core.send(gd_send_remoteMenu_toggle) }
         menuButton.stands = GD_ACTION_remoteMenu_toggle
         menuButton.bezelStyle = .toolbar
-        menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+        menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         menuButton.imagePosition = .imageOnly
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isHidden = true
-        badge.textColor = .secondaryLabelColor
-        badge.setAccessibilityIdentifier("toolbar.remote.badge")
+        badge.text.setAccessibilityIdentifier("toolbar.remote.badge")
         badge.isHidden = true
-        view = row([spinner, button, badge, menuButton], spacing: 4)
+        view = row([spinner, button, badge, menuButton], spacing: 2)
+        view.setCustomSpacing(6, after: badge)
     }
 
     /// The symbol of what a click does.
     private static func symbol(_ action: gd_RemoteAction) -> NSImage? {
         let name = switch action {
-        case GD_RemoteAction_addRemote: "link.badge.plus"
+        case GD_RemoteAction_addRemote: "plus.circle"
         case GD_RemoteAction_publish: "icloud.and.arrow.up"
-        case GD_RemoteAction_push: "arrow.up"
-        case GD_RemoteAction_pull: "arrow.down"
-        default: "arrow.triangle.2.circlepath"
+        case GD_RemoteAction_push: "arrow.up.circle"
+        case GD_RemoteAction_pull: "arrow.down.circle"
+        default: "arrow.trianglehead.2.clockwise.rotate.90.circle"
         }
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)
+            ?? NSImage(systemSymbolName: "arrow.clockwise.circle", accessibilityDescription: nil)
     }
 
     func enable(_ shown: Shown) {
@@ -144,23 +148,15 @@ final class RemoteControl {
     func render(_ remote: gd_RemoteButton?) {
         view.isHidden = remote == nil
         guard let remote else { return }
-        let title = NSMutableAttributedString(string: text(remote.title),
-                                              attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)])
-        if let subtitle = optional(remote.has_subtitle, remote.subtitle) {
-            title.append(NSAttributedString(string: "\n" + subtitle, attributes: [
-                .font: NSFont.systemFont(ofSize: 10), .foregroundColor: NSColor.secondaryLabelColor,
-            ]))
-        }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .left
-        title.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: title.length))
-        button.attributedTitle = title
+        button.title = text(remote.title)
+        button.toolTip = optional(remote.has_subtitle, remote.subtitle)
+        button.setAccessibilityHelp(button.toolTip)
         let busy = remote.busy != 0
         button.image = busy ? nil : RemoteControl.symbol(remote.action)
         spinner.isHidden = !busy
         if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         let said = optional(remote.has_badge, remote.badge)
-        badge.stringValue = said ?? ""
+        badge.text.stringValue = said ?? ""
         badge.isHidden = said == nil
     }
 }
@@ -171,26 +167,43 @@ final class ViewTabs {
     let view: NSStackView
     private let changes: ActionButton
     private let history: ActionButton
+    private var shown: Shown?
 
     init(core: Core) {
-        changes = ActionButton(GD_TEXT_changes, identifier: "tab.changes") { core.send(gd_send_view_changes) }
-        history = ActionButton(GD_TEXT_history, identifier: "tab.history") { core.send(gd_send_view_history) }
+        changes = ActionButton(GD_TEXT_changes, identifier: "tab.changes") {}
+        history = ActionButton(GD_TEXT_history, identifier: "tab.history") {}
         changes.stands = GD_ACTION_view_changes
         history.stands = GD_ACTION_view_history
-        for button in [changes, history] {
-            button.setButtonType(.pushOnPushOff)
-            button.bezelStyle = .toolbar
-        }
         view = row([changes, history], spacing: 2)
+        let tabs: [(ActionButton, gd_view_id, Send)] = [
+            (changes, GD_VIEW_ChangesView, gd_send_view_changes), (history, GD_VIEW_HistoryView, gd_send_view_history),
+        ]
+        for (tab, shows, send) in tabs {
+            tab.setButtonType(.pushOnPushOff)
+            tab.bezelStyle = .toolbar
+            // A click on the tab of the view shown sends nothing, and leaves it pressed.
+            tab.run = { [unowned self, unowned tab] in
+                if let stands = tab.stands, shown?.can(stands) == true { core.send(send) }
+                ViewTabs.press(tab, shown?.view == shows)
+            }
+        }
     }
 
     func render(_ shown: Shown) {
+        self.shown = shown
         changes.enable(shown)
         history.enable(shown)
         // Under a dialog the tabs show the main view below it.
         guard shown.kind == GD_KIND_MAIN else { return }
-        changes.state = shown.view == GD_VIEW_ChangesView ? .on : .off
-        history.state = shown.view == GD_VIEW_HistoryView ? .on : .off
+        ViewTabs.press(changes, shown.view == GD_VIEW_ChangesView)
+        ViewTabs.press(history, shown.view == GD_VIEW_HistoryView)
+    }
+
+    /// Presses the tab of the view shown, which stays enabled: the event doesn't offer to show the
+    /// view again, but the tab is not unavailable.
+    private static func press(_ tab: ActionButton, _ on: Bool) {
+        tab.state = on ? .on : .off
+        if on { tab.isEnabled = true }
     }
 }
 
@@ -208,9 +221,16 @@ final class DiffSettingsView: NSObject {
         view = NSView()
         super.init()
         hide.toggled = { _ in core.send(gd_send_diffSettings_hideWhitespace_toggle) }
-        let stack = column([label(GD_TEXT_diff_display, bold: true), layouts,
-                            label(GD_TEXT_whitespace, bold: true), hide], spacing: 8, insets: 16)
+        let display = headerLabel("diffSettings.display")
+        display.stringValue = GD_TEXT_diff_display
+        let whitespace = headerLabel("diffSettings.whitespace")
+        whitespace.stringValue = GD_TEXT_whitespace
+        let stack = column([display, layouts, separator(vertical: false), whitespace, hide], spacing: 8, insets: 16)
+        stack.setCustomSpacing(12, after: layouts)
+        stack.setCustomSpacing(12, after: stack.arrangedSubviews[2])
+        stack.arrangedSubviews[2].widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
         stack.pin(to: view)
+        view.widthAnchor.constraint(greaterThanOrEqualToConstant: 200).isActive = true
     }
 
     func render(_ shown: Shown) {

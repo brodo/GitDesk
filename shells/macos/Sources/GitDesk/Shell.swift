@@ -46,7 +46,8 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
             backing: .buffered, defer: false)
         super.init()
         window.title = "GitDesk"
-        window.minSize = NSSize(width: 800, height: 500)
+        // As small as the history's three panes at their minimum widths.
+        window.minSize = NSSize(width: 800, height: 560)
         window.toolbar = toolbar.toolbar
         window.toolbarStyle = .unified
         window.contentView = content
@@ -196,6 +197,8 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
         next.delegate = self
         popover = (next, settings)
         settings.render(shown)
+        // The popover is as large as what it shows once it has its choices.
+        controller.preferredContentSize = settings.view.fittingSize
         next.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
     }
 

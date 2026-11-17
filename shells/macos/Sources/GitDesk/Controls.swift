@@ -33,6 +33,8 @@ final class ActionButton: NSButton {
 final class FormField: NSObject, NSTextFieldDelegate {
     let field: NSTextField
     private let edited: (String) -> Void
+    /// The user typed in the field since the core last set its value.
+    private var typed = false
 
     init(placeholder: String, identifier: String, edited: @escaping (String) -> Void) {
         field = NSTextField(string: "")
@@ -44,18 +46,29 @@ final class FormField: NSObject, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_: Notification) {
+        typed = true
         edited(field.stringValue)
     }
 
     /// Shows the value the core holds, if the event includes every edit sent.
     func show(_ value: String, current: Bool) {
-        if current, value != field.stringValue { field.stringValue = value }
+        guard current, value != field.stringValue else { return }
+        field.stringValue = value
+        typed = false
+    }
+
+    /// Whether the error of the field is shown: not under a field that is empty and untouched,
+    /// whose placeholder says what it needs.
+    var showsError: Bool {
+        typed || !field.stringValue.isEmpty
     }
 }
 
 /// A text of several lines of a form the core holds, which sends and shows its value as a
 /// `FormField` does. Its placeholder is a label over it while it is empty.
 final class FormTextView: NSObject, NSTextViewDelegate {
+    /// The text in a rounded box, as a text field draws itself.
+    let view = FieldBox()
     let scroll: NSScrollView
     let text: NSTextView
     private let placeholder: NSTextField
@@ -67,11 +80,14 @@ final class FormTextView: NSObject, NSTextViewDelegate {
         self.placeholder = Unclickable(labelWithString: placeholder)
         self.edited = edited
         super.init()
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        text.drawsBackground = false
         text.isRichText = false
         text.allowsUndo = true
         text.font = .systemFont(ofSize: NSFont.systemFontSize)
-        text.textContainerInset = NSSize(width: 2, height: 4)
+        text.textContainerInset = NSSize(width: 3, height: 6)
         text.setAccessibilityIdentifier(identifier)
         text.delegate = self
         self.placeholder.textColor = .placeholderTextColor
@@ -79,9 +95,18 @@ final class FormTextView: NSObject, NSTextViewDelegate {
         self.placeholder.translatesAutoresizingMaskIntoConstraints = false
         text.addSubview(self.placeholder)
         NSLayoutConstraint.activate([
-            self.placeholder.leadingAnchor.constraint(equalTo: text.leadingAnchor, constant: 7),
-            self.placeholder.topAnchor.constraint(equalTo: text.topAnchor, constant: 4),
+            self.placeholder.leadingAnchor.constraint(equalTo: text.leadingAnchor, constant: 8),
+            self.placeholder.topAnchor.constraint(equalTo: text.topAnchor, constant: 6),
         ])
+        scroll.pin(to: view)
+    }
+
+    /// A rounded box filled as a text field is.
+    final class FieldBox: NSView {
+        override func draw(_: NSRect) {
+            NSColor.quaternarySystemFill.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+        }
     }
 
     /// A label that a click goes through, to the text under it.
@@ -202,5 +227,188 @@ extension NSView {
 
     func width(_ points: CGFloat) {
         widthAnchor.constraint(equalToConstant: points).isActive = true
+    }
+
+    func height(_ points: CGFloat) {
+        heightAnchor.constraint(equalToConstant: points).isActive = true
+    }
+}
+
+/// The sizes the views share, on a grid of 4 points.
+enum Metrics {
+    /// The height of the header row over a pane: the count of the commits, a file's path.
+    static let header: CGFloat = 36
+    /// The space between the edge of a pane and its text.
+    static let inset: CGFloat = 12
+    /// The radius of a box of content, such as a banner or a list in a dialog.
+    static let radius: CGFloat = 8
+}
+
+/// A line between two parts of a view.
+func separator(vertical: Bool) -> NSBox {
+    let line = NSBox()
+    line.boxType = .separator
+    line.translatesAutoresizingMaskIntoConstraints = false
+    if vertical { line.width(1) } else { line.height(1) }
+    return line
+}
+
+/// The header row over a pane: `views` in a row, inset from the edges, over a line.
+func paneHeader(_ views: [NSView], spacing: CGFloat = 8, leading: CGFloat = Metrics.inset) -> NSView {
+    let header = NSView()
+    let stack = row(views, spacing: spacing)
+    stack.edgeInsets = NSEdgeInsets(top: 0, left: leading, bottom: 0, right: Metrics.inset)
+    stack.pin(to: header)
+    let line = separator(vertical: false)
+    header.addSubview(line)
+    NSLayoutConstraint.activate([
+        line.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+        line.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+        line.bottomAnchor.constraint(equalTo: header.bottomAnchor),
+    ])
+    header.height(Metrics.header)
+    return header
+}
+
+/// A secondary label of the size of a pane's header.
+func headerLabel(_ identifier: String) -> NSTextField {
+    let label = NSTextField(labelWithString: "")
+    label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+    label.textColor = .secondaryLabelColor
+    label.lineBreakMode = .byTruncatingTail
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    label.setAccessibilityIdentifier(identifier)
+    return label
+}
+
+/// An SF Symbol at `size` points, tinted with `color`.
+func symbol(_ name: String, size: CGFloat = 12, weight: NSFont.Weight = .regular,
+            color: NSColor = .secondaryLabelColor) -> NSImageView {
+    let image = NSImageView()
+    image.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+        .withSymbolConfiguration(.init(pointSize: size, weight: weight))
+    image.contentTintColor = color
+    image.setContentHuggingPriority(.required, for: .horizontal)
+    image.setContentCompressionResistancePriority(.required, for: .horizontal)
+    return image
+}
+
+/// A view filled with `color`, resolved in the appearance it draws in, with rounded corners
+/// where `radius` is set.
+final class Fill: NSView {
+    var color: NSColor? {
+        didSet { if color != oldValue { needsDisplay = true } }
+    }
+
+    var radius: CGFloat = 0
+
+    convenience init(_ color: NSColor?, radius: CGFloat = 0) {
+        self.init(frame: .zero)
+        self.color = color
+        self.radius = radius
+    }
+
+    override func draw(_: NSRect) {
+        guard let color else { return }
+        color.setFill()
+        if radius > 0 {
+            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        } else {
+            bounds.fill()
+        }
+    }
+}
+
+/// A short text on a tinted capsule: a tag, a count.
+class Badge: NSView {
+    let text = NSTextField(labelWithString: "")
+    private let fill: Fill
+
+    init(_ value: String = "", tint: NSColor = .systemBlue, symbolName: String? = nil) {
+        fill = Fill(tint.withAlphaComponent(0.16), radius: 4)
+        super.init(frame: .zero)
+        text.stringValue = value
+        text.font = .systemFont(ofSize: 10, weight: .semibold)
+        text.textColor = tint
+        var parts: [NSView] = [text]
+        if let symbolName { parts.insert(symbol(symbolName, size: 8, weight: .semibold, color: tint), at: 0) }
+        let stack = row(parts, spacing: 3)
+        stack.edgeInsets = NSEdgeInsets(top: 1, left: 5, bottom: 1, right: 5)
+        fill.pin(to: self)
+        stack.pin(to: self)
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+}
+
+/// Panes side by side with a thin divider the user drags. Each pane keeps its minimum width; the
+/// first panes keep theirs as the window resizes, and the last takes the change. The dividers
+/// start where `positions` says, once the view is first laid out.
+final class SplitView: NSSplitView {
+    private var positions: [CGFloat]
+    private let panes: [NSView]
+    /// The width of each pane when it was last hidden, which it has again when it shows.
+    private var widths: [CGFloat]
+
+    init(_ panes: [NSView], minimums: [CGFloat], positions: [CGFloat]) {
+        self.positions = positions
+        self.panes = panes
+        widths = positions
+        super.init(frame: .zero)
+        isVertical = true
+        dividerStyle = .thin
+        for (index, pane) in panes.enumerated() {
+            addArrangedSubview(pane)
+            pane.widthAnchor.constraint(greaterThanOrEqualToConstant: minimums[index]).isActive = true
+        }
+        hold()
+    }
+
+    /// The panes before the last keep their width as the window resizes.
+    private func hold() {
+        for index in arrangedSubviews.indices {
+            setHoldingPriority(.init(index == arrangedSubviews.count - 1 ? 250 : 260), forSubviewAt: index)
+        }
+    }
+
+    /// Hides or shows the pane at `index`, one of the panes before the last: a hidden pane leaves
+    /// the split view with its divider, and comes back as wide as it was.
+    func hide(_ index: Int, _ hidden: Bool) {
+        let pane = panes[index]
+        guard arrangedSubviews.contains(pane) == hidden else { return }
+        if hidden {
+            if pane.frame.width > 0 { widths[index] = pane.frame.width }
+            removeArrangedSubview(pane)
+            pane.removeFromSuperview()
+        } else {
+            let at = panes[..<index].filter { arrangedSubviews.contains($0) }.count
+            insertArrangedSubview(pane, at: at)
+            layoutSubtreeIfNeeded()
+            if at < arrangedSubviews.count - 1 {
+                setPosition((at > 0 ? arrangedSubviews[at - 1].frame.maxX + dividerThickness : 0) + widths[index],
+                            ofDividerAt: at)
+            }
+        }
+        hold()
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    override func layout() {
+        super.layout()
+        guard !positions.isEmpty, bounds.width > 0 else { return }
+        let start = positions
+        positions = []
+        for (index, position) in start.enumerated() where index < arrangedSubviews.count - 1 {
+            setPosition(position, ofDividerAt: index)
+        }
     }
 }

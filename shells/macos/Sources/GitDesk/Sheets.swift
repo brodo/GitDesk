@@ -66,32 +66,56 @@ final class SheetWindow: NSWindow {
 }
 
 /// What every dialog has: a title, a message, a notice, its body, the error that led to it, and
-/// its buttons, Cancel and the primary one, after any others.
+/// its buttons, Cancel and the primary one, after any others. Every dialog is as wide as
+/// `DialogFrame.width`, but for one with a list of files, which is wider.
 class DialogFrame: NSObject, Sheet {
+    static let width: CGFloat = 480
+    static let wide: CGFloat = 640
+    /// The space between the edge of the sheet and what it shows.
+    private static let inset: CGFloat = 20
     let window: SheetWindow
     let core: Core
-    let title = label(size: 15, bold: true)
+    let title = label(size: 15)
     let message = label()
     let notice = label(size: NSFont.smallSystemFontSize)
     let error = errorLabel(identifier: "dialog.error")
+    let errorBox = NSView()
     let cancel: ActionButton
     let primary: ActionButton
 
-    init(core: Core, body: [NSView], buttons: [NSView] = [], width: CGFloat = 480, cancelTitle: String = "Cancel") {
+    init(core: Core, body: [NSView], buttons: [NSView] = [], width: CGFloat = DialogFrame.width,
+         cancelTitle: String = "Cancel") {
         self.core = core
         window = SheetWindow(width: width)
         cancel = ActionButton(cancelTitle, identifier: "dialog.cancel") { core.send(gd_send_dialog_cancel) }
         primary = ActionButton("", identifier: "dialog.submit") {}
         super.init()
         primary.run = { [unowned self] in submit() }
+        title.font = .systemFont(ofSize: 15, weight: .semibold)
         title.setAccessibilityIdentifier("dialog.title")
         message.setAccessibilityIdentifier("dialog.message")
         notice.setAccessibilityIdentifier("dialog.notice")
         notice.textColor = .secondaryLabelColor
-        for text in [title, message, notice, error] { text.preferredMaxLayoutWidth = width - 40 }
-        let stack = column([title, message] + body + [notice, error, row(buttons + [NSView(), cancel, primary])],
-                           spacing: 10, insets: 20)
-        for part in stack.arrangedSubviews { part.widthAnchor.constraint(equalToConstant: width - 40).isActive = true }
+        let inner = width - 2 * DialogFrame.inset
+        // The error that led to the dialog is git's own words, in a red box.
+        error.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        error.isSelectable = true
+        error.preferredMaxLayoutWidth = inner - 20
+        let errorStack = column([error], insets: 10)
+        Fill(NSColor.systemRed.withAlphaComponent(0.10), radius: Metrics.radius).pin(to: errorBox)
+        errorStack.pin(to: errorBox)
+        for text in [title, message, notice] { text.preferredMaxLayoutWidth = inner }
+        for button in [cancel, primary] {
+            button.controlSize = .large
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 88).isActive = true
+        }
+        // The row of the buttons stands further from what is over it.
+        let actions = row(buttons + [NSView(), cancel, primary], spacing: 8)
+        actions.edgeInsets = NSEdgeInsets(top: 8, left: 0, bottom: 0, right: 0)
+        let stack = column([title, message] + body + [notice, errorBox, actions], spacing: 12,
+                           insets: DialogFrame.inset)
+        stack.setCustomSpacing(6, after: title)
+        for part in stack.arrangedSubviews { part.widthAnchor.constraint(equalToConstant: inner).isActive = true }
         let content = NSView()
         stack.pin(to: content)
         content.width(width)
@@ -107,7 +131,7 @@ class DialogFrame: NSObject, Sheet {
     func render(_: Shown) {}
 
     /// Shows the words of a dialog and enables its buttons. A `destructive` primary button has
-    /// the secondary style, and Cancel is the default button.
+    /// the secondary style with a red title, and Cancel is the default button.
     func show(_ shown: Shown, title: String, message: String?, notice: gd_Notice?, primary: String?,
               destructive: Bool = false, canSubmit: Bool) {
         self.title.stringValue = title
@@ -116,8 +140,14 @@ class DialogFrame: NSObject, Sheet {
         self.notice.stringValue = notice.map { text($0.text) } ?? ""
         self.notice.isHidden = notice == nil
         error.stringValue = shown.error?.cause ?? ""
-        error.isHidden = shown.error == nil
-        self.primary.title = primary ?? ""
+        errorBox.isHidden = shown.error == nil
+        if destructive {
+            self.primary.attributedTitle = NSAttributedString(string: primary ?? "", attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize), .foregroundColor: NSColor.systemRed,
+            ])
+        } else {
+            self.primary.title = primary ?? ""
+        }
         self.primary.isHidden = primary == nil
         self.primary.isEnabled = canSubmit
         self.primary.hasDestructiveAction = destructive
@@ -241,11 +271,11 @@ final class FormSheet: DialogFrame {
         self.read = read
         self.fields = fields
         let explanation = label()
-        explanation.preferredMaxLayoutWidth = 480
+        explanation.preferredMaxLayoutWidth = DialogFrame.width - 40
         explanation.textColor = .secondaryLabelColor
         explanation.setAccessibilityIdentifier("dialog.explanation")
         self.explanation = explanation
-        super.init(core: core, body: fields.map(\.view) + [explanation], width: 520)
+        super.init(core: core, body: fields.map(\.view) + [explanation])
         for field in fields { field.attach(to: window) }
     }
 
@@ -282,22 +312,31 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         let table = NSTableView()
         table.addTableColumn(NSTableColumn(identifier: .init("branch")))
         table.headerView = nil
-        table.rowHeight = 24
+        table.rowHeight = 28
+        table.style = .inset
+        table.backgroundColor = .clear
         table.setAccessibilityIdentifier("dialog.branches")
         let scroll = NSScrollView()
         scroll.documentView = table
         scroll.hasVerticalScroller = true
-        scroll.heightAnchor.constraint(equalToConstant: 200).isActive = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
+        // The branches in a rounded box.
+        let list = NSView()
+        Fill(.quaternarySystemFill, radius: Metrics.radius).pin(to: list)
+        scroll.pin(to: list)
+        list.height(220)
         let status = label()
-        status.preferredMaxLayoutWidth = 440
+        status.preferredMaxLayoutWidth = DialogFrame.width - 40
         status.setAccessibilityIdentifier("dialog.status")
         status.textColor = .secondaryLabelColor
         let strategy = NSPopUpButton()
         strategy.setAccessibilityIdentifier("dialog.strategy")
-        let strategyLabel = label(bold: true)
+        let strategyLabel = NSTextField(labelWithString: "")
         (self.table, self.status, self.strategy, self.strategyLabel) = (table, status, strategy, strategyLabel)
         let merges = form == GD_FORM_MergeDialog
-        super.init(core: core, body: merges ? [scroll, row([strategyLabel, strategy]), status] : [scroll, status])
+        super.init(core: core, body: merges ? [list, row([strategyLabel, strategy]), status] : [list, status])
         table.dataSource = self
         table.delegate = self
         strategy.addItems(withTitles: BranchPickSheet.strategies.map { text(gd_MergeOrSquash_text($0)) })
@@ -347,16 +386,15 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         branches.count
     }
 
-    func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
-        let name = NSTextField(labelWithString: branches[row])
-        name.setAccessibilityIdentifier("branch:\(branches[row])")
-        name.translatesAutoresizingMaskIntoConstraints = false
+    func tableView(_: NSTableView, viewFor _: NSTableColumn?, row index: Int) -> NSView? {
+        let name = NSTextField(labelWithString: branches[index])
+        name.lineBreakMode = .byTruncatingMiddle
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        name.setAccessibilityIdentifier("branch:\(branches[index])")
         let cell = NSTableCellView()
-        cell.addSubview(name)
-        NSLayoutConstraint.activate([
-            name.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
-            name.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-        ])
+        let stack = row([symbol("arrow.triangle.branch", size: 12), name], spacing: 8)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        stack.pin(to: cell)
         return cell
     }
 
@@ -393,11 +431,17 @@ final class ConflictsSheet: DialogFrame {
         commandLine.stands = GD_ACTION_conflict_openCommandLine
         abort = ActionButton("", identifier: "conflicts.abort") { core.send(gd_send_operation_abort) }
         abort.stands = GD_ACTION_operation_abort
-        let files = column([], spacing: 6)
+        let files = column([], spacing: 0)
         self.files = files
-        let elsewhere = label(GD_TEXT_resolve_elsewhere)
+        // The files in a rounded box, a row each.
+        let box = NSView()
+        Fill(.quaternarySystemFill, radius: Metrics.radius).pin(to: box)
+        files.pin(to: box)
+        let elsewhere = label(GD_TEXT_resolve_elsewhere, size: NSFont.smallSystemFontSize)
         elsewhere.textColor = .secondaryLabelColor
-        super.init(core: core, body: [files, elsewhere], buttons: [commandLine, abort], width: 640,
+        elsewhere.preferredMaxLayoutWidth = DialogFrame.wide - 40
+        for button in [commandLine, abort] { button.controlSize = .large }
+        super.init(core: core, body: [box, elsewhere], buttons: [commandLine, abort], width: DialogFrame.wide,
                    cancelTitle: "Close")
     }
 
@@ -414,8 +458,8 @@ final class ConflictsSheet: DialogFrame {
             for path in conflicts { files.addArrangedSubview(fileRow(path, model)) }
         }
         for case let file as NSStackView in files.arrangedSubviews {
-            for case let buttons as NSStackView in file.arrangedSubviews {
-                for case let button as ActionButton in buttons.arrangedSubviews { button.enable(shown) }
+            for case let part as NSStackView in file.arrangedSubviews {
+                for case let button as ActionButton in part.arrangedSubviews { button.enable(shown) }
             }
         }
         commandLine.enable(shown)
@@ -427,9 +471,10 @@ final class ConflictsSheet: DialogFrame {
              canSubmit: shown.can(GD_ACTION_operation_continue))
     }
 
-    /// A conflicted file: its path, the sides to take and the editor.
+    /// A conflicted file: its path, and under it the sides to take and the editor.
     private func fileRow(_ path: String, _ model: gd_ConflictsModel) -> NSView {
         let name = NSTextField(labelWithString: path)
+        name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         name.lineBreakMode = .byTruncatingHead
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         name.setAccessibilityIdentifier("conflict:\(path)")
@@ -447,7 +492,9 @@ final class ConflictsSheet: DialogFrame {
         }
         editor.stands = GD_ACTION_conflict_openInEditor
         for button in [ours, theirs, editor] { button.controlSize = .small }
-        return column([name, row([ours, theirs, editor], spacing: 6)], spacing: 4)
+        let title = row([symbol("exclamationmark.triangle.fill", size: 12, color: .systemOrange), name], spacing: 6)
+        let file = column([title, row([ours, theirs, editor], spacing: 6)], spacing: 8, insets: 12)
+        return file
     }
 }
 
@@ -470,7 +517,7 @@ final class ErrorSheet: DialogFrame {
         show(shown, title: GD_TEXT_error_title, message: shown.error?.cause, notice: nil, primary: "OK",
              canSubmit: shown.can(GD_ACTION_dialog_submit))
         // The cause is the message here.
-        error.isHidden = true
+        errorBox.isHidden = true
     }
 }
 
@@ -506,7 +553,7 @@ final class UnbuiltSheet: DialogFrame {
 
     init(core: Core, view: gd_view_id) {
         self.view = view
-        super.init(core: core, body: [], width: 420, cancelTitle: "Close")
+        super.init(core: core, body: [], cancelTitle: "Close")
         cancel.isHidden = true
     }
 

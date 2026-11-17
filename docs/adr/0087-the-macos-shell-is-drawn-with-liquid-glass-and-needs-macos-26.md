@@ -4,8 +4,8 @@ The macOS shell looks as an app of the system it runs on: macOS 26 and later dra
 toolbar and floating chrome with Liquid Glass. The shell uses the AppKit API for it as the SDK
 has it, and runs on no older system.
 
-- **The window has a unified toolbar, and the content runs under it.** The window's content view
-  is full size; a scroll view under the toolbar insets its content by itself. The toolbar holds
+- **The window has a unified toolbar over a full-size content view.** Each pane begins below the
+  toolbar with a header row, and its list or diff scrolls under that row. The toolbar holds
   the tabs of the main views, the current branch, the remote's button and the diff settings,
   each a standard control, which takes the glass of the toolbar.
 - **Floating chrome is an `NSGlassEffectView`, content is not.** The commit form is a bar of glass

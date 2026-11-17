@@ -194,8 +194,20 @@ below them.
   - no model says when the remote's menu button hides, so it shows in every mode
   - the menu bar has no Window or Help menu, and no *Update from {default}*, which no model
     words; Show Stashed Changes has no shortcut
-  - the arrows that expand a hunk show on the diff of a commit and of the stash, where
-    nothing expands
+  - the arrows that expand a hunk follow `DiffView.canExpand`, which is true on the diff of a
+    commit and of the stash, where nothing expands
+  - the shell hides a field's error while the field is empty and untouched; a form has no
+    touched state per field, which would put that rule in the core
+  - `DiffView.path` is null for the diff of a commit or of the stash; the diff's header shows
+    the selected file of the list instead
+- [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
+  don't remember them. The remote's button shows its title only, with the subtitle as its
+  help. The core lacks what a fuller layout needs: a count of the changed files in
+  `ChangesModel`, as `HistoryModel.filesLabel` is, so the header of the file list shows
+  `branchLabel`; an avatar or initials and a relative date of a commit; the author's name
+  apart from the email; a path split into its folder and its name; and words for the help
+  of a toolbar button. Menu items have no symbols: none drew on the system they were tried
+  on.
 - [ ] **The history.** Comparing branches has no texts and no branches to compare with.
 - [ ] **The changes view.** No filter and no including of lines or hunks.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
@@ -217,7 +229,9 @@ below them.
   `cacheDisplay`, which draws no glass
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
   they show the shapes of the glass views, not their material, and a hidden one as a faint
-  shape. The stash view comes out as a blank window.
+  shape. Each view was captured from the screen by hand once, in dark mode; light mode, hover
+  states and dragging a divider were not looked at, nor the about, settings and error
+  dialogs.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`. It

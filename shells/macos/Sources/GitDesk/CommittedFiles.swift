@@ -1,6 +1,5 @@
 // What the history and the stash share: the list of the files of a commit or of the stash, of
-// which the model says the one selected, and the pane of a diff with the placeholder that says
-// why there is none.
+// which the model says the one selected.
 
 import AppKit
 import CGitDesk
@@ -30,6 +29,11 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
             guard let self, let contextMenu, row >= 0, row < shownFiles.count else { return }
             contextMenu(text(shownFiles[row].path))
         }
+    }
+
+    /// The path of the file the model says is selected.
+    var selectedPath: String? {
+        shownFiles.first { $0.selected != 0 }.map { text($0.path) }
     }
 
     /// Shows `given`, which an event holds; a click selects one where `canSelect`.
@@ -65,10 +69,10 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
     }
 }
 
-/// A row of the files of a commit or of the stash: its path and its kind.
+/// A row of the files of a commit or of the stash: its path and the mark of its kind.
 final class CommittedFileCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("committedFile")
-    private let kind = label(bold: true)
+    private let kind = NSImageView()
     private let path = NSTextField(labelWithString: "")
 
     init() {
@@ -76,9 +80,10 @@ final class CommittedFileCell: NSTableCellView {
         identifier = CommittedFileCell.id
         path.lineBreakMode = .byTruncatingHead
         path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        path.setContentHuggingPriority(.init(1), for: .horizontal)
         kind.setContentHuggingPriority(.required, for: .horizontal)
-        let stack = row([path, kind], spacing: 4)
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+        let stack = row([path, kind], spacing: 6)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 6)
         stack.pin(to: self)
     }
 
@@ -91,38 +96,20 @@ final class CommittedFileCell: NSTableCellView {
         let name = text(file.path)
         path.stringValue = name
         path.setAccessibilityIdentifier("\(prefix):\(name)")
-        (kind.stringValue, kind.textColor) = FileCell.mark(of: file.kind)
+        KindMark.show(file.kind, in: kind)
     }
 }
 
-/// A diff area, `DiffArea`: the rows of a diff, its case `lines`, or a placeholder that says why
-/// there are none.
-final class DiffPane {
-    let view = NSView()
-    private let diff = DiffList()
-    private let placeholder = label(size: 15)
-
-    init(core: Core) {
-        diff.core = core
-        diff.scroll.pin(to: view)
-        placeholder.textColor = .secondaryLabelColor
-        placeholder.alignment = .center
-        placeholder.setAccessibilityIdentifier("diff.placeholder")
-        placeholder.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(placeholder)
-        NSLayoutConstraint.activate([
-            placeholder.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            placeholder.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            placeholder.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -40),
-        ])
-    }
-
-    /// Shows `area`, which `shown` holds.
-    func render(_ area: gd_DiffArea, of shown: Shown) {
-        let lines = area.lines?.pointee
-        diff.render(lines, of: shown, canExpand: shown.can(GD_ACTION_diff_expand))
-        diff.scroll.isHidden = lines == nil
-        placeholder.stringValue = text(gd_DiffArea_text(area.tag))
-        placeholder.isHidden = lines != nil
+/// The mark of a kind of change: a square with a plus, a dot or a minus, in the colour of the kind.
+enum KindMark {
+    static func show(_ kind: gd_ChangeKind, in view: NSImageView) {
+        let (name, color): (String, NSColor) = switch kind {
+        case GD_ChangeKind_new: ("plus.square.fill", .systemGreen)
+        case GD_ChangeKind_deleted: ("minus.square.fill", .systemRed)
+        default: ("dot.square.fill", .systemOrange)
+        }
+        view.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+        view.contentTintColor = color
     }
 }

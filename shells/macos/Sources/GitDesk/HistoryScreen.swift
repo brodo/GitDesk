@@ -15,13 +15,17 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let scroll = NSScrollView()
     /// The commits. A right click on one asks for its menu.
     private let table = FileTable.MenuTable()
-    private let count = label(size: NSFont.smallSystemFontSize, bold: true)
+    private let count = headerLabel("history.count")
     private let notice = errorLabel(identifier: "history.notice")
+    /// The notice, inset, which shows while the model has one.
+    private var noticeBox: NSView?
     private let details: CommitDetailsView
-    private let filesLabel = label(size: NSFont.smallSystemFontSize, bold: true)
+    private let filesLabel = headerLabel("history.filesLabel")
     private let files: CommittedFileList
     private let filesColumn = NSView()
     private let diff: DiffPane
+    /// The files and the diff, side by side.
+    private let bottom: SplitView
     /// How many commits are loaded: the rows of the list.
     private var loaded = 0
     /// The first commits, which the event carries.
@@ -44,6 +48,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files = CommittedFileList(identifier: "history.files", prefix: "commitFile") { path in
             core.send(path: path, gd_send_commitFile_select)
         }
+        bottom = SplitView([filesColumn, diff.view], minimums: [180, 320], positions: [260])
         view = NSView()
         super.init()
 
@@ -51,7 +56,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commits.resizingMask = .autoresizingMask
         table.addTableColumn(commits)
         table.headerView = nil
-        table.rowHeight = 40
+        table.rowHeight = 44
+        table.style = .inset
+        table.backgroundColor = .clear
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.allowsMultipleSelection = true
         table.allowsEmptySelection = true
@@ -61,53 +68,50 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         table.asked = { [weak self] row in self?.openMenu(row) }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
-        count.textColor = .secondaryLabelColor
-        count.setAccessibilityIdentifier("history.count")
-        filesLabel.textColor = .secondaryLabelColor
-        filesLabel.setAccessibilityIdentifier("history.filesLabel")
+        scroll.drawsBackground = false
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
+        files.files.scroll.automaticallyAdjustsContentInsets = false
+        files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
         // The left: the count of the commits, over the commits.
         let left = NSView()
-        for part in [count, scroll] as [NSView] {
+        let countHeader = paneHeader([count])
+        for part in [countHeader, scroll] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             left.addSubview(part)
         }
         NSLayoutConstraint.activate([
-            count.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor, constant: 8),
-            count.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 10),
-            count.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -10),
-            scroll.topAnchor.constraint(equalTo: count.bottomAnchor, constant: 6),
+            countHeader.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor),
+            countHeader.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            countHeader.trailingAnchor.constraint(equalTo: left.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: countHeader.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: left.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: left.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: left.bottomAnchor),
         ])
-        left.width(320)
 
         // The files of the commit, under their count.
-        for part in [filesLabel, files.files.scroll] as [NSView] {
+        let filesHeader = paneHeader([filesLabel])
+        for part in [filesHeader, files.files.scroll] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             filesColumn.addSubview(part)
         }
         NSLayoutConstraint.activate([
-            filesLabel.topAnchor.constraint(equalTo: filesColumn.topAnchor, constant: 8),
-            filesLabel.leadingAnchor.constraint(equalTo: filesColumn.leadingAnchor, constant: 10),
-            filesLabel.trailingAnchor.constraint(equalTo: filesColumn.trailingAnchor, constant: -10),
-            files.files.scroll.topAnchor.constraint(equalTo: filesLabel.bottomAnchor, constant: 6),
+            filesHeader.topAnchor.constraint(equalTo: filesColumn.topAnchor),
+            filesHeader.leadingAnchor.constraint(equalTo: filesColumn.leadingAnchor),
+            filesHeader.trailingAnchor.constraint(equalTo: filesColumn.trailingAnchor),
+            files.files.scroll.topAnchor.constraint(equalTo: filesHeader.bottomAnchor),
             files.files.scroll.leadingAnchor.constraint(equalTo: filesColumn.leadingAnchor),
             files.files.scroll.trailingAnchor.constraint(equalTo: filesColumn.trailingAnchor),
             files.files.scroll.bottomAnchor.constraint(equalTo: filesColumn.bottomAnchor),
         ])
-        filesColumn.width(260)
 
         // The right: the notice and the details over the files and the diff.
-        let bottom = row([filesColumn, separator(vertical: true), diff.view], spacing: 0)
-        bottom.alignment = .top
-        for part in bottom.arrangedSubviews {
-            part.heightAnchor.constraint(equalTo: bottom.heightAnchor).isActive = true
-        }
-        diff.view.setContentHuggingPriority(.init(1), for: .horizontal)
-        let right = column([notice, details.view, separator(vertical: false), bottom], spacing: 0)
+        let noticeBox = column([notice], insets: Metrics.inset)
+        let right = column([noticeBox, details.view, separator(vertical: false), bottom], spacing: 0)
         for part in right.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
         }
@@ -122,20 +126,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             right.trailingAnchor.constraint(equalTo: rightView.trailingAnchor),
             right.bottomAnchor.constraint(equalTo: rightView.bottomAnchor),
         ])
+        noticeBox.isHidden = true
+        self.noticeBox = noticeBox
 
-        let line = separator(vertical: true)
-        for part in [left, line, rightView] as [NSView] {
-            part.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(part)
-            part.topAnchor.constraint(equalTo: view.topAnchor).isActive = true
-            part.bottomAnchor.constraint(equalTo: view.bottomAnchor).isActive = true
-        }
-        NSLayoutConstraint.activate([
-            left.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            line.leadingAnchor.constraint(equalTo: left.trailingAnchor),
-            rightView.leadingAnchor.constraint(equalTo: line.trailingAnchor),
-            rightView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-        ])
+        SplitView([left, rightView], minimums: [240, 520], positions: [300]).pin(to: view)
     }
 
     func render(_ shown: Shown) {
@@ -146,7 +140,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         first = commits.map { list($0.items, $0.items_len) } ?? list(nil, 0)
         windows = [:]
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
-        notice.isHidden = model.has_notice == 0
+        noticeBox?.isHidden = model.has_notice == 0
         count.stringValue = text(model.commitsLabel)
 
         applying = true
@@ -158,8 +152,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filesLabel.stringValue = optional(model.has_filesLabel, model.filesLabel) ?? ""
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
                      canSelect: shown.can(GD_ACTION_commitFile_select))
-        filesColumn.isHidden = model.has_files == 0 && model.has_filesLabel == 0
-        diff.render(model.diff, of: shown)
+        bottom.hide(0, model.has_files == 0 && model.has_filesLabel == 0)
+        let path = model.diff.lines.flatMap { optional($0.pointee.has_path, $0.pointee.path) } ?? files.selectedPath
+        diff.render(model.diff, of: shown, path: path)
     }
 
     /// Selects the rows of the commits the model says are selected: those the event carries, those
@@ -224,31 +219,27 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 }
 
-/// A line between two parts of a view.
-private func separator(vertical: Bool) -> NSBox {
-    let line = NSBox()
-    line.boxType = .separator
-    line.translatesAutoresizingMaskIntoConstraints = false
-    if vertical { line.width(1) } else { line.heightAnchor.constraint(equalToConstant: 1).isActive = true }
-    return line
-}
-
-/// The selected commit, `CommitDetails`: its summary, its description, who wrote it and when,
-/// its short sha and its tags.
+/// The selected commit, `CommitDetails`: its summary, its description, and under them who wrote
+/// it, when, its short sha and its tags.
 final class CommitDetailsView {
     let view: NSStackView
-    private let summary = label(size: 15, bold: true)
+    private let summary = label(size: 15)
     private let details = label()
-    private let author = label(size: NSFont.smallSystemFontSize, bold: true)
-    private let date = label(size: NSFont.smallSystemFontSize)
+    private let author = NSTextField(labelWithString: "")
+    private let authorItem: NSStackView
+    private let date = NSTextField(labelWithString: "")
+    private let dateItem: NSStackView
     private let sha = NSTextField(labelWithString: "")
     private let tags = row([], spacing: 4)
 
     init() {
+        summary.font = .systemFont(ofSize: 15, weight: .semibold)
         summary.isSelectable = true
         details.isSelectable = true
         details.maximumNumberOfLines = 8
         details.textColor = .secondaryLabelColor
+        author.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        date.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         date.textColor = .secondaryLabelColor
         sha.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         sha.textColor = .secondaryLabelColor
@@ -257,11 +248,16 @@ final class CommitDetailsView {
                            (date, "history.date"), (sha, "history.sha")] {
             text.setAccessibilityIdentifier(id)
         }
-        let meta = row([author, date, sha, tags], spacing: 10)
-        view = column([summary, details, meta], spacing: 6, insets: 12)
+        authorItem = row([symbol("person.crop.circle", size: 12), author], spacing: 4)
+        dateItem = row([symbol("clock", size: 11), date], spacing: 4)
+        let shaItem = row([symbol("number", size: 11), sha], spacing: 3)
+        let meta = row([authorItem, dateItem, shaItem, tags], spacing: 16)
+        view = column([summary, details, meta], spacing: 6)
+        view.setCustomSpacing(10, after: details)
+        view.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
         for part in [summary, details] {
             part.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            part.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -24).isActive = true
+            part.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -32).isActive = true
         }
     }
 
@@ -275,10 +271,10 @@ final class CommitDetailsView {
         details.isHidden = description == nil
         let by = optional(commit.has_author, commit.author)
         author.stringValue = by ?? ""
-        author.isHidden = by == nil
+        authorItem.isHidden = by == nil
         let when = optional(commit.has_date, commit.date)
         date.stringValue = when ?? ""
-        date.isHidden = when == nil
+        dateItem.isHidden = when == nil
         sha.stringValue = text(commit.shortSha)
         tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for name in list(commit.tags, commit.tags_len).map({ text($0) }) {
@@ -287,15 +283,11 @@ final class CommitDetailsView {
     }
 }
 
-/// The name of a tag on a tinted ground.
-final class TagBadge: NSTextField {
-    convenience init(_ name: String, identifier: String) {
-        self.init(labelWithString: name)
-        font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        drawsBackground = true
-        backgroundColor = NSColor.systemBlue.withAlphaComponent(0.15)
-        setAccessibilityIdentifier(identifier)
-        setContentHuggingPriority(.required, for: .horizontal)
+/// The name of a tag on a tinted capsule. Its identifier is that of its text.
+final class TagBadge: Badge {
+    init(_ name: String, identifier: String) {
+        super.init(name, tint: .systemBlue, symbolName: "tag.fill")
+        text.setAccessibilityIdentifier(identifier)
     }
 }
 
@@ -306,7 +298,7 @@ final class CommitCell: NSTableCellView {
     private let summary = NSTextField(labelWithString: "")
     private let byline = NSTextField(labelWithString: "")
     private let tags = row([], spacing: 4)
-    private let unpushed = NSImageView()
+    private let unpushed = symbol("arrow.up.circle", size: 13)
 
     init() {
         super.init(frame: .zero)
@@ -315,17 +307,15 @@ final class CommitCell: NSTableCellView {
             text.lineBreakMode = .byTruncatingTail
             text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
+        summary.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         byline.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         byline.textColor = .secondaryLabelColor
-        let lines = column([summary, byline], spacing: 1)
+        let lines = column([summary, byline], spacing: 2)
         lines.setContentHuggingPriority(.init(1), for: .horizontal)
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        unpushed.image = NSImage(systemSymbolName: "arrow.up.circle", accessibilityDescription: nil)
-        unpushed.contentTintColor = .secondaryLabelColor
-        unpushed.setContentHuggingPriority(.required, for: .horizontal)
         tags.setContentHuggingPriority(.required, for: .horizontal)
         let stack = row([lines, tags, unpushed], spacing: 6)
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
         stack.pin(to: self)
     }
 
