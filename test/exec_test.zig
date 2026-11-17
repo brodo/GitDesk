@@ -505,6 +505,36 @@ test "a commit of the history has its author, with the time zone, and its descri
     try expectEqual(null, third.description);
 }
 
+test "the status says when FETCH_HEAD was last written: by a fetch, in each working tree its own" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    _ = try s.git("", &.{ "clone", "--quiet", try s.path("origin.git"), "work" });
+    try s.identify("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    const repo = try s.path("work");
+    // A clone writes no FETCH_HEAD, and a push none.
+    try expectEqual(null, (try s.status(repo)).lastFetched);
+    _ = try s.git("work", &.{ "push", "--quiet", "origin", "main" });
+    try expectEqual(null, (try s.status(repo)).lastFetched);
+
+    // A fetch in a terminal writes it, and the status reads the time it was written, in seconds.
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+    try expect((try s.status(repo)).lastFetched != null);
+    const fetched: std.Io.Timestamp = .fromNanoseconds(1_794_920_580 * std.time.ns_per_s + 700_000_000);
+    const fetch_head = try s.path("work/.git/FETCH_HEAD");
+    try std.Io.Dir.cwd().setTimestamps(s.io, fetch_head, .{ .modify_timestamp = .{ .new = fetched } });
+    try expectEqual(1_794_920_580, (try s.status(repo)).lastFetched.?);
+
+    // A linked worktree has a FETCH_HEAD of its own, as git keeps it.
+    _ = try s.git("work", &.{ "worktree", "add", "--quiet", "-b", "side", try s.path("side") });
+    const side = try s.path("side");
+    try expectEqual(null, (try s.status(side)).lastFetched);
+    _ = try s.git("side", &.{ "fetch", "--quiet", "origin" });
+    try expect((try s.status(side)).lastFetched != null);
+    try expectEqual(1_794_920_580, (try s.status(repo)).lastFetched.?);
+}
+
 test "the status names the remote the branch's config names, else origin, else the first there is" {
     const s = try Sandbox.create();
     defer s.destroy();

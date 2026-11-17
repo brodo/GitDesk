@@ -462,3 +462,28 @@ test "a worktree takes a branch no worktree has checked out, the status lists it
     try expectEqual(1, (try s.status(repo)).worktrees.len);
     try expectEqual(1, (try f.status()).worktrees.len);
 }
+
+test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes none" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    // 2026-11-17 13:03 UTC, as the time of the message a fetch of the fake is made at.
+    f.world.now = 1_794_920_580 * std.time.ms_per_s;
+
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .publish });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .publish });
+    try expectEqual(null, (try s.status(repo)).lastFetched);
+    try expectEqual(null, (try f.status()).lastFetched);
+
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main" });
+    try f.call(.@"Git.Fetch", .{ .branch = "main" });
+    try expect((try s.status(repo)).lastFetched != null);
+    try expectEqual(1_794_920_580, (try f.status()).lastFetched.?);
+}

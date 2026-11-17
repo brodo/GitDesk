@@ -72,6 +72,12 @@ pub const Project = struct {
     pub fn sourceRoutes(project: *Project) []const Host.SourceRoute {
         return &project.source_routes;
     }
+
+    /// The system's clock, which the host reads before each message: the time the app core
+    /// words its times against (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+    pub fn clock(_: *Project, io: Io) i64 {
+        return uim.host.wallClock(null, io);
+    }
 };
 
 pub const SettingsError = error{
@@ -93,6 +99,13 @@ comptime {
 
 test {
     _ = exec;
+}
+
+test "the project gives the host the system's clock, in milliseconds since 1970" {
+    // The host reads it before each message; the project's state plays no part in it.
+    const now = Project.clock(undefined, std.testing.io);
+    // After 2026-01-01 00:00 UTC, and before 2100.
+    try std.testing.expect(now > 1_767_225_600_000 and now < 4_102_444_800_000);
 }
 
 test "the state and git are named by absolute paths" {

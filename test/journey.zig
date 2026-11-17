@@ -49,6 +49,7 @@ pub const Over = struct {
     ahead: u32 = 0,
     behind: u32 = 0,
     unpushedTags: u32 = 0,
+    lastFetched: ?i64 = null,
     changes: []const t.Change = &.{ .{ .path = "app.js", .kind = .modified }, .{ .path = "notes.txt", .kind = .new } },
     stash: bool = false,
     stashFiles: []const t.Change = &.{},

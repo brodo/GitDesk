@@ -1,7 +1,8 @@
 //! Journeys: changes from outside the app, the minute, and a status that can't be read. The
 //! source `Folder.Watch` is on for the working tree open, and its run starts `ReadChanges`,
-//! which reads what a refresh reads; `Clock.Minute` posts `minute`
-//! (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). A status read that fails after a
+//! which reads what a refresh reads; `Clock.Minute` posts `minute`, after which the times are
+//! worded again (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
+//! docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md). A status read that fails after a
 //! command is read again, and then said
 //! (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
 
@@ -88,17 +89,38 @@ test "no run is on while no working tree is open, and a status it can't read is 
     try j.expectRunning(&.{});
 }
 
-test "the minute comes from its source while a working tree is open, and changes nothing shown" {
-    const j = try Journey.start(.{});
+test "the minute comes from its source while a working tree is open, and words the times again" {
+    // A commit written, and the repository fetched, at 2026-11-17 13:03 UTC.
+    const at: i64 = 1794920580;
+    const written: t.CommitInfo = .{
+        .sha = "b2",
+        .summary = "Add app.js",
+        .pushed = true,
+        .tags = &.{},
+        .author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = at, .offset = 60 },
+    };
+    const j = try Journey.start(.{ .status = null });
     defer j.destroy();
+    j.rt.setTime((at + 30) * std.time.ms_per_s);
+    j.notify(.{ .status = j.status(.{ .commits = &.{written}, .totalCommits = 1, .lastFetched = at }) });
+    j.send(.@"view.history", {});
     const minute = j.runOf(.@"Clock.Minute").?;
     try expectEqual(60_000, minute.request.@"Clock.Minute".milliseconds);
-    const before = try j.shown();
-    const view = before.view;
-    const files = try j.arena.allocator().dupe(u8, before.view_model.ChangesView.filesLabel);
+    const revision = (try j.shown()).revision;
+    const before = (try j.shown()).view_model.HistoryView;
+    try expectEqualStrings("Ada Lovelace \u{00b7} just now", before.commits.?.items[0].byline.?);
+    try expectEqualStrings("Last fetched just now", before.remote.fetched.?);
+
+    // A minute later the same history is worded again, and nothing else happens.
+    j.rt.setTime((at + 90) * std.time.ms_per_s);
     try j.post(.{ .minute = .{} });
-    try j.expectView(view);
-    try expectEqualStrings(files, (try j.shown()).view_model.ChangesView.filesLabel);
+    try j.expectView(.HistoryView);
+    try expectEqual(revision, (try j.shown()).revision);
+    const after = (try j.shown()).view_model.HistoryView;
+    try expectEqualStrings("Ada Lovelace \u{00b7} 1 minute ago", after.commits.?.items[0].byline.?);
+    try expectEqualStrings("Last fetched 1 minute ago", after.remote.fetched.?);
+    try expectEqualStrings("Fetch origin", after.remote.title);
+    try j.expectSteps(&.{});
     try j.expectRunning(&.{});
     // A kind a source posts comes with a run of it.
     j.notify(.{ .minute = .{} });

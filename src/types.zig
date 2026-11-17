@@ -87,8 +87,10 @@ pub const CommitInfo = struct {
     /// merge. A shell starts no reorder or squash of a commit without it, and squashes none into
     /// one. A result leaves it false.
     rewritable: bool = false,
-    /// Who wrote it and when, in words: "Ada Lovelace · 2026-11-17 14:03". Null in a result, and
-    /// where the author is not known.
+    /// Who wrote it and how long ago, in words, from seven days on the date in the author's time
+    /// zone: "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03"
+    /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md). Null in a result, and where the
+    /// author is not known.
     byline: ?[]const u8 = null,
     /// The initials of the author's name, for an avatar: "AL" of "Ada Lovelace". Null in a
     /// result, and where the author is not known or the name is blank.
@@ -147,6 +149,10 @@ pub const Status = struct {
     ahead: u32,
     behind: u32,
     unpushedTags: u32,
+    /// When the repository was last fetched: the time git last wrote its `FETCH_HEAD`, in seconds
+    /// since 1970-01-01 00:00 UTC, by GitDesk or outside it. Null where git has not fetched
+    /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+    lastFetched: ?i64 = null,
     changes: []const Change,
     stash: bool,
     /// The files the newest stash holds, its untracked ones among them; empty without a stash.
@@ -651,6 +657,10 @@ pub const RemoteButton = struct {
     title: []const u8,
     /// "Publish this branch to origin"; null for nothing.
     subtitle: ?[]const u8 = null,
+    /// When the repository was last fetched, in words, worded as a commit's time is: "Last fetched
+    /// 5 minutes ago", "Never fetched"; null without a remote
+    /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+    fetched: ?[]const u8 = null,
     /// The commits the branch has that its upstream hasn't.
     ahead: u32,
     /// The commits its upstream has that the branch hasn't.

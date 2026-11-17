@@ -128,14 +128,15 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 }
 
 /// The remote's button, `RemoteButton`: a symbol for what a click does, or a spinner while a call
-/// of the remote runs, the title on one line, with what a click does as its help, and the badge
-/// with the commits the remote lacks or has. Beside it the button of the remote's menu, while
-/// the model says it has one.
+/// of the remote runs, the title on one line, with what a click does as its help, when the
+/// repository was last fetched, as the model words it, and the badge with the commits the remote
+/// lacks or has. Beside it the button of the remote's menu, while the model says it has one.
 final class RemoteControl {
     let view: NSStackView
     private let button: ActionButton
     let menuButton: ActionButton
     private let spinner = NSProgressIndicator()
+    private let fetched = NSTextField(labelWithString: "")
     private let badge = Badge(tint: .controlAccentColor)
 
     init(core: Core) {
@@ -156,7 +157,13 @@ final class RemoteControl {
         spinner.isHidden = true
         badge.text.setAccessibilityIdentifier("toolbar.remote.badge")
         badge.isHidden = true
-        view = row([spinner, button, badge, menuButton], spacing: 2)
+        fetched.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        fetched.textColor = .secondaryLabelColor
+        fetched.lineBreakMode = .byTruncatingTail
+        fetched.setAccessibilityIdentifier("toolbar.remote.fetched")
+        fetched.isHidden = true
+        view = row([spinner, button, fetched, badge, menuButton], spacing: 2)
+        view.setCustomSpacing(6, after: fetched)
         view.setCustomSpacing(6, after: badge)
     }
 
@@ -190,6 +197,9 @@ final class RemoteControl {
         button.image = busy ? nil : RemoteControl.symbol(remote.action)
         spinner.isHidden = !busy
         if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+        let when = optional(remote.has_fetched, remote.fetched)
+        fetched.stringValue = when ?? ""
+        fetched.isHidden = when == nil
         let said = optional(remote.has_badge, remote.badge)
         badge.text.stringValue = said ?? ""
         badge.isHidden = said == nil

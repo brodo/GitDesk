@@ -297,6 +297,8 @@ test "a comparison that fails after the user switched away and back ends quietly
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    // A week after the commits were written, a row says their date.
+    j.rt.setTime(week_after);
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }) });
     j.send(.@"branch.compare", {});
     try j.expectView(.HistoryView);
@@ -335,7 +337,7 @@ test "comparing a branch, picking a strategy and merging it" {
     try expect(!model.commits.?.items[0].rewritable);
     try expect(!j.state().history.hasMore);
     try expect(try j.can(.@"compare.merge"));
-    const window = j.app.slice(j.arena.allocator(), .HistoryView, .commits, {}, 1, 10).?;
+    const window = j.app.slice(j.arena.allocator(), .HistoryView, .commits, {}, 1, 10, j.rt.time).?;
     try expectEqualStrings("f2", window[0].sha);
 
     // A commit of the comparison shows its details and its files, as one of the history does.
@@ -821,6 +823,10 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
 /// Who wrote the commits of `authored`: 2026-11-17 13:03 UTC, at +0100.
 const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794920580, .offset = 60 };
 
+/// A time, as a runtime has it in milliseconds, a week after Ada wrote her commits: a row says the
+/// date of a commit written before it.
+const week_after: i64 = (ada.time + std.time.s_per_week) * std.time.ms_per_s;
+
 /// Two commits of Ada's, the newest with a description and a tag.
 const authored: []const t.CommitInfo = &.{
     .{
@@ -834,16 +840,18 @@ const authored: []const t.CommitInfo = &.{
     .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{}, .author = ada },
 };
 
-test "the history names its branch, counts its commits and says who wrote each" {
+test "the history names its branch, counts its commits and says who wrote each how long ago" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branch = "feature-x", .commits = authored }) });
+    // Three hours after Ada wrote them.
+    j.rt.setTime((ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s);
     j.send(.@"view.history", {});
     const model = (try j.shown()).view_model.HistoryView;
     try expectEqualStrings("feature-x", model.branch.?);
     try expectEqualStrings("2 commits", model.commitsLabel);
     const first = model.commits.?.items[0];
-    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", first.byline.?);
+    try expectEqualStrings("Ada Lovelace \u{00b7} 3 hours ago", first.byline.?);
     try expectEqualStrings("AL", first.initials.?);
     try expectEqualStrings("Why.", first.description.?);
     try expect(!first.selected);
@@ -855,6 +863,7 @@ test "the history names its branch, counts its commits and says who wrote each" 
 test "a commit says whether it is selected, by its sha, as the history changes under it" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
+    j.rt.setTime(week_after);
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{"a1"} });
@@ -876,9 +885,12 @@ test "a selected commit shows its details, its files, and the diff of the file p
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
+    j.rt.setTime((ada.time + 5 * std.time.s_per_min) * std.time.ms_per_s);
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
     var model = (try j.shown()).view_model.HistoryView;
+    // The row says how old, the details say when.
+    try expectEqualStrings("Ada Lovelace \u{00b7} 5 minutes ago", model.commits.?.items[0].byline.?);
     const details = model.commit.?;
     try expectEqualStrings("b2c3d4e", details.shortSha);
     try expectEqualStrings("Add app.js", details.summary);

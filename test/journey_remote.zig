@@ -370,6 +370,35 @@ test "the remote's button words its subtitle and its counts" {
     try expect(!try j.can(.@"remote.fetch") and !try j.can(.@"remote.forcePush"));
 }
 
+/// What the remote's button of the changes view shown says of the last fetch.
+fn fetched(j: *Journey) !?[]const u8 {
+    return (try j.shown()).view_model.ChangesView.remote.fetched;
+}
+
+test "the remote's button says when the repository was last fetched, by the status after a fetch" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // A repository git never fetched: no `FETCH_HEAD`.
+    try expectEqualStrings("Never fetched", (try fetched(j)).?);
+
+    // 2026-11-17 13:03 UTC.
+    const at: i64 = 1794920580;
+    j.rt.setTime(at * std.time.ms_per_s);
+    j.send(.@"remote.fetch", {});
+    try j.finishWith(.@"Op.Fetch", j.status(.{ .lastFetched = at }));
+    try expectEqualStrings("Last fetched just now", (try fetched(j)).?);
+    // Hours on, the minute words it again.
+    j.rt.setTime((at + 5 * std.time.s_per_hour) * std.time.ms_per_s);
+    try j.post(.{ .minute = .{} });
+    try expectEqualStrings("Last fetched 5 hours ago", (try fetched(j)).?);
+    // A repository last fetched long before says the date, in UTC.
+    j.notify(.{ .status = j.status(.{ .lastFetched = at - 30 * std.time.s_per_day }) });
+    try expectEqualStrings("Last fetched 2026-10-18 13:03 UTC", (try fetched(j)).?);
+    // Without a remote nothing is fetched, and the button says nothing of it.
+    j.notify(.{ .status = j.status(.{ .remote = false, .remoteName = null, .lastFetched = at }) });
+    try expectEqual(null, try fetched(j));
+}
+
 test "while a call of the remote runs, the button says which, in every main view" {
     const j = try Journey.start(.{});
     defer j.destroy();

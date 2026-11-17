@@ -96,7 +96,10 @@ further along than the shell.
 
 - **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
   builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
-  and a validator for every form. A request holds everything its steps need
+  and a validator for every form. It words a commit's time, and when the repository was last
+  fetched, by how long before the time of the message it was, which a tick each minute keeps
+  fresh ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)). A request
+  holds everything its steps need
   ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through
   the runtime without a host and state the steps of each call, and the simulator explores it
   against a fake git that answers each effect on every `zig build test`, from the prefixes that
@@ -106,7 +109,8 @@ further along than the shell.
   the app's saved state with its settings, the identity in git's global config, the status of
   a repository, the top of a working tree, a new repository with a `.gitignore` and a
   license, a clone, the settings of a repository (the remote's URL, the ignored files, its
-  own identity), a file of the working tree, the diff of a file with
+  own identity), when a repository was last fetched, a file of the working tree, the diff of a
+  file with
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit of whole files and of
   picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and push with progress and cancelling, making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
@@ -135,7 +139,8 @@ further along than the shell.
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
-  branches, the remote's button with its menu and the diff settings, a menu bar with the menus
+  branches, the remote's button with when the repository was last fetched and its menu, and the
+  diff settings, a menu bar with the menus
   File, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, the state of a blocking operation
   with its progress, and the calls that run beside the user, which can be cancelled. One file
   bridges the core's callbacks to the main thread
@@ -145,9 +150,6 @@ further along than the shell.
 
 Not there yet:
 
-- **Times worded by how long ago.** A commit shows its date, and nothing says when the
-  repository was last fetched
-  ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
 - **A filter of the changed files**
   ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)).
 - **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed. The Windows and the Linux shell don't exist.

@@ -720,9 +720,62 @@ fn civil(days: i64) struct { i64, i64, i64 } {
     return .{ if (month <= 2) year + 1 else year, month, day };
 }
 
-/// Who wrote a commit and when, as a row of the history says it: "Ada Lovelace · 2026-11-17 14:03".
-pub fn byline(a: Allocator, author: t.Author) []const u8 {
-    return must(a.print("{s} \u{00b7} {s}", .{ author.name, date(a, author, false) }));
+/// How long before a time `now` something was, as a time is worded by it
+/// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md): the whole minutes, hours or
+/// days counted down, under a minute or after `now` none, and from seven days on no count.
+pub const Age = union(enum) {
+    justNow,
+    minutes: u32,
+    hours: u32,
+    days: u32,
+    /// Seven days or more: the date says it.
+    dated,
+
+    /// The age of the time `at`, in seconds since 1970-01-01 00:00 UTC as git keeps it, at the
+    /// time `now` of a message, in milliseconds since then.
+    pub fn of(at: i64, now: i64) Age {
+        const ms_per_min = std.time.ms_per_min;
+        const past = now -| (at *| std.time.ms_per_s);
+        if (past < ms_per_min) return .justNow;
+        if (past < std.time.ms_per_hour) return .{ .minutes = @intCast(@divFloor(past, ms_per_min)) };
+        if (past < std.time.ms_per_day) return .{ .hours = @intCast(@divFloor(past, std.time.ms_per_hour)) };
+        if (past < std.time.ms_per_week) return .{ .days = @intCast(@divFloor(past, std.time.ms_per_day)) };
+        return .dated;
+    }
+};
+
+/// How long before `now` the time `at` was, in words: "just now", "1 minute ago", "3 hours ago",
+/// "6 days ago"; null from seven days on, where a date says it.
+pub fn ago(a: Allocator, at: i64, now: i64) ?[]const u8 {
+    return switch (Age.of(at, now)) {
+        .justNow => "just now",
+        .minutes => |n| must(a.print("{d} {s} ago", .{ n, plural(n, "minute", "minutes") })),
+        .hours => |n| must(a.print("{d} {s} ago", .{ n, plural(n, "hour", "hours") })),
+        .days => |n| must(a.print("{d} {s} ago", .{ n, plural(n, "day", "days") })),
+        .dated => null,
+    };
+}
+
+/// When `author` wrote a commit, as of `now`: how long ago, and from seven days on the date in
+/// their time zone: "3 hours ago", "2026-11-17 14:03".
+pub fn when(a: Allocator, author: t.Author, now: i64) []const u8 {
+    return ago(a, author.time, now) orelse date(a, author, false);
+}
+
+/// Who wrote a commit and when, as a row of the history says it as of `now`:
+/// "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03".
+pub fn byline(a: Allocator, author: t.Author, now: i64) []const u8 {
+    return must(a.print("{s} \u{00b7} {s}", .{ author.name, when(a, author, now) }));
+}
+
+/// When the repository was last fetched, as the remote's button says it as of `now`: "Last
+/// fetched 5 minutes ago", from seven days on the date in UTC, which is the zone a fetch has:
+/// "Last fetched 2026-11-10 14:03 UTC"; "Never fetched" for `fetched` null. `fetched` is in
+/// seconds since 1970-01-01 00:00 UTC.
+pub fn lastFetched(a: Allocator, fetched: ?i64, now: i64) []const u8 {
+    const at = fetched orelse return "Never fetched";
+    if (ago(a, at, now)) |words| return must(a.print("Last fetched {s}", .{words}));
+    return must(a.print("Last fetched {s} UTC", .{date(a, .{ .name = "", .email = "", .time = at }, false)}));
 }
 
 /// The author of a commit, as its details name them: "Ada Lovelace <ada@example.com>".
@@ -949,12 +1002,64 @@ test "a date is the author's, in their time zone" {
     const ada: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794920580, .offset = 60 };
     try expectEqualStrings("2026-11-17 14:03", date(a, ada, false));
     try expectEqualStrings("2026-11-17 14:03 +0100", date(a, ada, true));
-    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", byline(a, ada));
+    // A row says the date from seven days on.
+    const week_later = (ada.time + std.time.s_per_week) * std.time.ms_per_s;
+    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", byline(a, ada, week_later));
+    const hours_later = (ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s;
+    try expectEqualStrings("Ada Lovelace \u{00b7} 3 hours ago", byline(a, ada, hours_later));
     try expectEqualStrings("Ada Lovelace <ada@example.com>", authorName(a, ada));
     const west: t.Author = .{ .name = "B", .email = "b@x", .time = 1794920580, .offset = -330 };
     try expectEqualStrings("2026-11-17 07:33 -0530", date(a, west, true));
     try expectEqualStrings("1969-12-31 23:59", date(a, .{ .name = "", .email = "", .time = -5 }, false));
     try expectEqualStrings("2000-02-29 00:00", date(a, .{ .name = "", .email = "", .time = 951782400 }, false));
+}
+
+test "a time is worded by how long ago it was, counted down, and from seven days on by its date" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    // 2026-11-17 13:03 UTC, written at +0100; `now` is in milliseconds.
+    const at: i64 = 1794920580;
+    const now = struct {
+        fn after(seconds: i64) i64 {
+            return (at + seconds) * std.time.ms_per_s;
+        }
+    }.after;
+    const ada: t.Author = .{ .name = "Ada", .email = "ada@example.com", .time = at, .offset = 60 };
+    const cases = [_]struct { i64, []const u8 }{
+        .{ 0, "just now" },
+        .{ 59, "just now" },
+        .{ 60, "1 minute ago" },
+        .{ 119, "1 minute ago" },
+        .{ 59 * 60, "59 minutes ago" },
+        .{ 59 * 60 + 59, "59 minutes ago" },
+        .{ 3600, "1 hour ago" },
+        .{ 2 * 3600, "2 hours ago" },
+        .{ 23 * 3600, "23 hours ago" },
+        .{ 24 * 3600 - 1, "23 hours ago" },
+        .{ 24 * 3600, "1 day ago" },
+        .{ 2 * 24 * 3600, "2 days ago" },
+        .{ 6 * 24 * 3600, "6 days ago" },
+        .{ 7 * 24 * 3600 - 1, "6 days ago" },
+        .{ 7 * 24 * 3600, "2026-11-17 14:03" },
+        .{ 400 * 24 * 3600, "2026-11-17 14:03" },
+        // A time after now, as a clock set wrong has it.
+        .{ -1, "just now" },
+        .{ -3 * 24 * 3600, "just now" },
+    };
+    for (cases) |case| try expectEqualStrings(case[1], when(a, ada, now(case[0])));
+    // A millisecond under the minute is not yet one.
+    try expectEqualStrings("just now", when(a, ada, now(60) - 1));
+    try std.testing.expectEqual(Age{ .minutes = 1 }, Age.of(at, now(60)));
+    // Times far apart don't overflow.
+    try std.testing.expectEqual(Age.dated, Age.of(std.math.minInt(i64), std.math.maxInt(i64)));
+    try std.testing.expectEqual(Age.justNow, Age.of(std.math.maxInt(i64), std.math.minInt(i64)));
+
+    try expectEqualStrings("Never fetched", lastFetched(a, null, now(0)));
+    try expectEqualStrings("Last fetched just now", lastFetched(a, at, now(30)));
+    try expectEqualStrings("Last fetched 1 hour ago", lastFetched(a, at, now(3600)));
+    try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", lastFetched(a, at, now(7 * 24 * 3600)));
 }
 
 test "the initials of an author are those of the first and the last word of the name" {

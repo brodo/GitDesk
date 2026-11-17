@@ -100,9 +100,9 @@ The cycle is the library's. What GitDesk adds:
   `Folder.Watch` starts (§7.1); and the notification `minute`, which the source `Clock.Minute`
   posts each minute while a working tree is open, for the times the app core words
   ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md),
-  [ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). No text is worded by the time,
-  so `minute` changes nothing shown
-  ([ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md), not built).
+  [ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). `minute` changes nothing of
+  the model: the view shown again after it words its times with the time of that message
+  (§7.5).
 - **Values a type can't rule out.** The app core checks a value where it comes in: an empty
   path in a payload fails the operation with `Input.Invalid`, and a result that holds one is
   refused with `Result.Invalid`, like a failure
@@ -196,7 +196,11 @@ How an executor works:
   [ADR 0100](adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)). A detached HEAD is the
   branch `HEAD`. A renamed file is
   a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
-  by asking it.
+  by asking it. `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
+  `git rev-parse --git-path FETCH_HEAD` names: a fetch or a pull writes it, in GitDesk or
+  outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps
+  it. It is null without the file
+  ([ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
 - **The history** is read a page at a time, by `Git.Status` for the first and `Git.Log` for the
   next ones, with `git log -z` and fields that NUL ends, which no message holds: of each commit
   its sha, its tags, its summary, its author's name and email, the time with the author's time
@@ -571,7 +575,17 @@ messages. GitDesk's part of it:
   read since an effect last changed what a status holds, and then the core says its status is
   unread (ADR 0137); the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none or one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
-  refused.
+  refused. A row of the history shown says how long before the time of the message
+  (`sim.now()`) its commit was written, and the remote's button when the repository was last
+  fetched, as its status says: "just now" under a minute and for a time after it, the whole
+  minutes, hours or days below seven days, a date from then on, and "Never fetched" without
+  `FETCH_HEAD` (ADR 0152).
+- **The time.** The simulator moves the time between messages (ADR 0151); the fake reads it as
+  the time of the message it acts in. A commit made in the app, or by `disturb`, has that time,
+  and a fetch or a pull, in the app or by `disturb`, writes `FETCH_HEAD` at it; a push and a
+  clone write none. The commits of the state a session starts in have times of their own, and
+  the first repository of the ordinary state was fetched as the newest commits of its second
+  author were written.
 - **Sources.** A run of `Folder.Watch` starts `ReadChanges` once `disturb` changed its working
   tree since a run on it last started it, and else posts nothing; `disturb` reports the status
   it left with `notify` as well. The intervals, `Fetch.Due` and `Clock.Minute`, post when the
@@ -585,7 +599,11 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 
 - **The project** (`src/core.zig`) is what `uim.abi` builds a core from: the machine, the app
   core, the executors as the host's routes, and the runners of its three sources: the
-  executors' watcher for `Folder.Watch`, and `uim.host.every` for the two intervals.
+  executors' watcher for `Folder.Watch`, and `uim.host.every` for the two intervals. Its
+  `clock` is the system's (`uim.host.wallClock`), which the host sets the runtime's time from
+  before each message
+  ([ADR 0151](adr/0151-a-message-carries-the-time-it-arrived.md),
+  [ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
 - **Intervals.** The source `Fetch.Due` starts `AutoFetch` every five minutes while a remote is
   idle: it has the condition of its task, so it is off while its task has no use, and its
   interval starts again when it is on again. `Clock.Minute` posts `minute` every minute while a
@@ -762,8 +780,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   items of the menu under it, which each main view's model carries
   ([ADR 0096](adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)) and the help
   of the remote's button
-  ([ADR 0104](adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)), who wrote a
-  commit and when, and the initials of the author
+  ([ADR 0104](adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)) and when the
+  repository was last fetched ("Last fetched 5 minutes ago", §7.5), who wrote a commit and how
+  long ago, and the initials of the author
   ([ADR 0105](adr/0105-a-commits-author-has-a-name-an-email-and-initials.md)), the count of the
   commits, of the changes and of a commit's files, the item of a commit's menu that deletes its
   tags
@@ -924,7 +943,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). A shell has no status to
   report: it asks for one with `app.activated`.
 - **A minute passed** is the notification `minute`, which carries nothing and comes with a run
-  of `Clock.Minute`.
+  of `Clock.Minute`. The runtime shows the view again after it, worded at the minute's time.
 
 ### 7.2 Progress and cancelling
 
@@ -1017,7 +1036,7 @@ none crosses as JSON text.
 
 - **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
   declares the list `commits` of `CommitInfo` items for `slice`. An item of either says whether
-  its commit is selected, by its sha, and who wrote it when, in words (`byline`)
+  its commit is selected, by its sha, and who wrote it how long ago, in words (`byline`, §7.5)
   ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)),
   whether it is a merge (`merge`), and whether a reorder or a squash can write it again
   (`rewritable`) ([ADR 0108](adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
@@ -1080,3 +1099,26 @@ none crosses as JSON text.
   of commits without a file is of several files: it has no lines and can't be expanded. The
   changes view and the history expand their diffs; the stash view expands nothing.
 - A diff followed by a status in which its file is no change any more is not shown.
+
+### 7.5 Times worded by how long ago
+
+Why: [ADR 0151](adr/0151-a-message-carries-the-time-it-arrived.md),
+[ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+
+- **The time comes with the message.** The app core reads no clock: `viewModel` and `slice` take
+  `now`, the time of the message, in milliseconds since 1970 UTC, which the host sets from the
+  project's clock (§6). A time git keeps is in seconds.
+- **A commit's time** is worded against `now` in a row of the history (`byline`, of
+  `texts.byline`): under a minute, and for a time after `now`, "just now"; then the whole
+  minutes, hours and days, counted down ("1 minute ago", "3 hours ago", "6 days ago"); from
+  seven days on the date in the author's zone, "2026-11-17 14:03". The details of a commit say
+  its date in the author's zone with the offset, "2026-11-17 14:03 +0100". The wording counts
+  durations only: it needs no time zone of the user's.
+- **The remote's button says when the repository was last fetched** (`RemoteButton.fetched`),
+  from the status's `lastFetched`, worded as a commit's time is: "Last fetched 5 minutes ago",
+  from seven days on the date in UTC, "Last fetched 2026-11-10 14:03 UTC", and "Never fetched"
+  without `FETCH_HEAD`. Without a remote it says nothing. The macOS shell shows it beside the
+  button's title.
+- **The tick.** `minute` changes nothing of the model; the view shown again after it is worded
+  at its time. A text worded by the time is as old as the last message, at most a minute while a
+  working tree is open.

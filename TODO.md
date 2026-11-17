@@ -7,14 +7,15 @@ below them.
 
 - [ ] **Model what the views still show nothing of.** The About dialog has a view model
   with a `notice` only, and `Op.CheckForUpdates` returns nothing.
-- [ ] **No time is worded.** A commit's time is a date in the author's zone, not how long ago,
-  and the remote's button has no "Last fetched". The library hands a step the time of its
-  message ([ADR 0151](docs/adr/0151-a-message-carries-the-time-it-arrived.md)); `src/core.zig`
-  gives the host no clock yet. Decided, not built: the app core words a time by how long ago
-  it was ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)). The source
-  `Clock.Minute` posts `minute` each minute while a working tree is open, which the app core
-  takes and which changes nothing until a time is worded
-  ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
+- [ ] **What the worded times leave out**
+  ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)):
+  - the date of a fetch seven days old or more is in UTC, the only zone a file's time has
+  - `FETCH_HEAD` is a linked worktree's own, as git keeps it: a fetch in one worktree leaves
+    the others "Never fetched" or older, and a clone is "Never fetched" until its first fetch
+  - a fetch outside GitDesk that changes no ref shows at the next status read: the watcher
+    takes a write of `FETCH_HEAD` alone for noise (`src/exec/watcher.zig`)
+  - the macOS shell shows "Last fetched …" as a small label beside the button's title, which
+    no one has looked at in the app, and `shells/macos/smoke.sh` reads nothing of it
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
@@ -187,7 +188,7 @@ below them.
   ⇧⌘N opens the dialog of ⌘N.
 - [ ] **The layout.** Panes are split views the user resizes, and the dividers stay where a drag
   left them ([ADR 0154](docs/adr/0154-a-shell-remembers-where-the-user-left-its-dividers.md)):
-  no drag with a real mouse was made, so that was never seen. The core lacks a relative date of a commit, which needs a clock. Menu items have no
+  no drag with a real mouse was made, so that was never seen. Menu items have no
   symbols: none drew on the system they were tried on.
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
@@ -332,6 +333,10 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **The runtime records a `post_task` that can't start** (open). A recorded session logs a
   `ReadChanges` of `Folder.Watch` per change from outside and one each second while the change
   stays uncovered, also those refused while `ReadChanges` runs, and a `minute` each minute.
+- [ ] **A simulated effect has no time** (open). `sim.Job` carries the request alone, and the
+  world's `disturb` and `post` no time either, so GitDesk's `Core` copies the runtime's time
+  into the fake before each hook, for the time a fetch writes `FETCH_HEAD` and a commit is made
+  at ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

@@ -71,6 +71,7 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     // git's name of it by a link on the way.
     var lines = std.mem.splitBackwardsScalar(u8, std.mem.trimEnd(u8, paths, "\r\n"), '\n');
     const top = std.mem.trimEnd(u8, lines.first(), "\r");
+    const fetched = try lastFetched(r, std.mem.trimEnd(u8, lines.next() orelse "", "\r"));
     const worktrees = try parseWorktrees(a, try worktrees_out.take(r), top, repository);
     const in_progress: ?t.Operation = if (kept) |w|
         w.operation()
@@ -103,6 +104,7 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
         .behind = tree.behind,
         // Which tags the remote lacks is known only by asking it.
         .unpushedTags = 0,
+        .lastFetched = fetched,
         .changes = tree.changes,
         .stash = tree.stashes != 0,
         .stashFiles = stash_files,
@@ -422,7 +424,8 @@ pub const Waiting = enum {
 };
 
 /// The paths of the files and folders git keeps for what waits, in the order of `Waiting`'s
-/// cases up to the sequencer's list, which is last.
+/// cases up to the sequencer's list; then the path of `FETCH_HEAD`, which a fetch writes; and
+/// last the top of the working tree.
 const operation_args = [_][]const u8{
     "rev-parse",
     "--git-path",
@@ -439,6 +442,8 @@ const operation_args = [_][]const u8{
     "SQUASH_MSG",
     "--git-path",
     "sequencer/todo",
+    "--git-path",
+    "FETCH_HEAD",
     // Last, the top of the working tree, as `git worktree list` names it.
     "--show-toplevel",
 };
@@ -467,6 +472,15 @@ fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     const todo_file = try absoluteIn(r, todo_path);
     const todo = Io.Dir.cwd().readFileAlloc(r.io, todo_file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
     return sequencerKind(todo);
+}
+
+/// When git last wrote `FETCH_HEAD`, whose path is `path`, in seconds since 1970-01-01 00:00 UTC:
+/// the time of the last fetch, by GitDesk or outside it. Null where there is no such file, or it
+/// can't be read.
+fn lastFetched(r: *Run, path: []const u8) Allocator.Error!?i64 {
+    if (path.len == 0) return null;
+    const stat = Io.Dir.cwd().statFile(r.io, try absoluteIn(r, path), .{}) catch return null;
+    return stat.mtime.toSeconds();
 }
 
 fn absoluteIn(r: *Run, path: []const u8) Allocator.Error![]const u8 {

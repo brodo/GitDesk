@@ -801,8 +801,8 @@ pub const App = struct {
     pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {
         switch (kind) {
             .status => if (check.problem(data) == null) app.takeStatus(data),
-            // A minute passed. No text is worded by the time, so it changes nothing; the times it
-            // is to word again are decided, not built
+            // A minute passed. The model stays as it is: the view shown again after it words its
+            // times with the time of this message
             // (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
             .minute => {},
         }
@@ -926,14 +926,16 @@ pub const App = struct {
         return texts.doing(op, call.effect);
     }
 
+    /// The view model of `view`, which words its times as of `now`, the time of the message.
     pub fn viewModel(
         app: *const App,
         a: Allocator,
         comptime view: M.View,
         params: M.ViewParamsOf(view),
         running: []const Running,
+        now: i64,
     ) M.ViewModelOf(view) {
-        return view_models.of(a, view, params, app, running);
+        return view_models.of(a, view, params, app, running, now);
     }
 
     /// What the rows of the diff of a file of `of` say of the next commit: whether it includes
@@ -962,7 +964,7 @@ pub const App = struct {
     /// A window of a long list: the commits the history lists, those loaded
     /// so far or those of the comparison's tab, or the rows of the diff that
     /// is shown, in the view of its kind. The view model says how many there
-    /// are.
+    /// are. A commit's byline says how long before `now` it was written.
     pub fn slice(
         app: *const App,
         a: Allocator,
@@ -971,11 +973,12 @@ pub const App = struct {
         _: M.ViewParamsOf(view),
         offset: usize,
         limit: usize,
+        now: i64,
     ) ?[]const M.ItemOf(list) {
         switch (list) {
             .commits => {
                 if (view != .HistoryView) return null;
-                return view_models.listed(a, app, offset, offset +| limit);
+                return view_models.listed(a, app, offset, offset +| limit, now);
             },
             .diffLines => {
                 const of: FileOf = switch (view) {

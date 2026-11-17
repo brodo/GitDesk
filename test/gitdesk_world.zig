@@ -60,7 +60,8 @@ const Stash = struct {
 };
 
 /// Who wrote a commit of the fake, and when: 2026-11-17 14:03 +0100. Those made in the app have
-/// the name and email of the identity, if there is one.
+/// the name and email of the identity, if there is one, and the time of the message they were
+/// made at.
 const author: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794920580, .offset = 60 };
 
 /// Who wrote some commits of the history, and those made in a terminal: 2026-11-16 09:30 -0500.
@@ -144,6 +145,10 @@ pub const Repo = struct {
     read_at: ?u64 = 0,
     /// `disturb` changed it since a run of `Folder.Watch` on it last started `ReadChanges`.
     changed_outside: bool = false,
+    /// When it was last fetched, as git keeps it in the time `FETCH_HEAD` was written: seconds
+    /// since 1970-01-01 00:00 UTC; null for never. A fetch and a pull write it, in the app or
+    /// outside it; a clone and a push don't.
+    fetched: ?i64 = null,
 };
 
 const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
@@ -193,6 +198,10 @@ pub const World = struct {
     version: u64 = 0,
     /// Why the effect that runs failed.
     cause: []const u8 = "",
+    /// The time of the message the runtime handles, in milliseconds since 1970-01-01 00:00 UTC,
+    /// which `Core` sets before the world acts: when a fetch or a commit made now is made. Until
+    /// then, the time Ada wrote her commits.
+    now: i64,
 
     const Failed = error{ Failed, Rejected };
     const Error = Failed || Allocator.Error;
@@ -200,7 +209,7 @@ pub const World = struct {
     /// The ordinary state: two repositories, both known, the first with a
     /// history long enough to page. `begin` replaces it with the state of a seed.
     pub fn init(gpa: Allocator, app: *App) !World {
-        var world: World = .{ .arena = .init(gpa), .app = app };
+        var world: World = .{ .arena = .init(gpa), .app = app, .now = author.time * std.time.ms_per_s };
         errdefer world.arena.deinit();
         _ = try world.ordinary();
         return world;
@@ -212,7 +221,8 @@ pub const World = struct {
         var arena = world.arena;
         const app = world.app;
         _ = arena.reset(.free_all);
-        world.* = .{ .arena = arena, .app = app, .seed = seed };
+        // The commits of the state it starts in were made when Ada wrote hers.
+        world.* = .{ .arena = arena, .app = app, .seed = seed, .now = author.time * std.time.ms_per_s };
         const first = try world.ordinary();
         // One session in three starts in the ordinary state.
         var prng: std.Random.DefaultPrng = .init(seed);
@@ -236,6 +246,8 @@ pub const World = struct {
                 .author = if (n % 3 == 1) other_author else author,
             });
         }
+        // It was last fetched when Grace wrote her commits.
+        first.fetched = other_author.time;
         const other = try world.add("/work/other", true);
         try world.known.appendSlice(world.w(), &.{ first.path, other.path });
         world.current = first.path;
@@ -642,6 +654,7 @@ pub const World = struct {
             .ahead = repo.ahead,
             .behind = repo.behind,
             .unpushedTags = repo.unpushed_tags,
+            .lastFetched = repo.fetched,
             .changes = try a.dupe(t.Change, repo.changes.items),
             .stash = repo.stashes.items.len != 0,
             .stashFiles = if (newestStash(repo)) |s| try a.dupe(t.Change, s.files.items) else &.{},
@@ -685,17 +698,18 @@ pub const World = struct {
     }
 
     fn record(world: *World, repo: *Repo, summary: []const u8, committed: []const t.Change) !void {
+        const who = mainOf(repo).local_identity orelse world.identity;
         const made: Commit = .{
             .sha = try world.sha(),
             .summary = try world.w().dupe(u8, summary),
             .pushed = false,
             .files = try world.w().dupe(t.Change, committed),
-            .author = if (mainOf(repo).local_identity orelse world.identity) |who| .{
-                .name = who.name,
-                .email = who.email,
-                .time = author.time,
+            .author = .{
+                .name = if (who) |identity| identity.name else author.name,
+                .email = if (who) |identity| identity.email else author.email,
+                .time = world.seconds(),
                 .offset = author.offset,
-            } else author,
+            },
         };
         try repo.commits.insert(world.w(), 0, made);
         repo.ahead += 1;
@@ -1163,12 +1177,12 @@ pub const World = struct {
             },
 
             // ---- the remote ----
-            .@"Git.Fetch" => fetch(try world.subjectRepo(subject)),
+            .@"Git.Fetch" => world.fetchNow(try world.subjectRepo(subject)),
             .@"Git.Pull" => {
                 const repo = try world.subjectRepo(subject);
                 if (!repo.remote) return world.fail("{s} has no remote", .{repo.path});
                 try world.atRest(repo);
-                fetch(repo);
+                world.fetchNow(repo);
                 // What the remote has is merged, and the merge may stop at a conflict.
                 if (repo.behind != 0 and world.conflicts(repo, effect, request.branch)) {
                     repo.pulling = true;
@@ -1586,6 +1600,18 @@ pub const World = struct {
         repo.remote_ahead = 0;
     }
 
+    /// `repo` fetches from its remote now, which writes its `FETCH_HEAD`.
+    fn fetchNow(world: *const World, repo: *Repo) void {
+        fetch(repo);
+        if (repo.remote) repo.fetched = world.seconds();
+    }
+
+    /// The time of the message the runtime handles, in seconds since 1970-01-01 00:00 UTC, as git
+    /// keeps a time.
+    fn seconds(world: *const World) i64 {
+        return @divFloor(world.now, std.time.ms_per_s);
+    }
+
     /// The branch `branch` of `repo`, which lives as long as the world, is pushed to the remote
     /// and has its upstream there.
     fn publish(a: Allocator, repo: *Repo, branch: []const u8) !void {
@@ -1890,10 +1916,10 @@ pub const World = struct {
                 const taken_back = repo.changes.items[random.uintLessThan(usize, repo.changes.items.len)];
                 unchange(repo, taken_back.path);
             },
-            // Someone pushes to the remote, and a fetch sees it.
+            // Someone pushes to the remote, and a fetch in a terminal sees it.
             3 => if (repo.remote) {
                 repo.remote_ahead += 1;
-                if (random.boolean()) fetch(repo);
+                if (random.boolean()) world.fetchNow(repo);
             },
             // The last commit is written again, though the remote has it.
             4 => if (resting and repo.remote and repo.commits.items[0].pushed) {
@@ -1914,7 +1940,9 @@ pub const World = struct {
             // A commit is made, or the newest ones get the tags of a release.
             8 => if (resting) {
                 try world.record(repo, "Commit from a terminal", &.{.{ .path = "notes.txt", .kind = .modified }});
-                repo.commits.items[0].author = other_author;
+                repo.commits.items[0].author.name = other_author.name;
+                repo.commits.items[0].author.email = other_author.email;
+                repo.commits.items[0].author.offset = other_author.offset;
             },
             9 => for (repo.commits.items[0..@min(8, repo.commits.items.len)]) |*c| {
                 if (c.tags.items.len != 0 or random.boolean()) continue;
@@ -2037,6 +2065,7 @@ pub const World = struct {
         // A shell's busy overlay says what the event says a call is doing.
         for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
+        try checkTimes(shown, app.st(), world.now, problems);
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;
@@ -2058,7 +2087,8 @@ pub const World = struct {
         }
         const fresh = try world.status(problems.arena, theirs);
         const converged = .{
-            "branch", "branches", "changes", "stash", "stashFiles", "operation", "conflicts", "ahead", "behind",
+            "branch",    "branches", "changes", "stash",       "stashFiles", "operation",
+            "conflicts", "ahead",    "behind",  "lastFetched",
         };
         inline for (converged) |field| {
             if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(
@@ -2068,6 +2098,89 @@ pub const World = struct {
         }
     }
 };
+
+/// A time is worded by how long before the time of the message it was
+/// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md): each row of the history shown says
+/// how long ago its commit was written, and the remote's button when `status` was last fetched,
+/// as of `now`, in milliseconds.
+fn checkTimes(shown: *const Rt.Shown, status: t.Status, now: i64, problems: *uim.sim.Problems) !void {
+    switch (shown.view_model) {
+        inline else => |model| {
+            const Model = @TypeOf(model);
+            if (comptime @typeInfo(Model) != .@"struct") return;
+            if (comptime @hasField(Model, "remote") and @FieldType(Model, "remote") == t.RemoteButton) {
+                const said = model.remote.fetched;
+                if (said == null and status.remote)
+                    try problems.add("the remote's button doesn't say when the repository was fetched", .{});
+                if (said != null and !status.remote)
+                    try problems.add("the remote's button says {s}, without a remote", .{said.?});
+                if (said) |words| if (!fetchedAgrees(words, status.lastFetched, now))
+                    try problems.add("the remote's button says {s}, fetched at {?d} s, at {d} ms", .{
+                        words, status.lastFetched, now,
+                    });
+            }
+            if (comptime Model == t.HistoryModel) {
+                const list = model.commits orelse return;
+                for (list.items) |commit| {
+                    const who = commit.author orelse continue;
+                    const byline = commit.byline orelse
+                        return problems.add("{s} has an author and no byline", .{commit.sha});
+                    const prefix = try problems.arena.print("{s} \u{00b7} ", .{who.name});
+                    if (!std.mem.startsWith(u8, byline, prefix) or !agesAgree(byline[prefix.len..], who.time, now))
+                        try problems.add("{s} says {s}, written at {d} s, at {d} ms", .{
+                            commit.sha, byline, who.time, now,
+                        });
+                }
+            }
+        },
+    }
+}
+
+/// Whether the words of the remote's button say what `fetched` is as of `now`.
+fn fetchedAgrees(words: []const u8, fetched: ?i64, now: i64) bool {
+    const at = fetched orelse return eql(words, "Never fetched");
+    const lead = "Last fetched ";
+    if (!std.mem.startsWith(u8, words, lead)) return false;
+    const rest = words[lead.len..];
+    // From seven days on, the date in UTC.
+    if (std.mem.endsWith(u8, rest, " UTC")) {
+        const date = rest[0 .. rest.len - " UTC".len];
+        return isDate(date) and agesAgree(date, at, now);
+    }
+    return !isDate(rest) and agesAgree(rest, at, now);
+}
+
+/// Whether `words` say how long before `now` (milliseconds) the time `at` (seconds) was: "just now"
+/// under a minute and for a time after `now`, whole minutes, hours or days counted down below
+/// seven days, and a date from then on.
+fn agesAgree(words: []const u8, at: i64, now: i64) bool {
+    const past = now -| at *| std.time.ms_per_s;
+    if (eql(words, "just now")) return past < std.time.ms_per_min;
+    if (isDate(words)) return past >= std.time.ms_per_week;
+    var parts = std.mem.splitScalar(u8, words, ' ');
+    const count = std.fmt.parseInt(u32, parts.next() orelse return false, 10) catch return false;
+    const unit = parts.next() orelse return false;
+    if (!eql(parts.next() orelse return false, "ago") or parts.next() != null) return false;
+    const units = [_]struct { []const u8, []const u8, i64, u32 }{
+        .{ "minute", "minutes", std.time.ms_per_min, 59 },
+        .{ "hour", "hours", std.time.ms_per_hour, 23 },
+        .{ "day", "days", std.time.ms_per_day, 6 },
+    };
+    for (units) |u| {
+        const one, const more, const length, const most = u;
+        if (!eql(unit, if (count == 1) one else more)) continue;
+        const n: i64 = count;
+        return count >= 1 and count <= most and past >= n * length and past < (n + 1) * length;
+    }
+    return false;
+}
+
+/// Whether `words` are a date as a row says it: "2026-11-17 14:03".
+fn isDate(words: []const u8) bool {
+    if (words.len < 16) return false;
+    const shape = words[words.len - 16 ..];
+    return shape[4] == '-' and shape[7] == '-' and shape[10] == ' ' and shape[13] == ':';
+}
 
 /// The changes of `repo` that the line `pattern` of its `.gitignore` leaves out are no changes.
 fn unignored(repo: *Repo, pattern: []const u8) void {
@@ -2181,6 +2294,7 @@ pub const Core = struct {
     }
 
     pub fn execute(core: *Core, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
+        core.git.now = core.runtime.time;
         return core.git.execute(a, effect, job);
     }
 
@@ -2199,6 +2313,7 @@ pub const Core = struct {
     }
 
     pub fn disturb(core: *Core, a: Allocator, random: std.Random) !?M.Notification {
+        core.git.now = core.runtime.time;
         return core.git.disturb(a, random);
     }
 
@@ -2209,10 +2324,12 @@ pub const Core = struct {
         request: M.SourceRequestOf(source),
         random: std.Random,
     ) !?S.Posted {
+        core.git.now = core.runtime.time;
         return core.git.post(a, source, request, random);
     }
 
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
+        core.git.now = sim.now();
         return core.git.check(sim.quiet(), shown, problems);
     }
 };
