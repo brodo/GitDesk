@@ -70,8 +70,19 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             .repository = dupe(a, p.repository),
             .alias = dupe(a, std.mem.trim(u8, formValues(.CreateAliasDialog, app).alias orelse "", " ")),
         },
-        .@"Op.SwitchRepository" => .{ .repository = dupe(a, p.repository) },
-        .@"Op.SwitchWorktree", .@"Op.RemoveWorktree" => .{ .worktree = dupe(a, p.worktree) },
+        // A repository opens with the worktree it had open
+        // (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+        .@"Op.SwitchRepository" => .{
+            .repository = dupe(a, p.repository),
+            .worktree = if (app.openWorktreeOf(p.repository)) |open| dupe(a, open) else null,
+        },
+        // The worktree opens in place of the current repository's folder; its own folder is no other.
+        .@"Op.SwitchWorktree" => worktree: {
+            const repository = app.current.get() orelse return invalid(op, "no repository is open");
+            const own = std.mem.eql(u8, p.worktree, repository);
+            break :worktree .{ .repository = dupe(a, repository), .worktree = if (own) null else dupe(a, p.worktree) };
+        },
+        .@"Op.RemoveWorktree" => .{ .worktree = dupe(a, p.worktree) },
         .@"Op.AddWorktree" => worktree: {
             const v = formValues(.AddWorktreeDialog, app);
             break :worktree .{
@@ -225,12 +236,8 @@ fn head(app: *const App) ?[]const u8 {
 
 /// The tags of the commit `sha`, or of the commit of the open CommitContextMenu; null if it has none.
 fn tagsOf(a: Allocator, app: *const App, sha: ?[]const u8) ?[]const []const u8 {
-    const wanted = sha orelse app.selection.commit.get() orelse return null;
-    for (app.loadedCommits()) |known| {
-        if (!core.eql(known.sha, wanted)) continue;
-        return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
-    }
-    return null;
+    const known = app.commitOf(sha orelse app.selection.commit.get() orelse return null) orelse return null;
+    return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
 }
 
 /// The repository that is current once `removed` is forgotten: the current
@@ -271,6 +278,7 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
             .@"repository.showInFinder" => .{ .target = .fileManager },
             .@"repository.openInTerminal", .@"error.openInTerminal" => .{ .target = .terminal },
             .@"repository.openWith" => .{ .target = .chooser },
+            .@"worktree.showInFinder" => .{ .target = .fileManager },
             .@"file.openInEditor" => .{ .target = .editor, .file = true },
             .@"file.reveal" => .{ .target = .fileManager, .file = true },
             .@"file.openDefault" => .{ .target = .defaultProgram, .file = true },
@@ -301,7 +309,8 @@ fn external(
         .help => return .{ .request = .{ .help = p.topic orelse return invalid(op, "no help topic is named") } },
         .gitConfig => return .{ .request = .gitConfig },
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
-            const repository = p.repository orelse app.current.get() orelse
+            // The repository or the worktree the params name, else the working tree that is open.
+            const repository = p.repository orelse p.worktree orelse app.workTree() orelse
                 return invalid(op, "no repository is open");
             const path = if (opened.file)
                 must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
@@ -315,17 +324,19 @@ fn external(
 /// What a copy action puts on the clipboard.
 fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipboard")) []const u8 {
     const p = call.params;
+    // A repository is named as the list names it; its path and a file's are of the working tree open.
     const repository = p.repository orelse app.current.get() orelse "";
+    const tree = p.repository orelse app.workTree() orelse "";
     return dupe(a, switch (call.action) {
         .@"repository.copyName" => app.repositoryName(repository),
-        .@"repository.copyPath" => repository,
+        .@"repository.copyPath" => tree,
         .@"branch.copyName" => p.branch orelse app.st().branch,
         .@"commit.copySha" => p.sha orelse "",
         .@"commit.copyTag" => if (app.selectedCommit()) |selected|
             must(std.mem.join(a, ", ", selected.tags))
         else
             "",
-        .@"file.copyPath" => must(a.print("{s}/{s}", .{ repository, p.path orelse "" })),
+        .@"file.copyPath" => must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),
         .@"file.copyRelativePath" => p.path orelse "",
         .@"diff.copy" => p.text orelse "",
     });

@@ -49,15 +49,23 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     var refs_read = io.async(Run.outAlone, .{ r.*, &refs_args });
     var remotes_read = io.async(Run.outAlone, .{ r.*, &remote_args });
     var paths_read = io.async(Run.outAlone, .{ r.*, &operation_args });
+    var worktrees_read = io.async(Run.outAlone, .{ r.*, &worktree_args });
     const tree_out = tree_read.await(io);
     const refs_out = refs_read.await(io);
     const remotes_out = remotes_read.await(io);
     const paths_out = paths_read.await(io);
+    const worktrees_out = worktrees_read.await(io);
 
     const tree = try parseStatus(a, try tree_out.take(r));
     const refs = try parseRefs(a, try refs_out.take(r));
     const remotes = try remotes_out.take(r);
-    const kept = try waitingAt(r, try paths_out.take(r));
+    const paths = try paths_out.take(r);
+    const kept = try waitingAt(r, paths);
+    // The worktree the status is read in is named as the status names it, which may differ from
+    // git's name of it by a link on the way.
+    var lines = std.mem.splitBackwardsScalar(u8, std.mem.trimEnd(u8, paths, "\r\n"), '\n');
+    const top = std.mem.trimEnd(u8, lines.first(), "\r");
+    const worktrees = try parseWorktrees(a, try worktrees_out.take(r), top, repository);
     const in_progress: ?t.Operation = if (kept) |w|
         w.operation()
     else if (tree.conflicts.len != 0) .conflictsLeft else null;
@@ -96,7 +104,57 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
         .conflicts = tree.conflicts,
         .commits = history.commits,
         .totalCommits = history.total,
+        .worktrees = worktrees,
     };
+}
+
+// ---- the worktrees: git worktree list --porcelain -z ----
+
+/// Reads the output of `git worktree list --porcelain -z`: a record per worktree of NUL-ended
+/// lines, `worktree <path>`, `HEAD <sha>`, `branch refs/heads/<name>` or `detached`, and `locked`
+/// and `prunable` with a reason or without, which an empty line ends. The main worktree is the
+/// first; a bare repository is no worktree. The path `top` is named `named`. A HEAD of zeros is a
+/// branch without a commit.
+pub fn parseWorktrees(
+    a: Allocator,
+    text: []const u8,
+    top: []const u8,
+    named: []const u8,
+) Allocator.Error![]const t.WorktreeInfo {
+    var out: std.ArrayList(t.WorktreeInfo) = .empty;
+    var record: ?t.WorktreeInfo = null;
+    var bare = false;
+    var records: usize = 0;
+    var fields = std.mem.splitScalar(u8, text, 0);
+    while (fields.next()) |field| {
+        if (field.len == 0) {
+            if (record) |done| if (!bare) try out.append(a, done);
+            record = null;
+            bare = false;
+            continue;
+        }
+        if (cut(field, "worktree ")) |path| {
+            if (record) |done| if (!bare) try out.append(a, done);
+            bare = false;
+            records += 1;
+            record = .{ .path = if (std.mem.eql(u8, path, top)) named else path, .main = records == 1 };
+            continue;
+        }
+        const w = if (record) |*held| held else continue;
+        if (cut(field, "HEAD ")) |sha| {
+            w.head = if (std.mem.trimStart(u8, sha, "0").len == 0) null else sha;
+        } else if (cut(field, "branch ")) |ref| {
+            w.branch = cut(ref, "refs/heads/") orelse ref;
+        } else if (std.mem.eql(u8, field, "bare")) {
+            bare = true;
+        } else if (std.mem.eql(u8, field, "locked") or cut(field, "locked ") != null) {
+            w.locked = true;
+        } else if (std.mem.eql(u8, field, "prunable") or cut(field, "prunable ") != null) {
+            w.prunable = true;
+        }
+    }
+    if (record) |done| if (!bare) try out.append(a, done);
+    return out.items;
 }
 
 /// The default branch of the repository `r` runs in, as a snapshot names it.
@@ -368,7 +426,12 @@ const operation_args = [_][]const u8{
     "SQUASH_MSG",
     "--git-path",
     "sequencer/todo",
+    // Last, the top of the working tree, as `git worktree list` names it.
+    "--show-toplevel",
 };
+
+/// The worktrees of the repository, a record of NUL-ended lines each, which an empty line ends.
+const worktree_args = [_][]const u8{ "worktree", "list", "--porcelain", "-z" };
 
 /// What waits to be continued in the repository `r` runs in, if git keeps
 /// anything.
@@ -423,7 +486,9 @@ pub const History = struct {
     /// A record of `fields` fields for each commit, each ended by NUL with `-z`: no message can
     /// hold one. The parents are their shas with a space between them. The date is raw, the
     /// seconds and the time zone.
-    const format = "--format=%H%x00%P%x00%an%x00%ae%x00%ad%x00%s%x00%D%x00%b";
+    pub const format = "--format=" ++ fields_format;
+    /// The fields of `format` without the option: a command may put a field of its own in front.
+    pub const fields_format = "%H%x00%P%x00%an%x00%ae%x00%ad%x00%s%x00%D%x00%b";
     const fields = 8;
 
     /// `limit` commits of the history of `tip` after its first `offset`:
@@ -463,7 +528,7 @@ pub const History = struct {
     /// reachable from, and walks only the commits newer than the oldest one
     /// it is asked about, so the cost grows with the page and not with the
     /// commits that are unpushed.
-    fn markPushed(r: *Run, commits: []t.CommitInfo) git.Error!void {
+    pub fn markPushed(r: *Run, commits: []t.CommitInfo) git.Error!void {
         const a = r.arena;
         const args = try a.alloc([]const u8, commits.len + 2);
         args[0] = "name-rev";
@@ -657,6 +722,30 @@ test "a log record has a sha, an author, a summary, the tags and the description
     try expectEqual(0, commits[1].tags.len);
     try expectEqual(60, commits[1].author.?.offset);
     try expectEqual(null, commits[1].description);
+}
+
+test "the worktrees are the main one, then the linked ones, with what each has checked out" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = "worktree /private/r/m\x00HEAD c7d07562eb\x00branch refs/heads/main\x00\x00" ++
+        "worktree /private/r/d\x00HEAD c7d07562eb\x00detached\x00locked x y\x00\x00" ++
+        "worktree /private/r/w\x00HEAD 0000000000\x00branch refs/heads/new\x00prunable gone\x00\x00";
+    const listed = try parseWorktrees(a, text, "/private/r/w", "/r/w");
+    try std.testing.expectEqual(3, listed.len);
+    try std.testing.expect(listed[0].main and !listed[1].main and !listed[2].main);
+    try std.testing.expectEqualStrings("main", listed[0].branch.?);
+    try std.testing.expectEqualStrings("c7d07562eb", listed[0].head.?);
+    try std.testing.expectEqual(null, listed[1].branch);
+    try std.testing.expect(listed[1].locked and !listed[1].prunable);
+    // The one read is named as the status names it; a branch without a commit has no head.
+    try std.testing.expectEqualStrings("/r/w", listed[2].path);
+    try std.testing.expectEqual(null, listed[2].head);
+    try std.testing.expect(listed[2].prunable);
+    // A bare repository is no worktree, and the first one is still the main one.
+    const bare = try parseWorktrees(a, "worktree /r/b.git\x00bare\x00\x00worktree /r/x\x00detached\x00\x00", "", "");
+    try std.testing.expectEqual(1, bare.len);
+    try std.testing.expect(!bare[0].main);
 }
 
 test "a date that is not raw has no author" {

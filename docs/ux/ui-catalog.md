@@ -69,7 +69,10 @@ by dragging.
   - Actions: `repositoryList.toggle`
 - `WorktreeButton`
   - Kind: toolbar drop-down
-  - Content and states: Caption "Current Worktree", worktree folder name, folder icon
+  - Content and states: Caption "Current Worktree" (`GD_TEXT_current_worktree`), the name of the
+    worktree's folder, folder icon. The model of each main view names the worktree open as
+    `worktree`, null while the repository has no linked worktree, and the button is not shown
+    ([ADR 0117](../adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md))
   - Actions: `worktreeList.toggle`
 - `BranchButton`
   - Kind: toolbar drop-down
@@ -219,7 +222,22 @@ GitHub Desktop shows the same menu for the default branch.
 `WorktreeFilterField`, `NewWorktreeButton` (`worktree.new.open`), group header "Main Worktree" or
 "Linked Worktrees"†, and `WorktreeRow` (check mark, folder name, checked-out branch on the right)
 → `worktree.select`, `worktree.contextMenu`†. The context menu holds *Remove…*
-(`worktree.remove`), which leads to `ConfirmRemoveWorktreeDialog`.
+(`worktree.remove`), which leads to `ConfirmRemoveWorktreeDialog`, and *Show in Finder*
+(`worktree.showInFinder`, the platform's words), which opens the worktree's folder.
+
+`worktree.select` opens the worktree in place of the repository's folder: the calls act on it,
+the views show it, and the repository keeps it open across a switch and a restart; the main
+worktree is the repository's own folder
+([ADR 0115](../adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)). The list's
+model, `WorktreeListModel`, has the name of the worktree open and a `WorktreeItem` per worktree,
+the main one first: its `path` as its `folder` and `name`, its `branch`, what it has checked out in
+words (`checkedOut`, "Detached at 4e99f16"), and whether it is `current`, the `main` one,
+`locked`, `prunable` (its folder is gone) and `removable`. *Remove…* is offered for a linked
+worktree that is not the one open (`selection.worktreeRemovable`). The groups, the marks and the
+items are texts of the machine (`GD_TEXT_main_worktree`, `GD_TEXT_linked_worktrees`,
+`GD_TEXT_locked`, `GD_TEXT_folder_missing`, `GD_TEXT_new_worktree_ellipsis`,
+`GD_TEXT_remove_ellipsis`)
+([ADR 0117](../adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)).
 
 ## 5. Changes tab
 
@@ -411,19 +429,27 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
 - `CompareBranchField`
   - Kind: search field
   - Notes: Placeholder "Select Branch to Compare…" ("No Branches to Compare" when there is only one
-    branch). Focus opens `CompareBranchList` (groups as in the branch list, each row with `0 ↓ 3 ↑`
-    counts)
+    branch), the model's `compare.placeholder`. Focus opens `CompareBranchList` (groups as in the
+    branch list), the model's `compare.branches`: every branch but the current one, as the branch
+    list has them. GitHub Desktop shows `0 ↓ 3 ↑` counts on each row; GitDesk counts only the
+    branch compared
   - Actions: `compare.branch.select`, `compare.clear` (✕)
 - `CompareTabs`
   - Kind: segmented control
-  - Notes: *Behind (n)* / *Ahead (n)*, shown while comparing
+  - Notes: *Behind (n)* / *Ahead (n)*, shown while comparing: `compare.behindLabel`,
+    `compare.aheadLabel`; the tab shown is `compare.tab`
   - Actions: `compare.tab.behind`, `compare.tab.ahead`
 - `CompareEmptyState`
   - Kind: text
-  - Notes: "Your branch is up to date with the compared branch (main)"
+  - Notes: "Your branch is up to date with the compared branch (main)" on the behind tab, "The
+    compared branch (main) is up to date with your branch" on the ahead tab: `compare.empty`,
+    while the tab lists no commit
 - `CommitList`
   - Kind: list
-  - Notes: Multi-select with ⇧/⌘†. Supports drag and drop for reorder, squash and cherry-pick†
+  - Notes: Multi-select with ⇧/⌘†. Supports drag and drop for reorder, squash and cherry-pick†.
+    While a comparison is shown it lists the commits of its tab, which are selected and show
+    their details as those of the history do
+    ([ADR 0116](../adr/0116-a-comparison-lists-its-commits-as-the-history-does.md))
   - Actions: `commit.select`, `commit.contextMenu`, `commit.drag`
 - `CommitRow`
   - Kind: row
@@ -439,7 +465,11 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     ([ADR 0108](../adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md))
 - `CompareMergeButton`
   - Kind: split button
-  - Notes: Footer while comparing: "Create a merge commit ▾"
+  - Notes: Footer while comparing: "Create a merge commit ▾", the strategy picked
+    (`compare.mergeButton`, `MergeStrategy.text`), and what it does: "This will merge 2 commits
+    from feature-x into main" (`compare.mergeStatus`). `compare.merge` is offered while the
+    compared branch has commits the current one hasn't; once the merge is done the comparison is
+    read again. `MergeStrategyMenu` has a `MergeStrategyModel`: each strategy, and the one picked
   - Actions: `compare.merge`, `mergeStrategyMenu.open`
 
 `CommitContextMenu` (items are enabled according to the commit state):
@@ -559,7 +589,9 @@ the model section 7.4 names.
     trash of the platform, so the shell words it
 - `AddWorktreeDialog`
   - Title: Add Worktree
-  - Fields / widgets: Worktree Name, Local Path + *Choose…*, Branch Name (combo)
+  - Fields / widgets: Worktree Name, Local Path + *Choose…*, Branch Name (combo of the branches no
+    worktree has checked out, `FormDialogModel.branches`; one a worktree has is refused: "Checked
+    out in /r/demo-review")
   - Primary: Create Worktree
 
 ### 7.2 Branch, merge and rebase
@@ -861,8 +893,9 @@ conventions on top of it:
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
     canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasRemote}`
-  * `selection.{file, diffOf, diffCanExpand, diffSelectable, commitIsHead, commitPushed, commitHasTag}`
-  * `history.comparing`
+  * `selection.{file, diffOf, diffCanExpand, diffSelectable, commitIsHead, commitPushed, commitHasTag,
+    commitRewritable, worktreeRemovable}`
+  * `history.{comparing, hasMore, compareBehind}`
   * `settings.{prompts.*, branchSwitchBehavior}`
   * `forms.<FormId>`
 * **Numbers.** A count, a line number and a page offset are `u32`,

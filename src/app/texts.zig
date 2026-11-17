@@ -569,6 +569,57 @@ pub fn remoteMenu(a: Allocator, remote: ?[]const u8) struct { t.MenuItem, t.Menu
     };
 }
 
+/// What the field that picks a branch to compare with says while none is picked.
+pub const select_branch_to_compare = "Select Branch to Compare\u{2026}";
+/// What it says where there is no branch but the current one.
+pub const no_branches_to_compare = "No Branches to Compare";
+
+/// A tab of a comparison with the number of its commits: "Ahead (1)", "Behind (2)".
+pub fn compareTab(a: Allocator, tab: t.CompareTab, count: usize) []const u8 {
+    return must(a.print("{s} ({d})", .{ if (tab == .ahead) "Ahead" else "Behind", count }));
+}
+
+/// What the tab `tab` of the comparison with `branch` says while it lists no commit.
+pub fn compareEmpty(a: Allocator, tab: t.CompareTab, branch: []const u8) []const u8 {
+    return switch (tab) {
+        .behind => must(a.print("Your branch is up to date with the compared branch ({s})", .{branch})),
+        .ahead => must(a.print("The compared branch ({s}) is up to date with your branch", .{branch})),
+    };
+}
+
+/// What the comparison's button does by `strategy`: bring the `behind` commits of `branch` into
+/// `current`, which has `ahead` commits `branch` hasn't.
+pub fn compareMerge(
+    a: Allocator,
+    strategy: t.MergeStrategy,
+    behind: usize,
+    ahead: usize,
+    branch: []const u8,
+    current: []const u8,
+) []const u8 {
+    const commits = plural(behind, "commit", "commits");
+    return switch (strategy) {
+        .merge => must(a.print("This will merge {d} {s} from {s} into {s}", .{ behind, commits, branch, current })),
+        .squash => must(a.print("This will squash {d} {s} from {s} into one commit on {s}", .{
+            behind, commits, branch, current,
+        })),
+        .rebase => if (ahead == 0)
+            must(a.print("This will move {s} up to {s}", .{ current, branch }))
+        else
+            must(a.print("This will update {s} by applying its {d} {s} on top of {s}", .{
+                current, ahead, plural(ahead, "commit", "commits"), branch,
+            })),
+    };
+}
+
+/// What a worktree has checked out: its branch, or the commit `head` without one, by the first
+/// characters of its sha: "Detached at 4e99f16".
+pub fn checkedOut(a: Allocator, branch: ?[]const u8, head: ?[]const u8) []const u8 {
+    if (branch) |name| return name;
+    const sha = head orelse return "Detached";
+    return must(a.print("Detached at {s}", .{sha[0..@min(sha.len, 7)]}));
+}
+
 /// How many commits a history has: "1 commit", "70 commits".
 pub fn commitCount(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} {s}", .{ count, plural(count, "commit", "commits") }));
@@ -715,6 +766,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
         .@"Op.CreateRepository",
         .@"Op.CloneRepository",
         .@"Op.SwitchRepository",
+        .@"Op.SwitchWorktree",
         .@"Op.LoadDiff",
         .@"Op.LoadHistory",
         .@"Op.LoadCompare",
@@ -731,6 +783,9 @@ pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
         .@"Op.CreateRepository" => "Creating the repository\u{2026}",
         .@"Op.CloneRepository" => "Cloning\u{2026}",
         .@"Op.SwitchRepository" => "Opening the repository\u{2026}",
+        .@"Op.SwitchWorktree" => "Opening the worktree\u{2026}",
+        .@"Op.AddWorktree" => "Adding the worktree\u{2026}",
+        .@"Op.RemoveWorktree" => "Removing the worktree\u{2026}",
         .@"Op.RefreshStatus" => "Reading the changes\u{2026}",
         .@"Op.LoadDiff" => "Loading the diff\u{2026}",
         .@"Op.Fetch" => "Fetching\u{2026}",

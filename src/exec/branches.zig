@@ -77,28 +77,33 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
 }
 
 /// The commits the current branch has that `branch` hasn't, and those
-/// `branch` has that the current one hasn't, each newest first, by their
-/// full shas. A branch without a commit has none of its own. It reads the
-/// commits and takes no lock.
+/// `branch` has that the current one hasn't, each newest first, as the
+/// history reads a commit: its full sha, author, summary, tags, description,
+/// whether it is a merge and whether a branch of a remote has it. A branch
+/// without a commit has none of its own. It reads the commits and takes no lock.
 pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     try work.inSubject();
     const r = &work.run;
-    var ahead: std.ArrayList([]const u8) = .empty;
-    var behind: std.ArrayList([]const u8) = .empty;
-    if (!try changes.hasHead(r)) {
-        var lines = std.mem.tokenizeAny(u8, try r.out(&.{ "rev-list", "--end-of-options", branch }), "\r\n");
-        while (lines.next()) |sha| try behind.append(work.arena, sha);
-        return .{ .ahead = ahead.items, .behind = behind.items };
+    const a = work.arena;
+    // `%m` marks a commit of the left side only, HEAD, with `<`, and one of the right side only with
+    // `>`; without `--left-right`, every commit with `>`.
+    const unborn = !try changes.hasHead(r);
+    const range = if (unborn) branch else try a.print("HEAD...{s}", .{branch});
+    const text = try r.out(&.{
+        "log",              "-z",              "--left-right", "--format=%m" ++ status.History.fields_format,
+        "--date=raw",       "--decorate=full", "--no-color",   "--no-show-signature",
+        "--end-of-options", range,             "--",
+    });
+    const commits = try status.parseLog(a, text);
+    const left = try a.alloc(bool, commits.len);
+    for (commits, left) |*commit, *of_head| {
+        of_head.* = std.mem.startsWith(u8, commit.sha, "<");
+        commit.sha = std.mem.trimStart(u8, commit.sha, "<>-");
     }
-    // `<` marks a commit of the left side only, HEAD; `>` one of the right side only.
-    const range = try work.arena.print("HEAD...{s}", .{branch});
-    const text = try r.out(&.{ "rev-list", "--left-right", "--end-of-options", range });
-    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
-    while (lines.next()) |line| {
-        if (line.len < 2) continue;
-        const side = if (line[0] == '<') &ahead else if (line[0] == '>') &behind else continue;
-        try side.append(work.arena, line[1..]);
-    }
+    if (commits.len != 0) try status.History.markPushed(r, commits);
+    var ahead: std.ArrayList(t.CommitInfo) = .empty;
+    var behind: std.ArrayList(t.CommitInfo) = .empty;
+    for (commits, left) |commit, of_head| try (if (of_head) &ahead else &behind).append(a, commit);
     return .{ .ahead = ahead.items, .behind = behind.items };
 }
 

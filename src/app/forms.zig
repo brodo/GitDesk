@@ -28,6 +28,8 @@ pub const Facts = struct {
     repositories: []const []const u8,
     /// The commits loaded so far, for their tags.
     commits: []const t.CommitInfo,
+    /// The worktrees of the current repository, for the branches they have checked out.
+    worktrees: []const t.WorktreeInfo = &.{},
 };
 
 /// The values of `form`, checked against `facts`: an error and a hint per
@@ -136,6 +138,13 @@ fn check(
             errors.name = required(v.name);
             errors.path = required(v.path);
             errors.branch = required(v.branch);
+            // git checks a branch out in one worktree at a time.
+            if (errors.branch == null) if (checkedOutIn(facts.worktrees, facts.branch, trimmed(v.branch))) |at| {
+                errors.branch = if (at.len == 0)
+                    "Checked out here"
+                else
+                    must(a.print("Checked out in {s}", .{at}));
+            };
         },
         .CreateBranchDialog => refName(a, facts, v, errors, hints, .{ .kind = "branch", .verb = "created" }),
         .RenameBranchDialog => {
@@ -186,6 +195,16 @@ fn branchPick(a: Allocator, facts: Facts, picked: ?[]const u8) ?[]const u8 {
         return must(a.print("Branch {s} no longer exists", .{branch}));
     if (std.mem.eql(u8, branch, facts.branch)) return must(a.print("Already on {s}", .{branch}));
     return null;
+}
+
+/// The worktree that has `branch` checked out, by its path: one of `worktrees`, or the empty path
+/// for the one that is open, whose branch is `current`, where `worktrees` names none. Null where no
+/// worktree has.
+pub fn checkedOutIn(worktrees: []const t.WorktreeInfo, current: []const u8, branch: []const u8) ?[]const u8 {
+    for (worktrees) |worktree| if (worktree.branch) |checked_out| {
+        if (std.mem.eql(u8, checked_out, branch)) return worktree.path;
+    };
+    return if (std.mem.eql(u8, current, branch)) "" else null;
 }
 
 fn taken(a: Allocator, facts: Facts, path: []const u8) ?[]const u8 {

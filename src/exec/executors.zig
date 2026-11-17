@@ -182,7 +182,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
     return switch (effect) {
         .@"State.Read" => repositories.readState(work),
         .@"State.Welcomed" => s.update(io, store.welcomed, .{}),
-        .@"State.Open" => s.update(io, store.open, .{request.repository}),
+        .@"State.Open" => s.update(io, store.open, .{request}),
         .@"State.Forget" => s.update(io, store.forget, .{ request.repository, request.current }),
         .@"State.Rename" => s.update(io, store.rename, .{request}),
         .@"State.ShowDiffs" => s.update(io, store.showDiffs, .{request}),

@@ -23,6 +23,20 @@ fn commits(j: *Journey, newest: u32, oldest: u32) []const t.CommitInfo {
     return out;
 }
 
+/// The commits with the shas `shas`, as a comparison reads them.
+fn listOf(j: *Journey, shas: []const []const u8) []const t.CommitInfo {
+    const a = j.arena.allocator();
+    const out = a.alloc(t.CommitInfo, shas.len) catch @panic("out of memory");
+    for (out, shas) |*commit, sha| commit.* = .{
+        .sha = sha,
+        .summary = a.print("Commit {s}", .{sha}) catch @panic("out of memory"),
+        .pushed = false,
+        .tags = &.{},
+        .author = .{ .name = "Grace Hopper", .email = "grace@example.com", .time = 1794839400, .offset = -300 },
+    };
+    return out;
+}
+
 /// A session in the history of a repository with 70 commits, the first page loaded.
 fn inLongHistory() !*Journey {
     const j = try Journey.start(.{});
@@ -265,38 +279,123 @@ test "a comparison that fails after the user switched away and back ends quietly
 test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }) });
     j.send(.@"branch.compare", {});
     try j.expectView(.HistoryView);
     try expect(!try j.can(.@"compare.merge"));
+    // The branches to compare with are every one but the current, as the branch list has them
+    // (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
+    var compare = (try j.shown()).view_model.HistoryView.compare.?;
+    try expectEqual(2, compare.branches.len);
+    try expectEqualStrings("feature-x", compare.branches[0].name);
+    try expect(compare.branches[0].published and !compare.branches[0].current);
+    try expectEqualStrings("Select Branch to Compare\u{2026}", compare.placeholder);
+    try expectEqual(null, compare.behindLabel);
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const request = try j.request(.@"Op.LoadCompare");
     try expectEqualStrings("feature-x", request.call.params.@"Op.LoadCompare".branch.?);
     try expectEqualStrings("feature-x", request.request.@"Op.LoadCompare".branch.?);
     try expectEqualStrings("feature-x", (try j.step(.@"Op.LoadCompare", .@"Git.Compare")).branch);
-    const compared: t.Compared = .{ .ahead = &.{"b2"}, .behind = &.{ "f1", "f2" } };
+    const compared: t.Compared = .{ .ahead = listOf(j, &.{"b2"}), .behind = listOf(j, &.{ "f1", "f2" }) };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
 
-    var compare = (try j.shown()).view_model.HistoryView.compare.?;
+    var model = (try j.shown()).view_model.HistoryView;
+    compare = model.compare.?;
     try expect(compare.comparing);
     try expectEqualStrings("feature-x", compare.compareBranch.?);
     try expectEqual(.behind, compare.tab);
     try expectEqual(2, compare.behind.len);
+    try expectEqualStrings("Ahead (1)", compare.aheadLabel.?);
+    try expectEqualStrings("Behind (2)", compare.behindLabel.?);
+    try expectEqual(null, compare.empty);
+    try expectEqualStrings("Create a merge commit", compare.mergeButton);
+    try expectEqualStrings("This will merge 2 commits from feature-x into main", compare.mergeStatus.?);
+    // The list holds the commits of the tab, as the history lists its own, with nothing to load.
+    try expectEqual(2, model.commits.?.total);
+    try expectEqualStrings("f1", model.commits.?.items[0].sha);
+    try expectEqualStrings("Grace Hopper \u{00b7} 2026-11-16 09:30", model.commits.?.items[0].byline.?);
+    try expect(!model.commits.?.items[0].rewritable);
+    try expect(!j.state().history.hasMore);
+    try expect(try j.can(.@"compare.merge"));
+    const window = j.app.slice(j.arena.allocator(), .HistoryView, .commits, {}, 1, 10).?;
+    try expectEqualStrings("f2", window[0].sha);
+
+    // A commit of the comparison shows its details and its files, as one of the history does.
+    j.send(.@"commit.select", .{ .shas = &.{"f1"} });
+    const files: t.LoadedDiff = .{ .canExpand = false, .files = &.{.{ .path = "app.js", .kind = .modified }} };
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{}));
+    model = (try j.shown()).view_model.HistoryView;
+    try expectEqualStrings("Commit f1", model.commit.?.summary);
+    try expectEqualStrings("GH", model.commit.?.initials.?);
+    try expectEqualStrings("1 changed file", model.filesLabel.?);
     j.send(.@"compare.tab.ahead", {});
     try expectEqual(0, j.unresolved()); // switching the tab needs no request
-    try expectEqual(.ahead, (try j.shown()).view_model.HistoryView.compare.?.tab);
+    model = (try j.shown()).view_model.HistoryView;
+    try expectEqual(.ahead, model.compare.?.tab);
+    try expectEqualStrings("b2", model.commits.?.items[0].sha);
+    try expect(model.commits.?.items[0].rewritable); // the history has it, and can write it again
 
     j.send(.@"mergeStrategyMenu.open", {});
+    const strategies = (try j.shown()).view_model.MergeStrategyMenu.strategies;
+    try expectEqual(3, strategies.len);
+    try expect(strategies[0].selected and !strategies[2].selected);
+    try expectEqualStrings("Rebase", strategies[2].strategy.text());
     j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
     try j.expectStack(&.{.HistoryView});
+    compare = (try j.shown()).view_model.HistoryView.compare.?;
+    try expectEqualStrings("Rebase", compare.mergeButton);
+    try expectEqualStrings("This will update main by applying its 1 commit on top of feature-x", compare.mergeStatus.?);
     j.send(.@"compare.merge", {});
     const merge = (try j.request(.@"Op.Merge")).request.@"Op.Merge";
     try expectEqualStrings("feature-x", merge.branch);
     try expectEqual(.rebase, merge.strategy);
-    try j.finishWith(.@"Op.Merge", j.status(.{ .ahead = 2 }));
+    // Once the merge is done, the comparison is read again: the branch has nothing left to bring.
+    try j.answer(.@"Op.Merge", .{ .@"Git.Merge" = {} });
+    try j.answer(.@"Op.Merge", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });
+    try expectEqualStrings("feature-x", (try j.step(.@"Op.Merge", .@"Git.Compare")).branch);
+    const merged: t.Compared = .{ .ahead = listOf(j, &.{ "b3", "f2", "f1" }), .behind = &.{} };
+    try j.answer(.@"Op.Merge", .{ .@"Git.Compare" = merged });
+    try j.expectRunning(&.{});
+    j.send(.@"compare.tab.behind", {});
+    compare = (try j.shown()).view_model.HistoryView.compare.?;
+    try expectEqualStrings("Your branch is up to date with the compared branch (feature-x)", compare.empty.?);
+    try expectEqual(null, compare.mergeStatus);
+    try expect(!try j.can(.@"compare.merge"));
+    try expectEqual(0, (try j.shown()).view_model.HistoryView.commits.?.items.len);
 
     j.send(.@"compare.clear", {});
     compare = (try j.shown()).view_model.HistoryView.compare.?;
     try expect(!compare.comparing and compare.compareBranch == null and compare.behind.len == 0);
+    try expectEqual(null, compare.empty);
+}
+
+test "a merge that fails reads no comparison, and a switch of the branch ends it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.compare", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
+    j.send(.@"compare.merge", {});
+    try j.failWith(.@"Op.Merge", .{ .name = .@"Git.Failed", .cause = "refused" }, j.status(.{}));
+    try j.expectRunning(&.{});
+    try expect(j.app.history.comparing); // as it was
+    // The ahead tab of a comparison without commits of its own says so.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"compare.tab.ahead", {});
+    try expectEqualStrings(
+        "The compared branch (feature-x) is up to date with your branch",
+        (try j.shown()).view_model.HistoryView.compare.?.empty.?,
+    );
+    // A status of another branch has nothing of the comparison.
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
+    try expect(!j.app.history.comparing);
+    try expectEqual(null, j.app.history.compare_asked.get());
+    // A repository of one branch has none to compare with.
+    j.notify(.{ .status = j.status(.{ .branch = "main", .branches = &.{"main"} }) });
+    const compare = (try j.shown()).view_model.HistoryView.compare.?;
+    try expectEqual(0, compare.branches.len);
+    try expectEqualStrings("No Branches to Compare", compare.placeholder);
 }
 
 test "a comparison that is still loading doesn't come back after it was cleared" {
@@ -304,7 +403,7 @@ test "a comparison that is still loading doesn't come back after it was cleared"
     defer j.destroy();
     j.send(.@"view.history", {});
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
-    const first: t.Compared = .{ .ahead = &.{}, .behind = &.{"f1"} };
+    const first: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, j.status(.{}));
     j.send(.@"compare.branch.select", .{ .branch = "main" });
     const late_id = try j.idOf(.@"Op.LoadCompare");
@@ -314,7 +413,7 @@ test "a comparison that is still loading doesn't come back after it was cleared"
     try j.expectRunning(&.{});
     try expect(!(try j.shown()).view_model.HistoryView.compare.?.comparing);
     try expect(j.rt.awaits(late_id));
-    const late: t.Compared = .{ .ahead = &.{"x"}, .behind = &.{} };
+    const late: t.Compared = .{ .ahead = listOf(j, &.{"x"}), .behind = &.{} };
     j.resolve(late_id, .{ .result = .{ .@"Git.Compare" = late } });
     try expect(!(try j.shown()).view_model.HistoryView.compare.?.comparing);
     try j.expectRunning(&.{});
@@ -325,13 +424,13 @@ test "a tab picked while a comparison loads leaves the comparison loading" {
     defer j.destroy();
     j.send(.@"view.history", {});
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
-    const first: t.Compared = .{ .ahead = &.{}, .behind = &.{"f1"} };
+    const first: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, j.status(.{}));
     j.send(.@"compare.branch.select", .{ .branch = "main" });
     j.send(.@"compare.tab.ahead", {});
     // The comparison holds both tabs: picking one shows the other at once and loads nothing.
     try expectEqual(.ahead, (try j.shown()).view_model.HistoryView.compare.?.tab);
-    const loaded: t.Compared = .{ .ahead = &.{ "m1", "m2" }, .behind = &.{} };
+    const loaded: t.Compared = .{ .ahead = listOf(j, &.{ "m1", "m2" }), .behind = &.{} };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = loaded }, j.status(.{}));
     const compare = (try j.shown()).view_model.HistoryView.compare.?;
     try expectEqualStrings("main", compare.compareBranch.?);
@@ -349,7 +448,7 @@ test "a comparison that loads while the user switches away and back is not shown
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
     try j.switchTo(journey.demo, j.status(.{}));
     // The switch cleared the comparison: the one that loads was asked for before it.
-    const late: t.Compared = .{ .ahead = &.{}, .behind = &.{"f1"} };
+    const late: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
     j.resolve(id, .{ .result = .{ .@"Git.Compare" = late } });
     j.resolve(id, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
     try expect(!j.app.history.comparing);

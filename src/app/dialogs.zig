@@ -134,6 +134,14 @@ pub fn formDialog(
             .primary = primary,
             .explanation = if (s.remote) null else texts.no_remote,
         },
+        // git checks a branch out in one worktree at a time.
+        .AddWorktreeDialog => free: {
+            var free: std.ArrayList([]const u8) = .empty;
+            for (s.branches) |branch| if (forms.checkedOutIn(s.worktrees, s.branch, branch) == null) {
+                must(free.append(a, branch));
+            };
+            break :free .{ .title = title, .primary = primary, .branches = free.items };
+        },
         else => .{ .title = title, .primary = primary },
     };
 }
@@ -188,17 +196,13 @@ fn head(app: *const App) ?[]const u8 {
     return if (commits.len != 0) commits[0].sha else null;
 }
 
-/// The commit `sha` by its name, with its summary if the history has loaded it.
+/// The commit `sha` by its name, with its summary if the history or the comparison has it.
 fn commitName(a: Allocator, app: *const App, sha: []const u8) []const u8 {
-    for (app.loadedCommits()) |commit| {
-        if (core.eql(commit.sha, sha)) return texts.commitName(a, sha, commit.summary);
-    }
-    return texts.commitName(a, sha, null);
+    return texts.commitName(a, sha, if (app.commitOf(sha)) |commit| commit.summary else null);
 }
 
 /// The tags of the commit `sha`, or of the commit of the open CommitContextMenu.
 fn tagsOf(app: *const App, sha: ?[]const u8) []const []const u8 {
-    const wanted = sha orelse app.selection.commit.get() orelse return &.{};
-    for (app.loadedCommits()) |commit| if (core.eql(commit.sha, wanted)) return commit.tags;
-    return &.{};
+    const commit = app.commitOf(sha orelse app.selection.commit.get() orelse return &.{}) orelse return &.{};
+    return commit.tags;
 }

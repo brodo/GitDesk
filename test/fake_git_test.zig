@@ -382,3 +382,45 @@ test "the worktree that is open is not removed" {
     _ = try s.expectFailure(.@"Git.WorktreeRemove", repo, .{ .worktree = repo });
     try f.fails(.@"Git.WorktreeRemove", .{ .worktree = f.path });
 }
+
+test "a worktree takes a branch no worktree has checked out, the status lists it, and only a linked one is removed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.repo.branches.append(f.arena(), "topic");
+    const fake_tree = "/fake/trees/topic";
+
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
+    // Read in the linked worktree, the status lists both, the main one first, with their branches.
+    const real = try s.status(tree);
+    const faked = try f.world.perform(f.arena(), .@"Git.Status", fake_tree, .{ .repository = fake_tree });
+    for ([_]t.Status{ real, faked }) |listed| {
+        try expectEqual(2, listed.worktrees.len);
+        try expect(listed.worktrees[0].main and !listed.worktrees[1].main);
+        try std.testing.expectEqualStrings("main", listed.worktrees[0].branch.?);
+        try std.testing.expectEqualStrings("topic", listed.worktrees[1].branch.?);
+        try std.testing.expectEqualStrings("topic", listed.branch);
+        try std.testing.expectEqualStrings(listed.repository.?, listed.worktrees[1].path);
+    }
+    // A branch another worktree has checked out is refused, and so is a folder that holds one.
+    _ = try s.expectFailure(.@"Git.WorktreeAdd", repo, .{ .path = try s.path("trees/x"), .branch = "topic" });
+    try f.fails(.@"Git.WorktreeAdd", .{ .path = "/fake/trees/x", .branch = "topic" });
+    _ = try s.expectFailure(.@"Git.WorktreeAdd", repo, .{ .path = try s.path("trees/y"), .branch = "main" });
+    try f.fails(.@"Git.WorktreeAdd", .{ .path = "/fake/trees/y", .branch = "main" });
+    // The main one is not removed from a linked one; a linked one is from the main one.
+    _ = try s.expectFailure(.@"Git.WorktreeRemove", tree, .{ .worktree = repo });
+    try std.testing.expectError(
+        error.Failed,
+        f.world.perform(f.arena(), .@"Git.WorktreeRemove", fake_tree, .{ .worktree = f.path }),
+    );
+    try s.call(.@"Git.WorktreeRemove", repo, .{ .worktree = tree });
+    try f.call(.@"Git.WorktreeRemove", .{ .worktree = fake_tree });
+    try expectEqual(1, (try s.status(repo)).worktrees.len);
+    try expectEqual(1, (try f.status()).worktrees.len);
+}

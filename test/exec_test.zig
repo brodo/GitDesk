@@ -2233,6 +2233,17 @@ test "a worktree is added with a branch checked out, and removed with its change
     try expectEqualStrings("topic", added.branch);
     try expectEqual(0, added.changes.len);
     try expectEqualStrings("a\n", try s.read("trees/topic/a.txt"));
+    // The status lists the worktrees, the main one first; the one it is read in by the path it names.
+    try expectEqual(2, added.worktrees.len);
+    try expect(added.worktrees[0].main and !added.worktrees[1].main);
+    try expect(std.mem.endsWith(u8, added.worktrees[0].path, "/work"));
+    try expectEqualStrings("main", added.worktrees[0].branch.?);
+    try expectEqualStrings(tree, added.worktrees[1].path);
+    try expectEqualStrings("topic", added.worktrees[1].branch.?);
+    try expectEqualStrings(added.commits[0].sha, added.worktrees[1].head.?);
+    const from_main = try s.status(repo);
+    try expectEqualStrings(repo, from_main.worktrees[0].path);
+    try expect(std.mem.endsWith(u8, from_main.worktrees[1].path, "/trees/topic"));
 
     // A branch that is not there, or checked out in another worktree, and a folder that holds something.
     _ = try s.expectFailure(.@"Git.WorktreeAdd", repo, .{ .path = try s.path("trees/x"), .branch = "nowhere" });
@@ -2273,7 +2284,7 @@ test "a comparison lists the commits each branch has that the other hasn't, newe
     const fresh = try s.call(.@"Git.Compare", repo, .{ .branch = "main" });
     try expectEqual(0, fresh.ahead.len);
     try expectEqual(1, fresh.behind.len);
-    try expectEqualStrings(try revParse(s, "work", "main"), fresh.behind[0]);
+    try expectEqualStrings(try revParse(s, "work", "main"), fresh.behind[0].sha);
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
 
     _ = try s.git("work", &.{ "branch", "topic" });
@@ -2282,10 +2293,15 @@ test "a comparison lists the commits each branch has that the other hasn't, newe
     try commitOn(s, "work", "topic", "d.txt", "d\n", "Add d on topic");
     const compared = try s.call(.@"Git.Compare", repo, .{ .branch = "topic" });
     try expectEqual(2, compared.ahead.len);
-    try expectEqualStrings(try revParse(s, "work", "HEAD"), compared.ahead[0]);
-    try expectEqualStrings(try revParse(s, "work", "HEAD~1"), compared.ahead[1]);
+    try expectEqualStrings(try revParse(s, "work", "HEAD"), compared.ahead[0].sha);
+    try expectEqualStrings(try revParse(s, "work", "HEAD~1"), compared.ahead[1].sha);
     try expectEqual(1, compared.behind.len);
-    try expectEqualStrings(try revParse(s, "work", "topic"), compared.behind[0]);
+    try expectEqualStrings(try revParse(s, "work", "topic"), compared.behind[0].sha);
+    // Each commit is read as the history reads it: its summary, its author, whether it is pushed.
+    try expectEqualStrings("Add c", compared.ahead[0].summary);
+    try expectEqualStrings("Add d on topic", compared.behind[0].summary);
+    try expect(compared.behind[0].author != null);
+    try expect(!compared.behind[0].pushed and !compared.behind[0].merge);
 
     const same = try s.call(.@"Git.Compare", repo, .{ .branch = "main" });
     try expectEqual(.{ 0, 0 }, .{ same.ahead.len, same.behind.len });

@@ -34,6 +34,13 @@ const unreached = [_]Point{
     // (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md): the conflicts are viewed
     // from it only once a change from outside stops at a conflict while it is open.
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"conflicts.view" } },
+    // The tag of a commit is copied from the menu of the gutter only while that menu is open over
+    // a diff whose lines can be picked, after the menu of a commit with a tag was opened in the
+    // history.
+    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
+    // A commit confirmed under the dialog that warns of changes the filter hides, whose message is
+    // no longer valid by then (docs/adr/0093-a-confirmation-closes-when-the-form-under-it-is-no-longer-valid.md).
+    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
 };
 
 fn isAccepted(p: Point) bool {

@@ -50,10 +50,12 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.ChangesModel => changes(a, app, running),
         t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
-        t.BranchListModel => .{ .branches = branches(a, app) },
+        t.BranchListModel => .{ .branches = branches(a, app, null) },
         t.ConflictsModel => texts.conflictsDialog(a, app.st().operation, app.st().branch, app.st().conflicts),
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
+        t.WorktreeListModel => .{ .current = worktreeName(app), .worktrees = worktrees(a, app) },
+        t.MergeStrategyModel => mergeStrategies(a, app),
         t.RemoteMenuModel => menu: {
             const fetch, const force_push = texts.remoteMenu(a, remoteName(app));
             break :menu .{ .fetch = fetch, .forcePush = force_push };
@@ -88,17 +90,21 @@ fn remoteName(app: *const App) ?[]const u8 {
     return if (s.remote) s.remoteName else null;
 }
 
-/// The loaded commits from the `from`-th up to `to` as the history lists them: each says whether
-/// it is selected, whether a reorder or a squash can write it again, and who wrote it when.
+/// The commits the history lists from the `from`-th up to `to`, those loaded or those of the
+/// comparison's tab: each says whether it is selected, whether a reorder or a squash can write it
+/// again, and who wrote it when.
 pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.CommitInfo {
-    const loaded = app.loadedCommits();
-    const start = @min(from, loaded.len);
+    const shown = app.listedCommits();
+    const start = @min(from, shown.len);
     const picked = app.selection.commits.get() orelse &.{};
     const rewritable = app.rewritableCount();
-    const out = must(a.dupe(t.CommitInfo, loaded[start..@max(start, @min(to, loaded.len))]));
-    for (out, start..) |*commit, i| {
+    const out = must(a.dupe(t.CommitInfo, shown[start..@max(start, @min(to, shown.len))]));
+    for (out, start..) |*commit, place| {
         commit.selected = forms.contains(picked, commit.sha);
-        commit.rewritable = i < rewritable;
+        // A commit of a comparison is written again as the history has it; one the history hasn't
+        // loaded by none.
+        const index = if (app.history.comparing) app.commitIndex(commit.sha) else place;
+        commit.rewritable = if (index) |i| i < rewritable else false;
         commit.byline = if (commit.author) |author| texts.byline(a, author) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
@@ -178,6 +184,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
     const whole = included == s.changes.len and app.partialFiles().len == 0;
     return .{
         .branch = s.branch,
+        .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
@@ -199,25 +206,21 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
 
 fn history(a: Allocator, app: *const App, running: []const core.Running) t.HistoryModel {
     const h = &app.history;
-    const loaded = app.loadedCommits();
+    const shown = app.listedCommits();
     const picked = app.selection.commits.get() orelse &.{};
     const files = if (picked.len != 0) app.selection.commit_files.get() else null;
     return .{
         .branch = app.st().branch,
+        .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
+        // While a comparison is shown, the list holds the commits of its tab, all of them.
         .commits = .{
-            .total = h.total,
-            .loaded = @intCast(loaded.len),
+            .total = if (h.comparing) @intCast(shown.len) else h.total,
+            .loaded = @intCast(shown.len),
             .items = listed(a, app, 0, t.page_size),
         },
         .commitsLabel = texts.commitCount(a, h.total),
-        .compare = .{
-            .comparing = h.comparing,
-            .compareBranch = h.compare_branch.get(),
-            .tab = h.tab,
-            .ahead = h.ahead.get() orelse &.{},
-            .behind = h.behind.get() orelse &.{},
-        },
+        .compare = comparison(a, app),
         .commit = if (picked.len == 1) details(a, app, picked[0]) else null,
         .files = if (files) |changed| committedFiles(a, app, .commit, changed) else null,
         .filesLabel = if (files) |changed| texts.changedFiles(a, changed.len) else null,
@@ -225,10 +228,48 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
     };
 }
 
-/// The details of the commit `sha`, if the history has loaded it.
+/// The comparison of the current branch with another, and the words of its field, its tabs, its
+/// empty tab and its button (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
+fn comparison(a: Allocator, app: *const App) t.Compare {
+    const h = &app.history;
+    const s = app.st();
+    const ahead = h.ahead.get() orelse &.{};
+    const behind = h.behind.get() orelse &.{};
+    const others = branches(a, app, s.branch);
+    const compared = if (h.comparing) h.compare_branch.get() else null;
+    const empty = switch (h.tab) {
+        .ahead => ahead.len == 0,
+        .behind => behind.len == 0,
+    };
+    return .{
+        .comparing = h.comparing,
+        .compareBranch = h.compare_branch.get(),
+        .tab = h.tab,
+        .ahead = shas(a, ahead),
+        .behind = shas(a, behind),
+        .branches = others,
+        .placeholder = if (others.len != 0) texts.select_branch_to_compare else texts.no_branches_to_compare,
+        .aheadLabel = if (compared != null) texts.compareTab(a, .ahead, ahead.len) else null,
+        .behindLabel = if (compared != null) texts.compareTab(a, .behind, behind.len) else null,
+        .empty = if (compared) |branch| (if (empty) texts.compareEmpty(a, h.tab, branch) else null) else null,
+        .mergeButton = app.merge_strategy.text(),
+        .mergeStatus = if (compared) |branch| (if (behind.len != 0)
+            texts.compareMerge(a, app.merge_strategy, behind.len, ahead.len, branch, s.branch)
+        else
+            null) else null,
+    };
+}
+
+/// The shas of `commits`, in their order.
+fn shas(a: Allocator, commits: []const t.CommitInfo) []const []const u8 {
+    const out = must(a.alloc([]const u8, commits.len));
+    for (out, commits) |*sha, commit| sha.* = commit.sha;
+    return out;
+}
+
+/// The details of the commit `sha`, if the history has loaded it or the comparison lists it.
 fn details(a: Allocator, app: *const App, sha: []const u8) ?t.CommitDetails {
-    for (app.loadedCommits()) |commit| {
-        if (!core.eql(commit.sha, sha)) continue;
+    if (app.commitOf(sha)) |commit| {
         return .{
             .sha = commit.sha,
             .shortSha = commit.sha[0..@min(commit.sha.len, 7)],
@@ -249,6 +290,7 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
     const s = app.st();
     return .{
         .branch = s.branch,
+        .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
         .hasStash = s.stash,
         .files = committedFiles(a, app, .stash, s.stashFiles),
@@ -256,10 +298,9 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
     };
 }
 
-/// The tags of the commit `sha`, if the history has loaded it.
+/// The tags of the commit `sha`, if the history has loaded it or the comparison lists it.
 fn tagsOf(app: *const App, sha: []const u8) []const []const u8 {
-    for (app.loadedCommits()) |commit| if (core.eql(commit.sha, sha)) return commit.tags;
-    return &.{};
+    return if (app.commitOf(sha)) |commit| commit.tags else &.{};
 }
 
 fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
@@ -269,14 +310,63 @@ fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
     return out;
 }
 
-fn branches(a: Allocator, app: *const App) []const t.BranchItem {
+/// The branches of the current repository but `except`, as the branch list has them.
+fn branches(a: Allocator, app: *const App, except: ?[]const u8) []const t.BranchItem {
     const s = app.st();
-    const out = must(a.alloc(t.BranchItem, s.branches.len));
-    for (out, s.branches) |*item, name| item.* = .{
-        .name = name,
-        .current = core.eql(name, s.branch),
-        .isDefault = core.eql(name, s.defaultBranch),
-        .published = forms.contains(s.published, name),
-    };
+    var out: std.ArrayList(t.BranchItem) = .empty;
+    for (s.branches) |name| {
+        if (except) |left_out| if (core.eql(name, left_out)) continue;
+        must(out.append(a, .{
+            .name = name,
+            .current = core.eql(name, s.branch),
+            .isDefault = core.eql(name, s.defaultBranch),
+            .published = forms.contains(s.published, name),
+        }));
+    }
+    return out.items;
+}
+
+/// The name of the worktree that is open: the last part of its folder's path.
+fn worktreeName(app: *const App) ?[]const u8 {
+    return forms.lastPart(app.workTree() orelse return null);
+}
+
+/// What the toolbar's worktree button names: the worktree that is open, while the repository has
+/// a linked worktree; null otherwise, and the button is not shown.
+fn worktreeButton(app: *const App) ?[]const u8 {
+    for (app.st().worktrees) |worktree| if (!worktree.main) return worktreeName(app);
+    return null;
+}
+
+/// The worktrees of the current repository as the list shows them, the main one first.
+fn worktrees(a: Allocator, app: *const App) ?[]const t.WorktreeItem {
+    const open = app.workTree() orelse return null;
+    const listed_ones = app.st().worktrees;
+    const out = must(a.alloc(t.WorktreeItem, listed_ones.len));
+    for (out, listed_ones) |*item, worktree| {
+        const folder: t.Path = .{ .path = worktree.path };
+        item.* = .{
+            .path = worktree.path,
+            .folder = folder.folder(),
+            .name = folder.name(),
+            .branch = worktree.branch,
+            .checkedOut = texts.checkedOut(a, worktree.branch, worktree.head),
+            .current = core.eql(worktree.path, open),
+            .main = worktree.main,
+            .locked = worktree.locked,
+            .prunable = worktree.prunable,
+            .removable = app.worktreeRemovable(worktree.path),
+        };
+    }
     return out;
+}
+
+/// The strategies the menu under the comparison's button offers, the one picked selected.
+fn mergeStrategies(a: Allocator, app: *const App) t.MergeStrategyModel {
+    const strategies = std.enums.values(t.MergeStrategy);
+    const out = must(a.alloc(t.MergeStrategyItem, strategies.len));
+    for (out, strategies) |*item, strategy| {
+        item.* = .{ .strategy = strategy, .selected = strategy == app.merge_strategy };
+    }
+    return .{ .strategies = out };
 }

@@ -124,8 +124,14 @@ pub const Repo = struct {
     /// The commits as they were before a command dropped or wrote again some of them, the latest
     /// last: git keeps a commit that left the branch, and reads its history by its sha.
     former: std.ArrayList([]const Commit) = .empty,
-    /// The linked worktrees, by their paths.
+    /// The linked worktrees, by their paths: of a main worktree, each a repository of the world
+    /// whose `main` is this one; empty for a linked one.
     worktrees: std.ArrayList([]const u8) = .empty,
+    /// The main worktree a linked one belongs to; null for a main one. A linked worktree has a
+    /// working tree, an index, a HEAD and what waits of its own, and starts with copies of the
+    /// main one's branches and commits, which it keeps apart from then on
+    /// (docs/adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md).
+    main: ?*Repo = null,
     /// The version of the first status read of it since an effect last changed it, null until
     /// one is read. A core whose status is older has not seen the change: the read failed, or
     /// the core dropped what it read.
@@ -165,6 +171,8 @@ pub const World = struct {
     current: ?[]const u8 = null,
     aliases: std.ArrayList(t.RepositoryAlias) = .empty,
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
+    /// The repositories that have another of their worktrees open, as the saved state keeps them.
+    open_worktrees: std.ArrayList(t.RepositoryWorktree) = .empty,
     welcome_completed: bool = true,
     /// The name and email of git's global config, if it has them.
     identity: ?t.Identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" },
@@ -209,7 +217,6 @@ pub const World = struct {
         try first.remote_branches.append(world.w(), "feature-x");
         try first.changes.append(world.w(), .{ .path = "app.js", .kind = .modified });
         try first.changes.append(world.w(), .{ .path = "notes.txt", .kind = .new });
-        try first.worktrees.appendSlice(world.w(), &.{ "/r/wt-1", "/r/wt-2" });
         for (0..70) |n| {
             const summary = try world.w().print("Commit {d}", .{n + 1});
             try first.commits.insert(world.w(), 0, .{
@@ -222,7 +229,59 @@ pub const World = struct {
         const other = try world.add("/work/other", true);
         try world.known.appendSlice(world.w(), &.{ first.path, other.path });
         world.current = first.path;
+        // Two linked worktrees, each at the newest commit without a branch.
+        for ([_][]const u8{ "/r/wt-1", "/r/wt-2" }) |path| _ = try world.addWorktree(first, path, detached);
         return first;
+    }
+
+    /// A linked worktree of `main` at `path`, with `branch` checked out, or the newest commit of
+    /// `main` without one for `detached`.
+    fn addWorktree(world: *World, main: *Repo, path: []const u8, branch: []const u8) !*Repo {
+        const a = world.w();
+        const linked = try a.create(Repo);
+        linked.* = .{
+            .path = try world.keep(path),
+            .remote = main.remote,
+            .branch = try world.keep(branch),
+            .default = main.default,
+            .remote_name = main.remote_name,
+            .main = main,
+        };
+        try linked.branches.appendSlice(a, main.branches.items);
+        try linked.published.appendSlice(a, main.published.items);
+        try linked.remote_branches.appendSlice(a, main.remote_branches.items);
+        for (main.commits.items) |c| {
+            var copy = c;
+            copy.tags = .empty;
+            try copy.tags.appendSlice(a, c.tags.items);
+            try linked.commits.append(a, copy);
+        }
+        try main.worktrees.append(a, linked.path);
+        try world.repos.append(a, linked);
+        return linked;
+    }
+
+    /// The linked worktree at `path` of `main` is gone, with its folder.
+    fn dropWorktree(world: *World, main: *Repo, path: []const u8) void {
+        remove(&main.worktrees, path);
+        for (world.repos.items, 0..) |repo, i| if (eql(repo.path, path)) {
+            _ = world.repos.orderedRemove(i);
+            return;
+        };
+    }
+
+    /// The main worktree of `repo`: itself, or the one a linked worktree belongs to.
+    fn mainOf(repo: *Repo) *Repo {
+        return repo.main orelse repo;
+    }
+
+    /// The worktree of `main` that has `branch` checked out, by its path, if one has.
+    fn checkedOutAt(world: *World, main: *Repo, branch: []const u8) ?[]const u8 {
+        if (eql(main.branch, branch)) return main.path;
+        for (main.worktrees.items) |path| if (world.find(path)) |linked| {
+            if (eql(linked.branch, branch)) return linked.path;
+        };
+        return null;
     }
 
     /// Changes the ordinary state by the seed: the welcome and the identity,
@@ -285,7 +344,7 @@ pub const World = struct {
             // A commit since the stash changed the file the stash holds.
             if (one(r, 2)) try world.record(repo, "Edit the README", &.{.{ .path = "README.md", .kind = .modified }});
         }
-        if (one(r, 3)) repo.worktrees.clearRetainingCapacity();
+        if (one(r, 3)) while (repo.worktrees.items.len != 0) world.dropWorktree(repo, repo.worktrees.items[0]);
         switch (r.uintLessThan(u8, 6)) {
             0 => repo.changes.clearRetainingCapacity(),
             1 => try stopSomewhere(a, repo, r),
@@ -293,6 +352,13 @@ pub const World = struct {
         }
         // A remote that is not called `origin`.
         if (repo.remote and one(r, 4)) repo.remote_name = "upstream";
+        // The repository was left with a linked worktree open, which may be gone since.
+        switch (r.uintLessThan(u8, 6)) {
+            0 => if (repo.worktrees.items.len != 0)
+                try world.open_worktrees.append(a, .{ .repository = repo.path, .worktree = repo.worktrees.items[0] }),
+            1 => try world.open_worktrees.append(a, .{ .repository = repo.path, .worktree = "/r/wt-gone" }),
+            else => {},
+        }
     }
 
     /// `repo` stops at a conflict of a merge, rebase, cherry-pick or revert, or one a stash pop
@@ -366,9 +432,10 @@ pub const World = struct {
         return error.Failed;
     }
 
-    /// The repository the app shows: what a user picks from, and what the file watcher watches.
+    /// The working tree the app shows, the current repository's or a worktree open in it: what a
+    /// user picks from, and what the file watcher watches.
     fn shownRepo(world: *World) ?*Repo {
-        return world.find(world.app.current.get() orelse return null);
+        return world.find(world.app.workTree() orelse return null);
     }
 
     /// A number for the command `effect` that names `named` in `repo`, by the
@@ -559,6 +626,26 @@ pub const World = struct {
             .conflicts = try a.dupe([]const u8, repo.conflicts.items),
             .commits = commits,
             .totalCommits = @intCast(repo.commits.items.len),
+            .worktrees = try world.worktreesOf(a, repo),
+        };
+    }
+
+    /// The worktrees of the repository of `repo`, as `git worktree list` lists them: the main one,
+    /// then the linked ones.
+    fn worktreesOf(world: *World, a: Allocator, repo: *Repo) ![]const t.WorktreeInfo {
+        const main = mainOf(repo);
+        var out: std.ArrayList(t.WorktreeInfo) = .empty;
+        try out.append(a, infoOfWorktree(main));
+        for (main.worktrees.items) |path| if (world.find(path)) |linked| try out.append(a, infoOfWorktree(linked));
+        return out.items;
+    }
+
+    fn infoOfWorktree(repo: *const Repo) t.WorktreeInfo {
+        return .{
+            .path = repo.path,
+            .branch = if (eql(repo.branch, detached)) null else repo.branch,
+            .head = if (repo.commits.items.len != 0) repo.commits.items[0].sha else null,
+            .main = repo.main == null,
         };
     }
 
@@ -646,6 +733,14 @@ pub const World = struct {
         };
     }
 
+    /// The saved state names no worktree open in `repository`.
+    fn forgetOpenWorktree(world: *World, repository: []const u8) void {
+        for (world.open_worktrees.items, 0..) |open, i| if (eql(open.repository, repository)) {
+            _ = world.open_worktrees.orderedRemove(i);
+            return;
+        };
+    }
+
     /// The repository of the call's subject, which must be on disk.
     fn subjectRepo(world: *World, subject: ?M.Subject) Failed!*Repo {
         const path = (subject orelse return world.fail("no repository is open", .{})).repository orelse
@@ -668,6 +763,7 @@ pub const World = struct {
                 .current = world.current,
                 .aliases = try a.dupe(t.RepositoryAlias, world.aliases.items),
                 .diff = world.diff,
+                .worktrees = try a.dupe(t.RepositoryWorktree, world.open_worktrees.items),
             },
             .@"State.Welcomed" => world.welcome_completed = true,
             .@"State.Open" => {
@@ -675,9 +771,15 @@ pub const World = struct {
                     return world.fail("{s} is not a repository", .{request.repository});
                 if (!has(world.known.items, repo.path)) try world.known.append(world.w(), repo.path);
                 world.current = repo.path;
+                world.forgetOpenWorktree(repo.path);
+                if (request.worktree) |worktree| try world.open_worktrees.append(world.w(), .{
+                    .repository = repo.path,
+                    .worktree = try world.keep(worktree),
+                });
             },
             .@"State.Forget" => {
                 remove(&world.known, request.repository);
+                world.forgetOpenWorktree(request.repository);
                 world.current = if (request.current) |next| try world.keep(next) else null;
             },
             .@"State.Rename" => {
@@ -755,11 +857,11 @@ pub const World = struct {
                 if (eql(request.branch, repo.branch)) return .{ .ahead = &.{}, .behind = &.{} };
                 const drawn = world.chance(repo, effect, request.branch);
                 const fork = @min(drawn % 4, repo.commits.items.len - 1);
-                const ahead = try a.alloc([]const u8, fork);
-                for (ahead, repo.commits.items[0..fork]) |*s, c| s.* = c.sha;
+                const ahead = try a.alloc(t.CommitInfo, fork);
+                for (ahead, repo.commits.items[0..fork]) |*info, c| info.* = try infoOf(a, c);
                 const own = try world.branchCommits(repo, request.branch, fork, @intCast(drawn / 4 % 3));
-                const behind = try a.alloc([]const u8, own.len);
-                for (behind, own) |*s, c| s.* = c.sha;
+                const behind = try a.alloc(t.CommitInfo, own.len);
+                for (behind, own) |*info, c| info.* = try infoOf(a, c);
                 return .{ .ahead = ahead, .behind = behind };
             },
 
@@ -773,27 +875,29 @@ pub const World = struct {
                 if (!repo.remote) repo.remote_name = "origin";
                 repo.remote = true;
             },
-            // The main worktree is one of the repository's worktrees, as `git worktree list` says.
-            .@"Worktree.Open" => {
-                const repo = try world.subjectRepo(subject);
-                if (!eql(request.worktree, repo.path) and !has(repo.worktrees.items, request.worktree))
-                    return world.fail("{s} is not a working tree", .{request.worktree});
-            },
+            // A worktree is added from any worktree of the repository, with a branch no worktree has
+            // checked out.
             .@"Git.WorktreeAdd" => {
-                const repo = try world.subjectRepo(subject);
-                if (has(repo.worktrees.items, request.path) or world.find(request.path) != null)
-                    return world.fail("{s} already exists", .{request.path});
-                if (!has(repo.branches.items, request.branch))
-                    return world.fail("there is no branch named {s}", .{request.branch});
-                try repo.worktrees.append(world.w(), try world.keep(request.path));
+                const main = mainOf(try world.subjectRepo(subject));
+                if (has(main.worktrees.items, request.path) or world.find(request.path) != null)
+                    return world.fail("fatal: '{s}' already exists", .{request.path});
+                if (!has(main.branches.items, request.branch))
+                    return world.fail("fatal: invalid reference: {s}", .{request.branch});
+                if (world.checkedOutAt(main, request.branch)) |at|
+                    return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ request.branch, at });
+                _ = try world.addWorktree(main, request.path, request.branch);
             },
+            // Neither the worktree the call is in nor the main one is removed.
             .@"Git.WorktreeRemove" => {
                 const repo = try world.subjectRepo(subject);
+                const main = mainOf(repo);
                 if (eql(request.worktree, repo.path))
                     return world.fail("{s} is the worktree that is open, and is not removed", .{request.worktree});
-                if (!has(repo.worktrees.items, request.worktree))
-                    return world.fail("{s} is not a working tree", .{request.worktree});
-                remove(&repo.worktrees, request.worktree);
+                if (eql(request.worktree, main.path))
+                    return world.fail("fatal: '{s}' is a main working tree", .{request.worktree});
+                if (!has(main.worktrees.items, request.worktree))
+                    return world.fail("fatal: '{s}' is not a working tree", .{request.worktree});
+                world.dropWorktree(main, request.worktree);
             },
 
             // ---- the working tree and commits ----
@@ -1658,11 +1762,12 @@ pub const World = struct {
         }
         if (eql(field, "branch")) return .{ .bytes = try a.dupe([]const u8, repo.branches.items) };
         if (eql(field, "repository")) return .{ .bytes = try a.dupe([]const u8, world.known.items) };
-        // The worktrees of the repository, the main one, which is open, first.
+        // The worktrees of the repository, the main one first, the one that is open among them.
         if (eql(field, "worktree")) {
-            const all = try a.alloc([]const u8, repo.worktrees.items.len + 1);
-            all[0] = repo.path;
-            @memcpy(all[1..], repo.worktrees.items);
+            const main = mainOf(repo);
+            const all = try a.alloc([]const u8, main.worktrees.items.len + 1);
+            all[0] = main.path;
+            @memcpy(all[1..], main.worktrees.items);
             return .{ .bytes = all };
         }
         if (eql(field, "from")) return .{ .int = &.{ 1, 2 } };
@@ -1744,12 +1849,16 @@ pub const World = struct {
             } else if (repo.conflicts.items.len != 0) {
                 giveUp(repo);
             } else try stopSomewhere(w_, repo, random),
-            // A worktree is added, or the newest removed.
-            11 => if (repo.worktrees.items.len < 2) {
-                world.made_outside += 1;
-                try repo.worktrees.append(w_, try w_.print("/r/wt-{d}", .{world.made_outside + 2}));
-            } else {
-                _ = repo.worktrees.pop();
+            // A worktree is added, or the newest removed, unless it is the one the app has open.
+            11 => {
+                const main = mainOf(repo);
+                const linked = main.worktrees.items;
+                if (linked.len < 2) {
+                    world.made_outside += 1;
+                    _ = try world.addWorktree(main, try w_.print("/r/wt-{d}", .{world.made_outside + 2}), detached);
+                } else if (!eql(linked[linked.len - 1], repo.path)) {
+                    world.dropWorktree(main, linked[linked.len - 1]);
+                }
             },
             // The remote is set, or the branch published.
             12 => if (!repo.remote) {
@@ -1776,7 +1885,7 @@ pub const World = struct {
         const shown_status = app.status.get();
         if (shown_status) |s| {
             const of = s.repository orelse "";
-            const current = app.current.get() orelse "no repository";
+            const current = app.workTree() orelse "no repository";
             if (!eql(of, current)) try problems.add("the status of {s} is shown for {s}", .{ of, current });
         }
 
@@ -1803,7 +1912,7 @@ pub const World = struct {
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;
-        const mine_path = app.current.get() orelse return;
+        const mine_path = app.workTree() orelse return;
         // A step that failed after the saved state changed may leave them apart; the repository the
         // core shows is one on disk, and its status is that of the repository.
         const theirs = world.find(mine_path) orelse

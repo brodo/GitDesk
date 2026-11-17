@@ -608,21 +608,3 @@ test "the repository settings leave the remote alone unless a URL is entered" {
     const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
     try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
 }
-
-test "a worktree is switched to and removed by what the list names it" {
-    const j = try Journey.start(.{});
-    defer j.destroy();
-    j.send(.@"worktreeList.toggle", {});
-    j.send(.@"worktree.select", .{ .worktree = "/r/demo-review" });
-    const to = (try j.request(.@"Op.SwitchWorktree")).request.@"Op.SwitchWorktree";
-    try expectEqualStrings("/r/demo-review", to.worktree);
-    try j.finishWith(.@"Op.SwitchWorktree", j.status(.{}));
-
-    j.send(.@"worktreeList.toggle", {});
-    j.send(.@"worktree.contextMenu", .{ .worktree = "/r/demo-review" });
-    j.send(.@"worktree.remove", {});
-    try j.expectStack(&.{ .ChangesView, .ConfirmRemoveWorktreeDialog }); // Settings › Prompts asks first
-    j.send(.@"dialog.submit", {});
-    const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
-    try expectEqualStrings("/r/demo-review", removed.worktree);
-}

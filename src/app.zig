@@ -108,6 +108,8 @@ pub const Selection = struct {
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
     commit_files: Held([]const t.Change) = .{},
+    /// The worktree the open WorktreeContextMenu is for, by its path.
+    worktree: Held([]const u8) = .{},
 };
 
 pub const HistoryModel = struct {
@@ -121,8 +123,8 @@ pub const HistoryModel = struct {
     /// repository is current: a comparison that arrives is shown if it is of this branch.
     compare_asked: Held([]const u8) = .{},
     tab: t.CompareTab = .behind,
-    ahead: Held([]const []const u8) = .{},
-    behind: Held([]const []const u8) = .{},
+    ahead: Held([]const t.CommitInfo) = .{},
+    behind: Held([]const t.CommitInfo) = .{},
 };
 
 /// A call that failed with no dialog to say so: what a notice shows.
@@ -142,8 +144,15 @@ pub const App = struct {
     /// The paths of the repositories GitDesk knows.
     repositories: Held([]const []const u8) = .{},
     aliases: Held([]const t.RepositoryAlias) = .{},
-    /// The path of the current repository.
+    /// The path of the current repository, as the list holds it.
     current: Held([]const u8) = .{},
+    /// The working tree open in the current repository, where it is another of its worktrees than
+    /// its own folder: what the calls act on (`workTree`)
+    /// (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+    worktree: Held([]const u8) = .{},
+    /// The repositories of the list that have another of their worktrees open, as the saved state
+    /// keeps them: a switch to one opens it there.
+    open_worktrees: Held([]const t.RepositoryWorktree) = .{},
     identity: Held(t.Identity) = .{},
     settings: t.StateSettings = .{
         .prompts = .{
@@ -209,6 +218,8 @@ pub const App = struct {
         app.repositories.clear();
         app.aliases.clear();
         app.current.clear();
+        app.worktree.clear();
+        app.open_worktrees.clear();
         app.identity.clear();
         app.status.clear();
         app.excluded.clear();
@@ -221,6 +232,7 @@ pub const App = struct {
         app.selection.commit.clear();
         app.selection.commits.clear();
         app.selection.commit_files.clear();
+        app.selection.worktree.clear();
         app.history.commits.clear();
         app.history.compare_branch.clear();
         app.history.compare_asked.clear();
@@ -247,6 +259,50 @@ pub const App = struct {
 
     pub fn loadedCommits(app: *const App) []const t.CommitInfo {
         return app.history.commits.get() orelse &.{};
+    }
+
+    /// The commits the history lists: those of the tab shown while a comparison is, else those
+    /// loaded (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
+    pub fn listedCommits(app: *const App) []const t.CommitInfo {
+        const h = &app.history;
+        if (!h.comparing) return app.loadedCommits();
+        const tab = switch (h.tab) {
+            .ahead => h.ahead,
+            .behind => h.behind,
+        };
+        return tab.get() orelse &.{};
+    }
+
+    /// The commit `sha`, of the history loaded or of the comparison shown; null if neither has it.
+    pub fn commitOf(app: *const App, sha: []const u8) ?t.CommitInfo {
+        const h = &app.history;
+        const lists = [_][]const t.CommitInfo{
+            app.loadedCommits(),
+            h.ahead.get() orelse &.{},
+            h.behind.get() orelse &.{},
+        };
+        for (lists) |list| for (list) |commit| if (eql(commit.sha, sha)) return commit;
+        return null;
+    }
+
+    /// The working tree the calls act on: the worktree open in the current repository, or its own
+    /// folder (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+    pub fn workTree(app: *const App) ?[]const u8 {
+        return app.worktree.get() orelse app.current.get();
+    }
+
+    /// The worktree the repository `repository` has open in place of its own folder, if any.
+    pub fn openWorktreeOf(app: *const App, repository: []const u8) ?[]const u8 {
+        for (app.open_worktrees.get() orelse &.{}) |open| if (eql(open.repository, repository)) return open.worktree;
+        return null;
+    }
+
+    /// Whether the worktree at `path` can be removed: one the status lists, linked, and not the
+    /// one that is open. git removes neither the main worktree nor the one it runs in.
+    pub fn worktreeRemovable(app: *const App, path: []const u8) bool {
+        if (app.workTree()) |open| if (eql(open, path)) return false;
+        for (app.st().worktrees) |listed| if (eql(listed.path, path)) return !listed.main;
+        return false;
     }
 
     /// The place of the commit `sha` among the loaded commits, HEAD's being 0; null if it is not
@@ -383,11 +439,9 @@ pub const App = struct {
         return n;
     }
 
-    /// The commit the open CommitContextMenu is for, if it is loaded.
+    /// The commit the open CommitContextMenu is for, if it is loaded or compared.
     pub fn selectedCommit(app: *const App) ?t.CommitInfo {
-        const sha = app.selection.commit.get() orelse return null;
-        for (app.loadedCommits()) |commit| if (eql(commit.sha, sha)) return commit;
-        return null;
+        return app.commitOf(app.selection.commit.get() orelse return null);
     }
 
     /// What a repository is called in the UI: its alias, or the last part of its path.
@@ -431,6 +485,7 @@ pub const App = struct {
             .branches = s.branches,
             .repositories = app.repositoryList(),
             .commits = app.loadedCommits(),
+            .worktrees = s.worktrees,
         };
     }
 
@@ -468,11 +523,19 @@ pub const App = struct {
                 .commitIsHead = if (commit) |c| s.commits.len != 0 and eql(c.sha, s.commits[0].sha) else false,
                 .commitPushed = if (commit) |c| c.pushed else false,
                 .commitHasTag = if (commit) |c| c.tags.len != 0 else false,
-                .commitRewritable = if (commit) |c| app.commitIndex(c.sha).? < app.rewritableCount() else false,
+                // A commit of the comparison that the history hasn't loaded is written again by none.
+                .commitRewritable = if (commit) |c|
+                    (if (app.commitIndex(c.sha)) |i| i < app.rewritableCount() else false)
+                else
+                    false,
+                .worktreeRemovable = if (app.selection.worktree.get()) |path| app.worktreeRemovable(path) else false,
             },
             .history = .{
                 .comparing = app.history.comparing,
-                .hasMore = app.loadedCommits().len < app.history.total,
+                // While a comparison is shown, the list holds its commits: there is no page to load.
+                .hasMore = !app.history.comparing and app.loadedCommits().len < app.history.total,
+                .compareBehind = app.history.comparing and app.history.behind.get() != null and
+                    app.history.behind.get().?.len != 0,
             },
             .settings = app.settings,
         };
@@ -539,6 +602,7 @@ pub const App = struct {
             },
             .CommitContextMenu => app.selection.commit.set(app.gpa, params.sha),
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
+            .WorktreeContextMenu => app.selection.worktree.set(app.gpa, params.worktree),
             else => {},
         }
     }
@@ -569,15 +633,18 @@ pub const App = struct {
         return requests.build(a, op, app, call);
     }
 
-    /// A call acts on the repository that was current when it was made, if
-    /// any. One that opens, makes or forgets a repository acts on that one,
-    /// and one that reads or writes git's global config on that config.
+    /// A call acts on the working tree that was open when it was made, if
+    /// any: the current repository's, or the worktree open in it. One that
+    /// opens, makes or forgets a repository acts on that one, one that opens a
+    /// worktree on that worktree, and one that reads or writes git's global
+    /// config on that config.
     pub fn subject(app: *const App, a: Allocator, comptime op: M.Operation, call: Rt.Call(op)) t.Subject {
         const named: ?[]const u8 = switch (op) {
             .@"Op.LoadAppState", .@"Op.CompleteWelcome", .@"Op.SaveAppSettings" => return .{ .globalConfig = true },
             .@"Op.SwitchRepository", .@"Op.RemoveRepository" => call.request.?.repository,
+            .@"Op.SwitchWorktree" => call.request.?.worktree orelse call.request.?.repository,
             .@"Op.AddLocalRepository", .@"Op.CreateRepository", .@"Op.CloneRepository" => call.request.?.path,
-            else => app.current.get(),
+            else => app.workTree(),
         };
         return .{ .repository = if (named) |path| must(a.dupe(u8, path)) else null };
     }
@@ -585,14 +652,15 @@ pub const App = struct {
     // ---- hooks: the steps of a call ----
 
     /// True if the outcome of a step of `op` says nothing about what is shown
-    /// now: the call was made for a repository that is no longer the current
-    /// one. The operations that change the current repository, and those of
-    /// git's global config, are exempt. `made_for` is the subject of the call.
+    /// now: the call was made for a working tree that is no longer the one
+    /// open. The operations that change the current repository or its open
+    /// worktree, and those of git's global config, are exempt. `made_for` is
+    /// the subject of the call.
     pub fn dropped(app: *const App, comptime op: M.Operation, made_for: ?t.Subject) bool {
         const about = made_for orelse return false;
         if (comptime isRepositoryOp(op)) return false;
         if (about.globalConfig) return false;
-        const current = app.current.get();
+        const current = app.workTree();
         const same = if (current) |c| (if (about.repository) |f| eql(c, f) else false) else about.repository == null;
         return !same;
     }
@@ -666,9 +734,13 @@ pub const App = struct {
     /// late), and so is one older than the snapshot held (a slow request
     /// that finished after a newer one).
     pub fn takeStatus(app: *App, status: t.Status) void {
-        const current = app.current.get() orelse return;
+        const current = app.workTree() orelse return;
         if (!eql(status.repository orelse return, current)) return;
-        if (app.status.get()) |held| if (status.version < held.version) return;
+        if (app.status.get()) |held| {
+            if (status.version < held.version) return;
+            // A comparison is of the branch that was current: another one has nothing of it.
+            if (!eql(held.branch, status.branch)) app.clearComparison();
+        }
         app.status.set(app.gpa, status);
         const s = app.status.get().?;
         app.changed_index.clear();
@@ -721,12 +793,23 @@ pub const App = struct {
         app.selection.whole_file = false;
     }
 
-    /// Makes `path` the current repository. What the model holds of the one
-    /// before it is forgotten.
-    pub fn setCurrent(app: *App, path: ?[]const u8) void {
-        const unchanged = if (app.current.get()) |old| (if (path) |new| eql(old, new) else false) else path == null;
-        if (unchanged) return;
+    /// No comparison is shown, and none is asked for: one that arrives is dropped.
+    pub fn clearComparison(app: *App) void {
+        const history = &app.history;
+        history.comparing = false;
+        history.compare_branch.clear();
+        history.compare_asked.clear();
+        history.ahead.clear();
+        history.behind.clear();
+    }
+
+    /// Makes `path` the current repository, with the worktree `worktree` open in it, or its own
+    /// folder for null. What the model holds of the working tree open before is forgotten.
+    pub fn setCurrent(app: *App, path: ?[]const u8, worktree: ?[]const u8) void {
+        const same_repository = optionalEql(app.current.get(), path);
+        if (same_repository and optionalEql(app.worktree.get(), worktree)) return;
         app.current.setMaybe(app.gpa, path);
+        app.worktree.setMaybe(app.gpa, worktree);
         app.status.clear();
         app.changed_index.clear();
         app.clearExcluded();
@@ -734,13 +817,10 @@ pub const App = struct {
         app.selection.commit.clear();
         app.selection.commits.clear();
         app.selection.commit_files.clear();
+        app.selection.worktree.clear();
         app.history.commits.clear();
         app.history.total = 0;
-        app.history.comparing = false;
-        app.history.compare_branch.clear();
-        app.history.compare_asked.clear();
-        app.history.ahead.clear();
-        app.history.behind.clear();
+        app.clearComparison();
         app.amending = false;
         app.can_undo_commit = false;
         app.created_branch.clear();
@@ -787,9 +867,10 @@ pub const App = struct {
         return selection.file_of;
     }
 
-    /// A window of a long list: the commits loaded so far, as the history
-    /// lists them, or the rows of the diff that is shown, in the view of its
-    /// kind. The view model says how many there are.
+    /// A window of a long list: the commits the history lists, those loaded
+    /// so far or those of the comparison's tab, or the rows of the diff that
+    /// is shown, in the view of its kind. The view model says how many there
+    /// are.
     pub fn slice(
         app: *const App,
         a: Allocator,
@@ -844,10 +925,17 @@ pub fn isRepositoryOp(op: M.Operation) bool {
         .@"Op.AddLocalRepository",
         .@"Op.CloneRepository",
         .@"Op.SwitchRepository",
+        .@"Op.SwitchWorktree",
         .@"Op.RemoveRepository",
         => true,
         else => false,
     };
+}
+
+/// Whether `a` and `b` are both null, or the same text.
+pub fn optionalEql(a: ?[]const u8, b: ?[]const u8) bool {
+    const x = a orelse return b == null;
+    return eql(x, b orelse return false);
 }
 
 fn isCheckout(op: M.Operation) bool {

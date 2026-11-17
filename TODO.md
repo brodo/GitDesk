@@ -5,8 +5,8 @@ below them.
 
 ## GitDesk app core
 
-- [ ] **Model what the views still show nothing of.** These views have a view model with a
-  `notice` only: the worktree list and the About dialog. `Op.CheckForUpdates` returns nothing.
+- [ ] **Model what the views still show nothing of.** The About dialog has a view model
+  with a `notice` only, and `Op.CheckForUpdates` returns nothing.
 - [ ] **No clock.** A commit's time is a date in the author's zone, not how long ago, and the
   remote's button has no "Last fetched".
 - [ ] **Words without a model.** *Update from {default}* of the Branch menu names the default
@@ -34,10 +34,21 @@ below them.
   name into the branch or makes it the upstream: renaming the branch is the only way to
   publish it
   ([ADR 0109](docs/adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)).
-- [ ] **Worktrees.** `Op.SwitchWorktree` asks the shell for `Worktree.Open`, then reads the
-  status of the current repository: nothing makes the worktree current. Nothing says whether a
-  `worktree` is named by its path; `Op.OpenExternal` ignores the one of its params and opens the
-  repository.
+- [ ] **Worktrees**
+  ([ADR 0115](docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)):
+  - the saved state names a worktree whose folder is gone until another is opened in that
+    repository, and each start tries it again
+  - the subject of `Op.SwitchRepository` is the repository's path, also when it opens a
+    worktree
+  - through a symlink, the main worktree's path as git names it can differ from the path of
+    the list, so picking it from a linked worktree opens it as another worktree
+  - `Selection.worktree`, set when the worktree's menu opens, is never cleared, as
+    `Selection.commit` is not
+- [ ] **A comparison goes stale**
+  ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)): it is
+  read again only after a merge from it, and ends when the branch changes; a commit, a pull
+  or a reset leaves its lists as they were. The branches to compare with carry no counts of
+  commits ahead and behind.
 - [ ] **Forms that hold less than their dialog.** A request carries what its form holds, so no
   step asks for the rest: the `.gitignore` and the license of `CreateRepositoryDialog`, the
   ignored files and the git config of `RepositorySettingsDialog`. That dialog doesn't start with
@@ -68,9 +79,10 @@ below them.
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
 - [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, reaches every
-  point but three (1418 of 1421) in 4000 rounds of 80 messages: the two no round can reach,
-  and viewing the conflicts from the menu of the diff's gutter, which needs a change from
-  outside while the menu is open. Of the
+  point but five (1414 of 1419) in 4000 rounds of 80 messages: the two no round can reach,
+  and three the budget misses: viewing the conflicts and copying a tag from the menu of the
+  diff's gutter, which need a change from outside while the menu is open, and `Form.Invalid`
+  of a commit under its confirmation. Of the
   seeds 1 to 40, five miss one point: an amend that ends, a reset to a commit, or
   `Form.Invalid` of a commit under its confirmation.
   Which of them a round reaches changes with any change to the app core,
@@ -84,11 +96,10 @@ below them.
 
 ## GitDesk executors (`src/exec/`)
 
-- [ ] **Opening another worktree.** `Op.SwitchWorktree` asks for `Worktree.Open`, which has no
-  executor and reaches the shell, which can only fail it with `Shell.Unsupported`. Then it
-  reads the status of the repository that is open, not of the worktree. A core serves one
-  window: the app core could make the worktree current, as `Op.SwitchRepository` does with
-  `State.Open` and `Git.Status`, or a shell could open it in a window of its own.
+- [ ] **The fake git's worktrees**
+  ([ADR 0118](docs/adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md)):
+  the commits, the branches and the stash of one worktree aren't seen in the others, and a
+  switch to a branch checked out in another worktree is not refused.
 - [ ] **A squash takes git's message**: that of the commit squashed into, then the others'.
   `SquashRequest` has no message a dialog could edit.
 - [ ] **A commit can't be moved below the oldest one**: `CommitsOnto.onto` is the commit that
@@ -111,7 +122,9 @@ below them.
   words say merge; a case `Operation.squash` would need its wording, the machine's conditions
   and the shells.
 - [ ] **The oldest git the executors run with is not known.** The files of a commit and of the
-  stash are read with `--diff-merges`, which git has since 2.31; the tests ran with 2.54.
+  stash are read with `--diff-merges`, which git has since 2.31, and the status lists the
+  worktrees with `git worktree list --porcelain -z`, which git has since 2.36: an older git
+  fails the whole status. The tests ran with 2.54.
 - [ ] **A branch with a remote and no branch to merge.** The status names `origin` for it
   (`%(upstream:remotename)` needs both), while fetch, pull and push use the remote it has.
 - [ ] **What waits is not tested in every form**: an `edit` stop of a rebase, the
@@ -190,8 +203,10 @@ below them.
 - [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
   don't remember them. The core lacks a relative date of a commit, which needs a clock. Menu items have no
   symbols: none drew on the system they were tried on.
-- [ ] **The history.** Comparing branches has no texts and no branches to compare with.
-  Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
+- [ ] **Worktrees and comparing branches are not drawn**: the toolbar's worktree button
+  (`worktree` of the main views' models), `WorktreeListModel`, the menu of a worktree, the
+  branches of `AddWorktreeDialog`, the fields of `Compare` and `MergeStrategyModel`.
+- [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. `ReorderMode` is a sheet that can only be closed; nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; a drop below the last loaded
   row has no target (`DropTarget.commitList` names the commit that becomes the parent); and

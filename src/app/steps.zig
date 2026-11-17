@@ -79,6 +79,14 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             app.selection.asked.set(app.gpa, call.request);
         },
         .@"Op.LoadCompare" => app.history.compare_asked.setMaybe(app.gpa, call.request.branch),
+        // The worktree the repository had open, then its own folder if that one is gone.
+        .@"Op.SwitchRepository" => {
+            const r = call.request;
+            var candidates: std.ArrayList(t.OpenRepository) = .empty;
+            if (r.worktree != null) must(candidates.append(call.keep, r));
+            must(candidates.append(call.keep, .{ .repository = r.repository }));
+            call.kept.candidates = candidates.items;
+        },
         else => {},
     }
 }
@@ -190,15 +198,12 @@ fn succeeded(
         kept.status_read = true;
         if (!dropped) takeStatus(app, op, call, result);
         if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result);
-        if (comptime readsAgain(op)) if (!dropped) if (shownAgain(op, call, app)) |diff| {
-            return .{ .@"Git.Diff" = diff };
-        };
-        return end(op, call);
+        return readAfter(app, op, call, effect);
     }
     if (!dropped) fold(app, op, call, effect, result);
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
     kept.taken += 1;
-    if (kept.status_read) return end(op, call);
+    if (kept.status_read) return readAfter(app, op, call, effect);
     // The index was set back after a command failed: the status follows.
     if (kept.failure != null) return status(op, call) orelse end(op, call);
     const next_command = command(op, call, kept.taken) orelse return status(op, call) orelse .done;
@@ -226,6 +231,30 @@ fn indexSetBack(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
 /// command that failed, if one did.
 fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     return if (call.kept.failure) |failure| .{ .fail = failure } else .done;
+}
+
+/// The read that follows `after`, the status that ends a call's commands or a read after it: the
+/// diff that is shown, then the comparison asked for; the end of the call once neither is wanted,
+/// or once the call is made for a working tree that is not open any more.
+fn readAfter(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.Effect) M.Next(op) {
+    if (app.dropped(op, call.subject)) return end(op, call);
+    if (comptime after == .@"Git.Status" and readsAgain(op)) if (shownAgain(op, call, app)) |diff| {
+        return .{ .@"Git.Diff" = diff };
+    };
+    if (comptime after == .@"Git.Status" or after == .@"Git.Diff") if (comparedAgain(op, call, app)) |next_read| {
+        return next_read;
+    };
+    return end(op, call);
+}
+
+/// The comparison asked for, read again after a merge that is done: what the current branch has
+/// changed (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md). Null for another
+/// operation, a merge that failed, and while no comparison is asked for.
+fn comparedAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?M.Next(op) {
+    if (comptime op != .@"Op.Merge") return null;
+    if (call.kept.failure != null) return null;
+    const branch = app.history.compare_asked.get() orelse return null;
+    return .{ .@"Git.Compare" = .{ .branch = keep(op, call, branch) } };
 }
 
 /// Whether a call of `op` reads the diff that is shown again after its status:
@@ -272,8 +301,10 @@ fn stepFailed(
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
         // So it is at the start, and once the current one was removed and none is current yet.
+        // A switch to a repository whose worktree is gone opens its own folder.
         const looks_for_one = op == .@"Op.LoadAppState" or
-            (op == .@"Op.RemoveRepository" and app.current.get() == null);
+            (op == .@"Op.RemoveRepository" and app.current.get() == null) or
+            (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
         if (looks_for_one and err.name == .@"Git.Failed" and kept.candidates.len != 0) {
             kept.candidates = kept.candidates[1..];
             return status(op, call) orelse .done;
@@ -281,10 +312,12 @@ fn stepFailed(
         return .{ .fail = kept.failure orelse err };
     }
     if (kept.status_read) {
-        // The diff that is shown read again after the commands of an operation that changes the
-        // repository says nothing of them: it stays as it is, and the call ends as they did.
-        const after_commands = comptime effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus";
-        if (after_commands) return end(op, call);
+        // The diff that is shown, or the comparison, read again after the commands of an operation
+        // that changes the repository says nothing of them: it stays as it is, and the call ends as
+        // they did.
+        const after_commands = comptime (effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus") or
+            (effect == .@"Git.Compare" and op == .@"Op.Merge");
+        if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
     }
     // A command of a commit that fills the index failed: the index is set back before the status
@@ -349,12 +382,11 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
             if (kept.top) |top| .{ .@"State.Open" = .{ .repository = top } } else null,
         },
         .@"Op.CloneRepository" => &.{ .{ .@"Git.Clone" = r }, .{ .@"State.Open" = .{ .repository = r.path } } },
-        .@"Op.SwitchRepository" => &.{.{ .@"State.Open" = r }},
+        .@"Op.SwitchRepository", .@"Op.SwitchWorktree" => &.{.{ .@"State.Open" = r }},
         .@"Op.RemoveRepository" => &.{.{ .@"State.Forget" = .{ .repository = r.repository, .current = r.current } }},
         .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = r }},
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
         .@"Op.SaveRepositorySettings" => &.{.{ .@"Git.SetRemote" = r }},
-        .@"Op.SwitchWorktree" => &.{.{ .@"Worktree.Open" = r }},
         .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
         .@"Op.RemoveWorktree" => &.{.{ .@"Git.WorktreeRemove" = r }},
 
@@ -452,10 +484,13 @@ fn status(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
     if (kept.status_read) return null;
     const repository: ?[]const u8 = switch (op) {
-        .@"Op.LoadAppState", .@"Op.RemoveRepository" => if (kept.candidates.len != 0) kept.candidates[0] else null,
+        .@"Op.LoadAppState", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => if (kept.candidates.len != 0)
+            kept.candidates[0].worktree orelse kept.candidates[0].repository
+        else
+            null,
         .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top,
         .@"Op.CloneRepository" => call.request.path,
-        .@"Op.SwitchRepository" => call.request.repository,
+        .@"Op.SwitchWorktree" => call.request.worktree orelse call.request.repository,
         else => (call.subject orelse return null).repository,
     };
     return .{ .@"Git.Status" = .{ .repository = repository orelse return null } };
@@ -487,12 +522,12 @@ fn fold(
             app.aliases.set(app.gpa, saved.aliases);
             app.layout = saved.diff.layout;
             app.hide_whitespace = saved.diff.hideWhitespace;
+            app.open_worktrees.set(app.gpa, saved.worktrees);
             // The repository that was current is tried first, then the others in their order.
-            var candidates: std.ArrayList([]const u8) = .empty;
-            if (saved.current) |last| must(candidates.append(call.keep, keep(op, call, last)));
+            var candidates: std.ArrayList(t.OpenRepository) = .empty;
+            if (saved.current) |last| openOrOwn(app, op, call, &candidates, last);
             for (saved.repositories) |path| {
-                if (saved.current == null or !eql(saved.current.?, path))
-                    must(candidates.append(call.keep, keep(op, call, path)));
+                if (saved.current == null or !eql(saved.current.?, path)) openOrOwn(app, op, call, &candidates, path);
             }
             kept.candidates = candidates.items;
         },
@@ -504,13 +539,21 @@ fn fold(
             const removed: t.RemoveRepositoryRequest = call.request;
             const was_current = if (app.current.get()) |current| eql(current, removed.repository) else false;
             repositoryRemoved(app, removed.repository);
-            var candidates: std.ArrayList([]const u8) = .empty;
-            if (removed.current) |next_one| must(candidates.append(call.keep, next_one));
+            var candidates: std.ArrayList(t.OpenRepository) = .empty;
+            if (removed.current) |next_one| {
+                // The current one stays as it is open; another opens with the worktree it had open.
+                if (was_current) {
+                    openOrOwn(app, op, call, &candidates, next_one);
+                } else must(candidates.append(call.keep, .{
+                    .repository = next_one,
+                    .worktree = if (app.worktree.get()) |open| keep(op, call, open) else null,
+                }));
+            }
             if (was_current) {
-                app.setCurrent(null);
+                app.setCurrent(null, null);
                 for (app.repositoryList()) |known| {
-                    if (removed.current == null or !eql(removed.current.?, known))
-                        must(candidates.append(call.keep, keep(op, call, known)));
+                    const next_one = removed.current == null or !eql(removed.current.?, known);
+                    if (next_one) openOrOwn(app, op, call, &candidates, known);
                 }
             }
             kept.candidates = candidates.items;
@@ -528,9 +571,25 @@ fn fold(
             diffRefreshed(app, kept.diff_read, call.step.?.@"Git.Diff", result);
         },
         .@"Git.Log" => historyLoaded(app, call.step.?.@"Git.Log", result),
-        .@"Git.Compare" => if (op == .@"Op.LoadCompare") compared(app, call.request.branch.?, result),
+        .@"Git.Compare" => compared(app, call.step.?.@"Git.Compare".branch, result),
         else => {},
     }
+}
+
+/// Adds to `candidates` the repository `repository` with the worktree it had open, if any, and then
+/// with its own folder, which opens if that worktree is gone.
+fn openOrOwn(
+    app: *const App,
+    comptime op: M.Operation,
+    call: Rt.StepCall(op),
+    candidates: *std.ArrayList(t.OpenRepository),
+    repository: []const u8,
+) void {
+    const path = keep(op, call, repository);
+    if (app.openWorktreeOf(repository)) |worktree| {
+        must(candidates.append(call.keep, .{ .repository = path, .worktree = keep(op, call, worktree) }));
+    }
+    must(candidates.append(call.keep, .{ .repository = path }));
 }
 
 /// The status that ends a call. An operation that makes a repository
@@ -538,12 +597,14 @@ fn fold(
 fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
     const read = call.step.?.@"Git.Status".repository;
     if (call.kept.failure == null) switch (op) {
-        .@"Op.LoadAppState", .@"Op.RemoveRepository" => app.setCurrent(read),
+        // The candidate read is the first left.
+        .@"Op.LoadAppState", .@"Op.RemoveRepository" => opened(app, call.kept.candidates[0], false),
+        .@"Op.SwitchRepository" => opened(app, call.kept.candidates[0], true),
+        .@"Op.SwitchWorktree" => opened(app, call.request, true),
         .@"Op.CreateRepository",
         .@"Op.AddLocalRepository",
         .@"Op.CloneRepository",
-        .@"Op.SwitchRepository",
-        => repositoryAdded(app, read),
+        => opened(app, .{ .repository = read }, true),
         else => {},
     };
     app.takeStatus(s);
@@ -556,13 +617,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             .@"compare.branch.select" => {},
             // A comparison still loading is a call of this operation, which this one replaced: it
             // takes no step after this (ADR 0084).
-            .@"compare.clear" => {
-                const history = &app.history;
-                history.comparing = false;
-                history.compare_branch.clear();
-                history.ahead.clear();
-                history.behind.clear();
-            },
+            .@"compare.clear" => app.clearComparison(),
         },
         // The comparison holds the commits of both tabs: a comparison still loading goes on.
         .@"Op.ShowCompareTab" => app.history.tab = switch (call.action) {
@@ -707,8 +762,9 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
     app.history.total = page.total;
 }
 
-/// The comparison with `branch` arrived. It is shown if it is the comparison asked for last:
-/// clearing it, or switching to another repository and back, leaves none asked for
+/// The comparison with `branch` arrived, of `Op.LoadCompare` or read again after a merge. It is
+/// shown if it is the comparison asked for last: clearing it, switching to another repository and
+/// back, or to another branch, leaves none asked for
 /// (docs/adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md).
 fn compared(app: *App, branch: []const u8, result: t.Compared) void {
     const history = &app.history;
@@ -845,15 +901,29 @@ fn toggleLines(app: *App, path: []const u8, toggled: Toggled) void {
     if (changed) app.pickLines(must(a.dupe(u8, path)), diff.hunks, picks, default);
 }
 
-/// `path` is the current repository now, and one GitDesk knows.
-fn repositoryAdded(app: *App, path: []const u8) void {
+/// `open.repository` is the current repository now, with `open.worktree` open in it, and the
+/// repository keeps that worktree open (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+/// With `add`, it is one GitDesk knows.
+fn opened(app: *App, open: t.OpenRepository, add: bool) void {
     const known = app.repositoryList();
-    if (!forms.contains(known, path)) {
-        const more = must(std.mem.concat(app.gpa, []const u8, &.{ known, &.{path} }));
+    if (add and !forms.contains(known, open.repository)) {
+        const more = must(std.mem.concat(app.gpa, []const u8, &.{ known, &.{open.repository} }));
         defer app.gpa.free(more);
         app.repositories.set(app.gpa, more);
     }
-    app.setCurrent(path);
+    keepsOpen(app, open.repository, open.worktree);
+    app.setCurrent(open.repository, open.worktree);
+}
+
+/// The repository `repository` has `worktree` open from now on, or its own folder for null.
+fn keepsOpen(app: *App, repository: []const u8, worktree: ?[]const u8) void {
+    var others: std.ArrayList(t.RepositoryWorktree) = .empty;
+    defer others.deinit(app.gpa);
+    for (app.open_worktrees.get() orelse &.{}) |held| {
+        if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
+    }
+    if (worktree) |path| must(others.append(app.gpa, .{ .repository = repository, .worktree = path }));
+    app.open_worktrees.set(app.gpa, others.items);
 }
 
 /// GitDesk forgot the repository `removed`: the list holds the others.
@@ -864,4 +934,5 @@ fn repositoryRemoved(app: *App, removed: []const u8) void {
         if (!eql(known, removed)) must(rest.append(app.gpa, known));
     }
     app.repositories.set(app.gpa, rest.items);
+    keepsOpen(app, removed, null);
 }

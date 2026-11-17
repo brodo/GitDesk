@@ -1,6 +1,6 @@
 //! The app state that survives a restart: whether the onboarding is done,
-//! the repositories GitDesk knows, the current one, their aliases and how a
-//! diff is shown. It is one JSON file, `state.json`, in the folder the core
+//! the repositories GitDesk knows, the current one, their aliases, the
+//! worktree each has open and how a diff is shown. It is one JSON file, `state.json`, in the folder the core
 //! is given (docs/adr/0042-executors-run-the-git-command-line.md).
 //!
 //! The file is read once and written whole after every change, to a
@@ -24,6 +24,8 @@ pub const Saved = struct {
     current: ?[]const u8 = null,
     aliases: []const t.RepositoryAlias = &.{},
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
+    /// The repositories that have another of their worktrees open in place of their own folder.
+    worktrees: []const t.RepositoryWorktree = &.{},
 
     pub fn knows(saved: *const Saved, repository: []const u8) bool {
         for (saved.repositories) |known| if (std.mem.eql(u8, known, repository)) return true;
@@ -123,12 +125,30 @@ pub const Store = struct {
 
 // ---- the changes to the state ----
 
-/// `repository` is one GitDesk knows, and the current one.
-pub fn open(saved: *Saved, arena: Allocator, repository: []const u8) Allocator.Error!void {
+/// `opened.repository` is one GitDesk knows, and the current one, with `opened.worktree` open in it,
+/// or its own folder.
+pub fn open(saved: *Saved, arena: Allocator, opened: t.OpenRepository) Allocator.Error!void {
+    const repository = opened.repository;
     if (!saved.knows(repository)) {
         saved.repositories = try std.mem.concat(arena, []const u8, &.{ saved.repositories, &.{repository} });
     }
     saved.current = repository;
+    var worktrees = try withoutWorktreeOf(saved, arena, repository);
+    if (opened.worktree) |worktree| try worktrees.append(arena, .{ .repository = repository, .worktree = worktree });
+    saved.worktrees = worktrees.items;
+}
+
+/// The repositories that have a worktree open, but `repository`.
+fn withoutWorktreeOf(
+    saved: *const Saved,
+    arena: Allocator,
+    repository: []const u8,
+) Allocator.Error!std.ArrayList(t.RepositoryWorktree) {
+    var rest: std.ArrayList(t.RepositoryWorktree) = .empty;
+    for (saved.worktrees) |open_one| {
+        if (!std.mem.eql(u8, open_one.repository, repository)) try rest.append(arena, open_one);
+    }
+    return rest;
 }
 
 /// GitDesk forgets `repository`; `current` is the current one afterwards.
@@ -148,6 +168,7 @@ pub fn forget(
         if (!std.mem.eql(u8, alias.repository, repository)) try aliases.append(arena, alias);
     }
     saved.aliases = aliases.items;
+    saved.worktrees = (try withoutWorktreeOf(saved, arena, repository)).items;
     saved.current = current;
 }
 
@@ -180,11 +201,16 @@ test "the changes to the state keep the list of repositories and their aliases" 
     defer scratch.deinit();
     const arena = scratch.allocator();
     var saved: Saved = .{};
-    try open(&saved, arena, "/r/one");
-    try open(&saved, arena, "/r/two");
-    try open(&saved, arena, "/r/one");
+    try open(&saved, arena, .{ .repository = "/r/one" });
+    try open(&saved, arena, .{ .repository = "/r/two", .worktree = "/r/two-review" });
+    try open(&saved, arena, .{ .repository = "/r/one", .worktree = "/r/one-fix" });
     try expectEqual(2, saved.repositories.len);
     try expectEqualStrings("/r/one", saved.current.?);
+    // Each repository keeps the worktree it has open, and its own folder takes its place.
+    try expectEqual(2, saved.worktrees.len);
+    try open(&saved, arena, .{ .repository = "/r/one" });
+    try expectEqual(1, saved.worktrees.len);
+    try expectEqualStrings("/r/two-review", saved.worktrees[0].worktree);
 
     try rename(&saved, arena, .{ .repository = "/r/two", .alias = "second" });
     try rename(&saved, arena, .{ .repository = "/r/two", .alias = "other" });
@@ -195,6 +221,7 @@ test "the changes to the state keep the list of repositories and their aliases" 
     try forget(&saved, arena, "/r/two", "/r/one");
     try expectEqual(1, saved.repositories.len);
     try expectEqual(0, saved.aliases.len);
+    try expectEqual(0, saved.worktrees.len);
     try forget(&saved, arena, "/r/one", null);
     try expectEqual(null, saved.current);
     try expect(!saved.knows("/r/one"));

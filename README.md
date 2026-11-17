@@ -46,7 +46,7 @@ branches, merging, rebasing and their conflicts, the stash, and fetch, pull and 
 further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 61 operations,
-  57 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
+  56 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
   library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
@@ -104,7 +104,7 @@ further along than the shell.
   picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and push with progress and cancelling, making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
-  squashing commits, adding and removing a worktree, stashing, restoring and dropping
+  squashing commits, listing, adding and removing worktrees, stashing, restoring and dropping
   the stash, making and deleting a tag, and resolving, continuing and giving up the conflicts
   these leave. A status names why files are conflicted
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). They are tested
@@ -131,13 +131,11 @@ further along than the shell.
 
 Not there yet:
 
-- **Opening another worktree.** Worktrees are added and removed, but switching to one is an
-  effect without an executor, which reaches the shell, and the shell can only fail it.
 - **A file watcher.** A change made outside GitDesk shows when the shell says the app became
   active again ([ADR 0044](docs/adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)),
   or after the next operation.
 - **The shells.** The macOS shell draws the main views and the dialogs; the worktrees and
-  comparing branches are not drawn, and a view it doesn't draw is a sheet that can only be
+  comparing branches, which the core serves, are not drawn, and a view it doesn't draw is a sheet that can only be
   closed. The Windows and the Linux shell don't exist.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.

@@ -75,6 +75,17 @@ pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 // The menu of a branch (`branch.checkoutInWorktree`).
 pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
 
+// The worktrees: the toolbar's button (`worktreeList.toggle`), the groups of the list and the marks
+// of a row (`WorktreeItem.locked`, `WorktreeItem.prunable`). Its button to add one is
+// `new_worktree_ellipsis` (`worktree.new.open`), and the item of a row's menu that removes it
+// `remove_ellipsis` (`worktree.remove`); the item that shows its folder names the platform's file
+// manager (`worktree.showInFinder`).
+pub const current_worktree = "Current Worktree";
+pub const main_worktree = "Main Worktree";
+pub const linked_worktrees = "Linked Worktrees";
+pub const locked = "Locked";
+pub const folder_missing = "Folder missing";
+
 // Items of the menus that act at once.
 // Repository › … (`remote.push`, `remote.pull`, `remote.fetch`).
 pub const push = "Push";

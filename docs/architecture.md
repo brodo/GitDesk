@@ -119,10 +119,7 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, a help topic or the global git config.
     It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
-  - An effect without an executor is the shell's: that is the host's rule. `Worktree.Open`, the
-    switch to another worktree of the repository, reaches the shell this way, followed by
-    `Git.Status`, and a shell fails it with `gd_fail` and `Shell.Unsupported`
-    ([TODO.md](../TODO.md)).
+  - An effect without an executor is the shell's: that is the host's rule.
 - none
   - Operations: include or exclude a file, a hunk or lines, commit options, merge strategy,
     entering or leaving amend mode, clearing a comparison
@@ -145,8 +142,13 @@ How an executor works:
   makes a repository, and `Git.Clone` the folder it clones into; the commands of git's global
   config run in no repository.
 - **The status snapshot** is read with `git status --porcelain=v2 -z --branch --show-stash`,
-  `git for-each-ref`, `git remote`, `git rev-list`, `git log` with a format of GitDesk's
-  own and, with a stash, `git log` of the stash's commits. It holds the branch, the default
+  `git for-each-ref`, `git remote`, `git worktree list --porcelain -z`, `git rev-list`, `git log`
+  with a format of GitDesk's own and, with a stash, `git log` of the stash's commits. It holds
+  the worktrees of the repository, the main one first, each with its branch or commit and
+  whether git keeps it locked or finds its folder gone, the one it is read in named by the path
+  the status names
+  ([ADR 0117](adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)).
+  It holds the branch, the default
   branch (the one `origin/HEAD` names, else `main` or `master`), the branches and which of them
   have an upstream, the remote the branch's fetch, pull and push use (that of its upstream,
   else `origin`, else the first there is), the distance to the upstream, the changes, the files
@@ -248,8 +250,10 @@ How an executor works:
   Each stops at a conflict as a revert does, and the status names it.
   Resetting to a commit keeps the changes in the working tree.
 - **Comparing** lists, newest first, the commits the current branch has that the other hasn't,
-  and those the other has that it hasn't (`git rev-list --left-right`); a branch without a
-  commit has none of its own.
+  and those the other has that it hasn't, each read as the history reads a commit
+  (`git log --left-right` in the history's format, and `git name-rev` for those a remote has);
+  a branch without a commit has none of its own
+  ([ADR 0116](adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - **Reordering and squashing** are an interactive rebase whose steps GitDesk writes and hands to
   git through its sequence editor
   ([ADR 0090](adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
@@ -261,8 +265,11 @@ How an executor works:
   themselves, which is no action
   ([ADR 0108](adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
 - **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
-  branch of that name if only a remote has it. Removing one deletes its folder with any changes
-  in it; the main worktree and the one that is open are not removed.
+  branch of that name if only a remote has it, and refuses one another worktree has checked out.
+  Removing one deletes its folder with any changes in it; the main worktree and the one that is
+  open are not removed. A worktree opens in place of the repository's folder: the app core makes
+  it the working tree the calls act on, as a switch of repositories does, and saves it with the
+  repository ([ADR 0115](adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)).
 - **The stash and tags.** Stashing takes every change, untracked files too, and leaves ignored
   ones; git stacks stashes, and dropping or restoring takes the newest. A tag is annotated,
   with an empty message, so a push takes it along; deleting a tag deletes it here, not on the
@@ -294,7 +301,7 @@ The library's rule, applied to GitDesk:
   - Why: Operations act on it. A file is selected when the call that loads its diff starts, not
     when the diff arrives, so its row is highlighted before the diff is read. A call that waits
     for another of its repository, such as a push, starts once that one ends
-- Settings, last repository, recent branches
+- Settings, last repository, the worktree each repository has open, recent branches
   - Owner: core
   - Why: They survive restarts
 - The values of a form
@@ -424,18 +431,23 @@ messages. GitDesk's part of it:
   A change has a number of changed lines, which its diff shows in one hunk, and a patch of
   lines is counted against them: added to the index, committed, or discarded
   ([ADR 0114](adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md)).
+  A linked worktree is a repository of the fake that its main one lists, with a working tree,
+  an index and a HEAD of its own, and copies of the main one's branches and commits, which it
+  keeps apart
+  ([ADR 0118](adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md)).
   `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
   same outcome.
 - **A state to start in, by the seed.** The simulator hands the fake a seed when a session
   starts. One session in three starts in the ordinary state: two repositories, both known, the
-  first on `main` with a remote, two changed files, two worktrees and a history of two pages,
-  the welcome finished and an identity in git's config. The others change it by the seed: the
-  welcome is pending, git knows no identity, GitDesk knows no repository or has none current,
-  or knows one whose folder is gone, which may be the current one,
+  first on `main` with a remote, two changed files, two linked worktrees without a branch and a
+  history of two pages, the welcome finished and an identity in git's config. The others change
+  it by the seed: the welcome is pending, git knows no identity, GitDesk knows no repository or
+  has none current, or knows one whose folder is gone, which may be the current one,
   the repository has no remote, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
   a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick or revert that waits with a
-  conflicted file, or a conflicted file a stash pop left, with the stash kept.
+  conflicted file, or a conflicted file a stash pop left, with the stash kept; and the saved
+  state names a linked worktree open in it, or one whose folder is gone.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
   revert, a reorder and a squash stop at a conflict one time in three, by the
   seed, what the command names and how many commits the repository has, so the same command
@@ -462,17 +474,17 @@ messages. GitDesk's part of it:
   pushes to the remote, the last commit is written again, a branch is made or checked out, the
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
   merge, rebase, cherry-pick or revert stops at a conflict or a stash pop leaves one, or what
-  waits is given up, a worktree is added or
-  removed, the remote is set or the branch published; and one prompt, or each of them, is
+  waits is given up, a worktree is added or one removed that the app doesn't have open, the
+  remote is set or the branch published; and one prompt, or each of them, is
   turned on or off, with the way a branch switch treats changes.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
-  the repository the app shows, by where the value goes: the `path` of a form is a folder, that
-  of a payload a changed file, a `worktree` one of the repository's.
+  the working tree the app shows, by where the value goes: the `path` of a form is a folder, that
+  of a payload a changed file, a `worktree` one of the repository's, the main one first.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: conflicted files exist only while the status names an operation, and
   lines are picked only in the diff of a change while none does.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
-  to the current repository, which is one on disk. A file included in part is a change whose
+  to the working tree open in the current repository, which is one on disk. A file included in part is a change whose
   lines can be picked, not left out, with some lines picked and some not. With nothing in flight, the core keeps
   nothing of a call, and its status equals the repository's unless it is older than the first
   read since an effect last changed the repository: a step that fails after a command, or a read
@@ -494,8 +506,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   it that runs.
 - **The calls that change one subject run one at a time**, in the runtime's order, so a fetch
   started by a task never comes between the add and the commit of another call. A call acts on
-  the repository that was current when it was made; one that opens, makes or forgets a
-  repository acts on that one, and the calls that read or write git's global config have the
+  the working tree that was open when it was made, the current repository's or a worktree open
+  in it; one that opens, makes or forgets a repository acts on that one, one that opens a
+  worktree on that worktree, and the calls that read or write git's global config have the
   subject `{globalConfig: true}`. The calls of different subjects run at the same time. The
   executors hold no lock for it.
 - **The calls that only read their subject run beside them**
@@ -515,13 +528,17 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   `remoteStatus`. A fetch that starts waits for the call of its repository before it like any
   other call.
 - **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
-  is done, the repositories, the current one, their aliases and how a diff is shown. The
+  is done, the repositories, the current one, their aliases, the worktree each has open in
+  place of its own folder, and how a diff is shown. The
   executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
   …), to a temporary file that is synced to the disk and then takes its place. It lives in the
   folder the shell names in
   `gd_settings`, which must be absolute. At the start the app core reads it, then the identity,
   then the status of the repository that was current, then of each other one until one opens: a
-  repository whose folder is gone stays in the list. Removing the current repository goes the
+  repository whose folder is gone stays in the list. A repository with a worktree open is read
+  in that worktree first, and in its own folder if the worktree's is gone
+  ([ADR 0115](adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)); so is a
+  repository switched to. Removing the current repository goes the
   same way: none is current until the status of one of the others is read, the first of them
   first.
   The identity is `user.name` and `user.email` of git's global config.
@@ -709,13 +726,16 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   snapshot is newer than any read beside it by a call that only reads. The app core ignores a
   snapshot older than the one it holds, such as one a read brings after the call beside it
   ended, or a `notify` that arrives late.
-- **Switching repositories.** A call belongs to the repository that was current when it was
-  made. What the model holds of a repository (its status, the selection, the history) is
-  forgotten when another becomes current. If another repository is current when a step of it
-  ends, the app core takes nothing of the step, and nothing of its failure; the call still takes
-  its steps. It also ignores a snapshot of a repository that isn't current. Only the operations
-  that change the current repository (open, create, clone, switch, remove) are exempt, and those
-  of git's global config. A switch away and back makes the repository of a call current again:
+- **Switching repositories and worktrees.** A call belongs to the working tree that was open
+  when it was made. What the model holds of a working tree (its status, the selection, the
+  history) is forgotten when another repository becomes current or another worktree opens in
+  it. If another working tree is open when a step of it ends, the app core takes nothing of the
+  step, and nothing of its failure; the call still takes its steps. It also ignores a snapshot
+  of a working tree that isn't open. Only the operations that change the current repository or
+  its worktree (open, create, clone, switch, remove, switch the worktree) are exempt, and those
+  of git's global config. A comparison also ends with a status of another branch
+  ([ADR 0116](adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)). A switch away
+  and back makes the repository of a call current again:
   a comparison or the diff of a file is shown only if it is what was asked for last
   (`HistoryModel.compare_asked`, `Selection.asked`), which the switch cleared
   ([ADR 0086](adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md)), a
@@ -724,7 +744,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   as any, and its failure is no notice
   ([ADR 0094](adr/0094-a-read-that-is-not-wanted-ends-quietly.md)).
 - **Calls name their subject.** The `subject` of every call, a `Subject`, holds the path of the
-  repository it acts on, or says that it acts on git's global config
+  working tree it acts on, or says that it acts on git's global config
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)). `Subject` is the
   machine's one subject type; the six operations the app core does itself have none.
 - **The calls in flight are the runtime's.** The app core keeps no table of them: the live
@@ -758,7 +778,9 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 - **Repository identity.** A repository is identified by the path of its working tree,
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
   alias, or the last part of the path, so two repositories may share a name
-  ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)).
+  ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)). A worktree is named by the
+  path of its folder; the snapshots and the subjects name the working tree open
+  ([ADR 0115](adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)).
 - **A change from outside** that a watcher inside the core sees is a `notify` of the kind
   `status`. It needs no call and no effect, only "something changed, here is the new status". A
   shell has no status to report: it asks for one with `app.activated`.
@@ -787,8 +809,10 @@ none crosses as JSON text.
 - **Requests** are built in `src/app/requests.zig`. Operations of one shape share a type:
   - `Branch`: the current branch for fetch, pull, push, force push and publishing a branch; the
     base of a rebase; the branch to compare with.
-  - `Commit`, `Repository`, `Worktree`, `Path`: the commit to reset to, check out or revert, the
-    repository to switch to, the worktree to switch to or remove, the folder to add.
+  - `Commit`, `Worktree`, `Path`: the commit to reset to, check out or revert, the worktree to
+    remove, the folder to add.
+  - `OpenRepository`: the repository to switch to with the worktree it had open, and the current
+    repository with the worktree to open in it; `State.Open` saves it.
   - `Identity`: the name and email of the onboarding and of the app settings.
   - `CommitRequest`: a commit and an amended commit, with the files included whole, the patch
     of the lines of those included in part, and whether the index is kept; each step takes what
@@ -828,6 +852,10 @@ none crosses as JSON text.
   shown if its file is still selected; the old one stays shown until it arrives. One that fails
   leaves the diff as it is, and the operation ends as its commands did; a refresh fails with it.
   The diff of commits names them by their shas, and is not read again.
+- **The comparison, read again.** A merge that is done asks, after its status and the diff
+  shown, for the comparison asked for, `HistoryModel.compare_asked`, as the diff is asked for
+  ([ADR 0116](adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)); one that
+  fails leaves the comparison as it is.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
   with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
   concurrent call, to a notice
@@ -841,6 +869,9 @@ none crosses as JSON text.
   ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)),
   whether it is a merge (`merge`), and whether a reorder or a squash can write it again
   (`rewritable`) ([ADR 0108](adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
+  While a comparison is shown, both hold the commits of its tab, all of them, and there is no
+  page to load
+  ([ADR 0116](adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
   Near the end of what's
   loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
   `Op.LoadHistory {from, offset, limit}`, which asks for `Git.Log {from, offset, limit}`, then

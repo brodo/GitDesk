@@ -18,6 +18,7 @@ pub fn readState(work: *Work) !t.SavedState {
         .current = saved.current,
         .aliases = saved.aliases,
         .diff = saved.diff,
+        .worktrees = saved.worktrees,
     };
 }
 

@@ -33,6 +33,8 @@ pub const Options = struct {
     /// What the shell notifies once the state has loaded.
     settings: ?t.Settings = null,
     aliases: []const t.RepositoryAlias = &.{},
+    /// The repositories the saved state says have another of their worktrees open.
+    worktrees: []const t.RepositoryWorktree = &.{},
 };
 
 /// A status snapshot without its version: `demo` with two changed files and two pushed commits.
@@ -57,6 +59,7 @@ pub const Over = struct {
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     },
     totalCommits: u32 = 2,
+    worktrees: []const t.WorktreeInfo = &.{},
 };
 
 /// An effect a call asked for.
@@ -125,6 +128,7 @@ pub const Journey = struct {
             .current = if (options.blank) null else demo,
             .aliases = options.aliases,
             .diff = .{ .layout = .unified, .hideWhitespace = false },
+            .worktrees = options.worktrees,
         };
     }
 

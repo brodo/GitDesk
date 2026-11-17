@@ -24,7 +24,10 @@ differ mostly in their words, and the message of most names what the dialog acts
   `ConfirmModel`, and the shell words the box.
 - **A dialog with a form has a `FormDialogModel`:** its `title`, the text of its `primary`
   button and an `explanation` beside its fields, such as where a new branch starts or that a
-  rename leaves the branch of the remote as it is. A dialog that picks a branch has a
+  rename leaves the branch of the remote as it is, and the `branches` its field `branch` offers
+  where it has one: those no worktree has checked out, for a new worktree
+  ([ADR 0117](0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)). A
+  dialog that picks a branch has a
   `BranchPickModel`: the title and the primary button, which name the current branch, the
   strategy or the number of commits ("Merge into main", "Squash and merge"), the `branches` to
   pick from, every one but the current, and a `status` that says what a submit does with the

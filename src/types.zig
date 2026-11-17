@@ -149,13 +149,37 @@ pub const Status = struct {
     /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
     commits: []const CommitInfo,
     totalCommits: u32,
+    /// The working trees of the repository, as `git worktree list` lists them: the main one first,
+    /// then the linked ones. The one the status is read in has the path `repository` names.
+    /// Empty where the executor read none
+    /// (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
+    worktrees: []const WorktreeInfo = &.{},
 };
 
+/// A working tree of a repository, as git keeps it: the main one, whose folder holds the
+/// repository, or a linked one, which `git worktree add` made.
+pub const WorktreeInfo = struct {
+    /// Its folder, absolute: what names the worktree (`Worktree`).
+    path: []const u8,
+    /// The branch it has checked out; null for a detached HEAD.
+    branch: ?[]const u8 = null,
+    /// The sha of the commit it has checked out; null on a branch without a commit.
+    head: ?[]const u8 = null,
+    /// The main worktree.
+    main: bool = false,
+    /// git keeps it from being removed or pruned until it is unlocked.
+    locked: bool = false,
+    /// Its folder is gone: git forgets it at the next prune.
+    prunable: bool = false,
+};
+
+/// What two branches have that the other hasn't: the commits of each, newest first, as the
+/// history lists them (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
 pub const Compared = struct {
     /// The commits the branch has that the compared one hasn't.
-    ahead: []const []const u8,
+    ahead: []const CommitInfo,
     /// The commits the compared branch has that the branch hasn't.
-    behind: []const []const u8,
+    behind: []const CommitInfo,
 };
 
 /// What a call acts on. The runtime runs the calls of one subject one at a
@@ -523,11 +547,17 @@ pub const Selection = struct {
     /// A reorder can write the commit of the open CommitContextMenu again: it is no merge and none
     /// comes after it up to HEAD.
     commitRewritable: bool,
+    /// The worktree of the open WorktreeContextMenu can be removed: it is a linked one, and not the
+    /// one that is open.
+    worktreeRemovable: bool = false,
 };
 
 pub const History = struct {
     comparing: bool,
     hasMore: bool,
+    /// A comparison is shown, and the compared branch has commits the current one hasn't: a merge
+    /// of it brings something.
+    compareBehind: bool = false,
 };
 
 pub const StatePrompts = struct {
@@ -749,6 +779,9 @@ pub const IncludeAll = enum { on, off, mixed };
 pub const ChangesModel = struct {
     notice: ?Notice = null,
     branch: ?[]const u8 = null,
+    /// The name of the worktree that is open, which the toolbar's worktree button shows; null while
+    /// the repository has no linked worktree, and the button is not shown.
+    worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
@@ -786,19 +819,46 @@ pub const CommitList = struct {
 
 pub const CompareTab = enum { ahead, behind };
 
+/// The comparison of the current branch with another, as the history shows it
+/// (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md). While one is shown, the
+/// history's list `commits` holds the commits of the tab shown.
 pub const Compare = struct {
     comparing: bool,
+    /// The branch compared with.
     compareBranch: ?[]const u8 = null,
     tab: CompareTab,
+    /// The shas of the commits the current branch has that the compared one hasn't, newest first.
     ahead: []const []const u8,
+    /// The shas of the commits the compared branch has that the current one hasn't.
     behind: []const []const u8,
+    /// The branches to compare with, every one but the current, as the branch list has them.
+    branches: []const BranchItem = &.{},
+    /// What the field that picks a branch says while none is picked: "Select Branch to Compare…",
+    /// or "No Branches to Compare" where there is no other branch.
+    placeholder: []const u8 = "",
+    /// The tabs, with their counts: "Ahead (1)", "Behind (2)"; null while nothing is compared.
+    aheadLabel: ?[]const u8 = null,
+    behindLabel: ?[]const u8 = null,
+    /// What the tab shown says while it lists no commit: "Your branch is up to date with the
+    /// compared branch (main)"; null while it lists some, or nothing is compared.
+    empty: ?[]const u8 = null,
+    /// The button that brings the compared branch into the current one, as the strategy picked
+    /// says it: "Create a merge commit".
+    mergeButton: []const u8 = "",
+    /// What it does: "This will merge 2 commits from feature-x into main"; null while it would
+    /// bring nothing, and `compare.merge` is not offered.
+    mergeStatus: ?[]const u8 = null,
 };
 
 pub const HistoryModel = struct {
     notice: ?Notice = null,
     /// The current branch, whose history is listed.
     branch: ?[]const u8 = null,
+    /// The name of the worktree that is open, for the toolbar, as `ChangesModel.worktree`.
+    worktree: ?[]const u8 = null,
     remote: RemoteButton,
+    /// The commits the list shows: the history of the current branch, or while a comparison is
+    /// shown the commits of its tab.
     commits: ?CommitList = null,
     /// How many commits the history has, in words: "70 commits".
     commitsLabel: []const u8,
@@ -874,6 +934,8 @@ pub const CommitDrag = struct {
 pub const StashModel = struct {
     notice: ?Notice = null,
     branch: ?[]const u8 = null,
+    /// The name of the worktree that is open, for the toolbar, as `ChangesModel.worktree`.
+    worktree: ?[]const u8 = null,
     remote: RemoteButton,
     hasStash: ?bool = null,
     /// The files the stash holds.
@@ -919,7 +981,59 @@ pub const BranchListModel = struct {
     branches: ?[]const BranchItem = null,
 };
 
+/// A worktree of the current repository, named by the absolute path of its folder, as
+/// `git worktree list` names it and `WorktreeInfo.path` has it: the main one or a linked one
+/// (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
 pub const Worktree = struct {
+    worktree: []const u8,
+};
+
+/// A worktree as the worktree list shows it. Its path is its folder and its name, as a file row
+/// has them (docs/adr/0103-a-file-row-carries-its-folder-and-its-name.md).
+pub const WorktreeItem = struct {
+    /// The folder of the worktree, absolute: what `worktree.select` and the menu of the row name.
+    path: []const u8,
+    /// The folder it is in, with the slash after it: `/r/`; null for none.
+    folder: ?[]const u8 = null,
+    /// The name of its folder: `wt-1`.
+    name: []const u8,
+    /// The branch it has checked out; null for a detached HEAD.
+    branch: ?[]const u8 = null,
+    /// What it has checked out, in words: the branch, or "Detached at 4e99f16".
+    checkedOut: []const u8,
+    /// It is the one that is open: the row has the check mark.
+    current: bool,
+    /// The main worktree, of the group "Main Worktree"; the others are "Linked Worktrees".
+    main: bool,
+    /// git keeps it from being removed until it is unlocked.
+    locked: bool = false,
+    /// Its folder is gone.
+    prunable: bool = false,
+    /// The menu of the row offers removing it: a linked worktree that is not the one open.
+    removable: bool = false,
+};
+
+/// The view model of the worktree list. Its words that never change are texts of the machine:
+/// `GD_TEXT_main_worktree`, `GD_TEXT_linked_worktrees`, `GD_TEXT_new_worktree_ellipsis`
+/// (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
+pub const WorktreeListModel = struct {
+    notice: ?Notice = null,
+    /// The name of the worktree that is open; null without a repository.
+    current: ?[]const u8 = null,
+    /// The worktrees of the current repository, the main one first.
+    worktrees: ?[]const WorktreeItem = null,
+};
+
+/// The repository that is current, by its path in the list, and the working tree open in it:
+/// another of its worktrees, or null for its own folder.
+pub const OpenRepository = struct {
+    repository: []const u8,
+    worktree: ?[]const u8 = null,
+};
+
+/// A repository of the list, and the worktree of it that is open in place of its own folder.
+pub const RepositoryWorktree = struct {
+    repository: []const u8,
     worktree: []const u8,
 };
 
@@ -933,7 +1047,34 @@ pub const CommitOptionToggle = struct {
     option: CommitOption,
 };
 
-pub const MergeStrategy = enum { merge, squash, rebase };
+pub const MergeStrategy = enum {
+    merge,
+    squash,
+    rebase,
+
+    /// The strategy as the menu under the comparison's button offers it, and the button while it
+    /// is picked.
+    pub fn text(strategy: MergeStrategy) []const u8 {
+        return switch (strategy) {
+            .merge => "Create a merge commit",
+            .squash => "Squash and merge",
+            .rebase => "Rebase",
+        };
+    }
+};
+
+/// A strategy the menu under the comparison's button offers, and whether it is the one picked.
+pub const MergeStrategyItem = struct {
+    strategy: MergeStrategy,
+    selected: bool,
+};
+
+/// The view model of the menu that picks how the comparison's button brings the compared branch in.
+pub const MergeStrategyModel = struct {
+    notice: ?Notice = null,
+    /// Every strategy, in the order the menu offers them; one is selected.
+    strategies: []const MergeStrategyItem,
+};
 
 pub const MergeStrategyChoice = struct {
     strategy: MergeStrategy,
@@ -1000,6 +1141,9 @@ pub const FormDialogModel = struct {
     /// What the dialog says beside its fields, such as where a new branch
     /// starts; null for nothing.
     explanation: ?[]const u8 = null,
+    /// The branches its field `branch` offers to pick from, where the form has one: those of
+    /// `AddWorktreeDialog` that no worktree has checked out. Null for a dialog that offers none.
+    branches: ?[]const []const u8 = null,
 };
 
 /// The view model of a dialog that picks a branch: to merge into the current
@@ -1161,6 +1305,8 @@ pub const SavedState = struct {
     /// The repositories that are shown under another name than the last part of their path.
     aliases: []const RepositoryAlias = &.{},
     diff: DiffSettings,
+    /// The repositories that have another of their worktrees open in place of their own folder.
+    worktrees: []const RepositoryWorktree = &.{},
 };
 
 /// The name and email of git's global config, if it has either.

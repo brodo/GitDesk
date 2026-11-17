@@ -60,6 +60,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .canUndoCommit, .reads = &.{.state(.@"repo.canUndoCommit")} },
         .{ .name = .amending, .reads = &.{.state(.@"repo.amending")} },
         .{ .name = .comparing, .reads = &.{.state(.@"history.comparing")} },
+        .{ .name = .canMergeCompared, .reads = &.{ .state(.@"history.comparing"), .state(.@"history.compareBehind") } },
+        .{ .name = .worktreeRemovable, .reads = &.{.state(.@"selection.worktreeRemovable")} },
         .{ .name = .historyHasMore, .reads = &.{.state(.@"history.hasMore")} },
         .{ .name = .hasStash, .reads = &.{.state(.@"repo.hasStash")} },
         .{ .name = .commitIsHead, .reads = &.{.state(.@"selection.commitIsHead")} },
@@ -305,7 +307,8 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"compare.clear", .do = .to(.@"Op.LoadCompare"), .when = .comparing },
                 .{ .name = .@"compare.tab.behind", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
                 .{ .name = .@"compare.tab.ahead", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
-                .{ .name = .@"compare.merge", .do = .to(.@"Op.Merge"), .when = .comparing },
+                // Merges the compared branch into the current one, while it has commits to bring.
+                .{ .name = .@"compare.merge", .do = .to(.@"Op.Merge"), .when = .canMergeCompared },
                 .{ .name = .@"mergeStrategyMenu.open", .do = .to(.MergeStrategyMenu), .when = .comparing },
                 .{ .name = .@"commit.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Shas },
                 .{ .name = .@"commitFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
@@ -376,12 +379,13 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Worktree picker under WorktreeButton.
+        // Worktree picker under WorktreeButton: the worktrees of the current repository, the one that
+        // is open checked (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
         .{
             .name = .WorktreeListFoldout,
             .kind = .foldout,
             .global = true,
-            .view_model = t.ViewModel,
+            .view_model = t.WorktreeListModel,
             .actions = &.{
                 .{ .name = .@"worktree.select", .do = .to(.@"Op.SwitchWorktree"), .payload = t.Worktree },
                 .{ .name = .@"worktree.contextMenu", .do = .to(.WorktreeContextMenu), .payload = t.Worktree },
@@ -444,7 +448,10 @@ pub const machine: uim.Machine = .{
             .params = t.Worktree,
             .view_model = t.ViewModel,
             .actions = &.{
-                .{ .name = .@"worktree.remove", .do = .to(.@"Prompt.RemoveWorktree") },
+                // Neither the main worktree nor the one that is open is removed
+                // (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
+                .{ .name = .@"worktree.remove", .do = .to(.@"Prompt.RemoveWorktree"), .when = .worktreeRemovable },
+                .{ .name = .@"worktree.showInFinder", .do = .to(.@"Op.OpenExternal") },
                 .{ .name = .dismiss, .do = .back },
             },
         },
@@ -576,7 +583,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .MergeStrategyMenu,
             .kind = .menu,
-            .view_model = t.ViewModel,
+            .view_model = t.MergeStrategyModel,
             .actions = &.{
                 .{
                     .name = .@"merge.strategy.select",
@@ -1198,23 +1205,24 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Select another repository.
+        // Select another repository, with the worktree it had open.
         .{
             .name = .@"Op.SwitchRepository",
             .effects = &.{ .@"State.Open", .@"Git.Status" },
             .then = .to(.ChangesView),
             .params = t.Repository,
-            .request = t.Repository,
+            .request = t.OpenRepository,
             .keeps = Kept,
             .subject = true,
         },
-        // Select another worktree of the repository.
+        // Open another worktree of the current repository in its place
+        // (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
         .{
             .name = .@"Op.SwitchWorktree",
-            .effects = &.{ .@"Worktree.Open", .@"Git.Status" },
+            .effects = &.{ .@"State.Open", .@"Git.Status" },
             .then = .to(.ChangesView),
             .params = t.Worktree,
-            .request = t.Worktree,
+            .request = t.OpenRepository,
             .keeps = Kept,
             .subject = true,
         },
@@ -1352,10 +1360,11 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Merge / squash-merge / rebase-merge the chosen branch into the current one.
+        // Merge / squash-merge / rebase-merge the chosen branch into the current one. A comparison
+        // asked for is read again after it (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
         .{
             .name = .@"Op.Merge",
-            .effects = &.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .home,
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
@@ -1665,7 +1674,7 @@ pub const machine: uim.Machine = .{
         // ---- the app's saved state (src/exec/store.zig) ----
         .{ .name = .@"State.Read", .result = t.SavedState },
         .{ .name = .@"State.Welcomed" },
-        .{ .name = .@"State.Open", .request = t.Repository },
+        .{ .name = .@"State.Open", .request = t.OpenRepository },
         .{ .name = .@"State.Forget", .request = t.ForgetRepository },
         .{ .name = .@"State.Rename", .request = t.RepositoryAlias },
         .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings },
@@ -1721,11 +1730,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"CLI.Install" },
         .{ .name = .@"External.Open", .request = t.OpenRequest },
         .{ .name = .@"Clipboard.Copy", .request = t.ClipboardText },
-        // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again;
-        // `Worktree.Open` has no executor and is the shell's ----
+        // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again ----
         .{ .name = .@"Git.Clone", .request = t.CloneRequest, .progress = t.Progress },
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },
-        .{ .name = .@"Worktree.Open", .request = t.Worktree },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
@@ -1764,9 +1771,9 @@ pub const Kept = struct {
     diff_read: u64 = 0,
     /// The working tree the call found or made: the top of a folder, a new repository.
     top: ?[]const u8 = null,
-    /// Op.LoadAppState and Op.RemoveRepository: the repositories that may still open, the first
-    /// of them being read.
-    candidates: []const []const u8 = &.{},
+    /// Op.LoadAppState, Op.RemoveRepository and Op.SwitchRepository: the repositories that may
+    /// still open, each with the worktree to open, the first of them being read.
+    candidates: []const t.OpenRepository = &.{},
 };
 
 /// The functions of the machine's conditions (`machine.conditions`). Each
@@ -1894,6 +1901,15 @@ pub const conditions = struct {
     }
 
     pub fn comparing(value: bool) bool {
+        return value;
+    }
+
+    /// A comparison is shown, and the compared branch has commits to bring into the current one.
+    pub fn canMergeCompared(isComparing: bool, compareBehind: bool) bool {
+        return isComparing and compareBehind;
+    }
+
+    pub fn worktreeRemovable(value: bool) bool {
         return value;
     }
 
