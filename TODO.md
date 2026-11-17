@@ -32,6 +32,13 @@ below them.
     happen and counts no commits: no request counts them for a branch not compared
   - `AboutDialog` has no release notes, and its version is a constant of the core (0.1, as
     the shell's `Info.plist`), while `build.zig.zon` says 0.0.0
+- [ ] **Actions offered that git refuses**, which the simulation sends:
+  - `commit.submit` while the status has conflicted files: `canCommit` (`src/machine.zig`)
+    doesn't read them, and `Git.Commit` fails with git's words
+  - a reorder dropped onto one of the commits moved, and a squash of a commit into itself:
+    `src/app/requests.zig` builds the request, and the executor fails it
+  - a reorder or a squash across a merge: `CommitInfo` has no count of parents, so the core
+    can't tell
 - [ ] **Worktrees.** `Op.SwitchWorktree` asks the shell for `Worktree.Open`, then reads the
   status of the current repository: nothing makes the worktree current. Nothing says whether a
   `worktree` is named by its path; `Op.OpenExternal` ignores the one of its params and opens the
@@ -92,34 +99,15 @@ below them.
 - [ ] **Reordering, squashing and a cancelled clone are not run on Windows.** The steps of the
   rebase reach git through a shell function as its sequence editor
   ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
-- [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`):
-  - the fake keeps one stash, which a second push joins and a drop or a pop empties; git
-    stacks them, so `Status.stash` stays true while an older one is left. Dropping with no
-    stash and deleting a tag that isn't there succeed in the fake and fail in git. A merge, a
-    pull, a cherry-pick and a revert don't count as commits since the stash, so a pop after
-    one never conflicts with it
-  - publishing a branch the remote still has, after it was deleted here only, is never
-    rejected in the fake
-  - the fake picks onto the current branch whatever `CherryPickRequest.branch` says, and picks
-    in the order of the request, where git picks oldest first; it ignores the strategy of a
-    merge
-  - the fake's files of several commits are those of each commit, newest first; git lists
-    what changed from before the oldest to the newest, by path, so a file added and deleted
-    between them is absent. The fake keeps the stash's files in its own order, always names
-    the remote `origin`, and gives every commit one author
-  - the fake's commit leaves a merge, a cherry-pick or a revert waiting; git's ends a merge, a
-    squash merge and a pick or revert of one commit, and keeps a pick or revert of several
-    waiting while commits are left. A discard of every change ends a pick of several in the
-    fake; git keeps its sequencer. The fake's continue always makes a commit; git's skips a
-    commit that brings nothing
-  - the fake rebases over changes of the working tree, which git refuses, and refuses a reset
-    while an operation waits, which git does and so ends the operation
-  - the fake compares a branch by its unpushed commits, with none behind; git lists the commits
-    each branch has that the other hasn't
-  - the fake reorders and squashes over changes of the working tree, which git refuses, and
-    moves commits in the order of the request; the executor keeps their order in the history
-  - the fake removes the worktree that is open and clones into a folder that holds files; git
-    and the executors refuse both
+- [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`): giving up what waits
+  clears every change in the fake, where git keeps the ones that have nothing to do with it;
+  the fake never refuses a merge over local changes, a commit with nothing staged or a commit
+  without an identity; a pull adds no commit to the history; a repository has one remote; and
+  every branch shares one history
+  ([ADR 0106](docs/adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
+- [ ] **A rejected publish has no dialog.** `Op.PublishBranch` has no route for
+  `Git.PushRejected`, which git ends it with when the remote kept a branch of that name with
+  other commits: it shows as a failure, with no offer to fetch, as `Op.Push` has. Open.
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
   stash of a branch needs a decision, and a stash message that names the branch.

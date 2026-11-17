@@ -397,7 +397,13 @@ messages. GitDesk's part of it:
   any error an effect can end with, those of a shell's platform among them, holds any in
   flight and changes the world between two. The fake never reports an error only the app core
   raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid` and `Git.MergeConflict` are the
-  machine's `core_errors`.
+  machine's `core_errors`. It behaves as git does where a session can tell: a stack of stashes,
+  refusals over tracked changes, a commit or a reset that ends what waits, a continue that
+  skips a commit that brings nothing. It keeps one history for a repository; what another
+  branch has comes from the seed
+  ([ADR 0106](adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
+  `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
+  same outcome.
 - **A state to start in, by the seed.** The simulator hands the fake a seed when a session
   starts. One session in three starts in the ordinary state: two repositories, both known, the
   first on `main` with a remote, two changed files, two worktrees and a history of two pages,
