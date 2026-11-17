@@ -164,6 +164,74 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expect(std.mem.find(u8, out.written(), "\nviews: ChangesView\n") != null);
 }
 
+test "a change from outside a session recorded replays without its watcher" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+
+    var shell: Shell = .{ .io = s.io };
+    const settings = try settingsOf(s);
+    const gd = h.gd_create(&settings) orelse return error.NoCore;
+    defer h.gd_destroy(gd);
+    h.gd_record(gd);
+    h.gd_start(gd, Shell.onEvent, null, null, &shell);
+
+    var seen = try shell.next();
+    h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace");
+    seen = try shell.next();
+    h.gd_edit_WelcomeConfigureGit_email(gd, seen.revision, "ada@example.com");
+    seen = try shell.next();
+    h.gd_send_dialog_submit(gd, seen.revision);
+    seen = try shell.next();
+    h.gd_send_repository_addLocal_open(gd, seen.revision);
+    seen = try shell.next();
+    h.gd_edit_AddLocalRepositoryDialog_path(gd, seen.revision, try s.arena().dupeSentinel(u8, repo, 0));
+    seen = try shell.next();
+    h.gd_send_dialog_submit(gd, seen.revision);
+    seen = try shell.next();
+    try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
+
+    // A file written in an editor: the run of `Folder.Watch` starts `ReadChanges`, which the
+    // session records. The file is written again until it does, the watch being on by then.
+    var written: usize = 0;
+    while (!try recordedRead(gd)) : (written += 1) {
+        if (written == 40) return error.TestNothingRecorded;
+        try s.write("work/b.txt", "b\n");
+        try s.io.sleep(.fromMilliseconds(250), .awake);
+    }
+    // The read ends with nothing in flight.
+    seen = try shell.next();
+    const recorded = h.gd_recorded(gd) orelse return error.NoLog;
+    defer h.gd_release_log(recorded);
+
+    var log = try replay_tool.Log.read(gpa, recorded.*.text[0..recorded.*.text_len]);
+    defer log.deinit();
+    const replay = replay_tool.Replay.run(gpa, &log);
+    defer replay.destroy();
+    try expectEqual(log.inputs.items.len, replay.messages);
+    try expectEqual(null, replay.failed);
+    // What is refused again is what the session refused: a start of the read while one runs.
+    if (replay.first_refused) |refused| {
+        try expectEqual(.post_task, std.meta.activeTag(refused.rejected.message));
+        try expectEqual(.already_running, refused.rejected.reason);
+    }
+    // The replay read what the session read: the file written outside is a change.
+    const files = replay.rt.refresh().shown.view_model.ChangesView.files orelse return error.TestExpectedFiles;
+    const listed = for (files) |file| {
+        if (std.mem.eql(u8, file.path, "b.txt")) break true;
+    } else false;
+    try expect(listed);
+}
+
+/// Whether the session `gd` recorded a start of `ReadChanges` by a run.
+fn recordedRead(gd: anytype) !bool {
+    const recorded = h.gd_recorded(gd) orelse return error.NoLog;
+    defer h.gd_release_log(recorded);
+    return std.mem.find(u8, recorded.*.text[0..recorded.*.text_len], "ReadChanges") != null;
+}
+
 test "the text of no log is refused" {
     try std.testing.expectError(error.UnknownField, replay_tool.Log.read(gpa, "{\"messages\":[]}"));
 }

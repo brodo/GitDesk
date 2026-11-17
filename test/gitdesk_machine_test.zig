@@ -101,7 +101,7 @@ test "the header declares every struct as Zig lays it out" {
     }) |name| try std.testing.expect(!@hasDecl(h, name));
 }
 
-test "the header numbers views, operations, actions, forms, notification kinds and lists as the machine does" {
+test "the header numbers views, operations, actions, forms, notification kinds, lists and sources as the machine does" {
     try std.testing.expectEqual(@backingInt(g.View.ChangesView), h.GD_VIEW_ChangesView);
     try std.testing.expectEqual(@backingInt(g.Operation.@"Op.Commit"), h.GD_OP_Op_Commit);
     // An action's constant is its name with `_` for each `.`.
@@ -119,6 +119,13 @@ test "the header numbers views, operations, actions, forms, notification kinds a
     );
     inline for (@typeInfo(g.List).@"enum".field_names) |name|
         try std.testing.expectEqual(@backingInt(@field(g.List, name)), @field(h, "GD_LIST_" ++ name));
+    // A source's constant is its name with `_` for each `.`, and a kind it posts carries nothing.
+    inline for (@typeInfo(g.Source).@"enum".field_names) |name| {
+        comptime var c_name: [name.len]u8 = name[0..name.len].*;
+        comptime std.mem.replaceScalar(u8, &c_name, '.', '_');
+        try std.testing.expectEqual(@backingInt(@field(g.Source, name)), @field(h, "GD_SOURCE_" ++ c_name));
+    }
+    try std.testing.expect(@hasDecl(h, "gd_post_minute") and @hasDecl(h, "gd_post_task_ReadChanges"));
 }
 
 test "the header has the app's texts and the text of each diff area" {
@@ -165,7 +172,7 @@ test "every effect has the types of its executor, every operation lists effects,
     try std.testing.expectEqual(types.Subject, g.Subject);
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
-    try std.testing.expectEqual(57, with_subject);
+    try std.testing.expectEqual(56, with_subject);
     _ = g.actionConstants(null, 0);
 }
 

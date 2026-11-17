@@ -1,17 +1,18 @@
-//! Changes from outside the app: a file watcher on the working tree whose
-//! status was read last, and on its git folders, and the executor of
-//! `Folder.Watch`, which waits until the watcher saw a change
-//! (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+//! Changes from outside the app: the runner of the source `Folder.Watch`
+//! (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). A run watches the
+//! working tree of its request and its git folders, from on to off
+//! (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md),
+//! and starts the task `ReadChanges` once a change settled.
 //!
-//! The watcher moves to a working tree when a read of its status begins, so a
-//! change made while no call waits is not lost: the call that waits next
-//! reports it. A change is reported once it settled: no event came for a
-//! moment, or a while passed since its first. A change that a status read began
-//! after is in that status and is not reported, and so are the commands of
-//! GitDesk's own calls, which read the status after them. In a git folder, what
-//! git writes beside a change that matters is no change: its objects, its logs,
-//! its lock files and `FETCH_HEAD`. A folder that can't be watched is not, and a
-//! call waits on it all the same.
+//! A change is an event that no status read covers: a read that began after
+//! it has it, so the commands of GitDesk's own calls, which read the status
+//! after them, start nothing. A change settled once no event came for a
+//! moment, or a while passed since its first. While a change stays uncovered a
+//! while after the task was started, because it couldn't start or its read
+//! began before the change, the run starts it again. In a git folder, what git
+//! writes beside a change that matters is no change: its objects, its logs,
+//! its lock files and `FETCH_HEAD`. A run whose folder can't be watched ends
+//! with the error, and is on again once its folder is opened again.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -19,186 +20,197 @@ const Io = std.Io;
 const nightwatch = @import("nightwatch");
 const uim = @import("uim");
 const executors = @import("executors.zig");
-const Work = executors.Work;
+const Executors = executors.Executors;
+const Run = executors.Host.Run;
 const t = executors.t;
 const must = uim.must;
 
-/// How often a call that waits looks at what the watcher saw.
+/// How often a run looks at what it saw.
 const poll: Io.Duration = .fromMilliseconds(50);
-/// A change is reported once no event came for this many looks,
+/// A change settled once no event came for this many looks,
 const settled_after = 3;
 /// or once this many looks passed since its first event.
 const reported_after = 20;
+/// A change still uncovered this many looks after the task was started starts it again.
+const again_after = 20;
 
 const Backend = nightwatch.Default;
 const sep = std.fs.path.sep;
 
+/// The runs of `Folder.Watch` that are on, which the status reads are counted for.
 pub const Watcher = struct {
     gpa: Allocator,
-    /// Held while the watcher moves, and while a call looks at where it is.
+    /// Held while a run is added or removed, and while a read is counted.
     mutex: Io.Mutex = .init,
-    /// The working tree watched, as the status named it; null until a status is read.
-    tree: ?[]const u8 = null,
-    /// What watches it; null where it can't be watched.
-    backend: ?Backend = null,
-    /// What the backends tell of an event. Each is kept until the watcher goes: a backend that
-    /// stopped may be in its callback still.
-    contexts: std.ArrayList(*Context) = .empty,
-    /// Counted up each time the watcher moves to another working tree.
-    generation: std.atomic.Value(u64) = .init(0),
-    /// The status reads of the working tree watched that began.
-    reads: std.atomic.Value(u64) = .init(0),
-    /// The events of changes seen.
-    events: std.atomic.Value(u64) = .init(0),
-    /// `reads` when the last event was seen: a read that began after it has the change.
-    reads_at_event: std.atomic.Value(u64) = .init(0),
-    /// `events` when they were last reported, or found to be in a status read after them.
-    told: std.atomic.Value(u64) = .init(0),
+    /// What each run that is on watches.
+    watches: std.ArrayList(*Watch) = .empty,
 
     pub fn init(gpa: Allocator) Watcher {
         return .{ .gpa = gpa };
     }
 
+    /// The host turned every run off and waited for it before.
     pub fn deinit(w: *Watcher) void {
-        if (w.backend) |*backend| backend.deinit();
-        for (w.contexts.items) |context| context.destroy(w.gpa);
-        w.contexts.deinit(w.gpa);
-        if (w.tree) |tree| w.gpa.free(tree);
+        std.debug.assert(w.watches.items.len == 0);
+        w.watches.deinit(w.gpa);
         w.* = undefined;
     }
 
-    /// A read of the status of the working tree `tree` begins: the watcher watches it from now
-    /// on, and what it saw before is in this read. `work` runs its commands in `tree`.
-    pub fn reading(w: *Watcher, work: *Work, tree: []const u8) void {
-        w.mutex.lockUncancelable(work.io);
-        defer w.mutex.unlock(work.io);
-        if (!w.watches(tree)) w.move(work, tree);
-        _ = w.reads.fetchAdd(1, .seq_cst);
-    }
-
-    /// The executor of `Folder.Watch`: waits until the working tree of the call's subject, or
-    /// its git folders, changed from outside, or the watcher moved to another working tree.
-    pub fn wait(w: *Watcher, work: *Work) !t.Watched {
-        try work.inSubject();
-        const tree = work.repository.?;
-        const io = work.io;
+    /// A read of the status of the working tree `tree` begins: what the runs watching it saw
+    /// so far is in this read.
+    pub fn reading(w: *Watcher, io: Io, tree: []const u8) void {
         w.mutex.lockUncancelable(io);
-        if (!w.watches(tree)) w.move(work, tree);
-        const generation = w.generation.load(.seq_cst);
-        w.mutex.unlock(io);
+        defer w.mutex.unlock(io);
+        for (w.watches.items) |watch| if (std.mem.eql(u8, watch.tree, tree)) {
+            _ = watch.reads.fetchAdd(1, .seq_cst);
+        };
+    }
 
-        var last = w.events.load(.seq_cst);
-        // The looks since the first event not told, and since the last.
-        var since_first: u32 = 0;
-        var since_last: u32 = 0;
-        while (true) {
-            if (work.job.isCancelled()) return error.Canceled;
-            if (w.generation.load(.seq_cst) != generation) return .{ .seen = .moved };
-            const seen = w.events.load(.seq_cst);
-            if (seen == w.told.load(.seq_cst)) {
-                since_first = 0;
-                since_last = 0;
-            } else {
-                since_first += 1;
-                since_last = if (seen == last) since_last + 1 else 0;
-                last = seen;
-                if (since_last >= settled_after or since_first >= reported_after) {
-                    w.told.store(seen, .seq_cst);
-                    since_first = 0;
-                    since_last = 0;
-                    const read_since = w.reads.load(.seq_cst) > w.reads_at_event.load(.seq_cst);
-                    if (!read_since) return .{ .seen = .changed };
-                }
-            }
-            try io.sleep(poll, .awake);
+    /// Runs `run` of `Folder.Watch` on the working tree `folder`, until it is off.
+    pub fn run(w: *Watcher, r: *Run, folder: t.Folder) !void {
+        const io = r.io;
+        const watch = must(w.gpa.create(Watch));
+        defer w.gpa.destroy(watch);
+        watch.* = .{ .handler = .{ .vtable = &Watch.vtable }, .tree = folder.path };
+        // The reads are counted from before the backend is on: none that began before is missed.
+        {
+            w.mutex.lockUncancelable(io);
+            defer w.mutex.unlock(io);
+            must(w.watches.append(w.gpa, watch));
         }
+        defer {
+            w.mutex.lockUncancelable(io);
+            defer w.mutex.unlock(io);
+            for (w.watches.items, 0..) |on, i| if (on == watch) {
+                _ = w.watches.swapRemove(i);
+                break;
+            };
+        }
+        var backend = w.arm(r, watch) catch |e| {
+            const cause = switch (e) {
+                error.GitFailed, error.GitNotFound => watch.cause,
+                else => @errorName(e),
+            };
+            return r.fail(.@"Git.Failed", cause);
+        };
+        // The backend ends once its callbacks returned, so `watch` is freed after them
+        // (docs/adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md).
+        defer backend.deinit();
+        watch.follow(r);
     }
 
-    /// The caller holds the mutex.
-    fn watches(w: *const Watcher, tree: []const u8) bool {
-        return if (w.tree) |watched| std.mem.eql(u8, watched, tree) else false;
-    }
-
-    /// Watches `tree` in place of the working tree watched before. The caller holds the mutex.
-    fn move(w: *Watcher, work: *Work, tree: []const u8) void {
-        if (w.backend) |*backend| backend.deinit();
-        w.backend = null;
-        if (w.tree) |old| w.gpa.free(old);
-        w.tree = must(w.gpa.dupe(u8, tree));
-        w.told.store(w.events.load(.seq_cst), .seq_cst);
-        _ = w.generation.fetchAdd(1, .seq_cst);
-        w.backend = w.arm(work, tree) catch null;
-    }
-
-    /// A backend on `tree` and on its git folders where they are outside it. The git commands
-    /// of `work` run in `tree`.
-    fn arm(w: *Watcher, work: *Work, tree: []const u8) !Backend {
-        const io = work.io;
-        var run = work.run;
-        const named = try run.out(&.{ "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir" });
+    /// A backend on the working tree of `watch` and on its git folders where they are outside
+    /// it, which tells `watch` of its events. Its paths live in the run's arena.
+    fn arm(w: *Watcher, r: *Run, watch: *Watch) !Backend {
+        const x: *Executors = @fieldParentPtr("watcher", w);
+        const io = r.io;
+        const tree = watch.tree;
+        const at_home: executors.git.Run = .{ .git = &x.git, .io = io, .arena = r.arena, .cwd = x.store.dir };
+        var git = at_home.confined(tree, try x.environments.of(io, tree));
+        const named = git.out(&.{ "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir" }) catch |e| {
+            watch.cause = git.cause;
+            return e;
+        };
         var lines = std.mem.tokenizeAny(u8, named, "\r\n");
         const git_dir = lines.next() orelse return error.NoGitDir;
         const common_dir = lines.next() orelse git_dir;
+        watch.real_tree = try real(r.arena, io, tree);
+        watch.git_dirs = .{ try real(r.arena, io, git_dir), try real(r.arena, io, common_dir) };
 
-        const context = must(w.gpa.create(Context));
-        context.* = .{ .handler = .{ .vtable = &Context.vtable }, .watcher = w };
-        must(w.contexts.append(w.gpa, context));
-        context.tree = try real(w.gpa, io, tree);
-        context.git_dirs[0] = try real(w.gpa, io, git_dir);
-        context.git_dirs[1] = try real(w.gpa, io, common_dir);
-
-        var backend = try Backend.init(io, w.gpa, &context.handler);
+        var backend = try Backend.init(io, w.gpa, &watch.handler);
         errdefer backend.deinit();
-        try backend.watch(context.tree);
-        for (context.git_dirs, 0..) |dir, i| {
-            if (under(dir, context.tree) != null) continue;
-            if (i == 1 and std.mem.eql(u8, dir, context.git_dirs[0])) continue;
+        try backend.watch(watch.real_tree);
+        for (watch.git_dirs, 0..) |dir, i| {
+            if (under(dir, watch.real_tree) != null) continue;
+            if (i == 1 and std.mem.eql(u8, dir, watch.git_dirs[0])) continue;
             try backend.watch(dir);
         }
         return backend;
     }
 };
 
-/// What a backend tells of an event: the paths it watches, as the system names them, which the
-/// paths of its events start with.
-const Context = struct {
+/// What a run watches, and what it saw: the events of its backend and the status reads of its
+/// working tree, counted.
+const Watch = struct {
     handler: Backend.Handler,
-    watcher: *Watcher,
-    tree: []const u8 = "",
-    /// The git folder of the working tree, and the one it shares with the other worktrees.
+    /// The working tree, as the request names it and a status read names it.
+    tree: []const u8,
+    /// The working tree and its git folders as the system names them, which the paths of the
+    /// events start with: the git folder of the working tree, and the one the worktrees share.
+    real_tree: []const u8 = "",
     git_dirs: [2][]const u8 = .{ "", "" },
+    /// Why the git command that names the git folders failed.
+    cause: []const u8 = "",
+    /// The status reads of the working tree that began.
+    reads: std.atomic.Value(u64) = .init(0),
+    /// The events of changes seen.
+    events: std.atomic.Value(u64) = .init(0),
+    /// `reads` when the last event was seen: a read that began after it covers every change.
+    reads_at_event: std.atomic.Value(u64) = .init(0),
 
     const vtable: Backend.Handler.VTable = .{ .change = change, .rename = rename };
 
-    fn destroy(context: *Context, gpa: Allocator) void {
-        if (context.tree.len != 0) gpa.free(context.tree);
-        for (context.git_dirs) |dir| if (dir.len != 0) gpa.free(dir);
-        gpa.destroy(context);
+    /// Starts `ReadChanges` for each change that settled, and again while one stays uncovered,
+    /// until the run is off.
+    fn follow(watch: *Watch, r: *Run) void {
+        // `events` when they were last found covered.
+        var covered: u64 = 0;
+        var last: u64 = 0;
+        // The looks since the first event not covered, and since the last.
+        var since_first: u32 = 0;
+        var since_last: u32 = 0;
+        // The looks since the task was last started for the change not covered.
+        var since_start: ?u32 = null;
+        while (true) {
+            r.sleep(poll) catch return;
+            const seen = watch.events.load(.seq_cst);
+            if (seen != covered and watch.reads.load(.seq_cst) > watch.reads_at_event.load(.seq_cst))
+                covered = seen;
+            if (seen == covered) {
+                since_first = 0;
+                since_last = 0;
+                since_start = null;
+                continue;
+            }
+            since_first += 1;
+            since_last = if (seen == last) since_last + 1 else 0;
+            last = seen;
+            if (since_start) |*looks| {
+                looks.* += 1;
+                if (looks.* < again_after) continue;
+            } else if (since_last < settled_after and since_first < reported_after) continue;
+            r.start(.ReadChanges);
+            since_start = 0;
+        }
+    }
+
+    fn change(
+        handler: *Backend.Handler,
+        path: []const u8,
+        _: nightwatch.EventType,
+        _: nightwatch.ObjectType,
+    ) Failed!void {
+        const watch: *Watch = @fieldParentPtr("handler", handler);
+        if (watch.matters(path)) watch.saw();
+    }
+
+    fn rename(handler: *Backend.Handler, from: []const u8, to: []const u8, _: nightwatch.ObjectType) Failed!void {
+        const watch: *Watch = @fieldParentPtr("handler", handler);
+        if (watch.matters(from) or watch.matters(to)) watch.saw();
     }
 
     const Failed = error{HandlerFailed};
 
-    fn change(handler: *Backend.Handler, path: []const u8, _: nightwatch.EventType, _: nightwatch.ObjectType) Failed!void {
-        const context: *Context = @fieldParentPtr("handler", handler);
-        if (context.matters(path)) context.saw();
-    }
-
-    fn rename(handler: *Backend.Handler, from: []const u8, to: []const u8, _: nightwatch.ObjectType) Failed!void {
-        const context: *Context = @fieldParentPtr("handler", handler);
-        if (context.matters(from) or context.matters(to)) context.saw();
-    }
-
-    fn saw(context: *Context) void {
-        const w = context.watcher;
-        w.reads_at_event.store(w.reads.load(.seq_cst), .seq_cst);
-        _ = w.events.fetchAdd(1, .seq_cst);
+    fn saw(watch: *Watch) void {
+        watch.reads_at_event.store(watch.reads.load(.seq_cst), .seq_cst);
+        _ = watch.events.fetchAdd(1, .seq_cst);
     }
 
     /// Whether an event of `path` is a change: in a git folder, one that is not noise; else in
     /// the working tree.
-    fn matters(context: *const Context, path: []const u8) bool {
-        for (context.git_dirs) |dir| if (under(path, dir)) |inside| return !noise(inside);
-        return under(path, context.tree) != null;
+    fn matters(watch: *const Watch, path: []const u8) bool {
+        for (watch.git_dirs) |dir| if (under(path, dir)) |inside| return !noise(inside);
+        return under(path, watch.real_tree) != null;
     }
 };
 
@@ -226,11 +238,11 @@ fn within(inside: []const u8, top: []const u8) bool {
     return std.mem.startsWith(u8, inside, top) and (inside.len == top.len or inside[top.len] == sep);
 }
 
-/// `path` as the system names it, without the links on the way to it, in `gpa`.
-fn real(gpa: Allocator, io: Io, path: []const u8) ![]const u8 {
+/// `path` as the system names it, without the links on the way to it, in `arena`.
+fn real(arena: Allocator, io: Io, path: []const u8) ![]const u8 {
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const len = try Io.Dir.realPathFileAbsolute(io, path, &buffer);
-    return gpa.dupe(u8, buffer[0..len]);
+    return arena.dupe(u8, buffer[0..len]);
 }
 
 test "what git writes beside a change is noise, and the change is not" {

@@ -46,8 +46,11 @@ branches, merging, rebasing and their conflicts, the stash, and fetch, pull and 
 further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 63 operations,
-  62 effects, 15 forms, two background tasks (`AutoFetch` and `WatchChanges`) and the two
-  sources with an interval that start them (`Fetch.Due` and `Watch.Due`). It compiles, so it
+  62 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+  `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
+  the working tree open, which starts `ReadChanges` for a change from outside; and
+  `Clock.Minute`, which posts `minute` each minute while a working tree is open
+  ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)). It compiles, so it
   passes the library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
@@ -110,9 +113,11 @@ further along than the shell.
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
   squashing commits, listing, adding and removing worktrees, stashing, restoring and dropping
   the stash, making and deleting a tag, and resolving, continuing and giving up the conflicts
-  these leave. They watch the working tree that is open, with
-  [nightwatch](https://github.com/neurocyte/nightwatch), so a change made outside GitDesk shows
-  ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
+  these leave. They run the source that watches the working tree that is open, with
+  [nightwatch](https://github.com/neurocyte/nightwatch), and starts a read of a change made
+  outside GitDesk, so it shows
+  ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md),
+  [ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
   A status names why files are conflicted
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). They are tested
   against real git in temporary repositories.

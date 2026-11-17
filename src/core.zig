@@ -26,13 +26,11 @@ pub const Project = struct {
     gpa: Allocator,
     app_core: *gitdesk_app.App,
     executors: *exec.Executors,
-
-    /// The intervals of the machine, whose length the app core gives
-    /// (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md).
-    const source_routes = [_]Host.SourceRoute{
-        Host.sourceRoute(.@"Fetch.Due", uim.host.every),
-        Host.sourceRoute(.@"Watch.Due", uim.host.every),
-    };
+    /// The runner of each source of the machine: the intervals, whose length the app core
+    /// gives, and the executors' watcher of a working tree
+    /// (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md,
+    /// docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+    source_routes: [3]Host.SourceRoute,
 
     /// Fails as `SettingsError` if the folder or git is not an absolute path.
     pub fn create(gpa: Allocator, _: Io, settings: M.Settings) !*Project {
@@ -44,7 +42,16 @@ pub const Project = struct {
             .git_environment = settings.gitEnvironment,
             .state_dir = settings.stateDir,
         });
-        project.* = .{ .gpa = gpa, .app_core = gitdesk_app.App.create(gpa), .executors = executors };
+        project.* = .{
+            .gpa = gpa,
+            .app_core = gitdesk_app.App.create(gpa),
+            .executors = executors,
+            .source_routes = .{
+                Host.sourceRoute(.@"Fetch.Due", uim.host.every),
+                Host.sourceRoute(.@"Folder.Watch", &executors.watcher),
+                Host.sourceRoute(.@"Clock.Minute", uim.host.every),
+            },
+        };
         return project;
     }
 
@@ -62,8 +69,8 @@ pub const Project = struct {
         return &project.executors.routes;
     }
 
-    pub fn sourceRoutes(_: *Project) []const Host.SourceRoute {
-        return &source_routes;
+    pub fn sourceRoutes(project: *Project) []const Host.SourceRoute {
+        return &project.source_routes;
     }
 };
 

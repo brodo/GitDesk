@@ -762,7 +762,7 @@ pub fn statusUnread(a: Allocator, cause: []const u8) []const u8 {
 pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
     const what = switch (op) {
         .@"Op.LoadDiff" => "Couldn't load the diff",
-        .@"Op.RefreshStatus", .@"Op.WatchChanges" => "Couldn't read the changes",
+        .@"Op.RefreshStatus" => "Couldn't read the changes",
         .@"Op.LoadHistory" => "Couldn't load the history",
         .@"Op.LoadCompare" => "Couldn't compare the branches",
         .@"Op.Fetch" => "Couldn't fetch",
@@ -818,9 +818,6 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, said: []cons
 /// `running`, which a shell shows while the machine waits for it.
 pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
     const waits_for = effect orelse return "Waiting for another operation\u{2026}";
-    // A call that waits for a change from outside has no words, and runs unseen until it reads
-    // (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
-    if (op == .@"Op.WatchChanges") return if (waits_for == .@"Folder.Watch") "" else "Reading the changes\u{2026}";
     // The status read after the commands of an operation that changes the repository.
     if (waits_for == .@"Git.Status") switch (op) {
         .@"Op.LoadAppState",

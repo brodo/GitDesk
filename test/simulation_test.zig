@@ -21,10 +21,12 @@ const never = [_]Point{
     // the same model, or by an action that submits no form: no confirmation comes between.
     .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
-    // The app core gives one interval for each source, so neither is on twice at once
+    // The app core gives each source one request, an interval or the folder of the working tree
+    // open, so none is on twice at once
     // (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md).
     .{ .source_twice = .@"Fetch.Due" },
-    .{ .source_twice = .@"Watch.Due" },
+    .{ .source_twice = .@"Folder.Watch" },
+    .{ .source_twice = .@"Clock.Minute" },
 };
 
 /// The points the test accepts as not reached.
@@ -46,9 +48,7 @@ const unreached = [_]Point{
     // no longer valid by then (docs/adr/0093-a-confirmation-closes-when-the-form-under-it-is-no-longer-valid.md).
     .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
     // Lines are applied by a commit or a discard of lines picked in the diff's gutter, which a
-    // round reaches only once it loaded a diff, picked lines of it and committed or discarded them;
-    // the rounds of this budget spend messages on the waits for changes from outside as well
-    // (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+    // round reaches only once it loaded a diff, picked lines of it and committed or discarded them.
     .{ .asked = .@"Git.Apply" },
     .{ .result = .@"Git.Apply" },
     .{ .failed = .@"Git.Apply" },

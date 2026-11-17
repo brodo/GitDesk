@@ -87,17 +87,22 @@ The cycle is the library's. What GitDesk adds:
   working tree that opened where the saved state named another, and a removal of the current
   repository forgets it once it is known which opens in its place
   ([ADR 0138](adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md)).
-- **Changes from outside**, such as a terminal `git` command. The executors watch the working
-  tree whose status was read last and its git folders, and the task `WatchChanges` waits for
-  them: its call reads the status again, the diff that is shown and the comparison, as
-  `Op.RefreshStatus` does, and waits again
-  ([ADR 0136](adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
-  A shell also sends the action `app.activated` when the app becomes active again, which runs
-  `Op.RefreshStatus` ([ADR 0044](adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)).
-- **Background work**: a periodic fetch, as the task `AutoFetch`, and the wait for changes from
-  outside, as `WatchChanges` (§7.1), each started by a source with an interval, `Fetch.Due` and
-  `Watch.Due`
-  ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)).
+- **Changes from outside**, such as a terminal `git` command. The source `Folder.Watch` is on
+  for the working tree open, and the executors watch it and its git folders
+  ([ADR 0136](adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):
+  once a change settled, its run starts the task `ReadChanges`, which reads the status again,
+  the diff that is shown and the comparison, as `Op.RefreshStatus` does
+  ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). A shell also sends the action
+  `app.activated` when the app becomes active again, which runs `Op.RefreshStatus`
+  ([ADR 0044](adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)).
+- **Background work**: a periodic fetch, as the task `AutoFetch`, which the source `Fetch.Due`
+  starts with an interval; the read of changes from outside, as `ReadChanges`, which
+  `Folder.Watch` starts (§7.1); and the notification `minute`, which the source `Clock.Minute`
+  posts each minute while a working tree is open, for the times the app core words
+  ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md),
+  [ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). No text is worded by the time,
+  so `minute` changes nothing shown
+  ([ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md), not built).
 - **Values a type can't rule out.** The app core checks a value where it comes in: an empty
   path in a payload fails the operation with `Input.Invalid`, and a result that holds one is
   refused with `Result.Invalid`, like a failure
@@ -130,8 +135,11 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
       `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
     - the rest of the repository settings: `Git.RepositorySettings`, which reads what they start
       with, and `Git.SetLocalConfig`
-    - changes from outside: `Folder.Watch`, which waits until the file watcher sees one (ADR 0136)
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
+  - Sources with a runner (`sourceRoutes` of `src/core.zig`): `Folder.Watch`, the executors'
+    watcher of the working tree open (ADR 0136, ADR 0157), and the intervals `Fetch.Due` and
+    `Clock.Minute`, which `uim.host.every` runs. Each run is on a thread of the host of its own,
+    from on to off. No source is the shell's.
 - shell
   - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
     `Notifications.RequestPermission`, `Updates.Check`, `CLI.Install`, and `Folder.Trash`, which
@@ -419,14 +427,17 @@ The levels are the library's. GitDesk's tests at each level:
     awake display, and leaves a folder in the user's Trash
     ([ADR 0140](adr/0140-the-smoke-test-is-a-build-step-apart-from-the-tests.md))
 - Watcher
-  - What: The executor of `Folder.Watch` on real working trees: a change from outside, one a
-    status read began after, git's noise, a move to another working tree, and the branches a
-    linked worktree shares
+  - What: A run of `Folder.Watch` on real working trees: a change from outside starts
+    `ReadChanges` once it settled, a status read that began after it covers it, a change no read
+    covers starts it again each second, git's noise starts nothing, a run turned off for another
+    working tree starts nothing more, the branches a linked worktree shares, and a folder that is
+    no working tree ends the run
   - Uses: `test/watch_test.zig`
 - Replay
   - What: A session recorded through the `gd_` functions against a real repository replays on
     the app core alone to the view it ended on, at the same revision, its refused message
-    refused again
+    refused again; and one with a change from outside replays the `ReadChanges` its watcher
+    started, with no watcher
   - Uses: `test/replay_test.zig`, through `tools/replay.zig`, the tool
     `zig build replay -- <log file>` runs on the log of a report. The log holds the outcome of
     every effect, so the replay runs none and needs no git, no state and no settings
@@ -560,8 +571,11 @@ messages. GitDesk's part of it:
   read since an effect last changed what a status holds, and then the core says its status is
   unread (ADR 0137); the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none or one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
-  refused. `Folder.Watch` ends with `changed` once `disturb` changed the repository shown since it
-  last ended, and else with `moved` (ADR 0136).
+  refused.
+- **Sources.** A run of `Folder.Watch` starts `ReadChanges` once `disturb` changed its working
+  tree since a run on it last started it, and else posts nothing; `disturb` reports the status
+  it left with `notify` as well. The intervals, `Fetch.Due` and `Clock.Minute`, post when the
+  exploration says they are due (ADR 0157).
 
 ## 6. Threads, the core actor and the C ABI
 
@@ -570,25 +584,33 @@ Why: [ADR 0006](adr/0006-one-core-thread-events-by-callback.md).
 The core thread, the mailbox, the host and the C ABI are the library's. What GitDesk adds:
 
 - **The project** (`src/core.zig`) is what `uim.abi` builds a core from: the machine, the app
-  core, the executors as the host's routes, and `uim.host.every` as the runner of its two
-  sources.
+  core, the executors as the host's routes, and the runners of its three sources: the
+  executors' watcher for `Folder.Watch`, and `uim.host.every` for the two intervals.
 - **Intervals.** The source `Fetch.Due` starts `AutoFetch` every five minutes while a remote is
-  idle, and `Watch.Due` starts `WatchChanges` every five seconds while a repository is open:
-  each has the condition of its task, so it is off while its task has no use, and its interval
-  starts again when it is on again. A call of `WatchChanges` that waits holds the task, so the
-  interval matters once a call ended. The app core gives the intervals (`auto_fetch_every` and
-  `watch_every` of `src/app.zig`), and the machine names no source of the shell's
-  ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)).
-- **Changes from outside.** The file watcher is the executors' (`src/exec/watcher.zig`, with
-  nightwatch, on macOS with FSEvents): it watches the working tree whose status was read last,
-  and the git folders of it outside it, and leaves out what git writes beside a change. The
-  executor of `Folder.Watch` reports a change once it settled, unless a status read began after
-  it, which GitDesk's own calls do after their commands; it looks every 50 ms. The status is
-  fresh after each operation, after `Op.WatchChanges`, and after `Op.RefreshStatus`, which a
-  shell starts with the action `app.activated` when the app becomes active again. Both only read
-  the repository, and start beside a call of it that runs. The call that waits has no words,
-  and a shell shows nothing of it
-  ([ADR 0139](adr/0139-a-call-the-core-has-no-words-for-runs-unseen.md)).
+  idle: it has the condition of its task, so it is off while its task has no use, and its
+  interval starts again when it is on again. `Clock.Minute` posts `minute` every minute while a
+  working tree is open. The app core gives the intervals (`auto_fetch_every` and `minute` of
+  `src/app.zig`), and the machine names no source of the shell's
+  ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md),
+  [ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)).
+- **Changes from outside.** The source `Folder.Watch` is on while a working tree is open, and
+  its request is the folder of that working tree, which the app core's `sources` gives: another
+  working tree opened turns the run of the one left off, and what it posts late is refused. Its
+  runner is the executors' (`src/exec/watcher.zig`, with nightwatch, on macOS with FSEvents): a
+  run watches the working tree and the git folders of it outside it, from on to off, and leaves
+  out what git writes beside a change. Once a change settled, unless a status read began after
+  it, which GitDesk's own calls do after their commands, the run starts `ReadChanges`; while the
+  change stays uncovered a second later, because the task couldn't start or its read began
+  before the change, it starts it again each second. It looks every 50 ms. Between changes no
+  call runs ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). A run turned off
+  frees its watch once the backend's callbacks returned
+  ([ADR 0155](adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)); a run on a
+  folder that can't be watched ends with the error. The status is fresh after each operation,
+  and after `Op.RefreshStatus`, which `ReadChanges` runs and a shell starts with the action
+  `app.activated` when the app becomes active again. It only reads the repository, and starts
+  beside a call of it that runs. A call without words runs unseen
+  ([ADR 0139](adr/0139-a-call-the-core-has-no-words-for-runs-unseen.md)); every call of
+  GitDesk's has words.
 - **The calls that change one subject run one at a time**, in the runtime's order, so a fetch
   started by a task never comes between the add and the commit of another call. A call acts on
   the working tree that was open when it was made, the current repository's or a worktree open
@@ -830,9 +852,9 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   comparison still loading goes on
   ([ADR 0085](adr/0085-picking-a-tab-of-a-comparison-loads-nothing.md)).
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`, which `Fetch.Due` starts. Its errors become
-  a notice such as "Couldn't fetch: offline". `WatchChanges: {op: Op.WatchChanges, when:
-  repositoryOpen}`, which `Watch.Due` starts, waits for a change from outside, and its errors
-  become "Couldn't read the changes: …".
+  a notice such as "Couldn't fetch: offline". `ReadChanges: {op: Op.RefreshStatus, when:
+  repositoryOpen}`, which `Folder.Watch` starts, reads a change from outside, and its errors
+  become "Couldn't read the changes: …", as a refresh's do.
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
   `AutoFetch` from starting during a push.
@@ -896,9 +918,13 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)). A worktree is named by the
   path of its folder; the snapshots and the subjects name the working tree open
   ([ADR 0115](adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)).
-- **A change from outside** that a watcher inside the core sees is a `notify` of the kind
-  `status`. It needs no call and no effect, only "something changed, here is the new status". A
-  shell has no status to report: it asks for one with `app.activated`.
+- **A status from outside** is a `notify` of the kind `status`. It needs no call and no effect,
+  only "something changed, here is the new status". The watcher of the working tree sends none:
+  it starts `ReadChanges`, which reads
+  ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). A shell has no status to
+  report: it asks for one with `app.activated`.
+- **A minute passed** is the notification `minute`, which carries nothing and comes with a run
+  of `Clock.Minute`.
 
 ### 7.2 Progress and cancelling
 

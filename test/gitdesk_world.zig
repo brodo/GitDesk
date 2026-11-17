@@ -142,6 +142,8 @@ pub const Repo = struct {
     /// one is read. A core whose status is older has not seen the change: the read failed, or
     /// the core dropped what it read.
     read_at: ?u64 = 0,
+    /// `disturb` changed it since a run of `Folder.Watch` on it last started `ReadChanges`.
+    changed_outside: bool = false,
 };
 
 const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
@@ -187,8 +189,6 @@ pub const World = struct {
     next_sha: u32 = 0x4e99f16,
     /// The number of the last tag or worktree made outside the app.
     made_outside: u32 = 0,
-    /// `disturb` changed the repository shown since `Folder.Watch` last ended.
-    changed_outside: bool = false,
     /// The number of the last status snapshot.
     version: u64 = 0,
     /// Why the effect that runs failed.
@@ -745,7 +745,7 @@ pub const World = struct {
         // What reads the repository, or changes nothing a status holds: the saved state, git's
         // config and the platform.
         const reads = switch (effect) {
-            .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel", .@"Folder.Watch" => true,
+            .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
             .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
             .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
             .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff" => true,
@@ -1578,16 +1578,6 @@ pub const World = struct {
             .@"Clipboard.Copy",
             .@"Folder.Trash",
             => {},
-
-            // ---- changes from outside ----
-            // The watcher saw the change `disturb` made in the repository shown, and else nothing
-            // more: the fake ends the wait as a watcher that moved does, and the call ends.
-            .@"Folder.Watch" => {
-                const repo = try world.subjectRepo(subject);
-                const seen = world.changed_outside and repo == world.shownRepo();
-                world.changed_outside = false;
-                return .{ .seen = if (seen) .changed else .moved };
-            },
         }
     }
 
@@ -1964,8 +1954,30 @@ pub const World = struct {
                 repo.branch = name;
             },
         }
-        world.changed_outside = true;
+        repo.changed_outside = true;
         return .{ .status = try world.status(a, repo) };
+    }
+
+    /// What a run of a source the world runs posts: `Folder.Watch` starts `ReadChanges` once
+    /// `disturb` changed its working tree since a run on it last started it, as a watcher that saw
+    /// the change does (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). The intervals post
+    /// by themselves.
+    pub fn post(
+        world: *World,
+        _: Allocator,
+        comptime source: M.Source,
+        request: M.SourceRequestOf(source),
+        _: std.Random,
+    ) !?S.Posted {
+        switch (source) {
+            .@"Folder.Watch" => {
+                const repo = world.find(request.path) orelse return null;
+                if (!repo.changed_outside) return null;
+                repo.changed_outside = false;
+                return .{ .task = .ReadChanges };
+            },
+            else => return null,
+        }
     }
 
     /// GitDesk's invariants: those about the live state, and those that need the world.
@@ -2022,9 +2034,8 @@ pub const World = struct {
             if (all != .some)
                 try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
         }
-        // A shell's busy overlay says what the event says a call is doing. A call that waits for a
-        // change from outside runs unseen (ADR 0136).
-        for (shown.running) |call| if (call.doing.len == 0 and call.effect != .@"Folder.Watch")
+        // A shell's busy overlay says what the event says a call is doing.
+        for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
 
         // Until the app's state has loaded, the core knows no repository.
@@ -2189,6 +2200,16 @@ pub const Core = struct {
 
     pub fn disturb(core: *Core, a: Allocator, random: std.Random) !?M.Notification {
         return core.git.disturb(a, random);
+    }
+
+    pub fn post(
+        core: *Core,
+        a: Allocator,
+        comptime source: M.Source,
+        request: M.SourceRequestOf(source),
+        random: std.Random,
+    ) !?S.Posted {
+        return core.git.post(a, source, request, random);
     }
 
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {

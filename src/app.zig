@@ -56,11 +56,9 @@ pub const Running = Rt.Running;
 
 /// How often the current repository is fetched in the background: the interval of `Fetch.Due`.
 pub const auto_fetch_every: uim.Every = .minutes(5);
-/// How often the task that waits for changes from outside is started: the interval of
-/// `Watch.Due`. A call of it waits until the watcher moves to another working tree, so this is
-/// how late it waits on the next one
-/// (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
-pub const watch_every: uim.Every = .seconds(5);
+/// How often `Clock.Minute` posts `minute`, for the times worded by how long ago
+/// (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+pub const minute: uim.Every = .minutes(1);
 
 /// What the model holds of a repository before its first status arrives.
 pub const empty_status: t.Status = .{
@@ -502,11 +500,18 @@ pub const App = struct {
 
     // ---- hooks: the sources ----
 
-    /// The interval of each source, while its condition holds: one run each.
-    pub fn sources(_: *const App, _: Allocator, comptime source: M.Source) []const M.SourceRequestOf(source) {
+    /// The request of each source, while its condition holds: one run each. The interval of the
+    /// fetch and of the minute, and the folder of the working tree open, which `Folder.Watch`
+    /// watches; another working tree opened is another run
+    /// (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+    pub fn sources(app: *const App, a: Allocator, comptime source: M.Source) []const M.SourceRequestOf(source) {
         return switch (source) {
             .@"Fetch.Due" => &.{auto_fetch_every},
-            .@"Watch.Due" => &.{watch_every},
+            .@"Clock.Minute" => &.{minute},
+            .@"Folder.Watch" => {
+                const tree = app.workTree() orelse return &.{};
+                return must(a.dupe(t.Folder, &.{.{ .path = tree }}));
+            },
         };
     }
 
@@ -796,6 +801,10 @@ pub const App = struct {
     pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {
         switch (kind) {
             .status => if (check.problem(data) == null) app.takeStatus(data),
+            // A minute passed. No text is worded by the time, so it changes nothing; the times it
+            // is to word again are decided, not built
+            // (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+            .minute => {},
         }
     }
 

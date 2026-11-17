@@ -619,18 +619,14 @@ pub const App = struct {
     repositoryOpen: bool = false,
 };
 
-/// What the watcher of a working tree saw, as `Folder.Watch` ends
-/// (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
-pub const Watched = struct {
-    seen: Seen,
-
-    pub const Seen = enum {
-        /// The working tree or its git folders changed from outside, and no status read since.
-        changed,
-        /// The watcher watches another working tree, whose status was read.
-        moved,
-    };
+/// The folder of a working tree: the request of a run of `Folder.Watch`, which watches it
+/// (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+pub const Folder = struct {
+    path: []const u8,
 };
+
+/// The data of a notification that carries none, such as `minute`.
+pub const Nothing = struct {};
 
 pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
 

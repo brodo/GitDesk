@@ -108,8 +108,6 @@ pub const routed = [_]M.Effect{
     .@"Git.Fetch",
     .@"Git.Pull",
     .@"Git.Push",
-    // Changes from outside.
-    .@"Folder.Watch",
 };
 
 pub const Options = struct {
@@ -123,8 +121,9 @@ pub const Options = struct {
 
 /// What the executors share: git and what it runs with, the environment of
 /// git in each repository, the app's saved state, the number of the last
-/// status snapshot and the watcher of the working tree last read. It is the
-/// implementation of every effect of `routed`.
+/// status snapshot and the runs of `Folder.Watch` that are on. It is the
+/// implementation of every effect of `routed`, and the runner of
+/// `Folder.Watch`.
 pub const Executors = struct {
     gpa: Allocator,
     git: git.Git,
@@ -245,7 +244,6 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Fetch" => remote.fetch(work, request),
         .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => remote.push(work, request),
-        .@"Folder.Watch" => work.x.watcher.wait(work),
         else => @compileError("no executor is written for " ++ @tagName(effect) ++ "; it is not in `routed`"),
     };
 }

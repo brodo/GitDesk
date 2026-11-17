@@ -1,115 +1,218 @@
-//! The watcher of changes from outside on real working trees: the executor of
-//! `Folder.Watch` against files written and git commands run in a temporary
-//! folder (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+//! The watcher of changes from outside on real working trees: a run of the source
+//! `Folder.Watch`, as the host runs it, against files written and git commands run in a
+//! temporary folder (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
+//! docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
 //!
-//! A change is waited for until it is reported, with a limit that only a
-//! failing test reaches. That nothing is reported is seen by a wait that ends
-//! at its limit; a change is waited for a moment before the status is read
-//! after it, so that its events reached the watcher first.
+//! The test holds the run: it reads what the run starts, and turns it off. A start is waited
+//! for until it comes, with a limit that only a failing test reaches; that nothing is started is
+//! seen by a wait that ends at its limit. A run is known to watch once a change started the task,
+//! which a status read then covers.
 
 const std = @import("std");
 const Io = std.Io;
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
-const Host = sandbox.Host;
-const t = sandbox.t;
+const Run = sandbox.Host.Run;
+const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 
-const WatchJob = Host.TestJob(.@"Folder.Watch");
-
-/// How long a change takes at most to be reported, in a test that passes.
+/// How long a start takes at most to come, in a test that passes.
 const at_most: Io.Duration = .fromSeconds(10);
-/// How long a wait goes on in which nothing is to be reported.
+/// How long a wait goes on in which nothing is to be started: longer than a run waits before it
+/// starts the task again.
 const a_while: Io.Duration = .fromMilliseconds(1500);
-/// How long the events of a change take to reach the watcher.
+/// How long the events of a change take to reach the run.
 const delivered: Io.Duration = .fromMilliseconds(500);
+/// How often a test looks at what the run started.
+const look: Io.Duration = .fromMilliseconds(20);
 
-/// What `Folder.Watch` for `repository` saw, or null if nothing ended it within `limit`. The job
-/// has an arena of its own, so the test may go on while it waits.
-fn watch(s: *Sandbox, repository: []const u8, limit: Io.Duration) !?t.Watched {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const job = WatchJob.create(arena.allocator(), s.io, {}, .{ .repository = repository });
-    return run(s, job, limit);
-}
+/// A run of `Folder.Watch` on a working tree, on a thread of its own as the host runs it.
+const Watching = struct {
+    s: *Sandbox,
+    arena: std.heap.ArenaAllocator,
+    run: Run,
+    /// How many times the run started `ReadChanges`.
+    starts: std.atomic.Value(u32) = .init(0),
+    /// The run posted something else.
+    wrong: std.atomic.Value(bool) = .init(false),
+    /// The error the run ended with.
+    ended: ?anyerror = null,
+    future: Io.Future(void) = undefined,
+    stopped: bool = false,
 
-fn run(s: *Sandbox, job: *WatchJob, limit: Io.Duration) !?t.Watched {
-    const executor = try s.executor(.@"Folder.Watch");
-    var timer = try s.io.concurrent(cancelAfter, .{ s.io, job, executor, limit });
-    defer timer.cancel(s.io);
-    return job.run(executor) catch {
-        if (job.job.failure.?.name == .Cancelled) return null;
-        std.debug.print("Folder.Watch failed: {s}\n", .{job.job.failure.?.cause});
-        return error.WatchFailed;
-    };
-}
+    /// Turns a run on for the working tree `tree`.
+    fn start(s: *Sandbox, tree: []const u8) !*Watching {
+        const gpa = std.testing.allocator;
+        const w = try gpa.create(Watching);
+        errdefer gpa.destroy(w);
+        w.* = .{ .s = s, .arena = .init(gpa), .run = undefined };
+        w.run = .{
+            .id = 1,
+            .source = .@"Folder.Watch",
+            .request = .{ .@"Folder.Watch" = .{ .path = tree } },
+            .arena = w.arena.allocator(),
+            .io = s.io,
+            .poster = .{ .ptr = w, .post = posted },
+        };
+        w.future = try s.io.concurrent(go, .{w});
+        return w;
+    }
 
-fn cancelAfter(io: Io, job: *WatchJob, executor: Host.Executor, limit: Io.Duration) void {
-    io.sleep(limit, .awake) catch return;
-    job.cancel(executor);
-}
+    fn go(w: *Watching) void {
+        w.s.executors.watcher.run(&w.run, w.run.request.@"Folder.Watch") catch |e| {
+            w.ended = e;
+        };
+    }
 
-fn message(summary: []const u8) t.CommitMessage {
+    fn posted(ptr: ?*anyopaque, _: *Run, what: Run.Posted) void {
+        const w: *Watching = @ptrCast(@alignCast(ptr.?));
+        switch (what) {
+            .task => |task| if (task == .ReadChanges) {
+                _ = w.starts.fetchAdd(1, .seq_cst);
+                return;
+            },
+            .notification => {},
+        }
+        w.wrong.store(true, .seq_cst);
+    }
+
+    /// Turns the run off, as the host does when another working tree opens, and waits until its
+    /// runner returned.
+    fn off(w: *Watching) void {
+        if (w.stopped) return;
+        w.stopped = true;
+        w.run.off.set(w.s.io);
+        w.future.await(w.s.io);
+    }
+
+    fn destroy(w: *Watching) void {
+        w.off();
+        w.arena.deinit();
+        std.testing.allocator.destroy(w);
+    }
+
+    /// Whether the run started the task `n` times in all, or more, within `limit`.
+    fn startedBy(w: *Watching, n: u32, limit: Io.Duration) !bool {
+        defer expect(!w.wrong.load(.seq_cst)) catch @panic("the run posted what its source doesn't");
+        var waited: i96 = 0;
+        while (w.starts.load(.seq_cst) < n) : (waited += look.nanoseconds) {
+            if (waited >= limit.nanoseconds) return false;
+            try w.s.io.sleep(look, .awake);
+        }
+        return true;
+    }
+
+    /// The run watches: the file `file` of the sandbox is written until the run starts the task,
+    /// and a status read covers the change.
+    fn watches(w: *Watching, tree: []const u8, file: []const u8) !void {
+        const before = w.starts.load(.seq_cst);
+        var waited: i96 = 0;
+        while (!try w.startedBy(before + 1, delivered)) : (waited += delivered.nanoseconds) {
+            if (waited >= at_most.nanoseconds) return error.TestRunNotWatching;
+            try w.s.write(file, "written\n");
+        }
+        _ = try w.s.status(tree);
+    }
+};
+
+fn message(summary: []const u8) sandbox.t.CommitMessage {
     return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
 }
 
-test "a file changed from outside is reported once its status was read before" {
+test "a change from outside starts the task once it settled, and a status read covers it" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("watched");
     try s.commitFile("watched", "notes.txt", "one\n", "Add notes");
-    // The watcher watches the working tree whose status was read last.
-    _ = try s.status(repo);
-    try s.write("watched/notes.txt", "two\n");
-    try expectEqual(t.Watched{ .seen = .changed }, (try watch(s, repo, at_most)).?);
-    // It was told: the next wait waits for the next change, a commit in a terminal.
-    try expectEqual(null, try watch(s, repo, a_while));
+    const w = try Watching.start(s, repo);
+    defer w.destroy();
+    try w.watches(repo, "watched/notes.txt");
+    // Covered: nothing is started again.
+    try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+
+    // A commit in a terminal, read after it.
+    const before = w.starts.load(.seq_cst);
     _ = try s.git("watched", &.{ "commit", "--quiet", "-am", "Change notes" });
-    try expectEqual(t.Watched{ .seen = .changed }, (try watch(s, repo, at_most)).?);
+    try expect(try w.startedBy(before + 1, at_most));
+    _ = try s.status(repo);
+    try expect(!try w.startedBy(before + 2, a_while));
 }
 
-test "a change a status read began after is not reported, nor what git writes beside a change" {
+test "a change no status read covers starts the task again each second" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("watched");
     try s.commitFile("watched", "notes.txt", "one\n", "Add notes");
-    _ = try s.status(repo);
-    // A commit as GitDesk makes it: its commands, then the status read after them.
+    const w = try Watching.start(s, repo);
+    defer w.destroy();
+    try w.watches(repo, "watched/notes.txt");
+
+    // The task could not start, or its read began before the change: nothing reads it.
+    const before = w.starts.load(.seq_cst);
     try s.write("watched/notes.txt", "two\n");
-    _ = try s.call(.@"Git.ResetIndex", repo, .{});
-    _ = try s.call(.@"Git.Add", repo, .{ .paths = &.{"notes.txt"} });
-    _ = try s.call(.@"Git.Commit", repo, message("Change notes"));
-    try s.io.sleep(delivered, .awake);
+    try expect(try w.startedBy(before + 1, at_most));
+    try expect(try w.startedBy(before + 2, at_most));
+    try expect(try w.startedBy(before + 3, at_most));
+    // A read that began after it covers it.
     _ = try s.status(repo);
-    try expectEqual(null, try watch(s, repo, a_while));
+    try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+}
+
+test "what git writes beside a change starts nothing, and GitDesk's commands read after them are covered" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("watched");
+    try s.commitFile("watched", "notes.txt", "one\n", "Add notes");
+    const w = try Watching.start(s, repo);
+    defer w.destroy();
+    try w.watches(repo, "watched/notes.txt");
+
     // A lock git takes and gives back, an object it writes, and what a fetch noted.
+    const before = w.starts.load(.seq_cst);
     try s.write("watched/.git/index.lock", "");
     try s.remove("watched/.git/index.lock");
     try s.write("watched/.git/objects/ff/0000000000000000000000000000000000000", "");
     try s.write("watched/.git/FETCH_HEAD", "");
-    try expectEqual(null, try watch(s, repo, a_while));
+    try expect(!try w.startedBy(before + 1, a_while));
+
+    // A commit as GitDesk makes it: its commands, then the status read after them. What reached
+    // the run after that read began costs a read more, which covers it: nothing is started then.
+    try s.write("watched/notes.txt", "two\n");
+    _ = try s.call(.@"Git.ResetIndex", repo, .{});
+    _ = try s.call(.@"Git.Add", repo, .{ .paths = &.{"notes.txt"} });
+    _ = try s.call(.@"Git.Commit", repo, message("Change notes"));
+    _ = try s.status(repo);
+    try s.io.sleep(delivered, .awake);
+    _ = try s.status(repo);
+    try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
 }
 
-test "a wait ends when the status of another working tree is read" {
+test "a run turned off for another working tree starts nothing, and the run of that one watches it" {
     const s = try Sandbox.create();
     defer s.destroy();
     const first = try s.init("first");
     try s.commitFile("first", "a.txt", "a\n", "Add a");
     const second = try s.init("second");
     try s.commitFile("second", "b.txt", "b\n", "Add b");
-    _ = try s.status(first);
 
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const job = WatchJob.create(arena.allocator(), s.io, {}, .{ .repository = first });
-    var waiting = try s.io.concurrent(run, .{ s, job, at_most });
-    // The wait has begun on the first: the read of the second moves the watcher there.
-    try s.io.sleep(delivered, .awake);
-    _ = try s.status(second);
-    try expectEqual(t.Watched{ .seen = .moved }, (try waiting.await(s.io)).?);
-    // A change of the first is not the second's.
+    const left = try Watching.start(s, first);
+    defer left.destroy();
+    try left.watches(first, "first/a.txt");
+    // The second opens: the run of the first is turned off, and one of the second turned on.
+    const opened = try Watching.start(s, second);
+    defer opened.destroy();
+    left.off();
+    try expectEqual(null, left.ended);
+    const told = left.starts.load(.seq_cst);
+    try opened.watches(second, "second/b.txt");
+
+    // A change of the first is the run's that is off: it reports nothing late.
     try s.write("first/a.txt", "changed\n");
-    try expectEqual(null, try watch(s, second, a_while));
+    try expect(!try opened.startedBy(opened.starts.load(.seq_cst) + 1, a_while));
+    try expectEqual(told, left.starts.load(.seq_cst));
+    // Nor does a post of it once it is off reach anyone.
+    left.run.start(.ReadChanges);
+    try expectEqual(told, left.starts.load(.seq_cst));
 }
 
 test "a linked worktree is told of a branch its repository makes" {
@@ -119,8 +222,24 @@ test "a linked worktree is told of a branch its repository makes" {
     try s.commitFile("main", "a.txt", "a\n", "Add a");
     const linked = try s.path("linked");
     _ = try s.git("main", &.{ "worktree", "add", "--quiet", "--detach", linked });
-    _ = try s.status(linked);
+    const w = try Watching.start(s, linked);
+    defer w.destroy();
+    try w.watches(linked, "linked/a.txt");
     // The branches are in the git folder the worktrees share, outside the linked one.
+    const before = w.starts.load(.seq_cst);
     _ = try s.git("main", &.{ "branch", "side" });
-    try expectEqual(t.Watched{ .seen = .changed }, (try watch(s, linked, at_most)).?);
+    try expect(try w.startedBy(before + 1, at_most));
+}
+
+test "a run on a folder that is no working tree ends with why" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try s.write("plain/a.txt", "a\n");
+    const w = try Watching.start(s, try s.path("plain"));
+    defer w.destroy();
+    w.future.await(s.io);
+    w.stopped = true;
+    try expectEqual(error.OpFailed, w.ended.?);
+    try expectEqual(.@"Git.Failed", w.run.failure.?.name);
+    try expectEqual(0, w.starts.load(.seq_cst));
 }

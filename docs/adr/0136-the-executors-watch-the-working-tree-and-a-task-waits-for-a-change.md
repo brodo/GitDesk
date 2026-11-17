@@ -10,9 +10,9 @@ watcher reaches the core is in
   [nightwatch](https://github.com/neurocyte/nightwatch), pinned to a commit in `build.zig.zon`.
   On macOS it runs FSEvents (`macos_fsevents`): one stream covers a whole tree, where its kqueue
   backends hold a descriptor per file, or miss a file written in place.
-- **What is watched** is the working tree whose status was read last, its git folder, and the
-  git folder the worktrees of the repository share, where those are outside the working tree. A
-  read of the status of another working tree moves the watcher there. In a git folder, what git
+- **What is watched** is the working tree open, its git folder, and the git folder the worktrees
+  of the repository share, where those are outside the working tree. Another working tree opened
+  is watched in its place (ADR 0157). In a git folder, what git
   writes beside a change that matters is no change: `objects/`, `logs/` but the stash's log,
   every `*.lock`, `FETCH_HEAD`, and `GITDESK_PATCH` of `Git.Apply`.
 - **A change a status read began after is in that status.** The watcher counts the status reads
@@ -47,5 +47,5 @@ watcher reaches the core is in
   are to name nightwatch.
 - The machine has the state `app.repositoryOpen` and the condition `repositoryOpen`.
 - An ignored file that changes, such as a build's output, costs a status read.
-- `test/watch_test.zig` runs the executor on real folders; a test that nothing is reported waits
+- `test/watch_test.zig` runs the watcher on real folders; a test that nothing is reported waits
   1.5 s.

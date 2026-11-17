@@ -160,11 +160,20 @@ pub const Journey = struct {
         j.collect();
     }
 
-    /// The interval of the source that starts `task` is due: the run of that source starts it,
-    /// as `uim.host.every` does. `error.SourceOff` while no run of the source is on.
+    /// The run of the source that starts `task` starts it, as its runner does: an interval that
+    /// is due, or the watcher of a working tree that changed. `error.SourceOff` while no run of
+    /// the source is on.
     pub fn startTask(j: *Journey, task: M.Task) !void {
         const on = j.runOf(M.sourceOfTask(task).?) orelse return error.SourceOff;
         j.ev = j.rt.postTask(on.id, task);
+        j.collect();
+    }
+
+    /// The run of the source that posts `notification` posts it, as its runner does.
+    /// `error.SourceOff` while no run of the source is on.
+    pub fn post(j: *Journey, notification: M.Notification) !void {
+        const on = j.runOf(M.sourceOfKind(std.meta.activeTag(notification)).?) orelse return error.SourceOff;
+        j.ev = j.rt.post(on.id, notification);
         j.collect();
     }
 

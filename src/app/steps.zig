@@ -40,7 +40,7 @@ pub const Kept = gitdesk.Kept;
 /// The next step of a call of `op`, once `last` ended (null for the first).
 /// A diff it asks for is numbered: one asked for later is newer.
 pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
-    const asked = nextOf(app, op, call, last);
+    const asked = ordered(app, op, call, last);
     if (comptime @hasField(M.Next(op), "Git.Diff")) if (asked == .@"Git.Diff") {
         app.diff_reads += 1;
         call.kept.diff_read = app.diff_reads;
@@ -50,32 +50,6 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
         if (!app.dropped(op, call.subject)) app.statusNotRead(cause);
     };
     return asked;
-}
-
-fn nextOf(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
-    if (comptime op == .@"Op.WatchChanges") return watching(app, call, last);
-    return ordered(app, op, call, last);
-}
-
-/// Op.WatchChanges waits for a change from outside, reads what a refresh reads, and waits again.
-/// It ends once the watcher moved to another working tree, or another is open, and fails as a
-/// refresh does when the status can't be read
-/// (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
-fn watching(
-    app: *App,
-    call: Rt.StepCall(.@"Op.WatchChanges"),
-    last: ?M.Last(.@"Op.WatchChanges"),
-) M.Next(.@"Op.WatchChanges") {
-    const op = .@"Op.WatchChanges";
-    if (last) |ended| if (ended == .@"Folder.Watch") switch (ended.@"Folder.Watch") {
-        .result => |watched| if (watched.seen == .moved or app.dropped(op, call.subject)) return .done,
-        .failure => |err| return .{ .fail = err },
-    };
-    const asked = ordered(app, op, call, last);
-    if (asked != .done or app.dropped(op, call.subject)) return asked;
-    // What it read is taken: it waits again, as a call that has read nothing yet.
-    call.kept.* = .{};
-    return .@"Folder.Watch";
 }
 
 fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
@@ -489,11 +463,11 @@ fn stepFailed(
 }
 
 /// Whether a command of a call of `op` happened before the status it reads: one ended, or failed.
-/// Loading the app's state, a diff, and waiting for a change from outside run no command.
+/// Loading the app's state and a diff run no command.
 /// A call that was cancelled has nothing to read again.
 fn commandHappened(comptime op: M.Operation, kept: *const Kept) bool {
     switch (op) {
-        .@"Op.LoadAppState", .@"Op.LoadDiff", .@"Op.WatchChanges" => return false,
+        .@"Op.LoadAppState", .@"Op.LoadDiff" => return false,
         else => {
             if (kept.failure) |failure| return failure.name != .Cancelled;
             return kept.taken != 0;
@@ -624,7 +598,6 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         // ---- the working tree and commits ----
         .@"Op.LoadDiff" => &.{.{ .@"Git.Diff" = r }},
         .@"Op.RefreshStatus" => &.{},
-        .@"Op.WatchChanges" => &.{.@"Folder.Watch"},
         .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
         .@"Op.LoadHistory" => &.{.{ .@"Git.Log" = r }},
         // The index is set back to the last commit, the files are added to it, and the lines of

@@ -11,7 +11,10 @@ below them.
   and the remote's button has no "Last fetched". The library hands a step the time of its
   message ([ADR 0151](docs/adr/0151-a-message-carries-the-time-it-arrived.md)); `src/core.zig`
   gives the host no clock yet. Decided, not built: the app core words a time by how long ago
-  it was ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
+  it was ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)). The source
+  `Clock.Minute` posts `minute` each minute while a working tree is open, which the app core
+  takes and which changes nothing until a time is worded
+  ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
@@ -66,8 +69,8 @@ below them.
   messages. Beside the points no round can reach, the test accepts seven it reached or missed
   by turns (`unreached` in `test/simulation_test.zig`): viewing the conflicts and copying a tag
   from the menu of the diff's gutter, `Form.Invalid` of a commit under its confirmation, the
-  three points of `Git.Apply`, which the waits for changes from outside take the messages
-  from, and removing a worktree without its confirmation.
+  three points of `Git.Apply`, and removing a worktree without its confirmation. The rounds of
+  seed 2 reach all of them but the two of the gutter's menu.
   Which of them a round reaches changes with any change to the app core,
   the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
@@ -321,17 +324,14 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again.
-- [ ] **The watcher of the working tree is a task that waits on a blocking effect** (decided,
-  not built). The machine names its sources and the host runs them
-  ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)), and
-  the source `Watch.Due` starts `WatchChanges` every five seconds while a repository is open
-  ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
-  The watcher is to be a source that starts a task which reads the changes, and the tick of
-  ADR 0152 a source with an interval
+- [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
+  nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
+  working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
+  task again each second while no status read covers the change, by the reads it counts
   ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
-- [ ] **The runtime records a `post_task` that can't start** (open). A recorded session logs
-  one of `Watch.Due` every five seconds, also while `WatchChanges` runs; a watcher that is a
-  source starts none.
+- [ ] **The runtime records a `post_task` that can't start** (open). A recorded session logs a
+  `ReadChanges` of `Folder.Watch` per change from outside and one each second while the change
+  stays uncovered, also those refused while `ReadChanges` runs, and a `minute` each minute.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

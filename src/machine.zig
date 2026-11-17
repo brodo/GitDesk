@@ -96,10 +96,13 @@ pub const machine: uim.Machine = .{
     },
     .holds = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
-    // A change from outside that a watcher inside the core sees. The settings are the core's: they
+    // A status from outside, which needs no call. The settings are the core's: they
     // come with its saved state (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
     .notifications = &.{
         .{ .name = .status, .type = t.Status },
+        // A minute passed, posted by `Clock.Minute` for the times worded by how long ago
+        // (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+        .{ .name = .minute, .type = t.Nothing },
     },
     .forms = &.{
         .{ .name = .WelcomeConfigureGit, .type = t.IdentityFields },
@@ -1533,17 +1536,6 @@ pub const machine: uim.Machine = .{
             .reads = true,
             .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
         },
-        // Wait for a change from outside, then read again what a refresh reads, and wait again
-        // (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
-        .{
-            .name = .@"Op.WatchChanges",
-            .then = .stay,
-            .mode = .concurrent,
-            .keeps = Kept,
-            .subject = true,
-            .reads = true,
-            .effects = &.{ .@"Folder.Watch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
-        },
         // Compute ahead/behind commit lists against the compare branch, or clear them.
         .{
             .name = .@"Op.LoadCompare",
@@ -1837,23 +1829,22 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
         .{ .name = .@"Git.Reorder", .request = t.CommitsOnto },
         .{ .name = .@"Git.Squash", .request = t.SquashRequest },
-        // Ends once the working tree of the call changed from outside, or another is watched
-        // (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
-        .{ .name = .@"Folder.Watch", .result = t.Watched },
     },
     .tasks = &.{
         // Fetch the tracking remote in the background, started by `Fetch.Due`. Never navigates.
         .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasRemoteAndRemoteIdle },
-        // Wait for changes from outside while a working tree is open (ADR 0136), started by
-        // `Watch.Due`; a call of it waits until it moves to another.
-        .{ .name = .WatchChanges, .op = .@"Op.WatchChanges", .when = .repositoryOpen },
+        // Read what a refresh reads once the working tree changed from outside, started by
+        // `Folder.Watch` (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+        .{ .name = .ReadChanges, .op = .@"Op.RefreshStatus", .when = .repositoryOpen },
     },
-    // Intervals, each with the condition of its task, which the host runs with `uim.host.every`
-    // and the app core's `sources` sets
-    // (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md).
+    // What comes by itself (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md):
+    // the interval of the fetch, with the condition of its task; the watcher of the working tree
+    // open, whose run is the executors' (ADR 0136); and the minute.
+    // The app core's `sources` gives their requests (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
     .sources = &.{
         .{ .name = .@"Fetch.Due", .starts = &.{.AutoFetch}, .when = .hasRemoteAndRemoteIdle, .request = uim.Every },
-        .{ .name = .@"Watch.Due", .starts = &.{.WatchChanges}, .when = .repositoryOpen, .request = uim.Every },
+        .{ .name = .@"Folder.Watch", .starts = &.{.ReadChanges}, .when = .repositoryOpen, .request = t.Folder },
+        .{ .name = .@"Clock.Minute", .posts = &.{.minute}, .when = .repositoryOpen, .request = uim.Every },
     },
 };
 
