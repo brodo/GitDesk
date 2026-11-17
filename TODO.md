@@ -21,7 +21,7 @@ below them.
   - `CreateRepositoryDialog` offers three licenses (MIT, ISC, BSD 2-Clause) and five
     `.gitignore` templates, compiled into the core
     ([ADR 0120](docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md)):
-    more is a question of size and of the licenses' own notices. Open
+    Apache-2.0, GPL-3.0 and MPL-2.0 are to be added, about 60 KB of text
   - the local git config that `RepositorySettingsDialog` writes is shared by the linked
     worktrees of the repository
   - `ConflictsDialog` has no count of conflicts per file, and the side of a merge that isn't
@@ -243,6 +243,9 @@ below them.
   dialogs.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
+  The core, `uim` and the shell have no third-party code. An app that ships git ships
+  GPL-2.0 code: it needs git's license text and an offer of its source, and the About
+  dialog a place for them.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`. It
   fails while the display is asleep or the screen is locked: a sheet that follows another
   never shows. A click the UI script posts on a sheet's button with a destructive action
