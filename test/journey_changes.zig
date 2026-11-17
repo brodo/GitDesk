@@ -742,6 +742,57 @@ test "a message emptied under the confirmation fails the commit, which closes ov
     try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
 }
 
+test "no commit is offered while a file is conflicted, and the banner says what is left to do" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Merge feature-x" } });
+    try expect(try j.can(.@"commit.submit"));
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} }) });
+    try expect(!try j.can(.@"commit.submit"));
+    const model = (try j.shown()).view_model.ChangesView;
+    try expectEqualStrings("Resolve 1 conflicted file to continue the merge", model.banner.?.text);
+    try expectEqualStrings("Commit 2 files to main", model.commitButton); // what a click commits once it can
+
+    // Amending and an empty commit are refused as well: git commits no index that holds a conflict.
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .allowEmpty });
+    try expect(!try j.can(.@"commit.submit"));
+
+    // Resolved, the merge is committed.
+    j.notify(.{ .status = j.status(.{ .operation = .merge }) });
+    try expect(try j.can(.@"commit.submit"));
+}
+
+test "a file conflicted under the confirmation fails the commit before git is asked" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", .{ .hasChangesHiddenByFilter = true });
+    try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
+    j.notify(.{ .status = j.status(.{ .operation = .conflictsLeft, .conflicts = &.{"app.js"} }) });
+    j.send(.@"dialog.submit", {});
+    try j.expectSteps(&.{});
+    try expectEqual(0, j.unresolved());
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.Failed", failure.name);
+    try expectEqualStrings("a file is conflicted: resolve it before committing", failure.cause);
+}
+
+test "a commit that learns of a conflict between its commands asks for no more, and fails once the status is read" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", .{});
+    _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
+    const conflicted = j.status(.{ .operation = .conflictsLeft, .conflicts = &.{"app.js"} });
+    j.notify(.{ .status = conflicted }); // what a status read beside it says
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    _ = try j.step(.@"Op.Commit", .@"Git.Status"); // neither Git.Add nor Git.Commit
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = conflicted });
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Status" });
+    try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
+}
+
 test "the summary says it is required once it was touched, and not after a commit empties it" {
     const j = try Journey.start(.{});
     defer j.destroy();

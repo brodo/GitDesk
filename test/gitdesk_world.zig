@@ -465,14 +465,17 @@ pub const World = struct {
     }
 
     /// The place of the oldest of the commits `named`, which a reorder or a squash writes again
-    /// from: each must be a commit of the current branch, and no commit from it on a merge.
-    fn rewritable(world: *World, repo: *const Repo, named: []const []const u8) Failed!usize {
+    /// from: each must be a commit of the current branch, and no commit from it on a merge. When
+    /// the oldest is `kept`, the commit a reorder moves commits just after, it keeps its sha, and
+    /// only those after it are written again.
+    fn rewritable(world: *World, repo: *const Repo, named: []const []const u8, kept: ?[]const u8) Failed!usize {
         var oldest: usize = 0;
         for (named) |one_named| oldest = @max(oldest, indexOfCommit(repo, one_named) orelse return world.fail(
             "{s} is not a commit of the current branch that can be written again",
             .{one_named},
         ));
-        for (repo.commits.items[0 .. oldest + 1]) |c| if (c.merge)
+        const keeps = if (kept) |onto| eql(repo.commits.items[oldest].sha, onto) else false;
+        for (repo.commits.items[0 .. oldest + @intFromBool(!keeps)]) |c| if (c.merge)
             return world.fail("the commit {s} is a merge, and is not written again", .{c.sha});
         return oldest;
     }
@@ -550,6 +553,7 @@ pub const World = struct {
             .tags = try a.dupe([]const u8, commit.tags.items),
             .author = commit.author,
             .description = if (commit.description.len != 0) commit.description else null,
+            .merge = commit.merge,
         };
     }
 
@@ -1152,7 +1156,7 @@ pub const World = struct {
                 const named = try a.alloc([]const u8, request.shas.len + @intFromBool(request.onto != null));
                 @memcpy(named[0..request.shas.len], request.shas);
                 if (request.onto) |onto| named[named.len - 1] = onto;
-                _ = try world.rewritable(repo, named);
+                _ = try world.rewritable(repo, named, request.onto);
                 try world.atRest(repo);
                 try world.noTrackedChanges(repo, "rebase");
                 var at_moved: std.ArrayList(usize) = .empty;
@@ -1181,7 +1185,7 @@ pub const World = struct {
                 const named = try a.alloc([]const u8, request.shas.len + 1);
                 @memcpy(named[0..request.shas.len], request.shas);
                 named[named.len - 1] = request.onto;
-                _ = try world.rewritable(repo, named);
+                _ = try world.rewritable(repo, named, null);
                 const others = for (request.shas) |wanted| {
                     if (!eql(wanted, request.onto)) break true;
                 } else false;

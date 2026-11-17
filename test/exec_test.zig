@@ -957,6 +957,11 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     try expectEqual(5, merged.totalCommits);
     try expectEqualStrings("Merge branch 'topic'", merged.commits[0].summary);
     try expectEqual(2, try parentsOf(s, "work", "HEAD"));
+    // The history says which commit is a merge: the one of two parents, not those of one, nor the first.
+    try expect(merged.commits[0].merge);
+    for (merged.commits[1..]) |commit| try expect(!commit.merge);
+    const page = try s.call(.@"Git.Log", repo, .{ .from = merged.commits[0].sha, .offset = 0, .limit = 2 });
+    try expect(page.commits[0].merge and !page.commits[1].merge);
     try expectChanges(&.{.{ .path = "notes.txt", .kind = .new }}, merged.changes);
     try expectEqualStrings("d\n", try s.read("work/d.txt"));
     try s.remove("work/notes.txt");

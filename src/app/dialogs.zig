@@ -48,7 +48,10 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
             .base = if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
         } },
         .AmendRequiresForcePushDialog => .{ .amendForcePush = s.branch },
-        .PushRejectedDialog => .{ .pushRejected = s.branch },
+        .PushRejectedDialog => .{ .pushRejected = .{
+            .branch = s.branch,
+            .published = forms.contains(s.published, s.branch),
+        } },
         .ConfirmAbortOperationDialog => .{ .abort = s.operation },
         .RemoveRepositoryDialog => remove: {
             const path = params.repository orelse app.current.get() orelse "";

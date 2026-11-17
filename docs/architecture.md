@@ -174,8 +174,9 @@ How an executor works:
   they change, in git's order, a renamed file as a deleted and a new one: one commit against its
   first parent, the first commit of a repository against nothing, and several from before the
   oldest to the newest.
-- **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push the
-  remote refuses is `Git.PushRejected`.
+- **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
+  publish the remote refuses is `Git.PushRejected`, which opens `PushRejectedDialog`
+  ([ADR 0109](adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)).
 - **A failure of the platform** is one of three errors without data, which a shell fails an
   effect with, and its cause is what the platform said, as the platform words it, or nothing
   ([ADR 0065](adr/0065-a-shell-fails-an-effect-with-an-error-of-the-machine-and-the-core-words-it.md)).
@@ -203,7 +204,9 @@ How an executor works:
 - **A commit** holds the files its request names and nothing else: the app core asks for the
   index to be set back to the last commit and the files to be added to it. While the status
   names an operation, the index holds its result and is kept: the app core asks for no
-  `Git.ResetIndex`.
+  `Git.ResetIndex`. No commit is offered while a file is conflicted, and a commit that starts,
+  or goes on, once the model knows of one fails before git is asked
+  ([ADR 0107](adr/0107-no-commit-is-offered-while-files-are-conflicted.md)).
 - **Conflicts.** A revert and a stash pop that stop at a conflict fail with what git said, and
   the status after them has the conflicted files. Resolving a file checks out ours or theirs
   and adds it, or makes its conflict again with `git checkout -m`. `Git.Continue` and
@@ -246,7 +249,10 @@ How an executor works:
   Commits move to just after another, which is then their parent, or to the newest end, and
   keep their order in the history. A squash keeps the commit squashed into in its place, with
   the messages of all of them. Either is refused over changes of the working tree and across a
-  merge, and a conflict waits as a rebase.
+  merge, and a conflict waits as a rebase. The history says which commit is a merge, and the
+  app core sends neither across a merge it has loaded, nor with commits dropped next to or onto
+  themselves, which is no action
+  ([ADR 0108](adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
 - **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
   branch of that name if only a remote has it. Removing one deletes its folder with any changes
   in it; the main worktree and the one that is open are not removed.
@@ -815,7 +821,9 @@ none crosses as JSON text.
 - **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
   declares the list `commits` of `CommitInfo` items for `slice`. An item of either says whether
   its commit is selected, by its sha, and who wrote it when, in words (`byline`)
-  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)),
+  whether it is a merge (`merge`), and whether a reorder or a squash can write it again
+  (`rewritable`) ([ADR 0108](adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
   Near the end of what's
   loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
   `Op.LoadHistory {from, offset, limit}`, which asks for `Git.Log {from, offset, limit}`, then

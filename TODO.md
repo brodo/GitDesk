@@ -27,13 +27,14 @@ below them.
     happen and counts no commits: no request counts them for a branch not compared
   - `AboutDialog` has no release notes, and its version is a constant of the core (0.1, as
     the shell's `Info.plist`), while `build.zig.zon` says 0.0.0
-- [ ] **Actions offered that git refuses**, which the simulation sends:
-  - `commit.submit` while the status has conflicted files: `canCommit` (`src/machine.zig`)
-    doesn't read them, and `Git.Commit` fails with git's words
-  - a reorder dropped onto one of the commits moved, and a squash of a commit into itself:
-    `src/app/requests.zig` builds the request, and the executor fails it
-  - a reorder or a squash across a merge: `CommitInfo` has no count of parents, so the core
-    can't tell
+- [ ] **A merge in a page of the history that isn't loaded.** The core refuses a reorder or a
+  squash that would write a loaded merge again
+  ([ADR 0108](docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)); one beyond
+  the loaded commits is the executor's to refuse, with git's words.
+- [ ] **After a rejected publish and its fetch,** nothing brings the remote's branch of that
+  name into the branch or makes it the upstream: renaming the branch is the only way to
+  publish it
+  ([ADR 0109](docs/adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)).
 - [ ] **Worktrees.** `Op.SwitchWorktree` asks the shell for `Worktree.Open`, then reads the
   status of the current repository: nothing makes the worktree current. Nothing says whether a
   `worktree` is named by its path; `Op.OpenExternal` ignores the one of its params and opens the
@@ -100,9 +101,6 @@ below them.
   without an identity; a pull adds no commit to the history; a repository has one remote; and
   every branch shares one history
   ([ADR 0106](docs/adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
-- [ ] **A rejected publish has no dialog.** `Op.PublishBranch` has no route for
-  `Git.PushRejected`, which git ends it with when the remote kept a branch of that name with
-  other commits: it shows as a failure, with no offer to fetch, as `Op.Push` has. Open.
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
   stash of a branch needs a decision, and a stash message that names the branch.
@@ -179,7 +177,9 @@ below them.
 - [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
   don't remember them. The core lacks a relative date of a commit, which needs a clock. Menu items have no
   symbols: none drew on the system they were tried on.
-- [ ] **The history.** Comparing branches has no texts and no branches to compare with.
+- [ ] **The history.** Comparing branches has no texts and no branches to compare with. A row
+  doesn't mark a merge (`CommitInfo.merge`), and a drag starts from a commit that isn't
+  `rewritable`, and may drop on one.
 - [ ] **The changes view.** No filter and no including of lines or hunks.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
     `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether

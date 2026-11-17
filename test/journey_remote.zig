@@ -58,6 +58,10 @@ test "a push that is rejected late opens over the current view, and offers to fe
     try j.expectStack(&.{ .HistoryView, .PushRejectedDialog });
     try expectEqual(.@"Git.PushRejected", (try j.shown()).@"error".?.name);
     try expectEqual(null, (try j.shown()).view_model.PushRejectedDialog.notice); // a dialog says it
+    try expectEqualStrings(
+        "The remote has commits that main doesn't have. Fetch them, then push again.",
+        (try j.shown()).view_model.PushRejectedDialog.confirmation.message,
+    );
 
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("main", (try j.request(.@"Op.Fetch")).request.@"Op.Fetch".branch);
@@ -66,6 +70,34 @@ test "a push that is rejected late opens over the current view, and offers to fe
     try expectEqual(.diverged, j.state().repo.remoteStatus);
     try expect(try j.can(.@"remote.pull"));
     try expect(try j.can(.@"remote.forcePush"));
+}
+
+test "a publish the remote rejects offers to fetch, in words of a publish" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const branches: []const []const u8 = &.{ "main", "feature-y" };
+    j.notify(.{ .status = j.status(.{ .branch = "feature-y", .branches = branches, .published = &.{"main"} }) });
+    j.send(.@"branch.publish", {});
+    const publish = try j.step(.@"Op.PublishBranch", .@"Git.Push");
+    try expectEqual(.publish, publish.kind);
+    try j.failWith(
+        .@"Op.PublishBranch",
+        .{ .name = .@"Git.PushRejected", .cause = "the remote has newer commits" },
+        j.status(.{ .branch = "feature-y", .branches = branches, .published = &.{"main"} }),
+    );
+    try j.expectStack(&.{ .ChangesView, .PushRejectedDialog });
+    try expectEqual(.@"Git.PushRejected", (try j.shown()).@"error".?.name);
+    const asked = (try j.shown()).view_model.PushRejectedDialog.confirmation;
+    try expectEqualStrings(
+        "The remote already has a branch feature-y, with commits this one doesn't have. Fetch them, or rename " ++
+            "this branch and publish it under another name.",
+        asked.message,
+    );
+    try expectEqualStrings("Fetch", asked.primary);
+
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("feature-y", (try j.request(.@"Op.Fetch")).request.@"Op.Fetch".branch);
+    try j.expectStack(&.{.ChangesView});
 }
 
 test "a pull that stops at conflicts reads the status they left, and fails as a conflict" {

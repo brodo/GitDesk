@@ -3,6 +3,7 @@
 //! are those of docs/ux/ui-catalog.md, and the types of the values are in
 //! types.zig. `M` is the machine as the core runs it.
 
+const std = @import("std");
 const uim = @import("uim");
 pub const types = @import("types.zig");
 pub const texts = @import("texts.zig");
@@ -53,6 +54,7 @@ pub const machine: uim.Machine = .{
             .state(.@"repo.amending"),
             .state(.@"repo.hasIncludedChanges"),
             .state(.@"repo.allowEmptyCommit"),
+            .state(.@"repo.conflictedFiles"),
         } },
         .{ .name = .canUndoCommit, .reads = &.{.state(.@"repo.canUndoCommit")} },
         .{ .name = .amending, .reads = &.{.state(.@"repo.amending")} },
@@ -71,6 +73,8 @@ pub const machine: uim.Machine = .{
         } },
         .{ .name = .droppedOnCommitList, .reads = &.{.payload} },
         .{ .name = .droppedOnCommit, .reads = &.{.payload} },
+        .{ .name = .droppedOnItself, .reads = &.{.payload} },
+        .{ .name = .commitRewritable, .reads = &.{.state(.@"selection.commitRewritable")} },
         .{ .name = .remoteAhead, .reads = &.{.state(.@"repo.remoteStatus")} },
         .{ .name = .noChanges, .reads = &.{.state(.@"repo.hasChanges")} },
         .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
@@ -338,7 +342,7 @@ pub const machine: uim.Machine = .{
             .global = true,
             .view_model = t.ViewModel,
             .actions = &.{
-                .{ .name = .@"reorder.drag", .do = .to(.@"Op.ReorderCommits"), .payload = t.ReorderDrag },
+                .{ .name = .@"reorder.drag", .do = .to(.@"Reorder.Route"), .payload = t.ReorderDrag },
                 .{ .name = .@"reorder.cancel", .do = .to(.HistoryView) },
             },
         },
@@ -517,7 +521,8 @@ pub const machine: uim.Machine = .{
                     .do = .to(.@"Prompt.CheckoutCommit"),
                     .when = .commitIsNotHead,
                 },
-                .{ .name = .@"commit.reorder", .do = .to(.ReorderMode) },
+                // A merge from the commit up to HEAD is not written again (ADR 0108).
+                .{ .name = .@"commit.reorder", .do = .to(.ReorderMode), .when = .commitRewritable },
                 .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit") },
                 .{ .name = .@"commit.createBranch", .do = .to(.CreateBranchDialog), .payload = t.StartPoint },
                 .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog) },
@@ -977,11 +982,16 @@ pub const machine: uim.Machine = .{
             .{ .when = .commitHidesChangesAndPromptIsOn, .do = .to(.ConfirmCommitFilteredChangesDialog) },
         }, .otherwise = .to(.@"Op.Commit") },
         // † Commit drag and drop: reorder within the list, squash onto a commit, cherry-pick onto
-        // a branch.
+        // a branch. Commits dropped next to or onto themselves stay where they are (ADR 0108).
         .{ .name = .@"Drag.Route", .cases = &.{
+            .{ .when = .droppedOnItself, .do = .stay },
             .{ .when = .droppedOnCommitList, .do = .to(.@"Op.ReorderCommits") },
             .{ .when = .droppedOnCommit, .do = .to(.@"Op.SquashCommits") },
         }, .otherwise = .to(.@"Op.CherryPick") },
+        // A drag in ReorderMode: commits dropped next to one of themselves stay where they are.
+        .{ .name = .@"Reorder.Route", .cases = &.{
+            .{ .when = .droppedOnItself, .do = .stay },
+        }, .otherwise = .to(.@"Op.ReorderCommits") },
         // RemoteActionButton: what the toolbar's primary remote button does right now.
         .{ .name = .@"RemoteAction.Route", .cases = &.{
             .{ .when = .hasNoRemote, .do = .to(.RepositorySettingsDialog) },
@@ -1274,11 +1284,15 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // git push -u for a new branch.
+        // git push -u for a new branch. The remote refuses it when it kept a branch of the name
+        // with commits this one lacks (ADR 0109).
         .{
             .name = .@"Op.PublishBranch",
             .effects = &.{ .@"Git.Push", .@"Git.Status" },
             .then = .back,
+            .errors = &.{
+                .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
+            },
             .mode = .detached,
             .cancellable = true,
             .request = t.Branch,
@@ -1852,8 +1866,10 @@ pub const conditions = struct {
         return showsDiffOf(view, of orelse return false);
     }
 
-    pub fn canCommit(isAmending: bool, hasIncludedChanges: bool, allowEmptyCommit: bool) bool {
-        return isAmending or hasIncludedChanges or allowEmptyCommit;
+    /// There is something to commit, and no file is conflicted: git commits no index that holds
+    /// one (docs/adr/0107-no-commit-is-offered-while-files-are-conflicted.md).
+    pub fn canCommit(isAmending: bool, hasIncludedChanges: bool, allowEmptyCommit: bool, conflictedFiles: u32) bool {
+        return conflictedFiles == 0 and (isAmending or hasIncludedChanges or allowEmptyCommit);
     }
 
     pub fn canUndoCommit(value: bool) bool {
@@ -1923,6 +1939,26 @@ pub const conditions = struct {
         });
     }
 
+    /// The dragged commits were dropped into the list just after one of themselves, or onto the
+    /// one commit dragged: nothing moves (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
+    pub fn droppedOnItself(payload: Payload) bool {
+        return switch (payload) {
+            .CommitDrag => |p| switch (p.dropTarget) {
+                .commitList => |place| if (place.sha) |sha| contains(p.shas, sha) else false,
+                .commit => |target| for (p.shas) |sha| {
+                    if (!eql(sha, target.sha)) break false;
+                } else true,
+                .branch => false,
+            },
+            .ReorderDrag => |p| contains(p.shas, p.onto),
+            else => false,
+        };
+    }
+
+    pub fn commitRewritable(value: bool) bool {
+        return value;
+    }
+
     pub fn remoteAhead(remoteStatus: t.RemoteStatus) bool {
         return remoteStatus == .ahead;
     }
@@ -1978,6 +2014,15 @@ pub const conditions = struct {
         return hasRemote and remoteStatus != .busy;
     }
 };
+
+fn eql(a: []const u8, b: []const u8) bool {
+    return std.mem.eql(u8, a, b);
+}
+
+fn contains(list: []const []const u8, wanted: []const u8) bool {
+    for (list) |item| if (eql(item, wanted)) return true;
+    return false;
+}
 
 /// Whether `view` is the main view that shows the diff of a file of the kind `of`.
 pub fn showsDiffOf(view: View, of: t.FileOf) bool {

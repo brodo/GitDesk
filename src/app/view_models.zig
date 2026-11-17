@@ -88,12 +88,17 @@ fn remoteName(app: *const App) ?[]const u8 {
     return if (s.remote) s.remoteName else null;
 }
 
-/// `commits` as the history lists them: each says whether it is selected, and who wrote it when.
-pub fn listed(a: Allocator, app: *const App, commits: []const t.CommitInfo) []const t.CommitInfo {
+/// The loaded commits from the `from`-th up to `to` as the history lists them: each says whether
+/// it is selected, whether a reorder or a squash can write it again, and who wrote it when.
+pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.CommitInfo {
+    const loaded = app.loadedCommits();
+    const start = @min(from, loaded.len);
     const picked = app.selection.commits.get() orelse &.{};
-    const out = must(a.dupe(t.CommitInfo, commits));
-    for (out) |*commit| {
+    const rewritable = app.rewritableCount();
+    const out = must(a.dupe(t.CommitInfo, loaded[start..@max(start, @min(to, loaded.len))]));
+    for (out, start..) |*commit, i| {
         commit.selected = forms.contains(picked, commit.sha);
+        commit.rewritable = i < rewritable;
         commit.byline = if (commit.author) |author| texts.byline(a, author) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
@@ -200,7 +205,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
         .commits = .{
             .total = h.total,
             .loaded = @intCast(loaded.len),
-            .items = listed(a, app, loaded[0..@min(loaded.len, t.page_size)]),
+            .items = listed(a, app, 0, t.page_size),
         },
         .commitsLabel = texts.commitCount(a, h.total),
         .compare = .{

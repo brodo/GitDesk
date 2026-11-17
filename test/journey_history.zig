@@ -506,6 +506,78 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     try j.finishWith(.@"Op.ReorderCommits", j.status(.{}));
 }
 
+test "commits dropped next to or onto themselves stay where they are" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"view.history", {});
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
+    try j.expectStack(&.{.HistoryView});
+    j.send(.@"commit.drag", .{ .shas = &.{ "b2", "a1" }, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
+    try j.expectStack(&.{.HistoryView});
+    try expect((try j.shown()).@"error" == null);
+
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.reorder", {});
+    j.send(.@"reorder.drag", .{ .shas = &.{"b2"}, .onto = "b2" });
+    try j.expectStack(&.{.ReorderMode}); // the user goes on dragging
+    try j.expectSteps(&.{});
+    try expectEqual(0, j.unresolved());
+
+    // A commit dropped on another of those dragged is squashed with the others.
+    j.send(.@"reorder.cancel", {});
+    j.send(.@"commit.drag", .{ .shas = &.{ "b2", "a1" }, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
+    try expectEqualStrings("a1", (try j.request(.@"Op.SquashCommits")).request.@"Op.SquashCommits".onto);
+}
+
+test "a reorder or a squash that would write a merge again is not offered, or fails before git is asked" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const merged: []const t.CommitInfo = &.{
+        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
+        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
+        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged }) });
+    j.send(.@"view.history", {});
+    const items = (try j.shown()).view_model.HistoryView.commits.?.items;
+    try expect(items[0].rewritable and items[1].rewritable);
+    try expect(!items[2].rewritable and !items[3].rewritable);
+    try expect(items[2].merge and !items[1].merge);
+
+    j.send(.@"commit.contextMenu", .{ .sha = "m2" });
+    try expect(!try j.can(.@"commit.reorder"));
+    j.send(.dismiss, {});
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expect(!try j.can(.@"commit.reorder"));
+    j.send(.dismiss, {});
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    try expect(try j.can(.@"commit.reorder"));
+    j.send(.dismiss, {});
+
+    // Squashed into the merge, the merge would be written again.
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commit = .{ .sha = "m2" } } });
+    try j.expectSteps(&.{});
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{ .HistoryView, .ErrorDialog });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.Failed", failure.name);
+    try expectEqualStrings(
+        "a merge is among the commits this would write again, and a rebase leaves merges out",
+        failure.cause,
+    );
+    j.send(.@"dialog.cancel", {});
+
+    // So would a commit that is not loaded, older than all those loaded.
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "0ld" } } });
+    try j.expectStack(&.{ .HistoryView, .ErrorDialog });
+    j.send(.@"dialog.cancel", {});
+
+    // Moved just after the merge, the commits after it are written again, and the merge is not.
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "m2" } } });
+    try expectEqualStrings("m2", (try j.step(.@"Op.ReorderCommits", .@"Git.Reorder")).onto.?);
+}
+
 test "a commit dropped on a commit without a sha can't be squashed" {
     const j = try Journey.start(.{});
     defer j.destroy();

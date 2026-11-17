@@ -27,7 +27,9 @@ list of steps themselves.
   a rebase does: `--no-autostash` keeps a `rebase.autoStash` of the user's from taking them
   along. A merge among the commits to write again fails the effect before git runs, since the
   rebase would leave it out. A commit that is not in the history of the current branch fails it
-  too.
+  too. The app core sends no request with a merge it has loaded among them, nor one with
+  commits moved next to or squashed into themselves
+  ([ADR 0108](0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
 
 ## Considered options
 

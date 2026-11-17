@@ -49,6 +49,7 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
 fn nextOf(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
     const ended = last orelse {
         started(app, op, call);
+        if (refusal(app, op, call)) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
         return first(op, call);
     };
     switch (ended) {
@@ -79,6 +80,53 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         .@"Op.LoadCompare" => app.history.compare_asked.setMaybe(app.gpa, call.request.branch),
         else => {},
     }
+}
+
+/// Why git would refuse a call of `op` that starts now, as the model says: the core asks for no
+/// command git refuses. A call that waits for its turn starts once the calls before it changed the
+/// repository, so this is checked when it starts, not when its request is made. Null for a call
+/// the model doesn't refuse, and for one made for a repository that is no longer the current one,
+/// whose status the model doesn't hold.
+fn refusal(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?[]const u8 {
+    if (app.dropped(op, call.subject)) return null;
+    const r = call.request;
+    return switch (op) {
+        // docs/adr/0107-no-commit-is-offered-while-files-are-conflicted.md
+        .@"Op.Commit", .@"Op.AmendCommit" => if (app.st().conflicts.len != 0)
+            "a file is conflicted: resolve it before committing"
+        else
+            null,
+        // docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md
+        .@"Op.ReorderCommits", .@"Op.SquashCommits" => {
+            const reorder = op == .@"Op.ReorderCommits";
+            if (!writesMergeAgain(app, r.shas, r.onto, reorder)) return null;
+            return "a merge is among the commits this would write again, and a rebase leaves merges out";
+        },
+        else => null,
+    };
+}
+
+/// Whether a reorder (`reorder` true) or a squash of `shas` onto `onto` writes a merge again, as
+/// the loaded history says: the rebase writes again the commits from the oldest it names up to
+/// HEAD, but for that oldest one when a reorder moves commits just after it. A commit that is not
+/// loaded is older than those loaded, which are then all written again; a merge among the commits
+/// not loaded is git's to refuse.
+fn writesMergeAgain(app: *const App, shas: []const []const u8, onto: ?[]const u8, reorder: bool) bool {
+    const loaded = app.loadedCommits();
+    var oldest: usize = 0;
+    var all_loaded = true;
+    for (shas) |sha| {
+        if (app.commitIndex(sha)) |i| oldest = @max(oldest, i) else all_loaded = false;
+    }
+    var keeps_oldest = false;
+    if (onto) |target| {
+        if (app.commitIndex(target)) |i| {
+            keeps_oldest = reorder and i > oldest;
+            oldest = @max(oldest, i);
+        } else all_loaded = false;
+    }
+    const written = if (!all_loaded) loaded.len else if (keeps_oldest) oldest else oldest + 1;
+    return app.rewritableCount() < @min(written, loaded.len);
 }
 
 /// A file the user selects is selected when its call starts, before its diff
@@ -150,7 +198,14 @@ fn succeeded(
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
     kept.taken += 1;
     if (kept.status_read) return end(op, call);
-    return command(op, call, kept.taken) orelse status(op, call) orelse .done;
+    const next_command = command(op, call, kept.taken) orelse return status(op, call) orelse .done;
+    // What the model learned since the call started, from a call that reads beside it, can make git
+    // refuse the next command: the call fails as if it had, once the status is read.
+    if (refusal(app, op, call)) |why| {
+        kept.failure = .{ .name = .@"Git.Failed", .cause = why };
+        return status(op, call) orelse .{ .fail = kept.failure.? };
+    }
+    return next_command;
 }
 
 /// The end of a call whose status was read: it fails with the error of a

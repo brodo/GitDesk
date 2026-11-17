@@ -102,8 +102,9 @@ pub const Asked = union(enum) {
     rebaseForcePush: struct { branch: []const u8, base: ?[]const u8 },
     /// The branch whose pushed last commit is amended.
     amendForcePush: []const u8,
-    /// The branch whose push the remote rejected.
-    pushRejected: []const u8,
+    /// The branch whose push or publish the remote rejected, and whether it has an upstream: one
+    /// without was being published.
+    pushRejected: struct { branch: []const u8, published: bool },
     /// The operation that is aborted; null if none waits.
     abort: ?t.Operation,
     /// The repository GitDesk forgets, by its name and its path.
@@ -267,11 +268,19 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .primary = "Begin Amend",
             .destructive = false,
         },
-        .pushRejected => |branch| .{
+        // A rejected publish: the remote kept a branch of the name, which a fetch brings as the
+        // remote's branch, not as the upstream of this one
+        // (docs/adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md).
+        .pushRejected => |rejected| .{
             .title = "Newer Commits on Remote",
-            .message = must(a.print("The remote has commits that {s} doesn't have. Fetch them, then push again.", .{
-                branch,
-            })),
+            .message = if (rejected.published) must(a.print(
+                "The remote has commits that {s} doesn't have. Fetch them, then push again.",
+                .{rejected.branch},
+            )) else must(a.print(
+                "The remote already has a branch {s}, with commits this one doesn't have. Fetch them, or " ++
+                    "rename this branch and publish it under another name.",
+                .{rejected.branch},
+            )),
             .primary = "Fetch",
             .destructive = false,
         },

@@ -71,8 +71,15 @@ pub const CommitInfo = struct {
     author: ?Author = null,
     /// The message after the summary, without the blank line between them; null for none.
     description: ?[]const u8 = null,
+    /// It has more than one parent. A reorder or a squash writes no merge again
+    /// (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
+    merge: bool = false,
     /// The commit is one of those selected in the history. A result leaves it false.
     selected: bool = false,
+    /// A reorder or a squash can write it again: neither it nor a commit after it up to HEAD is a
+    /// merge. A shell starts no reorder or squash of a commit without it, and squashes none into
+    /// one. A result leaves it false.
+    rewritable: bool = false,
     /// Who wrote it and when, in words: "Ada Lovelace · 2026-11-17 14:03". Null in a result, and
     /// where the author is not known.
     byline: ?[]const u8 = null,
@@ -508,6 +515,9 @@ pub const Selection = struct {
     commitIsHead: bool,
     commitPushed: bool,
     commitHasTag: bool,
+    /// A reorder can write the commit of the open CommitContextMenu again: it is no merge and none
+    /// comes after it up to HEAD.
+    commitRewritable: bool,
 };
 
 pub const History = struct {

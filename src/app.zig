@@ -244,6 +244,22 @@ pub const App = struct {
         return app.history.commits.get() orelse &.{};
     }
 
+    /// The place of the commit `sha` among the loaded commits, HEAD's being 0; null if it is not
+    /// loaded.
+    pub fn commitIndex(app: *const App, sha: []const u8) ?usize {
+        for (app.loadedCommits(), 0..) |commit, i| if (eql(commit.sha, sha)) return i;
+        return null;
+    }
+
+    /// How many of the loaded commits, from HEAD, a reorder or a squash can write again: those
+    /// newer than the newest merge
+    /// (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
+    pub fn rewritableCount(app: *const App) usize {
+        const loaded = app.loadedCommits();
+        for (loaded, 0..) |commit, i| if (commit.merge) return i;
+        return loaded.len;
+    }
+
     /// The hunks of the diff that is shown.
     pub fn shownHunks(app: *const App) []const t.DiffHunk {
         return if (app.selection.diff.get()) |diff| diff.hunks else &.{};
@@ -361,6 +377,7 @@ pub const App = struct {
                 .commitIsHead = if (commit) |c| s.commits.len != 0 and eql(c.sha, s.commits[0].sha) else false,
                 .commitPushed = if (commit) |c| c.pushed else false,
                 .commitHasTag = if (commit) |c| c.tags.len != 0 else false,
+                .commitRewritable = if (commit) |c| app.commitIndex(c.sha).? < app.rewritableCount() else false,
             },
             .history = .{
                 .comparing = app.history.comparing,
@@ -679,9 +696,7 @@ pub const App = struct {
         switch (list) {
             .commits => {
                 if (view != .HistoryView) return null;
-                const loaded = app.loadedCommits();
-                const from = @min(offset, loaded.len);
-                return view_models.listed(a, app, loaded[from..@min(loaded.len, from +| limit)]);
+                return view_models.listed(a, app, offset, offset +| limit);
             },
             .diffLines => {
                 const of: FileOf = switch (view) {

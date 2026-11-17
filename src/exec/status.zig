@@ -421,9 +421,10 @@ pub const History = struct {
     commits: []const t.CommitInfo,
 
     /// A record of `fields` fields for each commit, each ended by NUL with `-z`: no message can
-    /// hold one. The date is raw, the seconds and the time zone.
-    const format = "--format=%H%x00%an%x00%ae%x00%ad%x00%s%x00%D%x00%b";
-    const fields = 7;
+    /// hold one. The parents are their shas with a space between them. The date is raw, the
+    /// seconds and the time zone.
+    const format = "--format=%H%x00%P%x00%an%x00%ae%x00%ad%x00%s%x00%D%x00%b";
+    const fields = 8;
 
     /// `limit` commits of the history of `tip` after its first `offset`:
     /// `HEAD`, or the sha of a commit, which git reads as itself whatever HEAD
@@ -485,16 +486,17 @@ fn parseNamed(line: []const u8) ?struct { []const u8, []const u8 } {
 }
 
 /// Reads the output of `git log -z --date=raw --decorate=full` with
-/// `History.format`: a record per commit of its sha, its author's name, email
-/// and date, its summary, the refs that point to it and its description. The
-/// tags are sorted by name; `pushed` is left false.
+/// `History.format`: a record per commit of its sha, its parents, its author's
+/// name, email and date, its summary, the refs that point to it and its
+/// description. A commit of more than one parent is a merge. The tags are
+/// sorted by name; `pushed` is left false.
 pub fn parseLog(a: Allocator, text: []const u8) Allocator.Error![]t.CommitInfo {
     var commits: std.ArrayList(t.CommitInfo) = .empty;
     var fields = std.mem.splitScalar(u8, text, 0);
     while (true) {
         var record: [History.fields][]const u8 = undefined;
         for (&record) |*field| field.* = fields.next() orelse return commits.items;
-        const sha, const name, const email, const date, const summary, const refs, const body = record;
+        const sha, const parents, const name, const email, const date, const summary, const refs, const body = record;
         if (sha.len == 0) continue;
         var tags: std.ArrayList([]const u8) = .empty;
         var names = std.mem.tokenizeSequence(u8, refs, ", ");
@@ -508,6 +510,7 @@ pub fn parseLog(a: Allocator, text: []const u8) Allocator.Error![]t.CommitInfo {
             .tags = tags.items,
             .author = authorOf(name, email, date),
             .description = if (description.len != 0) description else null,
+            .merge = std.mem.findScalar(u8, std.mem.trim(u8, parents, " "), ' ') != null,
         });
     }
 }
@@ -633,13 +636,15 @@ test "name-rev names a commit after a branch of a remote, or calls it undefined"
 test "a log record has a sha, an author, a summary, the tags and the description of the commit" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const text = "abc\x00Zoë\x00z@example.com\x001700000000 -0330\x00Fix, the: thing\x00" ++
+    const text = "abc\x00def 012\x00Zoë\x00z@example.com\x001700000000 -0330\x00Fix, the: thing\x00" ++
         "HEAD -> refs/heads/main, tag: refs/tags/v1.0, tag: refs/tags/v1, refs/remotes/origin/main\x00" ++
         "One\x1f\x1e\n\nTwo\n\n\x00" ++
-        "def\x00Ada\x00ada@example.com\x001700000000 +0100\x00\x00\x00\x00";
+        "def\x00\x00Ada\x00ada@example.com\x001700000000 +0100\x00\x00\x00\x00";
     const commits = try parseLog(arena.allocator(), text);
     try expectEqual(2, commits.len);
     try expectEqualStrings("abc", commits[0].sha);
+    try expect(commits[0].merge); // two parents
+    try expect(!commits[1].merge); // a first commit has none
     try expectEqualStrings("Fix, the: thing", commits[0].summary);
     try expectEqual(2, commits[0].tags.len);
     try expectEqualStrings("v1.0", commits[0].tags[1]);

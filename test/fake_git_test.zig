@@ -230,6 +230,52 @@ test "a rebase, a reorder and a squash refuse a change of a tracked file, and no
     }
 }
 
+test "a merge is listed as one, a reorder or a squash that writes it again fails, and one after it doesn't" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
+    try s.commitFile("work", "d.txt", "d\n", "Add d");
+    try s.commitFile("work", "e.txt", "e\n", "Add e");
+    const real = [_][]const u8{ try revParse(s, "HEAD"), try revParse(s, "HEAD~1"), try revParse(s, "HEAD~2") };
+    const real_c = try revParse(s, "HEAD~2^1");
+
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
+    try f.commit("Merge side", &.{.{ .path = "b.txt", .kind = .new }});
+    f.repo.commits.items[0].merge = true; // as a commit of two parents
+    try f.commit("Add d", &.{.{ .path = "d.txt", .kind = .new }});
+    try f.commit("Add e", &.{.{ .path = "e.txt", .kind = .new }});
+    const faked = [_][]const u8{ f.head(0), f.head(1), f.head(2) };
+    const fake_c = f.head(3);
+
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |listed| {
+        for (listed.commits, 0..) |commit, i| try expectEqual(i == 2, commit.merge);
+    }
+
+    // Moved just after a commit before the merge, or squashed into the merge, it is written again.
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = real[0..1], .onto = real_c });
+    try f.fails(.@"Git.Reorder", .{ .shas = faked[0..1], .onto = fake_c });
+    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = real[1..2], .onto = real[2] });
+    try f.fails(.@"Git.Squash", .{ .shas = faked[1..2], .onto = faked[2] });
+
+    // Moved just after the merge, only the commits after it are written again.
+    try s.call(.@"Git.Reorder", repo, .{ .shas = real[0..1], .onto = real[2] });
+    try f.call(.@"Git.Reorder", .{ .shas = faked[0..1], .onto = faked[2] });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
+        try std.testing.expectEqualStrings("Add d", after.commits[0].summary);
+        try std.testing.expectEqualStrings("Add e", after.commits[1].summary);
+        try expect(after.commits[2].merge);
+    }
+}
+
 test "the worktree that is open is not removed" {
     const s = try Sandbox.create();
     defer s.destroy();

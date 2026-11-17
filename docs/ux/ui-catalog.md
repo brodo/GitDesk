@@ -275,7 +275,8 @@ GitHub Desktop shows the same menu for the default branch.
 - `CommitButton`
   - Kind: primary button
   - Notes: "Commit N files to **{branch}**", "Commit to **{branch}**" when disabled, "Amend last
-    commit" in amend mode
+    commit" in amend mode. Disabled while a file is conflicted, which the conflicts banner says
+    ([ADR 0107](../adr/0107-no-commit-is-offered-while-files-are-conflicted.md))
   - Actions: `commit.submit`
 - `AmendModeNotice`
   - Kind: info text
@@ -422,7 +423,10 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     has no clock, so the time is the date, not how long ago
     ([ADR 0097](../adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
     Its `initials` ("AL") are the avatar's
-    ([ADR 0105](../adr/0105-a-commits-author-has-a-name-an-email-and-initials.md))
+    ([ADR 0105](../adr/0105-a-commits-author-has-a-name-an-email-and-initials.md)). `merge` says
+    the commit has more than one parent, and `rewritable` that a reorder or a squash can write it
+    again: a row without it starts no reorder or squash, and takes no squash
+    ([ADR 0108](../adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md))
 - `CompareMergeButton`
   - Kind: split button
   - Notes: Footer while comparing: "Create a merge commit ▾"
@@ -435,7 +439,7 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
 | Amend Commit…             | `commit.amend`        | HEAD commit only           |
 | Reset to Commit…          | `commit.reset`        | the commit is not pushed   |
 | Checkout Commit           | `commit.checkout`     | not HEAD                   |
-| Reorder Commit            | `commit.reorder`      | –                          |
+| Reorder Commit            | `commit.reorder`      | no merge from it to HEAD   |
 | Revert Changes in Commit  | `commit.revert`       | –                          |
 | Create Branch from Commit | `commit.createBranch` | –                          |
 | Create Tag…               | `commit.createTag`    | –                          |
@@ -706,7 +710,10 @@ The dialog has side tabs; Save writes all of them at once.
 `AboutDialog` (version, *Check for Updates*, release notes; the title, the version and the
 button are texts of the machine, and the version is the core's), `InstallCLIResultDialog`,
 `ErrorDialog` (title "Error", message, optional *Open in Terminal* / *Retry*), `PushRejectedDialog`
-("Newer commits on remote" with *Fetch*), and `UpdateAvailableBanner`.
+("Newer commits on remote" with *Fetch*, after a push or a publish the remote rejected; for a
+publish it offers to rename the branch too
+([ADR 0109](../adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md))), and
+`UpdateAvailableBanner`.
 
 `StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, it shows the
 error with *Try Again* (`start.retry`) and *Quit* (`app.quit`).
@@ -743,7 +750,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   - Actions: `banner.dismiss`
 - `ReorderModeBanner`†
   - Text: Drag hint while reordering
-  - Actions: `reorder.drag` (a commit dropped at its new place), `reorder.cancel`
+  - Actions: `reorder.drag` (a commit dropped at its new place; dropped next to itself, nothing
+    happens), `reorder.cancel`
 - `AmendModeNotice`
   - Text: See section 5.1
   - Actions: `amend.stop`
@@ -824,7 +832,7 @@ conventions on top of it:
 * **Error routes.** These apply on top of the top-level default `.any` → `ErrorDialog`:
   * `Git.MergeConflict` → `.replace(.ConflictsDialog)`, so the conflicts dialog takes the
     place of the merge, rebase or cherry-pick dialog that caused it
-  * `Git.PushRejected` → `PushRejectedDialog`
+  * `Git.PushRejected` → `PushRejectedDialog`, of a push and of a publish
   * `Form.Invalid` → `.stay`
 * **Error data.** `Git.MergeConflict` and `Git.PushRejected` carry the repository status they left
   behind, a `StatusResult`, declared in `error_data`.
