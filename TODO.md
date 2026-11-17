@@ -142,6 +142,9 @@ below them.
 - [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
   when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
   operation.
+- [ ] **The diff of a file of a merge commit** has no lines for a file the merge brings: it is
+  read against no parent a line differs from; against the first parent it would show them.
+- [ ] **Without a remote, every commit of the history is marked as not pushed.**
 - [ ] **Picked lines**
   ([ADR 0113](docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)):
   - a line that isn't UTF-8 has its bytes replaced in the diff, so a patch of it doesn't apply
@@ -231,16 +234,16 @@ below them.
   with a real mouse, *Update from {default}* and its shortcut, a `Folder.Trash` that fails,
   and the
   shortcut ⌘⌫ of Remove…, which takes the key from a text field. No tooltip was seen on
-  hover, nor how a folder is cut in a narrow pane.
+  hover.
 - [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one
   blocking call that can be cancelled is a clone, which no view of the shell starts.
 - [ ] **The look on screen is not checked.** The PNGs of the smoke test come from
   `cacheDisplay`, which draws no glass
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
   they show the shapes of the glass views, not their material, and a hidden one as a faint
-  shape. Each view was captured from the screen by hand once, in dark mode; light mode, hover
-  states and dragging a divider were not looked at, nor the about, settings and error
-  dialogs.
+  shape. Each view, dialog and menu was captured from the screen by hand once, in light and
+  in dark mode (the UI script's `appearance` sets the app's); hover states, tooltips,
+  dragging a divider and the popups of the forms were not looked at.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
   The core, `uim` and the shell have no third-party code. An app that ships git ships
@@ -249,8 +252,9 @@ below them.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`. It
   fails while the display is asleep or the screen is locked: a sheet that follows another
   never shows. A click the UI script posts on a sheet's button with a destructive action
-  did nothing while the screen was locked, so the session that discards a line sends the
-  action; whether it does on an unlocked screen is not known. Each run leaves a folder
+  does nothing while the display is asleep and works while it is awake; the sessions that
+  discard a line and remove a repository send the action or press the button instead, which
+  they need no more once the test runs only with the display awake. Each run leaves a folder
   `gitdesk-smoke-trash-*` in the user's Trash: the session that removes a repository moves
   it there.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing

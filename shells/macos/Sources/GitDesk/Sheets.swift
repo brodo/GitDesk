@@ -528,8 +528,9 @@ final class ErrorSheet: DialogFrame {
         terminal.isHidden = !shown.can(GD_ACTION_error_openInTerminal)
         show(shown, title: GD_TEXT_error_title, message: shown.error?.cause, notice: nil, primary: "OK",
              canSubmit: shown.can(GD_ACTION_dialog_submit))
-        // The cause is the message here.
+        // The cause is the message here: the box of the error goes, and the sheet fits without it.
         errorBox.isHidden = true
+        fit()
     }
 }
 

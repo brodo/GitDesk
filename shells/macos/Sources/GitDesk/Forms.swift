@@ -184,9 +184,12 @@ enum FormFields {
         }
     }
 
-    /// Rows that belong together, closer to each other than to the rest of the form.
+    /// Rows that belong together, closer to each other than to the rest of the form, each as wide
+    /// as the form.
     static func group(_ rows: [Row], spacing: CGFloat = 6) -> Row {
-        Row(view: column(rows.map(\.view), spacing: spacing), render: { shown, current in
+        let stack = column(rows.map(\.view), spacing: spacing)
+        for row in rows { row.view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        return Row(view: stack, render: { shown, current in
             for row in rows { row.render(shown, current: current) }
         }, attach: { window in
             for row in rows { row.attach(to: window) }

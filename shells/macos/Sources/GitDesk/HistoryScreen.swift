@@ -330,6 +330,9 @@ final class CommitDetailsView {
         dateItem = row([symbol("clock", size: 11), date], spacing: 4)
         let shaItem = row([symbol("number", size: 11), sha], spacing: 3)
         let meta = row([authorItem, dateItem, shaItem, tags], spacing: 16)
+        // The items keep to each other, the tags too, whatever width the details have.
+        meta.setHuggingPriority(.defaultHigh, for: .horizontal)
+        email.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         view = column([summary, details, meta], spacing: 6)
         view.setCustomSpacing(10, after: details)
         view.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
@@ -374,8 +377,8 @@ final class TagBadge: Badge {
     }
 }
 
-/// A row of the history: the initials of its author, the summary of a commit over its byline,
-/// its tags, the mark of a merge, and an arrow while it is not pushed.
+/// A row of the history: the initials of its author, the summary of a commit and its tags over
+/// its byline, the mark of a merge, and an arrow while it is not pushed.
 final class CommitCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("commit")
     private let avatar = Avatar(size: 24)
@@ -395,11 +398,16 @@ final class CommitCell: NSTableCellView {
         summary.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         byline.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         byline.textColor = .secondaryLabelColor
-        let lines = column([summary, byline], spacing: 2)
+        // The tags follow the summary, so the byline under them keeps the width of the row.
+        tags.setContentHuggingPriority(.required, for: .horizontal)
+        tags.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let top = row([summary, tags], spacing: 6)
+        let lines = column([top, byline], spacing: 2)
+        top.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
+        byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
         lines.setContentHuggingPriority(.init(1), for: .horizontal)
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        tags.setContentHuggingPriority(.required, for: .horizontal)
-        let stack = row([avatar, lines, tags, merge, unpushed], spacing: 6)
+        let stack = row([avatar, lines, merge, unpushed], spacing: 6)
         // The lines take the width the others leave, however short their text.
         stack.distribution = .fill
         stack.setCustomSpacing(10, after: avatar)
@@ -413,6 +421,18 @@ final class CommitCell: NSTableCellView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")
+    }
+
+    /// The row's labels and marks turn white on the background of a selection that has the focus;
+    /// so do the initials and the tags, which have colours of their own.
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { emphasize() }
+    }
+
+    private func emphasize() {
+        let emphasized = backgroundStyle == .emphasized
+        avatar.emphasize(emphasized)
+        for case let badge as Badge in tags.arrangedSubviews { badge.emphasize(emphasized) }
     }
 
     /// Shows `commit`; a commit that could not be read is blank until the next event.
@@ -430,6 +450,7 @@ final class CommitCell: NSTableCellView {
         for name in list(commit?.tags, commit?.tags_len ?? 0).map({ text($0) }) {
             tags.addArrangedSubview(TagBadge(name, identifier: "tag:\(name)"))
         }
+        emphasize()
         merge.isHidden = commit?.merge != 1
         merge.setAccessibilityIdentifier("merge:\(sha)")
         unpushed.isHidden = commit == nil || commit?.pushed != 0

@@ -309,19 +309,24 @@ final class Fill: NSView {
     }
 }
 
-/// A short text on a tinted capsule: a tag, a count.
+/// A short text on a tinted capsule: a tag, a count. On the emphasized background of a selected
+/// row it is white on a lighter fill, as the row's labels are.
 class Badge: NSView {
     let text = NSTextField(labelWithString: "")
     private let fill: Fill
+    private let tint: NSColor
+    private let image: NSImageView?
 
     init(_ value: String = "", tint: NSColor = .systemBlue, symbolName: String? = nil) {
         fill = Fill(tint.withAlphaComponent(0.16), radius: 4)
+        self.tint = tint
+        image = symbolName.map { symbol($0, size: 8, weight: .semibold, color: tint) }
         super.init(frame: .zero)
         text.stringValue = value
         text.font = .systemFont(ofSize: 10, weight: .semibold)
         text.textColor = tint
         var parts: [NSView] = [text]
-        if let symbolName { parts.insert(symbol(symbolName, size: 8, weight: .semibold, color: tint), at: 0) }
+        if let image { parts.insert(image, at: 0) }
         let stack = row(parts, spacing: 3)
         stack.edgeInsets = NSEdgeInsets(top: 1, left: 5, bottom: 1, right: 5)
         fill.pin(to: self)
@@ -334,11 +339,20 @@ class Badge: NSView {
     required init?(coder _: NSCoder) {
         fatalError("not used")
     }
+
+    /// Draws the badge for a row that is selected and emphasized, or for one that is not.
+    func emphasize(_ emphasized: Bool) {
+        let color = emphasized ? NSColor.alternateSelectedControlTextColor : tint
+        text.textColor = color
+        image?.contentTintColor = color
+        fill.color = emphasized ? NSColor.white.withAlphaComponent(0.22) : tint.withAlphaComponent(0.16)
+    }
 }
 
 /// The folder and the name of a file, as a row of files shows them: the folder dimmed, then the
 /// name in the primary colour. The folder gives way first, truncated at its head, so the name
-/// stays whole for as long as it fits.
+/// stays whole for as long as it fits; a truncated folder keeps to the name, and the space its
+/// truncation leaves is before it.
 final class FileName: NSStackView {
     let folder = NSTextField(labelWithString: "")
     let name = NSTextField(labelWithString: "")
@@ -350,6 +364,7 @@ final class FileName: NSStackView {
         folder.font = .systemFont(ofSize: size)
         folder.textColor = .secondaryLabelColor
         folder.lineBreakMode = .byTruncatingHead
+        folder.alignment = .right
         folder.setContentCompressionResistancePriority(.init(240), for: .horizontal)
         name.font = .systemFont(ofSize: size, weight: weight)
         name.lineBreakMode = .byTruncatingMiddle
@@ -377,7 +392,8 @@ final class FileName: NSStackView {
     }
 }
 
-/// The initials of an author on a tinted circle, `size` points wide.
+/// The initials of an author on a tinted circle, `size` points wide. On the emphasized background
+/// of a selected row they are white on a lighter circle.
 final class Avatar: NSView {
     let text = NSTextField(labelWithString: "")
     private let fill: Fill
@@ -411,6 +427,13 @@ final class Avatar: NSView {
     func show(_ initials: String?) {
         text.stringValue = initials ?? ""
         isHidden = initials?.isEmpty ?? true
+    }
+
+    /// Draws the circle for a row that is selected and emphasized, or for one that is not.
+    func emphasize(_ emphasized: Bool) {
+        text.textColor = emphasized ? .alternateSelectedControlTextColor : .controlAccentColor
+        fill.color = emphasized ? NSColor.white.withAlphaComponent(0.22)
+            : NSColor.controlAccentColor.withAlphaComponent(0.18)
     }
 }
 

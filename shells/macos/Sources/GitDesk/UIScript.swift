@@ -38,6 +38,7 @@
 //   mark <id> <row> <state>  until the check column of the row of the diff's table is on, off,
 //                        mixed, or none where the row has no mark
 //   activate             as if the app became active again
+//   appearance <name>    draws the app light or dark, whatever the system's appearance is
 //   run <command>        a shell command, such as a change of the working tree from outside
 //   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png and
 //                        its popover as <file>.popover.png
@@ -350,6 +351,12 @@ final class UIScript {
             if name != parts[1] { return retry("row \(row) of \(argument) is \(name), not \(parts[1])") }
         case "activate":
             shell?.activated()
+        case "appearance":
+            switch argument {
+            case "light": NSApp.appearance = NSAppearance(named: .aqua)
+            case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+            default: fail("the appearance is light or dark, not \(argument)")
+            }
         case "run":
             let shell = Process()
             shell.executableURL = URL(fileURLWithPath: "/bin/sh")

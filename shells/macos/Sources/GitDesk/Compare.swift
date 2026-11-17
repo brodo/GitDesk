@@ -100,6 +100,8 @@ final class CompareBar: NSObject, NSComboBoxDelegate {
         strategy.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
         strategy.imagePosition = .imageOnly
+        // As tall as the merge button beside it, which has a title.
+        strategy.heightAnchor.constraint(equalTo: merge.heightAnchor).isActive = true
         mergeStatus.textColor = .secondaryLabelColor
         mergeStatus.setAccessibilityIdentifier("compare.mergeStatus")
     }
