@@ -16,6 +16,12 @@ below them.
     takes a write of `FETCH_HEAD` alone for noise (`src/exec/watcher.zig`)
   - the macOS shell shows "Last fetched …" as a small label beside the button's title, which
     no one has looked at in the app, and `shells/macos/smoke.sh` reads nothing of it
+- [ ] **A message carries the time it arrived** (decided otherwise, not built). A source is to
+  post the time, an interval at once where its request says so, and the runtime, the hooks,
+  the log and the simulator are to have none
+  ([ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)); the change
+  removes [ADR 0151](docs/adr/0151-a-message-carries-the-time-it-arrived.md). In GitDesk the
+  model is to keep the time `minute` carries, where the view models are handed `now`.
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.

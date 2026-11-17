@@ -31,9 +31,9 @@ themselves.
   read is a notice, as a refresh's is.
 - **Nothing waits in a call.** Between changes no call runs, and none is unseen for waiting.
 - **The tick is the source `Clock.Minute`**, on while a working tree is open, run by
-  `uim.host.every` with a request of a minute. It posts `minute`, which carries nothing: the
-  app core words its times again with the time of the message
-  ([ADR 0151](0151-a-message-carries-the-time-it-arrived.md)).
+  `uim.host.every` with a request of a minute, at once. It posts `minute`, which carries the
+  time: the app core keeps it and words its times again
+  ([ADR 0158](0158-a-source-posts-the-time-and-a-message-carries-none.md)).
 - **The simulation's world** starts `ReadChanges` for a run of `Folder.Watch` once `disturb`
   changed the repository shown since that run last started it, and posts `minute` when the
   exploration says the interval is due. `disturb` still reports a status with `notify`.
