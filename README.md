@@ -153,6 +153,8 @@ Not there yet:
 - `src/`: GitDesk's machine, its types and its app core; `src/core.zig` is the core as a
   library with the C ABI, and `src/exec/` its executors
 - `shells/macos/`: The macOS shell, a Swift package
+- `third_party/`: nightwatch, with a patch
+  ([ADR 0155](docs/adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md))
 - `tools/`: The replay of a recorded session
 - `uim/`: The UI machine library, a Zig package with its own docs and tests
 - `test/`: Tests of GitDesk's machine and header, the journeys through its app core, its

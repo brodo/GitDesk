@@ -127,10 +127,9 @@ below them.
   nothing in the index between its calls, so only a change added outside it is lost.
 - [ ] **The watcher of the working tree**
   ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):
-  - nightwatch frees what its FSEvents callback reads without waiting for a callback that
-    runs (`stop_stream` in its `src/backend/FSEvents.zig`), so a watcher ended while a change
-    is reported can crash: `exec_test` did, twice in 32 runs of eight at a time. The executor
-    ends a watcher whenever another working tree opens. It is to be fixed in nightwatch
+  - the patch of the copy of nightwatch
+    ([ADR 0155](docs/adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)) is not
+    in nightwatch itself
   - the license of hexops' `xcode-frameworks`, which nightwatch fetches to build on macOS, is
     not checked
   - an ignored file that changes costs a status read

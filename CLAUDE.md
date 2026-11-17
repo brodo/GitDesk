@@ -10,6 +10,7 @@ A native Git client: one Zig core behind a C ABI, with a thin native shell per p
 - `src/app.zig`, `src/app/`: the pure app core
 - `src/exec/`: executors, which run the `git` command line
 - `src/core.zig`: the core as a library, exporting `gd_*`
+- `third_party/`: copies of what the executors depend on, each change to one in an ADR
 - `shells/macos/`: the Swift and AppKit shell
 - `test/`: journeys, the simulation, and tests against real git
 - `docs/adr/`: decisions, numbered `NNNN-slug.md`

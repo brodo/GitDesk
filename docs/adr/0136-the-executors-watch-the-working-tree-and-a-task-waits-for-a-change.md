@@ -57,7 +57,9 @@ thread on its own.
 
 ## Consequences
 
-- `build.zig.zon` depends on nightwatch (MIT), and through it, on macOS, on hexops'
+- `build.zig.zon` depends on nightwatch (MIT), a copy in the repository
+  ([ADR 0155](0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)), and through it,
+  on macOS, on hexops'
   `xcode-frameworks`, which is fetched to build and not linked. The app's third-party notices
   are to name nightwatch.
 - The machine has the effect `Folder.Watch` (result `Watched`), the operation `Op.WatchChanges`,
