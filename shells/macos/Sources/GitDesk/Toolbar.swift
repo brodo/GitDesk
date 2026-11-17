@@ -14,6 +14,13 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     private let branch: ActionButton
     private let remote: RemoteControl
     private let diffSettings: ActionButton
+    private var worktreeRow = NSStackView()
+    private var branchRow = NSStackView()
+    private var diffSettingsRow = NSStackView()
+
+    /// The distance the first and the last control keep from the ends of the glass the toolbar
+    /// draws around its items.
+    static let inset: CGFloat = 6
 
     private static let tabsItem = NSToolbarItem.Identifier("tabs")
     private static let worktreeItem = NSToolbarItem.Identifier("worktree")
@@ -42,6 +49,11 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         diffSettings.toolTip = GD_TEXT_diff_settings_help
         super.init()
         for button in [worktree, branch, diffSettings] { button.bezelStyle = .toolbar }
+        worktreeRow = row([worktree])
+        branchRow = row([branch])
+        diffSettingsRow = row([diffSettings])
+        worktreeRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
+        diffSettingsRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
@@ -81,6 +93,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         branch.imagePosition = name == nil ? .imageOnly : .imageLeading
         // The worktree button shows while the repository has a linked worktree.
         worktree.title = open ?? ""
+        // The branch is the first control of its glass while no worktree button shows.
+        branchRow.edgeInsets = NSEdgeInsets(top: 0, left: open == nil ? Toolbar.inset : 0, bottom: 0, right: 0)
         // A main view of no repository, such as the onboarding, has none of the controls.
         for item in toolbar.items {
             item.isHidden = button == nil || (item.itemIdentifier == Toolbar.worktreeItem && open == nil)
@@ -103,10 +117,10 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         // clicks once a sheet of the window has closed.
         switch identifier {
         case Toolbar.tabsItem: item.view = tabs.view
-        case Toolbar.worktreeItem: item.view = row([worktree])
-        case Toolbar.branchItem: item.view = row([branch])
+        case Toolbar.worktreeItem: item.view = worktreeRow
+        case Toolbar.branchItem: item.view = branchRow
         case Toolbar.remoteItem: item.view = remote.view
-        case Toolbar.diffSettingsItem: item.view = row([diffSettings])
+        case Toolbar.diffSettingsItem: item.view = diffSettingsRow
         default: return nil
         }
         return item
@@ -198,8 +212,7 @@ final class ViewTabs {
         changes.toolTip = GD_TEXT_changes_help
         history.toolTip = GD_TEXT_history_help
         view = row([changes, history], spacing: 2)
-        // The toolbar draws its glass around the item's view: the tabs keep a distance from its ends.
-        view.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        view.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         let tabs: [(ActionButton, gd_view_id, Send)] = [
             (changes, GD_VIEW_ChangesView, gd_send_view_changes), (history, GD_VIEW_HistoryView, gd_send_view_history),
         ]
