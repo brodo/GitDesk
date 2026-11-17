@@ -42,13 +42,14 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 
 The cycle is the library's. What GitDesk adds:
 
-- **Operations without IO**: including or excluding a file, and entering amend mode.
+- **Operations without IO**: including or excluding a file, a hunk or lines of a file, and
+  entering amend mode.
 - **An operation is steps** the app core orders (`src/app/steps.zig`,
   [ADR 0060](adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
   Each step asks for one effect: one git command, one read of several such as the status, or one
   change of the app's saved state. Committing asks for `Git.ResetIndex`, then
-  `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`. The model takes what each
-  step brought as it ends.
+  `Git.Add {paths}`, then `Git.Apply {lines}` for the files included in part, then
+  `Git.Commit {message}`, then `Git.Status`. The model takes what each step brought as it ends.
 - **Requests that say everything.** `prepare` makes a call's request from the model once: the
   checked values of the form that was submitted, the branch, sha or path the params stand for,
   the path a folder and a name make (§7.3). A commit or a rebase confirmed in a dialog is checked
@@ -99,7 +100,7 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`
     - making a repository: `Git.Init`, `Git.Clone`
     - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
-      `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
+      `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
     - commands that can stop at a conflict, and what follows one: `Git.Revert`, `Git.StashPop`,
       `Git.ResolveFile`, `Git.Continue`, `Git.Abort`
     - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
@@ -123,8 +124,8 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     `Git.Status`, and a shell fails it with `gd_fail` and `Shell.Unsupported`
     ([TODO.md](../TODO.md)).
 - none
-  - Operations: include or exclude a file, commit options, merge strategy, entering or leaving
-    amend mode, clearing a comparison
+  - Operations: include or exclude a file, a hunk or lines, commit options, merge strategy,
+    entering or leaving amend mode, clearing a comparison
   - Runs in: the app core itself (the first step is `done`)
 
 How an executor works:
@@ -201,12 +202,18 @@ How an executor works:
   `Git.MergeConflict`, and a repository whose status fails with it at the start is skipped. A
   command that fails with one of the three is followed by the status read as after any other,
   where the operation reads one.
-- **A commit** holds the files its request names and nothing else: the app core asks for the
-  index to be set back to the last commit and the files to be added to it. While the status
-  names an operation, the index holds its result and is kept: the app core asks for no
-  `Git.ResetIndex`. No commit is offered while a file is conflicted, and a commit that starts,
-  or goes on, once the model knows of one fails before git is asked
-  ([ADR 0107](adr/0107-no-commit-is-offered-while-files-are-conflicted.md)).
+- **A commit** holds the files and the lines its request names and nothing else: the app core
+  asks for the index to be set back to the last commit, the files included whole to be added to
+  it, and the patch of the lines of those included in part to be applied to it
+  ([ADR 0113](adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)).
+  `Git.Apply` writes the patch to `GITDESK_PATCH` in the git folder, adds a file git doesn't
+  track as one it is to track, runs `git apply --cached` and deletes the patch; git applies all
+  of it or nothing, and refuses lines a file no longer has. A command of a commit that fails is
+  followed by `Git.ResetIndex`, so GitDesk leaves nothing in the index between its calls. While
+  the status names an operation, the index holds its result and is kept: the app core asks for
+  no `Git.ResetIndex`, and includes files whole. No commit is offered while a file is
+  conflicted, and a commit that starts, or goes on, once the model knows of one fails before
+  git is asked ([ADR 0107](adr/0107-no-commit-is-offered-while-files-are-conflicted.md)).
 - **Conflicts.** A revert and a stash pop that stop at a conflict fail with what git said, and
   the status after them has the conflicted files. Resolving a file checks out ours or theirs
   and adds it, or makes its conflict again with `git checkout -m`. `Git.Continue` and
@@ -262,7 +269,9 @@ How an executor works:
   remote.
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
   last commit has is restored from it, and a new one deleted, as the status the model holds
-  says. Single lines and hunks can't be discarded yet.
+  says. Lines and a hunk are a patch of the diff shown that `Git.Apply` takes back out of the
+  working tree with `git apply --reverse`, leaving the index; rows that hold every changed line
+  of a file discard the file (ADR 0113).
 - **The remote effects** run git with `--progress`, report the phase and the percentage it
   prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
   of the branch's upstream, else `origin`. A clone makes its folder and the folders on the way
@@ -412,6 +421,9 @@ messages. GitDesk's part of it:
   skips a commit that brings nothing. It keeps one history for a repository; what another
   branch has comes from the seed
   ([ADR 0106](adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
+  A change has a number of changed lines, which its diff shows in one hunk, and a patch of
+  lines is counted against them: added to the index, committed, or discarded
+  ([ADR 0114](adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md)).
   `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
   same outcome.
 - **A state to start in, by the seed.** The simulator hands the fake a seed when a session
@@ -457,9 +469,11 @@ messages. GitDesk's part of it:
   the repository the app shows, by where the value goes: the `path` of a form is a folder, that
   of a payload a changed file, a `worktree` one of the repository's.
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
-  of the `World` calls: conflicted files exist only while the status names an operation.
+  of the `World` calls: conflicted files exist only while the status names an operation, and
+  lines are picked only in the diff of a change while none does.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
-  to the current repository, which is one on disk. With nothing in flight, the core keeps
+  to the current repository, which is one on disk. A file included in part is a change whose
+  lines can be picked, not left out, with some lines picked and some not. With nothing in flight, the core keeps
   nothing of a call, and its status equals the repository's unless it is older than the first
   read since an effect last changed the repository: a step that fails after a command, or a read
   the core drops, leaves the core with the status before it, until the next. No notice and no error view reports `Internal` or a result that was
@@ -776,8 +790,10 @@ none crosses as JSON text.
   - `Commit`, `Repository`, `Worktree`, `Path`: the commit to reset to, check out or revert, the
     repository to switch to, the worktree to switch to or remove, the folder to add.
   - `Identity`: the name and email of the onboarding and of the app settings.
-  - `CommitRequest`: a commit and an amended commit, with whether the index is kept; each step
-    takes what its effect needs of it, such as `Git.Commit {message}`.
+  - `CommitRequest`: a commit and an amended commit, with the files included whole, the patch
+    of the lines of those included in part, and whether the index is kept; each step takes what
+    its effect needs of it, such as `Git.Commit {message}`.
+  - `DiscardRequest`: all changes, a file, or the patch of lines of a file.
   - `OpenRequest`: everything opened outside GitDesk, a tagged union with a case per target
     that holds what the target needs: a path, a help topic, or nothing for the global git config.
   - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
@@ -785,7 +801,8 @@ none crosses as JSON text.
   - What a request can't hold makes no request: a squash without a commit to squash into, or a
     file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
     What git can't do here fails before any step with `Git.Failed`: moving a repository to the
-    trash, discarding single lines, undoing the first commit.
+    trash, undoing the first commit. A discard of rows without a changed line, and a toggle of
+    lines of a file whose diff is not shown or of rows it hasn't, fail with `Input.Invalid`.
 - **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
   and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
   undoes from the model, its summary and its description, which go into the commit form once the
@@ -858,6 +875,21 @@ none crosses as JSON text.
   ([ADR 0103](adr/0103-a-file-row-carries-its-folder-and-its-name.md)); each declares the list
   `diffLines` of `DiffRow` items for `slice`. A binary file and a patch beyond the cap have no
   lines, which `diff.content` says.
+- **Picking lines.** Why: [ADR 0112](adr/0112-the-next-commit-includes-lines-of-a-file.md).
+  The next commit includes a file whole, none of it, or some of its changed lines, which
+  `FileChange.inclusion` says (`all`, `some`, `none`). The app core keeps the files included in
+  part with the hunks of their diff as read last and whether each line is picked
+  (`App.partial`, `src/app/lines.zig`). A row of the diff of a change says how much of it is
+  included (`inclusion`: of a line `all` or `none`, of a hunk's header how many of its changed
+  lines) and whether its gutter toggles it (`toggles`). `diff.line.toggleInclude` names rows of
+  `diffLines`, the first being 1, and toggles their changed lines as the first of them says;
+  `diff.hunk.toggleInclude` includes a hunk whole unless it is. Lines are picked in the changes
+  view, in the diff of a new or modified file that is not conflicted, while no operation waits
+  and white space is shown: `selection.diffSelectable` and `DiffView.selectable` say so, and the
+  condition `diffSelectable` offers the toggles and the gutter's menu. A diff read again keeps
+  each changed line's pick by its kind, its text and its place among lines of the same text; a
+  file that is no change, deleted or conflicted, or a status that names an operation, includes
+  the file whole, and so does a commit for every file.
 - **Expanding a diff.** The executor reads the patch of the whole file and cuts out the hunks
   that show its changes, three lines of context around them and the lines the request names. A
   diff can be expanded while a line of its file is not shown: not a file that is new or

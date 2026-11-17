@@ -23,6 +23,7 @@ const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const check = @import("check.zig");
 const texts = @import("texts.zig");
+const lines = @import("lines.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -198,14 +199,27 @@ fn succeeded(
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
     kept.taken += 1;
     if (kept.status_read) return end(op, call);
+    // The index was set back after a command failed: the status follows.
+    if (kept.failure != null) return status(op, call) orelse end(op, call);
     const next_command = command(op, call, kept.taken) orelse return status(op, call) orelse .done;
     // What the model learned since the call started, from a call that reads beside it, can make git
     // refuse the next command: the call fails as if it had, once the status is read.
     if (refusal(app, op, call)) |why| {
         kept.failure = .{ .name = .@"Git.Failed", .cause = why };
+        if (kept.taken > 1) if (indexSetBack(op, call)) |reset| return reset;
         return status(op, call) orelse .{ .fail = kept.failure.? };
     }
     return next_command;
+}
+
+/// The step that sets the index back to the last commit after a command of a commit failed, or
+/// was refused, once the commit began to fill the index: GitDesk leaves nothing in it between its
+/// calls (docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md). Null
+/// for another operation, and for a commit that keeps the index of an operation that waits.
+fn indexSetBack(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
+    if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit") return null;
+    if (call.request.keepIndex) return null;
+    return .{ .@"Git.ResetIndex" = .{} };
 }
 
 /// The end of a call whose status was read: it fails with the error of a
@@ -273,8 +287,12 @@ fn stepFailed(
         if (after_commands) return end(op, call);
         return .{ .fail = err };
     }
-    kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
-    return status(op, call) orelse .{ .fail = err };
+    // A command of a commit that fills the index failed: the index is set back before the status
+    // is read. If that fails too, the call fails with the first error.
+    const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
+    if (!setting_back) kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
+    if (effect != .@"Git.ResetIndex") if (indexSetBack(op, call)) |reset| return reset;
+    return status(op, call) orelse .{ .fail = kept.failure.? };
 }
 
 /// The error a call fails with after the status `after` was read: a conflict
@@ -365,11 +383,13 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.RefreshStatus" => &.{},
         .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
         .@"Op.LoadHistory" => &.{.{ .@"Git.Log" = r }},
-        // The index is set back to the last commit, and the files are added to it; while the status
-        // names an operation, the index holds its result and is kept.
+        // The index is set back to the last commit, the files are added to it, and the lines of
+        // those included in part; while the status names an operation, the index holds its result
+        // and is kept.
         .@"Op.Commit", .@"Op.AmendCommit" => &.{
             if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
             if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,
+            if (r.lines.len != 0) .{ .@"Git.Apply" = .{ .files = r.lines, .action = .stage } } else null,
             .{ .@"Git.Commit" = .{
                 .summary = r.summary,
                 .description = r.description,
@@ -380,6 +400,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         },
         // All changes, or those of one file: it leaves the index as the last commit has it, and
         // the working tree follows, from the last commit or by deleting a file it doesn't have.
+        // Lines of a file are taken back out of the working tree, and the index stays.
         .@"Op.DiscardChanges" => switch (r) {
             .all => &.{ .@"Git.ResetHard", .{ .@"Git.Clean" = .{} } },
             .file => |file| &.{
@@ -389,8 +410,10 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
                 else
                     .{ .@"Git.Clean" = .{ .path = file.path } },
             },
-            // The request builder refuses them: discarding single lines is not implemented.
-            .lines, .hunk => &.{},
+            .lines => |file| &.{.{ .@"Git.Apply" = .{
+                .files = must(call.keep.dupe(t.FilePatch, &.{file})),
+                .action = .discard,
+            } }},
         },
         .@"Op.IgnorePath" => &.{.{ .@"File.AppendLine" = .{ .path = ".gitignore", .line = r.pattern } }},
         .@"Op.UndoCommit" => &.{.@"Git.ResetSoft"},
@@ -757,9 +780,25 @@ fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
         .expanded => selection.expanded = true,
         .wholeFile => selection.whole_file = true,
     }
+    if (asked.of() == .working) linesReadAgain(app, asked.of().path().?, diff);
 }
 
-/// Which files the next commit includes. Lines and hunks are not modelled.
+/// The diff of a change the next commit includes some lines of was read again: each changed
+/// line keeps whether it is included, and one that is new to it takes what the file's lines were
+/// before any was picked. A diff without lines includes the file whole
+/// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+fn linesReadAgain(app: *App, path: []const u8, diff: t.LoadedDiff) void {
+    const file = app.partialOf(path) orelse return;
+    if (diff.content != .text or diff.hunks.len == 0) return app.setPartial(path, null);
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const picks = lines.rekeyed(arena.allocator(), file, diff.hunks);
+    app.pickLines(path, diff.hunks, picks, file.default);
+}
+
+/// Which files, and which lines of them, the next commit includes
+/// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md). A file's checkbox, and the one of
+/// all files, includes each file whole unless each is included whole already, and then none.
 fn partialSelection(app: *App, call: Rt.StepCall(.@"Op.UpdatePartialSelection")) void {
     const gpa = app.gpa;
     const excluded = app.excluded.get() orelse &.{};
@@ -767,19 +806,43 @@ fn partialSelection(app: *App, call: Rt.StepCall(.@"Op.UpdatePartialSelection"))
     defer left_out.deinit(gpa);
     switch (call.action) {
         .@"changes.includeAll.toggle" => {
-            if (excluded.len == 0) for (app.st().changes) |change| must(left_out.append(gpa, change.path));
+            const whole = excluded.len == 0 and app.partialFiles().len == 0;
+            if (whole) for (app.st().changes) |change| must(left_out.append(gpa, change.path));
+            app.partial.clear();
         },
-        .@"changes.file.toggleInclude" => {
-            const path = call.params.path orelse return;
+        .@"changes.file.toggleInclude" => |file| {
+            const path = file.path;
             for (excluded) |other| {
                 if (!eql(other, path)) must(left_out.append(gpa, other));
             }
-            if (left_out.items.len == excluded.len) must(left_out.append(gpa, path));
+            const whole = left_out.items.len == excluded.len and app.partialOf(path) == null;
+            if (whole) must(left_out.append(gpa, path));
+            app.setPartial(path, null);
         },
-        // Lines and hunks are not modelled.
-        .@"diff.line.toggleInclude", .@"diff.hunk.toggleInclude" => return,
+        .@"diff.line.toggleInclude" => |range| return toggleLines(app, range.path, .{ .rows = range }),
+        .@"diff.hunk.toggleInclude" => |hunk| return toggleLines(app, hunk.path, .{ .hunk = hunk.hunk }),
     }
     app.setExcluded(left_out.items);
+}
+
+/// The lines of the diff shown a gutter toggles: rows, or a hunk.
+const Toggled = union(enum) { rows: t.LineRange, hunk: u32 };
+
+/// Toggles lines of the diff of the file at `path`, which `prepare` found shown with lines that
+/// can be picked.
+fn toggleLines(app: *App, path: []const u8, toggled: Toggled) void {
+    const diff = app.selectableDiff() orelse return;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const all = lines.flat(a, diff.hunks);
+    const picks = app.picksOf(a, path, diff.hunks);
+    const default = if (app.partialOf(path)) |file| file.default else !app.isExcluded(path);
+    const changed = switch (toggled) {
+        .rows => |range| lines.toggleRows(picks, diff.hunks, all, range.from, range.to),
+        .hunk => |index| lines.toggleHunk(picks, diff.hunks, all, index),
+    };
+    if (changed) app.pickLines(must(a.dupe(u8, path)), diff.hunks, picks, default);
 }
 
 /// `path` is the current repository now, and one GitDesk knows.

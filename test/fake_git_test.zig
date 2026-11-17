@@ -6,6 +6,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const gitdesk_app = @import("gitdesk_app");
+const app_lines = gitdesk_app.lines;
 const M = gitdesk_app.M;
 const fake = @import("gitdesk_world.zig");
 const sandbox = @import("sandbox.zig");
@@ -274,6 +275,101 @@ test "a merge is listed as one, a reorder or a squash that writes it again fails
         try std.testing.expectEqualStrings("Add e", after.commits[1].summary);
         try expect(after.commits[2].merge);
     }
+}
+
+/// The patch of the first changed line of the diff of `path` in the working tree of `repo`, or of
+/// the fake's, to add to the index or to take back out of the working tree, as `action` says.
+fn firstLine(
+    a: Allocator,
+    diff: t.LoadedDiff,
+    path: []const u8,
+    action: t.PatchAction,
+) !t.Patch {
+    const all = app_lines.flat(a, diff.hunks);
+    const picks = try a.alloc(bool, all.len);
+    @memset(picks, false);
+    for (all, picks) |line, *pick| if (line.kind != .context) {
+        pick.* = true;
+        break;
+    };
+    const hunks = switch (action) {
+        .stage => app_lines.stagePatch(a, diff.hunks, picks),
+        .discard => app_lines.discardPatch(a, diff.hunks, picks),
+    };
+    const files = try a.alloc(t.FilePatch, 1);
+    files[0] = .{ .path = path, .hunks = hunks };
+    return .{ .files = files, .action = action };
+}
+
+test "a commit of some lines of a file leaves the others a change, and a new file a modified one" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
+    try s.write("work/a.txt", "1\ntwo\n3\nfour\n");
+    try s.write("work/n.txt", "x\ny\n");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.change(&.{ .{ .path = "a.txt", .kind = .modified }, .{ .path = "n.txt", .kind = .new } });
+
+    for ([_][]const u8{ "a.txt", "n.txt" }) |path| {
+        const of: t.DiffRequest = .{ .plain = .{ .working = .{ .path = path } } };
+        try s.call(.@"Git.ResetIndex", repo, .{});
+        try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), path, .stage));
+        try s.call(.@"Git.Commit", repo, message("Some lines"));
+        try f.call(.@"Git.ResetIndex", .{});
+        try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), path, .stage));
+        try f.call(.@"Git.Commit", message("Some lines"));
+    }
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
+        try expectChanges(&.{
+            .{ .path = "a.txt", .kind = .modified },
+            .{ .path = "n.txt", .kind = .modified },
+        }, after.changes);
+        try std.testing.expectEqualStrings("Some lines", after.commits[0].summary);
+    }
+}
+
+test "a discard of some lines of a file leaves it a change, and of the last one none" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
+    try s.write("work/a.txt", "1\ntwo\n3\n");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
+
+    const of: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .discard));
+    try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .discard));
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
+        try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, after.changes);
+    }
+    // One line at a time, until none is left: the file is no change any more.
+    while ((try s.status(repo)).changes.len != 0) {
+        const diff = try s.call(.@"Git.Diff", repo, of);
+        try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), diff, "a.txt", .discard));
+    }
+    while ((try f.status()).changes.len != 0) {
+        try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .discard));
+    }
+    // A patch of a file that is no change applies in neither.
+    const none = try firstLine(s.arena(), .{ .canExpand = false, .hunks = &.{.{
+        .header = "",
+        .oldStart = 1,
+        .oldLines = 1,
+        .newStart = 1,
+        .newLines = 1,
+        .lines = &.{
+            .{ .kind = .removed, .oldLine = 1, .text = "1" },
+            .{ .kind = .added, .newLine = 1, .text = "one" },
+        },
+    }} }, "a.txt", .discard);
+    _ = try s.expectFailure(.@"Git.Apply", repo, none);
+    try f.fails(.@"Git.Apply", none);
 }
 
 test "the worktree that is open is not removed" {

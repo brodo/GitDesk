@@ -235,16 +235,18 @@ GitHub Desktop shows the same menu for the default branch.
   - Actions: `changes.filter`
 - `SelectAllChangesCheckbox`
   - Kind: tri-state checkbox
-  - Notes: "N changed files", the view model's `filesLabel`; on, off or mixed (some files
-    included) as the view model's `includeAll` says
+  - Notes: "N changed files", the view model's `filesLabel`; on, off or mixed (some files, or
+    some lines of a file, included) as the view model's `includeAll` says
   - Actions: `changes.includeAll.toggle`
 - `ChangedFileList`
   - Kind: list
 - `ChangedFileRow`
   - Kind: row
-  - Notes: `IncludeCheckbox`, path as its `folder` and `name`
-    ([ADR 0103](../adr/0103-a-file-row-carries-its-folder-and-its-name.md)), `FileStatusIcon`
-    (added = green ⊞, modified = yellow ⊡, deleted†, renamed†, conflicted = red ⚠)
+  - Notes: `IncludeCheckbox`, a tri-state checkbox as the row's `inclusion` says (`all`, `some`
+    lines, `none`); a click includes the file whole unless it is, and then leaves it out
+    ([ADR 0112](../adr/0112-the-next-commit-includes-lines-of-a-file.md)). Path as its `folder`
+    and `name` ([ADR 0103](../adr/0103-a-file-row-carries-its-folder-and-its-name.md)),
+    `FileStatusIcon` (added = green ⊞, modified = yellow ⊡, deleted†, renamed†, conflicted = red ⚠)
   - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`
 - `StashedChangesButton`
   - Kind: row button "Stashed Changes ›"
@@ -358,8 +360,13 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Actions: `diff.expand`
 - `DiffLineGutter`
   - Kind: old/new line-number columns with check marks
-  - Notes: Click toggles that line's inclusion. Click on the hunk area toggles the hunk. Drag
-    selects a range. Unchecked lines are shown grey
+  - Notes: A check mark per row as its `inclusion` says, where its `toggles` is set: an added or
+    a removed line, and a hunk's header, all, some or none of its lines. Click on a line toggles
+    it; drag over rows toggles their changed lines as the first of them says; click on the hunk
+    area includes the hunk unless it is, and then leaves it out. Rows are named from 1, as the
+    list `diffLines` holds them. Unchecked lines are shown grey. Offered while the diff's
+    `selectable` is set: a new or modified file, not conflicted, no operation waiting, white
+    space shown ([ADR 0112](../adr/0112-the-next-commit-includes-lines-of-a-file.md))
   - Actions: `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu`
 - `DiffLine`
   - Kind: code row
@@ -367,7 +374,10 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Actions: `diff.text.contextMenu`
 - `DiffGutterContextMenu`
   - Kind: menu
-  - Notes: *Discard Added Line…* / *Discard Removed Line…* / *Discard Hunk…*†
+  - Notes: *Discard Added Line…* / *Discard Removed Line…* / *Discard Hunk…*†. The changed lines
+    of the rows, or the hunk of the first row, are taken back out of the working tree; all the
+    changed lines of a file discard the file
+    ([ADR 0113](../adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md))
   - Actions: `diff.line.discard`, `diff.hunk.discard`
 - `DiffTextContextMenu`
   - Kind: menu
@@ -820,8 +830,9 @@ conventions on top of it:
   `request`, and the request holds the values themselves: what the form holds, checked and
   cleaned (`CreateRepositoryRequest`, `RenameBranchRequest`, `TagRequest`), and what the params
   and the payload stand for (`DeleteBranchRequest` with the branch by its name, `DiscardRequest`
-  with a case for what it throws away: `all`, `file`, `lines` or `hunk`). `diff.hunk.discard` sets the param
-  `wholeHunk`, so the confirmation dialog passes on that the hunk is meant. Everything opened
+  with a case for what it throws away: `all`, `file`, or `lines`, the patch of the lines of a file).
+  `diff.hunk.discard` sets the param `wholeHunk`, so the confirmation dialog passes on that the hunk
+  is meant. Everything opened
   outside GitDesk is an `OpenRequest` with a `target`: `editor`, `terminal`, `fileManager`,
   `defaultProgram` or `chooser` for a path; `help` for a `topic`; `gitConfig`
   ([ADR 0040](../adr/0040-an-open-request-names-its-target.md)).
@@ -850,7 +861,7 @@ conventions on top of it:
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
     canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasRemote}`
-  * `selection.{file, diffOf, diffCanExpand, commitIsHead, commitPushed, commitHasTag}`
+  * `selection.{file, diffOf, diffCanExpand, diffSelectable, commitIsHead, commitPushed, commitHasTag}`
   * `history.comparing`
   * `settings.{prompts.*, branchSwitchBehavior}`
   * `forms.<FormId>`

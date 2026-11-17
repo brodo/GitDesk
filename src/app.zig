@@ -37,6 +37,7 @@ const gitdesk = @import("gitdesk_machine");
 pub const check = @import("app/check.zig");
 pub const forms = @import("app/forms.zig");
 pub const diffs = @import("app/diffs.zig");
+pub const lines = @import("app/lines.zig");
 pub const Held = @import("app/held.zig").Held;
 const PathIndex = @import("app/path_index.zig").PathIndex;
 const requests = @import("app/requests.zig");
@@ -163,6 +164,9 @@ pub const App = struct {
     status: Held(t.Status) = .{},
     /// The changed paths left out of the next commit. Set with `setExcluded`.
     excluded: Held([]const []const u8) = .{},
+    /// The changed files the next commit includes some lines of and not others, none of them in
+    /// `excluded` (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    partial: Held([]const lines.PartialFile) = .{},
     /// The paths of `excluded`, and of the changes of `status`, for lookups.
     excluded_index: PathIndex = .{},
     changed_index: PathIndex = .{},
@@ -208,6 +212,7 @@ pub const App = struct {
         app.identity.clear();
         app.status.clear();
         app.excluded.clear();
+        app.partial.clear();
         app.excluded_index.deinit(app.gpa);
         app.changed_index.deinit(app.gpa);
         app.selection.file.clear();
@@ -280,10 +285,95 @@ pub const App = struct {
         app.excluded_index.reset(app.gpa, app.excluded.get().?);
     }
 
-    /// The next commit includes every changed file.
+    /// The next commit includes every changed file, whole.
     pub fn clearExcluded(app: *App) void {
         app.excluded.clear();
         app.excluded_index.clear();
+        app.partial.clear();
+    }
+
+    /// The files the next commit includes some lines of and not others.
+    pub fn partialFiles(app: *const App) []const lines.PartialFile {
+        return app.partial.get() orelse &.{};
+    }
+
+    /// The lines the next commit includes of the file at `path`, if it includes some and not others.
+    pub fn partialOf(app: *const App, path: []const u8) ?lines.PartialFile {
+        for (app.partialFiles()) |file| if (eql(file.path, path)) return file;
+        return null;
+    }
+
+    /// The files of `partial` but the one at `path`, which is `file` if it is not null.
+    pub fn setPartial(app: *App, path: []const u8, file: ?lines.PartialFile) void {
+        var rest: std.ArrayList(lines.PartialFile) = .empty;
+        defer rest.deinit(app.gpa);
+        for (app.partial.get() orelse &.{}) |held| if (!eql(held.path, path)) must(rest.append(app.gpa, held));
+        if (file) |f| must(rest.append(app.gpa, f));
+        app.partial.set(app.gpa, rest.items);
+    }
+
+    /// How much of the changes of the file at `path` the next commit includes.
+    pub fn inclusionOf(app: *const App, path: []const u8) t.Inclusion {
+        if (app.isExcluded(path)) return .none;
+        return if (app.partialOf(path) != null) .some else .all;
+    }
+
+    /// Whether lines of the changed file at `path` can be picked one by one: one that is new or
+    /// modified and not conflicted, while no operation waits, whose index holds its result
+    /// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    pub fn linesOfFileCanBePicked(app: *const App, path: []const u8) bool {
+        const s = app.st();
+        if (s.operation != null or forms.contains(s.conflicts, path)) return false;
+        for (s.changes) |change| if (eql(change.path, path)) return change.kind != .deleted;
+        return false;
+    }
+
+    /// The diff of a change shown in the changes view, if its lines can be picked: it has
+    /// changed lines, its file can have lines picked, and white space is shown.
+    pub fn selectableDiff(app: *const App) ?t.LoadedDiff {
+        const diff = app.shownDiffOf(.working) orelse return null;
+        if (app.hide_whitespace or diff.content != .text) return null;
+        const path = app.selection.file.get() orelse return null;
+        if (!app.linesOfFileCanBePicked(path)) return null;
+        for (diff.hunks) |hunk| for (hunk.lines) |line| if (lines.isChange(line)) return diff;
+        return null;
+    }
+
+    /// Whether the next commit includes each line of the diff of a change that is shown, in the
+    /// order of its lines; null while none is shown.
+    pub fn shownPicks(app: *const App, a: Allocator) ?[]const bool {
+        const diff = app.shownDiffOf(.working) orelse return null;
+        const path = app.selection.file.get() orelse return null;
+        return app.picksOf(a, path, diff.hunks);
+    }
+
+    /// Whether the next commit includes each line of `hunks`, the diff of the file at `path`.
+    pub fn picksOf(app: *const App, a: Allocator, path: []const u8, hunks: []const t.DiffHunk) []bool {
+        if (app.partialOf(path)) |file| {
+            if (lines.lineCount(file.hunks) == lines.lineCount(hunks)) return must(a.dupe(bool, file.picks));
+            return lines.rekeyed(a, file, hunks);
+        }
+        return lines.filled(a, hunks, !app.isExcluded(path));
+    }
+
+    /// The next commit includes the lines `picks` picks of `hunks`, the diff of the file at `path`
+    /// as it was read last: all of them, none, or some, with `default` for a changed line a diff
+    /// read again brings.
+    pub fn pickLines(app: *App, path: []const u8, hunks: []const t.DiffHunk, picks: []const bool, default: bool) void {
+        var arena: ArenaAllocator = .init(app.gpa);
+        defer arena.deinit();
+        const all = lines.inclusionOfAll(arena.allocator(), hunks, picks);
+        var others: std.ArrayList([]const u8) = .empty;
+        defer others.deinit(app.gpa);
+        for (app.excluded.get() orelse &.{}) |other| if (!eql(other, path)) must(others.append(app.gpa, other));
+        if (all == .none) must(others.append(app.gpa, path));
+        app.setExcluded(others.items);
+        app.setPartial(path, if (all == .some) .{
+            .path = path,
+            .hunks = hunks,
+            .picks = picks,
+            .default = default,
+        } else null);
     }
 
     /// How many changed files the next commit includes.
@@ -374,6 +464,7 @@ pub const App = struct {
                 .file = app.selection.file.get(),
                 .diffOf = app.diffShownOf(),
                 .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
+                .diffSelectable = app.selectableDiff() != null,
                 .commitIsHead = if (commit) |c| s.commits.len != 0 and eql(c.sha, s.commits[0].sha) else false,
                 .commitPushed = if (commit) |c| c.pushed else false,
                 .commitHasTag = if (commit) |c| c.tags.len != 0 else false,
@@ -603,6 +694,14 @@ pub const App = struct {
             if (app.isChanged(path)) must(still.append(app.gpa, path));
         }
         app.setExcluded(still.items);
+        // Nor does it include some lines of it: a file no longer changed, or whose lines can't be
+        // picked now, such as one that is conflicted, is included whole.
+        var partly: std.ArrayList(lines.PartialFile) = .empty;
+        defer partly.deinit(app.gpa);
+        for (app.partial.get() orelse &.{}) |file| {
+            if (app.linesOfFileCanBePicked(file.path)) must(partly.append(app.gpa, file));
+        }
+        app.partial.set(app.gpa, partly.items);
         if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
             if (!app.isChanged(path)) app.clearFileSelection();
         };
@@ -665,6 +764,13 @@ pub const App = struct {
         return view_models.of(a, view, params, app, running);
     }
 
+    /// What the rows of the diff of a file of `of` say of the next commit: whether it includes
+    /// each line, and whether a click in the gutter toggles it. Only a change has them.
+    pub fn marks(app: *const App, a: Allocator, of: FileOf) diffs.Marks {
+        if (of != .working) return .{};
+        return .{ .picks = app.shownPicks(a), .toggles = app.selectableDiff() != null };
+    }
+
     /// The diff that is shown, if it is of a file of `of`: the view of that
     /// kind shows it with its rows. The diff of commits without a file shows
     /// their files, and no rows.
@@ -706,7 +812,7 @@ pub const App = struct {
                     else => return null,
                 };
                 if (app.shownDiffOf(of) == null) return null;
-                return diffs.rows(a, app.shownHunks(), offset, limit);
+                return diffs.rows(a, app.shownHunks(), offset, limit, app.marks(a, of));
             },
         }
     }

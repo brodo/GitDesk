@@ -48,6 +48,8 @@ pub const Commit = struct {
     sha: []const u8,
 };
 
+/// Rows of the diff of a file, as the list `diffLines` has them: `from` to `to`, the first row of
+/// the list being 1 (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
 pub const LineRange = struct {
     path: []const u8,
     from: u32,
@@ -512,6 +514,9 @@ pub const Selection = struct {
     diffOf: ?FileOf = null,
     /// The diff shown has lines of its file it doesn't show.
     diffCanExpand: bool,
+    /// The lines of the diff shown can be picked: included one by one, and discarded. Only of a
+    /// change of the working tree (`DiffView.selectable`).
+    diffSelectable: bool = false,
     commitIsHead: bool,
     commitPushed: bool,
     commitHasTag: bool,
@@ -565,9 +570,17 @@ pub const FileChange = struct {
     /// Its name without the folder: `notes.txt`.
     name: []const u8,
     kind: ChangeKind,
+    /// The next commit includes some or all of its changes: `inclusion` is not `none`.
     included: bool,
+    /// How much of its changes the next commit includes, as its checkbox shows it: all, some
+    /// lines, or none (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    inclusion: Inclusion = .all,
     selected: bool,
 };
+
+/// How much the next commit includes of the changes of a file, of the changed lines of a hunk, or
+/// of a changed line: all of them, some, or none. A line is included or not, never `some`.
+pub const Inclusion = enum { all, some, none };
 
 pub const Layout = enum {
     unified,
@@ -648,6 +661,14 @@ pub const DiffRow = struct {
     /// The header of the hunk, or the line without its sign.
     text: []const u8,
     noNewline: bool = false,
+    /// How much of the row the next commit includes: of an added or a removed line `all` or
+    /// `none`, of the header of a hunk how many of its changed lines. Null for a line of context,
+    /// and in a diff that is not of a change of the working tree.
+    inclusion: ?Inclusion = null,
+    /// A click in the gutter of the row includes or leaves out what it is: the line, with
+    /// `diff.line.toggleInclude`, or the hunk, with `diff.hunk.toggleInclude`. False for a line
+    /// of context, and wherever the diff's `selectable` is.
+    toggles: bool = false,
 };
 
 /// The rows of a diff: how many there are, and the first of them. The
@@ -670,6 +691,11 @@ pub const DiffView = struct {
     layout: Layout,
     hideWhitespace: bool,
     lines: DiffRows,
+    /// Its lines and hunks can be included in the next commit and left out one by one, and
+    /// discarded from the gutter's menu: in the changes view, for a file that is new or modified
+    /// and not conflicted, while no operation waits and white space is shown
+    /// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    selectable: bool = false,
 };
 
 /// What the diff area of the changes view, the history or the stash shows:
@@ -717,7 +743,7 @@ pub const Banner = struct {
 };
 
 /// Which changed files the next commit includes, as the checkbox that
-/// includes them all shows it: every one, none, or some.
+/// includes them all shows it: every one whole, none, or some files or lines.
 pub const IncludeAll = enum { on, off, mixed };
 
 pub const ChangesModel = struct {
@@ -1096,10 +1122,33 @@ pub const DiscardRequest = union(enum) {
     all,
     /// The changes of a file.
     file: DiscardFile,
-    /// The lines `from` to `to` of the diff of a file.
-    lines: LineRange,
-    /// The hunk of the diff of a file that holds the lines `from` to `to`.
-    hunk: LineRange,
+    /// Some changed lines of a file, those of the gutter's lines or of its hunk: the patch that
+    /// is taken back out of the working tree.
+    lines: FilePatch,
+};
+
+/// Changed lines of one file, as hunks of its diff against the last commit: a patch. Its hunks
+/// have the numbers of the patch git applies; the numbers of their lines are not read
+/// (docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md).
+pub const FilePatch = struct {
+    /// Relative to the top of the working tree.
+    path: []const u8,
+    hunks: []const DiffHunk,
+};
+
+/// What `Git.Apply` does with a patch.
+pub const PatchAction = enum {
+    /// Adds it to the index, which holds the last commit: the lines a commit takes of a file.
+    /// A file git doesn't track is added as one it is to track first.
+    stage,
+    /// Takes it back out of the working tree: the lines a discard throws away.
+    discard,
+};
+
+/// A patch of one or more files, and what `Git.Apply` does with it.
+pub const Patch = struct {
+    files: []const FilePatch,
+    action: PatchAction,
 };
 
 /// The app's state that survives a restart, as `State.Read` reads it.
@@ -1280,7 +1329,11 @@ pub const CommitFlag = enum { bypassHooks, signedOffBy };
 pub const CommitRequest = struct {
     summary: []const u8,
     description: []const u8,
+    /// The files the commit takes whole.
     paths: []const []const u8,
+    /// The files it takes some lines of: the patch of those lines, added to the index after
+    /// `paths` (docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md).
+    lines: []const FilePatch = &.{},
     allowEmpty: bool,
     options: []const CommitFlag,
     /// The status names an operation: the index holds its result, and is not set back.

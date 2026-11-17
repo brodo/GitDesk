@@ -120,8 +120,9 @@ fn diffArea(a: Allocator, app: *const App, kind: core.FileOf, none: t.DiffArea) 
         .hideWhitespace = app.hide_whitespace,
         .lines = .{
             .total = diffs.rowCount(hunks),
-            .items = diffs.rows(a, hunks, 0, diffs.window),
+            .items = diffs.rows(a, hunks, 0, diffs.window, app.marks(a, kind)),
         },
+        .selectable = kind == .working and app.selectableDiff() != null,
     };
     return diffs.area(shown, loaded.content, true);
 }
@@ -169,17 +170,19 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
             .name = named.name(),
             .kind = change.kind,
             .included = !app.isExcluded(change.path),
+            .inclusion = app.inclusionOf(change.path),
             .selected = if (selected) |path| core.eql(path, change.path) else false,
         };
     }
     const included = app.includedCount();
+    const whole = included == s.changes.len and app.partialFiles().len == 0;
     return .{
         .branch = s.branch,
         .remote = remoteButton(a, app, running),
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
         .filesLabel = texts.changedFiles(a, s.changes.len),
-        .includeAll = if (included == 0) .off else if (included == s.changes.len) .on else .mixed,
+        .includeAll = if (included == 0) .off else if (whole) .on else .mixed,
         .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges),
         .commitButton = texts.commitButton(a, app.amending, included, s.branch),
         .lastCommit = if (app.can_undo_commit and s.commits.len != 0)

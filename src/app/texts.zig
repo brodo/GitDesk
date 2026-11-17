@@ -76,10 +76,10 @@ fn plural(count: usize, one: []const u8, more: []const u8) []const u8 {
 pub const Asked = union(enum) {
     /// The changes of a file; null for a file not named.
     discardFile: ?[]const u8,
-    /// The changes of the lines `from` to `to` of a file.
-    discardLines: t.LineRange,
-    /// The hunk of a file that holds the line `from`.
-    discardHunk: t.LineRange,
+    /// Changed lines of a file: how many.
+    discardLines: struct { path: []const u8, lines: usize },
+    /// A hunk of a file, by the line of the new file it starts at.
+    discardHunk: struct { path: []const u8, line: u32 },
     /// Every change of the repository `name`, of `files` changed files.
     discardAll: struct { name: []const u8, files: usize },
     /// The stash of a branch.
@@ -141,21 +141,16 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
         },
         .discardLines => |lines| .{
             .title = "Discard Changes",
-            .message = if (lines.from == lines.to)
-                must(a.print("Are you sure you want to discard the change to line {d} of {s}?", .{
-                    lines.from, lines.path,
-                }))
-            else
-                must(a.print("Are you sure you want to discard the changes to lines {d}\u{2013}{d} of {s}?", .{
-                    lines.from, lines.to, lines.path,
-                })),
+            .message = must(a.print("Are you sure you want to discard {d} changed {s} of {s}?", .{
+                lines.lines, plural(lines.lines, "line", "lines"), lines.path,
+            })),
             .primary = "Discard Changes",
             .destructive = true,
         },
         .discardHunk => |lines| .{
             .title = "Discard Changes",
             .message = must(a.print("Are you sure you want to discard the changes of the hunk at line {d} of {s}?", .{
-                lines.from, lines.path,
+                lines.line, lines.path,
             })),
             .primary = "Discard Changes",
             .destructive = true,

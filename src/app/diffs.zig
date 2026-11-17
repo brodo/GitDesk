@@ -8,6 +8,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const uim = @import("uim");
 const core = @import("../app.zig");
+const lines = @import("lines.zig");
 const t = core.t;
 const must = uim.must;
 const expect = std.testing.expect;
@@ -38,20 +39,43 @@ pub fn rowCount(hunks: []const t.DiffHunk) u32 {
     return @intCast(n);
 }
 
-/// The rows `offset` to `offset + limit` of `hunks`, or those there are.
-/// They point into the hunks.
-pub fn rows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize) []const t.DiffRow {
+/// What the rows of a diff say of the next commit (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+pub const Marks = struct {
+    /// Whether the next commit includes each line of the hunks, in their order; null for a diff
+    /// that is not of a change, whose rows say nothing of it.
+    picks: ?[]const bool = null,
+    /// A click in the gutter toggles a changed line or a hunk.
+    toggles: bool = false,
+};
+
+/// The rows `offset` to `offset + limit` of `hunks`, or those there are, with what `marks` says
+/// of them. They point into the hunks.
+pub fn rows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize, marks: Marks) []const t.DiffRow {
     var out: std.ArrayList(t.DiffRow) = .empty;
     var at: usize = 0;
+    // The index of the first line of the hunk, among the lines of all hunks.
+    var first_line: usize = 0;
     for (hunks, 0..) |hunk, index| {
         if (out.items.len == limit) break;
         const end = at + 1 + hunk.lines.len;
         defer at = end;
+        defer first_line += hunk.lines.len;
         if (end <= offset) continue;
-        if (at >= offset) must(out.append(a, .{ .kind = .hunk, .hunk = @intCast(index), .text = hunk.header }));
+        const picks: ?[]const bool = if (marks.picks) |all| all[first_line..][0..hunk.lines.len] else null;
+        const has_change = for (hunk.lines) |line| {
+            if (lines.isChange(line)) break true;
+        } else false;
+        if (at >= offset) must(out.append(a, .{
+            .kind = .hunk,
+            .hunk = @intCast(index),
+            .text = hunk.header,
+            .inclusion = if (picks) |p| (if (has_change) lines.inclusionOf(hunk.lines, p) else null) else null,
+            .toggles = marks.toggles and has_change,
+        }));
         const first = if (offset > at) offset - at - 1 else 0;
-        for (hunk.lines[first..]) |line| {
+        for (hunk.lines[first..], first..) |line, i| {
             if (out.items.len == limit) break;
+            const change = lines.isChange(line);
             must(out.append(a, .{
                 .kind = switch (line.kind) {
                     .context => .context,
@@ -63,6 +87,8 @@ pub fn rows(a: Allocator, hunks: []const t.DiffHunk, offset: usize, limit: usize
                 .newLine = line.newLine,
                 .text = line.text,
                 .noNewline = line.noNewline,
+                .inclusion = if (picks) |p| (if (!change) null else if (p[i]) .all else .none) else null,
+                .toggles = marks.toggles and change,
             }));
         }
     }
@@ -111,7 +137,7 @@ test "the rows of a diff are the header of each hunk and its lines, in any windo
         } },
     };
     try expectEqual(6, rowCount(hunks));
-    const all = rows(a, hunks, 0, 100);
+    const all = rows(a, hunks, 0, 100, .{});
     try expectEqual(6, all.len);
     try expectEqual(.hunk, all[0].kind);
     try expectEqualStrings("@@ -1,2 +1,2 @@", all[0].text);
@@ -121,15 +147,31 @@ test "the rows of a diff are the header of each hunk and its lines, in any windo
     try expect(all[3].noNewline);
     try expectEqual(.hunk, all[4].kind);
     try expectEqual(1, all[5].hunk);
+    // A diff that is not of a change says nothing of the next commit.
+    try expectEqual(null, all[2].inclusion);
+    try expect(!all[2].toggles);
 
     // A window that starts inside a hunk and ends inside the next.
-    const middle = rows(a, hunks, 2, 3);
+    const middle = rows(a, hunks, 2, 3, .{});
     try expectEqual(3, middle.len);
     try expectEqualStrings("two", middle[0].text);
     try expectEqualStrings("@@ -9 +9 @@", middle[2].text);
-    try expectEqual(1, rows(a, hunks, 5, 10).len);
-    try expectEqual(0, rows(a, hunks, 6, 10).len);
-    try expectEqual(0, rows(a, hunks, 0, 0).len);
+    try expectEqual(1, rows(a, hunks, 5, 10, .{}).len);
+    try expectEqual(0, rows(a, hunks, 6, 10, .{}).len);
+    try expectEqual(0, rows(a, hunks, 0, 0, .{}).len);
+
+    // A change: each changed line says whether it is included, a hunk how many of its lines are.
+    const picks: []const bool = &.{ true, false, true, true };
+    const marked = rows(a, hunks, 0, 100, .{ .picks = picks, .toggles = true });
+    try expectEqual(.{ .some, true }, .{ marked[0].inclusion.?, marked[0].toggles });
+    try expectEqual(.{ null, false }, .{ marked[1].inclusion, marked[1].toggles }); // context
+    try expectEqual(.{ .none, true }, .{ marked[2].inclusion.?, marked[2].toggles });
+    try expectEqual(.all, marked[3].inclusion.?);
+    try expectEqual(.{ null, false }, .{ marked[4].inclusion, marked[4].toggles }); // no changed line
+    // The window of the second hunk reads its own picks.
+    const later = rows(a, hunks, 3, 2, .{ .picks = picks, .toggles = true });
+    try expectEqual(.all, later[0].inclusion.?);
+    try expectEqual(null, later[1].inclusion);
 }
 
 test "an expanded hunk shows more lines in the direction asked for" {

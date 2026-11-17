@@ -43,6 +43,12 @@ const Commit = struct {
     author: t.Author = author,
 };
 
+/// A number of changed lines of a file.
+const Lines = struct {
+    path: []const u8,
+    count: u32,
+};
+
 /// The changes of the working tree put away by a stash push.
 const Stash = struct {
     /// As git lists them: the tracked files by path, then the untracked ones by path.
@@ -85,6 +91,12 @@ pub const Repo = struct {
     changes: std.ArrayList(t.Change) = .empty,
     /// The changed paths in the index.
     staged: std.ArrayList([]const u8) = .empty,
+    /// How many changed lines a change of a file has, where a partial commit or discard left
+    /// other than its own number (`ownLines`)
+    /// (docs/adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md).
+    edited: std.ArrayList(Lines) = .empty,
+    /// How many changed lines of a file a patch added to the index, of a file not in `staged`.
+    partly: std.ArrayList(Lines) = .empty,
     /// The stashes, the newest last: git keeps them one above the other, and a pop or a drop
     /// takes the newest.
     stashes: std.ArrayList(Stash) = .empty,
@@ -520,6 +532,11 @@ pub const World = struct {
     pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         world.version += 1;
         if (repo.read_at == null) repo.read_at = world.version;
+        // A file that is no change has no changed lines: one changed again has its own number.
+        var i: usize = 0;
+        while (i < repo.edited.items.len) {
+            if (changed(repo, repo.edited.items[i].path)) i += 1 else _ = repo.edited.orderedRemove(i);
+        }
         const first_page = repo.commits.items[0..@min(repo.commits.items.len, t.page_size)];
         const commits = try a.alloc(t.CommitInfo, first_page.len);
         for (commits, first_page) |*info, commit| info.* = try infoOf(a, commit);
@@ -703,7 +720,21 @@ pub const World = struct {
                     .commits => |picked| try world.filesBetween(a, repo, picked.shas),
                     .working, .commit, .stash => &.{},
                 };
-                return .{ .path = request.of().path(), .canExpand = request != .wholeFile, .files = touched };
+                // A change of the working tree has its changed lines; a conflicted file has none.
+                const hunks: []const t.DiffHunk = switch (request.of()) {
+                    .working => |file| hunks: {
+                        const change = changeOf(repo, file.path) orelse break :hunks &.{};
+                        if (has(repo.conflicts.items, file.path)) break :hunks &.{};
+                        break :hunks try hunksOf(a, change.kind, linesOf(repo, file.path));
+                    },
+                    .commits, .commit, .stash => &.{},
+                };
+                return .{
+                    .path = request.of().path(),
+                    .canExpand = request != .wholeFile,
+                    .files = touched,
+                    .hunks = hunks,
+                };
             },
             .@"Git.Log" => {
                 const all = historyOf(try world.subjectRepo(subject), request.from) orelse
@@ -786,7 +817,50 @@ pub const World = struct {
             },
             .@"Git.ResetIndex" => {
                 const repo = try world.subjectRepo(subject);
-                if (request.path) |path| remove(&repo.staged, path) else repo.staged.clearRetainingCapacity();
+                if (request.path) |path| {
+                    remove(&repo.staged, path);
+                    forget(&repo.partly, path);
+                } else {
+                    repo.staged.clearRetainingCapacity();
+                    repo.partly.clearRetainingCapacity();
+                }
+            },
+            // The changed lines of a patch, counted: added to those the index holds of a file, or
+            // taken from those of the working tree. git applies all of it or nothing, and refuses
+            // lines a file doesn't have.
+            .@"Git.Apply" => {
+                const repo = try world.subjectRepo(subject);
+                if (request.files.len == 0) return world.fail("the patch names no file", .{});
+                for (request.files) |file| {
+                    const change = changeOf(repo, file.path) orelse
+                        return world.fail("error: {s}: does not match index", .{file.path});
+                    const staged_whole = has(repo.staged.items, file.path);
+                    const in_index = if (request.action == .discard)
+                        0
+                    else if (staged_whole)
+                        linesOf(repo, file.path)
+                    else
+                        countOf(repo.partly.items, file.path);
+                    if (change.kind == .deleted or has(repo.conflicts.items, file.path) or
+                        in_index + changedLines(file.hunks) > linesOf(repo, file.path))
+                        return world.fail("error: patch failed: {s}\nerror: {s}: patch does not apply", .{
+                            file.path, file.path,
+                        });
+                }
+                for (request.files) |file| {
+                    // As the world holds it, which outlives the request.
+                    const path = changeOf(repo, file.path).?.path;
+                    const n = changedLines(file.hunks);
+                    switch (request.action) {
+                        .stage => try setCount(world.w(), &repo.partly, path, countOf(repo.partly.items, path) + n),
+                        .discard => {
+                            const left = linesOf(repo, path) - n;
+                            if (left == 0 and changeOf(repo, path).?.kind != .new) {
+                                unchange(repo, path);
+                            } else try setCount(world.w(), &repo.edited, path, left);
+                        },
+                    }
+                }
             },
             .@"Git.Add" => {
                 const repo = try world.subjectRepo(subject);
@@ -822,13 +896,28 @@ pub const World = struct {
                 var committed: std.ArrayList(t.Change) = .empty;
                 var i: usize = 0;
                 while (i < repo.changes.items.len) {
-                    if (!has(repo.staged.items, repo.changes.items[i].path)) {
-                        i += 1;
+                    const change = repo.changes.items[i];
+                    if (has(repo.staged.items, change.path)) {
+                        try committed.append(a, repo.changes.orderedRemove(i));
                         continue;
                     }
-                    try committed.append(a, repo.changes.orderedRemove(i));
+                    i += 1;
+                    // Some of its lines: the others are a change of the file the commit has.
+                    const taken = countOf(repo.partly.items, change.path);
+                    if (taken == 0) continue;
+                    try committed.append(a, change);
+                    const left = linesOf(repo, change.path) -| taken;
+                    if (left == 0) {
+                        i -= 1;
+                        _ = repo.changes.orderedRemove(i);
+                        forget(&repo.edited, change.path);
+                    } else {
+                        repo.changes.items[i - 1].kind = .modified;
+                        try setCount(world.w(), &repo.edited, change.path, left);
+                    }
                 }
                 repo.staged.clearRetainingCapacity();
+                repo.partly.clearRetainingCapacity();
                 if (request.amend) {
                     // A new commit replaces the last one, which keeps its tags and its sha.
                     try world.retire(repo);
@@ -1101,6 +1190,7 @@ pub const World = struct {
                     } else i += 1;
                 }
                 repo.staged.clearRetainingCapacity();
+                repo.partly.clearRetainingCapacity();
                 repo.resolved.clearRetainingCapacity();
                 repo.applied.clearRetainingCapacity();
                 if (merging or committed.items.len != 0) {
@@ -1329,6 +1419,7 @@ pub const World = struct {
         repo.resolved.clearRetainingCapacity();
         repo.applied.clearRetainingCapacity();
         repo.staged.clearRetainingCapacity();
+        repo.partly.clearRetainingCapacity();
         const keeps = if (repo.operation) |operation| switch (operation) {
             .rebase => true,
             .cherryPick, .revert => repo.pending != 0,
@@ -1352,6 +1443,7 @@ pub const World = struct {
         repo.applied.clearRetainingCapacity();
         repo.changes.clearRetainingCapacity();
         repo.staged.clearRetainingCapacity();
+        repo.partly.clearRetainingCapacity();
     }
 
     /// The changes of `repo` go to the stash, and the index and the working tree are those of the
@@ -1361,6 +1453,7 @@ pub const World = struct {
         if (repo.changes.items.len != 0) try putAway(a, repo, repo.changes.items);
         repo.changes.clearRetainingCapacity();
         repo.staged.clearRetainingCapacity();
+        repo.partly.clearRetainingCapacity();
         repo.resolved.clearRetainingCapacity();
         repo.applied.clearRetainingCapacity();
     }
@@ -1374,6 +1467,7 @@ pub const World = struct {
         repo.resolved.clearRetainingCapacity();
         repo.applied.clearRetainingCapacity();
         repo.staged.clearRetainingCapacity();
+        repo.partly.clearRetainingCapacity();
     }
 
     /// The files the commits `shas`, newest first, change, as git lists them: from before the
@@ -1447,12 +1541,63 @@ pub const World = struct {
     }
 
     fn changed(repo: *const Repo, path: []const u8) bool {
-        for (repo.changes.items) |change| if (eql(change.path, path)) return true;
-        return false;
+        return changeOf(repo, path) != null;
+    }
+
+    fn changeOf(repo: *const Repo, path: []const u8) ?t.Change {
+        for (repo.changes.items) |change| if (eql(change.path, path)) return change;
+        return null;
+    }
+
+    /// How many changed lines the change of the file at `path` has.
+    fn linesOf(repo: *const Repo, path: []const u8) u32 {
+        return for (repo.edited.items) |lines| {
+            if (eql(lines.path, path)) break lines.count;
+        } else ownLines(path);
+    }
+
+    /// The hunk of a change of `kind` with `count` changed lines, as git reads it: the lines of a
+    /// new file, or of a deleted one, or removed and added lines one after the other between a
+    /// first and a last line of context.
+    fn hunksOf(a: Allocator, kind: t.ChangeKind, count: u32) ![]const t.DiffHunk {
+        if (count == 0) return &.{};
+        const lines = try a.alloc(t.DiffLine, if (kind == .modified) count + 2 else count);
+        var old: u32 = 1;
+        var new: u32 = 1;
+        for (lines, 0..) |*line, i| {
+            const edge = kind == .modified and (i == 0 or i == lines.len - 1);
+            const added = switch (kind) {
+                .new => true,
+                .deleted => false,
+                .modified => i % 2 == 0,
+            };
+            line.* = if (edge)
+                .{ .kind = .context, .oldLine = old, .newLine = new, .text = if (i == 0) "first" else "last" }
+            else if (added)
+                .{ .kind = .added, .newLine = new, .text = try a.print("new {d}", .{i}) }
+            else
+                .{ .kind = .removed, .oldLine = old, .text = try a.print("old {d}", .{i}) };
+            if (line.oldLine != null) old += 1;
+            if (line.newLine != null) new += 1;
+        }
+        const old_lines = old - 1;
+        const new_lines = new - 1;
+        const old_start: u32 = if (old_lines == 0) 0 else 1;
+        const new_start: u32 = if (new_lines == 0) 0 else 1;
+        return a.dupe(t.DiffHunk, &.{.{
+            .header = try a.print("@@ -{d},{d} +{d},{d} @@", .{ old_start, old_lines, new_start, new_lines }),
+            .oldStart = old_start,
+            .oldLines = old_lines,
+            .newStart = new_start,
+            .newLines = new_lines,
+            .lines = lines,
+        }});
     }
 
     fn unchange(repo: *Repo, path: []const u8) void {
         remove(&repo.staged, path);
+        forget(&repo.partly, path);
+        forget(&repo.edited, path);
         for (repo.changes.items, 0..) |change, i| if (eql(change.path, path)) {
             _ = repo.changes.orderedRemove(i);
             return;
@@ -1551,11 +1696,14 @@ pub const World = struct {
             // A file is edited, or an edit taken back.
             0, 1 => if (resting) {
                 const path = files[random.uintLessThan(usize, files.len)];
-                if (!changed(repo, path)) try repo.changes.append(w_, .{ .path = path, .kind = .modified });
+                if (!changed(repo, path)) {
+                    try repo.changes.append(w_, .{ .path = path, .kind = .modified });
+                    forget(&repo.edited, path);
+                }
             },
             2 => if (resting and repo.changes.items.len != 0) {
-                const taken_back = repo.changes.orderedRemove(random.uintLessThan(usize, repo.changes.items.len));
-                remove(&repo.staged, taken_back.path);
+                const taken_back = repo.changes.items[random.uintLessThan(usize, repo.changes.items.len)];
+                unchange(repo, taken_back.path);
             },
             // Someone pushes to the remote, and a fetch sees it.
             3 => if (repo.remote) {
@@ -1640,6 +1788,15 @@ pub const World = struct {
         }
         if (shown.@"error") |err| if (err.name == .Internal or err.name == .@"Result.Invalid")
             try problems.add("{t} is shown: {s}", .{ err.name, err.cause });
+        // A file the next commit includes in part is a change whose lines can be picked, is not left
+        // out, and has some lines picked and some not.
+        for (app.partialFiles()) |file| {
+            if (!app.linesOfFileCanBePicked(file.path) or app.isExcluded(file.path))
+                try problems.add("{s} is included in part, and its lines can't be picked", .{file.path});
+            const all = gitdesk_app.lines.inclusionOfAll(problems.arena, file.hunks, file.picks);
+            if (all != .some)
+                try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
+        }
         // A shell's busy overlay says what the event says a call is doing.
         for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
@@ -1703,6 +1860,43 @@ fn held(list: []const []const u8, item: []const u8) ?[]const u8 {
 
 fn remove(list: *std.ArrayList([]const u8), item: []const u8) void {
     if (indexOf(list.items, item)) |i| _ = list.orderedRemove(i);
+}
+
+/// How many changed lines a file has when nothing left another number: two to four, by its path.
+fn ownLines(path: []const u8) u32 {
+    return 2 + @as(u32, @intCast(std.hash.Wyhash.hash(0, path) % 3));
+}
+
+/// How many added and removed lines `hunks` hold.
+fn changedLines(hunks: []const t.DiffHunk) u32 {
+    var n: u32 = 0;
+    for (hunks) |hunk| for (hunk.lines) |line| {
+        n += @intFromBool(line.kind != .context);
+    };
+    return n;
+}
+
+/// The number `list` holds of the file at `path`, 0 for none.
+fn countOf(list: []const Lines, path: []const u8) u32 {
+    for (list) |lines| if (eql(lines.path, path)) return lines.count;
+    return 0;
+}
+
+/// `list` holds `count` of the file at `path`, which lives as long as the list.
+fn setCount(a: Allocator, list: *std.ArrayList(Lines), path: []const u8, count: u32) !void {
+    for (list.items) |*lines| if (eql(lines.path, path)) {
+        lines.count = count;
+        return;
+    };
+    try list.append(a, .{ .path = path, .count = count });
+}
+
+/// `list` holds nothing of the file at `path`.
+fn forget(list: *std.ArrayList(Lines), path: []const u8) void {
+    for (list.items, 0..) |lines, i| if (eql(lines.path, path)) {
+        _ = list.orderedRemove(i);
+        return;
+    };
 }
 
 /// A fresh GitDesk for the simulator: the app core, its runtime and the world.

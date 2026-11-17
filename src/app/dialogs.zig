@@ -10,6 +10,7 @@ const core = @import("../app.zig");
 const uim = @import("uim");
 const texts = @import("texts.zig");
 const forms = @import("forms.zig");
+const lines = @import("lines.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -22,8 +23,19 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
         .ConfirmDiscardChangesDialog => discard: {
             const path = params.path orelse break :discard .{ .discardFile = null };
             const from = params.from orelse break :discard .{ .discardFile = path };
-            const lines: t.LineRange = .{ .path = path, .from = from, .to = params.to orelse from };
-            break :discard if (params.wholeHunk == true) .{ .discardHunk = lines } else .{ .discardLines = lines };
+            // The rows of the diff shown, as the gutter named them.
+            const hunks = app.shownHunks();
+            if (params.wholeHunk == true) {
+                const hunk = lines.hunkOfRow(hunks, from);
+                const line = if (hunk) |i| hunks[i].newStart else 0;
+                break :discard .{ .discardHunk = .{ .path = path, .line = line } };
+            }
+            const picked = lines.pickedRows(a, hunks, from, params.to orelse from, false);
+            var count: usize = 0;
+            if (picked) |each| for (each) |pick| {
+                count += @intFromBool(pick);
+            };
+            break :discard .{ .discardLines = .{ .path = path, .lines = count } };
         },
         .ConfirmDiscardAllChangesDialog => .{ .discardAll = .{
             .name = app.repositoryName(app.current.get() orelse ""),

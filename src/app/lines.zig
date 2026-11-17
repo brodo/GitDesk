@@ -1,0 +1,476 @@
+//! The changed lines of a file the next commit includes, and the patches of
+//! picked lines git applies
+//! (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md,
+//! docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md).
+//!
+//! A pick is a flag per line of the hunks of a diff, in their order: whether
+//! the line is picked. Only an added or a removed line is ever picked; the
+//! flag of a line of context is not read. Nothing here does IO.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const core = @import("../app.zig");
+const t = core.t;
+const must = uim.must;
+
+/// A file of which the next commit includes some changed lines and leaves out others.
+pub const PartialFile = struct {
+    path: []const u8,
+    /// The hunks of its diff as it was read last: a commit takes its lines from them.
+    hunks: []const t.DiffHunk,
+    /// Whether the next commit includes each line of `hunks`.
+    picks: []const bool,
+    /// What a changed line is that a diff read again has and `hunks` hadn't.
+    default: bool,
+};
+
+/// Whether `line` is a change: an added or a removed line, which can be picked.
+pub fn isChange(line: t.DiffLine) bool {
+    return line.kind != .context;
+}
+
+/// How many lines `hunks` hold.
+pub fn lineCount(hunks: []const t.DiffHunk) usize {
+    var n: usize = 0;
+    for (hunks) |hunk| n += hunk.lines.len;
+    return n;
+}
+
+/// A pick of every line of `hunks`, or of none.
+pub fn filled(a: Allocator, hunks: []const t.DiffHunk, picked: bool) []bool {
+    const out = must(a.alloc(bool, lineCount(hunks)));
+    @memset(out, picked);
+    return out;
+}
+
+/// How many of the changed lines of `lines` `picks` picks, out of how many.
+fn counted(lines: []const t.DiffLine, picks: []const bool) struct { usize, usize } {
+    var picked: usize = 0;
+    var changes: usize = 0;
+    for (lines, picks) |line, pick| if (isChange(line)) {
+        changes += 1;
+        picked += @intFromBool(pick);
+    };
+    return .{ picked, changes };
+}
+
+/// How much of the changed lines of `lines` `picks` picks; `none` where there are none.
+pub fn inclusionOf(lines: []const t.DiffLine, picks: []const bool) t.Inclusion {
+    const picked, const changes = counted(lines, picks);
+    return if (picked == 0) .none else if (picked == changes) .all else .some;
+}
+
+/// How much of the changed lines of all of `hunks` `picks` picks.
+pub fn inclusionOfAll(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool) t.Inclusion {
+    return inclusionOf(flat(a, hunks), picks);
+}
+
+/// The lines of `hunks`, one after the other.
+pub fn flat(a: Allocator, hunks: []const t.DiffHunk) []const t.DiffLine {
+    var out: std.ArrayList(t.DiffLine) = .empty;
+    for (hunks) |hunk| must(out.appendSlice(a, hunk.lines));
+    return out.items;
+}
+
+/// How many changed lines of the same kind and text come before each line of `lines`: with its
+/// kind and its text, what knows a changed line in a diff read again, wherever it moved.
+fn ordinals(a: Allocator, lines: []const t.DiffLine) []u32 {
+    const out = must(a.alloc(u32, lines.len));
+    for (lines, 0..) |line, i| {
+        var n: u32 = 0;
+        for (lines[0..i]) |before| {
+            if (before.kind == line.kind and std.mem.eql(u8, before.text, line.text)) n += 1;
+        }
+        out[i] = n;
+    }
+    return out;
+}
+
+/// The pick of the lines of `hunks`, a diff of the file of `old` read again: a changed line that
+/// `old` has too, by its kind, its text and how many such lines come before it, keeps its pick,
+/// and another one is `old.default`.
+pub fn rekeyed(a: Allocator, old: PartialFile, hunks: []const t.DiffHunk) []bool {
+    const before = flat(a, old.hunks);
+    const before_nth = ordinals(a, before);
+    const now = flat(a, hunks);
+    const now_nth = ordinals(a, now);
+    const out = must(a.alloc(bool, now.len));
+    for (now, now_nth, out) |line, nth, *pick| {
+        pick.* = old.default;
+        if (!isChange(line)) continue;
+        for (before, before_nth, old.picks) |was, was_nth, was_picked| {
+            if (was.kind == line.kind and was_nth == nth and std.mem.eql(u8, was.text, line.text)) {
+                pick.* = was_picked;
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+/// The line the row `row` of the rows of `hunks` is, as an index into their lines, the first row
+/// being 1; null for the header of a hunk and for a row beyond them.
+pub fn lineOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
+    if (row == 0) return null;
+    var at: usize = 1;
+    var line: usize = 0;
+    for (hunks) |hunk| {
+        if (row == at) return null; // the header
+        if (row <= at + hunk.lines.len) return line + (row - at - 1);
+        at += 1 + hunk.lines.len;
+        line += hunk.lines.len;
+    }
+    return null;
+}
+
+/// The lines of the hunk `index` of `hunks`, as indexes into their lines: `start` up to `end`.
+pub fn hunkLines(hunks: []const t.DiffHunk, index: usize) ?struct { start: usize, end: usize } {
+    if (index >= hunks.len) return null;
+    var start: usize = 0;
+    for (hunks[0..index]) |hunk| start += hunk.lines.len;
+    return .{ .start = start, .end = start + hunks[index].lines.len };
+}
+
+/// The changed lines of the rows `from` to `to` of `hunks`, or of the whole hunk the row `from`
+/// is in, as a pick. Null if they hold no changed line.
+pub fn pickedRows(a: Allocator, hunks: []const t.DiffHunk, from: u32, to: u32, whole_hunk: bool) ?[]bool {
+    const out = filled(a, hunks, false);
+    const lines = flat(a, hunks);
+    var any = false;
+    if (whole_hunk) {
+        const hunk = hunkOfRow(hunks, from) orelse return null;
+        const span = hunkLines(hunks, hunk).?;
+        for (span.start..span.end) |i| if (isChange(lines[i])) {
+            out[i] = true;
+            any = true;
+        };
+    } else {
+        var row = from;
+        while (row <= to) : (row += 1) {
+            const i = lineOfRow(hunks, row) orelse continue;
+            if (!isChange(lines[i])) continue;
+            out[i] = true;
+            any = true;
+        }
+    }
+    return if (any) out else null;
+}
+
+/// The hunk the row `row` belongs to, its header or one of its lines; null beyond them.
+pub fn hunkOfRow(hunks: []const t.DiffHunk, row: u32) ?usize {
+    var at: usize = 1;
+    for (hunks, 0..) |hunk, index| {
+        if (row >= at and row <= at + hunk.lines.len) return index;
+        at += 1 + hunk.lines.len;
+    }
+    return null;
+}
+
+/// Toggles the changed lines of the rows `from` to `to` of `hunks` in `picks`: the first of them
+/// decides, as a drag over the gutter does, and each of them is picked if it was not, or left out
+/// if it was. Returns whether the rows hold a changed line.
+pub fn toggleRows(picks: []bool, hunks: []const t.DiffHunk, lines: []const t.DiffLine, from: u32, to: u32) bool {
+    var to_pick: ?bool = null;
+    var row = from;
+    while (row <= to) : (row += 1) {
+        const i = lineOfRow(hunks, row) orelse continue;
+        if (!isChange(lines[i])) continue;
+        const pick = to_pick orelse !picks[i];
+        to_pick = pick;
+        picks[i] = pick;
+    }
+    return to_pick != null;
+}
+
+/// Toggles the changed lines of the hunk `index` in `picks`: all of them are picked unless all
+/// are, and then none is. Returns whether the hunk holds a changed line.
+pub fn toggleHunk(picks: []bool, hunks: []const t.DiffHunk, lines: []const t.DiffLine, index: usize) bool {
+    const span = hunkLines(hunks, index) orelse return false;
+    const all = inclusionOf(lines[span.start..span.end], picks[span.start..span.end]);
+    for (span.start..span.end) |i| {
+        if (isChange(lines[i])) picks[i] = all != .all;
+    }
+    return counted(lines[span.start..span.end], picks[span.start..span.end])[1] != 0;
+}
+
+// ---- patches ----
+
+/// The side of the diff a patch of picked lines leaves as it is: the old file, the last commit,
+/// for the index; the new file, the working tree, for a discard.
+const Kept = enum { old, new };
+
+/// The patch that adds the picked lines of `hunks` to the index, which holds the last commit: a
+/// removed line that is not picked stays as context, and an added one is left out.
+pub fn stagePatch(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool) []const t.DiffHunk {
+    return patchOf(a, hunks, picks, .old);
+}
+
+/// The patch whose picked lines a discard takes back out of the working tree: an added line that
+/// is not picked stays as context, and a removed one is left out.
+pub fn discardPatch(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool) []const t.DiffHunk {
+    return patchOf(a, hunks, picks, .new);
+}
+
+fn patchOf(a: Allocator, hunks: []const t.DiffHunk, picks: []const bool, kept: Kept) []const t.DiffHunk {
+    var out: std.ArrayList(t.DiffHunk) = .empty;
+    // The lines of the other side less those of the kept side, of the hunks before.
+    var delta: i64 = 0;
+    var at: usize = 0;
+    for (hunks) |hunk| {
+        const flags = picks[at..][0..hunk.lines.len];
+        at += hunk.lines.len;
+        var lines: std.ArrayList(t.DiffLine) = .empty;
+        var changes = false;
+        for (hunk.lines, flags) |line, picked| {
+            const on_kept_side = switch (line.kind) {
+                .context => {
+                    must(lines.append(a, line));
+                    continue;
+                },
+                .added => kept == .new,
+                .removed => kept == .old,
+            };
+            if (picked) {
+                must(lines.append(a, line));
+                changes = true;
+            } else if (on_kept_side) {
+                must(lines.append(a, asContext(line)));
+            }
+        }
+        if (!changes) continue;
+        endsWithoutNewline(a, &lines, kept);
+
+        var old_lines: u32 = 0;
+        var new_lines: u32 = 0;
+        for (lines.items) |line| {
+            old_lines += @intFromBool(line.kind != .added);
+            new_lines += @intFromBool(line.kind != .removed);
+        }
+        // A side without lines is named by the line before it, as git does.
+        var patched: t.DiffHunk = hunk;
+        patched.lines = lines.items;
+        patched.oldLines = old_lines;
+        patched.newLines = new_lines;
+        switch (kept) {
+            .old => {
+                const first = @as(i64, if (hunk.oldLines == 0) hunk.oldStart + 1 else hunk.oldStart) + delta;
+                patched.newStart = @intCast(if (new_lines == 0) first - 1 else first);
+                delta += @as(i64, new_lines) - old_lines;
+            },
+            .new => {
+                const first = @as(i64, if (hunk.newLines == 0) hunk.newStart + 1 else hunk.newStart) + delta;
+                patched.oldStart = @intCast(if (old_lines == 0) first - 1 else first);
+                delta += @as(i64, old_lines) - new_lines;
+            },
+        }
+        patched.header = must(a.print("@@ -{d},{d} +{d},{d} @@", .{
+            patched.oldStart, patched.oldLines, patched.newStart, patched.newLines,
+        }));
+        must(out.append(a, patched));
+    }
+    return out.items;
+}
+
+/// `line` as a line of context: what it was, on both sides.
+fn asContext(line: t.DiffLine) t.DiffLine {
+    var context = line;
+    context.kind = .context;
+    return context;
+}
+
+/// The last line of the file on the kept side, without a line break, made context while lines of
+/// the other side follow it: on that side it is no longer the last line, and needs its break. It
+/// becomes a removed and an added line, the one of the kept side without the break.
+fn endsWithoutNewline(a: Allocator, lines: *std.ArrayList(t.DiffLine), kept: Kept) void {
+    const other: t.DiffLineKind = if (kept == .old) .added else .removed;
+    for (lines.items, 0..) |line, i| {
+        if (line.kind != .context or !line.noNewline) continue;
+        const followed = for (lines.items[i + 1 ..]) |after| {
+            if (after.kind == other or after.kind == .context) break true;
+        } else false;
+        if (!followed) return;
+        var removed = line;
+        removed.kind = .removed;
+        var added = line;
+        added.kind = .added;
+        switch (kept) {
+            // The old side ends with it; the new side goes on after it.
+            .old => {
+                added.noNewline = false;
+                lines.items[i] = removed;
+                must(lines.insert(a, i + 1, added));
+            },
+            // The new side ends with it; the old side goes on after it.
+            .new => {
+                removed.noNewline = false;
+                lines.items[i] = removed;
+                must(lines.append(a, added));
+            },
+        }
+        return;
+    }
+}
+
+// ---- tests ----
+
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+/// `@@ -1,4 +1,4 @@`: one, two→2, three, +3a, four→4 cut.
+const sample: []const t.DiffHunk = &.{
+    .{ .header = "@@ -1,4 +1,5 @@", .oldStart = 1, .oldLines = 4, .newStart = 1, .newLines = 5, .lines = &.{
+        .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "one" },
+        .{ .kind = .removed, .oldLine = 2, .text = "two" },
+        .{ .kind = .added, .newLine = 2, .text = "2" },
+        .{ .kind = .context, .oldLine = 3, .newLine = 3, .text = "three" },
+        .{ .kind = .added, .newLine = 4, .text = "3a" },
+        .{ .kind = .context, .oldLine = 4, .newLine = 5, .text = "four" },
+    } },
+    .{ .header = "@@ -9,2 +10,1 @@", .oldStart = 9, .oldLines = 2, .newStart = 10, .newLines = 1, .lines = &.{
+        .{ .kind = .context, .oldLine = 9, .newLine = 10, .text = "nine" },
+        .{ .kind = .removed, .oldLine = 10, .text = "ten" },
+    } },
+};
+
+test "rows name lines, hunks and the header of each" {
+    try expectEqual(null, lineOfRow(sample, 1)); // the first header
+    try expectEqual(0, lineOfRow(sample, 2));
+    try expectEqual(5, lineOfRow(sample, 7));
+    try expectEqual(null, lineOfRow(sample, 8)); // the second header
+    try expectEqual(7, lineOfRow(sample, 10));
+    try expectEqual(null, lineOfRow(sample, 11));
+    try expectEqual(null, lineOfRow(sample, 0));
+    try expectEqual(1, hunkOfRow(sample, 8));
+    try expectEqual(0, hunkOfRow(sample, 7));
+}
+
+test "toggling rows follows the first changed line of them, and a hunk all or none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const lines = flat(a, sample);
+    const picks = filled(a, sample, true);
+    try expect(toggleRows(picks, sample, lines, 3, 4)); // "two" and "2": both left out
+    try expectEqual(.some, inclusionOfAll(a, sample, picks));
+    try expect(!picks[1] and !picks[2] and picks[4]);
+    try expectEqual(.some, inclusionOf(sample[0].lines, picks[0..6]));
+    try expect(!toggleRows(picks, sample, lines, 1, 2)); // a header and context
+    try expect(toggleHunk(picks, sample, lines, 0)); // some: all of it
+    try expectEqual(.all, inclusionOfAll(a, sample, picks));
+    try expect(toggleHunk(picks, sample, lines, 1)); // all: none of it
+    try expect(!picks[7]);
+    try expect(!toggleHunk(picks, sample, lines, 2));
+}
+
+test "a pick survives a diff read again where its line moved, and a new line takes the default" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const picks = filled(a, sample, true);
+    picks[4] = false; // "+3a" is left out
+    const old: PartialFile = .{ .path = "f", .hunks = sample, .picks = picks, .default = true };
+    // A line was added above: the hunk starts one line later, and has one more added line.
+    const moved: []const t.DiffHunk = &.{.{
+        .header = "",
+        .oldStart = 1,
+        .oldLines = 1,
+        .newStart = 1,
+        .newLines = 3,
+        .lines = &.{
+            .{ .kind = .added, .newLine = 1, .text = "zero" },
+            .{ .kind = .context, .oldLine = 1, .newLine = 2, .text = "one" },
+            .{ .kind = .added, .newLine = 3, .text = "3a" },
+        },
+    }};
+    const again = rekeyed(a, old, moved);
+    try expect(again[0]); // new: the default
+    try expect(!again[2]); // still left out
+}
+
+test "a patch for the index keeps the old side, and one for a discard the new side" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const picks = filled(a, sample, false);
+    picks[4] = true; // "+3a"
+    picks[7] = true; // "-ten"
+    const staged = stagePatch(a, sample, picks);
+    try expectEqual(2, staged.len);
+    try expectEqualStrings("@@ -1,4 +1,5 @@", staged[0].header);
+    // "-two" stays as context, "+2" is left out.
+    try expectEqual(.context, staged[0].lines[1].kind);
+    try expectEqualStrings("two", staged[0].lines[1].text);
+    try expectEqual(5, staged[0].lines.len);
+    // After a line was added, the second hunk starts one line later in the new file.
+    try expectEqualStrings("@@ -9,2 +10,1 @@", staged[1].header);
+
+    const discarded = discardPatch(a, sample, picks);
+    try expectEqual(2, discarded.len);
+    // "+2" stays as context, "-two" is left out: the old side is the file after the discard.
+    try expectEqualStrings("@@ -1,4 +1,5 @@", discarded[0].header);
+    try expectEqualStrings("2", discarded[0].lines[1].text);
+    try expectEqualStrings("@@ -9,2 +10,1 @@", discarded[1].header);
+
+    // A hunk without a picked line is left out.
+    @memset(picks, false);
+    picks[7] = true;
+    try expectEqual(1, stagePatch(a, sample, picks).len);
+    try expectEqualStrings("@@ -9,2 +9,1 @@", stagePatch(a, sample, picks)[0].header);
+}
+
+test "a last line without a break that lines follow on the other side gets its break there" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // "a\nb" became "a\nb\nc": git removes "b" without its break, and adds "b" and "c".
+    const hunks: []const t.DiffHunk = &.{.{
+        .header = "",
+        .oldStart = 1,
+        .oldLines = 2,
+        .newStart = 1,
+        .newLines = 3,
+        .lines = &.{
+            .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "a" },
+            .{ .kind = .removed, .oldLine = 2, .text = "b", .noNewline = true },
+            .{ .kind = .added, .newLine = 2, .text = "b" },
+            .{ .kind = .added, .newLine = 3, .text = "c", .noNewline = true },
+        },
+    }};
+    const picks: []const bool = &.{ false, false, false, true }; // "+c" alone
+    const staged = stagePatch(a, hunks, picks);
+    const lines = staged[0].lines;
+    try expectEqual(4, lines.len);
+    try expectEqual(.{ .removed, true }, .{ lines[1].kind, lines[1].noNewline });
+    try expectEqual(.{ .added, false }, .{ lines[2].kind, lines[2].noNewline });
+    try expectEqual(.{ .added, true }, .{ lines[3].kind, lines[3].noNewline });
+    try expectEqualStrings("@@ -1,2 +1,3 @@", staged[0].header);
+}
+
+test "the patch of a new file starts after nothing" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const hunks: []const t.DiffHunk = &.{.{
+        .header = "@@ -0,0 +1,3 @@",
+        .oldStart = 0,
+        .oldLines = 0,
+        .newStart = 1,
+        .newLines = 3,
+        .lines = &.{
+            .{ .kind = .added, .newLine = 1, .text = "x" },
+            .{ .kind = .added, .newLine = 2, .text = "y" },
+            .{ .kind = .added, .newLine = 3, .text = "z" },
+        },
+    }};
+    const picks: []const bool = &.{ true, false, true };
+    try expectEqualStrings("@@ -0,0 +1,2 @@", stagePatch(a, hunks, picks)[0].header);
+    // Taking "x" and "z" back out of the working tree leaves "y".
+    try expectEqualStrings("@@ -1,1 +1,3 @@", discardPatch(a, hunks, picks)[0].header);
+    try expectEqual(null, pickedRows(a, hunks, 1, 1, false)); // the header alone
+    const rows = pickedRows(a, hunks, 2, 3, false).?;
+    try expect(rows[0] and rows[1] and !rows[2]);
+    const whole = pickedRows(a, hunks, 3, 3, true).?;
+    try expect(whole[0] and whole[1] and whole[2]);
+}

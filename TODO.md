@@ -6,8 +6,7 @@ below them.
 ## GitDesk app core
 
 - [ ] **Model what the views still show nothing of.** These views have a view model with a
-  `notice` only: the worktree list and the About dialog. Including single lines and hunks in a
-  commit changes nothing in the model. `Op.CheckForUpdates` returns nothing.
+  `notice` only: the worktree list and the About dialog. `Op.CheckForUpdates` returns nothing.
 - [ ] **No clock.** A commit's time is a date in the author's zone, not how long ago, and the
   remote's button has no "Last fetched".
 - [ ] **Words without a model.** *Update from {default}* of the Branch menu names the default
@@ -69,7 +68,9 @@ below them.
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
 - [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, reaches every
-  point but the two no round can reach (1412 of 1414) in 4000 rounds of 80 messages. Of the
+  point but three (1418 of 1421) in 4000 rounds of 80 messages: the two no round can reach,
+  and viewing the conflicts from the menu of the diff's gutter, which needs a change from
+  outside while the menu is open. Of the
   seeds 1 to 40, five miss one point: an amend that ends, a reset to a commit, or
   `Form.Invalid` of a commit under its confirmation.
   Which of them a round reaches changes with any change to the app core,
@@ -133,7 +134,19 @@ below them.
 - [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
   when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
   operation.
-- [ ] **Discarding.** Single lines and hunks can't be discarded (`Git.Failed`). What is discarded
+- [ ] **Picked lines**
+  ([ADR 0113](docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)):
+  - a line that isn't UTF-8 has its bytes replaced in the diff, so a patch of it doesn't apply
+  - a commit takes the lines as their diff was last read: the patch fails if the last commit
+    or the file's lines changed since
+  - while white space is hidden, no line can be picked: hidden white space is in no request
+  - a discard confirmed in its dialog names rows of the diff shown when it is confirmed
+  - a new file whose patch fails keeps its intent-to-add entry until the commit's
+    `Git.ResetIndex`
+  - the fake git can't tell two patches of the same lines apart; git refuses the second
+  - the path of the patch file and the quoting of paths are not run on Windows
+  - `FileChange.included` says what `inclusion` says, for a shell that reads no `inclusion`
+- [ ] **Discarding.** What is discarded
   is gone, not moved to the trash, and `Op.RemoveRepository` fails if it is asked to move the
   folder there: the trash is the platform's.
 - [ ] **Settings are not kept.** The prompts and the branch-switch behavior come from a `notify`
@@ -183,7 +196,9 @@ below them.
   a branch to cherry-pick, since the list of branches is a menu; a drop below the last loaded
   row has no target (`DropTarget.commitList` names the commit that becomes the parent); and
   the mark of a merge has no help, for which the core has no words.
-- [ ] **The changes view.** No filter and no including of lines or hunks.
+- [ ] **The changes view.** No filter and no including or discarding of lines or hunks: it
+  draws neither `FileChange.inclusion`, `DiffView.selectable` nor a row's `inclusion` and
+  `toggles` ([ADR 0112](docs/adr/0112-the-next-commit-includes-lines-of-a-file.md)).
   - the filter is the shell's (`docs/architecture.md`, section 4), and
     `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether
     the filter text moves with the checkboxes, how the options combine, whether

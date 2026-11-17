@@ -46,7 +46,7 @@ branches, merging, rebasing and their conflicts, the stash, and fetch, pull and 
 further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 61 operations,
-  56 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
+  57 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
   library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
@@ -100,8 +100,8 @@ further along than the shell.
 - **The executors** (`src/exec/`) run real git, one effect each:
   the app's saved state, the identity in git's global config, the status of a repository, the
   top of a working tree, a new repository, a clone, the remote's URL, a file of the working tree, the diff of a file with
-  its lines, expanded hunk by hunk, the pages of the history, the index, a commit, throwing
-  changes away, undoing a commit, fetch, pull and push with progress and cancelling, making,
+  its lines, expanded hunk by hunk, the pages of the history, the index, a commit of whole files and of
+  picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and push with progress and cancelling, making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
   squashing commits, adding and removing a worktree, stashing, restoring and dropping

@@ -50,6 +50,7 @@ pub const machine: uim.Machine = .{
             .state(.@"selection.diffCanExpand"),
         } },
         .{ .name = .diffShown, .reads = &.{ .view, .state(.@"selection.diffOf") } },
+        .{ .name = .diffSelectable, .reads = &.{ .view, .state(.@"selection.diffSelectable") } },
         .{ .name = .canCommit, .reads = &.{
             .state(.@"repo.amending"),
             .state(.@"repo.hasIncludedChanges"),
@@ -258,22 +259,24 @@ pub const machine: uim.Machine = .{
                     .when = .diffCanExpand,
                     .payload = t.ExpandDiff,
                 },
+                // Rows of the diff, the first being 1, or a hunk by its index
+                // (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
                 .{
                     .name = .@"diff.line.toggleInclude",
                     .do = .to(.@"Op.UpdatePartialSelection"),
-                    .when = .diffShown,
+                    .when = .diffSelectable,
                     .payload = t.LineRange,
                 },
                 .{
                     .name = .@"diff.hunk.toggleInclude",
                     .do = .to(.@"Op.UpdatePartialSelection"),
-                    .when = .diffShown,
+                    .when = .diffSelectable,
                     .payload = t.Hunk,
                 },
                 .{
                     .name = .@"diff.gutter.contextMenu",
                     .do = .to(.DiffGutterContextMenu),
-                    .when = .diffShown,
+                    .when = .diffSelectable,
                     .payload = t.LineRange,
                 },
                 .{ .name = .@"diff.text.contextMenu", .do = .to(.DiffTextContextMenu), .when = .diffShown },
@@ -474,7 +477,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Right-click in the gutter of a working-tree diff (params: path, from, to).
+        // Right-click in the gutter of a working-tree diff (params: path, and the rows from, to).
         .{
             .name = .DiffGutterContextMenu,
             .kind = .menu,
@@ -864,7 +867,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"error.openInTerminal", .do = .to(.@"Op.OpenExternal") },
             },
         },
-        // Confirm discarding file/line/hunk changes (moved to Trash).
+        // Confirm discarding the changes of a file, of lines or of a hunk.
         .{
             .name = .ConfirmDiscardChangesDialog,
             .kind = .dialog,
@@ -1482,7 +1485,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Op.SetCommitOption", .then = .back, .mode = .concurrent, .params = t.SetCommitOptionParams },
         // Choose the strategy for the compare-view merge button.
         .{ .name = .@"Op.SetMergeStrategy", .then = .back, .mode = .concurrent, .params = t.SetMergeStrategyParams },
-        // Discard file/line/hunk changes, or all changes (to Trash).
+        // Discard the changes of a file, of some of its lines, or all changes.
         .{
             .name = .@"Op.DiscardChanges",
             .effects = &.{
@@ -1490,6 +1493,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Clean",
                 .@"Git.ResetIndex",
                 .@"Git.RestoreFile",
+                .@"Git.Apply",
                 .@"Git.Status",
                 .@"Git.Diff",
             },
@@ -1509,10 +1513,12 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // git commit with summary, description, co-author trailers and commit options.
+        // git commit with summary, description, co-author trailers and commit options: the files
+        // included whole, then the lines of those included in part. A command that fails sets
+        // the index back before the status is read (ADR 0113).
         .{
             .name = .@"Op.Commit",
-            .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" },
+            .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Apply", .@"Git.Commit", .@"Git.Status" },
             .then = .back,
             // A message that is not valid any more is found only once the confirmation about the
             // changes the filter hides is confirmed: it closes over the message (ADR 0093).
@@ -1524,7 +1530,7 @@ pub const machine: uim.Machine = .{
         // git commit --amend.
         .{
             .name = .@"Op.AmendCommit",
-            .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" },
+            .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Apply", .@"Git.Commit", .@"Git.Status" },
             .then = .back,
             .request = t.CommitRequest,
             .keeps = Kept,
@@ -1677,6 +1683,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"File.AppendLine", .request = t.FileLine },
         .{ .name = .@"Git.ResetIndex", .request = t.MaybePath },
         .{ .name = .@"Git.Add", .request = t.Paths },
+        .{ .name = .@"Git.Apply", .request = t.Patch },
         .{ .name = .@"Git.Commit", .request = t.CommitMessage },
         .{ .name = .@"Git.ResetHard" },
         .{ .name = .@"Git.Clean", .request = t.MaybePath },
@@ -1864,6 +1871,12 @@ pub const conditions = struct {
     /// The diff of a file is shown in this view, the one of the file's kind.
     pub fn diffShown(view: View, of: ?t.FileOf) bool {
         return showsDiffOf(view, of orelse return false);
+    }
+
+    /// The lines of the diff of a change can be picked, and the changes view shows it
+    /// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    pub fn diffSelectable(view: View, selectable: bool) bool {
+        return selectable and view == .ChangesView;
     }
 
     /// There is something to commit, and no file is conflicted: git commits no index that holds

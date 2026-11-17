@@ -219,6 +219,90 @@ pub fn add(work: *Work, paths: []const []const u8) !void {
     _ = try work.run.out(args.items);
 }
 
+/// The file of the git folder a patch is written to for `git apply`. The calls of a repository
+/// that change it run one at a time, so one name serves them all.
+const patch_file = "GITDESK_PATCH";
+
+/// Applies the patch of picked lines `request` names: to the index, the lines a commit takes,
+/// or taken back out of the working tree, the lines a discard throws away
+/// (docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md). A file git
+/// doesn't track is added to the index as one it is to track first, with no lines, so that its
+/// lines are added as those of any file. git applies the whole patch or none of it, and refuses
+/// one whose lines are not those of the file any more.
+pub fn apply(work: *Work, request: t.Patch) !void {
+    try work.inSubject();
+    const r = &work.run;
+    const a = work.arena;
+    if (request.files.len == 0) return r.fail("the patch names no file", .{});
+
+    var text: std.Io.Writer.Allocating = .init(a);
+    for (request.files) |file| try writePatch(&text.writer, file);
+
+    // git names it from the top of the working tree, or absolute in the folder of a linked worktree.
+    const named = try r.line(&.{ "rev-parse", "--git-path", patch_file });
+    const where = if (std.fs.path.isAbsolute(named)) named else try std.fs.path.join(a, &.{ work.repository.?, named });
+    const cwd = Io.Dir.cwd();
+    cwd.writeFile(work.io, .{ .sub_path = where, .data = text.written() }) catch |e|
+        return r.fail("the patch can't be written to {s}: {t}", .{ where, e });
+    defer cwd.deleteFile(work.io, where) catch {};
+
+    switch (request.action) {
+        .stage => {
+            var args: std.ArrayList([]const u8) = .empty;
+            try args.appendSlice(a, &.{ literal, "add", "--intent-to-add", "--" });
+            for (request.files) |file| try args.append(a, file.path);
+            _ = try r.out(args.items);
+            _ = try r.out(&.{ "apply", "--cached", "--whitespace=nowarn", "--", where });
+        },
+        .discard => _ = try r.out(&.{ "apply", "--reverse", "--whitespace=nowarn", "--", where }),
+    }
+}
+
+/// Writes the patch of `file`: its headers, which name it on both sides, and its hunks.
+fn writePatch(w: *std.Io.Writer, file: t.FilePatch) !void {
+    try w.writeAll("diff --git ");
+    try quoted(w, "a/", file.path);
+    try w.writeByte(' ');
+    try quoted(w, "b/", file.path);
+    try w.writeAll("\n--- ");
+    try quoted(w, "a/", file.path);
+    try w.writeAll("\n+++ ");
+    try quoted(w, "b/", file.path);
+    try w.writeByte('\n');
+    for (file.hunks) |hunk| {
+        try w.print("@@ -{d},{d} +{d},{d} @@\n", .{ hunk.oldStart, hunk.oldLines, hunk.newStart, hunk.newLines });
+        for (hunk.lines) |line| {
+            try w.writeByte(switch (line.kind) {
+                .context => ' ',
+                .added => '+',
+                .removed => '-',
+            });
+            try w.writeAll(line.text);
+            try w.writeByte('\n');
+            if (line.noNewline) try w.writeAll("\\ No newline at end of file\n");
+        }
+    }
+}
+
+/// `prefix` and `path` as git reads a quoted name of a patch: in double quotes, with a backslash
+/// before a quote and a backslash, and an escape for a control character. Any other byte is
+/// itself, so a path is taken as it is.
+fn quoted(w: *std.Io.Writer, prefix: []const u8, path: []const u8) !void {
+    try w.writeByte('"');
+    try w.writeAll(prefix);
+    for (path) |c| switch (c) {
+        '"', '\\' => {
+            try w.writeByte('\\');
+            try w.writeByte(c);
+        },
+        '\n' => try w.writeAll("\\n"),
+        '\t' => try w.writeAll("\\t"),
+        0...8, 11...31, 127 => try w.print("\\{o:0>3}", .{c}),
+        else => try w.writeByte(c),
+    };
+    try w.writeByte('"');
+}
+
 /// Commits the index with the message, or replaces the last commit with it.
 pub fn commit(work: *Work, request: t.CommitMessage) !void {
     try work.inSubject();

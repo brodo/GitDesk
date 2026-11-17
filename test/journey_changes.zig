@@ -942,9 +942,13 @@ test "a failed step is followed by the status it left, and then the operation fa
     j.send(.@"commit.submit", .{});
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
-    // A hook refuses the commit; the files were added all the same.
-    try j.failWith(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the hook said no" }, j.status(.{}));
-    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
+    // A hook refuses the commit: the index is set back before the status is read, and holds
+    // nothing of the commit.
+    try j.fail(.@"Op.Commit", .{ .name = .@"Git.Failed", .cause = "the hook said no" });
+    try expectEqual(null, (try j.step(.@"Op.Commit", .@"Git.ResetIndex")).path);
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.ResetIndex", .@"Git.Status" });
     try j.expectStack(&.{ .ChangesView, .ErrorDialog });
     try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
     try expectEqualStrings("the hook said no", (try j.shown()).@"error".?.cause);
@@ -1035,37 +1039,373 @@ test "a payload that holds what its type can't rule out fails the operation" {
     try expectEqual(null, j.state().selection.file);
 }
 
-test "a discard says how much it throws away" {
+/// The diff of `app.js` as the journeys of picked lines read it: two hunks, with the rows
+/// 1 header, 2 context, 3 removed, 4 added, 5 added, 6 context, then 7 header, 8 context and
+/// 9 removed.
+const picked_diff: t.LoadedDiff = .{
+    .path = "app.js",
+    .canExpand = true,
+    .hunks = &.{
+        .{ .header = "@@ -1,3 +1,4 @@", .oldStart = 1, .oldLines = 3, .newStart = 1, .newLines = 4, .lines = &.{
+            .{ .kind = .context, .oldLine = 1, .newLine = 1, .text = "one" },
+            .{ .kind = .removed, .oldLine = 2, .text = "two" },
+            .{ .kind = .added, .newLine = 2, .text = "2" },
+            .{ .kind = .added, .newLine = 3, .text = "2a" },
+            .{ .kind = .context, .oldLine = 3, .newLine = 4, .text = "three" },
+        } },
+        .{ .header = "@@ -9,2 +10,1 @@", .oldStart = 9, .oldLines = 2, .newStart = 10, .newLines = 1, .lines = &.{
+            .{ .kind = .context, .oldLine = 9, .newLine = 10, .text = "nine" },
+            .{ .kind = .removed, .oldLine = 10, .text = "ten" },
+        } },
+    },
+};
+
+/// The rows of the diff the changes view shows.
+fn rowsShown(j: *Journey) ![]const t.DiffRow {
+    return (try linesOf((try j.shown()).view_model.ChangesView)).lines.items;
+}
+
+/// How much of `path` the next commit includes, as its row in the list says.
+fn inclusionOf(j: *Journey, path: []const u8) !t.Inclusion {
+    for ((try j.shown()).view_model.ChangesView.files.?) |file| {
+        if (std.mem.eql(u8, file.path, path)) return file.inclusion;
+    }
+    return error.TestFileNotListed;
+}
+
+test "a click in the gutter leaves a line out, and the hunk, the file and all files say some" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try showDiff(j, diffOf("app.js", true));
-    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 5 });
+    try showDiff(j, picked_diff);
+    try expect(j.state().selection.diffSelectable);
+    try expect((try linesOf((try j.shown()).view_model.ChangesView)).selectable);
+    var rows = try rowsShown(j);
+    // Every changed line is included, a line of context says nothing, and each toggles but context.
+    try expectEqual(.{ .all, true }, .{ rows[0].inclusion.?, rows[0].toggles });
+    try expectEqual(.{ null, false }, .{ rows[1].inclusion, rows[1].toggles });
+    try expectEqual(.{ .all, true }, .{ rows[2].inclusion.?, rows[2].toggles });
+    try expect(try j.can(.@"diff.line.toggleInclude"));
+
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 }); // "+2"
+    try expectEqual(0, j.unresolved()); // it needs no request
+    rows = try rowsShown(j);
+    try expectEqual(.none, rows[3].inclusion.?);
+    try expectEqual(.all, rows[4].inclusion.?);
+    try expectEqual(.some, rows[0].inclusion.?); // the hunk
+    try expectEqual(.all, rows[6].inclusion.?); // the other hunk
+    try expectEqual(.some, try inclusionOf(j, "app.js"));
+    try expectEqual(.all, try inclusionOf(j, "notes.txt"));
+    const model = (try j.shown()).view_model.ChangesView;
+    try expect(model.files.?[0].included); // some of it
+    try expectEqual(.mixed, model.includeAll);
+    try expectEqualStrings("Commit 2 files to main", model.commitButton);
+    // The window `slice` reads says the same.
+    const window = j.rt.slice(j.arena.allocator(), .diffLines, 3, 1, null).?;
+    try expectEqual(.none, window[0].diffLines.inclusion.?);
+
+    // Clicked again, the file is included whole.
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 });
+    try expectEqual(.all, try inclusionOf(j, "app.js"));
+    try expectEqual(.on, (try j.shown()).view_model.ChangesView.includeAll);
+    try expectEqual(0, j.app.partialFiles().len);
+}
+
+test "a hunk toggles whole, a drag follows its first changed line, and a checkbox includes the file whole" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    j.send(.@"diff.hunk.toggleInclude", .{ .path = "app.js", .hunk = 1 });
+    var rows = try rowsShown(j);
+    try expectEqual(.none, rows[6].inclusion.?);
+    try expectEqual(.none, rows[8].inclusion.?);
+    try expectEqual(.all, rows[0].inclusion.?);
+    // A drag over the rows 2 to 4 starts at "-two", which is included: it leaves out both lines.
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 2, .to = 4 });
+    rows = try rowsShown(j);
+    try expectEqual(.{ Inclusion.none, Inclusion.none, Inclusion.all }, .{
+        rows[2].inclusion.?, rows[3].inclusion.?, rows[4].inclusion.?,
+    });
+    // A hunk with some lines included is included whole by a click.
+    j.send(.@"diff.hunk.toggleInclude", .{ .path = "app.js", .hunk = 0 });
+    try expectEqual(.all, (try rowsShown(j))[0].inclusion.?);
+    try expectEqual(.some, try inclusionOf(j, "app.js"));
+
+    // The file's checkbox: some lines, then all of them, then none.
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
+    try expectEqual(.all, try inclusionOf(j, "app.js"));
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
+    try expectEqual(.none, try inclusionOf(j, "app.js"));
+    try expectEqual(.none, (try rowsShown(j))[2].inclusion.?);
+    // A line of a file left out is the one the next commit includes of it.
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 9, .to = 9 });
+    try expectEqual(.some, try inclusionOf(j, "app.js"));
+    rows = try rowsShown(j);
+    try expectEqual(.{ Inclusion.none, Inclusion.all }, .{ rows[2].inclusion.?, rows[8].inclusion.? });
+    // Including all files includes each whole.
+    j.send(.@"changes.includeAll.toggle", {});
+    try expectEqual(.all, try inclusionOf(j, "app.js"));
+    try expectEqual(.on, (try j.shown()).view_model.ChangesView.includeAll);
+}
+
+const Inclusion = t.Inclusion;
+
+test "a toggle of lines of a file whose diff is not shown, or of rows it hasn't, is refused" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    const refused = struct {
+        fn by(at: *Journey, cause: []const u8) !void {
+            try at.expectStack(&.{ .ChangesView, .ErrorDialog });
+            const err = (try at.shown()).@"error".?;
+            try expectEqual(.@"Input.Invalid", err.name);
+            try expectEqualStrings(cause, err.cause);
+            at.send(.@"dialog.submit", {});
+        }
+    }.by;
+    j.send(.@"diff.line.toggleInclude", .{ .path = "notes.txt", .from = 1, .to = 2 });
+    try refused(j, "the lines of the file are not shown");
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 9, .to = 10 });
+    try refused(j, "the diff has no such rows");
+    j.send(.@"diff.hunk.toggleInclude", .{ .path = "app.js", .hunk = 2 });
+    try refused(j, "the diff has no such hunk");
+    try expectEqual(.all, try inclusionOf(j, "app.js"));
+}
+
+test "a commit adds the files included whole, then applies the lines of one included in part" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 }); // "+2" stays out
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" }); // another diff: the lines stay picked
+    try showDiff(j, diffOf("notes.txt", false));
+    try expectEqual(.some, try inclusionOf(j, "app.js"));
+
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Part of app.js" } });
+    j.send(.@"commit.submit", .{});
+    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
+    try expectEqual(1, request.paths.len);
+    try expectEqualStrings("notes.txt", request.paths[0]);
+    try expectEqual(1, request.lines.len);
+    try expectEqualStrings("app.js", request.lines[0].path);
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    const patch = try j.step(.@"Op.Commit", .@"Git.Apply");
+    try expectEqual(.stage, patch.action);
+    const hunks = patch.files[0].hunks;
+    try expectEqual(2, hunks.len);
+    // "+2" is left out: the hunk has one added line, and the second starts as many lines later.
+    try expectEqualStrings("@@ -1,3 +1,3 @@", hunks[0].header);
+    try expectEqual(4, hunks[0].lines.len);
+    try expectEqualStrings("2a", hunks[0].lines[2].text);
+    try expectEqualStrings("@@ -9,2 +9,1 @@", hunks[1].header);
+    try j.answer(.@"Op.Commit", .{ .@"Git.Apply" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
+    // The line left out is still a change of the file.
+    try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{
+        .ahead = 1,
+        .changes = &.{.{ .path = "app.js", .kind = .modified }},
+        .commits = &.{.{ .sha = "c3", .summary = "Part of app.js", .pushed = false, .tags = &.{} }},
+    }) });
+    try j.expectSteps(&.{
+        .@"Git.Diff",       .@"Git.Status", .@"Git.Diff",  .@"Git.Status",
+        .@"Git.ResetIndex", .@"Git.Add",    .@"Git.Apply", .@"Git.Commit",
+        .@"Git.Status",
+    });
+    try expectEqual(.all, try inclusionOf(j, "app.js")); // what is left is included whole
+}
+
+test "an amend takes picked lines too, and a failed apply sets the index back" {
+    const head: t.CommitInfo = .{ .sha = "c3", .summary = "Add notes", .pushed = false, .tags = &.{} };
+    const one_file: journey.Over = .{
+        .ahead = 1,
+        .changes = &.{.{ .path = "app.js", .kind = .modified }},
+        .commits = &.{head},
+        .totalCommits = 1,
+    };
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(one_file) });
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = picked_diff });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(one_file) });
+    j.send(.@"diff.hunk.toggleInclude", .{ .path = "app.js", .hunk = 0 });
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .signedOffBy });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.amend", {});
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"commit.submit", .{});
+    const request = (try j.request(.@"Op.AmendCommit")).request.@"Op.AmendCommit";
+    try expectEqual(0, request.paths.len);
+    try expectEqual(1, request.lines[0].hunks.len); // the second hunk alone
+    try expectEqual(1, request.options.len);
+    try j.answer(.@"Op.AmendCommit", .{ .@"Git.ResetIndex" = {} });
+    // git refuses the patch: the last commit changed since the diff was read.
+    try j.fail(.@"Op.AmendCommit", .{ .name = .@"Git.Failed", .cause = "error: app.js: patch does not apply" });
+    _ = try j.step(.@"Op.AmendCommit", .@"Git.ResetIndex");
+    try j.answer(.@"Op.AmendCommit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.AmendCommit", .{ .@"Git.Status" = j.status(one_file) });
+    try j.expectSteps(&.{
+        .@"Git.Diff",  .@"Git.Status",     .@"Git.ResetIndex",
+        .@"Git.Apply", .@"Git.ResetIndex", .@"Git.Status",
+    });
+    try expectEqualStrings("error: app.js: patch does not apply", (try j.shown()).@"error".?.cause);
+    j.send(.@"dialog.submit", {});
+    try expectEqual(.some, try inclusionOf(j, "app.js")); // the lines stay picked
+    try expect(j.state().repo.amending);
+}
+
+test "a diff read again keeps what each line was, and a file that is no change forgets it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 5, .to = 5 }); // "+2a" stays out
+    // Read again, the file has a new line before the others, which moved down a line.
+    j.send(.@"app.activated", {});
+    try refreshWith(j, j.status(.{}), .{ .path = "app.js", .canExpand = true, .hunks = &.{.{
+        .header = "@@ -1,3 +1,5 @@",
+        .oldStart = 1,
+        .oldLines = 3,
+        .newStart = 1,
+        .newLines = 5,
+        .lines = &.{
+            .{ .kind = .added, .newLine = 1, .text = "zero" },
+            .{ .kind = .context, .oldLine = 1, .newLine = 2, .text = "one" },
+            .{ .kind = .removed, .oldLine = 2, .text = "two" },
+            .{ .kind = .added, .newLine = 3, .text = "2" },
+            .{ .kind = .added, .newLine = 4, .text = "2a" },
+            .{ .kind = .context, .oldLine = 3, .newLine = 5, .text = "three" },
+        },
+    }} });
+    const rows = try rowsShown(j);
+    try expectEqual(.all, rows[1].inclusion.?); // "+zero" is new, and included
+    try expectEqual(.none, rows[5].inclusion.?); // "+2a" stays out
+    try expectEqual(.some, try inclusionOf(j, "app.js"));
+
+    // The file is no change any more: when it is one again, it is included whole.
+    j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .new }} }) });
+    j.notify(.{ .status = j.status(.{}) });
+    try expectEqual(.all, try inclusionOf(j, "app.js"));
+}
+
+test "no line is picked in a deleted or conflicted file, while an operation waits, or with white space hidden" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 });
+    try expectEqual(.some, try inclusionOf(j, "app.js"));
+
+    // A merge waits: the file is included whole, and its lines can't be picked.
+    j.notify(.{ .status = j.status(.{ .operation = .merge }) });
+    try expectEqual(.all, try inclusionOf(j, "app.js"));
+    try expect(!j.state().selection.diffSelectable);
+    try expect(!try j.can(.@"diff.line.toggleInclude"));
+    try expect(!try j.can(.@"diff.gutter.contextMenu"));
+    try expect(!(try rowsShown(j))[2].toggles);
+    try expectEqual(.all, (try rowsShown(j))[2].inclusion.?); // it still says what is included
+    try expect(!(try linesOf((try j.shown()).view_model.ChangesView)).selectable);
+
+    // Conflicted, or deleted.
+    j.notify(.{ .status = j.status(.{ .operation = .conflictsLeft, .conflicts = &.{"app.js"} }) });
+    try expect(!j.state().selection.diffSelectable);
+    j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .deleted }} }) });
+    try expect(!j.state().selection.diffSelectable);
+    j.notify(.{ .status = j.status(.{}) });
+    try expect(j.state().selection.diffSelectable);
+
+    // White space hidden.
+    j.send(.@"diffSettings.open", {});
+    j.send(.@"diffSettings.hideWhitespace.toggle", {});
+    try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
+    j.send(.@"diffSettings.close", {});
+    try expect(!j.state().selection.diffSelectable);
+    try expect(!try j.can(.@"diff.hunk.toggleInclude"));
+}
+
+test "a discard of lines takes their patch back out of the working tree, and of all of them the file" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
     j.send(.@"diff.line.discard", {});
-    // Single lines and hunks can't be thrown away yet: the call fails before any step.
+    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
+    try expectEqualStrings(
+        "Are you sure you want to discard 2 changed lines of app.js?",
+        (try j.shown()).view_model.ConfirmDiscardChangesDialog.confirmation.message,
+    );
+    j.send(.@"dialog.submit", {});
+    const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".lines;
+    try expectEqualStrings("app.js", discard.path);
+    // "+2a" and the second hunk stay: the old side of the patch is the file after the discard.
+    try expectEqual(1, discard.hunks.len);
+    try expectEqualStrings("@@ -1,4 +1,4 @@", discard.hunks[0].header);
+    try expectEqual(.context, discard.hunks[0].lines[3].kind); // "2a"
+    const patch = try j.step(.@"Op.DiscardChanges", .@"Git.Apply");
+    try expectEqual(.discard, patch.action);
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Apply" = {} });
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Diff" = picked_diff });
+    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Apply", .@"Git.Status", .@"Git.Diff" });
+    try j.expectStack(&.{.ChangesView});
+
+    // The hunk at a row: the second.
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 8, .to = 8 });
+    j.send(.@"diff.hunk.discard", {});
+    try expectEqualStrings(
+        "Are you sure you want to discard the changes of the hunk at line 10 of app.js?",
+        (try j.shown()).view_model.ConfirmDiscardChangesDialog.confirmation.message,
+    );
+    j.send(.@"dialog.submit", {});
+    const hunk = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".lines;
+    // The first hunk stays in the working tree: the file after the discard has its lines too.
+    try expectEqualStrings("@@ -10,2 +10,1 @@", hunk.hunks[0].header);
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Apply" = {} });
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.DiscardChanges", .{ .@"Git.Diff" = picked_diff });
+
+    // Every changed line of the file: the file is discarded whole. Rows of context alone pick
+    // nothing, which the call refuses.
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 1, .to = 9 });
+    j.send(.@"diff.line.discard", {});
+    j.send(.@"dialog.submit", {});
+    try expect((try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".file.committed);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .new }} }));
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try showDiff(j, diffOf("notes.txt", false));
+    try expect(!try j.can(.@"diff.gutter.contextMenu")); // no changed line to pick
+}
+
+test "a discard of rows without a changed line is refused" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, picked_diff);
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 1, .to = 2 });
+    j.send(.@"diff.line.discard", {});
     j.send(.@"dialog.submit", {});
     try expectEqual(0, j.unresolved());
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog, .ErrorDialog });
-    try expectEqualStrings("discarding single lines of a file is not implemented", (try j.shown()).@"error".?.cause);
-    j.send(.@"dialog.submit", {});
-    j.send(.@"dialog.cancel", {});
+    try expectEqualStrings("no changed line is picked", (try j.shown()).@"error".?.cause);
+}
 
-    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 5 });
-    j.send(.@"diff.hunk.discard", {});
-    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
-    j.send(.@"dialog.submit", {});
-    try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog, .ErrorDialog });
-    j.send(.@"dialog.submit", {});
-    j.send(.@"dialog.cancel", {});
-
-    // All of them: the index and the tracked files, then the files git doesn't track.
+test "discarding all changes sets back the index and the tracked files, then deletes the untracked ones" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
     j.send(.@"changes.discardAll", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardAllChangesDialog });
     j.send(.@"dialog.submit", {});
     const discard = (try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges";
     try expectEqual(.all, discard);
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{} }));
-    try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.ResetHard", .@"Git.Clean", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.ResetHard", .@"Git.Clean", .@"Git.Status" });
 }
 
 test "ignoring a file or its extension sends the line for .gitignore" {

@@ -13,9 +13,11 @@ a commit's file said none.
   (`working`, `commit`, `stash`), null while no file's diff is, as when the diff of commits
   without a file shows their files. `selection.diffCanExpand` holds only while it is set.
 - **A diff's conditions read the view.** `diffShown` holds in the main view of the diff's kind
-  (`showsDiffOf`): the changes view offers including a line or a hunk, the menu of the gutter,
-  the menu over the text and the diff settings only for a change of the working tree, and the
-  history the menu over the text and the settings only for a file of the selected commits.
+  (`showsDiffOf`): the changes view offers the menu over the text and the diff settings only for
+  a change of the working tree, and the history the menu over the text and the settings only for
+  a file of the selected commits. Including a line or a hunk and the menu of the gutter are
+  offered by `diffSelectable`, in the changes view while the lines of the change shown can be
+  picked ([ADR 0112](0112-the-next-commit-includes-lines-of-a-file.md)).
   `diffCanExpand` holds in that view, and in the menu over the text it opens, while the diff
   has lines of its file it doesn't show.
 - **The stash view expands nothing.** It offers no `diff.expand`, and its `DiffView.canExpand`

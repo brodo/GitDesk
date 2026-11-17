@@ -225,16 +225,34 @@ test "every confirmation says what it asks, names what it acts on and whether it
     };
     const j = try Journey.start(.{});
     defer j.destroy();
+    // The diff of app.js, whose rows the gutter names: a header, then a line of context and
+    // three changed lines.
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false, .hunks = &.{.{
+        .header = "@@ -4,3 +4,4 @@",
+        .oldStart = 4,
+        .oldLines = 3,
+        .newStart = 4,
+        .newLines = 4,
+        .lines = &.{
+            .{ .kind = .context, .oldLine = 4, .newLine = 4, .text = "a" },
+            .{ .kind = .removed, .oldLine = 5, .text = "b" },
+            .{ .kind = .added, .newLine = 5, .text = "B" },
+            .{ .kind = .added, .newLine = 6, .text = "C" },
+            .{ .kind = .context, .oldLine = 6, .newLine = 7, .text = "d" },
+        },
+    }} } });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .commits = tagged }) });
     j.notify(.{ .status = j.status(.{ .commits = tagged, .operation = .merge }) });
     const discard = "Are you sure you want to discard ";
-    const lines: t.DiscardParams = .{ .path = "app.js", .from = 3, .to = 5 };
+    const lines: t.DiscardParams = .{ .path = "app.js", .from = 2, .to = 5 };
     const table = .{
         .{ .ConfirmDiscardChangesDialog, asks(.ConfirmDiscardChangesDialog, .{ .path = "app.js" }, .{
             "Discard Changes", discard ++ "all changes to app.js?", "Discard Changes",
         }, true) },
         .{ .ConfirmDiscardChangesDialog, asks(.ConfirmDiscardChangesDialog, lines, .{
             "Discard Changes",
-            discard ++ "the changes to lines 3\u{2013}5 of app.js?",
+            discard ++ "3 changed lines of app.js?",
             "Discard Changes",
         }, true) },
         .{ .ConfirmDiscardChangesDialog, asks(.ConfirmDiscardChangesDialog, .{

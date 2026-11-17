@@ -146,7 +146,7 @@ test "every effect has the types of its executor, every operation lists effects,
     // A commit asks for the effects of its git commands and the status after them.
     try std.testing.expectEqualSlices(
         []const u8,
-        &.{ "Git.ResetIndex", "Git.Add", "Git.Commit", "Git.Status" },
+        &.{ "Git.ResetIndex", "Git.Add", "Git.Apply", "Git.Commit", "Git.Status" },
         comptime uim.compile.tagNames(g.EffectOf(.@"Op.Commit")),
     );
     try std.testing.expectEqual(types.CommitMessage, @FieldType(g.Next(.@"Op.Commit"), "Git.Commit"));

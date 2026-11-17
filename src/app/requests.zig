@@ -13,6 +13,7 @@ const uim = @import("uim");
 const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const diffs = @import("diffs.zig");
+const lines = @import("lines.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -124,12 +125,21 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             .layout = p.layout orelse app.layout,
             .hideWhitespace = if (p.layout == null) !app.hide_whitespace else app.hide_whitespace,
         },
-        // Lines of a file, or the hunk that holds them, are named by `from`.
+        // Rows of the diff shown, or the hunk that holds the row `from`.
         .@"Op.DiscardChanges" => discard: {
             const path = p.path orelse break :discard .all;
-            if (p.from != null) return cannot(op, "discarding single lines of a file is not implemented");
-            break :discard .{ .file = .{ .path = dupe(a, path), .committed = committed(app, path) } };
+            const whole_file: t.DiscardRequest = .{
+                .file = .{ .path = dupe(a, path), .committed = committed(app, path) },
+            };
+            const from = p.from orelse break :discard whole_file;
+            const diff = shownLines(app, path) orelse return invalid(op, "the lines of the file are not shown");
+            const picked = lines.pickedRows(a, diff.hunks, from, p.to orelse from, p.wholeHunk == true) orelse
+                return invalid(op, "no changed line is picked");
+            // Every changed line of the file: the file is discarded whole.
+            if (lines.inclusionOfAll(a, diff.hunks, picked) == .all) break :discard whole_file;
+            break :discard .{ .lines = .{ .path = dupe(a, path), .hunks = lines.discardPatch(a, diff.hunks, picked) } };
         },
+        .@"Op.UpdatePartialSelection" => return toggled(app, call),
         .@"Op.IgnorePath" => .{ .pattern = switch (call.action) {
             .@"changes.file.ignoreExtension" => must(a.print("*{s}", .{
                 p.extension() orelse return invalid(op, "path has no extension"),
@@ -409,27 +419,56 @@ fn shownDiff(a: Allocator, app: *const App) t.DiffOf {
     return diffOf(a, app, selection.file_of, path);
 }
 
-/// The changed files the next commit includes.
-fn includedPaths(a: Allocator, app: *const App) []const []const u8 {
-    var paths: std.ArrayList([]const u8) = .empty;
-    for (app.st().changes) |change| {
-        if (!app.isExcluded(change.path)) must(paths.append(a, dupe(a, change.path)));
-    }
-    return paths.items;
-}
-
-/// A commit, or the amended last commit, from the commit form and the files that are included.
+/// A commit, or the amended last commit, from the commit form and the files that are included:
+/// whole, or the patch of their lines that are. While an operation waits, the index holds its
+/// result and is kept, and no lines are picked: a file is included whole.
 fn commit(a: Allocator, app: *const App) t.CommitRequest {
     const message = app.forms.get(.CommitMessageForm).?;
     var options: std.ArrayList(t.CommitFlag) = .empty;
     if (app.bypass_hooks) must(options.append(a, .bypassHooks));
     if (app.signed_off_by) must(options.append(a, .signedOffBy));
+    const keep_index = app.st().operation != null;
+    var paths: std.ArrayList([]const u8) = .empty;
+    var patches: std.ArrayList(t.FilePatch) = .empty;
+    for (app.st().changes) |change| {
+        if (app.isExcluded(change.path)) continue;
+        const partly = if (keep_index) null else app.partialOf(change.path);
+        if (partly) |file| {
+            const hunks = lines.stagePatch(a, file.hunks, file.picks);
+            if (hunks.len != 0) must(patches.append(a, .{ .path = dupe(a, file.path), .hunks = hunks }));
+        } else must(paths.append(a, dupe(a, change.path)));
+    }
     return .{
         .summary = dupe(a, message.summary orelse ""),
         .description = dupe(a, message.description orelse ""),
-        .paths = includedPaths(a, app),
+        .paths = paths.items,
+        .lines = patches.items,
         .allowEmpty = app.allow_empty_commit,
         .options = options.items,
-        .keepIndex = app.st().operation != null,
+        .keepIndex = keep_index,
     };
+}
+
+/// The diff of the file at `path` shown in the changes view, if its lines can be picked.
+fn shownLines(app: *const App, path: []const u8) ?t.LoadedDiff {
+    const diff = app.selectableDiff() orelse return null;
+    return if (core.eql(app.selection.file.get().?, path)) diff else null;
+}
+
+/// A toggle of lines or a hunk names the file whose diff is shown, and rows or a hunk of it: one
+/// that names another is refused (ADR 0038). Its checkboxes need no request.
+fn toggled(app: *const App, call: Rt.Call(.@"Op.UpdatePartialSelection")) Rt.Prepared(.@"Op.UpdatePartialSelection") {
+    const op = .@"Op.UpdatePartialSelection";
+    switch (call.action) {
+        .@"changes.includeAll.toggle", .@"changes.file.toggleInclude" => {},
+        .@"diff.line.toggleInclude" => |range| {
+            const diff = shownLines(app, range.path) orelse return invalid(op, "the lines of the file are not shown");
+            if (range.to > diffs.rowCount(diff.hunks)) return invalid(op, "the diff has no such rows");
+        },
+        .@"diff.hunk.toggleInclude" => |hunk| {
+            const diff = shownLines(app, hunk.path) orelse return invalid(op, "the lines of the file are not shown");
+            if (hunk.hunk >= diff.hunks.len) return invalid(op, "the diff has no such hunk");
+        },
+    }
+    return .{ .request = {} };
 }

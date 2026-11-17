@@ -6,6 +6,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const sandbox = @import("sandbox.zig");
+const app_lines = @import("gitdesk_app").lines;
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
 const expectChanges = sandbox.expectChanges;
@@ -2471,6 +2472,172 @@ test "a squash is refused over changes, and one that conflicts waits as a rebase
     try expectEqual(null, done.operation);
     try expectEqualStrings("One\nBase\n", try summaries(s, "work"));
     try expectEqualStrings("1\n", try s.read("work/f.txt"));
+}
+
+// ---- picked lines ----
+
+/// The diff of `path` in the working tree of `repo`, with the changed lines whose text is one of
+/// `texts` picked, as a gutter picks them.
+fn picking(s: *Sandbox, repo: []const u8, path: []const u8, texts: []const []const u8) !struct {
+    hunks: []const t.DiffHunk,
+    picks: []const bool,
+} {
+    const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = path } } });
+    const all = app_lines.flat(s.arena(), diff.hunks);
+    const picks = try s.arena().alloc(bool, all.len);
+    for (all, picks) |line, *pick| {
+        pick.* = false;
+        if (line.kind == .context) continue;
+        for (texts) |text| if (std.mem.eql(u8, text, line.text)) {
+            pick.* = true;
+        };
+    }
+    return .{ .hunks = diff.hunks, .picks = picks };
+}
+
+/// The patch that adds the lines `texts` of `path` to the index.
+fn toStage(s: *Sandbox, repo: []const u8, path: []const u8, texts: []const []const u8) !t.FilePatch {
+    const read = try picking(s, repo, path, texts);
+    return .{ .path = path, .hunks = app_lines.stagePatch(s.arena(), read.hunks, read.picks) };
+}
+
+/// The patch that takes the lines `texts` of `path` back out of the working tree.
+fn toDiscard(s: *Sandbox, repo: []const u8, path: []const u8, texts: []const []const u8) !t.FilePatch {
+    const read = try picking(s, repo, path, texts);
+    return .{ .path = path, .hunks = app_lines.discardPatch(s.arena(), read.hunks, read.picks) };
+}
+
+/// Takes the lines `texts` of `path` back out of the working tree of `repo`.
+fn discardLines(s: *Sandbox, repo: []const u8, path: []const u8, texts: []const []const u8) !void {
+    try s.call(.@"Git.Apply", repo, .{ .files = &.{try toDiscard(s, repo, path, texts)}, .action = .discard });
+}
+
+/// The lines of `ten_lines` with a line changed, one added and one removed near the start, and one
+/// changed near the end: two hunks.
+const edited_lines = "1\ntwo\n3\n2b\n4\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\neighteen\n19\n20\n";
+
+test "a commit takes the picked lines of a file, in a hunk and across hunks, and the others stay changes" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.write("work/a.txt", edited_lines);
+    const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    try expectEqual(2, diff.hunks.len);
+
+    // In the first hunk an added line in the middle of it and a removed one, not the changed
+    // line before them; in the second hunk the changed line, both its sides.
+    const patch = try toStage(s, repo, "a.txt", &.{ "2b", "5", "18", "eighteen" });
+    try s.call(.@"Git.ResetIndex", repo, .{});
+    try s.call(.@"Git.Apply", repo, .{ .files = &.{patch}, .action = .stage });
+    try s.call(.@"Git.Commit", repo, message("Part of a"));
+    try expectEqualStrings(
+        "1\n2\n3\n2b\n4\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\neighteen\n19\n20\n",
+        try s.git("work", &.{ "show", "HEAD:a.txt" }),
+    );
+    // The working tree is as it was, and the line left out is its only change; the index holds
+    // the commit.
+    try expectEqualStrings(edited_lines, try s.read("work/a.txt"));
+    const after = try s.status(repo);
+    try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, after.changes);
+    try expectEqualStrings("", try s.git("work", &.{ "diff", "--cached" }));
+    const left = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "a.txt" } } });
+    try expectEqual(1, left.hunks.len);
+    try expectEqualStrings("@@ -1,5 +1,5 @@", left.hunks[0].header);
+}
+
+test "a commit takes picked lines of a new file, of one without its last line break and of CRLF lines" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "end.txt", "a\nb", "Add end");
+    try s.commitFile("work", "crlf.txt", "one\r\ntwo\r\nthree\r\n", "Add crlf");
+    try s.write("work/end.txt", "a\nB\nc");
+    try s.write("work/crlf.txt", "one\r\nTWO\r\nthree\r\nfour\r\n");
+    try s.write("work/new \"file\".txt", "x\ny\nz\n");
+
+    const patches = [_]t.FilePatch{
+        try toStage(s, repo, "end.txt", &.{"c"}),
+        try toStage(s, repo, "crlf.txt", &.{"four\r"}),
+        try toStage(s, repo, "new \"file\".txt", &.{ "x", "z" }),
+    };
+    try s.call(.@"Git.ResetIndex", repo, .{});
+    try s.call(.@"Git.Apply", repo, .{ .files = &patches, .action = .stage });
+    try s.call(.@"Git.Commit", repo, message("Some lines"));
+    // "b" is kept, and needs a break once "c" follows it.
+    try expectEqualStrings("a\nb\nc", try s.git("work", &.{ "show", "HEAD:end.txt" }));
+    try expectEqualStrings("one\r\ntwo\r\nthree\r\nfour\r\n", try s.git("work", &.{ "show", "HEAD:crlf.txt" }));
+    try expectEqualStrings("x\nz\n", try s.git("work", &.{ "show", "HEAD:new \"file\".txt" }));
+    try expectEqualStrings("", try s.git("work", &.{ "diff", "--cached" }));
+    try expectChanges(&.{
+        .{ .path = "crlf.txt", .kind = .modified },
+        .{ .path = "end.txt", .kind = .modified },
+        .{ .path = "new \"file\".txt", .kind = .modified },
+    }, (try s.status(repo)).changes);
+    try expectEqualStrings("a\nB\nc", try s.read("work/end.txt"));
+
+    // An amend takes picked lines the same way.
+    var amend = message("More lines");
+    amend.amend = true;
+    const more = try toStage(s, repo, "new \"file\".txt", &.{"y"});
+    try s.call(.@"Git.ResetIndex", repo, .{});
+    try s.call(.@"Git.Apply", repo, .{ .files = &.{more}, .action = .stage });
+    try s.call(.@"Git.Commit", repo, amend);
+    try expectEqualStrings("x\ny\nz\n", try s.git("work", &.{ "show", "HEAD:new \"file\".txt" }));
+    const amended = try s.status(repo);
+    try expectEqual(3, amended.totalCommits);
+    try expectEqualStrings("More lines", amended.commits[0].summary);
+}
+
+test "a discard takes picked lines back out of the working tree, and leaves the others and the index" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.write("work/a.txt", edited_lines);
+    try s.write("work/new.txt", "x\ny\nz\n");
+
+    // The added line in the middle of the first hunk, and the removed line after it, which comes back.
+    try discardLines(s, repo, "a.txt", &.{ "2b", "5" });
+    try expectEqualStrings(
+        "1\ntwo\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\neighteen\n19\n20\n",
+        try s.read("work/a.txt"),
+    );
+    // A line of a file git doesn't track.
+    try discardLines(s, repo, "new.txt", &.{"y"});
+    try expectEqualStrings("x\nz\n", try s.read("work/new.txt"));
+    try expectEqualStrings("", try s.git("work", &.{ "diff", "--cached" }));
+    try expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "new.txt", .kind = .new },
+    }, (try s.status(repo)).changes);
+
+    // A file without its last line break: the added last line goes, and the line before it keeps
+    // the break it got.
+    try s.commitFile("work", "end.txt", "a\nb", "Add end");
+    try s.write("work/end.txt", "a\nB\nc");
+    try discardLines(s, repo, "end.txt", &.{"c"});
+    try expectEqualStrings("a\nB\n", try s.read("work/end.txt"));
+}
+
+test "a patch whose lines a file no longer has is refused, and leaves the index and the working tree" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", ten_lines, "Add a");
+    try s.write("work/a.txt", edited_lines);
+    const patch = try toStage(s, repo, "a.txt", &.{"2b"});
+    const back = try toDiscard(s, repo, "a.txt", &.{"2b"});
+    // The last commit and the working tree change behind the diff's back.
+    try s.commitFile("work", "a.txt", "other\n", "Replace a");
+    try s.call(.@"Git.ResetIndex", repo, .{});
+    const cause = try s.expectFailure(.@"Git.Apply", repo, .{ .files = &.{patch}, .action = .stage });
+    try expect(std.mem.find(u8, cause, "patch does not apply") != null);
+    _ = try s.expectFailure(.@"Git.Apply", repo, .{ .files = &.{back}, .action = .discard });
+    try expectEqualStrings("other\n", try s.read("work/a.txt"));
+    try expectEqualStrings("", try s.git("work", &.{ "diff", "--cached" }));
+    // Nothing of the patch is left in the git folder.
+    try expect(!try s.exists("work/.git/GITDESK_PATCH"));
 }
 
 // ---- repositories of sha256 ----
