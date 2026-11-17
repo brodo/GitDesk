@@ -198,6 +198,8 @@ final class ViewTabs {
         changes.toolTip = GD_TEXT_changes_help
         history.toolTip = GD_TEXT_history_help
         view = row([changes, history], spacing: 2)
+        // The toolbar draws its glass around the item's view: the tabs keep a distance from its ends.
+        view.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
         let tabs: [(ActionButton, gd_view_id, Send)] = [
             (changes, GD_VIEW_ChangesView, gd_send_view_changes), (history, GD_VIEW_HistoryView, gd_send_view_history),
         ]
