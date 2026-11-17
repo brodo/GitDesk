@@ -96,8 +96,9 @@ const Recorder = struct {
         }
     }
 
-    /// The next view shown with nothing in flight.
-    fn settle(r: *Recorder) !*const Seen {
+    /// The next view shown with nothing in flight. It is a copy: the list moves as the core
+    /// thread adds to it, while what a `Seen` points to stays in the arena.
+    fn settle(r: *Recorder) !Seen {
         r.mutex.lockUncancelable(r.io);
         defer r.mutex.unlock(r.io);
         while (true) {
@@ -107,7 +108,7 @@ const Recorder = struct {
             }
             while (r.cursor < r.seen.items.len) {
                 r.cursor += 1;
-                const seen = &r.seen.items[r.cursor - 1];
+                const seen = r.seen.items[r.cursor - 1];
                 if (seen.settled) return seen;
             }
             try r.changed.waitTimeout(r.io, &r.mutex, timeout);
@@ -156,30 +157,30 @@ const Core = struct {
         std.testing.allocator.destroy(c);
     }
 
-    fn start(c: *Core) !*const Seen {
+    fn start(c: *Core) !Seen {
         c.host.start();
         return c.recorder.settle();
     }
 
     /// Sends `action` and returns what is shown once nothing is in flight.
-    fn send(c: *Core, comptime action: M.Action, payload: M.PayloadOf(action)) !*const Seen {
+    fn send(c: *Core, comptime action: M.Action, payload: M.PayloadOf(action)) !Seen {
         c.host.send(action, payload, null);
         return c.recorder.settle();
     }
 
-    fn edit(c: *Core, fields: M.Fields) !*const Seen {
+    fn edit(c: *Core, fields: M.Fields) !Seen {
         c.host.edit(fields, null);
         return c.recorder.settle();
     }
 
     /// Reports the status of `repository` as it is now, as a file watcher does.
-    fn refresh(c: *Core, repository: []const u8) !*const Seen {
+    fn refresh(c: *Core, repository: []const u8) !Seen {
         c.host.notify(.{ .status = try c.s.status(repository) });
         return c.recorder.settle();
     }
 
     /// Opens the repository at `path` through its dialog.
-    fn addRepository(c: *Core, path: []const u8) !*const Seen {
+    fn addRepository(c: *Core, path: []const u8) !Seen {
         const dialog = try c.send(.@"repository.addLocal.open", {});
         try expectEqual(.AddLocalRepositoryDialog, dialog.view);
         _ = try c.edit(.{ .AddLocalRepositoryDialog = .{ .path = path } });
@@ -187,7 +188,7 @@ const Core = struct {
     }
 
     /// Commits the included files with `summary`.
-    fn commit(c: *Core, summary: []const u8) !*const Seen {
+    fn commit(c: *Core, summary: []const u8) !Seen {
         _ = try c.edit(.{ .CommitMessageForm = .{ .summary = summary } });
         return c.send(.@"commit.submit", .{});
     }
@@ -384,7 +385,7 @@ test "a call that changes the repository shows the diff of the selected file as 
     try s.write("work/b.txt", "b\n");
     _ = try c.refresh(repo);
     const selected = try c.send(.@"changes.file.select", .{ .path = "a.txt" });
-    try expectEqual(1, hunkCount(try diffRows(selected)));
+    try expectEqual(1, hunkCount(try diffRows(&selected)));
 
     // Undoing the commit makes the change of line two a change again: the diff shown has both,
     // with the file still selected and no new selection.
@@ -394,7 +395,7 @@ test "a call that changes the repository shows the diff of the selected file as 
     try expectEqual(.ChangesView, undone.view);
     try expectEqual(1, undone.status.totalCommits);
     try expect(fileNamed(undone.view_model.ChangesView.files.?, "a.txt").?.selected);
-    const rows = try diffRows(undone);
+    const rows = try diffRows(&undone);
     try expectEqual(2, hunkCount(rows));
     for (rows) |row| {
         if (row.kind == .added and std.mem.eql(u8, row.text, "two")) break;
