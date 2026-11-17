@@ -320,7 +320,9 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
   Building it replaces the host's timers by sources with an interval, so the two timers of
   `src/core.zig` become sources in the same change, and the simulation's course for seed 2
-  changes. Once it is built, whether the watcher is a source instead is GitDesk's to decide.
+  changes. Decided for once it is built, and not built: the watcher is a source that starts a
+  task which reads the changes, and the tick of ADR 0152 a source with an interval
+  ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
 - [ ] **The runtime records a `start_task` that can't start** (open). A recorded session logs
   one of `WatchChanges` every five seconds, also while the task runs; a watcher that is a
   source needs no timer.

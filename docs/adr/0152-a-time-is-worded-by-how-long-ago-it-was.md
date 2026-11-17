@@ -14,9 +14,9 @@ it handles ([ADR 0151](0151-a-message-carries-the-time-it-arrived.md)).
   the time `FETCH_HEAD` was last written, and the status carries it; the app core words it as
   it words a commit's time, and "never" for a repository without that file. A fetch made
   outside GitDesk counts, and the time survives a restart.
-- **A tick keeps the words fresh.** An executor sends a message every minute while the app
-  runs, which the app core takes to word its times again, and nothing else. It is started and
-  ended as the watcher of the working tree is.
+- **A tick keeps the words fresh.** A source posts a message every minute while a working tree
+  is open, which the app core takes to word its times again, and nothing else
+  ([ADR 0157](0157-the-watcher-and-the-tick-are-sources.md)).
 - **`src/core.zig` gives the host the system's clock.** Tests give it a clock of their own; a
   journey sets the runtime's time where it reads a worded time.
 
