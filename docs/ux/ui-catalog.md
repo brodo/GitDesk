@@ -95,7 +95,9 @@ One mode per value of `repo.remoteStatus` of the state:
   - Title: Add remote
   - Subtitle: Enter the URL of this repository's remote
   - Icon: upload
-  - `remote.primary` resolves to: `RepositorySettingsDialog`. This mode is GitDesk's own
+  - `remote.primary` resolves to: `RepositorySettingsDialog`, once `Op.LoadRepositorySettings`
+    read what it starts with; saved with a URL, it publishes the branch. This mode is GitDesk's
+    own
 - `unpublishedBranch`
   - Title: Publish branch
   - Subtitle: Publish this branch to {remote}
@@ -331,8 +333,8 @@ this repository. Here are some friendly suggestions for what to do next." It hol
 
 - `AddRemoteCard`
   - Shown when: repo has no remote
-  - Button → action: Add remote → `remote.push`, which leads to `RepositorySettingsDialog`. This
-    card is GitDesk's own
+  - Button → action: Add remote → `remote.push`, which leads to `RepositorySettingsDialog` and
+    publishes the branch once the URL is saved. This card is GitDesk's own
   - Shortcut hint: ⌘P
 - `PublishBranchCard`
   - Shown when: branch not on remote
@@ -484,12 +486,16 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
 | Create Branch from Commit | `commit.createBranch` | –                          |
 | Create Tag…               | `commit.createTag`    | –                          |
 | Delete tag {name}         | `tag.delete`          | the commit has a local tag |
+| Delete Tag {name}, a tag each | `tag.deleteOne` {tag} | the commit has several tags |
 | Cherry-pick Commit…       | `commit.cherryPick`   | –                          |
 | Copy SHA                  | `commit.copySha`      | –                          |
 | Copy Tag                  | `commit.copyTag`      | the commit has a tag       |
 
-The items are texts of the machine (`GD_TEXT_amend_commit_ellipsis`, …) but the one that deletes
-the tags, which names them: `CommitMenuModel.deleteTag`, "Delete Tags v1 and v2".
+The items are texts of the machine (`GD_TEXT_amend_commit_ellipsis`, …) but those that delete
+tags, which name them: `CommitMenuModel.deleteTag`, "Delete Tags v1 and v2", which deletes them
+all, and for a commit with several, `deleteTags`, an item per tag ("Delete Tag v1") whose
+`tag.deleteOne` carries it
+([ADR 0123](../adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)).
 
 ### 6.2 `CommitDetailsView` (main pane, History tab)
 
@@ -559,9 +565,14 @@ the model section 7.4 names.
 - `CreateRepositoryDialog`
   - Title: Create a New Repository
   - Fields / widgets: Name, Local Path + *Choose…* (`path.choose`), Description, ☐ Initialize this
-    repository with a README, Git Ignore (popup), License (popup), preview line "The repository will
-    be created at {path}"
+    repository with a README, Git Ignore (popup of `GitIgnore`), License (popup of `License`),
+    Year of the License, preview line "The repository will be created at {path}"
   - Primary: Create Repository
+  - The templates are the core's: a few `.gitignore` files and short licenses, each case worded
+    by its `text`. A license names the year of the form, which the core can't read off a clock
+    ("Enter the year the license names" while a license is picked without one), and the author
+    of git's identity. The first commit takes the README, `.gitignore` and `LICENSE` written
+    ([ADR 0120](../adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md))
 - `AddLocalRepositoryDialog`
   - Title: Add Local Repository
   - Fields / widgets: Local Path + *Choose…*, plus an inline warning when the folder is not a repo
@@ -577,16 +588,26 @@ the model section 7.4 names.
   - Title: Repository Settings
   - Fields / widgets: Side tabs: *Remote* (Primary Remote Repository (origin) URL), *Ignored Files*
     (`.gitignore` editor), *Git Config* (◉ Use my global Git config / ○ Use a local Git config,
-    Name, Email). A repository without a remote gets one here: the remote button and Push open
-    this dialog
-  - Primary: Save
+    Name, Email; `GitConfigScope.text`). A repository without a remote gets one here: the remote
+    button and Push open this dialog
+  - Primary: Save; "Save and Publish Branch" where it was opened to give the repository a remote
+  - Opens with what the repository has, which `Op.LoadRepositorySettings` reads first: the URL of
+    `origin`, `.gitignore`, and the repository's own name and email. A save writes what changed;
+    an emptied URL removes `origin`, which the field's hint says ("Saving removes the remote
+    origin"). Opened by the remote's button or Push without a remote (param `publishBranch`), it
+    says why ("This repository has no remote. Enter the URL of one, and main is published to it
+    once you save.") and publishes the branch in the same call
+    ([ADR 0121](../adr/0121-the-repository-settings-start-with-what-the-repository-has.md))
 - `RemoveRepositoryDialog`
   - Title: Remove Repository
-  - Fields / widgets: Warning text, path, ☐ Also move this repository to Trash
+  - Fields / widgets: Warning text, path, ☐ Also move this repository to Trash, ☐ Do not show this
+    message again
   - Primary: Remove (secondary style; Cancel is the default), `repository.remove.submit` with
     the choice
-  - Model: `ConfirmModel`, whose message names the repository and its path. The box names the
-    trash of the platform, so the shell words it
+  - Model: `ConfirmModel`, whose message names the repository and its path. The box that moves
+    the folder names the trash of the platform, so the shell words it; the shell moves the
+    folder (`Folder.Trash`), and a folder it can't move keeps the repository
+    ([ADR 0122](../adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md))
 - `AddWorktreeDialog`
   - Title: Add Worktree
   - Fields / widgets: Worktree Name, Local Path + *Choose…*, Branch Name (combo of the branches no
@@ -676,7 +697,8 @@ the model section 7.4 names.
   - Primary: Cherry-pick N commit(s)
 - `AmendRequiresForcePushDialog`
   - Title: Amend Will Require Force Push
-  - Fields / widgets: Explanation, ☐ Do not show this message again
+  - Fields / widgets: Explanation; no setting turns it off, so it has no box "Do not show this
+    message again"
   - Primary: Begin Amend
 
 ### 7.4 Confirmation prompts
@@ -690,10 +712,14 @@ and `PushRejectedDialog`, has the view model `ConfirmModel`. Its `confirmation` 
 title, the message, the text of the primary button and `destructive`: whether the primary
 button has the secondary style and Cancel is the default. The message names what the dialog
 acts on: "Are you sure you want to discard the changes to lines 3–5 of app.js?", "Reset main to
-a1 “Initial commit”?", "…delete the tags v1.0 and v1.1?". The model carries no box "Do not show
-this message again": the shell keeps the prompts and sends them with the `settings`
-notification, and nothing saves them
-([ADR 0075](../adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)).
+a1 “Initial commit”?", "…delete the tags v1.0 and v1.1?"
+([ADR 0075](../adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)). A confirmation
+with a setting key carries the box in `dontShowAgain`: the key, "Do not show this message
+again", and whether it is ticked. `prompt.dontShowAgain.toggle` ticks and clears it, and the
+confirmation opens with it clear; confirming with it ticked turns the setting off first
+(`State.PromptOff`), and *Settings › Prompts* turns it on again. The settings are the core's,
+kept with its saved state
+([ADR 0119](../adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
 
 - `ConfirmRemoveRepositoryDialog` (= `RemoveRepositoryDialog`)
   - Setting key: `removingRepositories`
@@ -741,6 +767,13 @@ The dialog has side tabs; Save writes all of them at once.
 - Prompts: Confirmation checkboxes (section 7.4). "If I have changes and I switch branches…" ◉ Ask
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
+
+GitDesk's form, `AppSettingsFields`, holds the Author's name and email, a box per setting key of
+section 7.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
+`BranchSwitchBehavior.text`), and opens with what the core keeps. Save writes the identity to
+git's global config and the settings to the core's saved state (`State.Settings`)
+([ADR 0119](../adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+The other tabs hold nothing of the core yet.
 - Advanced: Background updates: ☑ Show status icons in the repository list. Usage: ☑ Help GitHub
   Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager
 - Accessibility: ☑ Underline links, ☑ Show check marks in the diff
@@ -833,7 +866,8 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_squash_and_merge_into_current_branch_ellipsis` and
 `GD_TEXT_rebase_current_branch_ellipsis`. The app menu, File, Edit, View, Window and Help are named
 by the platform ([ADR 0098](../adr/0098-the-app-names-its-own-menus.md)). *Update from
-{default}* names a branch, and no model carries it yet.
+{default}* names a branch: the main views' models carry it as `updateFromDefault`, "Update from
+main" ([ADR 0123](../adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)).
 
 ## 10. State machine conventions ([src/machine.zig](../../src/machine.zig))
 
@@ -880,7 +914,8 @@ conventions on top of it:
 * **Error data.** `Git.MergeConflict` and `Git.PushRejected` carry the repository status they left
   behind, a `StatusResult`, declared in `error_data`.
 * **Prompts.** The `Prompt.*` routes read `settings.prompts.<key>` of the state and either show
-  the `Confirm…Dialog` or run the operation straight away.
+  the `Confirm…Dialog` or run the operation straight away. Each such dialog has
+  `prompt.dontShowAgain.toggle`, and the operation it submits lists `State.PromptOff` first.
 * **Two meanings, two names.** `CherryPickDialog` holds the `sha` of the commit to pick, and
   `CreateBranchDialog` the `startPoint` of the branch it creates. `commit.createBranch` takes the
   commit as its payload `startPoint`; `branch.new.open` of `CherryPickDialog` hands no

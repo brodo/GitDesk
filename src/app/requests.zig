@@ -14,6 +14,7 @@ const core = @import("../app.zig");
 const forms = @import("forms.zig");
 const diffs = @import("diffs.zig");
 const lines = @import("lines.zig");
+const templates = @import("templates.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -33,13 +34,19 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
 
         // ---- the app and its repositories ----
         .@"Op.CompleteWelcome" => identity(a, formValues(.WelcomeConfigureGit, app)),
-        .@"Op.SaveAppSettings" => identity(a, formValues(.AppSettingsDialog, app)),
+        .@"Op.SaveAppSettings" => appSettings(a, app),
         .@"Op.CreateRepository" => create: {
             const v = formValues(.CreateRepositoryDialog, app);
+            const name = forms.trimmed(v.name);
+            // The license names the author of git's identity, else the repository
+            // (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md).
+            const holder = if (app.identity.get()) |who| (if (who.name.len != 0) who.name else name) else name;
             break :create .{
-                .path = forms.inFolder(a, v.path, forms.trimmed(v.name)),
+                .path = forms.inFolder(a, v.path, name),
                 .description = text(a, v.description),
                 .readme = v.readme orelse false,
+                .gitIgnore = templates.gitIgnore(v.gitIgnore orelse .none),
+                .license = templates.license(a, v.license orelse .none, forms.trimmed(v.year), holder),
             };
         },
         .@"Op.AddLocalRepository" => .{ .path = text(a, formValues(.AddLocalRepositoryDialog, app).path) },
@@ -48,21 +55,18 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             const source = text(a, v.source);
             break :clone .{ .source = source, .path = forms.inFolder(a, v.path, forms.lastPart(source)) };
         },
-        .@"Op.SaveRepositorySettings" => settings: {
-            const url = text(a, formValues(.RepositorySettingsDialog, app).remoteUrl);
-            break :settings .{ .remoteUrl = if (url.len != 0) url else null };
-        },
+        .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
+        // The folder goes to the trash through the shell, before GitDesk forgets it
+        // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
         .@"Op.RemoveRepository" => remove: {
             const repository = p.repository orelse app.current.get() orelse
                 return invalid(op, "no repository is open");
-            const to_trash = switch (call.action) {
-                .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
-                .@"repository.remove.open" => false,
-            };
-            if (to_trash) return cannot(op, "moving a repository to the trash is not implemented");
             break :remove .{
                 .repository = dupe(a, repository),
-                .moveToTrash = false,
+                .moveToTrash = switch (call.action) {
+                    .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
+                    .@"repository.remove.open" => false,
+                },
                 .current = if (currentWithout(app, repository)) |next| dupe(a, next) else null,
             };
         },
@@ -191,7 +195,13 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
             .sha = dupe(a, p.sha orelse head(app) orelse return invalid(op, "there is no commit to tag")),
         },
-        .@"Op.DeleteTag" => .{ .tags = tagsOf(a, app, p.sha) orelse return invalid(op, "the commit has no tag") },
+        // The one tag named, or every tag of the commit.
+        .@"Op.DeleteTag" => tags: {
+            const all = tagsOf(a, app, p.sha) orelse return invalid(op, "the commit has no tag");
+            const one = p.tag orelse break :tags .{ .tags = all };
+            if (!forms.contains(all, one)) return invalid(op, "the commit has no such tag");
+            break :tags .{ .tags = uim.typed.clone(a, @as([]const []const u8, &.{one})) };
+        },
         // The next page of the history of the newest commit loaded starts where the loaded commits
         // end. The first page comes with the status: a branch without a commit has no next one.
         .@"Op.LoadHistory" => page: {
@@ -226,6 +236,46 @@ fn committed(app: *const App, path: []const u8) bool {
 
 fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
     return .{ .name = text(a, values.name), .email = text(a, values.email) };
+}
+
+/// The identity and the settings of the app's settings, as the form holds them; a setting the
+/// form leaves out is as the core keeps it
+/// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
+    const v = formValues(.AppSettingsDialog, app);
+    var settings = app.settings;
+    if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
+    inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
+        if (@field(v, name)) |on| @field(settings.prompts, name) = on;
+    }
+    return .{ .name = text(a, v.name), .email = text(a, v.email), .settings = settings };
+}
+
+/// What the repository settings change: what the form holds that differs from what was read when
+/// they opened, and the branch to publish where they were opened to give the repository a remote
+/// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+fn repositorySettings(a: Allocator, app: *const App, p: t.RepositorySettingsParams) t.RepositorySettingsRequest {
+    const v = formValues(.RepositorySettingsDialog, app);
+    const read: t.RepositorySettings = app.repository_settings.get() orelse .{};
+    const url = text(a, v.remoteUrl);
+    const had = read.remoteUrl;
+    var out: t.RepositorySettingsRequest = .{};
+    if (url.len == 0) {
+        out.removeRemote = had != null;
+    } else if (had == null or !core.eql(had.?, url)) out.remoteUrl = url;
+    if (v.ignored) |ignored| if (!core.eql(ignored, read.ignored)) {
+        out.ignored = dupe(a, ignored);
+    };
+    const local: ?t.Identity = if (v.gitConfig == .local) identity(a, .{ .name = v.name, .email = v.email }) else null;
+    const same = if (local) |now| (if (read.identity) |was| core.eql(now.name, was.name) and
+        core.eql(now.email, was.email) else false) else read.identity == null;
+    if (!same) out.localConfig = .{ .identity = local };
+    // The current branch, while it is one the remote doesn't have, once a remote is set.
+    const s = app.st();
+    const publishes = p.publishBranch == true and url.len != 0 and
+        forms.contains(s.branches, s.branch) and !forms.contains(s.published, s.branch);
+    if (publishes) out.publish = dupe(a, s.branch);
+    return out;
 }
 
 /// The sha of HEAD, if the repository has a commit.

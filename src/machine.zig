@@ -94,13 +94,14 @@ pub const machine: uim.Machine = .{
     },
     .holds = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
+    // A change from outside that a watcher inside the core sees. The settings are the core's: they
+    // come with its saved state (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
     .notifications = &.{
         .{ .name = .status, .type = t.Status },
-        .{ .name = .settings, .type = t.Settings },
     },
     .forms = &.{
         .{ .name = .WelcomeConfigureGit, .type = t.IdentityFields },
-        .{ .name = .AppSettingsDialog, .type = t.IdentityFields },
+        .{ .name = .AppSettingsDialog, .type = t.AppSettingsFields },
         .{ .name = .CreateRepositoryDialog, .type = t.CreateRepositoryFields },
         .{ .name = .AddLocalRepositoryDialog, .type = t.PathFields },
         .{ .name = .CloneRepositoryDialog, .type = t.CloneFields },
@@ -126,7 +127,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
         .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
         .{ .name = .@"repository.remove.open", .do = .to(.@"Prompt.RemoveRepository") },
-        .{ .name = .@"repository.settings.open", .do = .to(.RepositorySettingsDialog) },
+        // The settings start with what the repository has, which is read first (ADR 0121).
+        .{ .name = .@"repository.settings.open", .do = .to(.@"Op.LoadRepositorySettings") },
         .{ .name = .@"view.changes", .do = .to(.ChangesView), .when = .notInChangesView },
         .{ .name = .@"view.history", .do = .to(.HistoryView), .when = .notInHistoryView },
         .{ .name = .@"branch.compare", .do = .to(.HistoryView) },
@@ -141,10 +143,22 @@ pub const machine: uim.Machine = .{
         // View › Show Worktrees List
         .{ .name = .@"worktreeList.open", .do = .to(.WorktreeListFoldout) },
         .{ .name = .@"remoteMenu.toggle", .do = .to(.RemoteActionMenu) },
-        .{ .name = .@"remote.primary", .do = .to(.@"RemoteAction.Route"), .when = .remoteIdle },
+        // Without a remote, both lead to the repository settings, which publish the branch once
+        // the URL is saved (ADR 0121).
+        .{
+            .name = .@"remote.primary",
+            .do = .to(.@"RemoteAction.Route"),
+            .when = .remoteIdle,
+            .params = .of(.{ .publishBranch = true }),
+        },
         .{ .name = .@"remote.fetch", .do = .to(.@"Op.Fetch"), .when = .canFetch },
         .{ .name = .@"remote.pull", .do = .to(.@"Op.Pull"), .when = .canPull },
-        .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
+        .{
+            .name = .@"remote.push",
+            .do = .to(.@"Push.Route"),
+            .when = .canPush,
+            .params = .of(.{ .publishBranch = true }),
+        },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },
         .{ .name = .@"branch.publish", .do = .to(.@"Op.PublishBranch"), .when = .branchUnpublished },
         .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog) },
@@ -537,6 +551,14 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"commit.createBranch", .do = .to(.CreateBranchDialog), .payload = t.StartPoint },
                 .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog) },
                 .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag },
+                // One tag of a commit with several
+                // (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+                .{
+                    .name = .@"tag.deleteOne",
+                    .do = .to(.ConfirmDeleteTagDialog),
+                    .when = .commitHasTag,
+                    .payload = t.Tag,
+                },
                 .{ .name = .@"commit.cherryPick", .do = .to(.CherryPickDialog) },
                 .{ .name = .dismiss, .do = .back },
             },
@@ -627,11 +649,13 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Remote URL, .gitignore editor, local/global git config.
+        // Remote URL, .gitignore editor, local/global git config; opened to give the repository a
+        // remote, it publishes the branch once the URL is saved (params: publishBranch).
         .{
             .name = .RepositorySettingsDialog,
             .kind = .dialog,
             .form = .RepositorySettingsDialog,
+            .params = t.RepositorySettingsParams,
             .view_model = t.FormDialogModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveRepositorySettings"), .valid_form = true },
@@ -650,6 +674,7 @@ pub const machine: uim.Machine = .{
                     .do = .to(.@"Op.RemoveRepository"),
                     .payload = t.RemoveRepositoryChoice,
                 },
+                .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -882,6 +907,7 @@ pub const machine: uim.Machine = .{
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardChanges") },
+                .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -902,6 +928,7 @@ pub const machine: uim.Machine = .{
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.DiscardStash") },
+                .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -913,6 +940,7 @@ pub const machine: uim.Machine = .{
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CheckoutCommit") },
+                .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -923,6 +951,7 @@ pub const machine: uim.Machine = .{
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.ForcePush") },
+                .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -933,6 +962,7 @@ pub const machine: uim.Machine = .{
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.UndoCommit") },
+                .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -944,6 +974,7 @@ pub const machine: uim.Machine = .{
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveWorktree") },
+                .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -954,6 +985,7 @@ pub const machine: uim.Machine = .{
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.Commit") },
+                .{ .name = .@"prompt.dontShowAgain.toggle", .do = .to(.@"Op.ToggleDontShowAgain") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -972,7 +1004,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .ConfirmDeleteTagDialog,
             .kind = .dialog,
-            .params = t.MaybeSha,
+            .params = t.DeleteTagParams,
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.DeleteTag") },
@@ -1004,7 +1036,7 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.ReorderCommits") },
         // RemoteActionButton: what the toolbar's primary remote button does right now.
         .{ .name = .@"RemoteAction.Route", .cases = &.{
-            .{ .when = .hasNoRemote, .do = .to(.RepositorySettingsDialog) },
+            .{ .when = .hasNoRemote, .do = .to(.@"Op.LoadRepositorySettings") },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
             .{ .when = .remoteAhead, .do = .to(.@"Op.Push") },
             .{ .when = .canPull, .do = .to(.@"Op.Pull") },
@@ -1012,7 +1044,7 @@ pub const machine: uim.Machine = .{
         // Repository › Push (⌘P): asks for the remote if there is none, publishes an unpublished
         // branch, otherwise pushes.
         .{ .name = .@"Push.Route", .cases = &.{
-            .{ .when = .hasNoRemote, .do = .to(.RepositorySettingsDialog) },
+            .{ .when = .hasNoRemote, .do = .to(.@"Op.LoadRepositorySettings") },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
         }, .otherwise = .to(.@"Op.Push") },
         // Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts).
@@ -1090,15 +1122,17 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Persist application settings and global git config.
+        // Write git's global identity, and save the app's settings with the core's state (ADR 0119).
         .{
             .name = .@"Op.SaveAppSettings",
-            .effects = &.{.@"Git.SetGlobalConfig"},
+            .effects = &.{ .@"Git.SetGlobalConfig", .@"State.Settings" },
             .then = .back,
-            .request = t.Identity,
+            .request = t.AppSettingsRequest,
             .keeps = Kept,
             .subject = true,
         },
+        // Tick or clear the box "Do not show this message again" of the confirmation shown.
+        .{ .name = .@"Op.ToggleDontShowAgain", .then = .stay, .mode = .concurrent },
         // Ask the OS for notification permission.
         .{
             .name = .@"Op.RequestNotificationPermission",
@@ -1148,7 +1182,7 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .reads = true,
         },
-        // git init + optional README/.gitignore/LICENSE + initial commit.
+        // git init + optional README/.gitignore/LICENSE + initial commit (ADR 0120).
         .{
             .name = .@"Op.CreateRepository",
             .effects = &.{ .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"State.Open", .@"Git.Status" },
@@ -1176,16 +1210,40 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Write remote URL, .gitignore, local git config.
+        // Read what the repository settings start with: the URL of origin, .gitignore, and the
+        // repository's own identity (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+        .{
+            .name = .@"Op.LoadRepositorySettings",
+            .effects = &.{.@"Git.RepositorySettings"},
+            .then = .to(.RepositorySettingsDialog),
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+        },
+        // Write what changed of the remote URL, .gitignore and the local git config; publish the
+        // branch once a remote is set, where the dialog was opened to give it one.
         .{
             .name = .@"Op.SaveRepositorySettings",
-            .effects = &.{ .@"Git.SetRemote", .@"Git.Status" },
+            .effects = &.{
+                .@"Git.SetRemote",
+                .@"Git.RemoveRemote",
+                .@"File.Write",
+                .@"Git.SetLocalConfig",
+                .@"Git.Push",
+                .@"Git.Status",
+            },
             .then = .back,
-            .request = t.RemoteSettings,
+            .errors = &.{
+                .{ .name = .@"Git.PushRejected", .do = .replace(.PushRejectedDialog) },
+            },
+            .cancellable = true,
+            .params = t.RepositorySettingsParams,
+            .request = t.RepositorySettingsRequest,
             .keeps = Kept,
             .subject = true,
         },
-        // Forget the repository (optionally trash the folder).
+        // Forget the repository, and move its folder to the trash if the box says so: the shell's
+        // effect (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
         .{
             .name = .@"Op.RemoveRepository",
             .then = .to(.@"App.Route"),
@@ -1193,7 +1251,7 @@ pub const machine: uim.Machine = .{
             .request = t.RemoveRepositoryRequest,
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"State.Forget", .@"Git.Status" },
+            .effects = &.{ .@"State.PromptOff", .@"Folder.Trash", .@"State.Forget", .@"Git.Status" },
         },
         // Store a display alias.
         .{
@@ -1238,7 +1296,7 @@ pub const machine: uim.Machine = .{
         // git worktree remove.
         .{
             .name = .@"Op.RemoveWorktree",
-            .effects = &.{ .@"Git.WorktreeRemove", .@"Git.Status" },
+            .effects = &.{ .@"State.PromptOff", .@"Git.WorktreeRemove", .@"Git.Status" },
             .then = .back,
             .params = t.Worktree,
             .request = t.Worktree,
@@ -1287,7 +1345,7 @@ pub const machine: uim.Machine = .{
         // git push --force-with-lease.
         .{
             .name = .@"Op.ForcePush",
-            .effects = &.{ .@"Git.Push", .@"Git.Status" },
+            .effects = &.{ .@"State.PromptOff", .@"Git.Push", .@"Git.Status" },
             .then = .back,
             .mode = .detached,
             .cancellable = true,
@@ -1498,6 +1556,7 @@ pub const machine: uim.Machine = .{
         .{
             .name = .@"Op.DiscardChanges",
             .effects = &.{
+                .@"State.PromptOff",
                 .@"Git.ResetHard",
                 .@"Git.Clean",
                 .@"Git.ResetIndex",
@@ -1527,7 +1586,14 @@ pub const machine: uim.Machine = .{
         // the index back before the status is read (ADR 0113).
         .{
             .name = .@"Op.Commit",
-            .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Apply", .@"Git.Commit", .@"Git.Status" },
+            .effects = &.{
+                .@"State.PromptOff",
+                .@"Git.ResetIndex",
+                .@"Git.Add",
+                .@"Git.Apply",
+                .@"Git.Commit",
+                .@"Git.Status",
+            },
             .then = .back,
             // A message that is not valid any more is found only once the confirmation about the
             // changes the filter hides is confirmed: it closes over the message (ADR 0093).
@@ -1556,7 +1622,7 @@ pub const machine: uim.Machine = .{
             .request = t.UndoCommitRequest,
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"Git.ResetSoft", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"State.PromptOff", .@"Git.ResetSoft", .@"Git.Status", .@"Git.Diff" },
         },
         // git stash for the current branch.
         .{
@@ -1581,7 +1647,7 @@ pub const machine: uim.Machine = .{
             .then = .to(.ChangesView),
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"Git.StashDrop", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"State.PromptOff", .@"Git.StashDrop", .@"Git.Status", .@"Git.Diff" },
         },
         // git reset --mixed to an unpushed commit.
         .{
@@ -1596,7 +1662,7 @@ pub const machine: uim.Machine = .{
         // Detached checkout of a commit.
         .{
             .name = .@"Op.CheckoutCommit",
-            .effects = &.{ .@"Git.CheckoutDetached", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"State.PromptOff", .@"Git.CheckoutDetached", .@"Git.Status", .@"Git.Diff" },
             .then = .to(.ChangesView),
             .params = t.Commit,
             .request = t.Commit,
@@ -1651,7 +1717,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.DeleteTag",
             .effects = &.{ .@"Git.TagDelete", .@"Git.Status" },
             .then = .back,
-            .params = t.MaybeSha,
+            .params = t.DeleteTagParams,
             .request = t.Tags,
             .keeps = Kept,
             .subject = true,
@@ -1678,6 +1744,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"State.Forget", .request = t.ForgetRepository },
         .{ .name = .@"State.Rename", .request = t.RepositoryAlias },
         .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings },
+        .{ .name = .@"State.Settings", .request = t.StateSettings },
+        .{ .name = .@"State.PromptOff", .request = t.PromptOff },
         // ---- git's global config ----
         .{ .name = .@"Git.Identity", .result = t.MaybeIdentity },
         .{ .name = .@"Git.SetGlobalConfig", .request = t.ConfigValue },
@@ -1730,9 +1798,15 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"CLI.Install" },
         .{ .name = .@"External.Open", .request = t.OpenRequest },
         .{ .name = .@"Clipboard.Copy", .request = t.ClipboardText },
+        // A repository's folder moved to the trash of the platform (ADR 0122).
+        .{ .name = .@"Folder.Trash", .request = t.Path },
         // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again ----
         .{ .name = .@"Git.Clone", .request = t.CloneRequest, .progress = t.Progress },
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },
+        // ---- what the repository settings read and write (ADR 0121) ----
+        .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings },
+        .{ .name = .@"Git.RemoveRemote" },
+        .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
         .{ .name = .@"Git.WorktreeRemove", .request = t.Worktree },
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
@@ -1774,6 +1848,9 @@ pub const Kept = struct {
     /// Op.LoadAppState, Op.RemoveRepository and Op.SwitchRepository: the repositories that may
     /// still open, each with the worktree to open, the first of them being read.
     candidates: []const t.OpenRepository = &.{},
+    /// The prompt the call turns off first: it was made from a confirmation whose box "Do not
+    /// show this message again" was ticked.
+    prompt_off: ?t.Prompt = null,
 };
 
 /// The functions of the machine's conditions (`machine.conditions`). Each

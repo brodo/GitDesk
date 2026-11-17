@@ -232,6 +232,12 @@ test "updating from the default branch merges it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     try expect(!try j.can(.@"branch.updateFromDefault")); // on the default branch
+    j.notify(.{ .status = j.status(.{ .branch = "feature-x", .defaultBranch = "trunk" }) });
+    // The item of the Branch menu names the default branch, which the main view's model words.
+    try expectEqualStrings("Update from trunk", (try j.shown()).view_model.ChangesView.updateFromDefault);
+    j.send(.@"view.history", {});
+    try expectEqualStrings("Update from trunk", (try j.shown()).view_model.HistoryView.updateFromDefault);
+    j.send(.@"view.changes", {});
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     j.send(.@"branch.updateFromDefault", {});
     const request = (try j.request(.@"Op.Merge")).request.@"Op.Merge";

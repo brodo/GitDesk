@@ -119,6 +119,12 @@ pub const Repo = struct {
     squashing: bool = false,
     /// The name of the remote, while it has one.
     remote_name: []const u8 = "origin",
+    /// The URL of the remote, while it has one.
+    url: []const u8 = "https://example.com/ada/demo.git",
+    /// What `.gitignore` at the top of its working tree holds.
+    ignored: []const u8 = "",
+    /// The name and email of its own git config, which its commits have; null for git's global one.
+    local_identity: ?t.Identity = null,
     /// Newest first.
     commits: std.ArrayList(Commit) = .empty,
     /// The commits as they were before a command dropped or wrote again some of them, the latest
@@ -173,6 +179,8 @@ pub const World = struct {
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     /// The repositories that have another of their worktrees open, as the saved state keeps them.
     open_worktrees: std.ArrayList(t.RepositoryWorktree) = .empty,
+    /// The app's settings, as the saved state keeps them.
+    settings: t.StateSettings = .{},
     welcome_completed: bool = true,
     /// The name and email of git's global config, if it has them.
     identity: ?t.Identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" },
@@ -359,6 +367,19 @@ pub const World = struct {
             1 => try world.open_worktrees.append(a, .{ .repository = repo.path, .worktree = "/r/wt-gone" }),
             else => {},
         }
+        // The settings of the last session: one prompt turned off, or each of them, and how a branch
+        // switch treats the changes.
+        if (one(r, 2)) {
+            const names = @typeInfo(t.StatePrompts).@"struct".field_names;
+            const which = r.uintLessThan(usize, 2 * names.len);
+            inline for (names, 0..) |name, i| {
+                if (which == i or which >= names.len) @field(world.settings.prompts, name) = false;
+            }
+            world.settings.branchSwitchBehavior = @fromBackingInt(@intCast(r.uintLessThan(u8, 3)));
+        }
+        // The repository's own name and email, and what it ignores.
+        if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
+        if (one(r, 3)) repo.ignored = "*.log\n";
     }
 
     /// `repo` stops at a conflict of a merge, rebase, cherry-pick or revert, or one a stash pop
@@ -667,7 +688,7 @@ pub const World = struct {
             .summary = try world.w().dupe(u8, summary),
             .pushed = false,
             .files = try world.w().dupe(t.Change, committed),
-            .author = if (world.identity) |who| .{
+            .author = if (mainOf(repo).local_identity orelse world.identity) |who| .{
                 .name = who.name,
                 .email = who.email,
                 .time = author.time,
@@ -764,6 +785,7 @@ pub const World = struct {
                 .aliases = try a.dupe(t.RepositoryAlias, world.aliases.items),
                 .diff = world.diff,
                 .worktrees = try a.dupe(t.RepositoryWorktree, world.open_worktrees.items),
+                .settings = world.settings,
             },
             .@"State.Welcomed" => world.welcome_completed = true,
             .@"State.Open" => {
@@ -794,6 +816,10 @@ pub const World = struct {
                 try world.aliases.append(world.w(), alias);
             },
             .@"State.ShowDiffs" => world.diff = request,
+            .@"State.Settings" => world.settings = request,
+            .@"State.PromptOff" => switch (request.prompt) {
+                inline else => |prompt| @field(world.settings.prompts, @tagName(prompt)) = false,
+            },
             .@"Git.Identity" => return .{ .identity = world.identity },
             .@"Git.SetGlobalConfig" => {
                 var identity: t.Identity = world.identity orelse .{ .name = "", .email = "" };
@@ -870,10 +896,42 @@ pub const World = struct {
             .@"Git.Clone" => _ = try world.addNew(request.path, true),
             // A URL gives the repository its remote, `origin` if it had none; no branch is published
             // to it yet.
-            .@"Git.SetRemote" => if (request.remoteUrl != null) {
+            .@"Git.SetRemote" => if (request.remoteUrl) |url| {
                 const repo = try world.subjectRepo(subject);
                 if (!repo.remote) repo.remote_name = "origin";
                 repo.remote = true;
+                if (eql(repo.remote_name, "origin")) repo.url = try world.keep(url);
+            },
+            // origin goes, with what git knew of its branches: nothing is pushed or published.
+            .@"Git.RemoveRemote" => {
+                const repo = try world.subjectRepo(subject);
+                if (!repo.remote or !eql(repo.remote_name, "origin"))
+                    return world.fail("error: No such remote: 'origin'", .{});
+                repo.remote = false;
+                repo.published.clearRetainingCapacity();
+                repo.remote_branches.clearRetainingCapacity();
+                repo.ahead = 0;
+                repo.behind = 0;
+                repo.remote_ahead = 0;
+                repo.unpushed_tags = 0;
+                for (repo.commits.items) |*c| c.pushed = false;
+            },
+            .@"Git.RepositorySettings" => {
+                const repo = try world.subjectRepo(subject);
+                const origin = repo.remote and eql(repo.remote_name, "origin");
+                return .{
+                    .remoteUrl = if (origin) repo.url else null,
+                    .ignored = repo.ignored,
+                    // The worktrees of a repository share its config.
+                    .identity = mainOf(repo).local_identity,
+                };
+            },
+            .@"Git.SetLocalConfig" => {
+                const repo = mainOf(try world.subjectRepo(subject));
+                repo.local_identity = if (request.identity) |who| .{
+                    .name = try world.keep(who.name),
+                    .email = try world.keep(who.email),
+                } else null;
             },
             // A worktree is added from any worktree of the repository, with a branch no worktree has
             // checked out.
@@ -903,13 +961,22 @@ pub const World = struct {
             // ---- the working tree and commits ----
             .@"File.Write" => {
                 const repo = try world.subjectRepo(subject);
+                const ignore_file = eql(request.path, ".gitignore");
+                const was_there = ignore_file and repo.ignored.len != 0;
                 if (!changed(repo, request.path)) try repo.changes.append(world.w(), .{
                     .path = try world.keep(request.path),
-                    .kind = .new,
+                    .kind = if (was_there) .modified else .new,
                 });
+                if (ignore_file) {
+                    repo.ignored = try world.keep(request.text);
+                    var lines = std.mem.tokenizeScalar(u8, request.text, '\n');
+                    while (lines.next()) |line| unignored(repo, line);
+                }
             },
             .@"File.AppendLine" => {
                 const repo = try world.subjectRepo(subject);
+                if (eql(request.path, ".gitignore"))
+                    repo.ignored = try world.w().print("{s}{s}\n", .{ repo.ignored, request.line });
                 var i: usize = 0;
                 while (i < repo.changes.items.len) {
                     if (ignores(request.line, repo.changes.items[i].path)) {
@@ -1487,11 +1554,13 @@ pub const World = struct {
             },
 
             // ---- the platform: nothing the world holds changes ----
+            // A folder in the trash is outside the fake: the repository stays where it was.
             .@"Notifications.RequestPermission",
             .@"Updates.Check",
             .@"CLI.Install",
             .@"External.Open",
             .@"Clipboard.Copy",
+            .@"Folder.Trash",
             => {},
         }
     }
@@ -1741,7 +1810,7 @@ pub const World = struct {
         const repo = world.shownRepo() orelse {
             // Without a repository there is nothing of one to pick.
             for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
-            for ([_][]const u8{ "path", "sha", "shas", "onto", "branch", "worktree", "repository" }) |n| {
+            for ([_][]const u8{ "path", "sha", "shas", "onto", "branch", "worktree", "repository", "tag" }) |n| {
                 if (eql(n, field)) return .{ .bytes = &.{} };
             }
             return null;
@@ -1773,6 +1842,15 @@ pub const World = struct {
         if (eql(field, "from")) return .{ .int = &.{ 1, 2 } };
         if (eql(field, "to")) return .{ .int = &.{ 3, 4 } };
         if (eql(field, "remoteUrl")) return .{ .bytes = &.{ "https://example.com/ada/demo.git", "" } };
+        if (eql(field, "ignored")) return .{ .bytes = &.{ "*.txt\n", "" } };
+        if (eql(field, "year")) return .{ .bytes = &.{ "2026", "", "soon" } };
+        // The tags of the newest commits, and one no commit has.
+        if (eql(field, "tag")) {
+            var tags: std.ArrayList([]const u8) = .empty;
+            for (repo.commits.items[0..@min(8, repo.commits.items.len)]) |c| try tags.appendSlice(a, c.tags.items);
+            try tags.append(a, "v0.0");
+            return .{ .bytes = tags.items };
+        }
         if (eql(field, "email")) return .{ .bytes = &.{ "ada@example.com", "not an email", "" } };
         return null;
     }
@@ -1780,20 +1858,6 @@ pub const World = struct {
     /// Changes the world the way a terminal `git` or the settings of another
     /// window would, and returns what the file watcher reports.
     pub fn disturb(world: *World, a: Allocator, random: std.Random) !?M.Notification {
-        if (one(random, 5)) {
-            // One prompt is turned on or off, or each of them.
-            var prompts: t.Prompts = .{};
-            const names = @typeInfo(t.Prompts).@"struct".field_names;
-            const which = random.uintLessThan(usize, 3 * names.len);
-            inline for (names, 0..) |name, i| {
-                if (which == i or which >= names.len) @field(prompts, name) = random.boolean();
-            }
-            const behaviors = [_]t.BranchSwitchBehavior{ .ask, .bring, .stash };
-            return .{ .settings = .{
-                .prompts = prompts,
-                .branchSwitchBehavior = behaviors[random.uintLessThan(usize, behaviors.len)],
-            } };
-        }
         const repo = world.shownRepo() orelse return null;
         const w_ = world.w();
         const resting = repo.operation == null and repo.conflicts.items.len == 0;
@@ -1932,6 +1996,17 @@ pub const World = struct {
         }
     }
 };
+
+/// The changes of `repo` that the line `pattern` of its `.gitignore` leaves out are no changes.
+fn unignored(repo: *Repo, pattern: []const u8) void {
+    var i: usize = 0;
+    while (i < repo.changes.items.len) {
+        const path = repo.changes.items[i].path;
+        if (!eql(path, ".gitignore") and ignores(pattern, path)) {
+            _ = repo.changes.orderedRemove(i);
+        } else i += 1;
+    }
+}
 
 /// Does the line `pattern` of a `.gitignore` leave out `path`? It is a path, or `*.ext`.
 fn ignores(pattern: []const u8, path: []const u8) bool {

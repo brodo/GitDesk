@@ -24,6 +24,7 @@ const forms = @import("forms.zig");
 const check = @import("check.zig");
 const texts = @import("texts.zig");
 const lines = @import("lines.zig");
+const dialogs = @import("dialogs.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -73,6 +74,12 @@ fn nextOf(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.L
 /// reads the repository waits for none and starts when it is made (ADR 0081):
 /// so does the one below.
 fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
+    // A call made from a confirmation whose box "Do not show this message again" is ticked turns
+    // its prompt off first
+    // (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
+        call.kept.prompt_off = dialogs.promptOf(call.stack[call.stack.len - 1]);
+    };
     switch (op) {
         .@"Op.LoadDiff" => {
             selectDiff(app, call);
@@ -200,7 +207,8 @@ fn succeeded(
         if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result);
         return readAfter(app, op, call, effect);
     }
-    if (!dropped) fold(app, op, call, effect, result);
+    // A prompt turned off is the app's, whatever repository is shown.
+    if (!dropped or effect == .@"State.PromptOff") fold(app, op, call, effect, result);
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
     kept.taken += 1;
     if (kept.status_read) return readAfter(app, op, call, effect);
@@ -344,6 +352,11 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
     const N = M.Next(op);
     const r = call.request;
     const kept = call.kept;
+    // The prompt the call turns off first, if its confirmation said so (ADR 0119).
+    const off: ?N = if (comptime @hasField(N, "State.PromptOff"))
+        (if (kept.prompt_off) |prompt| .{ .@"State.PromptOff" = .{ .prompt = prompt } } else null)
+    else
+        null;
     const steps: []const ?N = switch (op) {
         .@"Op.LoadAppState" => &.{ .@"State.Read", .@"Git.Identity" },
         .@"Op.CompleteWelcome" => &.{
@@ -354,6 +367,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.SaveAppSettings" => &.{
             if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
             if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,
+            .{ .@"State.Settings" = r.settings },
         },
         .@"Op.RequestNotificationPermission" => &.{.@"Notifications.RequestPermission"},
         .@"Op.CheckForUpdates" => &.{.@"Updates.Check"},
@@ -362,12 +376,15 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.CopyToClipboard" => &.{.{ .@"Clipboard.Copy" = r }},
 
         // ---- repositories ----
-        // git init, then a README and a first commit if the form asks for one.
+        // git init, then a README, a .gitignore and a license if the form asks for them, and a first
+        // commit of those (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md).
         .@"Op.CreateRepository" => &.{
             .{ .@"Git.Init" = .{ .path = r.path } },
             if (r.readme) .{ .@"File.Write" = .{ .path = "README.md", .text = readme(op, call, r) } } else null,
-            if (r.readme) .{ .@"Git.Add" = .{ .paths = &.{"README.md"} } } else null,
-            if (r.readme) .{ .@"Git.Commit" = .{
+            if (r.gitIgnore) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
+            if (r.license) |license| .{ .@"File.Write" = .{ .path = "LICENSE", .text = license } } else null,
+            if (firstFiles(op, call, r)) |paths| .{ .@"Git.Add" = .{ .paths = paths } } else null,
+            if (firstFiles(op, call, r) != null) .{ .@"Git.Commit" = .{
                 .summary = "Initial commit",
                 .description = "",
                 .amend = false,
@@ -383,18 +400,33 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         },
         .@"Op.CloneRepository" => &.{ .{ .@"Git.Clone" = r }, .{ .@"State.Open" = .{ .repository = r.path } } },
         .@"Op.SwitchRepository", .@"Op.SwitchWorktree" => &.{.{ .@"State.Open" = r }},
-        .@"Op.RemoveRepository" => &.{.{ .@"State.Forget" = .{ .repository = r.repository, .current = r.current } }},
+        // The folder goes to the trash first: one that stays keeps the repository in the list
+        // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+        .@"Op.RemoveRepository" => &.{
+            off,
+            if (r.moveToTrash) .{ .@"Folder.Trash" = .{ .path = r.repository } } else null,
+            .{ .@"State.Forget" = .{ .repository = r.repository, .current = r.current } },
+        },
         .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = r }},
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
-        .@"Op.SaveRepositorySettings" => &.{.{ .@"Git.SetRemote" = r }},
+        .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
+        // What changed, then the branch published to the remote just set
+        // (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+        .@"Op.SaveRepositorySettings" => &.{
+            if (r.removeRemote) .@"Git.RemoveRemote" else null,
+            if (r.remoteUrl) |url| .{ .@"Git.SetRemote" = .{ .remoteUrl = url } } else null,
+            if (r.ignored) |ignored| .{ .@"File.Write" = .{ .path = ".gitignore", .text = ignored } } else null,
+            if (r.localConfig) |config| .{ .@"Git.SetLocalConfig" = config } else null,
+            if (r.publish) |branch| .{ .@"Git.Push" = .{ .branch = branch, .kind = .publish } } else null,
+        },
         .@"Op.AddWorktree" => &.{.{ .@"Git.WorktreeAdd" = r }},
-        .@"Op.RemoveWorktree" => &.{.{ .@"Git.WorktreeRemove" = r }},
+        .@"Op.RemoveWorktree" => &.{ off, .{ .@"Git.WorktreeRemove" = r } },
 
         // ---- the remote ----
         .@"Op.Fetch" => &.{.{ .@"Git.Fetch" = r }},
         .@"Op.Pull" => &.{.{ .@"Git.Pull" = r }},
         .@"Op.Push" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .plain } }},
-        .@"Op.ForcePush" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .force } }},
+        .@"Op.ForcePush" => &.{ off, .{ .@"Git.Push" = .{ .branch = r.branch, .kind = .force } } },
         .@"Op.PublishBranch" => &.{.{ .@"Git.Push" = .{ .branch = r.branch, .kind = .publish } }},
 
         // ---- branches and conflicts ----
@@ -419,6 +451,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         // those included in part; while the status names an operation, the index holds its result
         // and is kept.
         .@"Op.Commit", .@"Op.AmendCommit" => &.{
+            off,
             if (!r.keepIndex) .{ .@"Git.ResetIndex" = .{} } else null,
             if (r.paths.len != 0) .{ .@"Git.Add" = .{ .paths = r.paths } } else null,
             if (r.lines.len != 0) .{ .@"Git.Apply" = .{ .files = r.lines, .action = .stage } } else null,
@@ -434,26 +467,27 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         // the working tree follows, from the last commit or by deleting a file it doesn't have.
         // Lines of a file are taken back out of the working tree, and the index stays.
         .@"Op.DiscardChanges" => switch (r) {
-            .all => &.{ .@"Git.ResetHard", .{ .@"Git.Clean" = .{} } },
+            .all => &.{ off, .@"Git.ResetHard", .{ .@"Git.Clean" = .{} } },
             .file => |file| &.{
+                off,
                 .{ .@"Git.ResetIndex" = .{ .path = file.path } },
                 if (file.committed)
                     .{ .@"Git.RestoreFile" = .{ .path = file.path } }
                 else
                     .{ .@"Git.Clean" = .{ .path = file.path } },
             },
-            .lines => |file| &.{.{ .@"Git.Apply" = .{
+            .lines => |file| &.{ off, .{ .@"Git.Apply" = .{
                 .files = must(call.keep.dupe(t.FilePatch, &.{file})),
                 .action = .discard,
-            } }},
+            } } },
         },
         .@"Op.IgnorePath" => &.{.{ .@"File.AppendLine" = .{ .path = ".gitignore", .line = r.pattern } }},
-        .@"Op.UndoCommit" => &.{.@"Git.ResetSoft"},
+        .@"Op.UndoCommit" => &.{ off, .@"Git.ResetSoft" },
         .@"Op.StashAll" => &.{.@"Git.StashPush"},
         .@"Op.RestoreStash" => &.{.@"Git.StashPop"},
-        .@"Op.DiscardStash" => &.{.@"Git.StashDrop"},
+        .@"Op.DiscardStash" => &.{ off, .@"Git.StashDrop" },
         .@"Op.ResetToCommit" => &.{.{ .@"Git.ResetMixed" = r }},
-        .@"Op.CheckoutCommit" => &.{.{ .@"Git.CheckoutDetached" = r }},
+        .@"Op.CheckoutCommit" => &.{ off, .{ .@"Git.CheckoutDetached" = r } },
         .@"Op.RevertCommit" => &.{.{ .@"Git.Revert" = r }},
         .@"Op.ReorderCommits" => &.{.{ .@"Git.Reorder" = r }},
         .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
@@ -466,6 +500,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.ShowCompareTab",
         .@"Op.BeginAmend",
         .@"Op.StopAmend",
+        .@"Op.ToggleDontShowAgain",
         => &.{},
     };
     var at: u32 = 0;
@@ -496,6 +531,16 @@ fn status(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     return .{ .@"Git.Status" = .{ .repository = repository orelse return null } };
 }
 
+/// The files the first commit of a new repository takes, in the order they are written; null for
+/// none, and then there is no first commit.
+fn firstFiles(comptime op: M.Operation, call: Rt.StepCall(op), r: t.CreateRepositoryRequest) ?[]const []const u8 {
+    var paths: std.ArrayList([]const u8) = .empty;
+    if (r.readme) must(paths.append(call.keep, "README.md"));
+    if (r.gitIgnore != null) must(paths.append(call.keep, ".gitignore"));
+    if (r.license != null) must(paths.append(call.keep, "LICENSE"));
+    return if (paths.items.len != 0) paths.items else null;
+}
+
 /// The README of a new repository: its name, and the description of the form.
 fn readme(comptime op: M.Operation, call: Rt.StepCall(op), r: t.CreateRepositoryRequest) []const u8 {
     const a = call.keep;
@@ -522,6 +567,7 @@ fn fold(
             app.aliases.set(app.gpa, saved.aliases);
             app.layout = saved.diff.layout;
             app.hide_whitespace = saved.diff.hideWhitespace;
+            app.settings = saved.settings;
             app.open_worktrees.set(app.gpa, saved.worktrees);
             // The repository that was current is tried first, then the others in their order.
             var candidates: std.ArrayList(t.OpenRepository) = .empty;
@@ -565,6 +611,10 @@ fn fold(
             app.layout = call.request.layout;
             app.hide_whitespace = call.request.hideWhitespace;
         },
+        // The settings as they were saved (ADR 0119).
+        .@"State.Settings" => app.settings = call.step.?.@"State.Settings",
+        .@"State.PromptOff" => app.setPrompt(call.step.?.@"State.PromptOff".prompt, false),
+        .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
         .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
             diffLoaded(app, kept.diff_read, call.request, result);
         } else {
@@ -673,7 +723,11 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             app.welcome_completed = true;
             app.identity.set(app.gpa, call.request);
         },
-        .@"Op.SaveAppSettings" => app.identity.set(app.gpa, call.request),
+        .@"Op.SaveAppSettings" => {
+            const r = call.request;
+            app.identity.set(app.gpa, .{ .name = r.name, .email = r.email });
+        },
+        .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
         else => {},
     }
 }

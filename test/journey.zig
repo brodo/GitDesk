@@ -30,8 +30,8 @@ pub const Options = struct {
     blank: bool = false,
     /// The status of `demo`; `Journey.status(.{})` if null.
     status: ?t.Status = null,
-    /// What the shell notifies once the state has loaded.
-    settings: ?t.Settings = null,
+    /// The settings the saved state holds.
+    settings: t.StateSettings = .{},
     aliases: []const t.RepositoryAlias = &.{},
     /// The repositories the saved state says have another of their worktrees open.
     worktrees: []const t.RepositoryWorktree = &.{},
@@ -117,7 +117,6 @@ pub const Journey = struct {
         if (!options.blank) {
             try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
         }
-        if (options.settings) |settings| j.notify(.{ .settings = settings });
     }
 
     /// What `State.Read` reads at start.
@@ -129,6 +128,7 @@ pub const Journey = struct {
             .aliases = options.aliases,
             .diff = .{ .layout = .unified, .hideWhitespace = false },
             .worktrees = options.worktrees,
+            .settings = options.settings,
         };
     }
 

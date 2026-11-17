@@ -19,6 +19,7 @@ pub fn readState(work: *Work) !t.SavedState {
         .aliases = saved.aliases,
         .diff = saved.diff,
         .worktrees = saved.worktrees,
+        .settings = saved.settings,
     };
 }
 

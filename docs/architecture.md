@@ -95,7 +95,8 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
 - core
   - Effects with an executor (`routed` in `src/exec/executors.zig`):
     - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
-      `State.Rename`, `State.ShowDiffs`
+      `State.Rename`, `State.ShowDiffs`, and the settings, `State.Settings` and
+      `State.PromptOff`
     - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
     - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`
     - making a repository: `Git.Init`, `Git.Clone`
@@ -110,12 +111,16 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     - commits of the current branch written again: `Git.Reorder`, `Git.Squash`
     - the stash and tags: `Git.StashPush`, `Git.StashDrop`, `Git.Tag`, `Git.TagDelete`
     - worktrees: `Git.WorktreeAdd`, `Git.WorktreeRemove`
-    - the remote: `Git.SetRemote` for the URL of `origin`, `Git.Fetch`, `Git.Pull`, `Git.Push`
-      (plain, forced or publishing a branch)
+    - the remote: `Git.SetRemote` for the URL of `origin`, `Git.RemoveRemote`, `Git.Fetch`,
+      `Git.Pull`, `Git.Push` (plain, forced or publishing a branch)
+    - the rest of the repository settings: `Git.RepositorySettings`, which reads what they start
+      with, and `Git.SetLocalConfig`
   - Runs in: a Zig executor on a thread of the host, which runs `git` as a child process
 - shell
   - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
-    `Notifications.RequestPermission`, `Updates.Check`, `CLI.Install`
+    `Notifications.RequestPermission`, `Updates.Check`, `CLI.Install`, and `Folder.Trash`, which
+    moves a repository's folder to the trash of the platform
+    ([ADR 0122](adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md))
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, a help topic or the global git config.
     It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
@@ -283,7 +288,12 @@ How an executor works:
   prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
   of the branch's upstream, else `origin`. A clone makes its folder and the folders on the way
   to it; one that fails or is cancelled leaves the folder as it was: missing, or empty. Setting
-  the remote's URL sets that of `origin`, and adds `origin` where there is none.
+  the remote's URL sets that of `origin`, and adds `origin` where there is none; removing it
+  removes `origin`, with the branches git keeps of it.
+- **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
+  `.gitignore` at the top of the working tree, and the name and email of the repository's own
+  config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the
+  author ([ADR 0121](adr/0121-the-repository-settings-start-with-what-the-repository-has.md)).
 
 ## 4. Where state lives
 
@@ -302,8 +312,11 @@ The library's rule, applied to GitDesk:
     when the diff arrives, so its row is highlighted before the diff is read. A call that waits
     for another of its repository, such as a push, starts once that one ends
 - Settings, last repository, the worktree each repository has open, recent branches
-  - Owner: core
-  - Why: They survive restarts
+  - Owner: core, in its saved state. A shell holds no setting and sends none: the settings come
+    with `State.Read`, the settings dialog changes them as a form, and a confirmation's box "Do
+    not show this message again" turns its prompt off
+    ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md))
+  - Why: They survive restarts, and conditions read them
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
     fields type (`src/types.zig`) and the params of its view, each filling the field of its
@@ -446,8 +459,10 @@ messages. GitDesk's part of it:
   the repository has no remote, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
   a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick or revert that waits with a
-  conflicted file, or a conflicted file a stash pop left, with the stash kept; and the saved
-  state names a linked worktree open in it, or one whose folder is gone.
+  conflicted file, or a conflicted file a stash pop left, with the stash kept; the repository
+  has a name and email of its own config, or a `.gitignore`; and the saved state names a
+  linked worktree open in it, or one whose folder is gone, and holds settings that turned one
+  prompt off, or each of them, with the way a branch switch treats changes.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
   revert, a reorder and a squash stop at a conflict one time in three, by the
   seed, what the command names and how many commits the repository has, so the same command
@@ -467,16 +482,18 @@ messages. GitDesk's part of it:
 - **Commands that change the history and the working trees.** Amending, resetting to a commit,
   reordering and squashing write commits again, which then differ from the remote's; a commit
   is checked out detached; tags are made and deleted; worktrees are added, opened and removed,
-  and fail for one that is not there; an alias and the way diffs are shown are saved and read
-  back with the app's state.
-- **Changes from outside**, by the seed of their step, the way a terminal `git` or the
-  settings of another window would make them: a file is edited or an edit taken back, someone
+  and fail for one that is not there; an alias, the way diffs are shown and the settings are
+  saved and read back with the app's state, and a prompt turned off by a confirmation's box;
+  the remote is removed, and the repository settings read back the URL, the `.gitignore` and
+  the name and email of the repository's own config, which its commits then have. A folder
+  moved to the trash is the platform's: nothing the fake holds changes.
+- **Changes from outside**, by the seed of their step, the way a terminal `git` would make
+  them: a file is edited or an edit taken back, someone
   pushes to the remote, the last commit is written again, a branch is made or checked out, the
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
   merge, rebase, cherry-pick or revert stops at a conflict or a stash pop leaves one, or what
   waits is given up, a worktree is added or one removed that the app doesn't have open, the
-  remote is set or the branch published; and one prompt, or each of them, is
-  turned on or off, with the way a branch switch treats changes.
+  remote is set or the branch published.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
   the working tree the app shows, by where the value goes: the `path` of a form is a folder, that
   of a payload a changed file, a `worktree` one of the repository's, the main one first.
@@ -529,7 +546,10 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   other call.
 - **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
   is done, the repositories, the current one, their aliases, the worktree each has open in
-  place of its own folder, and how a diff is shown. The
+  place of its own folder, how a diff is shown, and the app's settings: which confirmations
+  are shown and what a branch switch does with the changes. A file without the settings, or
+  without one of them, has the defaults: every confirmation shown, and a switch that asks
+  ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)). The
   executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
   …), to a temporary file that is synced to the disk and then takes its place. It lives in the
   folder the shell names in
@@ -652,14 +672,23 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   commits, of the changes and of a commit's files, the item of a commit's menu that deletes its
   tags
   ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md))
+  and, for a commit with several, the item that deletes each one, and *Update from {default}*
+  of the Branch menu, which the main views' models carry
+  ([ADR 0123](adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)),
   and a notice, which the view model carries, the cause of a failure of the
   platform, which the error carries, and what a call in flight
   is doing, which its entry in the event's `running` carries. A dialog of a kind that many
   views share carries all its words in the model of that kind, so one piece of code draws them
   all ([ADR 0075](adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)): a dialog that
   asks before it acts has a `ConfirmModel`, whose `confirmation` holds the title, the message
-  with what it names, the text of the primary button and whether that button is `destructive`;
+  with what it names, the text of the primary button and whether that button is `destructive`,
+  and, for a confirmation a setting can turn off, `dontShowAgain`: the words of the box "Do not
+  show this message again" and whether it is ticked, which `prompt.dontShowAgain.toggle`
+  changes ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md));
   `DeleteBranchModel` and `SwitchBranchModel` add the words of the choice their submit carries.
+  The box of `RemoveRepositoryDialog` that moves the folder to the trash names the trash of the
+  platform, a word the shell keeps
+  ([ADR 0122](adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)).
   A dialog with a form has a `FormDialogModel` (title, primary button, explanation), one that
   picks a branch a `BranchPickModel` (also the branches to pick from and what a submit does with
   the one picked), and the label of each field is declared by the form's fields type
@@ -813,7 +842,10 @@ none crosses as JSON text.
     remove, the folder to add.
   - `OpenRepository`: the repository to switch to with the worktree it had open, and the current
     repository with the worktree to open in it; `State.Open` saves it.
-  - `Identity`: the name and email of the onboarding and of the app settings.
+  - `Identity`: the name and email of the onboarding. `AppSettingsRequest`: those of the app
+    settings, with the settings the core keeps.
+  - `RepositorySettingsRequest`: what the repository settings change of what they were read
+    with, and the branch to publish once a remote is set.
   - `CommitRequest`: a commit and an amended commit, with the files included whole, the patch
     of the lines of those included in part, and whether the index is kept; each step takes what
     its effect needs of it, such as `Git.Commit {message}`.
@@ -821,18 +853,26 @@ none crosses as JSON text.
   - `OpenRequest`: everything opened outside GitDesk, a tagged union with a case per target
     that holds what the target needs: a path, a help topic, or nothing for the global git config.
   - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
-    `CloneRequest` and `AddWorktreeRequest`.
+    `CloneRequest` and `AddWorktreeRequest`. `CreateRepositoryRequest` holds the texts of the
+    `.gitignore` and the license picked, from templates compiled into the core, the license
+    with the year of the form and the author of git's identity
+    ([ADR 0120](adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md)).
   - What a request can't hold makes no request: a squash without a commit to squash into, or a
     file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
-    What git can't do here fails before any step with `Git.Failed`: moving a repository to the
-    trash, undoing the first commit. A discard of rows without a changed line, and a toggle of
-    lines of a file whose diff is not shown or of rows it hasn't, fail with `Input.Invalid`.
+    What git can't do here fails before any step with `Git.Failed`: undoing the first commit. A
+    discard of rows without a changed line, a toggle of lines of a file whose diff is not shown
+    or of rows it hasn't, and a tag to delete that its commit doesn't have, fail with
+    `Input.Invalid`.
 - **Results beside the status.** `Git.TopLevel` and `Git.Init` say where the working tree is,
   and the status read last is of that one. `Op.UndoCommit` takes the message of the commit it
   undoes from the model, its summary and its description, which go into the commit form once the
   call is done.
   `Op.RemoveRepository` reads the status of the repository its request names as current
   afterwards, so that one is shown with its status at once; without one left, it reads none.
+  With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
+  first, and a folder that stays fails the call before anything is forgotten (ADR 0122).
+  `Op.LoadRepositorySettings` keeps what it read for the repository settings, whose form opens
+  with it, and against which `prepare` finds what a save changes (ADR 0121).
 - **The diff of a commit** is asked for with the commits that are selected: the request of a
   file of theirs, and of more context for a diff, carries their shas and says which diff it
   expands. Selecting commits asks for their diff without a file, whose `files` are those they

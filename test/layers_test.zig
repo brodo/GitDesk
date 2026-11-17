@@ -49,6 +49,7 @@ const files = [_]check.File{
     file("app/path_index.zig", .app),
     file("app/requests.zig", .app),
     file("app/steps.zig", .app),
+    file("app/templates.zig", .app),
     file("app/texts.zig", .app),
     file("app/view_models.zig", .app),
     file("exec/executors.zig", .executors),

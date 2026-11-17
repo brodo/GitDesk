@@ -34,6 +34,7 @@ and the rebase dialog was never opened.
 ## Consequences
 
 - `src/texts.zig` has the names of the two menus and the items of the menus of the app.
-- *Update from {default}* names the default branch, and no model carries it: a menu bar item
-  has no view model of its own.
+- *Update from {default}* names the default branch: the models of the main views word it
+  (`updateFromDefault`), as they word the toolbar
+  ([ADR 0123](0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)).
 - `docs/architecture.md` says which menus are the app's.

@@ -21,7 +21,8 @@ differ mostly in their words, and the message of most names what the dialog acts
   opens. An enum a submit carries has a text of its own (`LeaveOrBring.text`,
   `MergeOrSquash.text`). The box of `RemoveRepositoryDialog` names the trash of the platform,
   a word the shell keeps, as it keeps the name of its file manager: that dialog has a
-  `ConfirmModel`, and the shell words the box.
+  `ConfirmModel`, and the shell words the box
+  ([ADR 0122](0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)).
 - **A dialog with a form has a `FormDialogModel`:** its `title`, the text of its `primary`
   button and an `explanation` beside its fields, such as where a new branch starts or that a
   rename leaves the branch of the remote as it is, and the `branches` its field `branch` offers
@@ -43,10 +44,10 @@ differ mostly in their words, and the message of most names what the dialog acts
   constants only. Its version, `GD_TEXT_about_version`, is the core's: the core reads nothing of
   its process, and a version passed in with the settings would be a field every shell fills
   with what the core knows when it is built.
-- **The box "Do not show this message again" is not in the model.** The prompts reach the core
-  with the `settings` notification, and no request saves them: the shell keeps the settings. A
-  box that turns a prompt off needs a decision of where the settings are kept, and it is not
-  taken.
+- **The box "Do not show this message again" is in the model** of a confirmation a setting can
+  turn off: `ConfirmModel.dontShowAgain`, its words and whether it is ticked. The settings are
+  the core's, kept in its saved state, and the box's action is the machine's
+  ([ADR 0119](0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
 
 ## Considered options
 
@@ -65,9 +66,8 @@ differ mostly in their words, and the message of most names what the dialog acts
 - **A text of the machine per label, named by the form and the field,** `GD_TEXT_<Form>_<field>`.
   A convention the library doesn't know, which a check of the app's own keeps whole; ADR 0076
   gives the form its labels.
-- **The box as an action that turns the prompt off in the core.** The core would change a
-  setting the shell keeps and sends, and the next `settings` notification would turn it on
-  again.
+- **The box's words in the shell.** "Do not show this message again" is the app's, the same on
+  every platform, and only the core knows which confirmations have a setting.
 
 ## Consequences
 

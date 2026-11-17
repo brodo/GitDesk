@@ -4,6 +4,7 @@
 const std = @import("std");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
+const t = journey.t;
 const demo = journey.demo;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -170,14 +171,20 @@ test "a status snapshot of another repository is ignored" {
     try expectEqualStrings("main", j.app.st().branch);
 }
 
-test "settings from outside replace what they hold and keep the rest" {
-    const j = try Journey.start(.{ .settings = .{ .branchSwitchBehavior = .stash } });
+test "the settings come with the saved state, and a first start has the defaults" {
+    const j = try Journey.start(.{ .settings = .{
+        .prompts = .{ .forcePushing = false },
+        .branchSwitchBehavior = .stash,
+    } });
     defer j.destroy();
-    try expectEqual(.stash, j.state().settings.branchSwitchBehavior);
-    j.notify(.{ .settings = .{ .prompts = .{ .forcePushing = false } } });
     const settings = j.state().settings;
     try expect(!settings.prompts.forcePushing and settings.prompts.undoCommit);
     try expectEqual(.stash, settings.branchSwitchBehavior);
+
+    const first = try Journey.start(.{ .blank = true });
+    defer first.destroy();
+    try expectEqual(t.StateSettings{}, first.state().settings); // every prompt shown, a switch asks
+    try expect(first.state().settings.prompts.removingRepositories);
 }
 
 test "creating the first repository opens its changes" {
@@ -218,6 +225,39 @@ test "creating the first repository opens its changes" {
     try expectEqualStrings("/r/notes", j.app.current.get().?);
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
     try expectEqual(null, j.app.forms.get(.CreateRepositoryDialog));
+}
+
+test "a new repository starts with the .gitignore and the license picked, in its first commit" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    j.send(.@"repository.create.open", {});
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r", .gitIgnore = .zig, .license = .mit } });
+    // A license names its year, which the form holds: the core reads no clock.
+    var form = try j.form(.CreateRepositoryDialog);
+    try expectEqualStrings("Enter the year the license names", form.errors.license.?);
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .CreateRepositoryDialog = .{ .year = "26" } });
+    form = try j.form(.CreateRepositoryDialog);
+    try expectEqualStrings("Not a year", form.errors.year.?);
+    j.edit(.{ .CreateRepositoryDialog = .{ .year = " 2026 " } });
+    try expectEqualStrings("MIT License", t.License.text(.mit));
+    try expectEqualStrings("Git Ignore", journey.M.labelOf(.CreateRepositoryDialog, .gitIgnore).?);
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });
+    const ignored = try j.step(.@"Op.CreateRepository", .@"File.Write");
+    try expectEqualStrings(".gitignore", ignored.path);
+    try expectEqualStrings("# Zig\n.zig-cache/\nzig-out/\n", ignored.text);
+    try j.answer(.@"Op.CreateRepository", .{ .@"File.Write" = {} });
+    const license = try j.step(.@"Op.CreateRepository", .@"File.Write");
+    try expectEqualStrings("LICENSE", license.path);
+    // The author of git's identity holds the copyright.
+    try expect(std.mem.startsWith(u8, license.text, "MIT License\n\nCopyright (c) 2026 Ada\n"));
+    try j.answer(.@"Op.CreateRepository", .{ .@"File.Write" = {} });
+    const added = (try j.step(.@"Op.CreateRepository", .@"Git.Add")).paths;
+    try expectEqual(2, added.len);
+    try expectEqualStrings("LICENSE", added[1]);
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Add" = {} });
+    try expectEqualStrings("Initial commit", (try j.step(.@"Op.CreateRepository", .@"Git.Commit")).summary);
 }
 
 test "a repository can't be created where GitDesk already has one" {
@@ -262,14 +302,23 @@ test "removing the current repository shows the next one with its status" {
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
     try expectEqualStrings("/r/other", j.app.current.get().?);
 
+    j.asked.clearRetainingCapacity();
     j.send(.@"repository.remove.open", {});
     try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog }); // Settings › Prompts asks first
-    // Moving the folder to the trash is not done yet: it fails before any step.
+    // The shell moves the folder to the trash first; a folder it can't move keeps the repository
+    // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
     j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
-    try expectEqualStrings("moving a repository to the trash is not implemented", (try j.shown()).@"error".?.cause);
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.RemoveRepository", .@"Folder.Trash")).path);
+    try j.fail(.@"Op.RemoveRepository", .{ .name = .@"Shell.Refused", .cause = "The folder is in use." });
+    const refused = (try j.shown()).@"error".?;
+    const why = "Couldn't remove the folder /r/other: the system didn't do it. The folder is in use.";
+    try expectEqualStrings(why, refused.cause);
+    try j.expectSteps(&.{.@"Folder.Trash"}); // nothing is forgotten, and no status is read
+    try expectEqual(2, j.app.repositoryList().len);
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog });
-    j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
+    j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
+    try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/other", forget.repository);
     try expectEqualStrings(demo, forget.current.?);

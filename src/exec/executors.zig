@@ -47,6 +47,8 @@ pub const routed = [_]M.Effect{
     .@"State.Forget",
     .@"State.Rename",
     .@"State.ShowDiffs",
+    .@"State.Settings",
+    .@"State.PromptOff",
     // git's global config.
     .@"Git.Identity",
     .@"Git.SetGlobalConfig",
@@ -97,8 +99,11 @@ pub const routed = [_]M.Effect{
     // Worktrees.
     .@"Git.WorktreeAdd",
     .@"Git.WorktreeRemove",
-    // The remote, and its URL.
+    // The remote, its URL, and the rest of the repository settings.
     .@"Git.SetRemote",
+    .@"Git.RemoveRemote",
+    .@"Git.RepositorySettings",
+    .@"Git.SetLocalConfig",
     .@"Git.Fetch",
     .@"Git.Pull",
     .@"Git.Push",
@@ -186,6 +191,8 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"State.Forget" => s.update(io, store.forget, .{ request.repository, request.current }),
         .@"State.Rename" => s.update(io, store.rename, .{request}),
         .@"State.ShowDiffs" => s.update(io, store.showDiffs, .{request}),
+        .@"State.Settings" => s.update(io, store.saveSettings, .{request}),
+        .@"State.PromptOff" => s.update(io, store.promptOff, .{request}),
         .@"Git.Identity" => repositories.readIdentity(work),
         .@"Git.SetGlobalConfig" => repositories.setGlobalConfig(work, request),
         .@"Git.Status" => repositories.readStatus(work, request.repository),
@@ -228,6 +235,9 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.WorktreeAdd" => worktrees.add(work, request),
         .@"Git.WorktreeRemove" => worktrees.remove(work, request),
         .@"Git.SetRemote" => remote.setRemote(work, request),
+        .@"Git.RemoveRemote" => remote.removeRemote(work),
+        .@"Git.RepositorySettings" => remote.readSettings(work),
+        .@"Git.SetLocalConfig" => remote.setLocalConfig(work, request),
         .@"Git.Fetch" => remote.fetch(work, request),
         .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => remote.push(work, request),

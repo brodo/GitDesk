@@ -1518,6 +1518,22 @@ test "a state file that is not GitDesk's can't be read, and one of another versi
     const loaded = try s.call(.@"State.Read", null, {});
     try expect(loaded.welcomeCompleted);
     try expectEqual(0, loaded.repositories.len);
+    // A file written before the settings were kept has the defaults.
+    try expectEqual(t.StateSettings{}, loaded.settings);
+}
+
+test "the settings are saved with the state, and a prompt turned off stays off after a restart" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try expectEqual(t.StateSettings{}, (try s.call(.@"State.Read", null, {})).settings);
+    try s.call(.@"State.Settings", null, .{ .prompts = .{ .forcePushing = false }, .branchSwitchBehavior = .stash });
+    try s.call(.@"State.PromptOff", null, .{ .prompt = .undoCommit });
+    try s.restart();
+    const settings = (try s.call(.@"State.Read", null, {})).settings;
+    try expect(!settings.prompts.forcePushing and !settings.prompts.undoCommit);
+    try expect(settings.prompts.removingRepositories);
+    try expectEqual(.stash, settings.branchSwitchBehavior);
+    try expect(std.mem.find(u8, try s.read("state/state.json"), "\"branchSwitchBehavior\": \"stash\"") != null);
 }
 
 test "a new repository is made in its folder, where there is none yet" {
@@ -2217,6 +2233,38 @@ test "the URL of origin is set, origin added where there is none, and nothing ch
     try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "-x" });
     try expectEqualStrings("-x\n", try s.git("work", &.{ "remote", "get-url", "origin" }));
     try expect((try s.status(repo)).remote);
+}
+
+test "the repository settings read the URL of origin, .gitignore and the repository's own identity" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    var read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqual(null, read.remoteUrl);
+    try expectEqualStrings("", read.ignored);
+    try expectEqualStrings("Ada Lovelace", read.identity.?.name); // the sandbox sets the repository's own
+    _ = try s.git("work", &.{ "remote", "add", "upstream", "https://example.com/upstream.git" });
+    try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).remoteUrl); // no origin
+
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = "https://example.com/one.git" });
+    try s.call(.@"File.Write", repo, .{ .path = ".gitignore", .text = "*.log\n" });
+    try s.call(.@"Git.SetLocalConfig", repo, .{ .identity = .{ .name = "Ada at work", .email = "ada@work.example" } });
+    read = try s.call(.@"Git.RepositorySettings", repo, {});
+    try expectEqualStrings("https://example.com/one.git", read.remoteUrl.?);
+    try expectEqualStrings("*.log\n", read.ignored);
+    try expectEqualStrings("Ada at work", read.identity.?.name);
+    try expectEqualStrings("ada@work.example", read.identity.?.email);
+    try s.write("work/build.log", "x\n");
+    try expectChanges(&.{.{ .path = ".gitignore", .kind = .new }}, (try s.status(repo)).changes);
+
+    // Unset, git's global config names the author again; unsetting twice is once.
+    try s.call(.@"Git.SetLocalConfig", repo, .{});
+    try s.call(.@"Git.SetLocalConfig", repo, .{});
+    try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).identity);
+    // origin is removed, and the other remote stays; removing it again fails.
+    try s.call(.@"Git.RemoveRemote", repo, {});
+    try expectEqualStrings("upstream\n", try s.git("work", &.{"remote"}));
+    _ = try s.expectFailure(.@"Git.RemoveRemote", repo, {});
 }
 
 test "a worktree is added with a branch checked out, and removed with its changes" {

@@ -9,17 +9,21 @@ below them.
   with a `notice` only, and `Op.CheckForUpdates` returns nothing.
 - [ ] **No clock.** A commit's time is a date in the author's zone, not how long ago, and the
   remote's button has no "Last fetched".
-- [ ] **Words without a model.** *Update from {default}* of the Branch menu names the default
-  branch, and the menu bar has no model; the branch foldout doesn't word "Choose a branch to
-  merge into {current}" ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
+- [ ] **Words without a model.** The branch foldout doesn't word "Choose a branch to merge
+  into {current}" ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
 - [ ] **What the dialogs' models leave out**
   ([ADR 0075](docs/adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)):
-  - no confirmation carries "do not show this message again". The prompts come from a
-    `notify` and no request saves them ("Settings are not kept"), so an action that turned
-    one off would be undone by the next `notify`. Where they are kept is open: the core's
-    saved state, or the shell, with a submit that carries the box
-  - the box of `RemoveRepositoryDialog` that moves the folder to the trash has no text: the
-    trash is the platform's word, which the core would need through its settings
+  - the setting `discardingChangesPermanently` has no confirmation it turns off, and
+    `AmendRequiresForcePushDialog` has no setting, so no box
+    ([ADR 0119](docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+    The box of a confirmation is read when its call starts, which is not tested for a call
+    that waits for its subject
+  - `CreateRepositoryDialog` offers three licenses (MIT, ISC, BSD 2-Clause) and five
+    `.gitignore` templates, compiled into the core
+    ([ADR 0120](docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md)):
+    more is a question of size and of the licenses' own notices. Open
+  - the local git config that `RepositorySettingsDialog` writes is shared by the linked
+    worktrees of the repository
   - `ConflictsDialog` has no count of conflicts per file, and the side of a merge that isn't
     ours doesn't name the branch merged: the status carries neither
   - the status line of `MergeDialog`, `RebaseDialog` and `CherryPickDialog` says what will
@@ -49,15 +53,6 @@ below them.
   read again only after a merge from it, and ends when the branch changes; a commit, a pull
   or a reset leaves its lists as they were. The branches to compare with carry no counts of
   commits ahead and behind.
-- [ ] **Forms that hold less than their dialog.** A request carries what its form holds, so no
-  step asks for the rest: the `.gitignore` and the license of `CreateRepositoryDialog`, the
-  ignored files and the git config of `RepositorySettingsDialog`. That dialog doesn't start with
-  the remote's URL, which no status carries, so a blank URL leaves the remote as it is.
-- [ ] **A repository without a remote.** The remote button and Push open
-  `RepositorySettingsDialog`, where the URL of the remote is entered. The dialog doesn't say
-  why it opened, and the branch is published in a second step.
-- [ ] **Tags of a commit.** `Op.DeleteTag` deletes every tag of its commit; the machine has no
-  way to pick one of several.
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
   through `uim.Host` with the fake git on threads yet.
@@ -79,10 +74,10 @@ below them.
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
 - [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, reaches every
-  point but five (1414 of 1419) in 4000 rounds of 80 messages: the two no round can reach,
-  and three the budget misses: viewing the conflicts and copying a tag from the menu of the
-  diff's gutter, which need a change from outside while the menu is open, and `Form.Invalid`
-  of a commit under its confirmation. Of the
+  point but the two no round can reach (1446 of 1448) in 4000 rounds of 80 messages. The
+  test accepts three more it reached or missed by turns (`unreached` in
+  `test/simulation_test.zig`): viewing the conflicts and copying a tag from the menu of the
+  diff's gutter, and `Form.Invalid` of a commit under its confirmation. Of the
   seeds 1 to 40, five miss one point: an amend that ends, a reset to a commit, or
   `Form.Invalid` of a commit under its confirmation.
   Which of them a round reaches changes with any change to the app core,
@@ -159,12 +154,10 @@ below them.
   - the fake git can't tell two patches of the same lines apart; git refuses the second
   - the path of the patch file and the quoting of paths are not run on Windows
   - `FileChange.included` says what `inclusion` says, for a shell that reads no `inclusion`
-- [ ] **Discarding.** What is discarded
-  is gone, not moved to the trash, and `Op.RemoveRepository` fails if it is asked to move the
-  folder there: the trash is the platform's.
-- [ ] **Settings are not kept.** The prompts and the branch-switch behavior come from a `notify`
-  and are in no request, so `state.json` doesn't hold them. How a diff is shown is saved and
-  loaded.
+- [ ] **Discarding.** What is discarded is gone, not moved to the trash. A removed
+  repository's folder goes there through the shell's `Folder.Trash`
+  ([ADR 0122](docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)),
+  which no shell has run and the fake git doesn't model.
 - [ ] **Diffs.** `canExpand` is of the whole diff: nothing says whether one hunk can still grow
   up or down, so an expansion at the first line of a file changes nothing. A diff of commits
   without a file has no lines. An expansion reads the patch of the whole file. Hidden white
@@ -203,6 +196,13 @@ below them.
 - [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
   don't remember them. The core lacks a relative date of a commit, which needs a clock. Menu items have no
   symbols: none drew on the system they were tried on.
+- [ ] **Settings and dialogs are not drawn**: the box "do not show this message again" of a
+  confirmation (`ConfirmModel.dontShowAgain`), the prompts and the branch switch of
+  `AppSettingsDialog`, the ignored files and the git config of `RepositorySettingsDialog`,
+  the `.gitignore`, the license and the year of `CreateRepositoryDialog`, an item for each
+  tag to delete (`CommitMenuModel.deleteTags`) and `updateFromDefault` in the Branch menu.
+  `Folder.Trash` fails with `Shell.Unsupported`, so a removal that moves the folder to the
+  trash shows an error and keeps the repository.
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only. The core lacks words for the button that ends a comparison and a description of each
@@ -313,6 +313,9 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **The app core is not told of a submit that was refused** (open). Neither the
   runtime's refusal of a form that isn't valid nor a `Form.Invalid` of `prepare` reaches the
   app core, so it can't show every error after one.
+- [ ] **A case of a route can't set a param** (open). The constant `publishBranch` sits on
+  the actions `remote.primary` and `remote.push`, so every call they lead to carries it,
+  though only the repository settings read it.
 - [ ] **The layers check refuses `std.time` whole** (open), the calendar of `std.time.epoch`
   too, which does no IO: the app core words a commit's date with a `civil` of its own
   (`src/app/texts.zig`).

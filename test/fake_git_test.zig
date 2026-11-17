@@ -197,6 +197,44 @@ test "deleting a tag that is not there fails once the others are deleted" {
     try expectEqual(0, (try f.status()).commits[0].tags.len);
 }
 
+test "the repository settings read back what they set, and origin removed is no remote" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    const f = try Fake.create();
+    defer f.destroy();
+    const url = "https://example.com/ada/demo.git";
+    const who: t.Identity = .{ .name = "Ada at work", .email = "ada@work.example" };
+
+    try expectEqual(null, (try s.call(.@"Git.RepositorySettings", repo, {})).remoteUrl);
+    try expectEqual(null, (try f.call(.@"Git.RepositorySettings", {})).remoteUrl);
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = url });
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = url });
+    try s.call(.@"Git.SetLocalConfig", repo, .{ .identity = who });
+    try f.call(.@"Git.SetLocalConfig", .{ .identity = who });
+    try s.call(.@"File.Write", repo, .{ .path = ".gitignore", .text = "*.log\n" });
+    try f.call(.@"File.Write", .{ .path = ".gitignore", .text = "*.log\n" });
+    const real = try s.call(.@"Git.RepositorySettings", repo, {});
+    const faked = try f.call(.@"Git.RepositorySettings", {});
+    inline for (.{ real, faked }) |read| {
+        try std.testing.expectEqualStrings(url, read.remoteUrl.?);
+        try std.testing.expectEqualStrings("*.log\n", read.ignored);
+        try std.testing.expectEqualStrings(who.name, read.identity.?.name);
+    }
+    // A commit has the repository's own identity.
+    try s.write("work/a.txt", "a\n");
+    _ = try s.commit(repo, message("Add a"), &.{"a.txt"});
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try std.testing.expectEqualStrings(who.name, (try s.status(repo)).commits[0].author.?.name);
+    try std.testing.expectEqualStrings(who.name, (try f.status()).commits[0].author.?.name);
+
+    try s.call(.@"Git.RemoveRemote", repo, {});
+    try f.call(.@"Git.RemoveRemote", {});
+    try expect(!(try s.status(repo)).remote and !(try f.status()).remote);
+    _ = try s.expectFailure(.@"Git.RemoveRemote", repo, {});
+    try f.fails(.@"Git.RemoveRemote", {});
+}
+
 test "a rebase, a reorder and a squash refuse a change of a tracked file, and nothing changes" {
     const s = try Sandbox.create();
     defer s.destroy();

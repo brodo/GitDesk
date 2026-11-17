@@ -30,6 +30,8 @@ pub const Facts = struct {
     commits: []const t.CommitInfo,
     /// The worktrees of the current repository, for the branches they have checked out.
     worktrees: []const t.WorktreeInfo = &.{},
+    /// The URL of `origin` as the repository settings read it; null where it has none.
+    remoteUrl: ?[]const u8 = null,
 };
 
 /// The values of `form`, checked against `facts`: an error and a hint per
@@ -119,6 +121,12 @@ fn check(
         .CreateRepositoryDialog => {
             errors.name = required(v.name);
             errors.path = required(v.path);
+            // A license names its year, which the core can't read off a clock (ADR 0120).
+            if ((v.license orelse .none) != .none) {
+                if (blank(v.year)) {
+                    errors.license = "Enter the year the license names";
+                } else if (!isYear(trimmed(v.year))) errors.year = "Not a year";
+            }
             if (blank(v.name)) return;
             const at = inFolder(a, v.path, trimmed(v.name));
             if (errors.path == null) errors.name = taken(a, facts, at);
@@ -132,7 +140,15 @@ fn check(
             const at = inFolder(a, v.path, lastPart(trimmed(v.source)));
             errors.path = taken(a, facts, at);
         },
-        .RepositorySettingsDialog => {},
+        .RepositorySettingsDialog => {
+            // A URL that was there and is emptied removes the remote (ADR 0121).
+            if (facts.remoteUrl != null and blank(v.remoteUrl)) hints.remoteUrl = "Saving removes the remote origin";
+            if (v.gitConfig != .local) return;
+            errors.name = required(v.name);
+            errors.email = required(v.email);
+            if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
+                errors.email = "Not an email address";
+        },
         .CreateAliasDialog => errors.alias = required(v.alias),
         .AddWorktreeDialog => {
             errors.name = required(v.name);
@@ -220,6 +236,13 @@ fn hasTag(facts: Facts, tag: []const u8) bool {
 /// `text` without the white space around it; "" for none.
 pub fn trimmed(text: ?[]const u8) []const u8 {
     return std.mem.trim(u8, text orelse "", &std.ascii.whitespace);
+}
+
+/// `text` is a year as a license names it: four digits.
+fn isYear(text: []const u8) bool {
+    if (text.len != 4) return false;
+    for (text) |c| if (!std.ascii.isDigit(c)) return false;
+    return true;
 }
 
 fn blank(text: ?[]const u8) bool {

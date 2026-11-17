@@ -1,6 +1,7 @@
 //! The app state that survives a restart: whether the onboarding is done,
 //! the repositories GitDesk knows, the current one, their aliases, the
-//! worktree each has open and how a diff is shown. It is one JSON file, `state.json`, in the folder the core
+//! worktree each has open, how a diff is shown and the app's settings. It is one JSON file,
+//! `state.json`, in the folder the core
 //! is given (docs/adr/0042-executors-run-the-git-command-line.md).
 //!
 //! The file is read once and written whole after every change, to a
@@ -26,6 +27,10 @@ pub const Saved = struct {
     diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
     /// The repositories that have another of their worktrees open in place of their own folder.
     worktrees: []const t.RepositoryWorktree = &.{},
+    /// The app's settings; a file written before they were kept has the defaults, and a setting
+    /// it lacks has its own
+    /// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    settings: t.StateSettings = .{},
 
     pub fn knows(saved: *const Saved, repository: []const u8) bool {
         for (saved.repositories) |known| if (std.mem.eql(u8, known, repository)) return true;
@@ -190,6 +195,18 @@ pub fn showDiffs(saved: *Saved, _: Allocator, settings: t.DiffSettings) Allocato
     saved.diff = settings;
 }
 
+/// The app's settings are `settings` from now on.
+pub fn saveSettings(saved: *Saved, _: Allocator, settings: t.StateSettings) Allocator.Error!void {
+    saved.settings = settings;
+}
+
+/// The confirmation of `off.prompt` is not shown any more.
+pub fn promptOff(saved: *Saved, _: Allocator, off: t.PromptOff) Allocator.Error!void {
+    switch (off.prompt) {
+        inline else => |prompt| @field(saved.settings.prompts, @tagName(prompt)) = false,
+    }
+}
+
 // ---- tests ----
 
 const expect = std.testing.expect;
@@ -225,4 +242,26 @@ test "the changes to the state keep the list of repositories and their aliases" 
     try forget(&saved, arena, "/r/one", null);
     try expectEqual(null, saved.current);
     try expect(!saved.knows("/r/one"));
+}
+
+test "a file without settings has the defaults, and one with some has the rest by default" {
+    var scratch: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer scratch.deinit();
+    const arena = scratch.allocator();
+    const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .allocate = .alloc_always };
+    const older = try std.json.parseFromSliceLeaky(Saved, arena, "{\"welcomeCompleted\":true}", options);
+    try expectEqual(t.StateSettings{}, older.settings);
+    try expect(older.settings.prompts.forcePushing);
+    try expectEqual(.ask, older.settings.branchSwitchBehavior);
+    const some = try std.json.parseFromSliceLeaky(Saved, arena,
+        \\{"settings":{"prompts":{"undoCommit":false,"gone":true},"branchSwitchBehavior":"stash"}}
+    , options);
+    try expect(!some.settings.prompts.undoCommit and some.settings.prompts.discardingStash);
+    try expectEqual(.stash, some.settings.branchSwitchBehavior);
+
+    var saved: Saved = .{};
+    try promptOff(&saved, arena, .{ .prompt = .removingWorktrees });
+    try expect(!saved.settings.prompts.removingWorktrees and saved.settings.prompts.undoCommit);
+    try saveSettings(&saved, arena, .{ .branchSwitchBehavior = .bring });
+    try expect(saved.settings.prompts.removingWorktrees);
 }

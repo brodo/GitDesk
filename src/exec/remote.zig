@@ -1,5 +1,6 @@
 //! The executors that talk to a remote: clone, fetch, pull and push, and the
-//! one that sets the URL of `origin`. Those that talk to it report the
+//! ones of the repository settings: the URL of `origin`, set or removed, what the settings start
+//! with, and the repository's own name and email. Those that talk to it report the
 //! progress git prints and stop when their call is cancelled. A push the
 //! remote refuses fails as `Git.PushRejected`; what the status says after a
 //! failure is the app core's to read.
@@ -82,6 +83,62 @@ pub fn setRemote(work: *Work, request: t.RemoteSettings) !void {
         if (std.mem.eql(u8, name, "origin")) break true;
     } else false;
     _ = try r.out(&.{ "remote", if (known) "set-url" else "add", "--", "origin", url });
+}
+
+/// Removes the remote `origin`, with the branches git keeps of it; a repository without one fails.
+pub fn removeRemote(work: *Work) !void {
+    try work.inSubject();
+    _ = try work.run.out(&.{ "remote", "remove", "origin" });
+}
+
+/// What the repository settings start with: the URL of `origin`, what `.gitignore` at the top of
+/// the working tree holds, and the name and email of the repository's own config
+/// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+pub fn readSettings(work: *Work) !t.RepositorySettings {
+    try work.inSubject();
+    const url = try configValue(work, &.{ "config", "--get", "remote.origin.url" });
+    const name = try configValue(work, &.{ "config", "--local", "--get", "user.name" });
+    const email = try configValue(work, &.{ "config", "--local", "--get", "user.email" });
+    const path = try std.fs.path.join(work.arena, &.{ work.repository.?, ".gitignore" });
+    const limit: Io.Limit = .limited(16 * 1024 * 1024);
+    const ignored = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, limit) catch |e| switch (e) {
+        error.FileNotFound => "",
+        else => return work.run.fail(".gitignore can't be read: {t}", .{e}),
+    };
+    return .{
+        .remoteUrl = url,
+        .ignored = ignored,
+        .identity = if (name == null and email == null) null else .{ .name = name orelse "", .email = email orelse "" },
+    };
+}
+
+/// A value git's config holds, read with `args`; null where it is not set, which git says with
+/// exit code 1.
+fn configValue(work: *Work, args: []const []const u8) !?[]const u8 {
+    const output = try work.run.exec(args);
+    return switch (output.code) {
+        0 => std.mem.trimEnd(u8, output.stdout, "\r\n"),
+        1 => null,
+        else => work.run.failed(args, output),
+    };
+}
+
+/// Sets the name and email of the repository's own config, or unsets both for none, so that git's
+/// global config names the author.
+pub fn setLocalConfig(work: *Work, request: t.LocalConfig) !void {
+    try work.inSubject();
+    const r = &work.run;
+    if (request.identity) |who| {
+        _ = try r.out(&.{ "config", "--local", "user.name", who.name });
+        _ = try r.out(&.{ "config", "--local", "user.email", who.email });
+        return;
+    }
+    // git says a key that is not set with exit code 5.
+    for ([_][]const u8{ "user.name", "user.email" }) |key| {
+        const args = [_][]const u8{ "config", "--local", "--unset-all", key };
+        const output = try r.exec(&args);
+        if (output.code != 0 and output.code != 5) return r.failed(&args, output);
+    }
 }
 
 /// Fetches the remote of `request.branch`.

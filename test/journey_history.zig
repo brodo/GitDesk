@@ -569,6 +569,45 @@ test "what a commit's menu offers depends on the commit" {
     try expectEqualStrings("stable", tags[1]);
 }
 
+test "a commit with several tags offers to delete each one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const tagged: []const t.CommitInfo = &.{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{ "v1", "stable" } },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{"v0"} },
+    };
+    j.notify(.{ .status = j.status(.{ .commits = tagged }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    var menu = (try j.shown()).view_model.CommitContextMenu;
+    try expectEqualStrings("Delete Tag v0", menu.deleteTag.?);
+    try expectEqual(0, menu.deleteTags.len); // one tag: the item that deletes all of them is it
+    j.send(.dismiss, {});
+
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    menu = (try j.shown()).view_model.CommitContextMenu;
+    try expectEqualStrings("Delete Tags v1 and stable", menu.deleteTag.?);
+    try expectEqual(2, menu.deleteTags.len);
+    try expectEqualStrings("stable", menu.deleteTags[1].tag);
+    try expectEqualStrings("Delete Tag stable", menu.deleteTags[1].title);
+    j.send(.@"tag.deleteOne", .{ .tag = "stable" });
+    try j.expectStack(&.{ .HistoryView, .ConfirmDeleteTagDialog });
+    const asked = (try j.shown()).view_model.ConfirmDeleteTagDialog.confirmation;
+    try expectEqualStrings("Are you sure you want to delete the tag stable?", asked.message);
+    j.send(.@"dialog.submit", {});
+    const tags = (try j.step(.@"Op.DeleteTag", .@"Git.TagDelete")).tags;
+    try expectEqual(1, tags.len);
+    try expectEqualStrings("stable", tags[0]);
+    try j.finishWith(.@"Op.DeleteTag", j.status(.{}));
+
+    // A tag the commit doesn't have is refused before any step.
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.notify(.{ .status = j.status(.{ .commits = tagged }) });
+    j.send(.@"tag.deleteOne", .{ .tag = "stable" });
+    j.send(.@"dialog.submit", {});
+    try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+}
+
 test "a dragged commit is squashed, cherry-picked or reordered by where it lands" {
     const j = try Journey.start(.{});
     defer j.destroy();

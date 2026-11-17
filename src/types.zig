@@ -193,7 +193,7 @@ pub const Subject = struct {
 };
 
 /// What a shell creates the core with; not the app's settings, which are
-/// `Settings`. The core reads nothing of the process it runs in: what it uses
+/// `StateSettings` and the core's own. The core reads nothing of the process it runs in: what it uses
 /// of the shell's environment is a field here (docs/architecture.md, section 6).
 pub const CoreSettings = struct {
     /// The folder of the app's state, absolute: where the shell's platform
@@ -314,16 +314,56 @@ pub const CloneFields = struct {
     }
 };
 
+/// The fields of the repository settings, which open with what the repository has
+/// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
 pub const RemoteFields = struct {
+    /// The URL of `origin`; blank removes it.
     remoteUrl: ?[]const u8 = null,
+    /// What `.gitignore` at the top of the working tree holds.
+    ignored: ?[]const u8 = null,
+    /// Whose name and email the commits of the repository have.
+    gitConfig: ?GitConfigScope = null,
+    /// The name and email of the repository's own config, while `gitConfig` is `local`.
+    name: ?[]const u8 = null,
+    email: ?[]const u8 = null,
 
-    pub const initial: RemoteFields = .{ .remoteUrl = "" };
+    pub const initial: RemoteFields = .{
+        .remoteUrl = "",
+        .ignored = "",
+        .gitConfig = .global,
+        .name = "",
+        .email = "",
+    };
 
     pub fn label(field: std.meta.FieldEnum(RemoteFields)) []const u8 {
         return switch (field) {
             .remoteUrl => "Primary Remote Repository (origin)",
+            .ignored => "Ignored Files",
+            .gitConfig => "Git Config",
+            .name => "Name",
+            .email => "Email",
         };
     }
+};
+
+/// Which git config names the author of a repository's commits.
+pub const GitConfigScope = enum {
+    global,
+    local,
+
+    /// The choice as the repository settings offer it.
+    pub fn text(scope: GitConfigScope) []const u8 {
+        return switch (scope) {
+            .global => "Use my global Git config",
+            .local => "Use a local Git config",
+        };
+    }
+};
+
+/// The params of the repository settings: they were opened to give the repository a remote, and
+/// publish the current branch to it once it is saved.
+pub const RepositorySettingsParams = struct {
+    publishBranch: ?bool = null,
 };
 
 pub const AliasFields = struct {
@@ -366,12 +406,22 @@ pub const CreateRepositoryFields = struct {
     path: ?[]const u8 = null,
     description: ?[]const u8 = null,
     readme: ?bool = null,
+    /// The `.gitignore` the first commit has, by a template compiled into the core
+    /// (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md).
+    gitIgnore: ?GitIgnore = null,
+    /// The license the first commit has, as `LICENSE`.
+    license: ?License = null,
+    /// The year the license names: the core reads no clock.
+    year: ?[]const u8 = null,
 
     pub const initial: CreateRepositoryFields = .{
         .name = "",
         .path = default_folder,
         .description = "",
         .readme = false,
+        .gitIgnore = .none,
+        .license = .none,
+        .year = "",
     };
 
     pub fn label(field: std.meta.FieldEnum(CreateRepositoryFields)) []const u8 {
@@ -380,6 +430,51 @@ pub const CreateRepositoryFields = struct {
             .path => "Local Path",
             .description => "Description",
             .readme => "Initialize this repository with a README",
+            .gitIgnore => "Git Ignore",
+            .license => "License",
+            .year => "Year of the License",
+        };
+    }
+};
+
+/// A `.gitignore` a new repository can start with: a template the core holds
+/// (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md).
+pub const GitIgnore = enum {
+    none,
+    macOS,
+    node,
+    python,
+    rust,
+    zig,
+
+    /// The template as the popup offers it.
+    pub fn text(template: GitIgnore) []const u8 {
+        return switch (template) {
+            .none => "None",
+            .macOS => "macOS",
+            .node => "Node",
+            .python => "Python",
+            .rust => "Rust",
+            .zig => "Zig",
+        };
+    }
+};
+
+/// A license a new repository can start with, as `LICENSE`: a text the core holds, which names
+/// the year of the form and the author of git's config.
+pub const License = enum {
+    none,
+    mit,
+    isc,
+    bsd2Clause,
+
+    /// The license as the popup offers it.
+    pub fn text(license: License) []const u8 {
+        return switch (license) {
+            .none => "None",
+            .mit => "MIT License",
+            .isc => "ISC License",
+            .bsd2Clause => "BSD 2-Clause License",
         };
     }
 };
@@ -435,7 +530,56 @@ pub const MergeFields = struct {
     }
 };
 
-pub const Prompts = struct {
+/// A confirmation that Settings › Prompts can turn off, by its key: a field of `StatePrompts`
+/// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+pub const Prompt = enum {
+    removingRepositories,
+    discardingChanges,
+    discardingChangesPermanently,
+    discardingStash,
+    checkingOutCommit,
+    forcePushing,
+    undoCommit,
+    removingWorktrees,
+    committingHiddenChanges,
+
+    /// The checkbox of the prompt in the settings, under "Show a confirmation dialog before".
+    pub fn text(prompt: Prompt) []const u8 {
+        return switch (prompt) {
+            .removingRepositories => "Removing repositories",
+            .discardingChanges => "Discarding changes",
+            .discardingChangesPermanently => "Discarding changes permanently",
+            .discardingStash => "Discarding the stash",
+            .checkingOutCommit => "Checking out a commit",
+            .forcePushing => "Force pushing",
+            .undoCommit => "Undoing a commit",
+            .removingWorktrees => "Removing worktrees",
+            .committingHiddenChanges => "Committing changes the filter hides",
+        };
+    }
+};
+
+/// What happens to the changes when the branch is switched.
+pub const BranchSwitchBehavior = enum {
+    ask,
+    bring,
+    stash,
+
+    /// The choice as the settings offer it.
+    pub fn text(behavior: BranchSwitchBehavior) []const u8 {
+        return switch (behavior) {
+            .ask => "Ask me where I want the changes to go",
+            .bring => "Always bring my changes to my new branch",
+            .stash => "Always stash and leave my changes on the current branch",
+        };
+    }
+};
+
+/// The fields of the app's settings: the identity of git's global config, a checkbox per prompt
+/// and what a branch switch does with the changes. The form opens with what the core keeps.
+pub const AppSettingsFields = struct {
+    name: ?[]const u8 = null,
+    email: ?[]const u8 = null,
     removingRepositories: ?bool = null,
     discardingChanges: ?bool = null,
     discardingChangesPermanently: ?bool = null,
@@ -445,13 +589,20 @@ pub const Prompts = struct {
     undoCommit: ?bool = null,
     removingWorktrees: ?bool = null,
     committingHiddenChanges: ?bool = null,
-};
-
-pub const BranchSwitchBehavior = enum { ask, bring, stash };
-
-pub const Settings = struct {
-    prompts: ?Prompts = null,
     branchSwitchBehavior: ?BranchSwitchBehavior = null,
+
+    pub const initial: AppSettingsFields = .{ .name = "", .email = "" };
+
+    /// A prompt's label is its case's (`Prompt.text`), and a behavior's text its own
+    /// (`BranchSwitchBehavior.text`).
+    pub fn label(field: std.meta.FieldEnum(AppSettingsFields)) []const u8 {
+        return switch (field) {
+            .name => "Name",
+            .email => "Email",
+            .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
+            inline else => |prompt| @field(Prompt, @tagName(prompt)).text(),
+        };
+    }
 };
 
 pub const App = struct {
@@ -560,21 +711,37 @@ pub const History = struct {
     compareBehind: bool = false,
 };
 
+/// Which confirmations are shown, a field per `Prompt`: each is, until it is turned off.
 pub const StatePrompts = struct {
-    removingRepositories: bool,
-    discardingChanges: bool,
-    discardingChangesPermanently: bool,
-    discardingStash: bool,
-    checkingOutCommit: bool,
-    forcePushing: bool,
-    undoCommit: bool,
-    removingWorktrees: bool,
-    committingHiddenChanges: bool,
+    removingRepositories: bool = true,
+    discardingChanges: bool = true,
+    discardingChangesPermanently: bool = true,
+    discardingStash: bool = true,
+    checkingOutCommit: bool = true,
+    forcePushing: bool = true,
+    undoCommit: bool = true,
+    removingWorktrees: bool = true,
+    committingHiddenChanges: bool = true,
 };
 
+/// The app's settings, which the core keeps in its saved state; a first start has these defaults
+/// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
 pub const StateSettings = struct {
-    prompts: StatePrompts,
-    branchSwitchBehavior: BranchSwitchBehavior,
+    prompts: StatePrompts = .{},
+    branchSwitchBehavior: BranchSwitchBehavior = .ask,
+};
+
+/// A prompt a confirmation turned off, with its box "Do not show this message again".
+pub const PromptOff = struct {
+    prompt: Prompt,
+};
+
+/// What the app's settings save: the identity of git's global config, and the settings the core
+/// keeps.
+pub const AppSettingsRequest = struct {
+    name: []const u8,
+    email: []const u8,
+    settings: StateSettings,
 };
 
 pub const State = struct {
@@ -783,6 +950,9 @@ pub const ChangesModel = struct {
     /// the repository has no linked worktree, and the button is not shown.
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
+    /// The item of the Branch menu that merges the default branch into the current one, which
+    /// names it: "Update from main" (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+    updateFromDefault: []const u8 = "",
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
     files: ?[]const FileChange = null,
@@ -857,6 +1027,8 @@ pub const HistoryModel = struct {
     /// The name of the worktree that is open, for the toolbar, as `ChangesModel.worktree`.
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
+    /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
+    updateFromDefault: []const u8 = "",
     /// The commits the list shows: the history of the current branch, or while a comparison is
     /// shown the commits of its tab.
     commits: ?CommitList = null,
@@ -908,8 +1080,31 @@ pub const CommitDetails = struct {
 /// The view model of the menu of a commit. Its other items are texts of the machine.
 pub const CommitMenuModel = struct {
     notice: ?Notice = null,
-    /// The item that deletes the commit's tags: "Delete Tag v1.0"; null for a commit without one.
+    /// The item that deletes the commit's tags: "Delete Tag v1.0", "Delete Tags v1 and v2"; null for
+    /// a commit without one. It sends `tag.delete`.
     deleteTag: ?[]const u8 = null,
+    /// For a commit with more than one tag, an item per tag that deletes that one: it sends
+    /// `tag.deleteOne` with the tag (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+    deleteTags: []const TagItem = &.{},
+};
+
+/// An item of a menu that acts on one tag: the tag its action carries, and the item's words.
+pub const TagItem = struct {
+    tag: []const u8,
+    /// "Delete Tag v1.0".
+    title: []const u8,
+};
+
+/// A tag of a commit, by its name.
+pub const Tag = struct {
+    tag: []const u8,
+};
+
+/// The params of the confirmation that deletes tags: the commit, and the one tag of it to delete,
+/// or null for all of them.
+pub const DeleteTagParams = struct {
+    sha: ?[]const u8 = null,
+    tag: ?[]const u8 = null,
 };
 
 pub const Shas = struct {
@@ -937,6 +1132,8 @@ pub const StashModel = struct {
     /// The name of the worktree that is open, for the toolbar, as `ChangesModel.worktree`.
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
+    /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
+    updateFromDefault: []const u8 = "",
     hasStash: ?bool = null,
     /// The files the stash holds.
     files: ?[]const CommittedFile = null,
@@ -1178,10 +1375,25 @@ pub const Confirmation = struct {
 /// The view model of a dialog that asks before it acts, and whose submit
 /// carries no choice the core words. The submit of `RemoveRepositoryDialog`
 /// carries whether the repository goes to the trash, a box the shell words,
-/// since it names the trash of its platform.
+/// since it names the trash of its platform
+/// (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
 pub const ConfirmModel = struct {
     notice: ?Notice = null,
     confirmation: Confirmation,
+    /// The box "Do not show this message again", for a confirmation a setting can turn off; null
+    /// for one that has no setting
+    /// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    dontShowAgain: ?DontShowAgain = null,
+};
+
+/// The box of a confirmation that turns its prompt off once the dialog is confirmed.
+pub const DontShowAgain = struct {
+    /// The setting the box turns off.
+    prompt: Prompt,
+    /// "Do not show this message again".
+    text: []const u8,
+    /// The box is ticked: `prompt.dontShowAgain.toggle` ticks it and clears it.
+    checked: bool,
 };
 
 /// The view model of the dialog that deletes a branch.
@@ -1307,6 +1519,8 @@ pub const SavedState = struct {
     diff: DiffSettings,
     /// The repositories that have another of their worktrees open in place of their own folder.
     worktrees: []const RepositoryWorktree = &.{},
+    /// The app's settings; a file that holds none has the defaults.
+    settings: StateSettings = .{},
 };
 
 /// The name and email of git's global config, if it has either.
@@ -1563,6 +1777,10 @@ pub const CreateRepositoryRequest = struct {
     path: []const u8,
     description: []const u8,
     readme: bool,
+    /// What `.gitignore` holds, from the template picked; null for none.
+    gitIgnore: ?[]const u8 = null,
+    /// What `LICENSE` holds, the license picked with its year and author; null for none.
+    license: ?[]const u8 = null,
 };
 
 pub const CloneRequest = struct {
@@ -1572,9 +1790,42 @@ pub const CloneRequest = struct {
     path: []const u8,
 };
 
+/// What `Git.SetRemote` sets.
 pub const RemoteSettings = struct {
     /// The URL of origin; null leaves the remote as it is.
     remoteUrl: ?[]const u8 = null,
+};
+
+/// What the repository settings start with, as git and the working tree of the call's subject have
+/// it (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+pub const RepositorySettings = struct {
+    /// The URL of `origin`; null where the repository has no remote of that name.
+    remoteUrl: ?[]const u8 = null,
+    /// What `.gitignore` at the top of the working tree holds; empty where there is none.
+    ignored: []const u8 = "",
+    /// The name and email of the repository's own config; null where it sets neither, and
+    /// git's global config names the author. One it doesn't set is empty.
+    identity: ?Identity = null,
+};
+
+/// The name and email of a repository's own config: `Git.SetLocalConfig` sets both, or unsets
+/// both for null, so that git's global config names the author.
+pub const LocalConfig = struct {
+    identity: ?Identity = null,
+};
+
+/// What saving the repository settings changes: only what differs from what they started with.
+pub const RepositorySettingsRequest = struct {
+    /// The URL origin is set to, and added with where there is none; null leaves it.
+    remoteUrl: ?[]const u8 = null,
+    /// origin is removed: the URL was emptied.
+    removeRemote: bool = false,
+    /// What `.gitignore` is written with; null leaves the file as it is.
+    ignored: ?[]const u8 = null,
+    /// The repository's own name and email, set or unset; null leaves them.
+    localConfig: ?LocalConfig = null,
+    /// The branch published to the remote once its URL is set; null publishes none.
+    publish: ?[]const u8 = null,
 };
 
 pub const RemoveRepositoryRequest = struct {

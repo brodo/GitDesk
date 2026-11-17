@@ -393,6 +393,26 @@ pub fn tagAt(a: Allocator, commit: []const u8) []const u8 {
 /// Why the repository settings matter while the repository has no remote.
 pub const no_remote = "This repository has no remote. Enter the URL of one to push and pull.";
 
+/// Why the repository settings opened from the remote's button or Push, where the repository has
+/// no remote: `branch` is published once its URL is saved.
+pub fn noRemoteToPublish(a: Allocator, branch: []const u8) []const u8 {
+    return must(a.print(
+        "This repository has no remote. Enter the URL of one, and {s} is published to it once you save.",
+        .{branch},
+    ));
+}
+
+/// The primary button of the repository settings that publish the branch once they are saved.
+pub const save_and_publish = "Save and Publish Branch";
+
+/// The box of a confirmation that a setting can turn off.
+pub const dont_show_again = "Do not show this message again";
+
+/// The item of the Branch menu that merges the default branch `branch` into the current one.
+pub fn updateFrom(a: Allocator, branch: []const u8) []const u8 {
+    return must(a.print("Update from {s}", .{branch}));
+}
+
 /// The title of a dialog that picks a branch for `current`.
 pub fn mergeInto(a: Allocator, current: []const u8) []const u8 {
     return must(a.print("Merge into {s}", .{current}));
@@ -745,6 +765,8 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, said: []cons
             .gitConfig => "open git's config file",
         },
         .@"Clipboard.Copy" => "copy to the clipboard",
+        // The trash is the platform's word (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+        .@"Folder.Trash" => |folder| must(a.print("remove the folder {s}", .{folder.path})),
         .@"Notifications.RequestPermission" => "ask to show notifications",
         .@"Updates.Check" => "check for updates",
         .@"CLI.Install" => "install the command-line tool",
@@ -798,6 +820,13 @@ pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
         .@"Op.CherryPick" => "Cherry-picking\u{2026}",
         .@"Op.StashAll" => "Stashing the changes\u{2026}",
         .@"Op.DiscardChanges" => "Discarding the changes\u{2026}",
+        .@"Op.RemoveRepository" => "Removing the repository\u{2026}",
+        .@"Op.LoadRepositorySettings" => "Reading the repository settings\u{2026}",
+        .@"Op.SaveRepositorySettings" => if (waits_for == .@"Git.Push")
+            "Publishing the branch\u{2026}"
+        else
+            "Saving the repository settings\u{2026}",
+        .@"Op.SaveAppSettings" => "Saving the settings\u{2026}",
         else => "Working\u{2026}",
     };
 }

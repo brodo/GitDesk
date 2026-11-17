@@ -54,7 +54,11 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
             .branch = s.branch,
             .commit = commitName(a, app, params.sha),
         } },
-        .ConfirmDeleteTagDialog => .{ .deleteTag = tagsOf(app, params.sha) },
+        // The one tag named, or all of them.
+        .ConfirmDeleteTagDialog => .{ .deleteTag = if (params.tag) |tag|
+            must(a.dupe([]const u8, &.{tag}))
+        else
+            tagsOf(app, params.sha) },
         .ConfirmRebaseForcePushDialog => .{ .rebaseForcePush = .{
             .branch = s.branch,
             .base = if (app.forms.get(.RebaseDialog)) |picked| picked.branch else null,
@@ -74,6 +78,36 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
         else => @compileError(@tagName(view) ++ " asks nothing before it acts"),
     };
     return texts.confirmation(a, asked);
+}
+
+/// The model of the confirmation `view`: what it asks, and its box "Do not show this message
+/// again" where a setting can turn it off
+/// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+pub fn confirm(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.ConfirmModel {
+    return .{
+        .confirmation = confirmation(a, view, params, app),
+        .dontShowAgain = if (comptime promptOf(view)) |prompt| .{
+            .prompt = prompt,
+            .text = texts.dont_show_again,
+            .checked = app.dont_show_again,
+        } else null,
+    };
+}
+
+/// The setting of Settings › Prompts that turns the confirmation `view` off; null for a view that
+/// is no such confirmation.
+pub fn promptOf(view: M.View) ?t.Prompt {
+    return switch (view) {
+        .RemoveRepositoryDialog => .removingRepositories,
+        .ConfirmDiscardChangesDialog => .discardingChanges,
+        .ConfirmDiscardStashDialog => .discardingStash,
+        .ConfirmCheckoutCommitDialog => .checkingOutCommit,
+        .ConfirmForcePushDialog => .forcePushing,
+        .ConfirmUndoCommitDialog => .undoCommit,
+        .ConfirmRemoveWorktreeDialog => .removingWorktrees,
+        .ConfirmCommitFilteredChangesDialog => .committingHiddenChanges,
+        else => null,
+    };
 }
 
 /// The dialog that deletes the branch of `params`, or the current one.
@@ -129,11 +163,15 @@ pub fn formDialog(
             .primary = primary,
             .explanation = if (params.sha orelse head(app)) |sha| texts.tagAt(a, commitName(a, app, sha)) else null,
         },
-        .RepositorySettingsDialog => .{
+        // Why it opened: to give the repository a remote, which the branch is published to once
+        // it is saved (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+        .RepositorySettingsDialog => if (s.remote)
+            .{ .title = title, .primary = primary }
+        else if (publishes(params, app)) .{
             .title = title,
-            .primary = primary,
-            .explanation = if (s.remote) null else texts.no_remote,
-        },
+            .primary = texts.save_and_publish,
+            .explanation = texts.noRemoteToPublish(a, s.branch),
+        } else .{ .title = title, .primary = primary, .explanation = texts.no_remote },
         // git checks a branch out in one worktree at a time.
         .AddWorktreeDialog => free: {
             var free: std.ArrayList([]const u8) = .empty;
@@ -188,6 +226,14 @@ pub fn branchPick(
         },
         else => @compileError(@tagName(view) ++ " picks no branch"),
     };
+}
+
+/// Whether the repository settings of `params` publish the current branch once a URL is saved: they
+/// were opened for that, and the branch is one the remote doesn't have.
+fn publishes(params: t.RepositorySettingsParams, app: *const App) bool {
+    const s = app.st();
+    return params.publishBranch == true and forms.contains(s.branches, s.branch) and
+        !forms.contains(s.published, s.branch);
 }
 
 /// The sha of HEAD, if the repository has a commit.

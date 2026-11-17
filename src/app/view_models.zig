@@ -30,9 +30,12 @@ pub fn of(
         .ChangedFileContextMenu => .{
             .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
         },
-        .CommitContextMenu => .{ .deleteTag = texts.deleteTags(a, tagsOf(app, params.sha)) },
+        .CommitContextMenu => .{
+            .deleteTag = texts.deleteTags(a, tagsOf(app, params.sha)),
+            .deleteTags = tagItems(a, tagsOf(app, params.sha)),
+        },
         else => switch (Model) {
-            t.ConfirmModel => .{ .confirmation = dialogs.confirmation(a, view, params, app) },
+            t.ConfirmModel => dialogs.confirm(a, view, params, app),
             t.DeleteBranchModel => dialogs.deleteBranch(a, params, app),
             t.SwitchBranchModel => dialogs.switchBranch(a, params, app),
             t.FormDialogModel => dialogs.formDialog(a, view, params, app),
@@ -186,6 +189,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .branch = s.branch,
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
+        .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
         .filesLabel = texts.changedFiles(a, s.changes.len),
@@ -213,6 +217,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
         .branch = app.st().branch,
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
+        .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         // While a comparison is shown, the list holds the commits of its tab, all of them.
         .commits = .{
             .total = if (h.comparing) @intCast(shown.len) else h.total,
@@ -292,6 +297,7 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
         .branch = s.branch,
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
+        .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .hasStash = s.stash,
         .files = committedFiles(a, app, .stash, s.stashFiles),
         .diff = diffArea(a, app, .stash, .nothingSelected),
@@ -301,6 +307,15 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
 /// The tags of the commit `sha`, if the history has loaded it or the comparison lists it.
 fn tagsOf(app: *const App, sha: []const u8) []const []const u8 {
     return if (app.commitOf(sha)) |commit| commit.tags else &.{};
+}
+
+/// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is
+/// deleted with all of them (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
+    if (tags.len < 2) return &.{};
+    const out = must(a.alloc(t.TagItem, tags.len));
+    for (out, tags) |*item, tag| item.* = .{ .tag = tag, .title = texts.deleteTags(a, &.{tag}).? };
+    return out;
 }
 
 fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {

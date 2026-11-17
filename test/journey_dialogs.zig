@@ -444,6 +444,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     j.send(.@"dialog.cancel", {});
 
     j.send(.@"repository.settings.open", {});
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
     try expectEqual(null, (try j.shown()).view_model.RepositorySettingsDialog.explanation); // it has a remote
 }
 
@@ -594,17 +595,157 @@ test "a command of git the shell doesn't run reads the status after it, and is n
     try j.expectStack(&.{ .ChangesView, .MergeDialog, .ErrorDialog });
 }
 
-test "the repository settings leave the remote alone unless a URL is entered" {
+/// What the repository settings of `demo` start with in the journeys below.
+const read: t.RepositorySettings = .{
+    .remoteUrl = "https://example.com/ada/demo.git",
+    .ignored = "*.log\n",
+    .identity = .{ .name = "Ada at work", .email = "ada@work.example.com" },
+};
+
+test "the repository settings start with what the repository has, and save what changed" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repository.settings.open", {});
+    try expectEqual(.@"Op.LoadRepositorySettings", (try j.shown()).blocking().?.op);
+    try expectEqualStrings("Reading the repository settings\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
+    var form = try j.form(.RepositorySettingsDialog);
+    try expectEqualStrings(read.remoteUrl.?, form.fields.remoteUrl.?);
+    try expectEqualStrings("*.log\n", form.fields.ignored.?);
+    try expectEqual(.local, form.fields.gitConfig.?);
+    try expectEqualStrings("Ada at work", form.fields.name.?);
+    try expectEqualStrings("Use a local Git config", t.GitConfigScope.text(.local));
+    // Nothing changed: no command, and the status.
     j.send(.@"dialog.submit", {});
-    const unchanged = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
-    try expectEqual(null, unchanged.remoteUrl);
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.RepositorySettings", .@"Git.Status" });
+
+    // The URL, the ignored files and the identity of git's global config.
     j.send(.@"repository.settings.open", {});
-    j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = " https://example.com/ada/demo.git " } });
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = read });
+    j.edit(.{ .RepositorySettingsDialog = .{
+        .remoteUrl = " https://example.com/ada/other.git ",
+        .ignored = "*.log\nbuild/\n",
+        .gitConfig = .global,
+    } });
     j.send(.@"dialog.submit", {});
     const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
-    try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
+    try expectEqualStrings("https://example.com/ada/other.git", saved.remoteUrl.?);
+    try expect(!saved.removeRemote);
+    try expectEqual(null, saved.publish);
+    const url = (try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetRemote")).remoteUrl.?;
+    try expectEqualStrings("https://example.com/ada/other.git", url);
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.SetRemote" = {} });
+    const ignore = try j.step(.@"Op.SaveRepositorySettings", .@"File.Write");
+    try expectEqualStrings(".gitignore", ignore.path);
+    try expectEqualStrings("*.log\nbuild/\n", ignore.text);
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"File.Write" = {} });
+    try expectEqual(null, (try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetLocalConfig")).identity); // unset
+    try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+
+    // A URL that is emptied removes the remote, and the dialog says so; a local identity is checked.
+    j.send(.@"repository.settings.open", {});
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{ .remoteUrl = read.remoteUrl } });
+    form = try j.form(.RepositorySettingsDialog);
+    try expectEqual(.global, form.fields.gitConfig.?);
+    try expectEqualStrings("Ada", form.fields.name.?); // git's global identity, for a start
+    j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "", .gitConfig = .local, .email = "ada" } });
+    form = try j.form(.RepositorySettingsDialog);
+    try expectEqualStrings("Saving removes the remote origin", form.hints.remoteUrl.?);
+    try expectEqualStrings("Not an email address", form.errors.email.?);
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .RepositorySettingsDialog = .{ .email = "ada@work.example.com" } });
+    j.send(.@"dialog.submit", {});
+    const removed = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
+    try expect(removed.removeRemote and removed.remoteUrl == null and removed.ignored == null);
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.RemoveRemote" = {} });
+    const local = (try j.step(.@"Op.SaveRepositorySettings", .@"Git.SetLocalConfig")).identity.?;
+    try expectEqualStrings("Ada", local.name);
+    try expectEqualStrings("ada@work.example.com", local.email);
+    try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{ .remote = false, .published = &.{} }));
+    try expectEqual(.noRemote, j.state().repo.remoteStatus);
+}
+
+test "the app settings hold the prompts and the branch switch, and save them with the core's state" {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .undoCommit = false } } });
+    defer j.destroy();
+    j.send(.@"app.settings.open", {});
+    var form = try j.form(.AppSettingsDialog);
+    try expect(!form.fields.undoCommit.? and form.fields.forcePushing.?);
+    try expectEqual(.ask, form.fields.branchSwitchBehavior.?);
+    try expectEqualStrings("Force pushing", M.labelOf(.AppSettingsDialog, .forcePushing).?);
+    try expectEqualStrings("Always bring my changes to my new branch", t.BranchSwitchBehavior.text(.bring));
+    j.edit(.{ .AppSettingsDialog = .{ .undoCommit = true, .forcePushing = false, .branchSwitchBehavior = .bring } });
+    j.send(.@"dialog.submit", {});
+    const saved = (try j.request(.@"Op.SaveAppSettings")).request.@"Op.SaveAppSettings";
+    try expect(saved.settings.prompts.undoCommit and !saved.settings.prompts.forcePushing);
+    try j.answer(.@"Op.SaveAppSettings", .{ .@"Git.SetGlobalConfig" = {} });
+    try j.answer(.@"Op.SaveAppSettings", .{ .@"Git.SetGlobalConfig" = {} });
+    const written = try j.step(.@"Op.SaveAppSettings", .@"State.Settings");
+    try expectEqual(.bring, written.branchSwitchBehavior);
+    try j.answer(.@"Op.SaveAppSettings", .{ .@"State.Settings" = {} });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(.bring, j.state().settings.branchSwitchBehavior);
+    try expect(!j.state().settings.prompts.forcePushing and j.state().settings.prompts.undoCommit);
+    j.send(.@"app.settings.open", {});
+    form = try j.form(.AppSettingsDialog);
+    try expect(!form.fields.forcePushing.?);
+}
+
+test "a confirmation ticked not to show again turns its prompt off once it is confirmed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"changes.file.discard", {});
+    var box = (try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
+    try expectEqual(.discardingChanges, box.prompt);
+    try expectEqualStrings("Do not show this message again", box.text);
+    try expect(!box.checked);
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    try expect(!(try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    // Cancelled, the prompt stays: a confirmation opens with the box clear.
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"changes.file.discard", {});
+    box = (try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
+    try expect(!box.checked);
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    try expect((try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    j.send(.@"dialog.submit", {});
+    // The prompt is turned off first, and the discard goes on.
+    try expectEqual(.discardingChanges, (try j.step(.@"Op.DiscardChanges", .@"State.PromptOff")).prompt);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
+    try j.expectSteps(&.{ .@"State.PromptOff", .@"Git.ResetIndex", .@"Git.Clean", .@"Git.Status" });
+    try expect(!j.state().settings.prompts.discardingChanges);
+    try expect(j.state().settings.prompts.discardingStash);
+    // The next discard asks nothing; the settings turn the prompt on again.
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"changes.file.discard", {});
+    _ = try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex");
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
+    j.send(.@"app.settings.open", {});
+    try expect(!(try j.form(.AppSettingsDialog)).fields.discardingChanges.?);
+    j.edit(.{ .AppSettingsDialog = .{ .discardingChanges = true } });
+    j.send(.@"dialog.submit", {});
+    try j.finishEmpty(.@"Op.SaveAppSettings");
+    try expect(j.state().settings.prompts.discardingChanges);
+}
+
+test "the box of a confirmation is kept apart from the operation that is not made from it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.remove.open", {});
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    try expect((try j.shown()).view_model.RemoveRepositoryDialog.dontShowAgain.?.checked);
+    j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
+    try expectEqual(.removingRepositories, (try j.step(.@"Op.RemoveRepository", .@"State.PromptOff")).prompt);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.PromptOff" = {} });
+    _ = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expect(!j.state().settings.prompts.removingRepositories);
+    // A confirmation without a setting has no box.
+    const asked = j.app.viewModel(j.arena.allocator(), .ConfirmResetToCommitDialog, .{ .sha = "a1" }, &.{});
+    try expectEqual(null, asked.dontShowAgain);
 }

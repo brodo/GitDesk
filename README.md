@@ -45,8 +45,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its core, a library with a C ABI that a shell links, is
 further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 61 operations,
-  56 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 63 operations,
+  62 effects, 15 forms and one background task (`AutoFetch`). It compiles, so it passes the
   library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
@@ -98,8 +98,10 @@ further along than the shell.
   reached something new, and fails on a point of the machine no round reached that the test
   does not accept.
 - **The executors** (`src/exec/`) run real git, one effect each:
-  the app's saved state, the identity in git's global config, the status of a repository, the
-  top of a working tree, a new repository, a clone, the remote's URL, a file of the working tree, the diff of a file with
+  the app's saved state with its settings, the identity in git's global config, the status of
+  a repository, the top of a working tree, a new repository with a `.gitignore` and a
+  license, a clone, the settings of a repository (the remote's URL, the ignored files, its
+  own identity), a file of the working tree, the diff of a file with
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit of whole files and of
   picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and push with progress and cancelling, making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,

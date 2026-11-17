@@ -131,19 +131,62 @@ test "the primary remote button does what the remote needs" {
     try expectEqualStrings("topic", (try j.request(.@"Op.PublishBranch")).request.@"Op.PublishBranch".branch);
     try j.finishWith(.@"Op.PublishBranch", j.status(.{ .remote = false, .published = &.{} }));
 
+    j.asked.clearRetainingCapacity();
     j.send(.@"remote.primary", {});
-    // Without a remote, the button leads to where its URL is entered.
+    // Without a remote, the button leads to where its URL is entered, which says why it opened
+    // (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
     try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
+    const why = (try j.shown()).view_model.RepositorySettingsDialog;
+    try expectEqualStrings(
+        "This repository has no remote. Enter the URL of one, and main is published to it once you save.",
+        why.explanation.?,
+    );
+    try expectEqualStrings("Save and Publish Branch", why.primary);
     j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
     j.send(.@"dialog.submit", {});
     try expectEqual(.@"Op.SaveRepositorySettings", (try j.shown()).blocking().?.op);
     const saved = (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings";
     try expectEqualStrings("https://example.com/ada/demo.git", saved.remoteUrl.?);
-    try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{ .published = &.{} }));
+    try expectEqualStrings("main", saved.publish.?);
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.SetRemote" = {} });
+    // The branch is published in the same call, which says so while it pushes.
+    const publish = try j.step(.@"Op.SaveRepositorySettings", .@"Git.Push");
+    try expectEqualStrings("main", publish.branch);
+    try expectEqual(.publish, publish.kind);
+    try expectEqualStrings("Publishing the branch\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Push" = {} });
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectSteps(&.{ .@"Git.RepositorySettings", .@"Git.SetRemote", .@"Git.Push", .@"Git.Status" });
     try j.expectStack(&.{.ChangesView});
-    try expectEqual(.unpublishedBranch, j.state().repo.remoteStatus); // the branch is published next
-    try expect(try j.can(.@"branch.publish"));
+    try expectEqual(.upToDate, j.state().repo.remoteStatus);
+}
+
+test "a publish the remote rejects after the URL is saved asks to fetch in place of the settings" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{} }) });
+    j.send(.@"remote.push", {});
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+    j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.SaveRepositorySettings", .{ .@"Git.SetRemote" = {} });
+    try j.failWith(
+        .@"Op.SaveRepositorySettings",
+        .{ .name = .@"Git.PushRejected", .cause = "fetch first" },
+        j.status(.{ .published = &.{} }),
+    );
+    try j.expectStack(&.{ .ChangesView, .PushRejectedDialog });
+    // Opened from the menu, the settings publish nothing.
+    j.send(.@"dialog.cancel", {});
+    j.notify(.{ .status = j.status(.{ .remote = false, .published = &.{} }) });
+    j.send(.@"repository.settings.open", {});
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+    try expectEqualStrings("Save", (try j.shown()).view_model.RepositorySettingsDialog.primary);
+    j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
+    j.send(.@"dialog.submit", {});
+    try expectEqual(null, (try j.request(.@"Op.SaveRepositorySettings")).request.@"Op.SaveRepositorySettings".publish);
 }
 
 test "a pushed commit can't be undone" {
@@ -297,6 +340,7 @@ test "the remote's button says what a click does, as the route takes it, and cou
         if (case.op) |op| {
             try j.finishWith(op, j.status(case.over));
         } else {
+            try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
             try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
             j.send(.@"dialog.cancel", {});
         }

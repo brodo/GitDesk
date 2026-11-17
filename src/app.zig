@@ -154,20 +154,15 @@ pub const App = struct {
     /// keeps them: a switch to one opens it there.
     open_worktrees: Held([]const t.RepositoryWorktree) = .{},
     identity: Held(t.Identity) = .{},
-    settings: t.StateSettings = .{
-        .prompts = .{
-            .removingRepositories = true,
-            .discardingChanges = true,
-            .discardingChangesPermanently = true,
-            .discardingStash = true,
-            .checkingOutCommit = true,
-            .forcePushing = true,
-            .undoCommit = true,
-            .removingWorktrees = true,
-            .committingHiddenChanges = true,
-        },
-        .branchSwitchBehavior = .ask,
-    },
+    /// The app's settings, as the saved state holds them: the defaults until it is read
+    /// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    settings: t.StateSettings = .{},
+    /// The box "Do not show this message again" of the confirmation shown is ticked. A
+    /// confirmation opens with it clear.
+    dont_show_again: bool = false,
+    /// What the repository settings started with, as `Op.LoadRepositorySettings` read it
+    /// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+    repository_settings: Held(t.RepositorySettings) = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -221,6 +216,7 @@ pub const App = struct {
         app.worktree.clear();
         app.open_worktrees.clear();
         app.identity.clear();
+        app.repository_settings.clear();
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -486,6 +482,7 @@ pub const App = struct {
             .repositories = app.repositoryList(),
             .commits = app.loadedCommits(),
             .worktrees = s.worktrees,
+            .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
         };
     }
 
@@ -595,10 +592,35 @@ pub const App = struct {
             app.forms.openFor(view, params);
             app.untouch(form);
         };
+        // A confirmation opens with its box "Do not show this message again" clear.
+        if (comptime M.ViewModelOf(view) == t.ConfirmModel) app.dont_show_again = false;
         switch (view) {
             // What the model knows: the identity from git's config, loaded at start.
-            .WelcomeConfigureGit, .AppSettingsDialog => if (app.identity.get()) |identity| {
-                app.forms.edit(comptime M.formOf(view).?, .{ .name = identity.name, .email = identity.email });
+            .WelcomeConfigureGit => if (app.identity.get()) |identity| {
+                app.forms.edit(.WelcomeConfigureGit, .{ .name = identity.name, .email = identity.email });
+            },
+            // The settings the core keeps, and the identity (ADR 0119).
+            .AppSettingsDialog => {
+                var fields: t.AppSettingsFields = .{ .branchSwitchBehavior = app.settings.branchSwitchBehavior };
+                if (app.identity.get()) |identity| {
+                    fields.name = identity.name;
+                    fields.email = identity.email;
+                }
+                inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
+                    @field(fields, name) = @field(app.settings.prompts, name);
+                }
+                app.forms.edit(.AppSettingsDialog, fields);
+            },
+            // What the repository has, as it was read just before (ADR 0121).
+            .RepositorySettingsDialog => if (app.repository_settings.get()) |read| {
+                const local = read.identity;
+                app.forms.edit(.RepositorySettingsDialog, .{
+                    .remoteUrl = read.remoteUrl orelse "",
+                    .ignored = read.ignored,
+                    .gitConfig = if (local != null) .local else .global,
+                    .name = if (local) |who| who.name else if (app.identity.get()) |who| who.name else "",
+                    .email = if (local) |who| who.email else if (app.identity.get()) |who| who.email else "",
+                });
             },
             .CommitContextMenu => app.selection.commit.set(app.gpa, params.sha),
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
@@ -716,16 +738,13 @@ pub const App = struct {
     pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {
         switch (kind) {
             .status => if (check.problem(data) == null) app.takeStatus(data),
-            .settings => app.takeSettings(data),
         }
     }
 
-    /// What `settings` holds replaces the setting; what it leaves out stays.
-    pub fn takeSettings(app: *App, settings: t.Settings) void {
-        if (settings.branchSwitchBehavior) |behavior| app.settings.branchSwitchBehavior = behavior;
-        const prompts = settings.prompts orelse return;
-        inline for (@typeInfo(t.Prompts).@"struct".field_names) |name| {
-            if (@field(prompts, name)) |on| @field(app.settings.prompts, name) = on;
+    /// The confirmation of `prompt` is shown, or not, from now on.
+    pub fn setPrompt(app: *App, prompt: t.Prompt, on: bool) void {
+        switch (prompt) {
+            inline else => |p| @field(app.settings.prompts, @tagName(p)) = on,
         }
     }
 
@@ -818,6 +837,7 @@ pub const App = struct {
         app.selection.commits.clear();
         app.selection.commit_files.clear();
         app.selection.worktree.clear();
+        app.repository_settings.clear();
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();
@@ -953,5 +973,6 @@ test {
     _ = @import("app/held.zig");
     _ = @import("app/path_index.zig");
     _ = steps;
+    _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");
 }
