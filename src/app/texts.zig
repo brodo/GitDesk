@@ -660,8 +660,8 @@ pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
 /// When `author` wrote a commit, in their time zone: "2026-11-17 14:03", with the zone after it
 /// if `zone`: "2026-11-17 14:03 +0100".
 pub fn date(a: Allocator, author: t.Author, zone: bool) []const u8 {
-    const day_seconds = 24 * 60 * 60;
-    const there = author.time +| @as(i64, author.offset) * 60;
+    const day_seconds = std.time.s_per_day;
+    const there = author.time +| @as(i64, author.offset) * std.time.s_per_min;
     const seconds: u32 = @intCast(@mod(there, day_seconds));
     const year, const month, const day = civil(@divFloor(there, day_seconds));
     const shown = must(a.print("{d}-{d:0>2}-{d:0>2} {d:0>2}:{d:0>2}", .{
@@ -674,7 +674,8 @@ pub fn date(a: Allocator, author: t.Author, zone: bool) []const u8 {
 }
 
 /// The year, month and day of the day `days` after 1970-01-01, in the proleptic Gregorian
-/// calendar (Howard Hinnant's `civil_from_days`).
+/// calendar (Howard Hinnant's `civil_from_days`). `std.time.epoch` counts unsigned seconds from
+/// 1970 in a year of 16 bits, and a date in the author's zone can fall before 1970.
 fn civil(days: i64) struct { i64, i64, i64 } {
     const z = days + 719468;
     const era = @divFloor(z, 146097);

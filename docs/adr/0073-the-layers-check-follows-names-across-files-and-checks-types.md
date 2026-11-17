@@ -24,7 +24,9 @@ type of a type named elsewhere is not seen either: its type is never named in th
   unions and the fields of the types they reach. A type of `std` is known by the path its type
   name gives, when that path leads back to it, and is judged by the same rules as a name; it is
   not looked into. A type nested in a namespace is a namespace too. A project calls it with the
-  rules it gives `expectNone`, for the namespaces of each layer.
+  rules it gives `expectNone`, for the namespaces of each layer. `expectTypesKnowing` knows the
+  types of the modules a project names by their path too
+  ([ADR 0129](0129-the-check-by-type-knows-the-modules-a-project-names.md)).
 
 ## Consequences
 
@@ -33,8 +35,9 @@ type of a type named elsewhere is not seen either: its type is never named in th
 - What neither check sees: a function body that reaches IO through a value whose type is never
   named (`anytype`, a generic function, a type that only a body makes), a constant whose value
   is an expression rather than a chain of names, a re-export from a module whose root file is
-  not listed, and IO behind a function pointer or an `*anyopaque`: the type of a pointer says
-  what it is called with, not what the function does. A layer that may hold a `std.mem.Allocator`
+  not listed, a private declaration whose type no public declaration reaches (Zig shows a
+  type's public declarations alone, ADR 0129), and IO behind a function pointer or an
+  `*anyopaque`: the type of a pointer says what it is called with, not what the function does. A layer that may hold a `std.mem.Allocator`
   or an `std.Io.Writer` holds a function pointer, so function pointers can't be refused.
 - A generic namespace says nothing until it is instantiated; a project checks its instances.
 - A refused `std` type that a namespace reaches in more than one place is reported once.

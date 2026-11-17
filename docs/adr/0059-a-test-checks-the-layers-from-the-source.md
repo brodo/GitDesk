@@ -28,7 +28,8 @@ in `test/layers_test.zig`.
 - The check reads names, not types. [ADR 0073](0073-the-layers-check-follows-names-across-files-and-checks-types.md)
   follows names across files and modules and adds a check by type beside it; IO done through a
   function pointer, or through a value whose type is never named, is still not seen.
-- A new file needs a line in the test's list.
+- A new file needs a line in the test's list, unless it lies in a folder of one layer that the
+  test reads when it runs ([ADR 0128](0128-a-folder-of-one-layer-is-read-when-the-check-runs.md)).
 
 ## Considered options
 

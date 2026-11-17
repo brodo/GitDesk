@@ -106,10 +106,13 @@ pub fn build(b: *std.Build) void {
     }
 
     // GitDesk's layers, read from its source and the library's, which are copied beside the
-    // test, and checked by type on the modules of the machine and the app core.
+    // test, and checked by type on the modules of the machine and the app core. The test reads
+    // the copy's folders too, by the path `sources` gives it.
     const layers_dir = b.addWriteFiles();
     _ = layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
+    const layers_paths = b.addOptions();
+    layers_paths.addOptionPathDirectory("sources", layers_dir.getDirectory());
     const layers_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = layers_dir.addCopyFile(b.path("test/layers_test.zig"), "layers_test.zig"),
@@ -119,6 +122,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
                 .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "layers_paths", .module = layers_paths.createModule() },
             },
         }),
     });
