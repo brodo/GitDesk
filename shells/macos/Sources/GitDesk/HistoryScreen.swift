@@ -1,8 +1,10 @@
 // `HistoryView`: the commits of the current branch, newest first, loaded a page at a time, of
 // which the user selects one or several; beside them the selected commit's details, the files
-// of the selected commits and the diff of the file picked. Everything shown is of the last
-// event, which the screen keeps and reads as the C structs it holds; a click or a drag of
-// commits sends an action and changes nothing here.
+// of the selected commits and the diff of the file picked. Over the commits the field that
+// compares the branch with another: while a comparison is shown, its tabs, the commits of the
+// tab shown, and under them a bar of glass with the button that merges the compared branch.
+// Everything shown is of the last event, which the screen keeps and reads as the C structs it
+// holds; a click or a drag of commits sends an action and changes nothing here.
 
 import AppKit
 import CGitDesk
@@ -16,6 +18,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The commits. A right click on one asks for its menu.
     private let table = FileTable.MenuTable()
     private let count = headerLabel("history.count")
+    /// The count of the commits of the history, which the tabs of a comparison take the place of.
+    private lazy var countHeader = paneHeader([count])
+    private let comparison: CompareBar
     private let notice = errorLabel(identifier: "history.notice")
     /// The notice, inset, which shows while the model has one.
     private var noticeBox: NSView?
@@ -51,6 +56,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             core.send(path: path, gd_send_commitFile_select)
         }
         bottom = SplitView([filesColumn, diff.view], minimums: [180, 320], positions: [260])
+        comparison = CompareBar(core: core)
         view = NSView()
         super.init()
         files.contextMenu = { [weak self] path in
@@ -84,22 +90,33 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.files.scroll.automaticallyAdjustsContentInsets = false
         files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        // The left: the count of the commits, over the commits.
+        // The left: the field that compares, the count of the commits or the tabs of a comparison,
+        // over the commits, which run under the bar of the merge while a comparison is shown.
         let left = NSView()
-        let countHeader = paneHeader([count])
-        for part in [countHeader, scroll] as [NSView] {
+        let stack = column([comparison.field, countHeader, comparison.tabs, scroll], spacing: 0)
+        for part in stack.arrangedSubviews {
+            part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        scroll.setContentHuggingPriority(.init(1), for: .vertical)
+        for part in [stack, comparison.empty, comparison.mergeBar] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             left.addSubview(part)
         }
         NSLayoutConstraint.activate([
-            countHeader.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor),
-            countHeader.leadingAnchor.constraint(equalTo: left.leadingAnchor),
-            countHeader.trailingAnchor.constraint(equalTo: left.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: countHeader.bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: left.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: left.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: left.bottomAnchor),
+            stack.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: left.trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: left.bottomAnchor),
+            comparison.empty.topAnchor.constraint(equalTo: scroll.topAnchor, constant: 24),
+            comparison.empty.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 24),
+            comparison.empty.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -24),
+            comparison.mergeBar.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 8),
+            comparison.mergeBar.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -8),
+            comparison.mergeBar.bottomAnchor.constraint(equalTo: left.bottomAnchor, constant: -8),
         ])
+        comparison.mergeBar.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(inset),
+                                               name: NSView.frameDidChangeNotification, object: comparison.mergeBar)
 
         // The files of the commit, under their count.
         let filesHeader = paneHeader([filesLabel])
@@ -150,6 +167,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
         noticeBox?.isHidden = model.has_notice == 0
         count.stringValue = text(model.commitsLabel)
+        let comparing = comparison.render(optional(model.has_compare, model.compare), of: shown)
+        countHeader.isHidden = comparing
+        inset()
 
         applying = true
         table.reloadData()
@@ -162,6 +182,16 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                      canSelect: shown.can(GD_ACTION_commitFile_select))
         bottom.hide(0, model.has_files == 0 && model.has_filesLabel == 0)
         diff.render(model.diff, of: shown)
+    }
+
+    func anchor(for view: gd_view_id) -> NSView? {
+        view == GD_VIEW_MergeStrategyMenu ? comparison.strategy : nil
+    }
+
+    /// The last commit can scroll out from under the bar of the merge, while it shows.
+    @objc private func inset() {
+        let bar = comparison.mergeBar
+        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: bar.isHidden ? 8 : bar.frame.height + 16, right: 0)
     }
 
     /// Selects the rows of the commits the model says are selected: those the event carries, those

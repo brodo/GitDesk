@@ -203,9 +203,11 @@ below them.
 - [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
   don't remember them. The core lacks a relative date of a commit, which needs a clock. Menu items have no
   symbols: none drew on the system they were tried on.
-- [ ] **Worktrees and comparing branches are not drawn**: the toolbar's worktree button
-  (`worktree` of the main views' models), `WorktreeListModel`, the menu of a worktree, the
-  branches of `AddWorktreeDialog`, the fields of `Compare` and `MergeStrategyModel`.
+- [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
+  one mark: a worktree that is locked and whose folder is missing shows the missing folder
+  only. The core lacks words for the button that ends a comparison and a description of each
+  merge strategy; `commitsLabel` counts the history while a comparison shows, and after a
+  merge from a comparison the details still show the commit selected before it.
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. `ReorderMode` is a sheet that can only be closed; nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; a drop below the last loaded
@@ -228,7 +230,8 @@ below them.
   for it as the click does), the items that copy a sha, a tag or a branch's name, the items
   of a committed file's menu, which the smoke test lists and never picks, a drag of commits
   in the history, which the UI script can't make, a drag and a right click in the diff's
-  gutter with a real mouse, and the
+  gutter with a real mouse, the combo boxes of a worktree's branch and of a comparison with a
+  real mouse, showing a worktree in the Finder, and the
   shortcut ⌘⌫ of Remove…, which takes the key from a text field. No tooltip was seen on
   hover, nor how a folder is cut in a narrow pane.
 - [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one

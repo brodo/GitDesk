@@ -1,7 +1,8 @@
 // The window's unified toolbar, whose controls take the glass of the platform: the tabs of the
-// main views, the current branch, which opens the list of branches, the remote's button with
-// its menu, and the diff settings. A control is enabled while the event offers its action. And
-// the popover of the diff settings, which the toolbar's control anchors.
+// main views, the worktree open, which opens the list of worktrees, the current branch, which
+// opens the list of branches, the remote's button with its menu, and the diff settings. A
+// control is enabled while the event offers its action. And the popover of the diff settings,
+// which the toolbar's control anchors.
 
 import AppKit
 import CGitDesk
@@ -9,17 +10,24 @@ import CGitDesk
 final class Toolbar: NSObject, NSToolbarDelegate {
     let toolbar = NSToolbar(identifier: "GitDesk")
     private let tabs: ViewTabs
+    private let worktree: ActionButton
     private let branch: ActionButton
     private let remote: RemoteControl
     private let diffSettings: ActionButton
 
     private static let tabsItem = NSToolbarItem.Identifier("tabs")
+    private static let worktreeItem = NSToolbarItem.Identifier("worktree")
     private static let branchItem = NSToolbarItem.Identifier("branch")
     private static let remoteItem = NSToolbarItem.Identifier("remote")
     private static let diffSettingsItem = NSToolbarItem.Identifier("diffSettings")
 
     init(core: Core) {
         tabs = ViewTabs(core: core)
+        worktree = ActionButton("", identifier: "toolbar.worktree") { core.send(gd_send_worktreeList_toggle) }
+        worktree.stands = GD_ACTION_worktreeList_toggle
+        worktree.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        worktree.imagePosition = .imageLeading
+        worktree.toolTip = GD_TEXT_current_worktree
         branch = ActionButton("", identifier: "toolbar.branch") { core.send(gd_send_branchList_toggle) }
         branch.stands = GD_ACTION_branchList_toggle
         branch.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
@@ -33,7 +41,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         diffSettings.imagePosition = .imageOnly
         diffSettings.toolTip = GD_TEXT_diff_settings_help
         super.init()
-        for button in [branch, diffSettings] { button.bezelStyle = .toolbar }
+        for button in [worktree, branch, diffSettings] { button.bezelStyle = .toolbar }
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
@@ -42,6 +50,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     /// The control a menu or a popover of `view` opens under, if the toolbar has it.
     func anchor(for view: gd_view_id) -> NSView? {
         switch view {
+        case GD_VIEW_WorktreeListFoldout: worktree
         case GD_VIEW_BranchListFoldout: branch
         case GD_VIEW_RemoteActionMenu: remote.menuButton
         case GD_VIEW_DiffSettingsPopover: diffSettings
@@ -51,30 +60,36 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 
     func render(_ shown: Shown) {
         tabs.render(shown)
-        for button in [branch, diffSettings] { button.enable(shown) }
+        for button in [worktree, branch, diffSettings] { button.enable(shown) }
         remote.enable(shown)
-        // The current branch and the remote's button, as a main view's model words them; the
-        // toolbar keeps them under a dialog, a menu or a popover.
+        // The worktree open, the current branch and the remote's button, as a main view's model
+        // words them; the toolbar keeps them under a dialog, a menu or a popover.
         guard shown.kind == GD_KIND_MAIN else { return }
         let event = shown.event.c
-        let (name, button): (String?, gd_RemoteButton?) = if let model = gd_shown_ChangesView(event)?.pointee {
-            (optional(model.has_branch, model.branch), model.remote)
-        } else if let model = gd_shown_HistoryView(event)?.pointee {
-            (optional(model.has_branch, model.branch), model.remote)
-        } else if let model = gd_shown_StashView(event)?.pointee {
-            (optional(model.has_branch, model.branch), model.remote)
-        } else {
-            (nil, nil)
-        }
+        let (open, name, button): (String?, String?, gd_RemoteButton?) =
+            if let model = gd_shown_ChangesView(event)?.pointee {
+                (optional(model.has_worktree, model.worktree), optional(model.has_branch, model.branch), model.remote)
+            } else if let model = gd_shown_HistoryView(event)?.pointee {
+                (optional(model.has_worktree, model.worktree), optional(model.has_branch, model.branch), model.remote)
+            } else if let model = gd_shown_StashView(event)?.pointee {
+                (optional(model.has_worktree, model.worktree), optional(model.has_branch, model.branch), model.remote)
+            } else {
+                (nil, nil, nil)
+            }
         remote.render(button)
         branch.title = name ?? ""
         branch.imagePosition = name == nil ? .imageOnly : .imageLeading
+        // The worktree button shows while the repository has a linked worktree.
+        worktree.title = open ?? ""
         // A main view of no repository, such as the onboarding, has none of the controls.
-        for item in toolbar.items { item.isHidden = button == nil }
+        for item in toolbar.items {
+            item.isHidden = button == nil || (item.itemIdentifier == Toolbar.worktreeItem && open == nil)
+        }
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Toolbar.tabsItem, .flexibleSpace, Toolbar.branchItem, Toolbar.remoteItem, Toolbar.diffSettingsItem]
+        [Toolbar.tabsItem, .flexibleSpace, Toolbar.worktreeItem, Toolbar.branchItem, Toolbar.remoteItem,
+         Toolbar.diffSettingsItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -88,6 +103,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         // clicks once a sheet of the window has closed.
         switch identifier {
         case Toolbar.tabsItem: item.view = tabs.view
+        case Toolbar.worktreeItem: item.view = row([worktree])
         case Toolbar.branchItem: item.view = row([branch])
         case Toolbar.remoteItem: item.view = remote.view
         case Toolbar.diffSettingsItem: item.view = row([diffSettings])

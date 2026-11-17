@@ -1,7 +1,8 @@
 // The fields of the forms of the dialogs that have a `FormDialogModel`, as rows a `FormSheet`
 // draws: the label of each field is the form's (`gd_<Form>_label`), and so are its value, its
 // error and its hint. A text field sends each keystroke as an edit; a field that holds a path
-// has a button that picks a folder with the platform's panel, and sends it as an edit.
+// has a button that picks a folder with the platform's panel, and sends it as an edit; a field
+// whose values the model offers is a combo box, which sends a choice picked as an edit too.
 
 import AppKit
 import CGitDesk
@@ -91,6 +92,22 @@ enum FormFields {
             }, attach: { host = $0 })
         }
 
+        /// A text field with a list of the values the model offers, `choices`: typing in it and
+        /// picking one of its list are edits alike.
+        func combo(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
+                   value: KeyPath<Fields, UnsafePointer<CChar>?>, choices: @escaping (Shown) -> [String],
+                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) -> Row {
+            let (id, core) = (self.id, self.core)
+            let input = FormCombo(identifier: "field:\(name)") { core.edit(id, $0, edit) }
+            input.box.controlSize = .large
+            input.box.widthAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
+            return row(name, field, control: input.box, show: { shown, current in
+                input.offer(choices(shown))
+                let fields = self.fields(shown.event.c)?.pointee
+                input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
+            })
+        }
+
         /// A checkbox, whose title is the label.
         func flag(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, UInt8>,
                   edit: @escaping (OpaquePointer?, UInt64, UInt8) -> Void) -> Row {
@@ -160,8 +177,12 @@ enum FormFields {
                        edit: gd_edit_AddWorktreeDialog_name),
                 f.text("path", GD_AddWorktreeDialog_path, has: \.has_path, value: \.path, folder: true,
                        edit: gd_edit_AddWorktreeDialog_path),
-                f.text("branch", GD_AddWorktreeDialog_branch, has: \.has_branch, value: \.branch,
-                       edit: gd_edit_AddWorktreeDialog_branch),
+                // The branches no worktree has checked out.
+                f.combo("branch", GD_AddWorktreeDialog_branch, has: \.has_branch, value: \.branch, choices: { shown in
+                    guard let model = gd_shown_AddWorktreeDialog(shown.event.c)?.pointee, model.has_branches != 0
+                    else { return [] }
+                    return list(model.branches, model.branches_len).map { text($0) }
+                }, edit: gd_edit_AddWorktreeDialog_branch),
             ]
         case GD_FORM_CreateBranchDialog:
             let f = Form(id: form, core: core, label: gd_CreateBranchDialog_label,
@@ -192,6 +213,46 @@ enum FormFields {
         default:
             return []
         }
+    }
+}
+
+/// A combo box of a form the core holds: a text field with a list of choices. Each change of its
+/// text and each choice picked is sent as an edit, and it shows the value as a `FormField` does.
+final class FormCombo: NSObject, NSComboBoxDelegate {
+    let box = NSComboBox()
+    private let edited: (String) -> Void
+    private var choices: [String] = []
+
+    init(identifier: String, edited: @escaping (String) -> Void) {
+        self.edited = edited
+        super.init()
+        box.setAccessibilityIdentifier(identifier)
+        box.completes = true
+        box.delegate = self
+    }
+
+    /// The choices of the list, in their order.
+    func offer(_ given: [String]) {
+        guard given != choices else { return }
+        choices = given
+        box.removeAllItems()
+        box.addItems(withObjectValues: given)
+    }
+
+    func controlTextDidChange(_: Notification) {
+        edited(box.stringValue)
+    }
+
+    func comboBoxSelectionDidChange(_: Notification) {
+        let index = box.indexOfSelectedItem
+        guard index >= 0, index < choices.count else { return }
+        edited(choices[index])
+    }
+
+    /// Shows the value the core holds, if the event includes every edit sent.
+    func show(_ value: String, current: Bool) {
+        guard current, value != box.stringValue else { return }
+        box.stringValue = value
     }
 }
 

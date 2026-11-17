@@ -8,7 +8,9 @@
 //   click <id>           a mouse click in the middle of the view
 //   rightclick <id>      a right click in the middle of the view
 //   menu <count>         until the open menu has this many items, separators too
-//   item <id>            until the open menu has an item with this identifier
+//   item <id> [<text>]   until the open menu has an item with this identifier, whose title, subtitle
+//                        or badge contains the text, if one is given
+//   checked <id>         until the item of the open menu with this identifier is checked
 //   pick <id>            chooses the item of the open menu with this identifier
 //   rightpick <id>       asks for the menu of the item of the open menu, as a right click on it does
 //   menubar <id>         until the item of the menu bar with this identifier is enabled, and chooses it
@@ -17,6 +19,9 @@
 //   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
+//   choose <id> <text>   picks the item with this text from the list of a combo box
+//   option <id> <text>   until the list of a combo box offers an item with this text
+//   options <id> <count>  until the list of a combo box has this many items
 //   expect <id> <text>   until the view shows a text that contains this one
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   state <id> <state>   until the checkbox is on, off or mixed
@@ -95,7 +100,8 @@ final class UIScript {
 
     /// Ends the app with exit code 1, and leaves a snapshot beside the script.
     private func fail(_ why: String) -> Never {
-        FileHandle.standardError.write("ui script: \(why)\n".data(using: .utf8)!)
+        let command = commands.first?.joined(separator: " ") ?? ""
+        FileHandle.standardError.write("ui script: \(command): \(why)\n".data(using: .utf8)!)
         if let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"] { snapshot(path + ".failed.png") }
         exit(1)
     }
@@ -193,8 +199,30 @@ final class UIScript {
             open.cancelTracking()
             open.performActionForItem(at: index)
         case "item":
-            if menu()?.items.contains(where: { $0.identifier?.rawValue == argument }) != true {
+            guard let item = menu()?.items.first(where: { $0.identifier?.rawValue == argument }) else {
                 return retry("the menu has no item \(argument)")
+            }
+            let words = [item.title, item.subtitle ?? "", item.badge?.stringValue ?? ""]
+            if !rest.isEmpty, !words.contains(where: { $0.contains(rest) }) {
+                return retry("\(argument) says \(words), not \"\(rest)\"")
+            }
+        case "checked":
+            guard let item = menu()?.items.first(where: { $0.identifier?.rawValue == argument }) else {
+                return retry("the menu has no item \(argument)")
+            }
+            if item.state != .on { return retry("\(argument) is not checked") }
+        case "choose", "option", "options":
+            guard let box = find(argument) as? NSComboBox else { return retry("no combo box \(argument)") }
+            let items = box.objectValues.map { "\($0)" }
+            if command[0] == "options" {
+                if items.count != Int(rest) { return retry("\(argument) offers \(items.count) items, not \(rest)") }
+            } else if let index = items.firstIndex(of: rest) {
+                if command[0] == "choose" {
+                    if !box.isEnabled { fail("\(argument) is disabled") }
+                    box.selectItem(at: index)
+                }
+            } else {
+                return retry("\(argument) offers \(items), not \"\(rest)\"")
             }
         case "rightpick":
             guard let open = menu() else { return retry("no menu is open") }

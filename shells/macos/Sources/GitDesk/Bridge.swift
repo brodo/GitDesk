@@ -216,6 +216,22 @@ final class Core {
         }
     }
 
+    /// An action whose payload is a `gd_Worktree`: the absolute path of its folder.
+    func send(worktree path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Worktree>?) -> Void) {
+        guard let revision else { return }
+        CText.lend { text in
+            var payload = gd_Worktree(worktree: text(path))
+            send(core, revision, &payload)
+        }
+    }
+
+    /// `merge.strategy.select`: the strategy the merge button of a comparison merges with.
+    func selectStrategy(_ strategy: gd_MergeStrategy) {
+        guard let revision else { return }
+        var payload = gd_MergeStrategyChoice(strategy: strategy)
+        gd_send_merge_strategy_select(core, revision, &payload)
+    }
+
     /// An action whose payload is a `gd_Commit`.
     func send(commit sha: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Commit>?) -> Void) {
         guard let revision else { return }

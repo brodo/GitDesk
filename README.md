@@ -118,7 +118,8 @@ further along than the shell.
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
   the onboarding, the blank slate, the changes view with the file list, the diff as a
   virtualized list whose gutter includes and discards lines and hunks, and the commit form, the history with its commits, the details, files and
-  diff of a commit and the menus of a commit and of its files, the stashed changes, a file
+  diff of a commit and the menus of a commit and of its files, the stashed changes, the worktrees
+  with switching, adding and removing, a comparison of branches with a merge from it, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
   branches, the remote's button with its menu and the diff settings, a menu bar with the menus
@@ -134,9 +135,7 @@ Not there yet:
 - **A file watcher.** A change made outside GitDesk shows when the shell says the app became
   active again ([ADR 0044](docs/adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)),
   or after the next operation.
-- **The shells.** The macOS shell draws the main views and the dialogs; the worktrees and
-  comparing branches, which the core serves, are not drawn, and a view it doesn't draw is a sheet that can only be
-  closed. The Windows and the Linux shell don't exist.
+- **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed. The Windows and the Linux shell don't exist.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
 
@@ -184,7 +183,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`shells/macos/smoke.sh` runs seven sessions of the built app without a person, in a temporary
+`shells/macos/smoke.sh` runs nine sessions of the built app without a person, in a temporary
 folder: the onboarding, a repository, a diff and a commit; a diff side by side; the history;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and

@@ -5,7 +5,11 @@
 # file in the diff's gutter by a click, a hunk's header and a drag, and commits them, and one
 # that discards a line from the gutter's menu; then a session that shows a
 # diff side by side, as the saved state says; then a third in the history: its pages, a merge
-# marked, a selected commit, and the way back to the changes; then a fourth with the menu bar's shortcuts,
+# marked, a selected commit, and the way back to the changes; then one with a linked worktree:
+# the toolbar's worktree button, the list of worktrees, switching to one and back, a worktree's
+# menu, adding one with the dialog and removing it; then one that compares the current branch
+# with another in the history, its tabs, a commit of the comparison, the strategies of the merge,
+# and the merge; then a fourth with the menu bar's shortcuts,
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
 # new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
@@ -226,6 +230,141 @@ snapshot $tmp/8-changes-again.png
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
+
+# ---- worktrees ----
+# A linked worktree made with git, on a branch of its own with a file of its own: the toolbar
+# names the worktree open, the list switches to it and back, its menu offers no removal while it
+# is open, and the dialog adds another on a branch it offers, which its menu then removes.
+git branch -q review
+git branch -q spare
+git worktree add -q "$tmp/review" review
+echo reviewed > "$tmp/review/review.txt"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+expect toolbar.worktree repo
+help toolbar.worktree Current Worktree
+click toolbar.worktree
+item menu.mainWorktree Main Worktree
+item menu.linkedWorktrees Linked Worktrees
+item worktree:$tmp/repo repo
+item worktree:$tmp/repo main
+checked worktree:$tmp/repo
+item worktree:$tmp/review review
+item menu.newWorktree New Worktree
+pick worktree:$tmp/review
+expect toolbar.worktree review
+expect toolbar.branch review
+rows changes.files 1
+wait file:review.txt
+snapshot $tmp/9a-worktree.png
+click toolbar.worktree
+checked worktree:$tmp/review
+rightpick worktree:$tmp/review
+menu 1
+item menu.showInFinder
+# Closing the worktree's menu goes back to the list.
+closemenu
+item menu.newWorktree
+pick menu.newWorktree
+expect dialog.title Add Worktree
+options field:branch 1
+type field:name spare-tree
+type field:path $tmp
+choose field:branch spare
+expect field:branch spare
+wait dialog.submit
+snapshot $tmp/9b-add-worktree
+click dialog.submit
+gone dialog.title
+run test "\$(git -C $tmp/spare-tree branch --show-current)" = spare
+click toolbar.worktree
+item worktree:$tmp/spare-tree spare
+rightpick worktree:$tmp/spare-tree
+menu 2
+pick menu.removeWorktree
+expect dialog.title Remove Worktree
+snapshot $tmp/9c-remove-worktree
+# A click the script posts on a button with a destructive action may do nothing, so the script
+# sends what the button sends.
+send dialog.submit
+gone dialog.title
+click toolbar.worktree
+pick worktree:$tmp/repo
+expect toolbar.worktree repo
+expect toolbar.branch main
+rows changes.files 1
+wait file:new.txt
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test ! -e "$tmp/spare-tree"
+test "$(git worktree list --porcelain | grep -c '^worktree ')" = 2
+git worktree remove --force "$tmp/review"
+git branch -q -D review spare
+
+# ---- comparing branches ----
+# A branch with two commits main hasn't, and main with one the branch hasn't: the history compares
+# them, each tab lists its commits, a commit of the comparison shows its details, the menu of the
+# strategies picks one, and the merge button brings the branch in.
+git checkout -q -b topic
+echo topic > topic.txt
+git add topic.txt
+git commit -qm "Topic one"
+git commit -q --allow-empty -m "Topic two"
+topic="$(git rev-parse HEAD)"
+git checkout -q main
+git commit -q --allow-empty -m "Main only"
+alone="$(git rev-parse HEAD)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+gone toolbar.worktree
+click tab.history
+wait compare.field
+options compare.field 1
+gone compare.behind
+gone compare.merge
+choose compare.field topic
+expect compare.behind Behind (2)
+expect compare.ahead Ahead (1)
+state compare.behind on
+rows history.commits 2
+expect commit:$topic Topic two
+expect compare.merge Create a merge commit
+expect compare.mergeStatus This will merge 2 commits from topic into main
+click commit:$topic
+expect history.summary Topic two
+expect history.author Ada Lovelace
+snapshot $tmp/9d-compare.png
+click compare.ahead
+state compare.ahead on
+rows history.commits 1
+expect commit:$alone Main only
+click compare.strategy
+menu 3
+checked strategy:0
+item strategy:1 Squash and merge
+pick strategy:1
+expect compare.merge Squash and merge
+click compare.strategy
+pick strategy:0
+expect compare.merge Create a merge commit
+click compare.behind
+state compare.behind on
+rows history.commits 2
+click compare.merge
+expect compare.behind Behind (0)
+expect compare.empty Your branch is up to date with the compared branch (topic)
+rows history.commits 0
+snapshot $tmp/9e-merged.png
+click compare.clear
+gone compare.behind
+wait history.count
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+git merge-base --is-ancestor topic main
+test "$(git log -1 --format=%p main | wc -w | tr -d ' ')" = 2
+git branch -q -d topic
 
 # ---- dialogs, menus, the toolbar and activity ----
 # A branch whose change of a line conflicts with one on main, for a merge that stops.

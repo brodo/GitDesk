@@ -10,6 +10,14 @@ import CGitDesk
 protocol Screen: AnyObject {
     var view: NSView { get }
     func render(_ shown: Shown)
+    /// The control a menu of `view` opens under, if the screen has it.
+    func anchor(for view: gd_view_id) -> NSView?
+}
+
+extension Screen {
+    func anchor(for _: gd_view_id) -> NSView? {
+        nil
+    }
 }
 
 /// A dialog of the machine, as a sheet.
@@ -156,13 +164,14 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
 
     // ---- menus and foldouts ----
 
-    /// Opens the menu of a menu view or a foldout: where the pointer is, or under the toolbar's
-    /// control that opened it. Closing it without a choice dismisses the view.
+    /// Opens the menu of a menu view or a foldout: where the pointer is, or under the control of
+    /// the toolbar or of the main view that opened it. Closing it without a choice dismisses the
+    /// view.
     private func openMenu(_ shown: Shown) {
         if menuView == shown.view { return }
         let menu = Menus.make(shown, core: core)
         menuView = shown.view
-        let anchor = toolbar.anchor(for: shown.view)
+        let anchor = toolbar.anchor(for: shown.view) ?? screen?.screen.anchor(for: shown.view)
         // The menu runs its own event loop until it closes. It is opened from the run loop, not
         // from a block of the main queue, which would hold up the core's events meanwhile.
         RunLoop.main.perform {
@@ -173,8 +182,9 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
                 let at = self.content.convert(self.window.mouseLocationOutsideOfEventStream, from: nil)
                 menu.menu.popUp(positioning: nil, at: at, in: self.content)
             }
-            self.openedMenu = nil
-            self.menuView = nil
+            // A menu an item of this one asked for may be open already: it stays the one open.
+            if self.openedMenu === menu.menu { self.openedMenu = nil }
+            if self.menuView == shown.view { self.menuView = nil }
             // The action of a chosen item has run by now. A view the core has left needs no dismiss.
             if !menu.chosen, self.shown?.view == shown.view { self.core.send(gd_send_dismiss) }
         }
