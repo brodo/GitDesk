@@ -7,10 +7,11 @@
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
 # new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
-# while it runs; then a fifth with the remote's button and its menu, a branch's menu, rebasing a
-# published branch from the Branch menu, a commit of the history with its details, files and
-# diff, a tag made and offered for deletion from a commit's menu, and the stash made, shown and
-# restored from the menu bar. It runs in a temporary folder with a state and a
+# while it runs; then a fifth with the remote's button, its help and its menu, a branch's menu,
+# rebasing a published branch from the Branch menu, a commit of the history with its details,
+# author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
+# from a commit's menu, the stash made, shown and restored from the menu bar, and a file in a
+# folder, its folder and its name apart. It runs in a temporary folder with a state and a
 # home of its own: git, the app's and that of this script, finds its global config there. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
 # step in the folder it prints, and the log of the first session, which it records, as
@@ -47,7 +48,8 @@ wait dialog.submit
 snapshot $tmp/2-add
 click dialog.submit
 rows changes.files 2
-expect changes.branch Branch: main
+expect changes.filesLabel 2 changed files
+expect file:numbers.txt numbers.txt
 expect diff.placeholder Select a file to see its changes
 state changes.includeAll on
 click changes.includeAll
@@ -125,7 +127,7 @@ selected history.commits 1
 snapshot $tmp/7-history.png
 wait tab.changes
 click tab.changes
-wait changes.branch
+wait changes.filesLabel
 wait tab.history
 snapshot $tmp/8-changes-again.png
 quit
@@ -157,7 +159,10 @@ send app.about.open
 wait about.check
 click dialog.cancel
 gone about.check
-# Without a remote, the remote's button asks for one.
+# Without a remote, the remote's button asks for one, and has no menu.
+help tab.history Show the history
+help toolbar.remote Add the URL of a remote
+gone toolbar.remoteMenu
 click toolbar.remote
 expect dialog.title Repository Settings
 wait field:remoteUrl
@@ -230,7 +235,6 @@ snapshot $tmp/17-switch
 click choice:1
 click dialog.submit
 expect toolbar.branch feature
-expect changes.branch feature
 # Deleting the branch asks first.
 send branch.delete.open
 expect dialog.title Delete Branch
@@ -270,6 +274,8 @@ cat > "$tmp/script" <<SCRIPT
 rows changes.files 0
 # The remote's button, and its menu.
 expect toolbar.remote Fetch
+help toolbar.remote Fetch the latest changes from origin
+help toolbar.remoteMenu More actions of the remote
 snapshot $tmp/20-remote.png
 click toolbar.remoteMenu
 menu 1
@@ -303,11 +309,22 @@ wait history.count
 click commit:$main
 expect history.summary Main moves
 expect history.sha $(printf %.7s "$main")
+expect history.author Ada Lovelace
+expect history.email ada@example.com
+expect history.initials AL
+expect initials:$main AL
 rows history.files 1
 expect history.filesLabel 1 changed file
 click commitFile:moved.txt
 rows diff.lines 2
+expect diff.name:moved.txt moved.txt
 snapshot $tmp/24-commit.png
+# A committed file's menu: copying its path and opening it.
+rightclick commitFile:moved.txt
+menu 6
+item menu.copyRelativePath
+item menu.openInEditor
+closemenu
 # A commit's menu: a tag of the commit, which its menu then deletes.
 rightclick commit:$main
 pick menu.createTag
@@ -334,11 +351,20 @@ rows diff.lines 3
 snapshot $tmp/25-stash.png
 click stash.restore
 rows changes.files 1
+# A file in a folder: the folder and the name apart.
+run mkdir $tmp/repo/docs && echo notes > $tmp/repo/docs/notes.txt
+activate
+rows changes.files 2
+expect file.folder:docs/notes.txt docs/
+expect file:docs/notes.txt notes.txt
+click file:docs/notes.txt
+expect diff.name.folder:docs/notes.txt docs/
+snapshot $tmp/26-folder.png
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git merge-base --is-ancestor main feature
 test "$(git tag -l)" = "v1"
 test -z "$(git stash list)"
-test "$(git status --porcelain)" = " M moved.txt"
+test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
 echo "ok: $tmp"

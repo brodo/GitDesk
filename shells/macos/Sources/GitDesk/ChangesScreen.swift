@@ -13,7 +13,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The changed files of its view model, which it holds.
     private var changed: UnsafeBufferPointer<gd_FileChange> = list(nil, 0)
 
-    private let branch = headerLabel("changes.branch")
+    /// The count of the changed files; the toolbar names the branch.
+    private let filesLabel = headerLabel("changes.filesLabel")
     /// Whether the next commit includes every file, none, or some, as the model says.
     private let includeAll = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let notice = label()
@@ -99,7 +100,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // The left: the header and the files, which run under the commit form, a bar of glass.
         let left = NSView()
         // The checkbox that includes every file stands over those of the files.
-        let header = paneHeader([includeAll, branch], spacing: 8, leading: 20)
+        let header = paneHeader([includeAll, filesLabel],spacing: 8, leading: 20)
         let formBox = column([summary.field, details.view, formError, commit, lastRow], spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
@@ -149,7 +150,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         self.shown = shown
         changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
-        branch.stringValue = optional(model.has_branchLabel, model.branchLabel) ?? ""
+        filesLabel.stringValue = text(model.filesLabel)
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
         noticePill.isHidden = model.has_notice == 0
         banner.stringValue = model.has_banner != 0 ? text(model.banner.text) : ""
@@ -171,7 +172,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         includeAll.isEnabled = shown.can(GD_ACTION_changes_includeAll_toggle)
         includeAll.state = ChangesScreen.state(of: model.includeAll)
 
-        diff.render(model.diff, of: shown, path: model.diff.lines.map { text($0.pointee.path) })
+        diff.render(model.diff, of: shown)
 
         if let form = shown.form, let fields = gd_form_CommitMessageForm(shown.event.c)?.pointee {
             let current = core.includesEdits(form)
@@ -288,13 +289,13 @@ final class FileTable: NSObject {
     }
 }
 
-/// A row of the file list: whether the next commit includes the file, its path and the mark of
-/// its kind.
+/// A row of the file list: whether the next commit includes the file, its folder and its name,
+/// and the mark of its kind.
 final class FileCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("file")
     private let include = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let kind = NSImageView()
-    private let path = NSTextField(labelWithString: "")
+    private let path = FileName()
     private var toggled: () -> Void = {}
 
     init() {
@@ -302,9 +303,6 @@ final class FileCell: NSTableCellView {
         identifier = FileCell.id
         include.target = self
         include.action = #selector(clicked)
-        path.lineBreakMode = .byTruncatingHead
-        path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        path.setContentHuggingPriority(.init(1), for: .horizontal)
         kind.setContentHuggingPriority(.required, for: .horizontal)
         let stack = row([include, path, kind], spacing: 6)
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 4, bottom: 0, right: 6)
@@ -317,12 +315,12 @@ final class FileCell: NSTableCellView {
     }
 
     func show(_ file: gd_FileChange, canToggle: Bool, toggled: @escaping () -> Void) {
-        let name = text(file.path)
+        let shownPath = text(file.path)
         include.state = file.included != 0 ? .on : .off
         include.isEnabled = canToggle
-        include.setAccessibilityIdentifier("include:\(name)")
-        path.stringValue = name
-        path.setAccessibilityIdentifier("file:\(name)")
+        include.setAccessibilityIdentifier("include:\(shownPath)")
+        path.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: shownPath,
+                  prefix: "file")
         KindMark.show(file.kind, in: kind)
         self.toggled = toggled
     }

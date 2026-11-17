@@ -10,17 +10,12 @@ final class DiffPane {
     let view = NSView()
     private let list = DiffList()
     private let header: NSView
-    private let path = NSTextField(labelWithString: "")
+    private let path = FileName(size: NSFont.smallSystemFontSize, weight: .medium)
     private let empty: NSStackView
     private let placeholder = label(size: NSFont.systemFontSize)
 
     init(core: Core) {
         list.core = core
-        path.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
-        path.lineBreakMode = .byTruncatingMiddle
-        path.isSelectable = true
-        path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        path.setAccessibilityIdentifier("diff.path")
         header = paneHeader([symbol("doc.text"), path], spacing: 6)
         placeholder.textColor = .secondaryLabelColor
         placeholder.alignment = .center
@@ -52,13 +47,17 @@ final class DiffPane {
         header.bottomAnchor
     }
 
-    /// Shows `area`, which `shown` holds, of the file at `file`.
-    func render(_ area: gd_DiffArea, of shown: Shown, path file: String?) {
+    /// Shows `area`, which `shown` holds: the folder and the name of its file over its rows.
+    func render(_ area: gd_DiffArea, of shown: Shown) {
         let lines = area.lines?.pointee
+        let file = lines.map { text($0.path) }
         list.render(lines, of: shown, path: file)
         list.scroll.isHidden = lines == nil
-        path.stringValue = file ?? ""
-        header.isHidden = lines == nil || file == nil
+        if let lines, let file {
+            path.show(folder: optional(lines.has_folder, lines.folder), name: text(lines.name), path: file,
+                      prefix: "diff.name")
+        }
+        header.isHidden = lines == nil
         placeholder.stringValue = text(gd_DiffArea_text(area.tag))
         empty.isHidden = lines != nil
     }

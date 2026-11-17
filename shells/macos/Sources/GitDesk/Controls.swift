@@ -336,6 +336,84 @@ class Badge: NSView {
     }
 }
 
+/// The folder and the name of a file, as a row of files shows them: the folder dimmed, then the
+/// name in the primary colour. The folder gives way first, truncated at its head, so the name
+/// stays whole for as long as it fits.
+final class FileName: NSStackView {
+    let folder = NSTextField(labelWithString: "")
+    let name = NSTextField(labelWithString: "")
+
+    init(size: CGFloat = NSFont.systemFontSize, weight: NSFont.Weight = .regular) {
+        super.init(frame: .zero)
+        orientation = .horizontal
+        spacing = 0
+        folder.font = .systemFont(ofSize: size)
+        folder.textColor = .secondaryLabelColor
+        folder.lineBreakMode = .byTruncatingHead
+        folder.setContentCompressionResistancePriority(.init(240), for: .horizontal)
+        name.font = .systemFont(ofSize: size, weight: weight)
+        name.lineBreakMode = .byTruncatingMiddle
+        name.setContentCompressionResistancePriority(.init(260), for: .horizontal)
+        for part in [folder, name] { part.setContentHuggingPriority(.required, for: .horizontal) }
+        addArrangedSubview(folder)
+        addArrangedSubview(name)
+        setContentHuggingPriority(.init(1), for: .horizontal)
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    @available(*, unavailable)
+    required init(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows `folder`, nil at the top of the working tree, and `name`, the row of `path`, with
+    /// the identifier `prefix:path` on the name and `prefix.folder:path` on the folder.
+    func show(folder shownFolder: String?, name shownName: String, path: String, prefix: String) {
+        folder.stringValue = shownFolder ?? ""
+        folder.isHidden = shownFolder == nil
+        name.stringValue = shownName
+        name.setAccessibilityIdentifier("\(prefix):\(path)")
+        folder.setAccessibilityIdentifier("\(prefix).folder:\(path)")
+    }
+}
+
+/// The initials of an author on a tinted circle, `size` points wide.
+final class Avatar: NSView {
+    let text = NSTextField(labelWithString: "")
+    private let fill: Fill
+
+    init(size: CGFloat) {
+        fill = Fill(NSColor.controlAccentColor.withAlphaComponent(0.18), radius: size / 2)
+        super.init(frame: .zero)
+        text.font = .systemFont(ofSize: (size * 0.4).rounded(), weight: .semibold)
+        text.textColor = .controlAccentColor
+        text.alignment = .center
+        fill.pin(to: self)
+        text.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(text)
+        NSLayoutConstraint.activate([
+            text.centerXAnchor.constraint(equalTo: centerXAnchor),
+            text.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        translatesAutoresizingMaskIntoConstraints = false
+        width(size)
+        height(size)
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    /// Shows `initials`; without them the circle is hidden.
+    func show(_ initials: String?) {
+        text.stringValue = initials ?? ""
+        isHidden = initials?.isEmpty ?? true
+    }
+}
+
 /// Panes side by side with a thin divider the user drags. Each pane keeps its minimum width; the
 /// first panes keep theirs as the window resizes, and the last takes the change. The dividers
 /// start where `positions` says, once the view is first laid out.

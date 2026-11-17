@@ -64,18 +64,16 @@ final class CommittedFileList: NSObject, NSTableViewDataSource, NSTableViewDeleg
     }
 }
 
-/// A row of the files of a commit or of the stash: its path and the mark of its kind.
+/// A row of the files of a commit or of the stash: its folder and its name, and the mark of its
+/// kind.
 final class CommittedFileCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("committedFile")
     private let kind = NSImageView()
-    private let path = NSTextField(labelWithString: "")
+    private let path = FileName()
 
     init() {
         super.init(frame: .zero)
         identifier = CommittedFileCell.id
-        path.lineBreakMode = .byTruncatingHead
-        path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        path.setContentHuggingPriority(.init(1), for: .horizontal)
         kind.setContentHuggingPriority(.required, for: .horizontal)
         let stack = row([path, kind], spacing: 6)
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 6)
@@ -88,9 +86,8 @@ final class CommittedFileCell: NSTableCellView {
     }
 
     func show(_ file: gd_CommittedFile, prefix: String) {
-        let name = text(file.path)
-        path.stringValue = name
-        path.setAccessibilityIdentifier("\(prefix):\(name)")
+        path.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: text(file.path),
+                  prefix: prefix)
         KindMark.show(file.kind, in: kind)
     }
 }

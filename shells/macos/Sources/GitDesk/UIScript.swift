@@ -18,6 +18,7 @@
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
 //   expect <id> <text>   until the view shows a text that contains this one
+//   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   state <id> <state>   until the checkbox is on, off or mixed
 //   wider <id>           until the view is wider than its scroll view shows, which scrolls sideways
 //   rows <id> <count>    until the table has this many rows
@@ -241,6 +242,9 @@ final class UIScript {
             if !shown.contains(rest), !title.contains(rest) {
                 return retry("\(argument) shows \"\(shown)\(title)\", not \"\(rest)\"")
             }
+        case "help":
+            let help = find(argument)?.toolTip ?? ""
+            if !help.contains(rest) { return retry("\(argument) has the help \"\(help)\", not \"\(rest)\"") }
         case "rows":
             let rows = (find(argument) as? NSTableView)?.numberOfRows ?? -1
             if rows != Int(rest) { return retry("\(argument) has \(rows) rows, not \(rest)") }

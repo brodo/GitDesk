@@ -24,12 +24,14 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         branch.stands = GD_ACTION_branchList_toggle
         branch.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
         branch.imagePosition = .imageLeading
+        branch.toolTip = GD_TEXT_current_branch_help
         remote = RemoteControl(core: core)
         diffSettings = ActionButton("", identifier: "diff.settings") { core.send(gd_send_diffSettings_open) }
         diffSettings.stands = GD_ACTION_diffSettings_open
-        diffSettings.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
+        diffSettings.image = NSImage(systemSymbolName: "slider.horizontal.3",
+                                     accessibilityDescription: GD_TEXT_diff_display)
         diffSettings.imagePosition = .imageOnly
-        diffSettings.toolTip = GD_TEXT_diff_display
+        diffSettings.toolTip = GD_TEXT_diff_settings_help
         super.init()
         for button in [branch, diffSettings] { button.bezelStyle = .toolbar }
         toolbar.delegate = self
@@ -96,8 +98,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 }
 
 /// The remote's button, `RemoteButton`: a symbol for what a click does, or a spinner while a call
-/// of the remote runs, the title on one line, with the subtitle as its help, and the badge with
-/// the commits the remote lacks or has. Beside it the button of the remote's menu.
+/// of the remote runs, the title on one line, with what a click does as its help, and the badge
+/// with the commits the remote lacks or has. Beside it the button of the remote's menu, while
+/// the model says it has one.
 final class RemoteControl {
     let view: NSStackView
     private let button: ActionButton
@@ -117,6 +120,7 @@ final class RemoteControl {
         menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         menuButton.imagePosition = .imageOnly
+        menuButton.toolTip = GD_TEXT_remote_menu_help
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isHidden = true
@@ -149,8 +153,9 @@ final class RemoteControl {
         view.isHidden = remote == nil
         guard let remote else { return }
         button.title = text(remote.title)
-        button.toolTip = optional(remote.has_subtitle, remote.subtitle)
+        button.toolTip = text(remote.help)
         button.setAccessibilityHelp(button.toolTip)
+        menuButton.isHidden = remote.hasMenu == 0
         let busy = remote.busy != 0
         button.image = busy ? nil : RemoteControl.symbol(remote.action)
         spinner.isHidden = !busy
@@ -174,6 +179,8 @@ final class ViewTabs {
         history = ActionButton(GD_TEXT_history, identifier: "tab.history") {}
         changes.stands = GD_ACTION_view_changes
         history.stands = GD_ACTION_view_history
+        changes.toolTip = GD_TEXT_changes_help
+        history.toolTip = GD_TEXT_history_help
         view = row([changes, history], spacing: 2)
         let tabs: [(ActionButton, gd_view_id, Send)] = [
             (changes, GD_VIEW_ChangesView, gd_send_view_changes), (history, GD_VIEW_HistoryView, gd_send_view_history),

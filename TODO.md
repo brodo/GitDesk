@@ -172,22 +172,12 @@ below them.
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
   and a branch, `RemoteActionMenu`, `BranchListFoldout` as a menu and `DiffSettingsPopover`.
   Any other view is a sheet that can only be closed. It lists the views of each kind of view
-  model ("Library friction"). Not drawn, though the core has it:
-  - a committed file has no menu: `CommittedFileContextMenu` is drawn from the texts of its
-    items ([ADR 0103](docs/adr/0103-a-file-row-carries-its-folder-and-its-name.md))
-  - the remote's menu button shows in every mode, whatever `RemoteButton.hasMenu` says, and
-    no toolbar button shows its help
-    ([ADR 0104](docs/adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md))
-  - a file row shows its path whole, not its `folder` and `name`; a commit shows no
-    `initials`, and its details don't set the author's name apart from the email
-    ([ADR 0105](docs/adr/0105-a-commits-author-has-a-name-an-email-and-initials.md));
-    the header of the file list shows `branchLabel`, not `ChangesModel.filesLabel`
-
+  model ("Library friction"). It draws neither `ChangesModel.branchLabel` nor
+  `RemoteButton.subtitle`: the toolbar names the branch, and a toolbar button has one line.
   The core lacks what the rest needs: the menu bar has no Window or Help menu, and no
   *Update from {default}*, which no model words; Show Stashed Changes has no shortcut.
 - [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
-  don't remember them. The remote's button shows its title only, with the subtitle as its
-  help. The core lacks a relative date of a commit, which needs a clock. Menu items have no
+  don't remember them. The core lacks a relative date of a commit, which needs a clock. Menu items have no
   symbols: none drew on the system they were tried on.
 - [ ] **The history.** Comparing branches has no texts and no branches to compare with.
 - [ ] **The changes view.** No filter and no including of lines or hunks.
@@ -202,8 +192,10 @@ below them.
   copy something, and so the effects behind them, were never clicked: the UI script can't
   drive a panel another process draws, and the effects reach outside the app. Nor were a
   branch's menu opened with a real right click in the list of branches (the UI script asks
-  for it as the click does), the items that copy a sha, a tag or a branch's name, and the
-  shortcut ⌘⌫ of Remove…, which takes the key from a text field.
+  for it as the click does), the items that copy a sha, a tag or a branch's name, the items
+  of a committed file's menu, which the smoke test lists and never picks, and the
+  shortcut ⌘⌫ of Remove…, which takes the key from a text field. No tooltip was seen on
+  hover, nor how a folder is cut in a narrow pane.
 - [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one
   blocking call that can be cancelled is a clone, which no view of the shell starts.
 - [ ] **The look on screen is not checked.** The PNGs of the smoke test come from

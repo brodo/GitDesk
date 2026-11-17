@@ -451,11 +451,11 @@ final class ConflictsSheet: DialogFrame {
 
     override func render(_ shown: Shown) {
         guard let model = gd_shown_ConflictsDialog(shown.event.c)?.pointee else { return }
-        let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len).map { text($0.path) } : []
-        if conflicts != paths {
-            paths = conflicts
+        let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len) : list(nil, 0)
+        if conflicts.map({ text($0.path) }) != paths {
+            paths = conflicts.map { text($0.path) }
             files.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            for path in conflicts { files.addArrangedSubview(fileRow(path, model)) }
+            for file in conflicts { files.addArrangedSubview(fileRow(file, model)) }
         }
         for case let file as NSStackView in files.arrangedSubviews {
             for case let part as NSStackView in file.arrangedSubviews {
@@ -471,13 +471,11 @@ final class ConflictsSheet: DialogFrame {
              canSubmit: shown.can(GD_ACTION_operation_continue))
     }
 
-    /// A conflicted file: its path, and under it the sides to take and the editor.
-    private func fileRow(_ path: String, _ model: gd_ConflictsModel) -> NSView {
-        let name = NSTextField(labelWithString: path)
-        name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
-        name.lineBreakMode = .byTruncatingHead
-        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        name.setAccessibilityIdentifier("conflict:\(path)")
+    /// A conflicted file: its folder and its name, and under them the sides to take and the editor.
+    private func fileRow(_ file: gd_ConflictedFile, _ model: gd_ConflictsModel) -> NSView {
+        let path = text(file.path)
+        let name = FileName(weight: .medium)
+        name.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: path, prefix: "conflict")
         let core = self.core
         let ours = ActionButton(text(model.useOurs), identifier: "conflict.ours:\(path)") {
             core.send(path: path, gd_send_conflict_useOurs)

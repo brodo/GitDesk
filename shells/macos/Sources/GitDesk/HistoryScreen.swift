@@ -51,6 +51,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         bottom = SplitView([filesColumn, diff.view], minimums: [180, 320], positions: [260])
         view = NSView()
         super.init()
+        files.contextMenu = { [weak self] path in
+            guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
+            core.send(path: path, gd_send_commitFile_contextMenu)
+        }
 
         let commits = NSTableColumn(identifier: .init("commit"))
         commits.resizingMask = .autoresizingMask
@@ -153,7 +157,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
                      canSelect: shown.can(GD_ACTION_commitFile_select))
         bottom.hide(0, model.has_files == 0 && model.has_filesLabel == 0)
-        diff.render(model.diff, of: shown, path: model.diff.lines.map { text($0.pointee.path) })
+        diff.render(model.diff, of: shown)
     }
 
     /// Selects the rows of the commits the model says are selected: those the event carries, those
@@ -219,12 +223,14 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 }
 
 /// The selected commit, `CommitDetails`: its summary, its description, and under them who wrote
-/// it, when, its short sha and its tags.
+/// it, with the initials of the author, the name and the email, when, its short sha and its tags.
 final class CommitDetailsView {
     let view: NSStackView
     private let summary = label(size: 15)
     private let details = label()
+    private let avatar = Avatar(size: 20)
     private let author = NSTextField(labelWithString: "")
+    private let email = NSTextField(labelWithString: "")
     private let authorItem: NSStackView
     private let date = NSTextField(labelWithString: "")
     private let dateItem: NSStackView
@@ -237,17 +243,23 @@ final class CommitDetailsView {
         details.isSelectable = true
         details.maximumNumberOfLines = 8
         details.textColor = .secondaryLabelColor
-        author.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium)
+        author.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        email.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        email.textColor = .secondaryLabelColor
+        email.isSelectable = true
+        email.lineBreakMode = .byTruncatingTail
+        email.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        avatar.text.setAccessibilityIdentifier("history.initials")
         date.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         date.textColor = .secondaryLabelColor
         sha.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         sha.textColor = .secondaryLabelColor
         sha.isSelectable = true
         for (text, id) in [(summary, "history.summary"), (details, "history.description"), (author, "history.author"),
-                           (date, "history.date"), (sha, "history.sha")] {
+                           (email, "history.email"), (date, "history.date"), (sha, "history.sha")] {
             text.setAccessibilityIdentifier(id)
         }
-        authorItem = row([symbol("person.crop.circle", size: 12), author], spacing: 4)
+        authorItem = row([avatar, author, email], spacing: 6)
         dateItem = row([symbol("clock", size: 11), date], spacing: 4)
         let shaItem = row([symbol("number", size: 11), sha], spacing: 3)
         let meta = row([authorItem, dateItem, shaItem, tags], spacing: 16)
@@ -268,9 +280,14 @@ final class CommitDetailsView {
         let description = optional(commit.has_description, commit.description)
         details.stringValue = description ?? ""
         details.isHidden = description == nil
-        let by = optional(commit.has_author, commit.author)
-        author.stringValue = by ?? ""
-        authorItem.isHidden = by == nil
+        let name = optional(commit.has_authorName, commit.authorName)
+        let address = optional(commit.has_authorEmail, commit.authorEmail)
+        author.stringValue = name ?? ""
+        author.isHidden = name == nil
+        email.stringValue = address ?? ""
+        email.isHidden = address == nil
+        avatar.show(optional(commit.has_initials, commit.initials))
+        authorItem.isHidden = name == nil && address == nil
         let when = optional(commit.has_date, commit.date)
         date.stringValue = when ?? ""
         dateItem.isHidden = when == nil
@@ -290,10 +307,11 @@ final class TagBadge: Badge {
     }
 }
 
-/// A row of the history: the summary of a commit over its byline, its tags, and an arrow while
-/// it is not pushed.
+/// A row of the history: the initials of its author, the summary of a commit over its byline,
+/// its tags, and an arrow while it is not pushed.
 final class CommitCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("commit")
+    private let avatar = Avatar(size: 24)
     private let summary = NSTextField(labelWithString: "")
     private let byline = NSTextField(labelWithString: "")
     private let tags = row([], spacing: 4)
@@ -313,7 +331,10 @@ final class CommitCell: NSTableCellView {
         lines.setContentHuggingPriority(.init(1), for: .horizontal)
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         tags.setContentHuggingPriority(.required, for: .horizontal)
-        let stack = row([lines, tags, unpushed], spacing: 6)
+        let stack = row([avatar, lines, tags, unpushed], spacing: 6)
+        stack.setCustomSpacing(10, after: avatar)
+        // A commit without initials keeps their place, so the summaries line up.
+        stack.detachesHiddenViews = false
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
         stack.pin(to: self)
     }
@@ -332,6 +353,8 @@ final class CommitCell: NSTableCellView {
         byline.stringValue = said ?? ""
         byline.isHidden = said == nil
         byline.setAccessibilityIdentifier("byline:\(sha)")
+        avatar.show(commit.flatMap { optional($0.has_initials, $0.initials) })
+        avatar.text.setAccessibilityIdentifier("initials:\(sha)")
         tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for name in list(commit?.tags, commit?.tags_len ?? 0).map({ text($0) }) {
             tags.addArrangedSubview(TagBadge(name, identifier: "tag:\(name)"))

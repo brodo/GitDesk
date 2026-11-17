@@ -118,7 +118,8 @@ further along than the shell.
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
   the onboarding, the blank slate, the changes view with the file list, the diff as a
   virtualized list and the commit form, the history with its commits, the details, files and
-  diff of a commit and the menu of a commit, the stashed changes, the dialogs
+  diff of a commit and the menus of a commit and of its files, the stashed changes, a file
+  with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
   branches, the remote's button with its menu and the diff settings, a menu bar with the menus
   Repository and Branch and GitHub Desktop's shortcuts, the state of a blocking operation

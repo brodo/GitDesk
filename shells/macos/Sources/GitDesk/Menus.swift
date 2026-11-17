@@ -7,11 +7,11 @@ import AppKit
 import CGitDesk
 
 enum Menus {
-    /// The views a menu draws: the menus of a changed file, a commit and a branch, the remote's
-    /// menu, and the list of branches.
+    /// The views a menu draws: the menus of a changed file, a file of a commit, a commit and a
+    /// branch, the remote's menu, and the list of branches.
     static func draws(_ view: gd_view_id) -> Bool {
-        [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommitContextMenu, GD_VIEW_BranchContextMenu,
-         GD_VIEW_RemoteActionMenu, GD_VIEW_BranchListFoldout].contains(view)
+        [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
+         GD_VIEW_BranchContextMenu, GD_VIEW_RemoteActionMenu, GD_VIEW_BranchListFoldout].contains(view)
     }
 
     /// A menu of a view, and whether the user chose one of its items. An item can have a menu of
@@ -81,20 +81,9 @@ enum Menus {
                          in: shown) { core.send(gd_send_changes_file_ignoreExtension) }
             }
             open.separate()
-            open.add(GD_TEXT_copy_path, id: "menu.copyPath", action: GD_ACTION_file_copyPath, in: shown) {
-                core.send(gd_send_file_copyPath)
-            }
-            open.add(GD_TEXT_copy_relative_path, id: "menu.copyRelativePath", action: GD_ACTION_file_copyRelativePath,
-                     in: shown) { core.send(gd_send_file_copyRelativePath) }
-            open.separate()
-            open.add("Reveal in Finder", id: "menu.reveal", action: GD_ACTION_file_reveal, in: shown) {
-                core.send(gd_send_file_reveal)
-            }
-            open.add(GD_TEXT_open_in_editor, id: "menu.openInEditor", action: GD_ACTION_file_openInEditor, in: shown) {
-                core.send(gd_send_file_openInEditor)
-            }
-            open.add("Open with Default Program", id: "menu.openDefault", action: GD_ACTION_file_openDefault,
-                     in: shown) { core.send(gd_send_file_openDefault) }
+            fileItems(open, shown: shown, core: core)
+        } else if gd_shown_CommittedFileContextMenu(event) != nil {
+            fileItems(open, shown: shown, core: core)
         } else if let model = gd_shown_CommitContextMenu(event)?.pointee {
             commitItems(open, model, sha: gd_params_CommitContextMenu(event).map { text($0.pointee.sha) },
                         shown: shown, core: core)
@@ -129,6 +118,25 @@ enum Menus {
             }
         }
         return open
+    }
+
+    /// The items of a file's menu that copy its path and open it: the core's words, and the
+    /// platform's for Finder and the default program.
+    private static func fileItems(_ open: Open, shown: Shown, core: Core) {
+        open.add(GD_TEXT_copy_path, id: "menu.copyPath", action: GD_ACTION_file_copyPath, in: shown) {
+            core.send(gd_send_file_copyPath)
+        }
+        open.add(GD_TEXT_copy_relative_path, id: "menu.copyRelativePath", action: GD_ACTION_file_copyRelativePath,
+                 in: shown) { core.send(gd_send_file_copyRelativePath) }
+        open.separate()
+        open.add("Reveal in Finder", id: "menu.reveal", action: GD_ACTION_file_reveal, in: shown) {
+            core.send(gd_send_file_reveal)
+        }
+        open.add(GD_TEXT_open_in_editor, id: "menu.openInEditor", action: GD_ACTION_file_openInEditor, in: shown) {
+            core.send(gd_send_file_openInEditor)
+        }
+        open.add("Open with Default Program", id: "menu.openDefault", action: GD_ACTION_file_openDefault,
+                 in: shown) { core.send(gd_send_file_openDefault) }
     }
 
     /// The items of a commit's menu: those that change the branch, those that make a branch or a

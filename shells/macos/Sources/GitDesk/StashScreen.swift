@@ -84,7 +84,7 @@ final class StashScreen: Screen {
         noticeBox?.isHidden = model.has_notice == 0
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
                      canSelect: shown.can(GD_ACTION_stashFile_select))
-        diff.render(model.diff, of: shown, path: model.diff.lines.map { text($0.pointee.path) })
+        diff.render(model.diff, of: shown)
         restore.enable(shown)
         discard.enable(shown)
     }
