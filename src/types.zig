@@ -631,9 +631,6 @@ pub const Folder = struct {
     path: []const u8,
 };
 
-/// The data of a notification that carries none, such as `minute`.
-pub const Nothing = struct {};
-
 pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
 
 /// What the remote's button does when it is clicked: the way `RemoteAction.Route` takes.

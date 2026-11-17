@@ -211,7 +211,7 @@ test "every view has a view model, and a view with a form holds its values while
     inline for (@typeInfo(M.View).@"enum".field_names) |name| {
         const view = @field(M.View, name);
         const params = uim.typed.blank(M.ViewParamsOf(view));
-        _ = j.app.viewModel(j.arena.allocator(), view, params, &.{}, j.rt.time);
+        _ = j.app.viewModel(j.arena.allocator(), view, params, &.{});
         j.app.onOpen(view, params);
         if (comptime M.formOf(view)) |form| {
             try expect(j.app.forms.get(form) != null);
@@ -359,7 +359,7 @@ test "every confirmation says what it asks, names what it acts on and whether it
     inline for (table) |row| {
         const view: M.View = row[0];
         const expected = row[1];
-        const model = j.app.viewModel(j.arena.allocator(), view, expected.params, &.{}, j.rt.time);
+        const model = j.app.viewModel(j.arena.allocator(), view, expected.params, &.{});
         const said = model.confirmation;
         expectEqualStrings(expected.title, said.title) catch |e| return report(view, e);
         expectEqualStrings(expected.message, said.message) catch |e| return report(view, e);
@@ -415,7 +415,7 @@ test "every dialog with a form has a title and a primary button, and a label per
     inline for (table) |row| {
         const view: M.View = row[0];
         const blank = uim.typed.blank(M.ViewParamsOf(view));
-        const model = j.app.viewModel(j.arena.allocator(), view, blank, &.{}, j.rt.time);
+        const model = j.app.viewModel(j.arena.allocator(), view, blank, &.{});
         expectEqualStrings(row[1], model.title) catch |e| return report(view, e);
         expectEqualStrings(row[2], model.primary) catch |e| return report(view, e);
     }
@@ -777,6 +777,6 @@ test "the box of a confirmation is kept apart from the operation that is not mad
     _ = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expect(!j.state().settings.prompts.removingRepositories);
     // A confirmation without a setting has no box.
-    const asked = j.app.viewModel(j.arena.allocator(), .ConfirmResetToCommitDialog, .{ .sha = "a1" }, &.{}, j.rt.time);
+    const asked = j.app.viewModel(j.arena.allocator(), .ConfirmResetToCommitDialog, .{ .sha = "a1" }, &.{});
     try expectEqual(null, asked.dontShowAgain);
 }

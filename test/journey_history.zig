@@ -298,7 +298,7 @@ test "comparing a branch, picking a strategy and merging it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     // A week after the commits were written, a row says their date.
-    j.rt.setTime(week_after);
+    try j.post(.{ .minute = .{ .milliseconds = week_after } });
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }) });
     j.send(.@"branch.compare", {});
     try j.expectView(.HistoryView);
@@ -337,7 +337,7 @@ test "comparing a branch, picking a strategy and merging it" {
     try expect(!model.commits.?.items[0].rewritable);
     try expect(!j.state().history.hasMore);
     try expect(try j.can(.@"compare.merge"));
-    const window = j.app.slice(j.arena.allocator(), .HistoryView, .commits, {}, 1, 10, j.rt.time).?;
+    const window = j.app.slice(j.arena.allocator(), .HistoryView, .commits, {}, 1, 10).?;
     try expectEqualStrings("f2", window[0].sha);
 
     // A commit of the comparison shows its details and its files, as one of the history does.
@@ -845,7 +845,7 @@ test "the history names its branch, counts its commits and says who wrote each h
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branch = "feature-x", .commits = authored }) });
     // Three hours after Ada wrote them.
-    j.rt.setTime((ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s);
+    try j.post(.{ .minute = .{ .milliseconds = (ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s } });
     j.send(.@"view.history", {});
     const model = (try j.shown()).view_model.HistoryView;
     try expectEqualStrings("feature-x", model.branch.?);
@@ -863,7 +863,7 @@ test "the history names its branch, counts its commits and says who wrote each h
 test "a commit says whether it is selected, by its sha, as the history changes under it" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
-    j.rt.setTime(week_after);
+    try j.post(.{ .minute = .{ .milliseconds = week_after } });
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{"a1"} });
@@ -885,7 +885,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
-    j.rt.setTime((ada.time + 5 * std.time.s_per_min) * std.time.ms_per_s);
+    try j.post(.{ .minute = .{ .milliseconds = (ada.time + 5 * std.time.s_per_min) * std.time.ms_per_s } });
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
     var model = (try j.shown()).view_model.HistoryView;

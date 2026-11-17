@@ -48,9 +48,8 @@ message is carried by every driver, hook, log and exploration, also of an app th
 
 - `rt.setTime`, the runtime's time, `call.now`, the parameter `now` of a hook, `"at"` of the
   log, the host's option `clock`, `uim.host.wallClock`, a project's `clock`, the simulator's
-  generator of times and `sim.now()` are gone, and with them
-  [ADR 0151](0151-a-message-carries-the-time-it-arrived.md), whose file the change that builds
-  this removes. A log with `"at"` is refused, as one with any member unknown.
+  generator of times and `sim.now()` are gone, and with them ADR 0151, "A message carries the
+  time it arrived", whose file the change that builds this removes. A log with `"at"` is refused, as one with any member unknown.
 - `uim/src/check.zig` refuses a source run by `uim.host.every` whose kind carries anything but
   a `uim.Instant`. A source that starts a task posts no time.
 - `uim/docs/architecture.md` and `uim/docs/ui-machine-format.md` say where an app core gets the

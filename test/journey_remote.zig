@@ -383,13 +383,12 @@ test "the remote's button says when the repository was last fetched, by the stat
 
     // 2026-11-17 13:03 UTC.
     const at: i64 = 1794920580;
-    j.rt.setTime(at * std.time.ms_per_s);
+    try j.post(.{ .minute = .{ .milliseconds = at * std.time.ms_per_s } });
     j.send(.@"remote.fetch", {});
     try j.finishWith(.@"Op.Fetch", j.status(.{ .lastFetched = at }));
     try expectEqualStrings("Last fetched just now", (try fetched(j)).?);
     // Hours on, the minute words it again.
-    j.rt.setTime((at + 5 * std.time.s_per_hour) * std.time.ms_per_s);
-    try j.post(.{ .minute = .{} });
+    try j.post(.{ .minute = .{ .milliseconds = (at + 5 * std.time.s_per_hour) * std.time.ms_per_s } });
     try expectEqualStrings("Last fetched 5 hours ago", (try fetched(j)).?);
     // A repository last fetched long before says the date, in UTC.
     j.notify(.{ .status = j.status(.{ .lastFetched = at - 30 * std.time.s_per_day }) });

@@ -62,6 +62,17 @@ const Shell = struct {
         return shell.seen[shell.cursor - 1];
     }
 
+    /// Once the run of `Clock.Minute` posted the time it posts at once as a working tree opens,
+    /// and its event came: the last view shown with nothing in flight, past which `next` reads on
+    /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+    fn afterMinute(shell: *Shell, gd: anytype) !Seen {
+        try sandbox.awaitMinute(h, gd, shell.io);
+        shell.mutex.lockUncancelable(shell.io);
+        defer shell.mutex.unlock(shell.io);
+        shell.cursor = shell.count;
+        return shell.seen[shell.cursor - 1];
+    }
+
     /// Waits until the core refused `n` messages.
     fn refusals(shell: *Shell, n: usize) !void {
         shell.mutex.lockUncancelable(shell.io);
@@ -121,6 +132,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     h.gd_send_dialog_submit(gd, seen.revision);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
+    seen = try shell.afterMinute(gd);
     h.gd_send_dialog_submit(gd, welcome); // stale: refused
     try shell.refusals(1);
     const file: h.gd_Path = .{ .path = "a.txt" };
@@ -192,6 +204,7 @@ test "a change from outside a session recorded replays without its watcher" {
     h.gd_send_dialog_submit(gd, seen.revision);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
+    seen = try shell.afterMinute(gd);
 
     // A file written in an editor: the run of `Folder.Watch` starts `ReadChanges`, which the
     // session records. The file is written again until it does, the watch being on by then.

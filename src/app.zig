@@ -56,9 +56,11 @@ pub const Running = Rt.Running;
 
 /// How often the current repository is fetched in the background: the interval of `Fetch.Due`.
 pub const auto_fetch_every: uim.Every = .minutes(5);
-/// How often `Clock.Minute` posts `minute`, for the times worded by how long ago
-/// (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
-pub const minute: uim.Every = .minutes(1);
+/// How often `Clock.Minute` posts `minute` with the time, for the times worded by how long ago,
+/// and at once as a working tree opens, so the first rows are worded by it
+/// (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
+/// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+pub const minute: uim.Every = uim.Every.minutes(1).atOnce();
 
 /// What the model holds of a repository before its first status arrives.
 pub const empty_status: t.Status = .{
@@ -202,6 +204,10 @@ pub const App = struct {
     menu_branch: Held([]const u8) = .{},
     layout: t.Layout = .unified,
     hide_whitespace: bool = false,
+    /// The time, in milliseconds since 1970-01-01 00:00 UTC, as `minute` last carried it, which
+    /// the times of the view models are worded against; null before the first, when a time is
+    /// worded by its date (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+    now: ?i64 = null,
 
     /// The last failure of a task or a concurrent operation, shown as a banner.
     notice: Held(Failure) = .{},
@@ -801,10 +807,10 @@ pub const App = struct {
     pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {
         switch (kind) {
             .status => if (check.problem(data) == null) app.takeStatus(data),
-            // A minute passed. The model stays as it is: the view shown again after it words its
-            // times with the time of this message
+            // A minute passed: the model keeps the time it carries, and the view shown again
+            // after it words its times by it
             // (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
-            .minute => {},
+            .minute => app.now = data.milliseconds,
         }
     }
 
@@ -926,16 +932,15 @@ pub const App = struct {
         return texts.doing(op, call.effect);
     }
 
-    /// The view model of `view`, which words its times as of `now`, the time of the message.
+    /// The view model of `view`, which words its times as of `now`, the time the model has.
     pub fn viewModel(
         app: *const App,
         a: Allocator,
         comptime view: M.View,
         params: M.ViewParamsOf(view),
         running: []const Running,
-        now: i64,
     ) M.ViewModelOf(view) {
-        return view_models.of(a, view, params, app, running, now);
+        return view_models.of(a, view, params, app, running);
     }
 
     /// What the rows of the diff of a file of `of` say of the next commit: whether it includes
@@ -964,7 +969,7 @@ pub const App = struct {
     /// A window of a long list: the commits the history lists, those loaded
     /// so far or those of the comparison's tab, or the rows of the diff that
     /// is shown, in the view of its kind. The view model says how many there
-    /// are. A commit's byline says how long before `now` it was written.
+    /// are. A commit's byline says how long before the model's time, `now`, it was written.
     pub fn slice(
         app: *const App,
         a: Allocator,
@@ -973,12 +978,11 @@ pub const App = struct {
         _: M.ViewParamsOf(view),
         offset: usize,
         limit: usize,
-        now: i64,
     ) ?[]const M.ItemOf(list) {
         switch (list) {
             .commits => {
                 if (view != .HistoryView) return null;
-                return view_models.listed(a, app, offset, offset +| limit, now);
+                return view_models.listed(a, app, offset, offset +| limit);
             },
             .diffLines => {
                 const of: FileOf = switch (view) {

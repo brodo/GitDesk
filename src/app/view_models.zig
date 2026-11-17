@@ -15,10 +15,10 @@ const M = core.M;
 const t = core.t;
 const must = uim.must;
 
-/// The view model of `view` at the time `now` of the message: its own content and the notice.
-/// The form of a view comes with the event, and the calls in flight, with their progress and
-/// what each is doing, with its `running`, which words the remote's button. The times it words
-/// are worded by how long before `now` they were
+/// The view model of `view`: its own content and the notice. The form of a view comes with the
+/// event, and the calls in flight, with their progress and what each is doing, with its
+/// `running`, which words the remote's button. The times it words are worded by how long before
+/// the model's time, `app.now`, they were
 /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
 pub fn of(
     a: Allocator,
@@ -26,7 +26,6 @@ pub fn of(
     params: M.ViewParamsOf(view),
     app: *const App,
     running: []const core.Running,
-    now: i64,
 ) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
     var model: Model = switch (view) {
@@ -48,7 +47,7 @@ pub fn of(
             t.SwitchBranchModel => dialogs.switchBranch(a, params, app),
             t.FormDialogModel => dialogs.formDialog(a, view, params, app),
             t.BranchPickModel => dialogs.branchPick(a, view, params, app),
-            else => content(Model, a, app, running, now),
+            else => content(Model, a, app, running),
         },
     };
     model.notice = if (app.notice.get()) |failure| .{ .text = failure.text } else null;
@@ -56,17 +55,17 @@ pub fn of(
 }
 
 /// What a view model of the type `Model` shows of the model.
-fn content(comptime Model: type, a: Allocator, app: *const App, running: []const core.Running, now: i64) Model {
+fn content(comptime Model: type, a: Allocator, app: *const App, running: []const core.Running) Model {
     return switch (Model) {
-        t.ChangesModel => changes(a, app, running, now),
-        t.HistoryModel => history(a, app, running, now),
+        t.ChangesModel => changes(a, app, running),
+        t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
         t.BranchListModel => .{
             .branches = branches(a, app, null),
             .mergeInto = texts.chooseMergeInto(a, app.st().branch),
         },
         t.ConflictsModel => texts.conflictsDialog(a, app.st().operation, app.st().branch, app.st().conflicts),
-        t.StashModel => stash(a, app, running, now),
+        t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
         t.WorktreeListModel => .{ .current = worktreeName(app), .worktrees = worktrees(a, app) },
         t.MergeStrategyModel => mergeStrategies(a, app),
@@ -80,8 +79,8 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
 
 /// The remote's button of the toolbar, which a main view's model carries
 /// (docs/adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md), which says as of
-/// `now` when the repository was last fetched.
-fn remoteButton(a: Allocator, app: *const App, running: []const core.Running, now: i64) t.RemoteButton {
+/// the model's time when the repository was last fetched.
+fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.RemoteButton {
     const s = app.st();
     const action = app.remoteAction();
     const busy = app.remoteCall(running);
@@ -91,7 +90,7 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running, no
         .busy = busy != null,
         .title = title,
         .subtitle = subtitle,
-        .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, now) else null,
+        .fetched = if (s.remote) texts.lastFetched(a, s.lastFetched, app.now) else null,
         .ahead = s.ahead,
         .behind = s.behind,
         .badge = texts.remoteBadge(a, s.ahead, s.behind),
@@ -108,8 +107,8 @@ fn remoteName(app: *const App) ?[]const u8 {
 
 /// The commits the history lists from the `from`-th up to `to`, those loaded or those of the
 /// comparison's tab: each says whether it is selected, whether it is marked as not pushed, whether
-/// a reorder or a squash can write it again, and who wrote it how long before `now`.
-pub fn listed(a: Allocator, app: *const App, from: usize, to: usize, now: i64) []const t.CommitInfo {
+/// a reorder or a squash can write it again, and who wrote it how long before the model's time.
+pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.CommitInfo {
     const shown = app.listedCommits();
     const start = @min(from, shown.len);
     const picked = app.selection.commits.get() orelse &.{};
@@ -124,7 +123,7 @@ pub fn listed(a: Allocator, app: *const App, from: usize, to: usize, now: i64) [
         // loaded by none.
         const index = if (app.history.comparing) app.commitIndex(commit.sha) else place;
         commit.rewritable = if (index) |i| i < rewritable else false;
-        commit.byline = if (commit.author) |author| texts.byline(a, author, now) else null;
+        commit.byline = if (commit.author) |author| texts.byline(a, author, app.now) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
     return out;
@@ -210,7 +209,7 @@ fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
     return .{ .layouts = choices, .hideWhitespace = app.hide_whitespace };
 }
 
-fn changes(a: Allocator, app: *const App, running: []const core.Running, now: i64) t.ChangesModel {
+fn changes(a: Allocator, app: *const App, running: []const core.Running) t.ChangesModel {
     const s = app.st();
     const selection = &app.selection;
     const selected: ?[]const u8 = if (selection.file_of == .working) selection.file.get() else null;
@@ -232,7 +231,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running, now: i6
     return .{
         .branch = s.branch,
         .worktree = worktreeButton(app),
-        .remote = remoteButton(a, app, running, now),
+        .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
@@ -252,7 +251,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running, now: i6
     };
 }
 
-fn history(a: Allocator, app: *const App, running: []const core.Running, now: i64) t.HistoryModel {
+fn history(a: Allocator, app: *const App, running: []const core.Running) t.HistoryModel {
     const h = &app.history;
     const shown = app.listedCommits();
     const picked = app.selection.commits.get() orelse &.{};
@@ -266,12 +265,12 @@ fn history(a: Allocator, app: *const App, running: []const core.Running, now: i6
     return .{
         .branch = app.st().branch,
         .worktree = worktreeButton(app),
-        .remote = remoteButton(a, app, running, now),
+        .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .commits = .{
             .total = @intCast(total),
             .loaded = @intCast(shown.len),
-            .items = listed(a, app, 0, t.page_size, now),
+            .items = listed(a, app, 0, t.page_size),
         },
         .commitsLabel = texts.commitCount(a, total),
         .compare = comparison(a, app),
@@ -355,12 +354,12 @@ fn details(a: Allocator, app: *const App, sha: []const u8) ?t.CommitDetails {
     return null;
 }
 
-fn stash(a: Allocator, app: *const App, running: []const core.Running, now: i64) t.StashModel {
+fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashModel {
     const s = app.st();
     return .{
         .branch = s.branch,
         .worktree = worktreeButton(app),
-        .remote = remoteButton(a, app, running, now),
+        .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .hasStash = s.stash,
         .files = committedFiles(a, app, .stash, s.stashFiles),

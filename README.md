@@ -49,8 +49,10 @@ further along than the shell.
   62 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` for a change from outside; and
-  `Clock.Minute`, which posts `minute` each minute while a working tree is open
-  ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)). It compiles, so it
+  `Clock.Minute`, which posts `minute` with the time as a working tree opens and each minute
+  while it is open ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md),
+  [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). It
+  compiles, so it
   passes the library's checks.
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
@@ -97,8 +99,9 @@ further along than the shell.
 - **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
   builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
   and a validator for every form. It words a commit's time, and when the repository was last
-  fetched, by how long before the time of the message it was, which a tick each minute keeps
-  fresh ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)). A request
+  fetched, by how long before the time the model keeps it was, which `minute` posts each minute
+  ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
+  [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). A request
   holds everything its steps need
   ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through
   the runtime without a host and state the steps of each call, and the simulator explores it

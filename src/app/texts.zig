@@ -732,7 +732,7 @@ pub const Age = union(enum) {
     dated,
 
     /// The age of the time `at`, in seconds since 1970-01-01 00:00 UTC as git keeps it, at the
-    /// time `now` of a message, in milliseconds since then.
+    /// time `now` the model has, in milliseconds since then: a time after it is the present.
     pub fn of(at: i64, now: i64) Age {
         const ms_per_min = std.time.ms_per_min;
         const past = now -| (at *| std.time.ms_per_s);
@@ -745,9 +745,11 @@ pub const Age = union(enum) {
 };
 
 /// How long before `now` the time `at` was, in words: "just now", "1 minute ago", "3 hours ago",
-/// "6 days ago"; null from seven days on, where a date says it.
-pub fn ago(a: Allocator, at: i64, now: i64) ?[]const u8 {
-    return switch (Age.of(at, now)) {
+/// "6 days ago"; null from seven days on, where a date says it, and before the model has a time
+/// (`now` null), where a date says it too
+/// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+pub fn ago(a: Allocator, at: i64, now: ?i64) ?[]const u8 {
+    return switch (Age.of(at, now orelse return null)) {
         .justNow => "just now",
         .minutes => |n| must(a.print("{d} {s} ago", .{ n, plural(n, "minute", "minutes") })),
         .hours => |n| must(a.print("{d} {s} ago", .{ n, plural(n, "hour", "hours") })),
@@ -756,23 +758,23 @@ pub fn ago(a: Allocator, at: i64, now: i64) ?[]const u8 {
     };
 }
 
-/// When `author` wrote a commit, as of `now`: how long ago, and from seven days on the date in
-/// their time zone: "3 hours ago", "2026-11-17 14:03".
-pub fn when(a: Allocator, author: t.Author, now: i64) []const u8 {
+/// When `author` wrote a commit, as of `now`: how long ago, and from seven days on, or without a
+/// time, the date in their time zone: "3 hours ago", "2026-11-17 14:03".
+pub fn when(a: Allocator, author: t.Author, now: ?i64) []const u8 {
     return ago(a, author.time, now) orelse date(a, author, false);
 }
 
 /// Who wrote a commit and when, as a row of the history says it as of `now`:
 /// "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03".
-pub fn byline(a: Allocator, author: t.Author, now: i64) []const u8 {
+pub fn byline(a: Allocator, author: t.Author, now: ?i64) []const u8 {
     return must(a.print("{s} \u{00b7} {s}", .{ author.name, when(a, author, now) }));
 }
 
 /// When the repository was last fetched, as the remote's button says it as of `now`: "Last
-/// fetched 5 minutes ago", from seven days on the date in UTC, which is the zone a fetch has:
-/// "Last fetched 2026-11-10 14:03 UTC"; "Never fetched" for `fetched` null. `fetched` is in
-/// seconds since 1970-01-01 00:00 UTC.
-pub fn lastFetched(a: Allocator, fetched: ?i64, now: i64) []const u8 {
+/// fetched 5 minutes ago", from seven days on, or without a time, the date in UTC, which is the
+/// zone a fetch has: "Last fetched 2026-11-10 14:03 UTC"; "Never fetched" for `fetched` null.
+/// `fetched` is in seconds since 1970-01-01 00:00 UTC.
+pub fn lastFetched(a: Allocator, fetched: ?i64, now: ?i64) []const u8 {
     const at = fetched orelse return "Never fetched";
     if (ago(a, at, now)) |words| return must(a.print("Last fetched {s}", .{words}));
     return must(a.print("Last fetched {s} UTC", .{date(a, .{ .name = "", .email = "", .time = at }, false)}));
@@ -1060,6 +1062,10 @@ test "a time is worded by how long ago it was, counted down, and from seven days
     try expectEqualStrings("Last fetched just now", lastFetched(a, at, now(30)));
     try expectEqualStrings("Last fetched 1 hour ago", lastFetched(a, at, now(3600)));
     try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", lastFetched(a, at, now(7 * 24 * 3600)));
+
+    // Before the model has a time, a date says when.
+    try expectEqualStrings("2026-11-17 14:03", when(a, ada, null));
+    try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", lastFetched(a, at, null));
 }
 
 test "the initials of an author are those of the first and the last word of the name" {

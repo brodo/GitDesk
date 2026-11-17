@@ -156,6 +156,17 @@ const Shell = struct {
         shell.cursor += 1;
         return shell.seen.items[shell.cursor - 1];
     }
+
+    /// Once the run of `Clock.Minute` posted the time it posts at once as a working tree opens,
+    /// and its event came: the last view shown with nothing in flight, past which `next` reads on
+    /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+    fn afterMinute(shell: *Shell, gd: anytype) !Seen {
+        try sandbox.awaitMinute(h, gd, shell.io);
+        shell.mutex.lockUncancelable(shell.io);
+        defer shell.mutex.unlock(shell.io);
+        shell.cursor = shell.seen.items.len;
+        return shell.seen.items[shell.cursor - 1];
+    }
 };
 
 /// The settings of the sandbox as a shell passes them to `gd_create`, in
@@ -214,7 +225,9 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     const gd = h.gd_create(&settings) orelse return error.NoCore;
     defer h.gd_destroy(gd);
 
-    // The first start: the onboarding, whose form the shell fills.
+    // The first start: the onboarding, whose form the shell fills. The session is recorded, so
+    // the test sees when the minute's time came.
+    h.gd_record(gd);
     h.gd_start(gd, Shell.onEvent, null, null, &shell);
     var seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
@@ -240,8 +253,10 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     seen = try shell.next();
     h.gd_send_dialog_submit(gd, seen.revision);
 
-    // The changes of the repository, as git has them.
+    // The changes of the repository, as git has them, once the minute posted the time.
     seen = try shell.next();
+    try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
+    seen = try shell.afterMinute(gd);
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     try expectEqual(null, seen.failed);
     try expectEqualStrings("main", seen.branch.?);

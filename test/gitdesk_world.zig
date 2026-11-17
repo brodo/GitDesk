@@ -60,8 +60,7 @@ const Stash = struct {
 };
 
 /// Who wrote a commit of the fake, and when: 2026-11-17 14:03 +0100. Those made in the app have
-/// the name and email of the identity, if there is one, and the time of the message they were
-/// made at.
+/// the name and email of the identity, if there is one, and the world's time as they were made.
 const author: t.Author = .{ .name = "Ada Lovelace", .email = "ada@example.com", .time = 1794920580, .offset = 60 };
 
 /// Who wrote some commits of the history, and those made in a terminal: 2026-11-16 09:30 -0500.
@@ -198,10 +197,13 @@ pub const World = struct {
     version: u64 = 0,
     /// Why the effect that runs failed.
     cause: []const u8 = "",
-    /// The time of the message the runtime handles, in milliseconds since 1970-01-01 00:00 UTC,
-    /// which `Core` sets before the world acts: when a fetch or a commit made now is made. Until
-    /// then, the time Ada wrote her commits.
+    /// The world's time, in milliseconds since 1970-01-01 00:00 UTC: when a fetch or a commit
+    /// made now is made. It starts at the time Ada wrote her commits, and moves as a wall clock
+    /// does each time a run of `Clock.Minute` asks for it, which posts it (`post`)
+    /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
     now: i64,
+    /// Whether a run of `Clock.Minute` was given the time yet.
+    told: bool = false,
 
     const Failed = error{ Failed, Rejected };
     const Error = Failed || Allocator.Error;
@@ -1606,8 +1608,7 @@ pub const World = struct {
         if (repo.remote) repo.fetched = world.seconds();
     }
 
-    /// The time of the message the runtime handles, in seconds since 1970-01-01 00:00 UTC, as git
-    /// keeps a time.
+    /// The world's time, in seconds since 1970-01-01 00:00 UTC, as git keeps a time.
     fn seconds(world: *const World) i64 {
         return @divFloor(world.now, std.time.ms_per_s);
     }
@@ -1988,14 +1989,17 @@ pub const World = struct {
 
     /// What a run of a source the world runs posts: `Folder.Watch` starts `ReadChanges` once
     /// `disturb` changed its working tree since a run on it last started it, as a watcher that saw
-    /// the change does (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). The intervals post
-    /// by themselves.
+    /// the change does (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). `Clock.Minute`
+    /// posts the world's time, which moves first by a drawn amount, mostly forward and now and
+    /// then back, as a wall clock that is set jumps
+    /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md). `Fetch.Due` posts
+    /// by itself.
     pub fn post(
         world: *World,
         _: Allocator,
         comptime source: M.Source,
         request: M.SourceRequestOf(source),
-        _: std.Random,
+        random: std.Random,
     ) !?S.Posted {
         switch (source) {
             .@"Folder.Watch" => {
@@ -2004,8 +2008,28 @@ pub const World = struct {
                 repo.changed_outside = false;
                 return .{ .task = .ReadChanges };
             },
-            else => return null,
+            .@"Clock.Minute" => {
+                world.tick(random);
+                return .{ .notification = .{ .minute = .{ .milliseconds = world.now } } };
+            },
+            .@"Fetch.Due" => return error.AskedForAnInterval,
         }
+    }
+
+    /// Between two times the world gives, its time moves by up to one of these, in milliseconds:
+    /// a second, a minute, an hour, a day, 30 days or 365 days…
+    const time_steps = [_]i64{ 1_000, 60_000, 3_600_000, 86_400_000, 2_592_000_000, 31_536_000_000 };
+    /// … each chosen as often as these say.
+    const time_step_weights = [_]u8{ 8, 8, 6, 4, 2, 1 };
+    /// One move in this many goes back.
+    const time_back = 12;
+
+    /// The world's time moves on, by a drawn amount of up to one of `time_steps`, and back in
+    /// one move of `time_back`.
+    fn tick(world: *World, random: std.Random) void {
+        world.told = true;
+        const by = random.intRangeAtMost(i64, 0, time_steps[random.weightedIndex(u8, &time_step_weights)]);
+        world.now = if (random.uintLessThan(u8, time_back) == 0) world.now - by else world.now + by;
     }
 
     /// GitDesk's invariants: those about the live state, and those that need the world.
@@ -2065,7 +2089,11 @@ pub const World = struct {
         // A shell's busy overlay says what the event says a call is doing.
         for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
-        try checkTimes(shown, app.st(), world.now, problems);
+        // The model's time is the one the world gave last, set by `minute` and by nothing else.
+        const given: ?i64 = if (world.told) world.now else null;
+        if (!uim.typed.eql(app.now, given))
+            try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, given });
+        try checkTimes(shown, app.st(), app.now, problems);
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;
@@ -2099,11 +2127,12 @@ pub const World = struct {
     }
 };
 
-/// A time is worded by how long before the time of the message it was
-/// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md): each row of the history shown says
-/// how long ago its commit was written, and the remote's button when `status` was last fetched,
-/// as of `now`, in milliseconds.
-fn checkTimes(shown: *const Rt.Shown, status: t.Status, now: i64, problems: *uim.sim.Problems) !void {
+/// A time is worded by how long before the model's time it was
+/// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md,
+/// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md): each row of the history
+/// shown says how long ago its commit was written, and the remote's button when `status` was last
+/// fetched, as of `now`, in milliseconds, and by a date while the model has no time.
+fn checkTimes(shown: *const Rt.Shown, status: t.Status, now: ?i64, problems: *uim.sim.Problems) !void {
     switch (shown.view_model) {
         inline else => |model| {
             const Model = @TypeOf(model);
@@ -2115,7 +2144,7 @@ fn checkTimes(shown: *const Rt.Shown, status: t.Status, now: i64, problems: *uim
                 if (said != null and !status.remote)
                     try problems.add("the remote's button says {s}, without a remote", .{said.?});
                 if (said) |words| if (!fetchedAgrees(words, status.lastFetched, now))
-                    try problems.add("the remote's button says {s}, fetched at {?d} s, at {d} ms", .{
+                    try problems.add("the remote's button says {s}, fetched at {?d} s, at {?d} ms", .{
                         words, status.lastFetched, now,
                     });
             }
@@ -2127,7 +2156,7 @@ fn checkTimes(shown: *const Rt.Shown, status: t.Status, now: i64, problems: *uim
                         return problems.add("{s} has an author and no byline", .{commit.sha});
                     const prefix = try problems.arena.print("{s} \u{00b7} ", .{who.name});
                     if (!std.mem.startsWith(u8, byline, prefix) or !agesAgree(byline[prefix.len..], who.time, now))
-                        try problems.add("{s} says {s}, written at {d} s, at {d} ms", .{
+                        try problems.add("{s} says {s}, written at {d} s, at {?d} ms", .{
                             commit.sha, byline, who.time, now,
                         });
                 }
@@ -2137,7 +2166,7 @@ fn checkTimes(shown: *const Rt.Shown, status: t.Status, now: i64, problems: *uim
 }
 
 /// Whether the words of the remote's button say what `fetched` is as of `now`.
-fn fetchedAgrees(words: []const u8, fetched: ?i64, now: i64) bool {
+fn fetchedAgrees(words: []const u8, fetched: ?i64, now: ?i64) bool {
     const at = fetched orelse return eql(words, "Never fetched");
     const lead = "Last fetched ";
     if (!std.mem.startsWith(u8, words, lead)) return false;
@@ -2152,8 +2181,9 @@ fn fetchedAgrees(words: []const u8, fetched: ?i64, now: i64) bool {
 
 /// Whether `words` say how long before `now` (milliseconds) the time `at` (seconds) was: "just now"
 /// under a minute and for a time after `now`, whole minutes, hours or days counted down below
-/// seven days, and a date from then on.
-fn agesAgree(words: []const u8, at: i64, now: i64) bool {
+/// seven days, and a date from then on, or for `now` null.
+fn agesAgree(words: []const u8, at: i64, now_or_none: ?i64) bool {
+    const now = now_or_none orelse return isDate(words);
     const past = now -| at *| std.time.ms_per_s;
     if (eql(words, "just now")) return past < std.time.ms_per_min;
     if (isDate(words)) return past >= std.time.ms_per_week;
@@ -2294,7 +2324,6 @@ pub const Core = struct {
     }
 
     pub fn execute(core: *Core, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
-        core.git.now = core.runtime.time;
         return core.git.execute(a, effect, job);
     }
 
@@ -2313,7 +2342,6 @@ pub const Core = struct {
     }
 
     pub fn disturb(core: *Core, a: Allocator, random: std.Random) !?M.Notification {
-        core.git.now = core.runtime.time;
         return core.git.disturb(a, random);
     }
 
@@ -2324,12 +2352,10 @@ pub const Core = struct {
         request: M.SourceRequestOf(source),
         random: std.Random,
     ) !?S.Posted {
-        core.git.now = core.runtime.time;
         return core.git.post(a, source, request, random);
     }
 
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
-        core.git.now = sim.now();
         return core.git.check(sim.quiet(), shown, problems);
     }
 };

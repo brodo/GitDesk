@@ -27,9 +27,11 @@ pub const Project = struct {
     app_core: *gitdesk_app.App,
     executors: *exec.Executors,
     /// The runner of each source of the machine: the intervals, whose length the app core
-    /// gives, and the executors' watcher of a working tree
+    /// gives, the minute's among them with the time it reads from the host's clock, and the
+    /// executors' watcher of a working tree
     /// (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md,
-    /// docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+    /// docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
+    /// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
     source_routes: [3]Host.SourceRoute,
 
     /// Fails as `SettingsError` if the folder or git is not an absolute path.
@@ -72,12 +74,6 @@ pub const Project = struct {
     pub fn sourceRoutes(project: *Project) []const Host.SourceRoute {
         return &project.source_routes;
     }
-
-    /// The system's clock, which the host reads before each message: the time the app core
-    /// words its times against (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
-    pub fn clock(_: *Project, io: Io) i64 {
-        return uim.host.wallClock(null, io);
-    }
 };
 
 pub const SettingsError = error{
@@ -99,13 +95,6 @@ comptime {
 
 test {
     _ = exec;
-}
-
-test "the project gives the host the system's clock, in milliseconds since 1970" {
-    // The host reads it before each message; the project's state plays no part in it.
-    const now = Project.clock(undefined, std.testing.io);
-    // After 2026-01-01 00:00 UTC, and before 2100.
-    try std.testing.expect(now > 1_767_225_600_000 and now < 4_102_444_800_000);
 }
 
 test "the state and git are named by absolute paths" {

@@ -100,9 +100,10 @@ pub const machine: uim.Machine = .{
     // come with its saved state (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
     .notifications = &.{
         .{ .name = .status, .type = t.Status },
-        // A minute passed, posted by `Clock.Minute` for the times worded by how long ago
-        // (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
-        .{ .name = .minute, .type = t.Nothing },
+        // A minute passed, posted by `Clock.Minute` with the time, which the times worded by how
+        // long ago are worded against (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
+        // docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+        .{ .name = .minute, .type = uim.Instant },
     },
     .forms = &.{
         .{ .name = .WelcomeConfigureGit, .type = t.IdentityFields },

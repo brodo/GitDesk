@@ -1,8 +1,9 @@
 //! Journeys: changes from outside the app, the minute, and a status that can't be read. The
 //! source `Folder.Watch` is on for the working tree open, and its run starts `ReadChanges`,
-//! which reads what a refresh reads; `Clock.Minute` posts `minute`, after which the times are
-//! worded again (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
-//! docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md). A status read that fails after a
+//! which reads what a refresh reads; `Clock.Minute` posts `minute` with the time, which the model
+//! keeps and the times are worded by (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
+//! docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md,
+//! docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md). A status read that fails after a
 //! command is read again, and then said
 //! (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
 
@@ -78,7 +79,7 @@ test "no run is on while no working tree is open, and a status it can't read is 
     const blank = try Journey.start(.{ .blank = true });
     defer blank.destroy();
     try std.testing.expectError(error.SourceOff, blank.startTask(.ReadChanges));
-    try std.testing.expectError(error.SourceOff, blank.post(.{ .minute = .{} }));
+    try std.testing.expectError(error.SourceOff, blank.post(.{ .minute = .{ .milliseconds = 0 } }));
 
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -101,19 +102,26 @@ test "the minute comes from its source while a working tree is open, and words t
     };
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
-    j.rt.setTime((at + 30) * std.time.ms_per_s);
     j.notify(.{ .status = j.status(.{ .commits = &.{written}, .totalCommits = 1, .lastFetched = at }) });
     j.send(.@"view.history", {});
+    // The minute asks for the time as its run is turned on, and every minute after.
     const minute = j.runOf(.@"Clock.Minute").?;
     try expectEqual(60_000, minute.request.@"Clock.Minute".milliseconds);
+    try expect(minute.request.@"Clock.Minute".at_once);
+    // Before the model has a time, a date says when.
+    const dated = (try j.shown()).view_model.HistoryView;
+    try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", dated.commits.?.items[0].byline.?);
+    try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", dated.remote.fetched.?);
+
+    // The time the run posts at once: the times are worded by it.
+    try j.post(.{ .minute = .{ .milliseconds = (at + 30) * std.time.ms_per_s } });
     const revision = (try j.shown()).revision;
     const before = (try j.shown()).view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} just now", before.commits.?.items[0].byline.?);
     try expectEqualStrings("Last fetched just now", before.remote.fetched.?);
 
     // A minute later the same history is worded again, and nothing else happens.
-    j.rt.setTime((at + 90) * std.time.ms_per_s);
-    try j.post(.{ .minute = .{} });
+    try j.post(.{ .minute = .{ .milliseconds = (at + 90) * std.time.ms_per_s } });
     try j.expectView(.HistoryView);
     try expectEqual(revision, (try j.shown()).revision);
     const after = (try j.shown()).view_model.HistoryView;
@@ -122,8 +130,13 @@ test "the minute comes from its source while a working tree is open, and words t
     try expectEqualStrings("Fetch origin", after.remote.title);
     try j.expectSteps(&.{});
     try j.expectRunning(&.{});
+    // A wall clock set back: a time after the model's is the present.
+    try j.post(.{ .minute = .{ .milliseconds = (at - 600) * std.time.ms_per_s } });
+    const back = (try j.shown()).view_model.HistoryView;
+    try expectEqualStrings("Ada Lovelace \u{00b7} just now", back.commits.?.items[0].byline.?);
+    try expectEqualStrings("Last fetched just now", back.remote.fetched.?);
     // A kind a source posts comes with a run of it.
-    j.notify(.{ .minute = .{} });
+    j.notify(.{ .minute = .{ .milliseconds = at * std.time.ms_per_s } });
     try j.expectRejected(.wrong_source);
 }
 

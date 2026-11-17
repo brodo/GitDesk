@@ -16,12 +16,6 @@ below them.
     takes a write of `FETCH_HEAD` alone for noise (`src/exec/watcher.zig`)
   - the macOS shell shows "Last fetched …" as a small label beside the button's title, which
     no one has looked at in the app, and `shells/macos/smoke.sh` reads nothing of it
-- [ ] **A message carries the time it arrived** (decided otherwise, not built). A source is to
-  post the time, an interval at once where its request says so, and the runtime, the hooks,
-  the log and the simulator are to have none
-  ([ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)); the change
-  removes [ADR 0151](docs/adr/0151-a-message-carries-the-time-it-arrived.md). In GitDesk the
-  model is to keep the time `minute` carries, where the view models are handed `now`.
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
@@ -274,11 +268,17 @@ below them.
 - [ ] **A replay that takes another course.** A log holds messages, not events, the settings or
   the app core's model before `start`: a replay on a core made otherwise, or of an app core
   that isn't deterministic, differs without a word. A float that is NaN or infinite has no
-  JSON, and no test writes one.
+  JSON, and no test writes one. Decided for this entry and the one above, not built: a log is
+  handed out line by line, names its machine and holds its settings, and a replay stops at
+  the first message that led elsewhere
+  ([ADR 0160](docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
 - [ ] **The C ABI's `progress` and `resolve` don't name their `not_available` refusal.** The
   doc comments in `uim/src/abi.zig` list the other refusals of the two.
 - [ ] **An executor's progress from an older job of a call** is not held against the call's
   current job; the runtime refuses only progress of another effect's case (`wrong_payload`).
+  Decided, not built: an effect asked for has its number in its call, which a result and a
+  progress report name
+  ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)).
 - [ ] **Compile-time work that grows faster than the machine**
   ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
   the lookups by name, the lists of names built again and the checks in pairs of
@@ -292,7 +292,8 @@ below them.
   ([ADR 0132](docs/adr/0132-a-way-of-a-route-sets-constant-params.md)).
 - [ ] **No run of an exploration ends by itself**
   ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)). A
-  world says what a run posts, and an interval posts by itself, but the simulator sends no
+  world says what a run posts, the time an interval posts among it, and any other interval
+  posts by itself, but the simulator sends no
   `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
   holds none.
 - [ ] **A source on twice is a point of every source with a type of request.** An app core
@@ -344,10 +345,11 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 - [ ] **The runtime records a `post_task` that can't start** (open). A recorded session logs a
   `ReadChanges` of `Folder.Watch` per change from outside and one each second while the change
   stays uncovered, also those refused while `ReadChanges` runs, and a `minute` each minute.
-- [ ] **A simulated effect has no time** (open). `sim.Job` carries the request alone, and the
-  world's `disturb` and `post` no time either, so GitDesk's `Core` copies the runtime's time
-  into the fake before each hook, for the time a fetch writes `FETCH_HEAD` and a commit is made
-  at ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
+- [ ] **A shell can't tell what led to a `shown` event** (open). The run of `Clock.Minute`
+  posts as a working tree opens, so a test that drives the C functions an event at a time
+  (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log
+  holds the minute, then for a query, before it reads on (`sandbox.awaitMinute`); a minute
+  after it, in a session that lasts a minute, would come between two of its events again.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

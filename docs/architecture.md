@@ -575,21 +575,25 @@ messages. GitDesk's part of it:
   read since an effect last changed what a status holds, and then the core says its status is
   unread (ADR 0137); the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none or one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
-  refused. A row of the history shown says how long before the time of the message
-  (`sim.now()`) its commit was written, and the remote's button when the repository was last
-  fetched, as its status says: "just now" under a minute and for a time after it, the whole
-  minutes, hours or days below seven days, a date from then on, and "Never fetched" without
-  `FETCH_HEAD` (ADR 0152).
-- **The time.** The simulator moves the time between messages (ADR 0151); the fake reads it as
-  the time of the message it acts in. A commit made in the app, or by `disturb`, has that time,
-  and a fetch or a pull, in the app or by `disturb`, writes `FETCH_HEAD` at it; a push and a
-  clone write none. The commits of the state a session starts in have times of their own, and
-  the first repository of the ordinary state was fetched as the newest commits of its second
-  author were written.
+  refused. The model's time is the one the world gave last, and none before it gave one. A row
+  of the history shown says how long before the model's time its commit was written, and the
+  remote's button when the repository was last fetched, as its status says: "just now" under a
+  minute and for a time after it, the whole minutes, hours or days below seven days, a date from
+  then on and while the model has no time, and "Never fetched" without `FETCH_HEAD`
+  (ADR 0152, ADR 0158).
+- **The time.** The world has the time, and gives it when asked what a run of `Clock.Minute`
+  posts: it starts at the time the newest commits of the ordinary state's first author were
+  written, and each time it is asked moves by a drawn amount, of up to a second, a minute, an
+  hour, a day, 30 days or a year, and back in one move of twelve, as a wall clock that is set
+  jumps (ADR 0158). The fake stamps with it: a commit made in the app, or by `disturb`, has the
+  world's time, and a fetch or a pull, in the app or by `disturb`, writes `FETCH_HEAD` at it; a
+  push and a clone write none. The commits of the state a session starts in have times of their
+  own, and the first repository of the ordinary state was fetched as the newest commits of its
+  second author were written.
 - **Sources.** A run of `Folder.Watch` starts `ReadChanges` once `disturb` changed its working
   tree since a run on it last started it, and else posts nothing; `disturb` reports the status
-  it left with `notify` as well. The intervals, `Fetch.Due` and `Clock.Minute`, post when the
-  exploration says they are due (ADR 0157).
+  it left with `notify` as well. A run of `Clock.Minute` posts the world's time. `Fetch.Due`
+  starts `AutoFetch` when the exploration says it is due (ADR 0157).
 
 ## 6. Threads, the core actor and the C ABI
 
@@ -599,15 +603,15 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 
 - **The project** (`src/core.zig`) is what `uim.abi` builds a core from: the machine, the app
   core, the executors as the host's routes, and the runners of its three sources: the
-  executors' watcher for `Folder.Watch`, and `uim.host.every` for the two intervals. Its
-  `clock` is the system's (`uim.host.wallClock`), which the host sets the runtime's time from
-  before each message
-  ([ADR 0151](adr/0151-a-message-carries-the-time-it-arrived.md),
-  [ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
+  executors' watcher for `Folder.Watch`, and `uim.host.every` for the two intervals, which
+  posts `minute` with the time it reads from the clock of the host's `Io`
+  ([ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
+  [ADR 0158](adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)).
 - **Intervals.** The source `Fetch.Due` starts `AutoFetch` every five minutes while a remote is
   idle: it has the condition of its task, so it is off while its task has no use, and its
-  interval starts again when it is on again. `Clock.Minute` posts `minute` every minute while a
-  working tree is open. The app core gives the intervals (`auto_fetch_every` and `minute` of
+  interval starts again when it is on again; it does not start the task as it is turned on.
+  `Clock.Minute` posts `minute` with the time while a working tree is open: at once as its run
+  is turned on, and every minute after. The app core gives the intervals (`auto_fetch_every` and `minute` of
   `src/app.zig`), and the machine names no source of the shell's
   ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md),
   [ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)).
@@ -1102,16 +1106,22 @@ none crosses as JSON text.
 
 ### 7.5 Times worded by how long ago
 
-Why: [ADR 0151](adr/0151-a-message-carries-the-time-it-arrived.md),
-[ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+Why: [ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
+[ADR 0158](adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
 
-- **The time comes with the message.** The app core reads no clock: `viewModel` and `slice` take
-  `now`, the time of the message, in milliseconds since 1970 UTC, which the host sets from the
-  project's clock (§6). A time git keeps is in seconds.
+- **The model keeps the time.** The app core reads no clock: `minute`, which `Clock.Minute`
+  posts, carries the time, a `uim.Instant` in milliseconds since 1970 UTC, which the host's
+  interval reads from the clock of its `Io` (§6), and the model keeps it as `now`, set by
+  `minute` and by nothing else. The view models and `slice` word their times against it. A time
+  git keeps is in seconds.
+- **Before the first minute** the model has no time, and a time is worded by its date, as from
+  seven days on. The run of `Clock.Minute` posts at once as a working tree opens, so the first
+  views of a working tree are worded by the time.
 - **A commit's time** is worded against `now` in a row of the history (`byline`, of
-  `texts.byline`): under a minute, and for a time after `now`, "just now"; then the whole
-  minutes, hours and days, counted down ("1 minute ago", "3 hours ago", "6 days ago"); from
-  seven days on the date in the author's zone, "2026-11-17 14:03". The details of a commit say
+  `texts.byline`): under a minute, and for a time after `now`, as a clock set back has it, "just
+  now"; then the whole minutes, hours and days, counted down ("1 minute ago", "3 hours ago", "6
+  days ago"); from seven days on the date in the author's zone, "2026-11-17 14:03". The details
+  of a commit say
   its date in the author's zone with the offset, "2026-11-17 14:03 +0100". The wording counts
   durations only: it needs no time zone of the user's.
 - **The remote's button says when the repository was last fetched** (`RemoteButton.fetched`),
@@ -1119,6 +1129,6 @@ Why: [ADR 0151](adr/0151-a-message-carries-the-time-it-arrived.md),
   from seven days on the date in UTC, "Last fetched 2026-11-10 14:03 UTC", and "Never fetched"
   without `FETCH_HEAD`. Without a remote it says nothing. The macOS shell shows it beside the
   button's title.
-- **The tick.** `minute` changes nothing of the model; the view shown again after it is worded
-  at its time. A text worded by the time is as old as the last message, at most a minute while a
-  working tree is open.
+- **The tick.** `minute` changes the model's time and nothing else; the view shown again after
+  it is worded at that time. A text worded by the time is as old as the last time posted, at
+  most a minute while a working tree is open.
