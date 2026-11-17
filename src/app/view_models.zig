@@ -34,6 +34,11 @@ pub fn of(
             .deleteTag = texts.deleteTags(a, tagsOf(app, params.sha)),
             .deleteTags = tagItems(a, tagsOf(app, params.sha)),
         },
+        // The lines of the rows the gutter named, which a discard takes back
+        // (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md).
+        .DiffGutterContextMenu => .{
+            .discardLines = texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to)),
+        },
         else => switch (Model) {
             t.ConfirmModel => dialogs.confirm(a, view, params, app),
             t.DeleteBranchModel => dialogs.deleteBranch(a, params, app),
@@ -53,7 +58,10 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.ChangesModel => changes(a, app, running),
         t.HistoryModel => history(a, app, running),
         t.RepositoryListModel => .{ .repositories = repositories(a, app), .current = app.current.get() },
-        t.BranchListModel => .{ .branches = branches(a, app, null) },
+        t.BranchListModel => .{
+            .branches = branches(a, app, null),
+            .mergeInto = texts.chooseMergeInto(a, app.st().branch),
+        },
         t.ConflictsModel => texts.conflictsDialog(a, app.st().operation, app.st().branch, app.st().conflicts),
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
@@ -94,16 +102,19 @@ fn remoteName(app: *const App) ?[]const u8 {
 }
 
 /// The commits the history lists from the `from`-th up to `to`, those loaded or those of the
-/// comparison's tab: each says whether it is selected, whether a reorder or a squash can write it
-/// again, and who wrote it when.
+/// comparison's tab: each says whether it is selected, whether it is marked as not pushed, whether
+/// a reorder or a squash can write it again, and who wrote it when.
 pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.CommitInfo {
     const shown = app.listedCommits();
     const start = @min(from, shown.len);
     const picked = app.selection.commits.get() orelse &.{};
     const rewritable = app.rewritableCount();
+    const has_remote = app.st().remote;
     const out = must(a.dupe(t.CommitInfo, shown[start..@max(start, @min(to, shown.len))]));
     for (out, start..) |*commit, place| {
         commit.selected = forms.contains(picked, commit.sha);
+        // Without a remote, nothing is to be pushed (ADR 0147).
+        commit.unpushed = has_remote and !commit.pushed;
         // A commit of a comparison is written again as the history has it; one the history hasn't
         // loaded by none.
         const index = if (app.history.comparing) app.commitIndex(commit.sha) else place;
@@ -240,25 +251,45 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
     const h = &app.history;
     const shown = app.listedCommits();
     const picked = app.selection.commits.get() orelse &.{};
-    const files = if (picked.len != 0) app.selection.commit_files.get() else null;
+    // The selection shows while the list shows every commit of it: not one of a tab of the
+    // comparison that isn't shown, nor one a merge from the comparison took out of its tab
+    // (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md).
+    const shows_picked = picked.len != 0 and allListed(shown, picked);
+    const files = if (shows_picked) app.selection.commit_files.get() else null;
+    // While a comparison is shown, the list holds the commits of its tab, all of them.
+    const total = if (h.comparing) shown.len else h.total;
     return .{
         .branch = app.st().branch,
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        // While a comparison is shown, the list holds the commits of its tab, all of them.
         .commits = .{
-            .total = if (h.comparing) @intCast(shown.len) else h.total,
+            .total = @intCast(total),
             .loaded = @intCast(shown.len),
             .items = listed(a, app, 0, t.page_size),
         },
-        .commitsLabel = texts.commitCount(a, h.total),
+        .commitsLabel = texts.commitCount(a, total),
         .compare = comparison(a, app),
-        .commit = if (picked.len == 1) details(a, app, picked[0]) else null,
+        .commit = if (shows_picked and picked.len == 1) details(a, app, picked[0]) else null,
         .files = if (files) |changed| committedFiles(a, app, .commit, changed) else null,
         .filesLabel = if (files) |changed| texts.changedFiles(a, changed.len) else null,
-        .diff = diffArea(a, app, .commit, if (picked.len != 0) .nothingSelected else .noCommitSelected, running),
+        .diff = if (shows_picked)
+            diffArea(a, app, .commit, .nothingSelected, running)
+        else if (picked.len == 0)
+            diffArea(a, app, .commit, .noCommitSelected, running)
+        else
+            .noCommitSelected,
     };
+}
+
+/// Whether `commits` holds every commit of `picked`.
+fn allListed(commits: []const t.CommitInfo, picked: []const []const u8) bool {
+    for (picked) |sha| {
+        for (commits) |commit| {
+            if (core.eql(commit.sha, sha)) break;
+        } else return false;
+    }
+    return true;
 }
 
 /// The comparison of the current branch with another, and the words of its field, its tabs, its
@@ -404,12 +435,20 @@ fn worktrees(a: Allocator, app: *const App) ?[]const t.WorktreeItem {
     return out;
 }
 
-/// The strategies the menu under the comparison's button offers, the one picked selected.
+/// The strategies the menu under the comparison's button offers, the one picked selected, each with
+/// what it does with the branches compared
+/// (docs/adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md).
 fn mergeStrategies(a: Allocator, app: *const App) t.MergeStrategyModel {
     const strategies = std.enums.values(t.MergeStrategy);
     const out = must(a.alloc(t.MergeStrategyItem, strategies.len));
+    const compared = (if (app.history.comparing) app.history.compare_branch.get() else null) orelse
+        texts.the_compared_branch;
     for (out, strategies) |*item, strategy| {
-        item.* = .{ .strategy = strategy, .selected = strategy == app.merge_strategy };
+        item.* = .{
+            .strategy = strategy,
+            .selected = strategy == app.merge_strategy,
+            .description = texts.strategyDescription(a, strategy, compared, app.st().branch),
+        };
     }
     return .{ .strategies = out };
 }

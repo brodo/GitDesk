@@ -5,6 +5,7 @@
 //
 //   wait <id>            until a view with this accessibility identifier is there and enabled
 //   gone <id>            until no view with this accessibility identifier is shown
+//   disabled <id>        until a control with this accessibility identifier is there and disabled
 //   click <id>           a mouse click in the middle of the view
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
 //   rightclick <id>      a right click in the middle of the view
@@ -37,6 +38,7 @@
 //   drag <id> <from> <to>  a drag at the left edge of the diff's table from one row to another
 //   mark <id> <row> <state>  until the check column of the row of the diff's table is on, off,
 //                        mixed, or none where the row has no mark
+//   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
 //   activate             as if the app became active again
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
 //   run <command>        a shell command, such as a change of the working tree from outside
@@ -191,6 +193,9 @@ final class UIScript {
             }
         case "gone":
             if find(argument) != nil { return retry("\(argument) is still there") }
+        case "disabled":
+            guard let control = find(argument) as? NSControl else { return retry("no control \(argument)") }
+            if control.isEnabled { return retry("\(argument) is enabled") }
         case "menu":
             let items = menu()?.items.count ?? -1
             if items != Int(argument) { return retry("the menu has \(items) items, not \(argument)") }
@@ -349,6 +354,13 @@ final class UIScript {
             let state = cell.markState
             let name = state == .on ? "on" : state == .off ? "off" : state == .mixed ? "mixed" : "none"
             if name != parts[1] { return retry("row \(row) of \(argument) is \(name), not \(parts[1])") }
+        case "markhelp":
+            let parts = rest.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let row = Int(parts[0]) else { fail("markhelp needs a row and a text") }
+            let cell = (find(argument) as? NSTableView)?.view(atColumn: 0, row: row, makeIfNecessary: false)
+            guard let cell = cell as? DiffCell else { return retry("\(argument) shows no row \(row)") }
+            let help = cell.markHelp ?? ""
+            if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
         case "activate":
             shell?.activated()
         case "appearance":

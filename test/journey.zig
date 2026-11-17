@@ -189,8 +189,8 @@ pub const Journey = struct {
     pub fn switchTo(j: *Journey, path: []const u8, snapshot: t.Status) !void {
         j.send(.@"repositoryList.toggle", {});
         j.send(.@"repository.select", .{ .repository = path });
-        try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
         try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = snapshot });
+        try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     }
 
     // ---- calls and their steps ----

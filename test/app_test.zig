@@ -9,5 +9,6 @@ test {
     _ = @import("journey_history.zig");
     _ = @import("journey_dialogs.zig");
     _ = @import("journey_worktrees.zig");
+    _ = @import("journey_outside.zig");
     _ = @import("simulation_test.zig");
 }

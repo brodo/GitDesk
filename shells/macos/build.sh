@@ -6,7 +6,8 @@ set -e
 cd "$(dirname "$0")"
 swift build
 app=.build/GitDesk.app
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
+cp GitDesk.icns "$app/Contents/Resources/GitDesk.icns"
 plutil -replace LSMinimumSystemVersion -string "$(sw_vers -productVersion | cut -d. -f1).0" "$app/Contents/Info.plist"
 cp "$(swift build --show-bin-path)/GitDesk" "$app/Contents/MacOS/GitDesk"

@@ -13,8 +13,10 @@ so a worktree is opened in that window or nowhere.
   ([ADR 0013](0013-repositories-are-identified-by-path.md)), and the repository has one of its
   worktrees open: its own folder, or another (`App.worktree`). The calls act on the working
   tree that is open (`App.workTree`): it is their subject, the status is read there, and the
-  views show it. `Op.SwitchWorktree` asks for `State.Open` with the repository and the worktree,
-  then for `Git.Status` of the worktree; when it ends, the worktree is open, and what the model
+  views show it. `Op.SwitchWorktree` asks for `Git.Status` of the worktree, then for `State.Open`
+  with the repository and the worktree
+  ([ADR 0138](0138-the-saved-state-names-the-working-tree-the-core-shows.md)); when it ends, the
+  worktree is open, and what the model
   held of the one before is forgotten, as a switch of repositories forgets it. Its subject is
   the worktree it opens, and it is one of the operations that change what is current
   (`isRepositoryOp`), whose steps no switch drops.
@@ -30,9 +32,9 @@ so a worktree is opened in that window or nowhere.
 - **A worktree whose folder is gone gives way to the repository's own folder.** At the start, in
   a switch of repositories and after a removal, the status of the worktree is read first; if git
   fails to read it, the status of the repository's folder is, and the repository has its own
-  folder open from then on in the model. The saved state names the worktree until another is
-  opened there; the next start tries it again. A worktree picked in the list whose folder is
-  gone fails the switch with git's words, and the working tree open stays.
+  folder open from then on, in the model and in the saved state (ADR 0138). A worktree picked in
+  the list whose folder is gone fails the switch with git's words, and the working tree open
+  stays.
 - **`Worktree.Open` is gone.** Nothing needs the shell to open a worktree: the core opens it.
 - **What is opened or copied of the repository is of the working tree open:** opening it in the
   editor, a terminal or the file manager, copying its path, and the path of a file. Its name is
@@ -53,11 +55,10 @@ so a worktree is opened in that window or nowhere.
 - **Saving the repository's own folder when its worktree is gone.** The status that fails comes
   after `State.Open`; writing the state again in the same call would make a read of the status a
   reason to write it, and a worktree whose folder is only unreachable for a moment would be
-  forgotten.
+  forgotten. ADR 0138 takes it, with the status read first.
 - **Reading the status before `State.Open`.** The saved state would name only what opened, but a
-  switch of repositories asks for `State.Open` first, and a status that fails after a command
-  leaves the saved state ahead of the model already
-  ([TODO.md](../../TODO.md), "A status read that fails after a command").
+  switch of repositories asked for `State.Open` first. ADR 0138 takes it for every operation
+  that opens a working tree.
 
 ## Consequences
 

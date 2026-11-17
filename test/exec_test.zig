@@ -505,7 +505,7 @@ test "a commit of the history has its author, with the time zone, and its descri
     try expectEqual(null, third.description);
 }
 
-test "the status names the remote of the branch's upstream, else origin, else the first there is" {
+test "the status names the remote the branch's config names, else origin, else the first there is" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -521,8 +521,12 @@ test "the status names the remote of the branch's upstream, else origin, else th
     try expect(both.remote);
     try expectEqualStrings("origin", both.remoteName.?);
 
-    // The upstream is on fork, whether or not a fetch has seen its branch.
+    // A remote without a branch to merge is the one fetch, pull and push use: fork.
     _ = try s.git("work", &.{ "config", "branch.main.remote", "fork" });
+    try expectEqualStrings("fork", (try s.status(repo)).remoteName.?);
+    const fetched = try s.expectFailure(.@"Git.Fetch", repo, .{ .branch = "main" });
+    try expect(std.mem.find(u8, fetched, "fork.git") != null);
+    // The upstream is on fork, whether or not a fetch has seen its branch.
     _ = try s.git("work", &.{ "config", "branch.main.merge", "refs/heads/main" });
     try expectEqualStrings("fork", (try s.status(repo)).remoteName.?);
     // An upstream that is a branch of the repository itself is on no remote.
@@ -631,6 +635,14 @@ test "the diff of commits without a file lists the files they change, the first 
     const merge = try revParse(s, "work", "HEAD");
     const merged = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{merge} } } });
     try expectChanges(&.{.{ .path = "side.txt", .kind = .new }}, merged.files);
+    // The diff of a file it brought is against its first parent too.
+    const of_merge: t.DiffRequest = .{ .plain = .{ .commit = .{ .shas = &.{merge}, .path = "side.txt" } } };
+    const brought = try s.call(.@"Git.Diff", repo, of_merge);
+    try expectEqual(.text, brought.content);
+    try expectEqual(1, brought.hunks.len);
+    try expectEqual(1, brought.hunks[0].lines.len);
+    try expectEqual(.added, brought.hunks[0].lines[0].kind);
+    try expectEqualStrings("side", brought.hunks[0].lines[0].text);
 
     // A file of a commit has no list of files.
     const one = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = shas[1..2], .path = "a.txt" } } });
@@ -2702,6 +2714,26 @@ test "a patch whose lines a file no longer has is refused, and leaves the index 
     try expectEqualStrings("", try s.git("work", &.{ "diff", "--cached" }));
     // Nothing of the patch is left in the git folder.
     try expect(!try s.exists("work/.git/GITDESK_PATCH"));
+}
+
+test "a diff with a line that is not UTF-8 says so, and the patch of its replaced text doesn't apply" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "one\ncaf\xe9\n", "Add a");
+    try s.write("work/a.txt", "one\ncaf\xe9\nmore\n");
+    const working: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    const diff = try s.call(.@"Git.Diff", repo, working);
+    try expect(diff.notUtf8);
+    try expectEqualStrings("caf\u{FFFD}", diff.hunks[0].lines[1].text);
+    // Why no line of it is picked (docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).
+    const patch: t.FilePatch = .{ .path = "a.txt", .hunks = diff.hunks };
+    _ = try s.expectFailure(.@"Git.Apply", repo, .{ .files = &.{patch}, .action = .stage });
+    // A file of UTF-8 lines says nothing.
+    try s.write("work/a.txt", "one\ncaf\xe9\n");
+    try s.commitFile("work", "b.txt", "caf\u{e9}\n", "Add b");
+    try s.write("work/b.txt", "caf\u{e9}\nmore\n");
+    try expect(!(try s.call(.@"Git.Diff", repo, .{ .plain = .{ .working = .{ .path = "b.txt" } } })).notUtf8);
 }
 
 // ---- repositories of sha256 ----

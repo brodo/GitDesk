@@ -152,7 +152,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                 return invalid(op, "no changed line is picked");
             // Every changed line of the file: the file is discarded whole.
             if (lines.inclusionOfAll(a, diff.hunks, picked) == .all) break :discard whole_file;
-            break :discard .{ .lines = .{ .path = dupe(a, path), .hunks = lines.discardPatch(a, diff.hunks, picked) } };
+            // The lines are those of the diff shown, which a diff read again replaces: copies.
+            const hunks = uim.typed.clone(a, lines.discardPatch(a, diff.hunks, picked));
+            break :discard .{ .lines = .{ .path = dupe(a, path), .hunks = hunks } };
         },
         .@"Op.UpdatePartialSelection" => return toggled(app, call),
         .@"Op.IgnorePath" => .{ .pattern = switch (call.action) {
@@ -495,7 +497,9 @@ fn commit(a: Allocator, app: *const App) t.CommitRequest {
         if (app.isExcluded(change.path)) continue;
         const partly = if (keep_index) null else app.partialOf(change.path);
         if (partly) |file| {
-            const hunks = lines.stagePatch(a, file.hunks, file.picks);
+            // The lines of the patch are the model's, which a diff read again replaces: the request
+            // keeps copies.
+            const hunks = uim.typed.clone(a, lines.stagePatch(a, file.hunks, file.picks));
             if (hunks.len != 0) must(patches.append(a, .{ .path = dupe(a, file.path), .hunks = hunks }));
         } else must(paths.append(a, dupe(a, change.path)));
     }

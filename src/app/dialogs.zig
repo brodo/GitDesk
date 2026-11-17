@@ -16,6 +16,15 @@ const M = core.M;
 const t = core.t;
 const must = uim.must;
 
+/// How many changed lines the rows `from` to `to` of the diff shown hold, as the gutter names them:
+/// the lines a discard of them takes back.
+pub fn changedLines(a: Allocator, app: *const App, from: u32, to: u32) usize {
+    const picked = lines.pickedRows(a, app.shownHunks(), from, to, false) orelse return 0;
+    var count: usize = 0;
+    for (picked) |pick| count += @intFromBool(pick);
+    return count;
+}
+
 /// What the confirmation `view` says, with `params` its params.
 pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.Confirmation {
     const s = app.st();
@@ -30,11 +39,7 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
                 const line = if (hunk) |i| hunks[i].newStart else 0;
                 break :discard .{ .discardHunk = .{ .path = path, .line = line } };
             }
-            const picked = lines.pickedRows(a, hunks, from, params.to orelse from, false);
-            var count: usize = 0;
-            if (picked) |each| for (each) |pick| {
-                count += @intFromBool(pick);
-            };
+            const count = changedLines(a, app, from, params.to orelse from);
             break :discard .{ .discardLines = .{ .path = path, .lines = count } };
         },
         .ConfirmDiscardAllChangesDialog => .{ .discardAll = .{
@@ -165,13 +170,20 @@ pub fn formDialog(
         },
         // Why it opened: to give the repository a remote, which the branch is published to once
         // it is saved (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
-        .RepositorySettingsDialog => if (s.remote)
-            .{ .title = title, .primary = primary }
-        else if (publishes(params, app)) .{
-            .title = title,
-            .primary = texts.save_and_publish,
-            .explanation = texts.noRemoteToPublish(a, s.branch),
-        } else .{ .title = title, .primary = primary, .explanation = texts.no_remote },
+        // The name and the email are the repository's own while a local config is picked (ADR 0143).
+        .RepositorySettingsDialog => settings: {
+            var model: t.FormDialogModel = if (s.remote)
+                .{ .title = title, .primary = primary }
+            else if (publishes(params, app)) .{
+                .title = title,
+                .primary = texts.save_and_publish,
+                .explanation = texts.noRemoteToPublish(a, s.branch),
+            } else .{ .title = title, .primary = primary, .explanation = texts.no_remote };
+            const form = comptime M.formOf(view).?;
+            const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
+            model.identityEditable = values.gitConfig == .local;
+            break :settings model;
+        },
         // git checks a branch out in one worktree at a time.
         .AddWorktreeDialog => free: {
             var free: std.ArrayList([]const u8) = .empty;

@@ -43,7 +43,8 @@ final class StashScreen: Screen {
 
         // The left: the title and the files, which run under a bar of glass with the buttons.
         let left = NSView()
-        let header = paneHeader([symbol("archivebox", size: 12), title], spacing: 6)
+        // The title lines up with the names of the files under it.
+        let header = paneHeader([symbol("archivebox", size: 12), title], spacing: 6, leading: 24)
         let noticeBox = column([notice], insets: Metrics.inset)
         let buttons = row([discard, restore], spacing: 8)
         buttons.distribution = .fillEqually
@@ -75,7 +76,7 @@ final class StashScreen: Screen {
         files.files.underBar = bar
         self.noticeBox = noticeBox
 
-        SplitView([left, diff.view], minimums: [260, 360], positions: [320]).pin(to: view)
+        SplitView("stash", [left, diff.view], minimums: [260, 360], positions: [320]).pin(to: view)
     }
 
     func render(_ shown: Shown) {

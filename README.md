@@ -108,7 +108,10 @@ further along than the shell.
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
   squashing commits, listing, adding and removing worktrees, stashing, restoring and dropping
   the stash, making and deleting a tag, and resolving, continuing and giving up the conflicts
-  these leave. A status names why files are conflicted
+  these leave. They watch the working tree that is open, with
+  [nightwatch](https://github.com/neurocyte/nightwatch), so a change made outside GitDesk shows
+  ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
+  A status names why files are conflicted
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). They are tested
   against real git in temporary repositories.
 - **The core as a library** (`src/core.zig`) exports the `gd_*` functions. `zig build` writes
@@ -126,7 +129,7 @@ further along than the shell.
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
   branches, the remote's button with its menu and the diff settings, a menu bar with the menus
-  Repository and Branch and GitHub Desktop's shortcuts, the state of a blocking operation
+  File, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, the state of a blocking operation
   with its progress, and the calls that run beside the user, which can be cancelled. One file
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells
@@ -135,9 +138,11 @@ further along than the shell.
 
 Not there yet:
 
-- **A file watcher.** A change made outside GitDesk shows when the shell says the app became
-  active again ([ADR 0044](docs/adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)),
-  or after the next operation.
+- **Times worded by how long ago.** A commit shows its date, and nothing says when the
+  repository was last fetched
+  ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
+- **A filter of the changed files**
+  ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)).
 - **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed. The Windows and the Linux shell don't exist.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
@@ -186,7 +191,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`shells/macos/smoke.sh` runs 13 sessions of the built app without a person, in a temporary
+`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 13 sessions of the built app without a person, in a temporary
 folder: the onboarding, a repository, a diff and a commit; a diff side by side; the history;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and

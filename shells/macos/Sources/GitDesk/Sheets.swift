@@ -118,6 +118,9 @@ class DialogFrame: NSObject, Sheet {
         self.title.stringValue = title
         self.message.stringValue = message ?? ""
         self.message.isHidden = message?.isEmpty ?? true
+        // A message belongs to the title; anything else stands off from it.
+        (self.title.superview as? NSStackView)?
+            .setCustomSpacing(self.message.isHidden ? 16 : 6, after: self.title)
         self.notice.stringValue = notice.map { text($0.text) } ?? ""
         self.notice.isHidden = notice == nil
         error.stringValue = shown.error?.cause ?? ""
@@ -490,12 +493,17 @@ final class ConflictsSheet: DialogFrame {
 /// `ErrorDialog`: the error that led to it.
 final class ErrorSheet: DialogFrame {
     private let terminal: ActionButton
+    /// Reads the status again, while the core says it couldn't after a command.
+    private let readAgain: ActionButton
 
     init(core: Core) {
         terminal = ActionButton(GD_TEXT_open_in_terminal, identifier: "error.terminal") {
             core.send(gd_send_error_openInTerminal)
         }
-        super.init(core: core, body: [], buttons: [terminal])
+        readAgain = ActionButton(GD_TEXT_try_again, identifier: "error.readAgain") {
+            core.send(gd_send_status_readAgain)
+        }
+        super.init(core: core, body: [], buttons: [terminal, readAgain])
         message.isSelectable = true
         message.setAccessibilityIdentifier("error.cause")
         cancel.isHidden = true
@@ -503,6 +511,7 @@ final class ErrorSheet: DialogFrame {
 
     override func render(_ shown: Shown) {
         terminal.isHidden = !shown.can(GD_ACTION_error_openInTerminal)
+        readAgain.isHidden = !shown.can(GD_ACTION_status_readAgain)
         show(shown, title: GD_TEXT_error_title, message: shown.error?.cause, notice: nil, primary: "OK",
              canSubmit: shown.can(GD_ACTION_dialog_submit))
         // The cause is the message here: the box of the error goes, and the sheet fits without it.

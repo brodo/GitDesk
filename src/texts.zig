@@ -59,6 +59,8 @@ pub const repository_menu = "Repository";
 pub const branch_menu = "Branch";
 
 // Items of the menus that open a dialog.
+// File › New Repository… (`repository.create.open`).
+pub const new_repository_ellipsis = "New Repository\u{2026}";
 pub const new_branch_ellipsis = "New Branch\u{2026}";
 pub const discard_all_changes_ellipsis = "Discard All Changes\u{2026}";
 // Branch › … (`branch.rename.open`, `branch.delete.open`), and the menu of a branch.
@@ -129,12 +131,26 @@ pub const about_title = "About GitDesk";
 pub const about_version = "Version 0.1";
 pub const check_for_updates = "Check for Updates";
 
-// The settings.
+// The settings, and the titles of their sections: the identity of git's global config, and the
+// confirmations with what a branch switch does with the changes, the boxes under a heading of
+// their own.
 pub const grant_permission = "Grant permission";
 pub const edit_git_config = "Edit your global Git config file";
+pub const settings_git = "Git";
+pub const settings_prompts = "Prompts";
+pub const show_confirmation_before = "Show a confirmation dialog before";
 
 // The menu of a changed file. The item that ignores its extension is the view model's.
 pub const discard_changes = "Discard Changes\u{2026}";
+
+// The menu of a diff's gutter: the item that discards the hunk (`diff.hunk.discard`). The one that
+// discards the lines counts them and is its model's.
+pub const discard_hunk_ellipsis = "Discard Hunk\u{2026}";
+
+// The history: the help of the mark of a merge commit (`CommitInfo.merge`), and the button that
+// ends a comparison (`compare.clear`), an icon whose words are its help.
+pub const merge_commit_help = "A merge commit: it has more than one parent";
+pub const end_comparison = "End the comparison";
 pub const ignore_file = "Ignore File (Add to .gitignore)";
 pub const open_in_editor = "Open in Editor";
 pub const copy_path = "Copy File Path";

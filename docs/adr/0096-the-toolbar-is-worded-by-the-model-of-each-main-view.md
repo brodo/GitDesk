@@ -20,8 +20,10 @@ values in it ([ADR 0058](0058-the-apps-wording-lives-in-the-core-and-the-core-fo
 - **While a call of the remote runs, the button says which:** `busy`, and a title worded from
   the operation in the event's `running` ("Pushing to origin"), with "Hang on…". `action`
   stays what a click does once it is over; `remote.primary` is not offered meanwhile.
-- **The remote is named by the status:** `Status.remoteName`, the remote of the branch's
-  upstream, else `origin`, which the executor of `Git.Status` reads. Without one the words say
+- **The remote is named by the status:** `Status.remoteName`, the remote the branch's config
+  names, else `origin`
+  ([ADR 0148](0148-the-remote-of-a-branch-is-the-one-its-config-names.md)), which the executor
+  of `Git.Status` reads. Without one the words say
   the verb alone ("Fetch").
 - **The menu under the button has a model of its own,** `RemoteMenuModel`, with a `MenuItem`
   each for fetching and force pushing, a title and a description that name the remote. An item

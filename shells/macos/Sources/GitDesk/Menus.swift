@@ -1,7 +1,7 @@
 // The menus: those of a menu view or a foldout of the machine, and the menu bar. An item is
 // there, or enabled, while the event offers its action. The words are the core's, but for those
-// of the platform: the app, File, Edit and View menus and their standard items, Finder and the
-// default program (ADR 0098).
+// of the platform: the app, File, Edit, View, Window and Help menus and their standard items,
+// Finder and the default program (ADR 0098).
 
 import AppKit
 import CGitDesk
@@ -96,10 +96,15 @@ enum Menus {
             }
             open.separate()
             fileItems(open, shown: shown, core: core)
-        } else if gd_shown_DiffGutterContextMenu(event) != nil {
-            // The core words no item of `diff.hunk.discard`, which the menu leaves out.
-            open.add(GD_TEXT_discard_changes, id: "menu.discardLines", action: GD_ACTION_diff_line_discard,
-                     in: shown) { core.send(gd_send_diff_line_discard) }
+        } else if let model = gd_shown_DiffGutterContextMenu(event)?.pointee {
+            // The item of the lines counts them; rows without a changed line have the hunk's alone.
+            if let discardLines = optional(model.has_discardLines, model.discardLines) {
+                open.add(discardLines, id: "menu.discardLines", action: GD_ACTION_diff_line_discard, in: shown) {
+                    core.send(gd_send_diff_line_discard)
+                }
+            }
+            open.add(GD_TEXT_discard_hunk_ellipsis, id: "menu.discardHunk", action: GD_ACTION_diff_hunk_discard,
+                     in: shown) { core.send(gd_send_diff_hunk_discard) }
         } else if gd_shown_CommittedFileContextMenu(event) != nil {
             fileItems(open, shown: shown, core: core)
         } else if let model = gd_shown_CommitContextMenu(event)?.pointee {
@@ -134,6 +139,10 @@ enum Menus {
             open.add(GD_TEXT_new_branch_ellipsis, id: "menu.newBranch", action: GD_ACTION_branch_new_open, in: shown) {
                 core.send(gd_send_branch_new_open)
             }
+            // The button under the list, which names the current branch.
+            open.add(text(model.mergeInto), id: "menu.mergeInto", action: GD_ACTION_branch_merge_open, in: shown) {
+                core.send(gd_send_branch_merge_open)
+            }
         } else if let model = gd_shown_WorktreeListFoldout(event)?.pointee {
             worktreeItems(open, model, shown: shown, core: core)
         } else if gd_shown_WorktreeContextMenu(event) != nil {
@@ -146,7 +155,8 @@ enum Menus {
             for choice in list(model.strategies, model.strategies_len) {
                 let strategy = choice.strategy
                 open.add(text(gd_MergeStrategy_text(strategy)), id: "strategy:\(strategy.rawValue)",
-                         action: GD_ACTION_merge_strategy_select, in: shown, on: choice.selected != 0) {
+                         action: GD_ACTION_merge_strategy_select, in: shown, on: choice.selected != 0,
+                         subtitle: text(choice.description)) {
                     core.selectStrategy(strategy)
                 }
             }
@@ -301,6 +311,8 @@ enum MainMenu {
         app.addItem(withTitle: "Quit GitDesk", action: quit, keyEquivalent: "q").target = target
 
         let file = NSMenu(title: "File")
+        file.addItem(item(GD_TEXT_new_repository_ellipsis, GD_ACTION_repository_create_open,
+                          gd_send_repository_create_open, key: "n"))
         file.addItem(item(GD_TEXT_add_local_repository_ellipsis, GD_ACTION_repository_addLocal_open,
                           gd_send_repository_addLocal_open, key: "o"))
 
@@ -317,7 +329,8 @@ enum MainMenu {
         view.addItem(item(GD_TEXT_changes, GD_ACTION_view_changes, gd_send_view_changes, key: "1"))
         view.addItem(item(GD_TEXT_history, GD_ACTION_view_history, gd_send_view_history, key: "2"))
         view.addItem(.separator())
-        view.addItem(item(GD_TEXT_show_stashed_changes, GD_ACTION_stash_show, gd_send_stash_show))
+        // The third main view, after the changes and the history.
+        view.addItem(item(GD_TEXT_show_stashed_changes, GD_ACTION_stash_show, gd_send_stash_show, key: "3"))
         view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
         let repository = NSMenu(title: GD_TEXT_repository_menu)
@@ -363,11 +376,23 @@ enum MainMenu {
         branch.addItem(item(GD_TEXT_rebase_current_branch_ellipsis, GD_ACTION_branch_rebase_open,
                             gd_send_branch_rebase_open, key: "e", modifiers: shifted))
 
-        for menu in [app, file, edit, view, repository, branch] {
+        // The platform's Window and Help menus with their standard items: AppKit adds the windows
+        // to the one, and the search of the menus to the other.
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        window.addItem(.separator())
+        window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)),
+                       keyEquivalent: "")
+        let help = NSMenu(title: "Help")
+
+        for menu in [app, file, edit, view, repository, branch, window, help] {
             let item = NSMenuItem()
             item.submenu = menu
             main.addItem(item)
         }
+        NSApp.windowsMenu = window
+        NSApp.helpMenu = help
         return main
     }
 }

@@ -78,7 +78,10 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             const shas = commits.shas;
             if (shas.len == 0) return r.fail("no commit is named", .{});
             if (shas.len == 1) {
-                try patch(a, &args, &.{ literal, "show", "--format=" }, lines, &.{shas[0]});
+                // A merge commit against its first parent, as the list of its files is
+                // (docs/adr/0146-the-diff-of-a-file-of-a-merge-commit-is-against-its-first-parent.md).
+                const first_parent = "--diff-merges=first-parent";
+                try patch(a, &args, &.{ literal, "show", "--format=", first_parent }, lines, &.{shas[0]});
             } else {
                 // The commits as the history lists them, newest first: from before the oldest to the newest.
                 const before = try a.print("{s}~1", .{shas[shas.len - 1]});
@@ -111,6 +114,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
         .path = file,
         .canExpand = false,
         .content = if (read.binary) .binary else .text,
+        .notUtf8 = read.not_utf8,
     };
     // The hunks of several files are no diff of one.
     if (file == null or read.files > 1 or read.binary) return loaded;

@@ -2,7 +2,7 @@
 //! commands of an operation (docs/architecture.md, section 2). It is read
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
-//! output run at the same time: four, then the count and the first page of
+//! output run at the same time: six, then the count and the first page of
 //! the history, and the files of the stash if there is one, then the one that
 //! says which commits of the page are pushed.
 
@@ -25,11 +25,14 @@ const status_args = [_][]const u8{
 };
 const refs_args = [_][]const u8{
     "for-each-ref",
-    "--format=%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)%00%(upstream:remotename)",
+    "--format=%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)",
     "refs/heads",
     "refs/remotes",
 };
 const remote_args = [_][]const u8{"remote"};
+/// The remote each branch names in git's config, with a branch to merge or without one: a key and
+/// its value after a line end, which NUL ends. git says that none is set with exit code 1.
+const branch_remotes_args = [_][]const u8{ "config", "--null", "--get-regexp", "^branch\\..*\\.remote$" };
 /// The files of the newest stash, a commit a record each, which starts with `P` and its parents:
 /// the stash, whose changes are against its first parent, the commit it was made on; and its
 /// third parent if it has one, a commit without a parent of the untracked files it took.
@@ -50,15 +53,18 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     var remotes_read = io.async(Run.outAlone, .{ r.*, &remote_args });
     var paths_read = io.async(Run.outAlone, .{ r.*, &operation_args });
     var worktrees_read = io.async(Run.outAlone, .{ r.*, &worktree_args });
+    var branch_remotes_read = io.async(configAlone, .{ r.*, &branch_remotes_args });
     const tree_out = tree_read.await(io);
     const refs_out = refs_read.await(io);
     const remotes_out = remotes_read.await(io);
     const paths_out = paths_read.await(io);
     const worktrees_out = worktrees_read.await(io);
+    const branch_remotes_out = branch_remotes_read.await(io);
 
     const tree = try parseStatus(a, try tree_out.take(r));
     const refs = try parseRefs(a, try refs_out.take(r));
     const remotes = try remotes_out.take(r);
+    const branch_remotes = try branch_remotes_out.take(r);
     const paths = try paths_out.take(r);
     const kept = try waitingAt(r, paths);
     // The worktree the status is read in is named as the status names it, which may differ from
@@ -83,7 +89,7 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     const stash_out: ?Run.Alone = if (stash_read) |*f| f.await(io) else null;
     const history = try history_read;
     const stash_files = if (stash_out) |out| try parseStashFiles(a, try out.take(r)) else &.{};
-    const remote_name = remoteNameOf(refs, if (is_detached) null else branch, remotes);
+    const remote_name = remoteNameOf(branch_remotes, if (is_detached) null else branch, remotes);
     return .{
         .version = version,
         .repository = repository,
@@ -164,17 +170,38 @@ pub fn defaultBranch(r: *Run, current: ?[]const u8) git.Error![]const u8 {
     return refs.default orelse localDefault(refs.branches, current);
 }
 
-/// The remote that fetch, pull and push of `branch` use, as remote.zig finds it: that of its
-/// upstream, else `origin`, else the first there is. `remotes` is what `git remote` printed, and
+/// The remote that fetch, pull and push of `branch` use, as remote.zig finds it: the one
+/// `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
+/// first there is (docs/adr/0148-the-remote-of-a-branch-is-the-one-its-config-names.md).
+/// `configured` is what `branch_remotes_args` printed, `remotes` what `git remote` printed, and
 /// `branch` is null when HEAD is detached. Null without a remote.
-fn remoteNameOf(refs: Refs, branch: ?[]const u8, remotes: []const u8) ?[]const u8 {
+fn remoteNameOf(configured: []const u8, branch: ?[]const u8, remotes: []const u8) ?[]const u8 {
     var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
     const first = names.peek() orelse return null;
-    if (branch) |current| for (refs.upstreams) |upstream| {
-        if (std.mem.eql(u8, upstream.branch, current)) return upstream.remote;
+    // git takes the last value of a key that is set more than once.
+    var named: ?[]const u8 = null;
+    var entries = std.mem.splitScalar(u8, configured, 0);
+    if (branch) |current| while (entries.next()) |entry| {
+        const end = std.mem.findScalar(u8, entry, '\n') orelse continue;
+        const subsection = std.mem.cutPrefix(u8, entry[0..end], "branch.") orelse continue;
+        const of = std.mem.cutSuffix(u8, subsection, ".remote") orelse continue;
+        if (std.mem.eql(u8, of, current)) named = entry[end + 1 ..];
     };
+    // A remote `.` is the repository itself, which is none.
+    if (named) |remote| if (remote.len != 0 and !std.mem.eql(u8, remote, ".")) return remote;
     while (names.next()) |name| if (std.mem.eql(u8, name, "origin")) return name;
     return first;
+}
+
+/// `out` of a command of git's config on a copy of `r`, as `Run.outAlone`, which says that no key
+/// matches with exit code 1: nothing.
+fn configAlone(r: Run, args: []const []const u8) Run.Alone {
+    var own = r;
+    own.progress = null;
+    const output = own.exec(args) catch |e| return .{ .result = e, .cause = own.cause };
+    if (output.code == 1) return .{ .result = "", .cause = "" };
+    if (output.code != 0) return .{ .result = own.failed(args, output), .cause = own.cause };
+    return .{ .result = output.stdout, .cause = "" };
 }
 
 /// The default branch of a repository whose remote names none: `main` or
@@ -281,22 +308,14 @@ pub const Refs = struct {
     default: ?[]const u8 = null,
     /// Whether any branch of a remote is known.
     has_remote_refs: bool = false,
-    /// The remote of each branch whose upstream is on one.
-    upstreams: []const Upstream = &.{},
-
-    pub const Upstream = struct {
-        branch: []const u8,
-        remote: []const u8,
-    };
 };
 
 /// Reads the output of `git for-each-ref` with the format
-/// `%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)%00%(upstream:remotename)`.
+/// `%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)`.
 pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     var refs: Refs = .{};
     var branches: std.ArrayList([]const u8) = .empty;
     var published: std.ArrayList([]const u8) = .empty;
-    var upstreams: std.ArrayList(Refs.Upstream) = .empty;
     var lines = std.mem.tokenizeScalar(u8, text, '\n');
     while (lines.next()) |line| {
         var fields = std.mem.splitScalar(u8, line, 0);
@@ -304,14 +323,9 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
         const symref = fields.next() orelse "";
         const upstream = fields.next() orelse "";
         const track = fields.next() orelse "";
-        const upstream_remote = fields.next() orelse "";
         if (cut(name, "refs/heads/")) |branch| {
             try branches.append(a, branch);
             if (upstream.len != 0 and !std.mem.eql(u8, track, "[gone]")) try published.append(a, branch);
-            // An upstream that is a branch of the repository itself is on the remote `.`, which is none.
-            if (upstream_remote.len != 0 and !std.mem.eql(u8, upstream_remote, ".")) {
-                try upstreams.append(a, .{ .branch = branch, .remote = upstream_remote });
-            }
         } else if (cut(name, "refs/remotes/")) |remote_ref| {
             refs.has_remote_refs = true;
             // `origin/HEAD` points to `refs/remotes/origin/main`.
@@ -325,7 +339,6 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     }
     refs.branches = branches.items;
     refs.published = published.items;
-    refs.upstreams = upstreams.items;
     return refs;
 }
 
@@ -655,10 +668,10 @@ test "a branch without a commit is unborn, and a clean tree has no changes" {
 test "the refs say which branches there are, which are published and which is the default" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const text = "refs/heads/feature/x\x00\x00\x00\x00\n" ++
-        "refs/heads/local\x00\x00main\x00\x00.\n" ++
-        "refs/heads/main\x00\x00origin/main\x00[ahead 1]\x00origin\n" ++
-        "refs/heads/old\x00\x00fork/old\x00[gone]\x00fork\n" ++
+    const text = "refs/heads/feature/x\x00\x00\x00\n" ++
+        "refs/heads/local\x00\x00main\x00\n" ++
+        "refs/heads/main\x00\x00origin/main\x00[ahead 1]\n" ++
+        "refs/heads/old\x00\x00fork/old\x00[gone]\n" ++
         "refs/remotes/fork/HEAD\x00refs/remotes/fork/dev\x00\x00\n" ++
         "refs/remotes/origin/HEAD\x00refs/remotes/origin/trunk\x00\x00\n" ++
         "refs/remotes/origin/main\x00\x00\x00\n";
@@ -670,12 +683,17 @@ test "the refs say which branches there are, which are published and which is th
     try expectEqualStrings("trunk", refs.default.?);
     try expect(refs.has_remote_refs);
 
-    // The remote of a branch is that of its upstream, else origin, else the first there is.
-    try expectEqualStrings("fork", remoteNameOf(refs, "old", "fork\norigin\n").?);
-    try expectEqualStrings("origin", remoteNameOf(refs, "local", "fork\norigin\n").?);
-    try expectEqualStrings("origin", remoteNameOf(refs, null, "fork\norigin\n").?);
-    try expectEqualStrings("fork", remoteNameOf(refs, "feature/x", "fork\n").?);
-    try expectEqual(null, remoteNameOf(refs, "main", ""));
+    // The remote of a branch is the one its config names, the last if it names several, else
+    // origin, else the first there is.
+    const configured = "branch.old.remote\nup\x00branch.old.remote\nfork\x00branch.local.remote\n.\x00" ++
+        "branch.a.b.remote\nup\x00branch.Main.remote\nup\x00";
+    try expectEqualStrings("fork", remoteNameOf(configured, "old", "fork\norigin\nup\n").?);
+    try expectEqualStrings("up", remoteNameOf(configured, "a.b", "fork\norigin\nup\n").?);
+    try expectEqualStrings("origin", remoteNameOf(configured, "local", "fork\norigin\n").?);
+    try expectEqualStrings("origin", remoteNameOf(configured, "main", "fork\norigin\n").?);
+    try expectEqualStrings("origin", remoteNameOf(configured, null, "fork\norigin\n").?);
+    try expectEqualStrings("fork", remoteNameOf("", "feature/x", "fork\n").?);
+    try expectEqual(null, remoteNameOf(configured, "old", ""));
 
     const local = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\n");
     try expectEqual(null, local.default);

@@ -212,7 +212,7 @@ title and a description. An item is there while the event offers its action.
   - Actions: `branch.checkout`, `branch.contextMenu`
 - `MergeIntoCurrentButton`
   - Kind: footer button
-  - Notes: "Choose a branch to merge into **{current}**"
+  - Notes: "Choose a branch to merge into **{current}**", `BranchListModel.mergeInto`
   - Actions: `branch.merge.open`
 
 `BranchContextMenu`: *Rename…* (`branch.rename.open`), *Copy Branch Name* (`branch.copyName`),
@@ -384,7 +384,8 @@ this repository. Here are some friendly suggestions for what to do next." It hol
     a removed line, and a hunk's header, all, some or none of its lines. Click on a line toggles
     it; drag over rows toggles their changed lines as the first of them says; click on the hunk
     area includes the hunk unless it is, and then leaves it out. Rows are named from 1, as the
-    list `diffLines` holds them. Unchecked lines are shown grey. Offered while the diff's
+    list `diffLines` holds them. Unchecked lines are shown grey. A mark's help is
+    `Inclusion.text` of its case, what it says and what a click does (ADR 0141). Offered while the diff's
     `selectable` is set: a new or modified file, not conflicted, no operation waiting, white
     space shown ([ADR 0112](../adr/0112-the-next-commit-includes-lines-of-a-file.md))
   - Actions: `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu`
@@ -394,9 +395,11 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Actions: `diff.text.contextMenu`
 - `DiffGutterContextMenu`
   - Kind: menu
-  - Notes: *Discard Added Line…* / *Discard Removed Line…* / *Discard Hunk…*†. The changed lines
-    of the rows, or the hunk of the first row, are taken back out of the working tree; all the
-    changed lines of a file discard the file
+  - Notes: *Discard Line…* / *Discard 3 Lines…*, which `DiffGutterMenuModel.discardLines`
+    counts, null for rows without a changed line, and *Discard Hunk…*
+    (`GD_TEXT_discard_hunk_ellipsis`) ([ADR 0141](../adr/0141-the-gutter-words-its-menu-and-its-marks.md)).
+    The changed lines of the rows, or the hunk of the first row, are taken back out of the working
+    tree; all the changed lines of a file discard the file
     ([ADR 0113](../adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md))
   - Actions: `diff.line.discard`, `diff.hunk.discard`
 - `DiffTextContextMenu`
@@ -435,7 +438,8 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     branch list), the model's `compare.branches`: every branch but the current one, as the branch
     list has them. GitHub Desktop shows `0 ↓ 3 ↑` counts on each row; GitDesk counts only the
     branch compared
-  - Actions: `compare.branch.select`, `compare.clear` (✕)
+  - Actions: `compare.branch.select`, `compare.clear` (✕, with the help "End the comparison",
+    `GD_TEXT_end_comparison`)
 - `CompareTabs`
   - Kind: segmented control
   - Notes: *Behind (n)* / *Ahead (n)*, shown while comparing: `compare.behindLabel`,
@@ -462,7 +466,8 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     ([ADR 0097](../adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
     Its `initials` ("AL") are the avatar's
     ([ADR 0105](../adr/0105-a-commits-author-has-a-name-an-email-and-initials.md)). `merge` says
-    the commit has more than one parent, and `rewritable` that a reorder or a squash can write it
+    the commit has more than one parent, whose mark has the help `GD_TEXT_merge_commit_help`, and
+    `rewritable` that a reorder or a squash can write it
     again: a row without it starts no reorder or squash, and takes no squash
     ([ADR 0108](../adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md))
 - `CompareMergeButton`
@@ -591,7 +596,10 @@ the model section 7.4 names.
   - Title: Repository Settings
   - Fields / widgets: Side tabs: *Remote* (Primary Remote Repository (origin) URL), *Ignored Files*
     (`.gitignore` editor), *Git Config* (◉ Use my global Git config / ○ Use a local Git config,
-    Name, Email; `GitConfigScope.text`). A repository without a remote gets one here: the remote
+    Name, Email; `GitConfigScope.text`; Name and Email are read-only while the global config is
+    picked, as `FormDialogModel.identityEditable` says:
+    [ADR 0143](../adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md)).
+    A repository without a remote gets one here: the remote
     button and Push open this dialog
   - Primary: Save; "Save and Publish Branch" where it was opened to give the repository a remote
   - Opens with what the repository has, which `Op.LoadRepositorySettings` reads first: the URL of
@@ -653,9 +661,11 @@ the model section 7.4 names.
     a split button with `MergeStrategyMenu`
   - Primary: Create a merge commit / Squash and merge / Rebase
 - `MergeStrategyMenu`
-  - Fields / widgets: ✓ *Create a merge commit* – "The commits from the selected branch will be
-    added to the current branch via a merge commit." · *Squash and merge* – "…combined into one
-    commit in the current branch." · *Rebase* – "…rebased and added to the current branch." →
+  - Fields / widgets: ✓ *Create a merge commit* – "The commits of feature-x are added to main
+    with a merge commit" · *Squash and merge* – "The commits of feature-x are combined into one
+    commit on main" · *Rebase* – "The commits of main are applied again on top of feature-x":
+    each `MergeStrategyItem.description`
+    ([ADR 0142](../adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md)) →
     `merge.strategy.select`
 - `RebaseDialog`†
   - Title: Rebase {current}
@@ -777,7 +787,10 @@ section 7.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
 `BranchSwitchBehavior.text`), and opens with what the core keeps. Save writes the identity to
 git's global config and the settings to the core's saved state (`State.Settings`)
 ([ADR 0119](../adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
-The other tabs hold nothing of the core yet.
+Its sections are titled by texts of the machine: `GD_TEXT_settings_git` ("Git") over the name and
+the email, `GD_TEXT_settings_prompts` ("Prompts") over the boxes, which
+`GD_TEXT_show_confirmation_before` heads, and the branch switch. The other tabs hold nothing of the
+core yet.
 - Advanced: Background updates: ☑ Show status icons in the repository list. Usage: ☑ Help GitHub
   Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager
 - Accessibility: ☑ Underline links, ☑ Show check marks in the diff
@@ -868,7 +881,8 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_delete_ellipsis`, `GD_TEXT_discard_all_changes_ellipsis`, `GD_TEXT_stash_all_changes`,
 `GD_TEXT_compare_to_branch`, `GD_TEXT_merge_into_current_branch_ellipsis`,
 `GD_TEXT_squash_and_merge_into_current_branch_ellipsis` and
-`GD_TEXT_rebase_current_branch_ellipsis`. The app menu, File, Edit, View, Window and Help are named
+`GD_TEXT_rebase_current_branch_ellipsis`, and so is File › New Repository…,
+`GD_TEXT_new_repository_ellipsis`. The app menu, File, Edit, View, Window and Help are named
 by the platform ([ADR 0098](../adr/0098-the-app-names-its-own-menus.md)). *Update from
 {default}* names a branch: the main views' models carry it as `updateFromDefault`, "Update from
 main" ([ADR 0123](../adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)).

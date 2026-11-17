@@ -187,6 +187,8 @@ pub const World = struct {
     next_sha: u32 = 0x4e99f16,
     /// The number of the last tag or worktree made outside the app.
     made_outside: u32 = 0,
+    /// `disturb` changed the repository shown since `Folder.Watch` last ended.
+    changed_outside: bool = false,
     /// The number of the last status snapshot.
     version: u64 = 0,
     /// Why the effect that runs failed.
@@ -740,8 +742,15 @@ pub const World = struct {
     /// Runs the effect `job` waits for, the way its executor does.
     pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
         const request = @field(job.request.effect.?, @tagName(effect));
+        // What reads the repository, or changes nothing a status holds: the saved state, git's
+        // config and the platform.
         const reads = switch (effect) {
-            .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
+            .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel", .@"Folder.Watch" => true,
+            .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
+            .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
+            .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff" => true,
+            .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => true,
+            .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash" => true,
             else => false,
         };
         if (!reads) if (job.request.subject) |subject| if (subject.repository) |path| if (world.find(path)) |repo| {
@@ -803,6 +812,13 @@ pub const World = struct {
                 remove(&world.known, request.repository);
                 world.forgetOpenWorktree(request.repository);
                 world.current = if (request.current) |next| try world.keep(next) else null;
+                if (request.current) |next| {
+                    world.forgetOpenWorktree(next);
+                    if (request.worktree) |worktree| try world.open_worktrees.append(world.w(), .{
+                        .repository = try world.keep(next),
+                        .worktree = try world.keep(worktree),
+                    });
+                }
             },
             .@"State.Rename" => {
                 const alias: t.RepositoryAlias = .{
@@ -1562,6 +1578,16 @@ pub const World = struct {
             .@"Clipboard.Copy",
             .@"Folder.Trash",
             => {},
+
+            // ---- changes from outside ----
+            // The watcher saw the change `disturb` made in the repository shown, and else nothing
+            // more: the fake ends the wait as a watcher that moved does, and the call ends.
+            .@"Folder.Watch" => {
+                const repo = try world.subjectRepo(subject);
+                const seen = world.changed_outside and repo == world.shownRepo();
+                world.changed_outside = false;
+                return .{ .seen = if (seen) .changed else .moved };
+            },
         }
     }
 
@@ -1938,10 +1964,36 @@ pub const World = struct {
                 repo.branch = name;
             },
         }
+        world.changed_outside = true;
         return .{ .status = try world.status(a, repo) };
     }
 
     /// GitDesk's invariants: those about the live state, and those that need the world.
+    /// The saved state names the working tree the core shows, with nothing in flight: the current
+    /// repository and the worktree open in it. While the core shows none, it names none, or one
+    /// whose folder is gone, which the next start tries again
+    /// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    fn checkSaved(world: *World, problems: *uim.sim.Problems) !void {
+        const app = world.app;
+        const current = app.current.get() orelse {
+            const named = world.current orelse return;
+            if (world.find(named) != null)
+                try problems.add("the saved state names {s} as current, and the core shows none", .{named});
+            return;
+        };
+        if (!gitdesk_app.optionalEql(world.current, current))
+            return problems.add("the saved state names {?s} as current, and the core shows {s}", .{
+                world.current, current,
+            });
+        const saved_worktree = for (world.open_worktrees.items) |open| {
+            if (eql(open.repository, current)) break open.worktree;
+        } else null;
+        if (!gitdesk_app.optionalEql(saved_worktree, app.worktree.get()))
+            try problems.add("the saved state names {?s} open in {s}, and the core shows {?s}", .{
+                saved_worktree, current, app.worktree.get(),
+            });
+    }
+
     pub fn check(world: *World, quiet: bool, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
         const app = world.app;
         try invariants.check(app.state(problems.arena, shown.calls(problems.arena)), shown.view, problems);
@@ -1970,20 +2022,29 @@ pub const World = struct {
             if (all != .some)
                 try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
         }
-        // A shell's busy overlay says what the event says a call is doing.
-        for (shown.running) |call| if (call.doing.len == 0)
+        // A shell's busy overlay says what the event says a call is doing. A call that waits for a
+        // change from outside runs unseen (ADR 0136).
+        for (shown.running) |call| if (call.doing.len == 0 and call.effect != .@"Folder.Watch")
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;
+        try world.checkSaved(problems);
         const mine_path = app.workTree() orelse return;
-        // A step that failed after the saved state changed may leave them apart; the repository the
-        // core shows is one on disk, and its status is that of the repository.
+        // The repository the core shows is one on disk, and its status is that of the repository.
         const theirs = world.find(mine_path) orelse
             return problems.add("nothing is in flight, but {s} is current and not a repository", .{mine_path});
         const mine = shown_status orelse return;
-        // The core holds a status from before the repository last changed until it takes a newer one.
-        if (mine.version < theirs.read_at orelse return) return;
+        // The core holds a status from before the repository last changed only where the status
+        // after a command couldn't be read, which it says
+        // (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+        if (mine.version < theirs.read_at orelse return) {
+            if (!app.status_unread) try problems.add(
+                "the status of {s} is from before it changed, and the core doesn't say so",
+                .{mine_path},
+            );
+            return;
+        }
         const fresh = try world.status(problems.arena, theirs);
         const converged = .{
             "branch", "branches", "changes", "stash", "stashFiles", "operation", "conflicts", "ahead", "behind",

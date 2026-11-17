@@ -20,6 +20,8 @@ pub const Patch = struct {
     binary: bool = false,
     /// A file was added or deleted: the patch holds all of it.
     whole: bool = false,
+    /// A line had bytes that are not UTF-8, which its text has replaced.
+    not_utf8: bool = false,
 };
 
 /// Reads a patch `git diff` wrote. The text of a line is copied, and what
@@ -35,7 +37,7 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
     while (rest.next()) |line| {
         if (open != null and line.len != 0) switch (line[0]) {
             ' ', '+', '-' => |sign| {
-                var entry: t.DiffLine = .{ .kind = .context, .text = try utf8(a, line[1..]) };
+                var entry: t.DiffLine = .{ .kind = .context, .text = try utf8(a, line[1..], &read.not_utf8) };
                 if (sign != '+') {
                     entry.oldLine = old;
                     old += 1;
@@ -64,7 +66,9 @@ pub fn parse(a: Allocator, text: []const u8) Allocator.Error!Patch {
         if (starts(line, "@@ ")) {
             if (header(line)) |numbers| {
                 open = numbers;
-                open.?.header = try utf8(a, line);
+                // A header is no line of the file: what it replaces is not applied.
+                var header_replaced = false;
+                open.?.header = try utf8(a, line, &header_replaced);
                 old = numbers.oldStart;
                 new = numbers.newStart;
             }
@@ -112,9 +116,11 @@ fn starts(line: []const u8, prefix: []const u8) bool {
     return std.mem.startsWith(u8, line, prefix);
 }
 
-/// A copy of `text` as UTF-8: every byte that is not part of it becomes U+FFFD.
-fn utf8(a: Allocator, text: []const u8) Allocator.Error![]const u8 {
+/// A copy of `text` as UTF-8: every byte that is not part of it becomes U+FFFD, and `replaced`
+/// is set if one did.
+fn utf8(a: Allocator, text: []const u8, replaced: *bool) Allocator.Error![]const u8 {
     if (std.unicode.utf8ValidateSlice(text)) return a.dupe(u8, text);
+    replaced.* = true;
     var out: std.ArrayList(u8) = .empty;
     var i: usize = 0;
     while (i < text.len) {
@@ -260,6 +266,9 @@ test "the headers of a patch say whether it holds a whole file, a binary one or 
     // A line that is not UTF-8 is still text a view can show.
     const latin = try parse(a, "@@ -1 +1 @@\n-caf\xe9\n+ok\n");
     try expectEqualStrings("caf\u{FFFD}", latin.hunks[0].lines[0].text);
+    try expect(latin.not_utf8 and !two.not_utf8);
+    // A header names no line of the file.
+    try expect(!(try parse(a, "@@ -1 +1 @@ caf\xe9\n-a\n+b\n")).not_utf8);
 }
 
 test "an expanded diff shows the changes, their context and the lines asked for" {

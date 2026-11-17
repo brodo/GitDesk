@@ -22,6 +22,12 @@ test "the branch list shows what each branch is" {
     try expect(branches[0].current and branches[0].isDefault and branches[0].published);
     try expect(!branches[1].current and !branches[1].isDefault and branches[1].published);
     try expect(!branches[2].published);
+    // The button under the list names the current branch, and opens the merge dialog over it.
+    try expectEqualStrings(
+        "Choose a branch to merge into main",
+        (try j.shown()).view_model.BranchListFoldout.mergeInto,
+    );
+    try expect(try j.can(.@"branch.merge.open"));
     j.send(.@"branchList.toggle", {});
     try j.expectStack(&.{.ChangesView});
 }

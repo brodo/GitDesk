@@ -5,7 +5,7 @@
 // whose values the model offers is a combo box, which sends a choice picked as an edit too. A
 // flag is a checkbox, a text of several lines a text view, and an enum a popup or radio buttons,
 // each case worded by its `text`. Fields that belong together are a group, and a line parts the
-// groups of a long form; the header has no words for a group, so a group has no title.
+// groups of a long form. The settings have sections, whose titles are texts of the machine.
 
 import AppKit
 import CGitDesk
@@ -66,9 +66,11 @@ enum FormFields {
             }, attach: attach)
         }
 
-        /// A text field; a `folder` also has a button that picks one.
+        /// A text field; a `folder` also has a button that picks one. `editable` says from the
+        /// model whether the field can be edited; without it, it can.
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, folder: Bool = false,
+                  editable: ((Shown) -> Bool)? = nil,
                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormField(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
@@ -92,6 +94,7 @@ enum FormFields {
             return row(name, field, control: control, show: { shown, current in
                 let fields = self.fields(shown.event.c)?.pointee
                 input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
+                input.field.isEnabled = editable?(shown) ?? true
             }, attach: { host = $0 })
         }
 
@@ -201,6 +204,14 @@ enum FormFields {
         Row(view: separator(vertical: false), render: { _, _ in })
     }
 
+    /// The title of a section of a form, or with `small` of a group in a section: the core's words.
+    static func heading(_ title: String, identifier: String, small: Bool = false) -> Row {
+        let text = label(title, size: small ? NSFont.systemFontSize : NSFont.systemFontSize + 2, bold: !small)
+        if small { text.textColor = .secondaryLabelColor }
+        text.setAccessibilityIdentifier(identifier)
+        return Row(view: text, render: { _, _ in })
+    }
+
     /// The rows of the fields of `form`, in the order of its fields type.
     static func of(_ form: gd_form_id, core: Core) -> [Row] {
         switch form {
@@ -244,6 +255,12 @@ enum FormFields {
             let f = Form(id: form, core: core, label: gd_RepositorySettingsDialog_label,
                          error: gd_RepositorySettingsDialog_error, hint: gd_RepositorySettingsDialog_hint,
                          fields: gd_form_RepositorySettingsDialog)
+            // The name and the email are read-only while the model says they are not the
+            // repository's own (ADR 0143).
+            let identity: (Shown) -> Bool = { shown in
+                guard let model = gd_shown_as_FormDialogModel(shown.event.c)?.pointee else { return true }
+                return optional(model.has_identityEditable, model.identityEditable).map { $0 != 0 } ?? true
+            }
             return [
                 f.text("remoteUrl", GD_RepositorySettingsDialog_remoteUrl, has: \.has_remoteUrl,
                        value: \.remoteUrl, edit: gd_edit_RepositorySettingsDialog_remoteUrl),
@@ -253,9 +270,9 @@ enum FormFields {
                          radios: true, has: \.has_gitConfig, value: \.gitConfig,
                          edit: gd_edit_RepositorySettingsDialog_gitConfig),
                 f.text("name", GD_RepositorySettingsDialog_name, has: \.has_name, value: \.name,
-                       edit: gd_edit_RepositorySettingsDialog_name),
+                       editable: identity, edit: gd_edit_RepositorySettingsDialog_name),
                 f.text("email", GD_RepositorySettingsDialog_email, has: \.has_email, value: \.email,
-                       edit: gd_edit_RepositorySettingsDialog_email),
+                       editable: identity, edit: gd_edit_RepositorySettingsDialog_email),
             ]
         case GD_FORM_CreateAliasDialog:
             let f = Form(id: form, core: core, label: gd_CreateAliasDialog_label, error: gd_CreateAliasDialog_error,
@@ -322,7 +339,10 @@ enum FormFields {
                        has: \.has_committingHiddenChanges, value: \.committingHiddenChanges,
                        edit: gd_edit_AppSettingsDialog_committingHiddenChanges),
             ]
+            // Two sections with the core's titles: Git, and Prompts with the confirmations under a
+            // heading of their own and what a branch switch does.
             return [
+                heading(GD_TEXT_settings_git, identifier: "section:git"),
                 group([
                     f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,
                            edit: gd_edit_AppSettingsDialog_name),
@@ -330,8 +350,9 @@ enum FormFields {
                            edit: gd_edit_AppSettingsDialog_email),
                 ], spacing: 12),
                 divider(),
-                group(prompts),
-                divider(),
+                heading(GD_TEXT_settings_prompts, identifier: "section:prompts"),
+                group([heading(GD_TEXT_show_confirmation_before, identifier: "section:confirmations", small: true)]
+                    + prompts),
                 f.choice("branchSwitchBehavior", GD_AppSettingsDialog_branchSwitchBehavior,
                          title: gd_BranchSwitchBehavior_text, radios: true, has: \.has_branchSwitchBehavior,
                          value: \.branchSwitchBehavior, edit: gd_edit_AppSettingsDialog_branchSwitchBehavior),

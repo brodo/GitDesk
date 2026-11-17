@@ -10,6 +10,14 @@ pub fn build(b: *std.Build) void {
     const uim_dep = b.dependency("uim", .{ .target = target, .optimize = optimize });
     const uim = uim_dep.module("uim");
 
+    // The file watcher of the executors. On macOS it watches with FSEvents, one stream for a
+    // whole tree (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+    const nightwatch_dep = if (target.result.os.tag == .macos)
+        b.dependency("nightwatch", .{ .target = target, .optimize = optimize, .macos_fsevents = true })
+    else
+        b.dependency("nightwatch", .{ .target = target, .optimize = optimize });
+    const nightwatch = nightwatch_dep.module("nightwatch");
+
     // GitDesk's machine, written in Zig.
     const machine_file = b.path("src/machine.zig");
     const machine = b.createModule(.{
@@ -83,6 +91,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "uim", .module = uim },
             .{ .name = "gitdesk_machine", .module = machine },
             .{ .name = "gitdesk_app", .module = app },
+            .{ .name = "nightwatch", .module = nightwatch },
         },
     });
     for ([_]std.builtin.LinkMode{ .static, .dynamic }) |linkage| {
@@ -103,6 +112,15 @@ pub fn build(b: *std.Build) void {
         const run_shell = b.addSystemCommand(&.{"shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk"});
         run_shell.step.dependOn(&build_shell.step);
         b.step("run", "Build the core and the macOS shell, and run GitDesk").dependOn(&run_shell.step);
+        // Not a part of `test`: the app draws on the screen, so the display must be awake, and
+        // each run leaves a folder `gitdesk-smoke-trash-*` in the user's Trash.
+        const smoke = b.addSystemCommand(&.{"shells/macos/smoke.sh"});
+        smoke.step.dependOn(&build_shell.step);
+        smoke.has_side_effects = true;
+        b.step(
+            "smoke",
+            "Build the macOS shell and run its smoke test: needs an awake display, and leaves a folder in the Trash",
+        ).dependOn(&smoke.step);
     }
 
     // GitDesk's layers, read from its source and the library's, which are copied beside the

@@ -439,17 +439,26 @@ final class Avatar: NSView {
 
 /// Panes side by side with a thin divider the user drags. Each pane keeps its minimum width; the
 /// first panes keep theirs as the window resizes, and the last takes the change. The dividers
-/// start where `positions` says, once the view is first laid out.
+/// start where the user left them, else where `positions` says, once the view is first laid out
+/// (docs/adr/0154-a-shell-remembers-where-the-user-left-its-dividers.md).
 final class SplitView: NSSplitView {
     private var positions: [CGFloat]
     private let panes: [NSView]
     /// The width of each pane when it was last hidden, which it has again when it shows.
     private var widths: [CGFloat]
+    /// Where the user defaults keep the dividers of this split view. None while a UI script
+    /// drives the app: a session starts at the same widths every time.
+    private let key: String?
 
-    init(_ panes: [NSView], minimums: [CGFloat], positions: [CGFloat]) {
-        self.positions = positions
+    init(_ name: String, _ panes: [NSView], minimums: [CGFloat], positions: [CGFloat]) {
+        key = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"] == nil ? "dividers." + name : nil
+        var start = positions
+        if let key, let kept = UserDefaults.standard.array(forKey: key) as? [Double], kept.count == positions.count {
+            start = kept.map { CGFloat($0) }
+        }
+        self.positions = start
         self.panes = panes
-        widths = positions
+        widths = start
         super.init(frame: .zero)
         isVertical = true
         dividerStyle = .thin
@@ -491,6 +500,14 @@ final class SplitView: NSSplitView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("not used")
+    }
+
+    /// A drag of a divider ends here: the dividers are kept as the user left them, while every
+    /// pane shows.
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        guard let key, arrangedSubviews.count == panes.count else { return }
+        UserDefaults.standard.set(panes.dropLast().map { Double($0.frame.maxX) }, forKey: key)
     }
 
     override func layout() {

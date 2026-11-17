@@ -413,6 +413,18 @@ pub fn updateFrom(a: Allocator, branch: []const u8) []const u8 {
     return must(a.print("Update from {s}", .{branch}));
 }
 
+/// The button under the branch list that opens the merge dialog for the current branch `current`.
+pub fn chooseMergeInto(a: Allocator, current: []const u8) []const u8 {
+    return must(a.print("Choose a branch to merge into {s}", .{current}));
+}
+
+/// The item of the gutter's menu that discards `count` changed lines; null for none.
+pub fn discardLines(a: Allocator, count: usize) ?[]const u8 {
+    if (count == 0) return null;
+    if (count == 1) return "Discard Line\u{2026}";
+    return must(a.print("Discard {d} Lines\u{2026}", .{count}));
+}
+
 /// The title of a dialog that picks a branch for `current`.
 pub fn mergeInto(a: Allocator, current: []const u8) []const u8 {
     return must(a.print("Merge into {s}", .{current}));
@@ -632,6 +644,24 @@ pub fn compareMerge(
     };
 }
 
+/// The compared branch where no comparison names one.
+pub const the_compared_branch = "the compared branch";
+
+/// What `strategy` does with the compared `branch` and the current branch `current`, as the menu
+/// of the strategies describes it, whatever the commits are.
+pub fn strategyDescription(
+    a: Allocator,
+    strategy: t.MergeStrategy,
+    branch: []const u8,
+    current: []const u8,
+) []const u8 {
+    return switch (strategy) {
+        .merge => must(a.print("The commits of {s} are added to {s} with a merge commit", .{ branch, current })),
+        .squash => must(a.print("The commits of {s} are combined into one commit on {s}", .{ branch, current })),
+        .rebase => must(a.print("The commits of {s} are applied again on top of {s}", .{ current, branch })),
+    };
+}
+
 /// What a worktree has checked out: its branch, or the commit `head` without one, by the first
 /// characters of its sha: "Detached at 4e99f16".
 pub fn checkedOut(a: Allocator, branch: ?[]const u8, head: ?[]const u8) []const u8 {
@@ -721,12 +751,18 @@ fn initial(word: []const u8) []const u8 {
     return word[0..@min(len, word.len)];
 }
 
+/// Why a call fails whose commands happened, but whose status couldn't be read after them, twice
+/// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+pub fn statusUnread(a: Allocator, cause: []const u8) []const u8 {
+    return must(a.print("It was done, but the changes couldn't be read after it: {s}", .{cause}));
+}
+
 /// What a notice says: that a request of `op` failed, and why if `cause`
 /// says it. The text is allocated in `a`.
 pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
     const what = switch (op) {
         .@"Op.LoadDiff" => "Couldn't load the diff",
-        .@"Op.RefreshStatus" => "Couldn't read the changes",
+        .@"Op.RefreshStatus", .@"Op.WatchChanges" => "Couldn't read the changes",
         .@"Op.LoadHistory" => "Couldn't load the history",
         .@"Op.LoadCompare" => "Couldn't compare the branches",
         .@"Op.Fetch" => "Couldn't fetch",
@@ -782,6 +818,9 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, said: []cons
 /// `running`, which a shell shows while the machine waits for it.
 pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
     const waits_for = effect orelse return "Waiting for another operation\u{2026}";
+    // A call that waits for a change from outside has no words, and runs unseen until it reads
+    // (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+    if (op == .@"Op.WatchChanges") return if (waits_for == .@"Folder.Watch") "" else "Reading the changes\u{2026}";
     // The status read after the commands of an operation that changes the repository.
     if (waits_for == .@"Git.Status") switch (op) {
         .@"Op.LoadAppState",
@@ -888,6 +927,20 @@ test "the labels of the changes view" {
     try std.testing.expectEqualStrings("Branch: main", branchLabel(a, "main"));
     try std.testing.expectEqualStrings("Committed: Fix it", lastCommit(a, "Fix it"));
     try std.testing.expectEqualStrings("Ignore All *.txt Files (Add to .gitignore)", ignoreExtension(a, ".txt"));
+}
+
+test "the gutter's menu counts the lines it discards" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqual(null, discardLines(a, 0));
+    try std.testing.expectEqualStrings("Discard Line\u{2026}", discardLines(a, 1).?);
+    try std.testing.expectEqualStrings("Discard 3 Lines\u{2026}", discardLines(a, 3).?);
+    // A mark of the gutter says what a click on it does, as `diff.hunk.toggleInclude` toggles.
+    try std.testing.expectEqualStrings(
+        "Partly included in the next commit: click to include all of it",
+        t.Inclusion.text(.some),
+    );
 }
 
 test "a date is the author's, in their time zone" {

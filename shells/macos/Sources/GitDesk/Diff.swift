@@ -382,7 +382,8 @@ private final class GutterTable: NSTableView {
 /// Where the diff is selectable, a narrow check column at the left edge of the gutter marks what
 /// the next commit includes: a check on the accent colour for a line included and a hunk included
 /// whole, a dash for a hunk included in part, nothing for what is left out, whose numbers are grey.
-/// A row that doesn't toggle shows its mark faded.
+/// A row that doesn't toggle shows its mark faded; the mark of one that does has the help
+/// `gd_Inclusion_text` words.
 final class DiffCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("line")
     static let splitId = NSUserInterfaceItemIdentifier("split")
@@ -429,6 +430,10 @@ final class DiffCell: NSTableCellView {
     private var expand: (UInt32, gd_Direction?) -> Void = { _, _ in }
     /// The mark of the check column: on, mixed or off, nil for a row without one.
     private(set) var markState: NSControl.StateValue?
+    /// The help of the mark, nil for a row that doesn't toggle.
+    var markHelp: String? {
+        mark.toolTip
+    }
 
     init(split: Bool) {
         self.split = split
@@ -573,8 +578,10 @@ final class DiffCell: NSTableCellView {
         needsLayout = true
     }
 
-    /// The mark of `inclusion` in the check column, faded where the row doesn't toggle.
+    /// The mark of `inclusion` in the check column, faded where the row doesn't toggle, and its help
+    /// where it does: what it says and what a click does, the core's words of the case.
     private func showMark(_ inclusion: gd_Inclusion?, toggles: Bool) {
+        mark.toolTip = toggles ? inclusion.map { text(gd_Inclusion_text($0)) } : nil
         let accent = NSColor.controlAccentColor.withAlphaComponent(toggles ? 1 : 0.4)
         switch inclusion {
         case GD_Inclusion_all?:

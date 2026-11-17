@@ -142,7 +142,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             noticePill.topAnchor.constraint(equalTo: diff.top, constant: 12),
         ])
 
-        SplitView([left, diff.view], minimums: [260, 360], positions: [320]).pin(to: view)
+        SplitView("changes", [left, diff.view], minimums: [260, 360], positions: [320]).pin(to: view)
     }
 
     func render(_ shown: Shown) {

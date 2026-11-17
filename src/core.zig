@@ -21,6 +21,10 @@ const Host = uim.Host(M);
 
 /// How often the current repository is fetched in the background.
 pub const auto_fetch_every: Io.Duration = .fromSeconds(5 * 60);
+/// How often the task that waits for changes from outside is started. A call of it waits until
+/// the watcher moves to another working tree, so this is how late it waits on the next one
+/// (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+pub const watch_every: Io.Duration = .fromSeconds(5);
 
 /// What `uim.abi` builds a core from.
 pub const Project = struct {
@@ -30,7 +34,10 @@ pub const Project = struct {
     app_core: *gitdesk_app.App,
     executors: *exec.Executors,
 
-    const auto_fetch = [_]Host.Timer{.{ .task = .AutoFetch, .every = auto_fetch_every }};
+    const tasks = [_]Host.Timer{
+        .{ .task = .AutoFetch, .every = auto_fetch_every },
+        .{ .task = .WatchChanges, .every = watch_every },
+    };
 
     /// Fails as `SettingsError` if the folder or git is not an absolute path.
     pub fn create(gpa: Allocator, _: Io, settings: M.Settings) !*Project {
@@ -61,7 +68,7 @@ pub const Project = struct {
     }
 
     pub fn timers(_: *Project) []const Host.Timer {
-        return &auto_fetch;
+        return &tasks;
     }
 };
 

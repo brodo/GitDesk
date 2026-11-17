@@ -67,8 +67,13 @@ pub const Hunk = struct {
 pub const CommitInfo = struct {
     sha: []const u8,
     summary: []const u8,
+    /// A branch of a remote holds it. Without a remote, or before a fetch, none does.
     pushed: bool,
     tags: []const []const u8,
+    /// A view marks it as not pushed: no branch of a remote holds it, and the repository has a
+    /// remote to push it to. A result leaves it false
+    /// (docs/adr/0147-a-commit-is-marked-as-not-pushed-only-where-there-is-a-remote.md).
+    unpushed: bool = false,
     /// Who wrote it, and when; null where the executor read none.
     author: ?Author = null,
     /// The message after the summary, without the blank line between them; null for none.
@@ -134,8 +139,10 @@ pub const Status = struct {
     branches: []const []const u8,
     published: []const []const u8,
     remote: bool,
-    /// The remote that fetch, pull and push of the branch use: that of its upstream, else
-    /// `origin`. Null without a remote, and where the executor read none.
+    /// The remote that fetch, pull and push of the branch use: the one its config names, else
+    /// `origin`, else the first there is
+    /// (docs/adr/0148-the-remote-of-a-branch-is-the-one-its-config-names.md). Null without a
+    /// remote, and where the executor read none.
     remoteName: ?[]const u8 = null,
     ahead: u32,
     behind: u32,
@@ -608,6 +615,21 @@ pub const AppSettingsFields = struct {
 pub const App = struct {
     welcomeCompleted: bool,
     hasRepositories: bool,
+    /// A working tree is open: the current repository's, or a worktree of it.
+    repositoryOpen: bool = false,
+};
+
+/// What the watcher of a working tree saw, as `Folder.Watch` ends
+/// (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+pub const Watched = struct {
+    seen: Seen,
+
+    pub const Seen = enum {
+        /// The working tree or its git folders changed from outside, and no status read since.
+        changed,
+        /// The watcher watches another working tree, whose status was read.
+        moved,
+    };
 };
 
 pub const RemoteStatus = enum { noRemote, unpublishedBranch, upToDate, ahead, behind, diverged, busy };
@@ -679,6 +701,9 @@ pub const Repo = struct {
     hasRemote: bool,
     operation: ?Operation = null,
     conflictedFiles: u32,
+    /// The status after a command couldn't be read: what is shown is from before it
+    /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+    statusUnread: bool = false,
 };
 
 pub const Selection = struct {
@@ -777,7 +802,21 @@ pub const FileChange = struct {
 
 /// How much the next commit includes of the changes of a file, of the changed lines of a hunk, or
 /// of a changed line: all of them, some, or none. A line is included or not, never `some`.
-pub const Inclusion = enum { all, some, none };
+pub const Inclusion = enum {
+    all,
+    some,
+    none,
+
+    /// The help of the mark that shows it, in the gutter of a diff: what the mark says, and what a
+    /// click on it does (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md).
+    pub fn text(inclusion: Inclusion) []const u8 {
+        return switch (inclusion) {
+            .all => "Included in the next commit: click to leave it out",
+            .some => "Partly included in the next commit: click to include all of it",
+            .none => "Left out of the next commit: click to include it",
+        };
+    }
+};
 
 pub const Layout = enum {
     unified,
@@ -814,6 +853,16 @@ pub const ChangedFileMenuModel = struct {
     /// "Ignore All *.txt Files (Add to .gitignore)". Null for a file without
     /// one, which the menu doesn't offer to ignore by its extension.
     ignoreExtension: ?[]const u8 = null,
+};
+
+/// The view model of the menu of a diff's gutter. Its item that discards the hunk is a text of the
+/// machine (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md).
+pub const DiffGutterMenuModel = struct {
+    notice: ?Notice = null,
+    /// The item that discards the changed lines of the rows, which counts them: "Discard Line…",
+    /// "Discard 3 Lines…". Null where the rows hold no changed line, such as a hunk's header, and
+    /// the menu offers the hunk alone.
+    discardLines: ?[]const u8 = null,
 };
 
 pub const DiffLineKind = enum { context, added, removed };
@@ -890,8 +939,9 @@ pub const DiffView = struct {
     lines: DiffRows,
     /// Its lines and hunks can be included in the next commit and left out one by one, and
     /// discarded from the gutter's menu: in the changes view, for a file that is new or modified
-    /// and not conflicted, while no operation waits and white space is shown
-    /// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    /// and not conflicted, while no operation waits and white space is shown, and whose lines are
+    /// all UTF-8 (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md,
+    /// docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).
     selectable: bool = false,
 };
 
@@ -1036,12 +1086,14 @@ pub const HistoryModel = struct {
     /// The commits the list shows: the history of the current branch, or while a comparison is
     /// shown the commits of its tab.
     commits: ?CommitList = null,
-    /// How many commits the history has, in words: "70 commits".
+    /// How many commits the list shows, in words: "70 commits" of the history, or of the tab of the
+    /// comparison shown (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md).
     commitsLabel: []const u8,
     compare: ?Compare = null,
-    /// The commit selected, when it is one and loaded.
+    /// The commit selected, when it is one and the list shows it.
     commit: ?CommitDetails = null,
-    /// The files the selected commits change, as their diff without a file read them.
+    /// The files the selected commits change, as their diff without a file read them; null while
+    /// the list doesn't show every commit selected, as are `filesLabel` and the diff.
     files: ?[]const CommittedFile = null,
     /// How many, in words: "3 changed files"; null while no commit is selected.
     filesLabel: ?[]const u8 = null,
@@ -1180,6 +1232,10 @@ pub const BranchItem = struct {
 pub const BranchListModel = struct {
     notice: ?Notice = null,
     branches: ?[]const BranchItem = null,
+    /// The button under the list that opens the merge dialog (`branch.merge.open`), which names the
+    /// current branch: "Choose a branch to merge into main"
+    /// (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+    mergeInto: []const u8 = "",
 };
 
 /// A worktree of the current repository, named by the absolute path of its folder, as
@@ -1268,6 +1324,9 @@ pub const MergeStrategy = enum {
 pub const MergeStrategyItem = struct {
     strategy: MergeStrategy,
     selected: bool,
+    /// What it does with the branches of the comparison: "The commits of feature-x are combined
+    /// into one commit on main" (docs/adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md).
+    description: []const u8 = "",
 };
 
 /// The view model of the menu that picks how the comparison's button brings the compared branch in.
@@ -1345,6 +1404,11 @@ pub const FormDialogModel = struct {
     /// The branches its field `branch` offers to pick from, where the form has one: those of
     /// `AddWorktreeDialog` that no worktree has checked out. Null for a dialog that offers none.
     branches: ?[]const []const u8 = null,
+    /// Where the form has the name and the email of a repository's own config, whether they can be
+    /// edited: false while git's global config is picked, whose name and email they show
+    /// read-only. Null for a dialog without them
+    /// (docs/adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md).
+    identityEditable: ?bool = null,
 };
 
 /// The view model of a dialog that picks a branch: to merge into the current
@@ -1545,6 +1609,9 @@ pub const ForgetRepository = struct {
     repository: []const u8,
     /// The repository that is current afterwards; null if none is.
     current: ?[]const u8 = null,
+    /// The worktree open in `current`; null for its own folder
+    /// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    worktree: ?[]const u8 = null,
 };
 
 pub const RepositoryAlias = struct {
@@ -1674,6 +1741,10 @@ pub const LoadedDiff = struct {
     /// The files a diff of commits without a file changes, in the order git lists them; empty for
     /// the diff of a file.
     files: []const Change = &.{},
+    /// A line of it is not UTF-8: its text has U+FFFD in place of the bytes that are not, so its
+    /// lines are no patch git applies, and none of them can be picked
+    /// (docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).
+    notUtf8: bool = false,
 };
 
 pub const SaveDiffSettingsParams = struct {

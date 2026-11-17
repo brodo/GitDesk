@@ -81,7 +81,8 @@ const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     },
     .executors = .{
         .imports = &.{.executors},
-        .modules = &.{ "uim", "gitdesk_machine" },
+        // The file watcher (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+        .modules = &.{ "uim", "gitdesk_machine", "nightwatch" },
         .io = .any,
         .refused = &outside_executors,
     },

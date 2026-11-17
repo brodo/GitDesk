@@ -67,11 +67,11 @@ final class WelcomeScreen: Screen {
         finish = ActionButton(GD_TEXT_finish, identifier: "welcome.finish") { core.send(gd_send_dialog_submit) }
         finish.keyEquivalent = "\r"
         quit = ActionButton(GD_TEXT_quit, identifier: "welcome.quit") { core.send(gd_send_app_quit) }
+        // Each field with its label and its error, apart from the next whether the error shows or not.
         let fields = column([
-            fieldLabel(GD_TEXT_name), name.field, nameError,
-            fieldLabel(GD_TEXT_email), email.field, emailError,
-        ], spacing: 6)
-        fields.setCustomSpacing(16, after: nameError)
+            column([fieldLabel(GD_TEXT_name), name.field, nameError], spacing: 6),
+            column([fieldLabel(GD_TEXT_email), email.field, emailError], spacing: 6),
+        ], spacing: 16)
         for field in [name.field, email.field] {
             field.controlSize = .large
             field.width(400)

@@ -41,6 +41,16 @@ const unreached = [_]Point{
     // A commit confirmed under the dialog that warns of changes the filter hides, whose message is
     // no longer valid by then (docs/adr/0093-a-confirmation-closes-when-the-form-under-it-is-no-longer-valid.md).
     .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
+    // Lines are applied by a commit or a discard of lines picked in the diff's gutter, which a
+    // round reaches only once it loaded a diff, picked lines of it and committed or discarded them;
+    // the rounds of this budget spend messages on the waits for changes from outside as well
+    // (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+    .{ .asked = .@"Git.Apply" },
+    .{ .result = .@"Git.Apply" },
+    .{ .failed = .@"Git.Apply" },
+    // A worktree is removed without its confirmation only once a confirmation's box or the
+    // settings turned that prompt off, and then from the menu of a worktree that can be removed.
+    .{ .otherwise = .@"Prompt.RemoveWorktree" },
 };
 
 fn isAccepted(p: Point) bool {

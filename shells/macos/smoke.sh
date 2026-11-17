@@ -11,10 +11,12 @@
 # with another in the history, its tabs, a commit of the comparison, the strategies of the merge,
 # and the merge; then one that turns a confirmation off with its box "Do not show this message
 # again" and on again in the settings, which also change what a branch switch does, and one that
-# finds the settings kept; then one that creates a repository with a .gitignore and a license and
+# finds the settings kept; then one that creates a repository from File › New Repository… with a
+# .gitignore and a license and
 # removes it, its folder moved to the Trash (which leaves one folder gitdesk-smoke-trash-<random>
 # in the Trash of the user per run); then one with the repository settings: publishing without a
-# remote, the URL of the remote, the ignored files and a local identity; then one that deletes one
+# remote, the URL of the remote, the ignored files and a local identity, read-only while the global
+# config is picked; then one that deletes one
 # of a commit's two tags from its menu, and finds the Branch menu's Update from main; then a
 # session with the menu bar's shortcuts,
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
@@ -129,6 +131,8 @@ gutter diff.lines 5
 mark diff.lines 5 off
 mark diff.lines 4 on
 mark diff.lines 0 mixed
+markhelp diff.lines 5 Left out of the next commit
+markhelp diff.lines 0 Partly included in the next commit
 state include:lines.txt mixed
 state changes.includeAll mixed
 # A click on the header of the second hunk leaves it out, a drag over its lines picks them, and
@@ -170,7 +174,8 @@ click file:lines.txt
 rows diff.lines 17
 mark diff.lines 4 on
 rightgutter diff.lines 4
-item menu.discardLines
+item menu.discardLines Discard Line
+item menu.discardHunk Discard Hunk
 pick menu.discardLines
 expect dialog.title Discard Changes
 snapshot $tmp/5c-discard-line
@@ -222,6 +227,7 @@ scroll history.commits $((total - 1))
 expect commit:$(git rev-list --max-parents=0 HEAD) Add numbers
 expect commit:$merge Merge side
 wait merge:$merge
+help merge:$merge A merge commit
 snapshot $tmp/7-merge.png
 scroll history.commits 0
 click commit:$(git rev-parse HEAD~1)
@@ -350,6 +356,7 @@ click compare.strategy
 menu 3
 checked strategy:0
 item strategy:1 Squash and merge
+item strategy:1 The commits of topic are combined into one commit on main
 pick strategy:1
 expect compare.merge Squash and merge
 click compare.strategy
@@ -358,11 +365,15 @@ expect compare.merge Create a merge commit
 click compare.behind
 state compare.behind on
 rows history.commits 2
+expect history.summary Topic two
 click compare.merge
 expect compare.behind Behind (0)
 expect compare.empty Your branch is up to date with the compared branch (topic)
 rows history.commits 0
+# The commit selected before the merge is no longer in the tab: its details are gone.
+gone history.summary
 snapshot $tmp/9e-merged.png
+help compare.clear End the comparison
 click compare.clear
 gone compare.behind
 wait history.count
@@ -405,6 +416,9 @@ rows changes.files 1
 gone dialog.title
 key cmd+,
 expect dialog.title Settings
+expect section:git Git
+expect section:prompts Prompts
+expect section:confirmations Show a confirmation dialog before
 expect field:name Ada Lovelace
 expect field:discardingChanges Discarding changes
 state field:discardingChanges off
@@ -456,7 +470,8 @@ grep -Eq '"branchSwitchBehavior": ?"ask"' "$tmp/state/state.json"
 trash="gitdesk-smoke-trash-$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
-send repository.create.open
+menubartitle menubar.repository.create.open New Repository
+key cmd+n
 expect dialog.title Create a New Repository
 type field:name $trash
 type field:path $tmp
@@ -517,9 +532,13 @@ expect dialog.title Repository Settings
 expect field:remoteUrl $tmp/elsewhere.git
 expect dialog.submit Save
 state field:gitConfig:0 on
+# The name and the email are the global config's, read-only, until a local config is picked.
+disabled field:name
+disabled field:email
 type field:ignored *.log
 click field:gitConfig:1
 state field:gitConfig:1 on
+wait field:name
 type field:name Local Name
 type field:email local@example.com
 wait dialog.submit
@@ -660,6 +679,7 @@ closepopover
 gone diffSettings.hideWhitespace
 # A new branch from the list of branches; the changes come along.
 click toolbar.branch
+item menu.mergeInto Choose a branch to merge into main
 pick menu.newBranch
 expect dialog.title Create a Branch
 type field:name feature
@@ -771,14 +791,14 @@ wait tag:v1
 rightclick commit:$main
 item menu.deleteTag
 closemenu
-# Branch › Stash All Changes, View › Show Stashed Changes, and restoring them.
+# Branch › Stash All Changes, View › Show Stashed Changes by its shortcut, and restoring them.
 run echo more >> $tmp/repo/moved.txt
 activate
 menubar menubar.view.changes
 rows changes.files 1
 menubar menubar.changes.stashAll
 rows changes.files 0
-menubar menubar.stash.show
+key cmd+3
 expect stash.title Stashed Changes
 rows stash.files 1
 click stashFile:moved.txt

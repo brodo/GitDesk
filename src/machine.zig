@@ -91,6 +91,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .promptsRemovingWorktrees, .reads = &.{.state(.@"settings.prompts.removingWorktrees")} },
         .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{ .state(.@"repo.hasRemote"), .state(.@"repo.remoteStatus") } },
+        .{ .name = .repositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
+        .{ .name = .statusUnread, .reads = &.{.state(.@"repo.statusUnread")} },
     },
     .holds = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
@@ -494,7 +496,7 @@ pub const machine: uim.Machine = .{
             .kind = .menu,
             .global = true,
             .params = t.LineRange,
-            .view_model = t.ViewModel,
+            .view_model = t.DiffGutterMenuModel,
             .actions = &.{
                 .{ .name = .@"diff.line.discard", .do = .to(.@"Prompt.DiscardChanges") },
                 .{
@@ -887,6 +889,14 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.submit", .do = .back },
                 .{ .name = .@"dialog.cancel", .do = .back },
                 .{ .name = .@"error.openInTerminal", .do = .to(.@"Op.OpenExternal") },
+                // The status after a command couldn't be read: it is read again
+                // (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+                .{
+                    .name = .@"status.readAgain",
+                    .do = .to(.@"Op.RefreshStatus"),
+                    .then = .back,
+                    .when = .statusUnread,
+                },
             },
         },
         // Confirm discarding the changes of a file, of lines or of a hunk.
@@ -1109,7 +1119,9 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
             .reads = true,
-            .effects = &.{ .@"State.Read", .@"Git.Identity", .@"Git.Status" },
+            // The saved state names the working tree that opened, where it named another
+            // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+            .effects = &.{ .@"State.Read", .@"Git.Identity", .@"Git.Status", .@"State.Open" },
         },
         // Write git user.name/user.email and mark onboarding complete.
         .{
@@ -1315,7 +1327,7 @@ pub const machine: uim.Machine = .{
         // git pull (merge or rebase per config).
         .{
             .name = .@"Op.Pull",
-            .effects = &.{ .@"Git.Pull", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Pull", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
@@ -1417,7 +1429,8 @@ pub const machine: uim.Machine = .{
             .subject = true,
         },
         // Merge / squash-merge / rebase-merge the chosen branch into the current one. A comparison
-        // asked for is read again after it (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
+        // asked for is read again after it, as after every operation that lists `Git.Compare`
+        // (docs/adr/0149-a-comparison-is-read-again-whenever-a-call-can-have-changed-its-commits.md).
         .{
             .name = .@"Op.Merge",
             .effects = &.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
@@ -1433,7 +1446,7 @@ pub const machine: uim.Machine = .{
         // Rebase the current branch onto the chosen base.
         .{
             .name = .@"Op.Rebase",
-            .effects = &.{ .@"Git.Rebase", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Rebase", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .home,
             // A base that is not valid any more is found only once the warning about the force push
             // is confirmed: the warning closes, and the dialog under it shows why (ADR 0093).
@@ -1448,7 +1461,7 @@ pub const machine: uim.Machine = .{
         // Cherry-pick commit(s) onto a branch.
         .{
             .name = .@"Op.CherryPick",
-            .effects = &.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .home,
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
@@ -1483,7 +1496,7 @@ pub const machine: uim.Machine = .{
         // Commit the merge / continue the rebase, cherry-pick or revert.
         .{
             .name = .@"Op.ContinueOperation",
-            .effects = &.{ .@"Git.Continue", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Continue", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .home,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .keeps = Kept,
@@ -1496,7 +1509,7 @@ pub const machine: uim.Machine = .{
             .then = .home,
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"Git.Abort", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Abort", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
         },
         // Load the diff for the selected file, commit(s) or stash file; expand context.
         .{
@@ -1518,7 +1531,18 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
             .reads = true,
-            .effects = &.{ .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+        },
+        // Wait for a change from outside, then read again what a refresh reads, and wait again
+        // (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+        .{
+            .name = .@"Op.WatchChanges",
+            .then = .stay,
+            .mode = .concurrent,
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+            .effects = &.{ .@"Folder.Watch", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
         },
         // Compute ahead/behind commit lists against the compare branch, or clear them.
         .{
@@ -1591,6 +1615,7 @@ pub const machine: uim.Machine = .{
                 .@"Git.Apply",
                 .@"Git.Commit",
                 .@"Git.Status",
+                .@"Git.Compare",
             },
             .then = .back,
             // A message that is not valid any more is found only once the confirmation about the
@@ -1603,7 +1628,9 @@ pub const machine: uim.Machine = .{
         // git commit --amend.
         .{
             .name = .@"Op.AmendCommit",
-            .effects = &.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Apply", .@"Git.Commit", .@"Git.Status" },
+            .effects = &.{
+                .@"Git.ResetIndex", .@"Git.Add", .@"Git.Apply", .@"Git.Commit", .@"Git.Status", .@"Git.Compare",
+            },
             .then = .back,
             .request = t.CommitRequest,
             .keeps = Kept,
@@ -1620,7 +1647,7 @@ pub const machine: uim.Machine = .{
             .request = t.UndoCommitRequest,
             .keeps = Kept,
             .subject = true,
-            .effects = &.{ .@"State.PromptOff", .@"Git.ResetSoft", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"State.PromptOff", .@"Git.ResetSoft", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
         },
         // git stash for the current branch.
         .{
@@ -1650,7 +1677,7 @@ pub const machine: uim.Machine = .{
         // git reset --mixed to an unpushed commit.
         .{
             .name = .@"Op.ResetToCommit",
-            .effects = &.{ .@"Git.ResetMixed", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.ResetMixed", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .to(.ChangesView),
             .params = t.Commit,
             .request = t.Commit,
@@ -1670,7 +1697,7 @@ pub const machine: uim.Machine = .{
         // git revert.
         .{
             .name = .@"Op.RevertCommit",
-            .effects = &.{ .@"Git.Revert", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Revert", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .back,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.Commit,
@@ -1681,7 +1708,7 @@ pub const machine: uim.Machine = .{
         // Interactive rebase to move commits.
         .{
             .name = .@"Op.ReorderCommits",
-            .effects = &.{ .@"Git.Reorder", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Reorder", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.CommitsOnto,
@@ -1692,7 +1719,7 @@ pub const machine: uim.Machine = .{
         // Interactive rebase to squash commits.
         .{
             .name = .@"Op.SquashCommits",
-            .effects = &.{ .@"Git.Squash", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Squash", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.Shas,
@@ -1810,11 +1837,17 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Compare", .request = t.Branch, .result = t.Compared },
         .{ .name = .@"Git.Reorder", .request = t.CommitsOnto },
         .{ .name = .@"Git.Squash", .request = t.SquashRequest },
+        // Ends once the working tree of the call changed from outside, or another is watched
+        // (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+        .{ .name = .@"Folder.Watch", .result = t.Watched },
     },
     .tasks = &.{
         // Fetch the tracking remote in the background (the host starts it on a timer). Never
         // navigates.
         .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasRemoteAndRemoteIdle },
+        // Wait for changes from outside while a working tree is open (ADR 0136); the host starts
+        // it on a timer, and a call of it waits until it moves to another.
+        .{ .name = .WatchChanges, .op = .@"Op.WatchChanges", .when = .repositoryOpen },
     },
 };
 
@@ -1849,6 +1882,18 @@ pub const Kept = struct {
     /// The prompt the call turns off first: it was made from a confirmation whose box "Do not
     /// show this message again" was ticked.
     prompt_off: ?t.Prompt = null,
+    /// The status after a command failed to be read once, and is read again; once that fails
+    /// too, the call says the status is not read, and why
+    /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+    status_retried: bool = false,
+    status_unread: ?[]const u8 = null,
+    /// What the saved state names as the current working tree, as far as the call knows: what it
+    /// read, or what it saved; null where it names none or another than the call opens
+    /// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    saved: ?t.OpenRepository = null,
+    /// The status of the working tree an operation of `isRepositoryOp` opens, held while the saved
+    /// state is made to name it: the model takes it once that is done.
+    held: ?t.Status = null,
 };
 
 /// The functions of the machine's conditions (`machine.conditions`). Each
@@ -2116,6 +2161,14 @@ pub const conditions = struct {
 
     pub fn hasRemoteAndRemoteIdle(hasRemote: bool, remoteStatus: t.RemoteStatus) bool {
         return hasRemote and remoteStatus != .busy;
+    }
+
+    pub fn repositoryOpen(open: bool) bool {
+        return open;
+    }
+
+    pub fn statusUnread(unread: bool) bool {
+        return unread;
     }
 };
 

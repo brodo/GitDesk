@@ -64,7 +64,8 @@ failed after `Git.Add` left the files it added there.
 - `src/machine.zig` has the effect `Git.Apply` with `Patch`; `Op.Commit`, `Op.AmendCommit` and
   `Op.DiscardChanges` list it. `src/exec/changes.zig` runs it.
 - The text of a line is what the parser of a patch read: a line that is not UTF-8 had its bytes
-  replaced, and its patch doesn't apply.
+  replaced, and its patch doesn't apply, so no line of its file is picked
+  ([ADR 0150](0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md)).
 - A commit of lines of a file git doesn't track makes it a tracked file with those lines; the
   others are a change of it, as git shows them.
 - `test/exec_test.zig` commits and discards picked lines against real git: in a hunk and across

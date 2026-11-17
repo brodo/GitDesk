@@ -57,6 +57,8 @@ pub fn setGlobalConfig(work: *Work, value: t.ConfigValue) !void {
 /// that is not the top of a working tree has none.
 pub fn readStatus(work: *Work, path: []const u8) !t.Status {
     try work.in(path);
+    // What the watcher saw so far is in this read, and it watches this working tree from now on.
+    work.x.watcher.reading(work, path);
     return status_of.snapshot(&work.run, work.x.nextVersion(), path, t.page_size);
 }
 

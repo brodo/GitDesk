@@ -1007,10 +1007,10 @@ test "an outcome for a repository that is no longer current is dropped" {
     const switching = try j.request(.@"Op.SwitchRepository");
     try expectEqualStrings("/r/other", switching.request.@"Op.SwitchRepository".repository);
     try expectEqualStrings("/r/other", switching.subject.?.repository.?);
-    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"State.Open")).repository);
-    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     const other = j.status(.{ .repository = "/r/other", .branch = "trunk", .changes = &.{} });
     try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = other });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"State.Open")).repository);
+    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("trunk", (try j.shown()).view_model.ChangesView.branch.?);
     try expectEqual(null, j.state().selection.file); // what was selected belongs to the repository left
@@ -1360,13 +1360,31 @@ test "no line is picked in a deleted or conflicted file, while an operation wait
     j.notify(.{ .status = j.status(.{}) });
     try expect(j.state().selection.diffSelectable);
 
-    // White space hidden.
+    // A line that is not UTF-8 has its bytes replaced, and a patch of it wouldn't apply: no line is
+    // picked, and the file is included whole
+    // (docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).
+    j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 });
+    var latin = picked_diff;
+    latin.notUtf8 = true;
+    j.send(.@"app.activated", {});
+    try refreshWith(j, j.status(.{}), latin);
+    try expect(!j.state().selection.diffSelectable);
+    try expect(!(try linesOf((try j.shown()).view_model.ChangesView)).selectable);
+    try expect(!try j.can(.@"diff.line.toggleInclude"));
+    try expectEqual(.all, try inclusionOf(j, "app.js"));
+    j.send(.@"app.activated", {});
+    try refreshWith(j, j.status(.{}), picked_diff);
+    try expect(j.state().selection.diffSelectable);
+
+    // White space hidden: the model says no line can be picked.
     j.send(.@"diffSettings.open", {});
     j.send(.@"diffSettings.hideWhitespace.toggle", {});
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
     j.send(.@"diffSettings.close", {});
     try expect(!j.state().selection.diffSelectable);
     try expect(!try j.can(.@"diff.hunk.toggleInclude"));
+    try expect(!(try linesOf((try j.shown()).view_model.ChangesView)).selectable);
+    try expect(!(try rowsShown(j))[2].toggles);
 }
 
 test "a discard of lines takes their patch back out of the working tree, and of all of them the file" {
@@ -1375,6 +1393,8 @@ test "a discard of lines takes their patch back out of the working tree, and of 
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, picked_diff);
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
+    // The menu counts the changed lines it discards (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md).
+    try expectEqualStrings("Discard 2 Lines\u{2026}", (try j.shown()).view_model.DiffGutterContextMenu.discardLines.?);
     j.send(.@"diff.line.discard", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
     try expectEqualStrings(
@@ -1398,6 +1418,8 @@ test "a discard of lines takes their patch back out of the working tree, and of 
 
     // The hunk at a row: the second.
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 8, .to = 8 });
+    // A line of context is no changed line: the menu offers the hunk alone.
+    try expectEqual(null, (try j.shown()).view_model.DiffGutterContextMenu.discardLines);
     j.send(.@"diff.hunk.discard", {});
     try expectEqualStrings(
         "Are you sure you want to discard the changes of the hunk at line 10 of app.js?",

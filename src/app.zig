@@ -167,6 +167,9 @@ pub const App = struct {
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
+    /// The status after a command couldn't be read: `status` is from before it, until one is
+    /// taken (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+    status_unread: bool = false,
     /// The changed paths left out of the next commit. Set with `setExcluded`.
     excluded: Held([]const []const u8) = .{},
     /// The changed files the next commit includes some lines of and not others, none of them in
@@ -383,10 +386,11 @@ pub const App = struct {
     }
 
     /// The diff of a change shown in the changes view, if its lines can be picked: it has
-    /// changed lines, its file can have lines picked, and white space is shown.
+    /// changed lines, its file can have lines picked, white space is shown, and its lines are
+    /// UTF-8: a patch of a line whose bytes were replaced doesn't apply (ADR 0150).
     pub fn selectableDiff(app: *const App) ?t.LoadedDiff {
         const diff = app.shownDiffOf(.working) orelse return null;
-        if (app.hide_whitespace or diff.content != .text) return null;
+        if (app.hide_whitespace or diff.content != .text or diff.notUtf8) return null;
         const path = app.selection.file.get() orelse return null;
         if (!app.linesOfFileCanBePicked(path)) return null;
         for (diff.hunks) |hunk| for (hunk.lines) |line| if (lines.isChange(line)) return diff;
@@ -498,6 +502,7 @@ pub const App = struct {
             .app = .{
                 .welcomeCompleted = app.welcome_completed,
                 .hasRepositories = app.repositoryList().len != 0,
+                .repositoryOpen = app.workTree() != null,
             },
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
@@ -513,6 +518,7 @@ pub const App = struct {
                 .hasRemote = s.remote,
                 .operation = s.operation,
                 .conflictedFiles = @intCast(s.conflicts.len),
+                .statusUnread = app.status_unread,
             },
             .selection = .{
                 .file = app.selection.file.get(),
@@ -761,6 +767,14 @@ pub const App = struct {
         app.notice.set(app.gpa, .{ .op = op, .task = task, .err = err, .text = text });
     }
 
+    /// The status after a command couldn't be read, as `cause` says: the status shown is from
+    /// before it, which a notice says until a status is taken
+    /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+    pub fn statusNotRead(app: *App, cause: []const u8) void {
+        app.status_unread = true;
+        app.setNotice(.@"Op.RefreshStatus", null, .{ .name = .@"Git.Failed", .cause = cause });
+    }
+
     pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {
         switch (kind) {
             .status => if (check.problem(data) == null) app.takeStatus(data),
@@ -787,6 +801,10 @@ pub const App = struct {
             if (!eql(held.branch, status.branch)) app.clearComparison();
         }
         app.status.set(app.gpa, status);
+        if (app.status_unread) {
+            app.status_unread = false;
+            if (app.notice.get()) |failure| if (failure.op == .@"Op.RefreshStatus") app.notice.clear();
+        }
         const s = app.status.get().?;
         app.changed_index.clear();
         for (s.changes) |change| app.changed_index.add(app.gpa, change.path);
@@ -856,6 +874,7 @@ pub const App = struct {
         app.current.setMaybe(app.gpa, path);
         app.worktree.setMaybe(app.gpa, worktree);
         app.status.clear();
+        app.status_unread = false;
         app.changed_index.clear();
         app.clearExcluded();
         app.clearFileSelection();

@@ -639,6 +639,12 @@ test "the repository settings start with what the repository has, and save what 
     try expectEqual(.local, form.fields.gitConfig.?);
     try expectEqualStrings("Ada at work", form.fields.name.?);
     try expectEqualStrings("Use a local Git config", t.GitConfigScope.text(.local));
+    // The name and the email are the repository's own, and can be edited, while a local config is
+    // picked (docs/adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md).
+    try expectEqual(true, (try j.shown()).view_model.RepositorySettingsDialog.identityEditable);
+    j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .global } });
+    try expectEqual(false, (try j.shown()).view_model.RepositorySettingsDialog.identityEditable);
+    j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .local } });
     // Nothing changed: no command, and the status.
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.SaveRepositorySettings", j.status(.{}));

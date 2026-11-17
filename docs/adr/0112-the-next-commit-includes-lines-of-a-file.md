@@ -37,7 +37,9 @@ space is hidden.
   `diffSelectable` offers the line and hunk toggles and the gutter's menu by it and the view;
   `DiffView.selectable` says the same to a shell. A binary file, one beyond the cap and one
   without a changed line have no lines; a renamed file is a deleted and a new one in the status;
-  a deleted file is included whole; while white space is hidden the rows keep saying what is
+  a deleted file is included whole, and so is one with a line that is not UTF-8
+  ([ADR 0150](0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md)); while white
+  space is hidden the rows keep saying what is
   included, as GitHub Desktop keeps the selection, and nothing toggles.
 - **A file that changes keeps its picks by line.** When the diff of a file included in part is
   read again, by a refresh, an operation or another selection of it, each changed line keeps its

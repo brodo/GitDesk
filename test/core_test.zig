@@ -9,4 +9,5 @@ test {
     _ = @import("abi_test.zig");
     _ = @import("replay_test.zig");
     _ = @import("fake_git_test.zig");
+    _ = @import("watch_test.zig");
 }

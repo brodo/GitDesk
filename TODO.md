@@ -7,16 +7,14 @@ below them.
 
 - [ ] **Model what the views still show nothing of.** The About dialog has a view model
   with a `notice` only, and `Op.CheckForUpdates` returns nothing.
-- [ ] **No clock.** A commit's time is a date in the author's zone, not how long ago, and the
-  remote's button has no "Last fetched". Decided, not built: the time comes in with the
-  messages ([ADR 0151](docs/adr/0151-a-message-carries-the-time-it-arrived.md)), and the app
-  core words a time by how long ago it was
-  ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
+- [ ] **No time is worded.** A commit's time is a date in the author's zone, not how long ago,
+  and the remote's button has no "Last fetched". The library hands a step the time of its
+  message ([ADR 0151](docs/adr/0151-a-message-carries-the-time-it-arrived.md)); `src/core.zig`
+  gives the host no clock yet. Decided, not built: the app core words a time by how long ago
+  it was ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
-- [ ] **Words without a model.** The branch foldout doesn't word "Choose a branch to merge
-  into {current}" ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
 - [ ] **What the dialogs' models leave out**
   ([ADR 0075](docs/adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)):
   - the setting `discardingChangesPermanently` has no confirmation it turns off, and
@@ -46,46 +44,30 @@ below them.
   ([ADR 0109](docs/adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)).
 - [ ] **Worktrees**
   ([ADR 0115](docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)):
-  - the saved state names a worktree whose folder is gone until another is opened in that
-    repository, and each start tries it again
   - the subject of `Op.SwitchRepository` is the repository's path, also when it opens a
     worktree
   - through a symlink, the main worktree's path as git names it can differ from the path of
     the list, so picking it from a linked worktree opens it as another worktree
   - `Selection.worktree`, set when the worktree's menu opens, is never cleared, as
     `Selection.commit` is not
-- [ ] **A comparison goes stale**
-  ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)): it is
-  read again only after a merge from it, and ends when the branch changes; a commit, a pull
-  or a reset leaves its lists as they were. The branches to compare with carry no counts of
-  commits ahead and behind.
+- [ ] **The branches to compare with carry no counts** of commits ahead and behind
+  ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
   through `uim.Host` with the fake git on threads yet.
-- [ ] **A status read that fails after a command.** The command happened, but the core keeps
-  the status from before it until the next one, and the saved state may already name another
-  current repository than the core shows (`State.Open` done, `Git.Status` failed). The
-  simulation's invariant skips a core whose status is older than the first read since the
-  repository last changed (`test/gitdesk_world.zig`, `read_at`). Whether to read the status again, or to say that what
-  is shown is old, is open.
 - [ ] **The rules of `src/app/check.zig` in a union.** A case is checked by the name of the
   field that holds the union, not by the name of the case, so a string case called `path`
   isn't held to the rule of `path`. The cases of `OpenRequest` hold a string; those of
   `DropTarget` hold a struct, whose fields are checked under their own names.
-- [ ] **The saved state after a removal that skipped a repository.** `State.Forget` saves the
-  repository the request named as the current one. If its folder is gone and
-  `Op.RemoveRepository` goes on to the next one that opens, the saved state still names the
-  first, until a repository is opened; the next start skips it again.
 - [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
-- [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, reaches every
-  point but the two no round can reach (1446 of 1448) in 4000 rounds of 80 messages. The
-  test accepts three more it reached or missed by turns (`unreached` in
-  `test/simulation_test.zig`): viewing the conflicts and copying a tag from the menu of the
-  diff's gutter, and `Form.Invalid` of a commit under its confirmation. Of the
-  seeds 1 to 40, five miss one point: an amend that ends, a reset to a commit, or
-  `Form.Invalid` of a commit under its confirmation.
+- [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, runs 4000 rounds of 80
+  messages. Beside the points no round can reach, the test accepts seven it reached or missed
+  by turns (`unreached` in `test/simulation_test.zig`): viewing the conflicts and copying a tag
+  from the menu of the diff's gutter, `Form.Invalid` of a commit under its confirmation, the
+  three points of `Git.Apply`, which the waits for changes from outside take the messages
+  from, and removing a worktree without its confirmation.
   Which of them a round reaches changes with any change to the app core,
   the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
@@ -126,8 +108,6 @@ below them.
   stash are read with `--diff-merges`, which git has since 2.31, and the status lists the
   worktrees with `git worktree list --porcelain -z`, which git has since 2.36: an older git
   fails the whole status. The tests ran with 2.54.
-- [ ] **A branch with a remote and no branch to merge.** The status names `origin` for it
-  (`%(upstream:remotename)` needs both), while fetch, pull and push use the remote it has.
 - [ ] **What waits is not tested in every form**: an `edit` stop of a rebase, the
   `rebase-apply` of `git am`, a `SQUASH_MSG` left from outside with nothing to commit, and a
   hard reset during a pick of several commits, after which git keeps its sequencer.
@@ -145,15 +125,17 @@ below them.
   the index before the pop is lost, and a file the stash had untracked stays
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). GitDesk leaves
   nothing in the index between its calls, so only a change added outside it is lost.
-- [ ] **Changes from outside.** There is no file watcher. A change made in a terminal shows
-  when the shell sends `app.activated`, which a dialog doesn't offer, or after the next
-  operation.
-- [ ] **The diff of a file of a merge commit** has no lines for a file the merge brings: it is
-  read against no parent a line differs from; against the first parent it would show them.
-- [ ] **Without a remote, every commit of the history is marked as not pushed.**
+- [ ] **The watcher of the working tree**
+  ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):
+  - nightwatch frees what its FSEvents callback reads without waiting for a callback that
+    runs (`stop_stream` in its `src/backend/FSEvents.zig`), so a watcher ended while a change
+    is reported can crash: `exec_test` did, twice in 32 runs of eight at a time. The executor
+    ends a watcher whenever another working tree opens. It is to be fixed in nightwatch
+  - the license of hexops' `xcode-frameworks`, which nightwatch fetches to build on macOS, is
+    not checked
+  - an ignored file that changes costs a status read
 - [ ] **Picked lines**
   ([ADR 0113](docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)):
-  - a line that isn't UTF-8 has its bytes replaced in the diff, so a patch of it doesn't apply
   - a commit takes the lines as their diff was last read: the patch fails if the last commit
     or the file's lines changed since
   - while white space is hidden, no line can be picked: hidden white space is in no request
@@ -197,30 +179,22 @@ below them.
   `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
   and a branch, `RemoteActionMenu`, `BranchListFoldout` as a menu and `DiffSettingsPopover`.
-  Any other view is a sheet that can only be closed. It lists the views of each kind of view
-  model ("Library friction"). It draws neither `ChangesModel.branchLabel` nor
-  `RemoteButton.subtitle`: the toolbar names the branch, and a toolbar button has one line.
-  The core lacks what the rest needs: the menu bar has no Window or Help menu and no item that makes a
-  repository, for which the core has no words; Show Stashed Changes has no shortcut; the
-  sections of `AppSettingsDialog` have no titles; and nothing says whether the name and the
-  email of `RepositorySettingsDialog` apply while the global config is picked, so they stay
-  editable.
-- [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
-  don't remember them. The core lacks a relative date of a commit, which needs a clock. Menu items have no
+  Any other view is a sheet that can only be closed. It draws neither
+  `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar names the branch, and a
+  toolbar button has one line. ⇧⌘N and ⌘N were not pressed on a real keyboard: the UI script's
+  ⇧⌘N opens the dialog of ⌘N.
+- [ ] **The layout.** Panes are split views the user resizes, and the dividers stay where a drag
+  left them ([ADR 0154](docs/adr/0154-a-shell-remembers-where-the-user-left-its-dividers.md)):
+  no drag with a real mouse was made, so that was never seen. The core lacks a relative date of a commit, which needs a clock. Menu items have no
   symbols: none drew on the system they were tried on.
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
-  only. The core lacks words for the button that ends a comparison and a description of each
-  merge strategy; `commitsLabel` counts the history while a comparison shows, and after a
-  merge from a comparison the details still show the commit selected before it.
+  only.
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. `ReorderMode` is a sheet that can only be closed; nothing drops on
-  a branch to cherry-pick, since the list of branches is a menu; a drop below the last loaded
-  row has no target (`DropTarget.commitList` names the commit that becomes the parent); and
-  the mark of a merge has no help, for which the core has no words.
-- [ ] **The changes view.** No filter. The menu of the diff's gutter has one item, with the
-  words of discarding changes, and none for a hunk: `DiffGutterContextMenu` has no model with
-  words. The marks of the gutter have no help.
+  a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
+  row has no target (`DropTarget.commitList` names the commit that becomes the parent).
+- [ ] **The changes view.** No filter.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
     `ChangesFilterPopover` has no model. Decided, not built: the app core filters the files
     ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md))
@@ -248,12 +222,16 @@ below them.
   shape. Each view, dialog and menu was captured from the screen by hand once, in light and
   in dark mode (the UI script's `appearance` sets the app's); hover states, tooltips,
   dragging a divider and the popups of the forms were not looked at.
-- [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
+- [ ] **The app.** `GitDesk.app` has an icon drawn as one flat image
+  (`shells/macos/Icon.svg`, made into `GitDesk.icns` by `shells/macos/icon.sh`), not in the
+  layers macOS 26 draws as glass, and it was not looked at in the Dock. It is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
-  The core, `uim` and the shell have no third-party code. An app that ships git ships
+  The executors use nightwatch (MIT), which no notice of the app names. An app that ships git ships
   GPL-2.0 code: it needs git's license text and an offer of its source, and the About
   dialog a place for them.
-- [ ] **The smoke test** is a script beside the package, not a step of `zig build test`. It
+- [ ] **The smoke test** is the step `zig build smoke`
+  ([ADR 0140](docs/adr/0140-the-smoke-test-is-a-build-step-apart-from-the-tests.md)), not part of
+  `zig build test`. It
   fails while the display is asleep or the screen is locked: a sheet that follows another
   never shows. A click the UI script posts on a sheet's button with a destructive action
   does nothing while the display is asleep and works while it is awake; the sessions that
@@ -334,6 +312,12 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again.
+- [ ] **A project has no handle on its host** (open). An executor can't send the core a
+  message of its own, so the watcher of the working tree is a task that waits on a blocking
+  effect, which a timer of `src/core.zig` starts every five seconds
+  ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
+- [ ] **The runtime records a `start_task` that can't start** (open). A recorded session logs
+  one of `WatchChanges` every five seconds, also while the task runs.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

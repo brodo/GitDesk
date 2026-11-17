@@ -55,9 +55,10 @@ final class Shown {
     }
 
     /// The calls in flight that the machine doesn't wait for: what runs beside the user, a task
-    /// among them.
+    /// among them. A call the core has no words for runs unseen, such as one that waits for a
+    /// change from outside.
     var beside: [gd_running] {
-        list(c.running, c.running_len).filter { $0.mode != GD_MODE_BLOCKING }
+        list(c.running, c.running_len).filter { $0.mode != GD_MODE_BLOCKING && !text($0.doing).isEmpty }
     }
 
     /// The blocking call the machine waits for, if it can be cancelled and is not being cancelled.

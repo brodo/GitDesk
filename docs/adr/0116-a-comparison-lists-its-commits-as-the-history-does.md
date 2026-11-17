@@ -30,9 +30,11 @@ in a row, nothing that said what the button does.
   is shown and the compared branch has commits the current one hasn't
   (`history.compareBehind`). The menu of the strategies has a model, `MergeStrategyModel`, with
   each strategy and the one picked.
-- **A merge reads the comparison again.** `Op.Merge` that is done asks for `Git.Compare` of the
-  branch compared after its status and the diff shown, so the tabs say what is left; one that
-  failed asks for none. A status of another branch than the one held ends the comparison, as a
+- **A merge reads the comparison again.** `Op.Merge` asks for `Git.Compare` of the branch
+  compared after its status and the diff shown, so the tabs say what is left; so does every
+  call that can change the commits of a branch
+  ([ADR 0149](0149-a-comparison-is-read-again-whenever-a-call-can-have-changed-its-commits.md)).
+  A status of another branch than the one held ends the comparison, as a
   switch of repositories does
   ([ADR 0086](0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md)): a
   comparison that arrives after it is not shown.
@@ -46,9 +48,10 @@ in a row, nothing that said what the button does.
   Each would be a comparison of its own, read for every branch whenever the history opens.
 - **The shas of a comparison, and a read of each commit when its row is drawn.** A row would wait
   for a read, and a shell would ask for what the core can read at once.
-- **Comparing again after every call that changes HEAD.** Every commit, pull and reset would read
-  a comparison that may not be shown; the merge from the comparison is the call that changes what
-  it shows, and a switch of the branch ends it.
+- **Comparing again after every call that reads the status.** A push, a stash or a tag moves no
+  commit of a branch; the calls that can are those
+  [ADR 0149](0149-a-comparison-is-read-again-whenever-a-call-can-have-changed-its-commits.md)
+  names.
 
 ## Consequences
 
@@ -58,6 +61,6 @@ in a row, nothing that said what the button does.
 - `src/exec/branches.zig` reads the comparison with `git log`; `src/app/view_models.zig` lists
   the commits of the tab shown, and `App.commitOf` finds a commit of the history or of the
   comparison.
-- `Op.Merge` lists `Git.Compare` among its effects.
+- `Op.Merge` lists `Git.Compare` among its effects, as the operations of ADR 0149 do.
 - `test/journey_history.zig` compares, picks a commit of the comparison, a strategy and merges,
   and checks the words; `test/exec_test.zig` reads the commits of a comparison.

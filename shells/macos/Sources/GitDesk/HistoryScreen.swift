@@ -25,6 +25,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The notice, inset, which shows while the model has one.
     private var noticeBox: NSView?
     private let details: CommitDetailsView
+    /// The line under the details, which shows with them.
+    private let detailsLine = separator(vertical: false)
     private let filesLabel = headerLabel("history.filesLabel")
     private let files: CommittedFileList
     private let filesColumn = NSView()
@@ -55,7 +57,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files = CommittedFileList(identifier: "history.files", prefix: "commitFile") { path in
             core.send(path: path, gd_send_commitFile_select)
         }
-        bottom = SplitView([filesColumn, diff.view], minimums: [180, 320], positions: [260])
+        bottom = SplitView("history.files", [filesColumn, diff.view], minimums: [180, 320], positions: [260])
         comparison = CompareBar(core: core)
         view = NSView()
         super.init()
@@ -119,7 +121,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
                                                name: NSView.frameDidChangeNotification, object: comparison.mergeBar)
 
         // The files of the commit, under their count.
-        let filesHeader = paneHeader([filesLabel])
+        // The count lines up with the names of the files under it.
+        let filesHeader = paneHeader([filesLabel], leading: 24)
         for part in [filesHeader, files.files.scroll] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             filesColumn.addSubview(part)
@@ -136,7 +139,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
         // The right: the notice and the details over the files and the diff.
         let noticeBox = column([notice], insets: Metrics.inset)
-        let right = column([noticeBox, details.view, separator(vertical: false), bottom], spacing: 0)
+        let right = column([noticeBox, details.view, detailsLine, bottom], spacing: 0)
         for part in right.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
         }
@@ -154,7 +157,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         noticeBox.isHidden = true
         self.noticeBox = noticeBox
 
-        SplitView([left, rightView], minimums: [240, 520], positions: [300]).pin(to: view)
+        SplitView("history", [left, rightView], minimums: [240, 520], positions: [300]).pin(to: view)
     }
 
     func render(_ shown: Shown) {
@@ -177,6 +180,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         syncSelection()
 
         details.render(optional(model.has_commit, model.commit))
+        detailsLine.isHidden = model.has_commit == 0
         filesLabel.stringValue = optional(model.has_filesLabel, model.filesLabel) ?? ""
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
                      canSelect: shown.can(GD_ACTION_commitFile_select))
@@ -378,7 +382,7 @@ final class TagBadge: Badge {
 }
 
 /// A row of the history: the initials of its author, the summary of a commit and its tags over
-/// its byline, the mark of a merge, and an arrow while it is not pushed.
+/// its byline, the mark of a merge, and an arrow while the core marks it as not pushed.
 final class CommitCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("commit")
     private let avatar = Avatar(size: 24)
@@ -391,6 +395,8 @@ final class CommitCell: NSTableCellView {
     init() {
         super.init(frame: .zero)
         identifier = CommitCell.id
+        merge.toolTip = GD_TEXT_merge_commit_help
+        merge.setAccessibilityLabel(GD_TEXT_merge_commit_help)
         for text in [summary, byline] {
             text.lineBreakMode = .byTruncatingTail
             text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -407,12 +413,14 @@ final class CommitCell: NSTableCellView {
         byline.widthAnchor.constraint(lessThanOrEqualTo: lines.widthAnchor).isActive = true
         lines.setContentHuggingPriority(.init(1), for: .horizontal)
         lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let stack = row([avatar, lines, merge, unpushed], spacing: 6)
+        // The marks take room only while they show, so a summary is cut no sooner than it must.
+        let marks = row([merge, unpushed], spacing: 6)
+        marks.setHuggingPriority(.required, for: .horizontal)
+        let stack = row([avatar, lines, marks], spacing: 6)
         // The lines take the width the others leave, however short their text.
         stack.distribution = .fill
         stack.setCustomSpacing(10, after: avatar)
-        // A commit without initials keeps their place, so the summaries line up, and the marks
-        // keep theirs at the end of every row, so they line up too.
+        // A commit without initials keeps their place, so the summaries line up.
         stack.detachesHiddenViews = false
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
         stack.pin(to: self)
@@ -453,7 +461,7 @@ final class CommitCell: NSTableCellView {
         emphasize()
         merge.isHidden = commit?.merge != 1
         merge.setAccessibilityIdentifier("merge:\(sha)")
-        unpushed.isHidden = commit == nil || commit?.pushed != 0
+        unpushed.isHidden = commit?.unpushed != 1
         unpushed.setAccessibilityIdentifier("unpushed:\(sha)")
     }
 }

@@ -45,10 +45,40 @@ pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M
         app.diff_reads += 1;
         call.kept.diff_read = app.diff_reads;
     };
+    // The status after a command couldn't be read: the model says so (ADR 0137).
+    if (comptime @TypeOf(call.kept.*) == Kept) if (asked == .fail) if (call.kept.status_unread) |cause| {
+        if (!app.dropped(op, call.subject)) app.statusNotRead(cause);
+    };
     return asked;
 }
 
 fn nextOf(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
+    if (comptime op == .@"Op.WatchChanges") return watching(app, call, last);
+    return ordered(app, op, call, last);
+}
+
+/// Op.WatchChanges waits for a change from outside, reads what a refresh reads, and waits again.
+/// It ends once the watcher moved to another working tree, or another is open, and fails as a
+/// refresh does when the status can't be read
+/// (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+fn watching(
+    app: *App,
+    call: Rt.StepCall(.@"Op.WatchChanges"),
+    last: ?M.Last(.@"Op.WatchChanges"),
+) M.Next(.@"Op.WatchChanges") {
+    const op = .@"Op.WatchChanges";
+    if (last) |ended| if (ended == .@"Folder.Watch") switch (ended.@"Folder.Watch") {
+        .result => |watched| if (watched.seen == .moved or app.dropped(op, call.subject)) return .done,
+        .failure => |err| return .{ .fail = err },
+    };
+    const asked = ordered(app, op, call, last);
+    if (asked != .done or app.dropped(op, call.subject)) return asked;
+    // What it read is taken: it waits again, as a call that has read nothing yet.
+    call.kept.* = .{};
+    return .@"Folder.Watch";
+}
+
+fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
     const ended = last orelse {
         started(app, op, call);
         if (refusal(app, op, call)) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
@@ -94,8 +124,38 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             must(candidates.append(call.keep, .{ .repository = r.repository }));
             call.kept.candidates = candidates.items;
         },
+        .@"Op.RemoveRepository" => removing(app, call),
         else => {},
     }
+}
+
+/// The repositories a removal reads. The current one removed, the one the request names opens in
+/// its place, with the worktree it has open, else the next of the others that opens; the saved
+/// state forgets the one removed once it is known which opens. Another one removed leaves the
+/// current one, which the saved state names at once
+/// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+fn removing(app: *const App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
+    const op = .@"Op.RemoveRepository";
+    const r = call.request;
+    const was_current = if (app.current.get()) |current| eql(current, r.repository) else false;
+    var candidates: std.ArrayList(t.OpenRepository) = .empty;
+    if (!was_current) {
+        if (r.current) |current| {
+            const open: t.OpenRepository = .{
+                .repository = keep(op, call, current),
+                .worktree = if (app.worktree.get()) |worktree| keep(op, call, worktree) else null,
+            };
+            must(candidates.append(call.keep, open));
+            call.kept.saved = open;
+        }
+    } else {
+        if (r.current) |next_one| openOrOwn(app, op, call, &candidates, next_one);
+        for (app.repositoryList()) |known| {
+            const other = !eql(known, r.repository) and (r.current == null or !eql(r.current.?, known));
+            if (other) openOrOwn(app, op, call, &candidates, known);
+        }
+    }
+    call.kept.candidates = candidates.items;
 }
 
 /// Why git would refuse a call of `op` that starts now, as the model says: the core asks for no
@@ -179,7 +239,7 @@ fn first(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
     if (op == .@"Op.LoadCompare") {
         if (call.request.branch == null) return .done;
     }
-    return command(op, call, 0) orelse status(op, call) orelse .done;
+    return command(op, call, 0) orelse status(op, call) orelse noneOpened(op, call);
 }
 
 /// `text`, copied to live as long as the call.
@@ -201,11 +261,23 @@ fn succeeded(
 ) M.Next(op) {
     const kept = call.kept;
     const dropped = app.dropped(op, call.subject);
+    // The saved state forgot the repository removed: so does the model (ADR 0138).
+    if (comptime op == .@"Op.RemoveRepository" and effect == .@"State.Forget") {
+        forgotten(app, call);
+        if (kept.held) |held| return taken(app, op, call, held);
+        if (kept.status_read) return end(op, call);
+    }
+    // The saved state names what the call opens: the model takes the status held for it (ADR 0138).
+    if (kept.held) |held| return taken(app, op, call, held);
     if (effect == .@"Git.Status") {
-        kept.status_read = true;
-        if (!dropped) takeStatus(app, op, call, result);
-        if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result);
-        return readAfter(app, op, call, effect);
+        // What a call opens, the saved state names first, unless it does already.
+        if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
+            if (opening(op, call, result)) |open| if (!names(kept.saved, open)) {
+                kept.held = uim.typed.clone(call.keep, result);
+                return saveOf(op, call, uim.typed.clone(call.keep, open));
+            };
+        };
+        return taken(app, op, call, result);
     }
     // A prompt turned off is the app's, whatever repository is shown.
     if (!dropped or effect == .@"State.PromptOff") fold(app, op, call, effect, result);
@@ -214,7 +286,7 @@ fn succeeded(
     if (kept.status_read) return readAfter(app, op, call, effect);
     // The index was set back after a command failed: the status follows.
     if (kept.failure != null) return status(op, call) orelse end(op, call);
-    const next_command = command(op, call, kept.taken) orelse return status(op, call) orelse .done;
+    const next_command = command(op, call, kept.taken) orelse return status(op, call) orelse noneOpened(op, call);
     // What the model learned since the call started, from a call that reads beside it, can make git
     // refuse the next command: the call fails as if it had, once the status is read.
     if (refusal(app, op, call)) |why| {
@@ -223,6 +295,56 @@ fn succeeded(
         return status(op, call) orelse .{ .fail = kept.failure.? };
     }
     return next_command;
+}
+
+/// The status that ends a call's commands is read: the model takes it, and the reads after it
+/// follow.
+fn taken(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), result: t.Status) M.Next(op) {
+    const kept = call.kept;
+    kept.held = null;
+    kept.status_read = true;
+    if (!app.dropped(op, call.subject)) takeStatus(app, op, call, result);
+    if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result);
+    return readAfter(app, op, call, .@"Git.Status");
+}
+
+/// The working tree a call of `op` opens once `read`, the status of it, was read: the repository
+/// and the worktree open in it. Null for an operation that opens none.
+fn opening(comptime op: M.Operation, call: Rt.StepCall(op), read: t.Status) ?t.OpenRepository {
+    return switch (op) {
+        .@"Op.LoadAppState", .@"Op.RemoveRepository", .@"Op.SwitchRepository" => call.kept.candidates[0],
+        .@"Op.SwitchWorktree" => call.request,
+        .@"Op.CreateRepository", .@"Op.AddLocalRepository", .@"Op.CloneRepository" => .{
+            .repository = read.repository orelse return null,
+        },
+        else => null,
+    };
+}
+
+/// The step that makes the saved state name `open` as the current working tree: a removal saves it
+/// as it forgets the repository removed, another operation opens it.
+fn saveOf(comptime op: M.Operation, call: Rt.StepCall(op), open: t.OpenRepository) M.Next(op) {
+    if (comptime op == .@"Op.RemoveRepository") return .{ .@"State.Forget" = .{
+        .repository = call.request.repository,
+        .current = open.repository,
+        .worktree = open.worktree,
+    } };
+    return .{ .@"State.Open" = open };
+}
+
+/// The repository a removal names is forgotten in the model, as the saved state forgot it: none is
+/// current until one opens, if it was the current one.
+fn forgotten(app: *App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
+    const removed = call.request.repository;
+    const was_current = if (app.current.get()) |current| eql(current, removed) else false;
+    repositoryRemoved(app, removed);
+    if (was_current) app.setCurrent(null, null);
+}
+
+/// Whether the saved state names `open` as the current working tree, as far as the call knows.
+fn names(saved: ?t.OpenRepository, open: t.OpenRepository) bool {
+    const named = saved orelse return false;
+    return eql(named.repository, open.repository) and core.optionalEql(named.worktree, open.worktree);
 }
 
 /// The step that sets the index back to the last commit after a command of a commit failed, or
@@ -255,14 +377,21 @@ fn readAfter(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), c
     return end(op, call);
 }
 
-/// The comparison asked for, read again after a merge that is done: what the current branch has
-/// changed (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md). Null for another
-/// operation, a merge that failed, and while no comparison is asked for.
+/// The comparison asked for, read again after the status of a call that can have changed the
+/// commits of either branch, whether its command failed or not: the operations that list
+/// `Git.Compare` among their effects
+/// (docs/adr/0149-a-comparison-is-read-again-whenever-a-call-can-have-changed-its-commits.md).
+/// Null for another operation, and while no comparison is asked for.
 fn comparedAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?M.Next(op) {
-    if (comptime op != .@"Op.Merge") return null;
-    if (call.kept.failure != null) return null;
+    if (comptime !readsComparisonAgain(op)) return null;
     const branch = app.history.compare_asked.get() orelse return null;
     return .{ .@"Git.Compare" = .{ .branch = keep(op, call, branch) } };
+}
+
+/// Whether a call of `op` reads the comparison asked for again after its status. Loading a
+/// comparison reads its own.
+fn readsComparisonAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.LoadCompare" and @hasField(M.Next(op), "Git.Compare");
 }
 
 /// Whether a call of `op` reads the diff that is shown again after its status:
@@ -306,16 +435,36 @@ fn stepFailed(
         .name = failed.name,
         .cause = texts.shellFailure(call.keep, failed.name, M.requestOf(op, call.step.?), failed.cause),
     } else failed;
+    // The saved state couldn't be made to name what the call opens: nothing opens (ADR 0138).
+    if (kept.held != null) return .{ .fail = err };
     if (effect == .@"Git.Status") {
         // A repository that is gone stays in the list; the next one that opens is the current one.
         // So it is at the start, and once the current one was removed and none is current yet.
         // A switch to a repository whose worktree is gone opens its own folder.
-        const looks_for_one = op == .@"Op.LoadAppState" or
-            (op == .@"Op.RemoveRepository" and app.current.get() == null) or
+        // A removal of the current one looks on past any failure: the one removed is gone already.
+        const removes_current = op == .@"Op.RemoveRepository" and kept.saved == null;
+        const looks_for_one = op == .@"Op.LoadAppState" or removes_current or
             (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
-        if (looks_for_one and err.name == .@"Git.Failed" and kept.candidates.len != 0) {
+        const skips = err.name == .@"Git.Failed" or removes_current;
+        if (looks_for_one and skips and kept.candidates.len != 0) {
             kept.candidates = kept.candidates[1..];
-            return status(op, call) orelse .done;
+            return status(op, call) orelse noneOpened(op, call);
+        }
+        // After a command that happened, the status is read once more, and then the call says it
+        // is not read: what is shown is from before the command
+        // (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+        if (commandHappened(op, kept)) {
+            if (!kept.status_retried) {
+                kept.status_retried = true;
+                if (status(op, call)) |again| return again;
+            }
+            // Of the working tree shown, the model says so; one a call makes or opens isn't shown.
+            const shown = app.workTree() orelse "";
+            if (eql(call.step.?.@"Git.Status".repository, shown)) kept.status_unread = keep(op, call, err.cause);
+            return .{ .fail = kept.failure orelse .{
+                .name = .@"Git.Failed",
+                .cause = texts.statusUnread(call.keep, err.cause),
+            } };
         }
         return .{ .fail = kept.failure orelse err };
     }
@@ -324,16 +473,43 @@ fn stepFailed(
         // that changes the repository says nothing of them: it stays as it is, and the call ends as
         // they did.
         const after_commands = comptime (effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus") or
-            (effect == .@"Git.Compare" and op == .@"Op.Merge");
+            (effect == .@"Git.Compare" and readsComparisonAgain(op));
         if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
     }
+    // A removal whose folder stays, or that the saved state didn't take, changed nothing to read
+    // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+    if (op == .@"Op.RemoveRepository") return .{ .fail = err };
     // A command of a commit that fills the index failed: the index is set back before the status
     // is read. If that fails too, the call fails with the first error.
     const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
     if (!setting_back) kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
     if (effect != .@"Git.ResetIndex") if (indexSetBack(op, call)) |reset| return reset;
     return status(op, call) orelse .{ .fail = kept.failure.? };
+}
+
+/// Whether a command of a call of `op` happened before the status it reads: one ended, or failed.
+/// Loading the app's state, a diff, and waiting for a change from outside run no command.
+/// A call that was cancelled has nothing to read again.
+fn commandHappened(comptime op: M.Operation, kept: *const Kept) bool {
+    switch (op) {
+        .@"Op.LoadAppState", .@"Op.LoadDiff", .@"Op.WatchChanges" => return false,
+        else => {
+            if (kept.failure) |failure| return failure.name != .Cancelled;
+            return kept.taken != 0;
+        },
+    }
+}
+
+/// No repository opened of those a call looked for, or there was none to look for. A removal is
+/// saved with none current (ADR 0138); the start leaves the one the saved state names, which
+/// opens once its folder is back.
+fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
+    if (comptime op == .@"Op.RemoveRepository") if (!call.kept.status_read) {
+        call.kept.status_read = true;
+        return .{ .@"State.Forget" = .{ .repository = call.request.repository } };
+    };
+    return .done;
 }
 
 /// The error a call fails with after the status `after` was read: a conflict
@@ -391,21 +567,24 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
                 .allowEmpty = false,
                 .options = &.{},
             } } else null,
-            if (kept.top) |top| .{ .@"State.Open" = .{ .repository = top } } else null,
         },
         // The folder may be inside the working tree: git says where its top is.
-        .@"Op.AddLocalRepository" => &.{
-            .{ .@"Git.TopLevel" = .{ .path = r.path } },
-            if (kept.top) |top| .{ .@"State.Open" = .{ .repository = top } } else null,
-        },
-        .@"Op.CloneRepository" => &.{ .{ .@"Git.Clone" = r }, .{ .@"State.Open" = .{ .repository = r.path } } },
-        .@"Op.SwitchRepository", .@"Op.SwitchWorktree" => &.{.{ .@"State.Open" = r }},
+        .@"Op.AddLocalRepository" => &.{.{ .@"Git.TopLevel" = .{ .path = r.path } }},
+        .@"Op.CloneRepository" => &.{.{ .@"Git.Clone" = r }},
+        // The status of what opens is read first, and the saved state names it once it was (ADR 0138).
+        .@"Op.SwitchRepository", .@"Op.SwitchWorktree" => &.{},
         // The folder goes to the trash first: one that stays keeps the repository in the list
         // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
         .@"Op.RemoveRepository" => &.{
             off,
             if (r.moveToTrash) .{ .@"Folder.Trash" = .{ .path = r.repository } } else null,
-            .{ .@"State.Forget" = .{ .repository = r.repository, .current = r.current } },
+            // Another than the current one is forgotten at once; the current one once it is known
+            // which opens in its place (ADR 0138).
+            if (kept.saved) |open| .{ .@"State.Forget" = .{
+                .repository = r.repository,
+                .current = open.repository,
+                .worktree = open.worktree,
+            } } else null,
         },
         .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = r }},
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
@@ -445,6 +624,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         // ---- the working tree and commits ----
         .@"Op.LoadDiff" => &.{.{ .@"Git.Diff" = r }},
         .@"Op.RefreshStatus" => &.{},
+        .@"Op.WatchChanges" => &.{.@"Folder.Watch"},
         .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
         .@"Op.LoadHistory" => &.{.{ .@"Git.Log" = r }},
         // The index is set back to the last commit, the files are added to it, and the lines of
@@ -576,34 +756,10 @@ fn fold(
                 if (saved.current == null or !eql(saved.current.?, path)) openOrOwn(app, op, call, &candidates, path);
             }
             kept.candidates = candidates.items;
+            kept.saved = savedOpen(app, op, call, saved.current);
         },
         .@"Git.Identity" => app.identity.setMaybe(app.gpa, result.identity),
         .@"Git.TopLevel", .@"Git.Init" => kept.top = keep(op, call, result.path),
-        .@"State.Forget" => if (op == .@"Op.RemoveRepository") {
-            // The repository the request named is read first. If the current one was removed, none
-            // is current until one opens, and the others follow in their order.
-            const removed: t.RemoveRepositoryRequest = call.request;
-            const was_current = if (app.current.get()) |current| eql(current, removed.repository) else false;
-            repositoryRemoved(app, removed.repository);
-            var candidates: std.ArrayList(t.OpenRepository) = .empty;
-            if (removed.current) |next_one| {
-                // The current one stays as it is open; another opens with the worktree it had open.
-                if (was_current) {
-                    openOrOwn(app, op, call, &candidates, next_one);
-                } else must(candidates.append(call.keep, .{
-                    .repository = next_one,
-                    .worktree = if (app.worktree.get()) |open| keep(op, call, open) else null,
-                }));
-            }
-            if (was_current) {
-                app.setCurrent(null, null);
-                for (app.repositoryList()) |known| {
-                    const next_one = removed.current == null or !eql(removed.current.?, known);
-                    if (next_one) openOrOwn(app, op, call, &candidates, known);
-                }
-            }
-            kept.candidates = candidates.items;
-        },
         .@"State.Rename" => if (op == .@"Op.SetRepositoryAlias") {
             setAlias(app, call.request.repository, call.request.alias);
         },
@@ -626,6 +782,14 @@ fn fold(
     }
 }
 
+/// What the saved state names as the current working tree, once it names `current` as the current
+/// repository: that one with the worktree the model knows it keeps open; null for none.
+fn savedOpen(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), current: ?[]const u8) ?t.OpenRepository {
+    const repository = current orelse return null;
+    const worktree = app.openWorktreeOf(repository);
+    return .{ .repository = keep(op, call, repository), .worktree = if (worktree) |w| keep(op, call, w) else null };
+}
+
 /// Adds to `candidates` the repository `repository` with the worktree it had open, if any, and then
 /// with its own folder, which opens if that worktree is gone.
 fn openOrOwn(
@@ -645,17 +809,10 @@ fn openOrOwn(
 /// The status that ends a call. An operation that makes a repository
 /// current makes it so first, unless a command of it failed.
 fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
-    const read = call.step.?.@"Git.Status".repository;
-    if (call.kept.failure == null) switch (op) {
-        // The candidate read is the first left.
-        .@"Op.LoadAppState", .@"Op.RemoveRepository" => opened(app, call.kept.candidates[0], false),
-        .@"Op.SwitchRepository" => opened(app, call.kept.candidates[0], true),
-        .@"Op.SwitchWorktree" => opened(app, call.request, true),
-        .@"Op.CreateRepository",
-        .@"Op.AddLocalRepository",
-        .@"Op.CloneRepository",
-        => opened(app, .{ .repository = read }, true),
-        else => {},
+    // The candidate read is the first left.
+    if (call.kept.failure == null) if (opening(op, call, s)) |open| {
+        const add = op != .@"Op.LoadAppState" and op != .@"Op.RemoveRepository";
+        opened(app, open, add);
     };
     app.takeStatus(s);
 }
@@ -816,7 +973,8 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
     app.history.total = page.total;
 }
 
-/// The comparison with `branch` arrived, of `Op.LoadCompare` or read again after a merge. It is
+/// The comparison with `branch` arrived, of `Op.LoadCompare` or read again after a call that can
+/// have changed its commits. It is
 /// shown if it is the comparison asked for last: clearing it, switching to another repository and
 /// back, or to another branch, leaves none asked for
 /// (docs/adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md).
@@ -895,11 +1053,12 @@ fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
 
 /// The diff of a change the next commit includes some lines of was read again: each changed
 /// line keeps whether it is included, and one that is new to it takes what the file's lines were
-/// before any was picked. A diff without lines includes the file whole
+/// before any was picked. A diff without lines, or with a line that is not UTF-8, includes the file
+/// whole
 /// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
 fn linesReadAgain(app: *App, path: []const u8, diff: t.LoadedDiff) void {
     const file = app.partialOf(path) orelse return;
-    if (diff.content != .text or diff.hunks.len == 0) return app.setPartial(path, null);
+    if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
     var arena: std.heap.ArenaAllocator = .init(app.gpa);
     defer arena.deinit();
     const picks = lines.rekeyed(arena.allocator(), file, diff.hunks);

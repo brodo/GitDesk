@@ -1,7 +1,8 @@
 # A shell asks for a fresh status with an action
 
-GitDesk has no file watcher. A shell tells the core that the app became active again by sending
-the global action `app.activated`, which starts `Op.RefreshStatus`.
+A shell tells the core that the app became active again by sending the global action
+`app.activated`, which starts `Op.RefreshStatus`. The executors also watch the working tree
+([ADR 0136](0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
 
 - **`Op.RefreshStatus` is a concurrent operation with an executor.** Its subject is the current
   repository ([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)),
@@ -34,7 +35,7 @@ the global action `app.activated`, which starts `Op.RefreshStatus`.
 
 ## Consequences
 
-- While a dialog is open, a change from outside shows once the dialog is closed and the app
-  becomes active again, or after the next operation.
-- A file watcher, when there is one, posts a `status` notification from inside the core and
-  needs none of this; the action stays for shells on platforms without one.
+- While a dialog is open, the action is not offered; the wait for changes from outside reads
+  the status all the same (ADR 0136).
+- The watcher of the executors reaches the core through a task, not a `status` notification:
+  the C ABI hands a project no host to post one with.

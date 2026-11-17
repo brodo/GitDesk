@@ -92,6 +92,12 @@ test "a repository that is gone stays in the list, and the next one that opens i
     try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
     try expectEqualStrings(demo, (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
+    // The saved state names the one that opened, which the next start tries first (ADR 0138).
+    const saved_open = try j.step(.@"Op.LoadAppState", .@"State.Open");
+    try expectEqualStrings(demo, saved_open.repository);
+    try expectEqual(null, saved_open.worktree);
+    try expectEqual(null, j.app.current.get()); // none until it is saved
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Open" = {} });
     try j.expectView(.ChangesView);
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(2, j.app.repositoryList().len);
@@ -215,13 +221,14 @@ test "creating the first repository opens its changes" {
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Add" = {} });
     try expectEqualStrings("Initial commit", (try j.step(.@"Op.CreateRepository", .@"Git.Commit")).summary);
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Commit" = {} });
-    try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"State.Open")).repository);
-    try j.answer(.@"Op.CreateRepository", .{ .@"State.Open" = {} });
+    // Its status is read, and the saved state names it once that worked (ADR 0138).
     try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"Git.Status")).repository);
     const created = j.status(.{ .repository = "/r/notes", .remote = false, .changes = &.{}, .published = &.{} });
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Status" = created });
+    try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"State.Open")).repository);
+    try j.answer(.@"Op.CreateRepository", .{ .@"State.Open" = {} });
     try j.expectSteps(&.{
-        .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"State.Open", .@"Git.Status",
+        .@"Git.Init", .@"File.Write", .@"Git.Add", .@"Git.Commit", .@"Git.Status", .@"State.Open",
     });
 
     try j.expectStack(&.{.ChangesView});
@@ -298,11 +305,11 @@ test "removing the current repository shows the next one with its status" {
     // git says where the top of the working tree around the folder is.
     try expectEqualStrings("/r/other/src", (try j.step(.@"Op.AddLocalRepository", .@"Git.TopLevel")).path);
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/other" } });
-    try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"State.Open")).repository);
-    try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"Git.Status")).repository);
     const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
     try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.AddLocalRepository", .@"State.Open")).repository);
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
     try expectEqualStrings("/r/other", j.app.current.get().?);
 
     j.asked.clearRetainingCapacity();
@@ -322,14 +329,16 @@ test "removing the current repository shows the next one with its status" {
     try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog });
     j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
     try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
+    // The next one is read, and the saved state forgets the one removed with it as current
+    // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    try expectEqualStrings(demo, (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
+    const next = j.status(.{ .branch = "trunk", .branches = &.{"trunk"}, .published = &.{"trunk"} });
+    try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = next });
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/other", forget.repository);
     try expectEqualStrings(demo, forget.current.?);
+    try expectEqualStrings("/r/other", j.app.current.get().?); // until the saved state forgot it
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
-    try expectEqualStrings(demo, (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
-
-    const next = j.status(.{ .branch = "trunk", .branches = &.{"trunk"}, .published = &.{"trunk"} });
-    try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = next });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(1, j.app.repositoryList().len);
@@ -348,19 +357,44 @@ test "removing the current repository skips one whose folder is gone" {
 
     j.send(.@"repository.remove.open", {});
     j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
-    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
-    try expectEqualStrings(demo, forget.repository);
-    try expectEqualStrings("/r/gone", forget.current.?);
-    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
-    try expectEqual(null, j.app.current.get()); // none is current until one opens
     try expectEqualStrings("/r/gone", (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
     try j.fail(.@"Op.RemoveRepository", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
     const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
     try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = other });
+    // The saved state names the one that opened as current, not the one that is gone
+    // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings(demo, forget.repository);
+    try expectEqualStrings("/r/other", forget.current.?);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/other", j.app.current.get().?);
     try expectEqual(2, j.app.repositoryList().len); // the one that is gone stays in the list
+}
+
+test "a removal after which no repository opens saves none as current" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ demo, "/r/gone" };
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
+
+    j.asked.clearRetainingCapacity();
+    j.send(.@"repository.remove.open", {});
+    j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
+    try j.fail(.@"Op.RemoveRepository", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
+    const none = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings(demo, none.repository);
+    try expectEqual(null, none.current);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try j.expectSteps(&.{ .@"Git.Status", .@"State.Forget" });
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, j.app.current.get());
+    try expectEqual(1, j.app.repositoryList().len);
 }
 
 test "removing a repository that is not the current one leaves the current one" {

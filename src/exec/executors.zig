@@ -32,6 +32,7 @@ pub const stash = @import("stash.zig");
 pub const tags = @import("tags.zig");
 pub const worktrees = @import("worktrees.zig");
 pub const rewrite = @import("rewrite.zig");
+pub const watcher = @import("watcher.zig");
 
 pub const M = gitdesk.M;
 pub const t = gitdesk.types;
@@ -107,6 +108,8 @@ pub const routed = [_]M.Effect{
     .@"Git.Fetch",
     .@"Git.Pull",
     .@"Git.Push",
+    // Changes from outside.
+    .@"Folder.Watch",
 };
 
 pub const Options = struct {
@@ -119,13 +122,15 @@ pub const Options = struct {
 };
 
 /// What the executors share: git and what it runs with, the environment of
-/// git in each repository, the app's saved state and the number of the last
-/// status snapshot. It is the implementation of every effect of `routed`.
+/// git in each repository, the app's saved state, the number of the last
+/// status snapshot and the watcher of the working tree last read. It is the
+/// implementation of every effect of `routed`.
 pub const Executors = struct {
     gpa: Allocator,
     git: git.Git,
     environments: git.Environments,
     store: store.Store,
+    watcher: watcher.Watcher,
     /// The number of the last status snapshot. A snapshot is numbered when
     /// its read begins: one read beside a call that changes the repository
     /// may see it half done, and that call's own snapshot, read after its
@@ -143,12 +148,14 @@ pub const Executors = struct {
             .git = inherited,
             .environments = .init(gpa, &x.git),
             .store = try .init(gpa, options.state_dir),
+            .watcher = .init(gpa),
             .routes = Host.routesOf(&routed, x),
         };
         return x;
     }
 
     pub fn destroy(x: *Executors) void {
+        x.watcher.deinit();
         x.store.deinit();
         x.environments.deinit();
         x.git.deinit();
@@ -185,7 +192,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"State.Read" => repositories.readState(work),
         .@"State.Welcomed" => s.update(io, store.welcomed, .{}),
         .@"State.Open" => s.update(io, store.open, .{request}),
-        .@"State.Forget" => s.update(io, store.forget, .{ request.repository, request.current }),
+        .@"State.Forget" => s.update(io, store.forget, .{request}),
         .@"State.Rename" => s.update(io, store.rename, .{request}),
         .@"State.ShowDiffs" => s.update(io, store.showDiffs, .{request}),
         .@"State.Settings" => s.update(io, store.saveSettings, .{request}),
@@ -238,6 +245,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Fetch" => remote.fetch(work, request),
         .@"Git.Pull" => remote.pull(work, request),
         .@"Git.Push" => remote.push(work, request),
+        .@"Folder.Watch" => work.x.watcher.wait(work),
         else => @compileError("no executor is written for " ++ @tagName(effect) ++ "; it is not in `routed`"),
     };
 }
@@ -315,4 +323,5 @@ test {
     _ = tags;
     _ = worktrees;
     _ = rewrite;
+    _ = watcher;
 }

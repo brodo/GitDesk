@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>GitDesk</string>
+    <key>CFBundleIconFile</key>
+    <string>GitDesk</string>
     <key>CFBundleIdentifier</key>
     <string>org.gitdesk.GitDesk</string>
     <key>CFBundleName</key>
