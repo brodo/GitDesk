@@ -9,7 +9,14 @@
 # the toolbar's worktree button, the list of worktrees, switching to one and back, a worktree's
 # menu, adding one with the dialog and removing it; then one that compares the current branch
 # with another in the history, its tabs, a commit of the comparison, the strategies of the merge,
-# and the merge; then a fourth with the menu bar's shortcuts,
+# and the merge; then one that turns a confirmation off with its box "Do not show this message
+# again" and on again in the settings, which also change what a branch switch does, and one that
+# finds the settings kept; then one that creates a repository with a .gitignore and a license and
+# removes it, its folder moved to the Trash (which leaves one folder gitdesk-smoke-trash-<random>
+# in the Trash of the user per run); then one with the repository settings: publishing without a
+# remote, the URL of the remote, the ignored files and a local identity; then one that deletes one
+# of a commit's two tags from its menu, and finds the Branch menu's Update from main; then a
+# session with the menu bar's shortcuts,
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
 # new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
@@ -365,6 +372,202 @@ GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git merge-base --is-ancestor topic main
 test "$(git log -1 --format=%p main | wc -w | tr -d ' ')" = 2
 git branch -q -d topic
+
+# ---- the settings and a confirmation's box ----
+# Discarding a file's changes asks; with "Do not show this message again" ticked, it asks no more,
+# and the state keeps that. The settings turn the prompt on again, and change what a branch switch
+# does with the changes.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+run echo changed >> $tmp/repo/numbers.txt
+activate
+rows changes.files 2
+rightclick file:numbers.txt
+pick menu.discard
+expect dialog.title Discard Changes
+expect dialog.dontShowAgain Do not show this message again
+state dialog.dontShowAgain off
+click dialog.dontShowAgain
+state dialog.dontShowAgain on
+snapshot $tmp/14a-dont-show-again
+# A click the script posts on a button with a destructive action may do nothing, so the script
+# sends what the button sends.
+send dialog.submit
+rows changes.files 1
+gone dialog.title
+run grep -Eq '"discardingChanges": ?false' $tmp/state/state.json
+run echo changed >> $tmp/repo/numbers.txt
+activate
+rows changes.files 2
+rightclick file:numbers.txt
+pick menu.discard
+rows changes.files 1
+gone dialog.title
+key cmd+,
+expect dialog.title Settings
+expect field:name Ada Lovelace
+expect field:discardingChanges Discarding changes
+state field:discardingChanges off
+state field:removingRepositories on
+state field:branchSwitchBehavior:0 on
+click field:discardingChanges
+state field:discardingChanges on
+click field:branchSwitchBehavior:1
+state field:branchSwitchBehavior:1 on
+state field:branchSwitchBehavior:0 off
+snapshot $tmp/14b-settings
+click dialog.submit
+gone dialog.title
+run grep -Eq '"discardingChanges": ?true' $tmp/state/state.json
+run grep -Eq '"branchSwitchBehavior": ?"bring"' $tmp/state/state.json
+run echo changed >> $tmp/repo/numbers.txt
+activate
+rows changes.files 2
+rightclick file:numbers.txt
+pick menu.discard
+expect dialog.title Discard Changes
+state dialog.dontShowAgain off
+click dialog.cancel
+gone dialog.title
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+git checkout -q -- numbers.txt
+# The next start keeps the settings; the branch switch asks again.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+key cmd+,
+expect dialog.title Settings
+state field:branchSwitchBehavior:1 on
+state field:discardingChanges on
+click field:branchSwitchBehavior:0
+state field:branchSwitchBehavior:0 on
+click dialog.submit
+gone dialog.title
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+grep -Eq '"branchSwitchBehavior": ?"ask"' "$tmp/state/state.json"
+
+# ---- a new repository, and removing it to the Trash ----
+# A repository made with a .gitignore and a license, in a folder of the test's own, which is then
+# removed and moved to the Trash. The folder lands in the Trash of the user who runs the test:
+# its name says where it came from.
+trash="gitdesk-smoke-trash-$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+send repository.create.open
+expect dialog.title Create a New Repository
+type field:name $trash
+type field:path $tmp
+options field:gitIgnore 6
+choose field:gitIgnore Zig
+expect field:gitIgnore Zig
+choose field:license MIT License
+expect field:license MIT License
+expect field:license.error Enter the year the license names
+type field:year 2026
+gone field:license.error
+wait dialog.submit
+snapshot $tmp/14c-create
+click dialog.submit
+gone dialog.title
+rows changes.files 0
+expect toolbar.branch main
+run grep -qx zig-out/ $tmp/$trash/.gitignore
+run grep -q 'MIT License' $tmp/$trash/LICENSE
+run grep -q '2026 Ada Lovelace' $tmp/$trash/LICENSE
+run git -C $tmp/$trash ls-files --error-unmatch .gitignore LICENSE > /dev/null
+run test "\$(git -C $tmp/$trash rev-list --count HEAD)" = 1
+run test -z "\$(git -C $tmp/$trash status --porcelain)"
+menubar menubar.repository.remove.open
+expect dialog.title Remove
+expect dialog.box Also move this repository to the Trash
+expect dialog.dontShowAgain Do not show this message again
+click dialog.box
+state dialog.box on
+snapshot $tmp/14d-remove
+# The button's own click: a click the script posts on a destructive button may do nothing.
+press dialog.submit
+gone dialog.title
+run test ! -e $tmp/$trash
+rows changes.files 1
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test ! -e "$tmp/$trash"
+test "$(git status --porcelain)" = "?? new.txt"
+
+# ---- the repository settings ----
+# Without a remote, the remote's button opens them to publish the branch; with one, they show its
+# URL, write the ignored files to .gitignore and set the repository's own identity.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click toolbar.remote
+expect dialog.title Repository Settings
+expect dialog.explanation This repository has no remote
+expect dialog.submit Save and Publish Branch
+snapshot $tmp/14e-publish
+click dialog.cancel
+gone dialog.title
+run git -C $tmp/repo remote add origin $tmp/elsewhere.git
+activate
+menubar menubar.repository.settings.open
+expect dialog.title Repository Settings
+expect field:remoteUrl $tmp/elsewhere.git
+expect dialog.submit Save
+state field:gitConfig:0 on
+type field:ignored *.log
+click field:gitConfig:1
+state field:gitConfig:1 on
+type field:name Local Name
+type field:email local@example.com
+wait dialog.submit
+snapshot $tmp/14f-repository-settings
+click dialog.submit
+gone dialog.title
+rows changes.files 2
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(cat .gitignore)" = "*.log"
+test "$(git config --local user.name)" = "Local Name"
+test "$(git config --local user.email)" = "local@example.com"
+test "$(git remote get-url origin)" = "$tmp/elsewhere.git"
+rm .gitignore
+git config --local --unset user.name
+git config --local --unset user.email
+git remote remove origin
+
+# ---- a commit with two tags ----
+# Its menu deletes one of them; the Branch menu words the update from the default branch.
+git tag v0.1
+git tag v0.2
+head="$(git rev-parse HEAD)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+menubartitle menubar.branch.updateFromDefault Update from main
+click tab.history
+wait history.count
+rightclick commit:$head
+item menu.deleteTag Delete Tags v0.1 and v0.2
+item menu.deleteTag:v0.1 Delete Tag v0.1
+item menu.deleteTag:v0.2 Delete Tag v0.2
+pick menu.deleteTag:v0.2
+expect dialog.message v0.2
+snapshot $tmp/14g-delete-tag
+send dialog.submit
+gone dialog.title
+rightclick commit:$head
+item menu.deleteTag Delete Tag v0.1
+closemenu
+click tab.changes
+wait changes.filesLabel
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git tag -l)" = "v0.1"
+git tag -d v0.1 > /dev/null
 
 # ---- dialogs, menus, the toolbar and activity ----
 # A branch whose change of a line conflicts with one on main, for a merge that stops.

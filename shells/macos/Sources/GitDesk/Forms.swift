@@ -2,7 +2,10 @@
 // draws: the label of each field is the form's (`gd_<Form>_label`), and so are its value, its
 // error and its hint. A text field sends each keystroke as an edit; a field that holds a path
 // has a button that picks a folder with the platform's panel, and sends it as an edit; a field
-// whose values the model offers is a combo box, which sends a choice picked as an edit too.
+// whose values the model offers is a combo box, which sends a choice picked as an edit too. A
+// flag is a checkbox, a text of several lines a text view, and an enum a popup or radio buttons,
+// each case worded by its `text`. Fields that belong together are a group, and a line parts the
+// groups of a long form; the header has no words for a group, so a group has no title.
 
 import AppKit
 import CGitDesk
@@ -123,6 +126,76 @@ enum FormFields {
                 error.isHidden = error.stringValue.isEmpty
             })
         }
+
+        /// A text of several lines.
+        func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
+                   value: KeyPath<Fields, UnsafePointer<CChar>?>,
+                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) -> Row {
+            let (id, core) = (self.id, self.core)
+            let input = FormTextView(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
+            input.text.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            input.view.height(112)
+            return row(name, field, control: input.view, show: { shown, current in
+                let fields = self.fields(shown.event.c)?.pointee
+                input.show(fields.flatMap { optional($0[keyPath: has], $0[keyPath: value]) } ?? "", current: current)
+            })
+        }
+
+        /// An enum, each case worded by `title`, the header's `gd_<Enum>_text`, in their order: a
+        /// popup, or a radio button per case. A popup is `field:<name>`, a radio button
+        /// `field:<name>:<the case's raw value>`.
+        func choice<Case: RawRepresentable & Equatable>(
+            _ name: String, _ field: Field, title: (Case) -> UnsafePointer<CChar>?, radios: Bool = false,
+            has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, Case>,
+            edit: @escaping (OpaquePointer?, UInt64, Case) -> Void
+        ) -> Row where Case.RawValue == UInt32 {
+            let (id, core) = (self.id, self.core)
+            // The cases are the values from 0 that the header words; it words no other value.
+            var cases: [Case] = []
+            while let next = Case(rawValue: UInt32(cases.count)), title(next) != nil { cases.append(next) }
+            let picked: (Int) -> Void = { index in
+                guard index >= 0, index < cases.count else { return }
+                core.edit(id, cases[index], edit)
+            }
+            let control: NSView
+            let select: (Int?) -> Void
+            if radios {
+                let buttons = cases.enumerated().map { index, choice in
+                    RadioButton(title: GitDesk.text(title(choice)), identifier: "field:\(name):\(choice.rawValue)") {
+                        picked(index)
+                    }
+                }
+                control = column(buttons, spacing: 6)
+                select = { index in
+                    for (at, radio) in buttons.enumerated() { radio.state = at == index ? .on : .off }
+                }
+            } else {
+                let popup = PopupButton(titles: cases.map { GitDesk.text(title($0)) }, identifier: "field:\(name)")
+                popup.picked = { picked(popup.indexOfSelectedItem) }
+                popup.controlSize = .large
+                popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+                control = popup
+                select = { index in popup.selectItem(at: index ?? -1) }
+            }
+            return row(name, field, control: control, show: { shown, current in
+                guard current, let fields = self.fields(shown.event.c)?.pointee else { return }
+                select(fields[keyPath: has] != 0 ? cases.firstIndex(of: fields[keyPath: value]) : nil)
+            })
+        }
+    }
+
+    /// Rows that belong together, closer to each other than to the rest of the form.
+    static func group(_ rows: [Row], spacing: CGFloat = 6) -> Row {
+        Row(view: column(rows.map(\.view), spacing: spacing), render: { shown, current in
+            for row in rows { row.render(shown, current: current) }
+        }, attach: { window in
+            for row in rows { row.attach(to: window) }
+        })
+    }
+
+    /// A line between two groups of a form.
+    static func divider() -> Row {
+        Row(view: separator(vertical: false), render: { _, _ in })
     }
 
     /// The rows of the fields of `form`, in the order of its fields type.
@@ -141,6 +214,12 @@ enum FormFields {
                        value: \.description, edit: gd_edit_CreateRepositoryDialog_description),
                 f.flag("readme", GD_CreateRepositoryDialog_readme, has: \.has_readme, value: \.readme,
                        edit: gd_edit_CreateRepositoryDialog_readme),
+                f.choice("gitIgnore", GD_CreateRepositoryDialog_gitIgnore, title: gd_GitIgnore_text,
+                         has: \.has_gitIgnore, value: \.gitIgnore, edit: gd_edit_CreateRepositoryDialog_gitIgnore),
+                f.choice("license", GD_CreateRepositoryDialog_license, title: gd_License_text,
+                         has: \.has_license, value: \.license, edit: gd_edit_CreateRepositoryDialog_license),
+                f.text("year", GD_CreateRepositoryDialog_year, has: \.has_year, value: \.year,
+                       edit: gd_edit_CreateRepositoryDialog_year),
             ]
         case GD_FORM_AddLocalRepositoryDialog:
             let f = Form(id: form, core: core, label: gd_AddLocalRepositoryDialog_label,
@@ -162,8 +241,19 @@ enum FormFields {
             let f = Form(id: form, core: core, label: gd_RepositorySettingsDialog_label,
                          error: gd_RepositorySettingsDialog_error, hint: gd_RepositorySettingsDialog_hint,
                          fields: gd_form_RepositorySettingsDialog)
-            return [f.text("remoteUrl", GD_RepositorySettingsDialog_remoteUrl, has: \.has_remoteUrl,
-                           value: \.remoteUrl, edit: gd_edit_RepositorySettingsDialog_remoteUrl)]
+            return [
+                f.text("remoteUrl", GD_RepositorySettingsDialog_remoteUrl, has: \.has_remoteUrl,
+                       value: \.remoteUrl, edit: gd_edit_RepositorySettingsDialog_remoteUrl),
+                f.lines("ignored", GD_RepositorySettingsDialog_ignored, has: \.has_ignored, value: \.ignored,
+                        edit: gd_edit_RepositorySettingsDialog_ignored),
+                f.choice("gitConfig", GD_RepositorySettingsDialog_gitConfig, title: gd_GitConfigScope_text,
+                         radios: true, has: \.has_gitConfig, value: \.gitConfig,
+                         edit: gd_edit_RepositorySettingsDialog_gitConfig),
+                f.text("name", GD_RepositorySettingsDialog_name, has: \.has_name, value: \.name,
+                       edit: gd_edit_RepositorySettingsDialog_name),
+                f.text("email", GD_RepositorySettingsDialog_email, has: \.has_email, value: \.email,
+                       edit: gd_edit_RepositorySettingsDialog_email),
+            ]
         case GD_FORM_CreateAliasDialog:
             let f = Form(id: form, core: core, label: gd_CreateAliasDialog_label, error: gd_CreateAliasDialog_error,
                          hint: gd_CreateAliasDialog_hint, fields: gd_form_CreateAliasDialog)
@@ -204,11 +294,44 @@ enum FormFields {
         case GD_FORM_AppSettingsDialog:
             let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,
                          hint: gd_AppSettingsDialog_hint, fields: gd_form_AppSettingsDialog)
+            // The identity of git's global config, a box per prompt, and what a branch switch does
+            // with the changes.
+            let prompts = [
+                f.flag("removingRepositories", GD_AppSettingsDialog_removingRepositories,
+                       has: \.has_removingRepositories, value: \.removingRepositories,
+                       edit: gd_edit_AppSettingsDialog_removingRepositories),
+                f.flag("discardingChanges", GD_AppSettingsDialog_discardingChanges, has: \.has_discardingChanges,
+                       value: \.discardingChanges, edit: gd_edit_AppSettingsDialog_discardingChanges),
+                f.flag("discardingChangesPermanently", GD_AppSettingsDialog_discardingChangesPermanently,
+                       has: \.has_discardingChangesPermanently, value: \.discardingChangesPermanently,
+                       edit: gd_edit_AppSettingsDialog_discardingChangesPermanently),
+                f.flag("discardingStash", GD_AppSettingsDialog_discardingStash, has: \.has_discardingStash,
+                       value: \.discardingStash, edit: gd_edit_AppSettingsDialog_discardingStash),
+                f.flag("checkingOutCommit", GD_AppSettingsDialog_checkingOutCommit, has: \.has_checkingOutCommit,
+                       value: \.checkingOutCommit, edit: gd_edit_AppSettingsDialog_checkingOutCommit),
+                f.flag("forcePushing", GD_AppSettingsDialog_forcePushing, has: \.has_forcePushing,
+                       value: \.forcePushing, edit: gd_edit_AppSettingsDialog_forcePushing),
+                f.flag("undoCommit", GD_AppSettingsDialog_undoCommit, has: \.has_undoCommit, value: \.undoCommit,
+                       edit: gd_edit_AppSettingsDialog_undoCommit),
+                f.flag("removingWorktrees", GD_AppSettingsDialog_removingWorktrees, has: \.has_removingWorktrees,
+                       value: \.removingWorktrees, edit: gd_edit_AppSettingsDialog_removingWorktrees),
+                f.flag("committingHiddenChanges", GD_AppSettingsDialog_committingHiddenChanges,
+                       has: \.has_committingHiddenChanges, value: \.committingHiddenChanges,
+                       edit: gd_edit_AppSettingsDialog_committingHiddenChanges),
+            ]
             return [
-                f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,
-                       edit: gd_edit_AppSettingsDialog_name),
-                f.text("email", GD_AppSettingsDialog_email, has: \.has_email, value: \.email,
-                       edit: gd_edit_AppSettingsDialog_email),
+                group([
+                    f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,
+                           edit: gd_edit_AppSettingsDialog_name),
+                    f.text("email", GD_AppSettingsDialog_email, has: \.has_email, value: \.email,
+                           edit: gd_edit_AppSettingsDialog_email),
+                ], spacing: 12),
+                divider(),
+                group(prompts),
+                divider(),
+                f.choice("branchSwitchBehavior", GD_AppSettingsDialog_branchSwitchBehavior,
+                         title: gd_BranchSwitchBehavior_text, radios: true, has: \.has_branchSwitchBehavior,
+                         value: \.branchSwitchBehavior, edit: gd_edit_AppSettingsDialog_branchSwitchBehavior),
             ]
         default:
             return []
@@ -253,6 +376,42 @@ final class FormCombo: NSObject, NSComboBoxDelegate {
     func show(_ value: String, current: Bool) {
         guard current, value != box.stringValue else { return }
         box.stringValue = value
+    }
+}
+
+/// A radio button of a form the core holds: a click reports the case it stands for, and the next
+/// event says which button is on.
+final class RadioButton: NSButton {
+    private var picked: () -> Void = {}
+
+    convenience init(title: String, identifier: String, picked: @escaping () -> Void) {
+        self.init(radioButtonWithTitle: title, target: nil, action: nil)
+        self.picked = picked
+        target = self
+        action = #selector(clicked)
+        setAccessibilityIdentifier(identifier)
+    }
+
+    @objc private func clicked() {
+        picked()
+    }
+}
+
+/// A popup of a form the core holds: a choice reports its index, and the next event says which
+/// item is selected.
+final class PopupButton: NSPopUpButton {
+    var picked: () -> Void = {}
+
+    convenience init(titles: [String], identifier: String) {
+        self.init(frame: .zero, pullsDown: false)
+        addItems(withTitles: titles)
+        target = self
+        action = #selector(chose)
+        setAccessibilityIdentifier(identifier)
+    }
+
+    @objc private func chose() {
+        picked()
     }
 }
 

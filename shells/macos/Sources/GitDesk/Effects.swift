@@ -1,4 +1,5 @@
-// The shell effects: what the core asks the platform to do. An effect this shell doesn't
+// The shell effects: what the core asks the platform to do, such as opening a file, copying a
+// text or moving a removed repository's folder to the Trash. An effect this shell doesn't
 // implement fails; none is left without an answer. A failure is an error of the machine and
 // what the platform said, if anything: the core words it (ADR 0065).
 
@@ -24,7 +25,25 @@ enum Effects {
             return core.finish(effect, failure: copied ? nil : Failure(error: GD_ERROR_Shell_Refused),
                                gd_resolve_Clipboard_Copy)
         }
+        if let folder = gd_effect_Folder_Trash(effect.c)?.pointee {
+            return trash(text(folder.path)) { core.finish(effect, failure: $0, gd_resolve_Folder_Trash) }
+        }
         core.fail(effect, Failure(error: GD_ERROR_Shell_Unsupported))
+    }
+
+    /// Moves the folder at `path` to the Trash, and calls `done` on the main thread with why it
+    /// couldn't, or nil.
+    private static func trash(_ path: String, _ done: @escaping (Failure?) -> Void) {
+        guard FileManager.default.fileExists(atPath: path) else { return done(Failure(error: GD_ERROR_Path_Missing)) }
+        DispatchQueue.global(qos: .userInitiated).async {
+            var failure: Failure?
+            do {
+                try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+            } catch {
+                failure = Failure(error: GD_ERROR_Shell_Refused, said: error.localizedDescription)
+            }
+            DispatchQueue.main.async { done(failure) }
+        }
     }
 
     /// Opens what `request` names, and calls `done` on the main thread with why it couldn't, or nil.

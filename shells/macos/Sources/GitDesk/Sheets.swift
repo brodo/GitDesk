@@ -170,10 +170,13 @@ class DialogFrame: NSObject, Sheet {
 
 /// A confirmation: `ConfirmModel`, and the two that carry a choice with their submit, the
 /// changes of `SwitchBranchModel` and the box of `DeleteBranchModel`. The box of
-/// `RemoveRepositoryDialog` names the Trash, a word of the platform (ADR 0075).
+/// `RemoveRepositoryDialog` that moves the folder names the Trash, a word of the platform
+/// (ADR 0122). A confirmation that a setting turns off has the box "Do not show this message
+/// again", which the core keeps (ADR 0119).
 final class ConfirmSheet: DialogFrame {
     private let choices: NSStackView
     private let box: NSButton
+    private let dontShowAgain: CheckBox
     /// The changes each choice stands for, in the order of the model.
     private var cases: [gd_LeaveOrBring] = []
     private var chosen = 0
@@ -185,9 +188,12 @@ final class ConfirmSheet: DialogFrame {
         let choices = column([], spacing: 4)
         let box = NSButton(checkboxWithTitle: "", target: nil, action: nil)
         box.setAccessibilityIdentifier("dialog.box")
+        let dontShowAgain = CheckBox(title: "", identifier: "dialog.dontShowAgain")
+        dontShowAgain.toggled = { _ in core.send(gd_send_prompt_dontShowAgain_toggle) }
         self.choices = choices
         self.box = box
-        super.init(core: core, body: [choices, box])
+        self.dontShowAgain = dontShowAgain
+        super.init(core: core, body: [choices, column([box, dontShowAgain], spacing: 6)])
     }
 
     override func render(_ shown: Shown) {
@@ -196,6 +202,7 @@ final class ConfirmSheet: DialogFrame {
         var notice: gd_Notice?
         choices.isHidden = true
         boxShown = false
+        dontShowAgain.isHidden = true
         if let model = gd_shown_SwitchBranchDialog(event)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = .switchBranch
@@ -210,10 +217,17 @@ final class ConfirmSheet: DialogFrame {
             submits = shown.can(GD_ACTION_repository_remove_submit) ? .removeRepository : .confirm
             boxShown = submits == .removeRepository
             box.title = "Also move this repository to the Trash"
+            if let offer = optional(model.has_dontShowAgain, model.dontShowAgain),
+               shown.can(GD_ACTION_prompt_dontShowAgain_toggle) {
+                dontShowAgain.isHidden = false
+                dontShowAgain.title = text(offer.text)
+                dontShowAgain.state = offer.checked != 0 ? .on : .off
+            }
         } else {
             return
         }
         box.isHidden = !boxShown
+        box.superview?.isHidden = box.isHidden && dontShowAgain.isHidden
         let canSubmit = switch submits {
         case .confirm: shown.can(GD_ACTION_dialog_submit)
         case .switchBranch: shown.can(GD_ACTION_branch_switch_submit)

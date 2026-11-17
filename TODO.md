@@ -191,18 +191,14 @@ below them.
   Any other view is a sheet that can only be closed. It lists the views of each kind of view
   model ("Library friction"). It draws neither `ChangesModel.branchLabel` nor
   `RemoteButton.subtitle`: the toolbar names the branch, and a toolbar button has one line.
-  The core lacks what the rest needs: the menu bar has no Window or Help menu, and no
-  *Update from {default}*, which no model words; Show Stashed Changes has no shortcut.
+  The core lacks what the rest needs: the menu bar has no Window or Help menu and no item that makes a
+  repository, for which the core has no words; Show Stashed Changes has no shortcut; the
+  sections of `AppSettingsDialog` have no titles; and nothing says whether the name and the
+  email of `RepositorySettingsDialog` apply while the global config is picked, so they stay
+  editable.
 - [ ] **The layout.** Panes are split views the user resizes, which start at fixed widths and
   don't remember them. The core lacks a relative date of a commit, which needs a clock. Menu items have no
   symbols: none drew on the system they were tried on.
-- [ ] **Settings and dialogs are not drawn**: the box "do not show this message again" of a
-  confirmation (`ConfirmModel.dontShowAgain`), the prompts and the branch switch of
-  `AppSettingsDialog`, the ignored files and the git config of `RepositorySettingsDialog`,
-  the `.gitignore`, the license and the year of `CreateRepositoryDialog`, an item for each
-  tag to delete (`CommitMenuModel.deleteTags`) and `updateFromDefault` in the Branch menu.
-  `Folder.Trash` fails with `Shell.Unsupported`, so a removal that moves the folder to the
-  trash shows an error and keeps the repository.
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only. The core lacks words for the button that ends a comparison and a description of each
@@ -231,7 +227,9 @@ below them.
   of a committed file's menu, which the smoke test lists and never picks, a drag of commits
   in the history, which the UI script can't make, a drag and a right click in the diff's
   gutter with a real mouse, the combo boxes of a worktree's branch and of a comparison with a
-  real mouse, showing a worktree in the Finder, and the
+  real mouse, showing a worktree in the Finder, the popups and radio buttons of the forms
+  with a real mouse, *Update from {default}* and its shortcut, a `Folder.Trash` that fails,
+  and the
   shortcut ⌘⌫ of Remove…, which takes the key from a text field. No tooltip was seen on
   hover, nor how a folder is cut in a narrow pane.
 - [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one
@@ -249,7 +247,9 @@ below them.
   fails while the display is asleep or the screen is locked: a sheet that follows another
   never shows. A click the UI script posts on a sheet's button with a destructive action
   did nothing while the screen was locked, so the session that discards a line sends the
-  action; whether it does on an unlocked screen is not known.
+  action; whether it does on an unlocked screen is not known. Each run leaves a folder
+  `gitdesk-smoke-trash-*` in the user's Trash: the session that removes a repository moves
+  it there.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 

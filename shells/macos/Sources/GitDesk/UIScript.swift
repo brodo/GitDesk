@@ -6,6 +6,7 @@
 //   wait <id>            until a view with this accessibility identifier is there and enabled
 //   gone <id>            until no view with this accessibility identifier is shown
 //   click <id>           a mouse click in the middle of the view
+//   press <id>           the button's own click, as the space bar gives it, without a mouse event
 //   rightclick <id>      a right click in the middle of the view
 //   menu <count>         until the open menu has this many items, separators too
 //   item <id> [<text>]   until the open menu has an item with this identifier, whose title, subtitle
@@ -14,14 +15,16 @@
 //   pick <id>            chooses the item of the open menu with this identifier
 //   rightpick <id>       asks for the menu of the item of the open menu, as a right click on it does
 //   menubar <id>         until the item of the menu bar with this identifier is enabled, and chooses it
+//   menubartitle <id> <text>  until the item of the menu bar with this identifier is shown, and its
+//                        title contains the text
 //   closemenu            closes the open menu without a choice
 //   closepopover         closes the open popover, as a click outside it does
 //   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
-//   choose <id> <text>   picks the item with this text from the list of a combo box
-//   option <id> <text>   until the list of a combo box offers an item with this text
-//   options <id> <count>  until the list of a combo box has this many items
+//   choose <id> <text>   picks the item with this text from the list of a combo box or a popup
+//   option <id> <text>   until the list of a combo box or a popup offers an item with this text
+//   options <id> <count>  until the list of a combo box or a popup has this many items
 //   expect <id> <text>   until the view shows a text that contains this one
 //   help <id> <text>     until the help (the tooltip) of the view contains this text
 //   state <id> <state>   until the checkbox is on, off or mixed
@@ -212,14 +215,23 @@ final class UIScript {
             }
             if item.state != .on { return retry("\(argument) is not checked") }
         case "choose", "option", "options":
-            guard let box = find(argument) as? NSComboBox else { return retry("no combo box \(argument)") }
-            let items = box.objectValues.map { "\($0)" }
+            let view = find(argument)
+            let box = view as? NSComboBox
+            let popup = view as? NSPopUpButton
+            guard let items = box.map({ $0.objectValues.map { "\($0)" } }) ?? popup?.itemTitles else {
+                return retry("no combo box or popup \(argument)")
+            }
             if command[0] == "options" {
                 if items.count != Int(rest) { return retry("\(argument) offers \(items.count) items, not \(rest)") }
             } else if let index = items.firstIndex(of: rest) {
                 if command[0] == "choose" {
-                    if !box.isEnabled { fail("\(argument) is disabled") }
-                    box.selectItem(at: index)
+                    if (view as? NSControl)?.isEnabled == false { fail("\(argument) is disabled") }
+                    if let box { box.selectItem(at: index) }
+                    if let popup, let action = popup.action {
+                        // As a choice from its menu: the popup selects the item and sends its action.
+                        popup.selectItem(at: index)
+                        NSApp.sendAction(action, to: popup.target, from: popup)
+                    }
                 }
             } else {
                 return retry("\(argument) offers \(items), not \"\(rest)\"")
@@ -237,6 +249,15 @@ final class UIScript {
             if shell?.validateMenuItem(item) != true { return retry("\(argument) is disabled") }
             guard let action = item.action else { fail("\(argument) does nothing") }
             NSApp.sendAction(action, to: item.target, from: item)
+        case "menubartitle":
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            if item.isHidden || !item.title.contains(rest) {
+                return retry("\(argument) says \"\(item.title)\"\(item.isHidden ? ", hidden" : ""), not \"\(rest)\"")
+            }
+        case "press":
+            guard let button = find(argument) as? NSButton else { fail("no button \(argument)") }
+            if !button.isEnabled { fail("\(argument) is disabled") }
+            button.performClick(nil)
         case "closemenu":
             guard let open = menu() else { fail("no menu is open") }
             open.cancelTracking()

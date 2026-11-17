@@ -106,6 +106,7 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
 
     private func render(_ shown: Shown) {
         toolbar.render(shown)
+        MainMenu.render(shown)
         activity.render(shown)
         if menuView != shown.view { openedMenu?.cancelTracking() }
         if shown.view != GD_VIEW_DiffSettingsPopover { closePopover() }

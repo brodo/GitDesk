@@ -227,6 +227,13 @@ enum Menus {
                 core.send(gd_send_tag_delete)
             }
         }
+        // A commit with several tags has an item per tag too.
+        for item in list(model.deleteTags, model.deleteTags_len) {
+            let tag = text(item.tag)
+            open.add(text(item.title), id: "menu.deleteTag:\(tag)", action: GD_ACTION_tag_deleteOne, in: shown) {
+                core.send(tag: tag, gd_send_tag_deleteOne)
+            }
+        }
         open.separate()
         open.add(GD_TEXT_cherry_pick_commit_ellipsis, id: "menu.cherryPick", action: GD_ACTION_commit_cherryPick,
                  in: shown) { core.send(gd_send_commit_cherryPick) }
@@ -252,9 +259,24 @@ enum MainMenu {
     /// The items that send an action, by their tag, which is the index here plus one.
     private static var entries: [Entry] = []
 
+    /// Branch › Update from {default}, whose title the models of the main views give.
+    private static var updateFromDefault: NSMenuItem?
+
     /// The entry of an item of the menu bar, nil for an item of the platform.
     static func entry(of item: NSMenuItem) -> Entry? {
         item.tag > 0 && item.tag <= entries.count ? entries[item.tag - 1] : nil
+    }
+
+    /// Words the items a model names. A main view is at the bottom of every stack: a view over
+    /// it leaves the words its model gave last, and a main view without them hides the item.
+    static func render(_ shown: Shown) {
+        guard shown.kind == GD_KIND_MAIN, let item = updateFromDefault else { return }
+        let event = shown.event.c
+        let title = gd_shown_ChangesView(event).map { text($0.pointee.updateFromDefault) }
+            ?? gd_shown_HistoryView(event).map { text($0.pointee.updateFromDefault) }
+            ?? gd_shown_StashView(event).map { text($0.pointee.updateFromDefault) } ?? ""
+        item.title = title
+        item.isHidden = title.isEmpty
     }
 
     static func make(shell: Shell, quit: Selector, target: AnyObject) -> NSMenu {
@@ -326,6 +348,12 @@ enum MainMenu {
         branch.addItem(item(GD_TEXT_stash_all_changes, GD_ACTION_changes_stashAll, gd_send_changes_stashAll,
                             key: "s", modifiers: shifted))
         branch.addItem(.separator())
+        // Worded by the model of a main view: hidden until one words it.
+        let update = item("", GD_ACTION_branch_updateFromDefault, gd_send_branch_updateFromDefault, key: "u",
+                          modifiers: shifted)
+        update.isHidden = true
+        updateFromDefault = update
+        branch.addItem(update)
         branch.addItem(item(GD_TEXT_compare_to_branch, GD_ACTION_branch_compare, gd_send_branch_compare,
                             key: "b", modifiers: shifted))
         branch.addItem(item(GD_TEXT_merge_into_current_branch_ellipsis, GD_ACTION_branch_merge_open,
