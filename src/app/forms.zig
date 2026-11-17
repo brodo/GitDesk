@@ -42,14 +42,14 @@ pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: M.Fie
     return out;
 }
 
-/// Says nothing yet of the error of each field of `checked` that is empty and not `touched`: its
-/// error becomes the empty text, which keeps the form from being valid and shows nothing. A
-/// field that holds something shows its error, set by the user or by the core
+/// Each field of `checked` that is empty and not `touched` says nothing of its error yet: it is
+/// quiet, which keeps the form from being valid and shows nothing. A field that holds something
+/// shows its error, set by the user or by the core
 /// (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
-pub fn hideUntouched(comptime form: M.Form, checked: *Rt.Checked(form), touched: Touched) void {
+pub fn quietUntouched(comptime form: M.Form, checked: *Rt.Checked(form), touched: Touched) void {
     inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
-        const err = &@field(checked.errors, name);
-        if (err.* != null and !touched.isSet(i) and holdsNothing(@field(checked.fields, name))) err.* = "";
+        if (!touched.isSet(i) and holdsNothing(@field(checked.fields, name)))
+            checked.quieten(@field(M.FieldOf(form), name));
     }
 }
 
@@ -278,22 +278,23 @@ test "a ref name is cleaned the way GitHub Desktop does" {
     try std.testing.expectEqualStrings("/demo", inFolder(a, "/", "demo"));
 }
 
-test "an empty field that is not touched says nothing of its error, and keeps the form invalid" {
+test "an empty field that is not touched is quiet: it says nothing, and keeps the form invalid" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     var fresh = validate(a, .AddWorktreeDialog, no_facts, .{ .name = "", .path = "", .branch = "main" });
     var touched: Touched = .empty;
     touched.set(1); // the path
-    hideUntouched(.AddWorktreeDialog, &fresh, touched);
-    try std.testing.expectEqualStrings("", fresh.errors.name.?);
+    quietUntouched(.AddWorktreeDialog, &fresh, touched);
+    try std.testing.expectEqual(null, fresh.errors.name);
+    try std.testing.expectEqual(.quiet, fresh.state(.name));
     try std.testing.expectEqualStrings("Required", fresh.errors.path.?);
     try std.testing.expect(!fresh.valid());
     // A field that holds something shows its error, touched or not.
     var preset = validate(a, .AppSettingsDialog, no_facts, .{ .name = "Ada", .email = "ada" });
-    hideUntouched(.AppSettingsDialog, &preset, .empty);
+    quietUntouched(.AppSettingsDialog, &preset, .empty);
     try std.testing.expectEqualStrings("Not an email address", preset.errors.email.?);
-    try std.testing.expectEqual(null, preset.errors.name);
+    try std.testing.expectEqual(.valid, preset.state(.name));
 }
 
 test "a path is its folder and its name" {

@@ -45,7 +45,7 @@ enum FormFields {
         let fields: (UnsafePointer<gd_event>?) -> UnsafePointer<Fields>?
 
         /// The label, the error and the hint of `field`, under the control. The core says when the
-        /// error shows: it is empty under a field that is empty and untouched.
+        /// error shows: a field that is not valid has none while it has nothing to show yet.
         private func row(_ name: String, _ field: Field, control: NSView,
                          show: @escaping (Shown, Bool) -> Void,
                          attach: @escaping (NSWindow) -> Void = { _ in }) -> Row {

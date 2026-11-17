@@ -796,13 +796,13 @@ test "a commit that learns of a conflict between its commands asks for no more, 
 test "the summary says it is required once it was touched, and not after a commit empties it" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    // Empty and untouched: the error says nothing, and the form is not valid.
+    // Empty and untouched: the summary is quiet, and the form is not valid.
     var form = try j.form(.CommitMessageForm);
-    try expectEqualStrings("", form.errors.summary.?);
+    try expectEqual(.quiet, form.state(.summary));
     try expect(!form.valid() and !try j.can(.@"commit.submit"));
     // A description typed touches the summary not.
     j.edit(.{ .CommitMessageForm = .{ .description = "Why." } });
-    try expectEqualStrings("", (try j.form(.CommitMessageForm)).errors.summary.?);
+    try expectEqual(.quiet, (try j.form(.CommitMessageForm)).state(.summary));
     j.edit(.{ .CommitMessageForm = .{ .summary = "Up" } });
     j.edit(.{ .CommitMessageForm = .{ .summary = " " } });
     try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
@@ -812,7 +812,25 @@ test "the summary says it is required once it was touched, and not after a commi
     // The commit emptied the form: the core set it, and nothing is touched.
     form = try j.form(.CommitMessageForm);
     try expectEqualStrings("", form.fields.summary.?);
-    try expectEqualStrings("", form.errors.summary.?);
+    try expectEqual(.quiet, form.state(.summary));
+}
+
+test "a commit refused for an empty summary shows that it is required, until a commit empties it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .description = "Why." } });
+    j.send(.@"commit.submit", .{});
+    try expectEqual(0, j.unresolved()); // nothing runs
+    var form = try j.form(.CommitMessageForm);
+    try expectEqualStrings("Required", form.errors.summary.?);
+    try expectEqual(1, (try j.shown()).form.?.refused);
+    try expect(!form.valid());
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commit.submit", .{});
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
+    // The commit set the form: it is untouched again, and the empty summary is quiet.
+    form = try j.form(.CommitMessageForm);
+    try expectEqual(.quiet, form.state(.summary));
 }
 
 test "a file row has its folder and its name, and the list counts the files" {

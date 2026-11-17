@@ -15,9 +15,11 @@ created from tables the compiler already has. They go. Nothing changes for a she
   `rejected` event, which the host passes on as it is; the host's table of reasons goes.
   `slice` returns null for a list the top view doesn't have, as it does for a stale revision.
 - **`rejected` says why with a reason, an enum of the library,** as `failed` does: not running,
-  already started, stale, busy, no such action, not available, form not valid, wrong payload, no
-  open view has the form, unknown request, not cancellable, already running, and unreadable for
-  a value the C ABI can't read. The text beside it stays, for logs: `app_rejected` is
+  already started, stale, busy, no such action, not available, wrong payload, no open view has
+  the form, unknown request, not cancellable, already running, and unreadable for a value the C
+  ABI can't read. A submit whose form is not valid is refused by the form, and answered with
+  the form ([ADR 0125](0125-a-form-refuses-a-submit-and-the-app-core-hears-of-it.md)). The
+  text beside it stays, for logs: `app_rejected` is
   `{message, has_id, id, reason, detail}`. A shell and a test compare the reason, not the text.
 - **`cancel` returns an event** like every other message: `rejected`, or the top view shown
   again with the request marked as cancelling. The host tells the executor of a request it

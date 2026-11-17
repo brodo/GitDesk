@@ -13,7 +13,8 @@
 //! - `viewModel` and `slice` say what each view renders, and `doing` what a
 //!   call is doing
 //! - `edit`, `onOpen` and `onClose` keep the values of the forms in a
-//!   `uim.FormStore`, and `validate` checks them
+//!   `uim.FormStore`, and `validate` checks them; `onRefused` and `applyError`
+//!   hear of a submit a form refused, after which every error of it shows
 //!
 //! Each hook is called for one operation, view, form or list, known at
 //! compile time, with the types of that one. The calls in flight are the
@@ -197,8 +198,9 @@ pub const App = struct {
     notice: Held(Failure) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
-    /// The fields of each form the user edited since the form opened or the core last set it.
-    /// The error of a field that is empty shows once it is touched
+    /// The fields of each form the user edited since the form opened or the core last set it,
+    /// and every field of one whose submit was refused since. A field that is empty is quiet
+    /// until it is touched
     /// (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
     touched: std.EnumArray(M.Form, Touched) = .initFill(.empty),
 
@@ -555,27 +557,45 @@ pub const App = struct {
         app.touched.set(form, .empty);
     }
 
+    /// A submit of `form` was refused because it is not valid: every field counts as touched, so
+    /// every error shows, until the form closes or the core sets it
+    /// (docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md).
+    pub fn onRefused(app: *App, comptime form: M.Form) void {
+        app.touchAll(form);
+    }
+
+    /// Every field of `form` counts as touched.
+    fn touchAll(app: *App, form: M.Form) void {
+        app.touched.set(form, .full);
+    }
+
     /// The values of `form` as the model holds them, checked against the
     /// model as it is now. The runtime asks for the form of the top view,
-    /// which is open. The error of a field that is empty and untouched says
-    /// nothing yet: its text is empty, and the form is still not valid.
+    /// which is open. A field that is empty and untouched is quiet: it says
+    /// nothing yet, and the form is still not valid.
     pub fn validate(app: *const App, a: Allocator, comptime form: M.Form) Rt.Checked(form) {
         const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
         var checked = forms.validate(a, form, app.facts(), values);
-        forms.hideUntouched(form, &checked, app.touched.get(form));
+        forms.quietUntouched(form, &checked, app.touched.get(form));
         return checked;
+    }
+
+    /// The form a call of `op` submits: the one its action submitted, `submitted`, or the one a
+    /// confirmation in between leaves under it. Null for a call that submits none.
+    fn submits(comptime op: M.Operation, submitted: ?M.Form) ?M.Form {
+        return submitted orelse switch (op) {
+            // A commit confirmed in a dialog is still made from the commit message,
+            // and a rebase confirmed in one onto the base its dialog holds.
+            .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
+            .@"Op.Rebase" => .RebaseDialog,
+            else => null,
+        };
     }
 
     /// Checks the form the call of `op` submits again, as the request is
     /// built (ADR 0005). The error to fail with, if it is not valid.
     fn recheck(app: *const App, a: Allocator, comptime op: M.Operation, submitted: ?M.Form) ?OpError {
-        const form = submitted orelse switch (op) {
-            // A commit confirmed in a dialog is still made from the commit message,
-            // and a rebase confirmed in one onto the base its dialog holds.
-            .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
-            .@"Op.Rebase" => .RebaseDialog,
-            else => return null,
-        };
+        const form = submits(op, submitted) orelse return null;
         switch (form) {
             inline else => |f| {
                 const values = app.forms.get(f) orelse return null;
@@ -711,9 +731,15 @@ pub const App = struct {
         return asked;
     }
 
-    /// An error no step saw: the slot was taken (`Busy`), or a newer call replaced this one.
+    /// An error no step saw: the slot was taken (`Busy`), a newer call replaced this one, or
+    /// `prepare` failed it. A form `prepare` found not valid shows every error, as one the runtime
+    /// refused does; another error of `prepare` leaves the model as it is.
     pub fn applyError(app: *App, comptime op: M.Operation, call: Rt.Call(op), err: OpError) void {
-        app.failed(op, call, err);
+        switch (err.name) {
+            .Busy, .Superseded => app.failed(op, call, err),
+            .@"Form.Invalid" => if (submits(op, call.form)) |form| app.touchAll(form),
+            else => {},
+        }
     }
 
     /// The call of `op` failed with `err`: its subject, stack, mode and task

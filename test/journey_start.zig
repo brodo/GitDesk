@@ -52,8 +52,11 @@ test "a form that is not valid can't be submitted, and says why" {
     try expect(!shown_form.valid); // the library decides it from the errors
     try expectEqual(1, shown_form.edits);
 
+    // A submit sent all the same is the form's to refuse: nothing runs, and the form counts it.
     j.send(.@"dialog.submit", {});
-    try j.expectRejected(.form_not_valid);
+    try j.expectView(.WelcomeConfigureGit);
+    try expectEqual(1, (try j.shown()).form.?.refused);
+    try expectEqual(0, j.unresolved());
     j.edit(.{ .WelcomeConfigureGit = .{ .email = "ada@example.com" } });
     j.send(.@"dialog.submit", {});
     try j.finishEmpty(.@"Op.CompleteWelcome");

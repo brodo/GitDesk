@@ -253,7 +253,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     j.send(.@"branch.merge.open", {});
     var form = try j.form(.MergeDialog);
     try expectEqual(.merge, form.fields.mergeOrSquash.?);
-    try expectEqualStrings("", form.errors.branch.?); // nothing picked yet, and nothing said
+    try expectEqual(.quiet, form.state(.branch)); // nothing picked yet, and nothing said
     j.edit(.{ .MergeDialog = .{ .branch = "main" } });
     form = try j.form(.MergeDialog);
     try expectEqualStrings("Already on main", form.errors.branch.?);

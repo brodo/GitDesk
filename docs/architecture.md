@@ -327,9 +327,12 @@ The library's rule, applied to GitDesk:
   - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
     and edits are the library's: `validate` (`src/app/forms.zig`) is asked for them. The app
     core keeps which fields the user edited since the form opened or the core set it
-    (`App.touched`); the error of a field that is empty and untouched is the empty text, so the
-    form is not valid and a shell shows nothing under it
-    ([ADR 0101](adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md))
+    (`App.touched`); a field that is empty and untouched is quiet, so the form is not valid and
+    a shell shows nothing under it
+    ([ADR 0101](adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md)). A
+    submit the form refused, by the runtime or as `prepare` checked it again, touches every
+    field, so every error shows
+    ([ADR 0126](adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md))
 - Expanded or collapsed sections, the changes-filter text
   - Owner: shell
   - Why: Nothing reads them yet; they move to the core as soon as a rule does (for example
@@ -343,11 +346,15 @@ The levels are the library's. GitDesk's tests at each level:
   - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
     executors know no app core and no runtime; only `src/core.zig` puts them together; no file
     reads the process ([ADR 0059](adr/0059-a-test-checks-the-layers-from-the-source.md))
-  - Uses: `test/layers_test.zig`, which lists every file of `src/` with its layer and the
-    library's files, so that a path through `uim`, `gitdesk_machine` or `gitdesk_app` is followed
-    into their root files, and checks by type what the public declarations of the machine and
-    the app core hold, take and return
-    ([ADR 0073](adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md))
+  - Uses: `test/layers_test.zig`, which lists the files at the top of `src/` with their layer,
+    reads the folders `src/app/` (the app core), `src/exec/` (the executors) and the library's
+    `src/` (so that a path through `uim` is followed into it) when it runs, fails on a file of
+    `src/` with no layer, follows a path through `uim`, `gitdesk_machine` or `gitdesk_app` into
+    their root files, and checks by type what the public declarations of the machine and of
+    each file of the app core hold, take and return, knowing the library's types by path
+    ([ADR 0073](adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md),
+    [ADR 0128](adr/0128-a-folder-of-one-layer-is-read-when-the-check-runs.md),
+    [ADR 0129](adr/0129-the-check-by-type-knows-the-modules-a-project-names.md))
 - App core
   - What: Journeys through GitDesk's machine, with the steps of each call: "committing asks for
     `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"
@@ -705,8 +712,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it
-  refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it as it is: the
-  core says nothing yet under a field that is empty and untouched (ADR 0101).
+  refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it where there
+  is one: a field that is empty and untouched is quiet, and has none (ADR 0101).
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
   Finder, the default program, the editor for plain text or Terminal (`External.Open`), and
   resolves each with `gd_resolve_<Effect>`. It fails one with `gd_fail` and `Path.Missing` where

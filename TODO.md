@@ -9,6 +9,9 @@ below them.
   with a `notice` only, and `Op.CheckForUpdates` returns nothing.
 - [ ] **No clock.** A commit's time is a date in the author's zone, not how long ago, and the
   remote's button has no "Last fetched".
+- [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
+  ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
+  no journey reaches: no form under a confirmation is invalid through quiet fields alone.
 - [ ] **Words without a model.** The branch foldout doesn't word "Choose a branch to merge
   into {current}" ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
 - [ ] **What the dialogs' models leave out**
@@ -286,9 +289,13 @@ below them.
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function
-  and a type made only inside a function, until a project checks an instance; a constant that
-  is an expression and not a chain of names, and `@field` with a computed name; a name a
-  module re-exports whose root file isn't listed, and a constant of a nested container.
+  and a type made only inside a function, until a project checks an instance; an instance of
+  a generic type of a module a project names, which is looked into and not known by the path
+  of its function; a private declaration whose type no public declaration reaches
+  ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)); a
+  constant that is an expression and not a chain of names, and `@field` with a computed name;
+  a name a module re-exports whose root file is neither listed nor read from a folder, and a
+  constant of a nested container.
 
 ### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
 
@@ -313,19 +320,14 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   `ConfirmModel`, a `FormDialogModel` or a `BranchPickModel` with one piece of code lists the
   views of each. A `gd_shown_as_<Type>(event)`, NULL for a view whose view model is of another
   type, would let it name none.
-- [ ] **A field can't be invalid without an error to show** (open). A form is valid when no
-  field has an error, and a field has no state of being touched or shown: the app core keeps
-  which fields were edited, and gives a field that is empty and untouched an empty error
-  ([ADR 0101](docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md)).
-- [ ] **The app core is not told of a submit that was refused** (open). Neither the
-  runtime's refusal of a form that isn't valid nor a `Form.Invalid` of `prepare` reaches the
-  app core, so it can't show every error after one.
 - [ ] **A case of a route can't set a param** (open). The constant `publishBranch` sits on
   the actions `remote.primary` and `remote.push`, so every call they lead to carries it,
   though only the repository settings read it.
-- [ ] **The layers check refuses `std.time` whole** (open), the calendar of `std.time.epoch`
-  too, which does no IO: the app core words a commit's date with a `civil` of its own
-  (`src/app/texts.zig`).
+- [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
+  declarations only, so the private files of the app core are checked by type through an
+  import of their copy beside the test
+  ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
+  tests run there again.
 - [ ] **Many routes pass the compiler's limit of branches** (open). `Host.routesOf` checks for
   an effect listed twice with a loop over all pairs at compile time, which passes the default
   limit at about 45 effects; `Executors.create` raises it with `@setEvalBranchQuota`.
@@ -336,14 +338,6 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   returns the event of the last message, so `tools/replay.zig` replays a log of one message
   at a time to find the first one refused, and copies each. The type of a failure has no
   name (`Rt.Failed`); the tool takes it from the event's field.
-- [ ] **Listing a module's root file means listing all its files** (open). The layers check
-  reports an import of a file that isn't listed, so `test/layers_test.zig` repeats the
-  library's list of files and breaks when the library adds one. Nothing marks a module's
-  files as followed and not checked, or lists a folder under one layer.
-- [ ] **The type check of the layers sees public declarations only** (open). The app core's
-  private namespaces (`requests`, `steps`, `view_models`, `texts`, `dialogs`) are checked
-  only where a public declaration reaches their types. It knows the types of `std` alone, so
-  a refused path of `uim` never matches by type.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

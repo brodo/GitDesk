@@ -54,7 +54,8 @@ was read or passed, and the library owns the envelope of a form.
   holds them and an error and a hint per field, by the field's name. The runtime calls it for
   the form of the top view when the view opens, after an edit, before an action with
   `valid_form`, and whenever the model may have changed since: it keeps the result until a
-  hook that can change the model runs. A form is valid when no field has an error.
+  hook that can change the model runs. A form is valid when every field is: none has an error
+  or is quiet ([ADR 0124](0124-a-field-is-valid-quiet-or-shows-its-error.md)).
 - **The app core owns the values of a form.** It keeps them through `edit`, `onOpen` and
   `onClose`, opens a form with the params of its view
   ([ADR 0066](0066-a-form-opens-with-the-params-of-its-view.md)), presets it from the model,

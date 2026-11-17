@@ -153,9 +153,10 @@ test "a worktree for the branch of a menu starts with that branch" {
     j.send(.@"branch.checkoutInWorktree", {});
     const form = try j.form(.AddWorktreeDialog);
     try expectEqualStrings("feature-x", form.fields.branch.?);
-    // The name is empty and untouched: its error says nothing yet, and the form is not valid
+    // The name is empty and untouched: it is quiet, and the form is not valid
     // (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
-    try expectEqualStrings("", form.errors.name.?);
+    try expectEqual(.quiet, form.state(.name));
+    try expectEqual(null, form.errors.name);
     try expect(!form.valid());
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .AddWorktreeDialog = .{ .name = "re" } });
@@ -166,6 +167,29 @@ test "a worktree for the branch of a menu starts with that branch" {
     const request = (try j.request(.@"Op.AddWorktree")).request.@"Op.AddWorktree";
     try expectEqualStrings("~/Documents/GitDesk/review", request.path); // the folder and the name in it
     try expectEqualStrings("feature-x", request.branch);
+}
+
+test "a submit the form refuses shows every error, until the dialog opens again" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branchList.toggle", {});
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    j.send(.@"branch.checkoutInWorktree", {});
+    try expectEqual(.quiet, (try j.form(.AddWorktreeDialog)).state(.name));
+    // The submit is not offered; one sent all the same is refused, and the name says it is required
+    // (docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md).
+    j.send(.@"dialog.submit", {});
+    try j.expectView(.AddWorktreeDialog);
+    try expectEqual(0, j.unresolved());
+    const refused = try j.form(.AddWorktreeDialog);
+    try expectEqualStrings("Required", refused.errors.name.?);
+    try expect(!refused.valid());
+    // Opened again, the form starts over: its empty name is quiet.
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"branchList.toggle", {});
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    j.send(.@"branch.checkoutInWorktree", {});
+    try expectEqual(.quiet, (try j.form(.AddWorktreeDialog)).state(.name));
 }
 
 test "help opens what the payload names" {
