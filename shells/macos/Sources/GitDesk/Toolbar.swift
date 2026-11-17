@@ -1,7 +1,7 @@
 // The window's unified toolbar, whose controls take the glass of the platform: the tabs of the
-// main views, the current branch, which opens the list of branches, the remote's button, and
-// the diff settings. A control is enabled while the event offers its action. And the popover of
-// the diff settings, which the toolbar's control anchors.
+// main views, the current branch, which opens the list of branches, the remote's button with
+// its menu, and the diff settings. A control is enabled while the event offers its action. And
+// the popover of the diff settings, which the toolbar's control anchors.
 
 import AppKit
 import CGitDesk
@@ -10,7 +10,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     let toolbar = NSToolbar(identifier: "GitDesk")
     private let tabs: ViewTabs
     private let branch: ActionButton
-    private let remote: ActionButton
+    private let remote: RemoteControl
     private let diffSettings: ActionButton
 
     private static let tabsItem = NSToolbarItem.Identifier("tabs")
@@ -24,18 +24,14 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         branch.stands = GD_ACTION_branchList_toggle
         branch.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
         branch.imagePosition = .imageLeading
-        // The core has no words for the remote's button: it shows a symbol.
-        remote = ActionButton("", identifier: "toolbar.remote") { core.send(gd_send_remote_primary) }
-        remote.stands = GD_ACTION_remote_primary
-        remote.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
-        remote.imagePosition = .imageOnly
+        remote = RemoteControl(core: core)
         diffSettings = ActionButton("", identifier: "diff.settings") { core.send(gd_send_diffSettings_open) }
         diffSettings.stands = GD_ACTION_diffSettings_open
         diffSettings.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
         diffSettings.imagePosition = .imageOnly
         diffSettings.toolTip = GD_TEXT_diff_display
         super.init()
-        for button in [branch, remote, diffSettings] { button.bezelStyle = .toolbar }
+        for button in [branch, diffSettings] { button.bezelStyle = .toolbar }
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
@@ -45,6 +41,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     func anchor(for view: gd_view_id) -> NSView? {
         switch view {
         case GD_VIEW_BranchListFoldout: branch
+        case GD_VIEW_RemoteActionMenu: remote.menuButton
         case GD_VIEW_DiffSettingsPopover: diffSettings
         default: nil
         }
@@ -52,17 +49,22 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 
     func render(_ shown: Shown) {
         tabs.render(shown)
-        for button in [branch, remote, diffSettings] { button.enable(shown) }
-        // The current branch, as a main view's model names it; the toolbar keeps the one under
-        // a dialog, a menu or a popover.
+        for button in [branch, diffSettings] { button.enable(shown) }
+        remote.enable(shown)
+        // The current branch and the remote's button, as a main view's model words them; the
+        // toolbar keeps them under a dialog, a menu or a popover.
         guard shown.kind == GD_KIND_MAIN else { return }
-        let name: String? = if let model = gd_shown_ChangesView(shown.event.c)?.pointee {
-            optional(model.has_branch, model.branch)
-        } else if let model = gd_shown_StashView(shown.event.c)?.pointee {
-            optional(model.has_branch, model.branch)
+        let event = shown.event.c
+        let (name, button): (String?, gd_RemoteButton?) = if let model = gd_shown_ChangesView(event)?.pointee {
+            (optional(model.has_branch, model.branch), model.remote)
+        } else if let model = gd_shown_HistoryView(event)?.pointee {
+            (optional(model.has_branch, model.branch), model.remote)
+        } else if let model = gd_shown_StashView(event)?.pointee {
+            (optional(model.has_branch, model.branch), model.remote)
         } else {
-            nil
+            (nil, nil)
         }
+        remote.render(button)
         branch.title = name ?? ""
         branch.imagePosition = name == nil ? .imageOnly : .imageLeading
     }
@@ -83,11 +85,83 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         switch identifier {
         case Toolbar.tabsItem: item.view = tabs.view
         case Toolbar.branchItem: item.view = row([branch])
-        case Toolbar.remoteItem: item.view = row([remote])
+        case Toolbar.remoteItem: item.view = remote.view
         case Toolbar.diffSettingsItem: item.view = row([diffSettings])
         default: return nil
         }
         return item
+    }
+}
+
+/// The remote's button, `RemoteButton`: a symbol for what a click does, or a spinner while a call
+/// of the remote runs, the title over the subtitle, and the badge with the commits the remote
+/// lacks or has. Beside it the button of the remote's menu.
+final class RemoteControl {
+    let view: NSStackView
+    private let button: ActionButton
+    let menuButton: ActionButton
+    private let spinner = NSProgressIndicator()
+    private let badge = label(size: NSFont.smallSystemFontSize, bold: true)
+
+    init(core: Core) {
+        button = ActionButton("", identifier: "toolbar.remote") { core.send(gd_send_remote_primary) }
+        button.stands = GD_ACTION_remote_primary
+        button.bezelStyle = .toolbar
+        button.imagePosition = .imageLeading
+        button.image = RemoteControl.symbol(GD_RemoteAction_fetch)
+        menuButton = ActionButton("", identifier: "toolbar.remoteMenu") { core.send(gd_send_remoteMenu_toggle) }
+        menuButton.stands = GD_ACTION_remoteMenu_toggle
+        menuButton.bezelStyle = .toolbar
+        menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
+        menuButton.imagePosition = .imageOnly
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isHidden = true
+        badge.textColor = .secondaryLabelColor
+        badge.setAccessibilityIdentifier("toolbar.remote.badge")
+        badge.isHidden = true
+        view = row([spinner, button, badge, menuButton], spacing: 4)
+    }
+
+    /// The symbol of what a click does.
+    private static func symbol(_ action: gd_RemoteAction) -> NSImage? {
+        let name = switch action {
+        case GD_RemoteAction_addRemote: "link.badge.plus"
+        case GD_RemoteAction_publish: "icloud.and.arrow.up"
+        case GD_RemoteAction_push: "arrow.up"
+        case GD_RemoteAction_pull: "arrow.down"
+        default: "arrow.triangle.2.circlepath"
+        }
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)
+    }
+
+    func enable(_ shown: Shown) {
+        button.enable(shown)
+        menuButton.enable(shown)
+    }
+
+    /// Shows `remote`, a main view's button; nil for a main view without a repository.
+    func render(_ remote: gd_RemoteButton?) {
+        view.isHidden = remote == nil
+        guard let remote else { return }
+        let title = NSMutableAttributedString(string: text(remote.title),
+                                              attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)])
+        if let subtitle = optional(remote.has_subtitle, remote.subtitle) {
+            title.append(NSAttributedString(string: "\n" + subtitle, attributes: [
+                .font: NSFont.systemFont(ofSize: 10), .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .left
+        title.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: title.length))
+        button.attributedTitle = title
+        let busy = remote.busy != 0
+        button.image = busy ? nil : RemoteControl.symbol(remote.action)
+        spinner.isHidden = !busy
+        if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+        let said = optional(remote.has_badge, remote.badge)
+        badge.stringValue = said ?? ""
+        badge.isHidden = said == nil
     }
 }
 

@@ -7,7 +7,10 @@
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
 # new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
-# while it runs. It runs in a temporary folder with a state and a
+# while it runs; then a fifth with the remote's button and its menu, a branch's menu, rebasing a
+# published branch from the Branch menu, a commit of the history with its details, files and
+# diff, a tag made and offered for deletion from a commit's menu, and the stash made, shown and
+# restored from the menu bar. It runs in a temporary folder with a state and a
 # home of its own: git, the app's and that of this script, finds its global config there. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
 # step in the folder it prints, and the log of the first session, which it records, as
@@ -249,4 +252,93 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(git branch --show-current)" = "feature"
 test -z "$(git status --porcelain --untracked-files=no | grep -v '^A  new.txt$')"
+
+# ---- the remote, the menus Repository and Branch, a commit and the stash ----
+# The branch is published to a remote on the disk, and main moves on, for a rebase that rewrites
+# what was pushed.
+git commit -qm "Add new"
+git init -q --bare "$tmp/remote.git"
+git remote set-url origin "$tmp/remote.git"
+git push -q -u origin main feature
+git checkout -q main
+echo moved > moved.txt
+git add moved.txt
+git commit -qm "Main moves"
+git checkout -q feature
+main="$(git rev-parse main)"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 0
+# The remote's button, and its menu.
+expect toolbar.remote Fetch
+snapshot $tmp/20-remote.png
+click toolbar.remoteMenu
+menu 1
+pick menu.fetch
+# A branch's own menu, where the branches are listed.
+click toolbar.branch
+rightpick branch:main
+menu 2
+closemenu
+# Branch › Rebase Current Branch, by its shortcut: the branch is published, so it asks first.
+key cmd+shift+e
+expect dialog.title Rebase feature
+click branch:main
+wait dialog.submit
+snapshot $tmp/21-rebase
+click dialog.submit
+expect dialog.title Rebase will require force push
+snapshot $tmp/22-force-push
+click dialog.submit
+gone dialog.title
+# The branch and its remote diverged: the badge counts both, and the menu offers a force push.
+wait toolbar.remote.badge
+snapshot $tmp/23-diverged.png
+click toolbar.remoteMenu
+menu 2
+closemenu
+# The history: a commit selected, with its details, its files and the diff of one.
+click tab.history
+expect toolbar.branch feature
+wait history.count
+click commit:$main
+expect history.summary Main moves
+expect history.sha $(printf %.7s "$main")
+rows history.files 1
+expect history.filesLabel 1 changed file
+click commitFile:moved.txt
+rows diff.lines 2
+snapshot $tmp/24-commit.png
+# A commit's menu: a tag of the commit, which its menu then deletes.
+rightclick commit:$main
+pick menu.createTag
+expect dialog.title Create a Tag
+type field:name v1
+click dialog.submit
+gone dialog.title
+wait tag:v1
+rightclick commit:$main
+item menu.deleteTag
+closemenu
+# Branch › Stash All Changes, View › Show Stashed Changes, and restoring them.
+run echo more >> $tmp/repo/moved.txt
+activate
+menubar menubar.view.changes
+rows changes.files 1
+menubar menubar.changes.stashAll
+rows changes.files 0
+menubar menubar.stash.show
+expect stash.title Stashed Changes
+rows stash.files 1
+click stashFile:moved.txt
+rows diff.lines 3
+snapshot $tmp/25-stash.png
+click stash.restore
+rows changes.files 1
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+git merge-base --is-ancestor main feature
+test "$(git tag -l)" = "v1"
+test -z "$(git stash list)"
+test "$(git status --porcelain)" = " M moved.txt"
 echo "ok: $tmp"

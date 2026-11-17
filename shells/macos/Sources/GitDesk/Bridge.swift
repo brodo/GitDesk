@@ -216,6 +216,24 @@ final class Core {
         }
     }
 
+    /// An action whose payload is a `gd_Commit`.
+    func send(commit sha: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Commit>?) -> Void) {
+        guard let revision else { return }
+        CText.lend { text in
+            var payload = gd_Commit(sha: text(sha))
+            send(core, revision, &payload)
+        }
+    }
+
+    /// `commit.createBranch`: the commit the branch starts at.
+    func createBranch(from sha: String) {
+        guard let revision else { return }
+        CText.lend { text in
+            var payload = gd_StartPoint(startPoint: text(sha))
+            gd_send_commit_createBranch(core, revision, &payload)
+        }
+    }
+
     /// An action of the view shown by its id, without a payload: for the UI script, which drives
     /// an action no control of this shell sends.
     func send(action: gd_action_id) {

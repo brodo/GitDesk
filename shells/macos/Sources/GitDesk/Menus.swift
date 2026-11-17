@@ -1,32 +1,45 @@
 // The menus: those of a menu view or a foldout of the machine, and the menu bar. An item is
 // there, or enabled, while the event offers its action. The words are the core's, but for those
-// of the platform: the app and Edit menus, the names of the menus, Finder and the default program.
+// of the platform: the app, File, Edit and View menus and their standard items, Finder and the
+// default program (ADR 0098).
 
 import AppKit
 import CGitDesk
 
 enum Menus {
-    /// Whether a menu draws `view`: the menu of a changed file, and the list of branches.
+    /// The views a menu draws: the menus of a changed file, a commit and a branch, the remote's
+    /// menu, and the list of branches.
     static func draws(_ view: gd_view_id) -> Bool {
-        view == GD_VIEW_ChangedFileContextMenu || view == GD_VIEW_BranchListFoldout
+        [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommitContextMenu, GD_VIEW_BranchContextMenu,
+         GD_VIEW_RemoteActionMenu, GD_VIEW_BranchListFoldout].contains(view)
     }
 
-    /// A menu of a view, and whether the user chose one of its items.
-    final class Open: NSObject {
+    /// A menu of a view, and whether the user chose one of its items. An item can have a menu of
+    /// its own, which a right click or a click with Control asks for instead of its action.
+    final class Open: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         private(set) var chosen = false
         private var sends: [() -> Void] = []
+        private var contexts: [(() -> Void)?] = []
 
-        /// Adds an item with the title `title` that runs `send`, if `shown` offers `action`.
+        override init() {
+            super.init()
+            menu.delegate = self
+        }
+
+        /// Adds an item with the title `title` that runs `send`, if `shown` offers `action`; with
+        /// `subtitle` under it, and `context`, what asks for the item's own menu.
         func add(_ title: String, id: String, action: gd_action_id, in shown: Shown, on: Bool = false,
-                 send: @escaping () -> Void) {
+                 subtitle: String? = nil, context: (() -> Void)? = nil, send: @escaping () -> Void) {
             guard shown.can(action) else { return }
             let item = NSMenuItem(title: title, action: #selector(picked(_:)), keyEquivalent: "")
             item.target = self
             item.tag = sends.count
             item.identifier = NSUserInterfaceItemIdentifier(id)
             item.state = on ? .on : .off
+            item.subtitle = subtitle
             sends.append(send)
+            contexts.append(context)
             menu.addItem(item)
         }
 
@@ -35,7 +48,19 @@ enum Menus {
             if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
         }
 
+        /// Asks for the menu of `item`, if it has one: for the script that drives the app.
+        func openContext(of item: NSMenuItem) -> Bool {
+            guard item.tag < contexts.count, let context = contexts[item.tag] else { return false }
+            chosen = true
+            context()
+            return true
+        }
+
         @objc private func picked(_ item: NSMenuItem) {
+            let event = NSApp.currentEvent
+            let asksMenu = event?.type == .rightMouseUp || event?.type == .rightMouseDown
+                || event?.modifierFlags.contains(.control) == true
+            if asksMenu, openContext(of: item) { return }
             chosen = true
             sends[item.tag]()
         }
@@ -43,7 +68,8 @@ enum Menus {
 
     static func make(_ shown: Shown, core: Core) -> Open {
         let open = Open()
-        if let model = gd_shown_ChangedFileContextMenu(shown.event.c)?.pointee {
+        let event = shown.event.c
+        if let model = gd_shown_ChangedFileContextMenu(event)?.pointee {
             open.add(GD_TEXT_discard_changes, id: "menu.discard", action: GD_ACTION_changes_file_discard, in: shown) {
                 core.send(gd_send_changes_file_discard)
             }
@@ -69,12 +95,33 @@ enum Menus {
             }
             open.add("Open with Default Program", id: "menu.openDefault", action: GD_ACTION_file_openDefault,
                      in: shown) { core.send(gd_send_file_openDefault) }
-        } else if let model = gd_shown_BranchListFoldout(shown.event.c)?.pointee {
+        } else if let model = gd_shown_CommitContextMenu(event)?.pointee {
+            commitItems(open, model, sha: gd_params_CommitContextMenu(event).map { text($0.pointee.sha) },
+                        shown: shown, core: core)
+        } else if gd_shown_BranchContextMenu(event) != nil {
+            open.add(GD_TEXT_checkout_in_new_worktree_ellipsis, id: "menu.checkoutInWorktree",
+                     action: GD_ACTION_branch_checkoutInWorktree, in: shown) {
+                core.send(gd_send_branch_checkoutInWorktree)
+            }
+            open.add(GD_TEXT_copy_branch_name, id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
+                     in: shown) { core.send(gd_send_branch_copyName) }
+        } else if let model = gd_shown_RemoteActionMenu(event)?.pointee {
+            open.add(text(model.fetch.title), id: "menu.fetch", action: GD_ACTION_remote_fetch, in: shown,
+                     subtitle: optional(model.fetch.has_description, model.fetch.description)) {
+                core.send(gd_send_remote_fetch)
+            }
+            open.add(text(model.forcePush.title), id: "menu.forcePush", action: GD_ACTION_remote_forcePush, in: shown,
+                     subtitle: optional(model.forcePush.has_description, model.forcePush.description)) {
+                core.send(gd_send_remote_forcePush)
+            }
+        } else if let model = gd_shown_BranchListFoldout(event)?.pointee {
             let branches = model.has_branches != 0 ? list(model.branches, model.branches_len) : list(nil, 0)
             for branch in branches {
                 let name = text(branch.name)
+                let context: (() -> Void)? = shown.can(GD_ACTION_branch_contextMenu)
+                    ? { core.send(branch: name, gd_send_branch_contextMenu) } : nil
                 open.add(name, id: "branch:\(name)", action: GD_ACTION_branch_checkout, in: shown,
-                         on: branch.current != 0) { core.send(branch: name, gd_send_branch_checkout) }
+                         on: branch.current != 0, context: context) { core.send(branch: name, gd_send_branch_checkout) }
             }
             open.separate()
             open.add(GD_TEXT_new_branch_ellipsis, id: "menu.newBranch", action: GD_ACTION_branch_new_open, in: shown) {
@@ -83,10 +130,50 @@ enum Menus {
         }
         return open
     }
+
+    /// The items of a commit's menu: those that change the branch, those that make a branch or a
+    /// tag of the commit, cherry-picking it, and copying its sha or its tag.
+    private static func commitItems(_ open: Open, _ model: gd_CommitMenuModel, sha: String?, shown: Shown,
+                                    core: Core) {
+        let items: [(String, String, gd_action_id, Send)] = [
+            (GD_TEXT_amend_commit_ellipsis, "menu.amend", GD_ACTION_commit_amend, gd_send_commit_amend),
+            (GD_TEXT_reset_to_commit_ellipsis, "menu.reset", GD_ACTION_commit_reset, gd_send_commit_reset),
+            (GD_TEXT_checkout_commit, "menu.checkoutCommit", GD_ACTION_commit_checkout, gd_send_commit_checkout),
+            (GD_TEXT_reorder_commit, "menu.reorder", GD_ACTION_commit_reorder, gd_send_commit_reorder),
+            (GD_TEXT_revert_changes_in_commit, "menu.revert", GD_ACTION_commit_revert, gd_send_commit_revert),
+        ]
+        for (title, id, action, send) in items {
+            open.add(title, id: id, action: action, in: shown) { core.send(send) }
+        }
+        open.separate()
+        if let sha {
+            open.add(GD_TEXT_create_branch_from_commit, id: "menu.createBranch", action: GD_ACTION_commit_createBranch,
+                     in: shown) { core.createBranch(from: sha) }
+        }
+        open.add(GD_TEXT_create_tag_ellipsis, id: "menu.createTag", action: GD_ACTION_commit_createTag, in: shown) {
+            core.send(gd_send_commit_createTag)
+        }
+        if let deleteTag = optional(model.has_deleteTag, model.deleteTag) {
+            open.add(deleteTag, id: "menu.deleteTag", action: GD_ACTION_tag_delete, in: shown) {
+                core.send(gd_send_tag_delete)
+            }
+        }
+        open.separate()
+        open.add(GD_TEXT_cherry_pick_commit_ellipsis, id: "menu.cherryPick", action: GD_ACTION_commit_cherryPick,
+                 in: shown) { core.send(gd_send_commit_cherryPick) }
+        open.separate()
+        open.add(GD_TEXT_copy_sha, id: "menu.copySha", action: GD_ACTION_commit_copySha, in: shown) {
+            core.send(gd_send_commit_copySha)
+        }
+        open.add(GD_TEXT_copy_tag, id: "menu.copyTag", action: GD_ACTION_commit_copyTag, in: shown) {
+            core.send(gd_send_commit_copyTag)
+        }
+    }
 }
 
 /// The menu bar. Its items send actions through the shell, which enables each while the event
-/// offers its action; the keyboard shortcuts are the platform's way to reach them.
+/// offers its action; the keyboard shortcuts are those of GitHub Desktop on macOS. Each item that
+/// sends an action has the identifier `menubar.<action>`, for the script that drives the app.
 enum MainMenu {
     struct Entry {
         let action: gd_action_id
@@ -109,8 +196,10 @@ enum MainMenu {
             item.keyEquivalentModifierMask = modifiers
             item.target = shell
             item.tag = entries.count
+            item.identifier = NSUserInterfaceItemIdentifier("menubar.\(text(gd_action_name(action)))")
             return item
         }
+        let shifted: NSEvent.ModifierFlags = [.command, .shift]
 
         let main = NSMenu()
         let app = NSMenu()
@@ -121,8 +210,6 @@ enum MainMenu {
         app.addItem(withTitle: "Quit GitDesk", action: quit, keyEquivalent: "q").target = target
 
         let file = NSMenu(title: "File")
-        file.addItem(item(GD_TEXT_new_branch_ellipsis, GD_ACTION_branch_new_open, gd_send_branch_new_open,
-                          key: "n", modifiers: [.command, .shift]))
         file.addItem(item(GD_TEXT_add_local_repository_ellipsis, GD_ACTION_repository_addLocal_open,
                           gd_send_repository_addLocal_open, key: "o"))
 
@@ -134,17 +221,52 @@ enum MainMenu {
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        edit.addItem(.separator())
-        edit.addItem(item(GD_TEXT_discard_all_changes_ellipsis, GD_ACTION_changes_discardAll,
-                          gd_send_changes_discardAll, key: "\u{8}", modifiers: [.command, .shift]))
 
         let view = NSMenu(title: "View")
         view.addItem(item(GD_TEXT_changes, GD_ACTION_view_changes, gd_send_view_changes, key: "1"))
         view.addItem(item(GD_TEXT_history, GD_ACTION_view_history, gd_send_view_history, key: "2"))
         view.addItem(.separator())
+        view.addItem(item(GD_TEXT_show_stashed_changes, GD_ACTION_stash_show, gd_send_stash_show))
         view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
-        for menu in [app, file, edit, view] {
+        let repository = NSMenu(title: GD_TEXT_repository_menu)
+        repository.addItem(item(GD_TEXT_push, GD_ACTION_remote_push, gd_send_remote_push, key: "p"))
+        repository.addItem(item(GD_TEXT_pull, GD_ACTION_remote_pull, gd_send_remote_pull, key: "p",
+                                modifiers: shifted))
+        repository.addItem(item(GD_TEXT_fetch, GD_ACTION_remote_fetch, gd_send_remote_fetch, key: "t",
+                                modifiers: shifted))
+        repository.addItem(item(GD_TEXT_remove_ellipsis, GD_ACTION_repository_remove_open,
+                                gd_send_repository_remove_open, key: "\u{8}"))
+        repository.addItem(.separator())
+        repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
+                                gd_send_worktree_new_open))
+        repository.addItem(.separator())
+        repository.addItem(item(GD_TEXT_repository_settings_ellipsis, GD_ACTION_repository_settings_open,
+                                gd_send_repository_settings_open))
+
+        let branch = NSMenu(title: GD_TEXT_branch_menu)
+        branch.addItem(item(GD_TEXT_new_branch_ellipsis, GD_ACTION_branch_new_open, gd_send_branch_new_open,
+                            key: "n", modifiers: shifted))
+        branch.addItem(item(GD_TEXT_rename_ellipsis, GD_ACTION_branch_rename_open, gd_send_branch_rename_open,
+                            key: "r", modifiers: shifted))
+        branch.addItem(item(GD_TEXT_delete_ellipsis, GD_ACTION_branch_delete_open, gd_send_branch_delete_open,
+                            key: "d", modifiers: shifted))
+        branch.addItem(.separator())
+        branch.addItem(item(GD_TEXT_discard_all_changes_ellipsis, GD_ACTION_changes_discardAll,
+                            gd_send_changes_discardAll, key: "\u{8}", modifiers: shifted))
+        branch.addItem(item(GD_TEXT_stash_all_changes, GD_ACTION_changes_stashAll, gd_send_changes_stashAll,
+                            key: "s", modifiers: shifted))
+        branch.addItem(.separator())
+        branch.addItem(item(GD_TEXT_compare_to_branch, GD_ACTION_branch_compare, gd_send_branch_compare,
+                            key: "b", modifiers: shifted))
+        branch.addItem(item(GD_TEXT_merge_into_current_branch_ellipsis, GD_ACTION_branch_merge_open,
+                            gd_send_branch_merge_open, key: "m", modifiers: shifted))
+        branch.addItem(item(GD_TEXT_squash_and_merge_into_current_branch_ellipsis, GD_ACTION_branch_squashMerge_open,
+                            gd_send_branch_squashMerge_open, key: "h", modifiers: shifted))
+        branch.addItem(item(GD_TEXT_rebase_current_branch_ellipsis, GD_ACTION_branch_rebase_open,
+                            gd_send_branch_rebase_open, key: "e", modifiers: shifted))
+
+        for menu in [app, file, edit, view, repository, branch] {
             let item = NSMenuItem()
             item.submenu = menu
             main.addItem(item)

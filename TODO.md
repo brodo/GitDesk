@@ -184,22 +184,19 @@ below them.
 ## macOS shell (`shells/macos`)
 
 - [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
-  `ChangesView`, `HistoryView`, every dialog with a `ConfirmModel`, a `FormDialogModel` or a
-  `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`, `ConflictsDialog`,
-  `ErrorDialog` and `AboutDialog`, the menu of a changed file, `BranchListFoldout` as a menu
-  and `DiffSettingsPopover`. Any other view is a sheet that can only be closed. It lists the
-  views of each kind of view model ("Library friction"). The core has the words and the
-  shell doesn't draw them: the menus Repository and Branch, the remote's button with its
-  title, subtitle and badge, `RemoteActionMenu`, and the current branch in the history
-  ([ADR 0096](docs/adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md),
-  [ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
-- [ ] **The history.** It lists the commits by their summary and tags, page by page, and
-  sends the selected ones, which it keeps by row. The core words the rest and nothing draws
-  it: a commit's byline and whether it is selected, the pane beside the list with the
-  commit's details, files and diff, the menu of a commit, and the files and the diff of the
-  stash
-  ([ADR 0097](docs/adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
-  Comparing branches has no texts and no branches to compare with.
+  `ChangesView`, `HistoryView`, `StashView`, every dialog with a `ConfirmModel`, a
+  `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
+  `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
+  and a branch, `RemoteActionMenu`, `BranchListFoldout` as a menu and `DiffSettingsPopover`.
+  Any other view is a sheet that can only be closed. It lists the views of each kind of view
+  model ("Library friction"). The core lacks what the rest needs:
+  - `CommittedFileContextMenu` has no model with words, so a committed file has no menu
+  - no model says when the remote's menu button hides, so it shows in every mode
+  - the menu bar has no Window or Help menu, and no *Update from {default}*, which no model
+    words; Show Stashed Changes has no shortcut
+  - the arrows that expand a hunk show on the diff of a commit and of the stash, where
+    nothing expands
+- [ ] **The history.** Comparing branches has no texts and no branches to compare with.
 - [ ] **The changes view.** No filter and no including of lines or hunks.
   - the filter is the shell's (`docs/architecture.md`, section 4), and
     `ChangesFilterPopover` has no model. Moving it into the core needs a decision: whether
@@ -210,14 +207,17 @@ below them.
     one right, not paired
 - [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
   copy something, and so the effects behind them, were never clicked: the UI script can't
-  drive a panel another process draws, and the effects reach outside the app.
+  drive a panel another process draws, and the effects reach outside the app. Nor were a
+  branch's menu opened with a real right click in the list of branches (the UI script asks
+  for it as the click does), the items that copy a sha, a tag or a branch's name, and the
+  shortcut ⌘⌫ of Remove…, which takes the key from a text field.
 - [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one
   blocking call that can be cancelled is a clone, which no view of the shell starts.
 - [ ] **The look on screen is not checked.** The PNGs of the smoke test come from
   `cacheDisplay`, which draws no glass
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
   they show the shapes of the glass views, not their material, and a hidden one as a faint
-  shape.
+  shape. The stash view comes out as a blank window.
 - [ ] **The app.** `GitDesk.app` has no icon, is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
 - [ ] **The smoke test** is a script beside the package, not a step of `zig build test`. It

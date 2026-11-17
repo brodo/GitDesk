@@ -1,6 +1,8 @@
 // `HistoryView`: the commits of the current branch, newest first, loaded a page at a time, of
-// which the user selects one or several. Everything shown is of the last event, which the screen
-// keeps and reads as the C structs it holds; a click sends an action and changes nothing here.
+// which the user selects one or several; beside them the selected commit's details, the files
+// of the selected commits and the diff of the file picked. Everything shown is of the last
+// event, which the screen keeps and reads as the C structs it holds; a click sends an action and
+// changes nothing here.
 
 import AppKit
 import CGitDesk
@@ -11,10 +13,15 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The last event: what the list shows and which actions are offered.
     private var shown: Shown?
     private let scroll = NSScrollView()
-    /// The commits. The core has no words for the items of a commit's menu, so a right click
-    /// asks for none.
-    private let table = NSTableView()
+    /// The commits. A right click on one asks for its menu.
+    private let table = FileTable.MenuTable()
+    private let count = label(size: NSFont.smallSystemFontSize, bold: true)
     private let notice = errorLabel(identifier: "history.notice")
+    private let details: CommitDetailsView
+    private let filesLabel = label(size: NSFont.smallSystemFontSize, bold: true)
+    private let files: CommittedFileList
+    private let filesColumn = NSView()
+    private let diff: DiffPane
     /// How many commits are loaded: the rows of the list.
     private var loaded = 0
     /// The first commits, which the event carries.
@@ -23,13 +30,20 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var windows: [Int: Window] = [:]
     /// The number of loaded commits `history.loadMore` was sent at: once for each page.
     private var askedMore: Int?
-    /// The rows are being reloaded from an event, not selected by the user.
+    /// The selection of the rows is being set from an event, not by the user.
     private var applying = false
+    /// A row drawn shows a commit whose selection the table doesn't have yet.
+    private var syncPending = false
     /// How many commits are read at once.
     private static let chunk = 200
 
     init(core: Core) {
         self.core = core
+        details = CommitDetailsView()
+        diff = DiffPane(core: core)
+        files = CommittedFileList(identifier: "history.files", prefix: "commitFile") { path in
+            core.send(path: path, gd_send_commitFile_select)
+        }
         view = NSView()
         super.init()
 
@@ -37,34 +51,80 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commits.resizingMask = .autoresizingMask
         table.addTableColumn(commits)
         table.headerView = nil
-        table.rowHeight = 28
+        table.rowHeight = 40
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.allowsMultipleSelection = true
         table.allowsEmptySelection = true
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityIdentifier("history.commits")
+        table.asked = { [weak self] row in self?.openMenu(row) }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
+        count.textColor = .secondaryLabelColor
+        count.setAccessibilityIdentifier("history.count")
+        filesLabel.textColor = .secondaryLabelColor
+        filesLabel.setAccessibilityIdentifier("history.filesLabel")
 
-        // The commits run under the toolbar.
+        // The left: the count of the commits, over the commits.
         let left = NSView()
-        scroll.pin(to: left)
+        for part in [count, scroll] as [NSView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            left.addSubview(part)
+        }
+        NSLayoutConstraint.activate([
+            count.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor, constant: 8),
+            count.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 10),
+            count.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -10),
+            scroll.topAnchor.constraint(equalTo: count.bottomAnchor, constant: 6),
+            scroll.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: left.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: left.bottomAnchor),
+        ])
         left.width(320)
 
-        let right = NSView()
-        notice.translatesAutoresizingMaskIntoConstraints = false
-        right.addSubview(notice)
+        // The files of the commit, under their count.
+        for part in [filesLabel, files.files.scroll] as [NSView] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            filesColumn.addSubview(part)
+        }
         NSLayoutConstraint.activate([
-            notice.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 10),
-            notice.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -10),
-            notice.topAnchor.constraint(equalTo: right.safeAreaLayoutGuide.topAnchor, constant: 10),
+            filesLabel.topAnchor.constraint(equalTo: filesColumn.topAnchor, constant: 8),
+            filesLabel.leadingAnchor.constraint(equalTo: filesColumn.leadingAnchor, constant: 10),
+            filesLabel.trailingAnchor.constraint(equalTo: filesColumn.trailingAnchor, constant: -10),
+            files.files.scroll.topAnchor.constraint(equalTo: filesLabel.bottomAnchor, constant: 6),
+            files.files.scroll.leadingAnchor.constraint(equalTo: filesColumn.leadingAnchor),
+            files.files.scroll.trailingAnchor.constraint(equalTo: filesColumn.trailingAnchor),
+            files.files.scroll.bottomAnchor.constraint(equalTo: filesColumn.bottomAnchor),
+        ])
+        filesColumn.width(260)
+
+        // The right: the notice and the details over the files and the diff.
+        let bottom = row([filesColumn, separator(vertical: true), diff.view], spacing: 0)
+        bottom.alignment = .top
+        for part in bottom.arrangedSubviews {
+            part.heightAnchor.constraint(equalTo: bottom.heightAnchor).isActive = true
+        }
+        diff.view.setContentHuggingPriority(.init(1), for: .horizontal)
+        let right = column([notice, details.view, separator(vertical: false), bottom], spacing: 0)
+        for part in right.arrangedSubviews {
+            part.widthAnchor.constraint(equalTo: right.widthAnchor).isActive = true
+        }
+        bottom.setContentHuggingPriority(.init(1), for: .vertical)
+        details.view.setContentHuggingPriority(.required, for: .vertical)
+        let rightView = NSView()
+        right.translatesAutoresizingMaskIntoConstraints = false
+        rightView.addSubview(right)
+        NSLayoutConstraint.activate([
+            right.topAnchor.constraint(equalTo: rightView.safeAreaLayoutGuide.topAnchor),
+            right.leadingAnchor.constraint(equalTo: rightView.leadingAnchor),
+            right.trailingAnchor.constraint(equalTo: rightView.trailingAnchor),
+            right.bottomAnchor.constraint(equalTo: rightView.bottomAnchor),
         ])
 
-        let line = NSBox()
-        line.boxType = .separator
-        for part in [left, line, right] as [NSView] {
+        let line = separator(vertical: true)
+        for part in [left, line, rightView] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(part)
             part.topAnchor.constraint(equalTo: view.topAnchor).isActive = true
@@ -73,8 +133,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         NSLayoutConstraint.activate([
             left.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             line.leadingAnchor.constraint(equalTo: left.trailingAnchor),
-            right.leadingAnchor.constraint(equalTo: line.trailingAnchor),
-            right.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            rightView.leadingAnchor.constraint(equalTo: line.trailingAnchor),
+            rightView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
     }
 
@@ -86,11 +146,38 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         first = commits.map { list($0.items, $0.items_len) } ?? list(nil, 0)
         windows = [:]
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
-        // The model doesn't say which commits are selected, so the table keeps the rows the user
-        // selected: it is told the rows changed, which keeps its selection, not reloaded.
+        notice.isHidden = model.has_notice == 0
+        count.stringValue = text(model.commitsLabel)
+
         applying = true
-        table.noteNumberOfRowsChanged()
-        table.reloadData(forRowIndexes: IndexSet(integersIn: 0 ..< loaded), columnIndexes: [0])
+        table.reloadData()
+        applying = false
+        syncSelection()
+
+        details.render(optional(model.has_commit, model.commit))
+        filesLabel.stringValue = optional(model.has_filesLabel, model.filesLabel) ?? ""
+        files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
+                     canSelect: shown.can(GD_ACTION_commitFile_select))
+        filesColumn.isHidden = model.has_files == 0 && model.has_filesLabel == 0
+        diff.render(model.diff, of: shown)
+    }
+
+    /// Selects the rows of the commits the model says are selected: those the event carries, those
+    /// on screen and those selected so far. A row read later is set when it is drawn.
+    private func syncSelection() {
+        syncPending = false
+        let visible = table.rows(in: table.visibleRect)
+        var rows = IndexSet(integersIn: 0 ..< min(first.count, loaded))
+        rows.formUnion(IndexSet(integersIn: visible.location ..< visible.location + visible.length))
+        rows.formUnion(table.selectedRowIndexes)
+        var selected = table.selectedRowIndexes
+        for row in rows where row < loaded {
+            guard let commit = commit(row) else { continue }
+            if commit.selected != 0 { selected.insert(row) } else { selected.remove(row) }
+        }
+        guard selected != table.selectedRowIndexes else { return }
+        applying = true
+        table.selectRowIndexes(selected, byExtendingSelection: false)
         applying = false
     }
 
@@ -110,7 +197,12 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
 
     func tableView(_: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
         let cell = table.makeView(withIdentifier: CommitCell.id, owner: nil) as? CommitCell ?? CommitCell()
-        cell.show(commit(row))
+        let shownCommit = commit(row)
+        cell.show(shownCommit)
+        if let shownCommit, (shownCommit.selected != 0) != table.isRowSelected(row), !syncPending {
+            syncPending = true
+            DispatchQueue.main.async { [weak self] in self?.syncSelection() }
+        }
         // The last loaded commit scrolled into view: the next page, where the event offers it.
         if row == loaded - 1, askedMore != loaded, let shown, shown.can(GD_ACTION_history_loadMore) {
             askedMore = loaded
@@ -124,26 +216,115 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let shas = table.selectedRowIndexes.compactMap { commit($0).map { text($0.sha) } }
         if !shas.isEmpty { core.select(commits: shas) }
     }
+
+    private func openMenu(_ row: Int) {
+        guard let shown, row >= 0, row < loaded, shown.can(GD_ACTION_commit_contextMenu),
+              let commit = commit(row) else { return }
+        core.send(commit: text(commit.sha), gd_send_commit_contextMenu)
+    }
 }
 
-/// A row of the history: the summary of a commit, its tags, and an arrow while it is not pushed.
+/// A line between two parts of a view.
+private func separator(vertical: Bool) -> NSBox {
+    let line = NSBox()
+    line.boxType = .separator
+    line.translatesAutoresizingMaskIntoConstraints = false
+    if vertical { line.width(1) } else { line.heightAnchor.constraint(equalToConstant: 1).isActive = true }
+    return line
+}
+
+/// The selected commit, `CommitDetails`: its summary, its description, who wrote it and when,
+/// its short sha and its tags.
+final class CommitDetailsView {
+    let view: NSStackView
+    private let summary = label(size: 15, bold: true)
+    private let details = label()
+    private let author = label(size: NSFont.smallSystemFontSize, bold: true)
+    private let date = label(size: NSFont.smallSystemFontSize)
+    private let sha = NSTextField(labelWithString: "")
+    private let tags = row([], spacing: 4)
+
+    init() {
+        summary.isSelectable = true
+        details.isSelectable = true
+        details.maximumNumberOfLines = 8
+        details.textColor = .secondaryLabelColor
+        date.textColor = .secondaryLabelColor
+        sha.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        sha.textColor = .secondaryLabelColor
+        sha.isSelectable = true
+        for (text, id) in [(summary, "history.summary"), (details, "history.description"), (author, "history.author"),
+                           (date, "history.date"), (sha, "history.sha")] {
+            text.setAccessibilityIdentifier(id)
+        }
+        let meta = row([author, date, sha, tags], spacing: 10)
+        view = column([summary, details, meta], spacing: 6, insets: 12)
+        for part in [summary, details] {
+            part.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            part.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -24).isActive = true
+        }
+    }
+
+    /// Shows `commit`, nil while not one commit is selected.
+    func render(_ commit: gd_CommitDetails?) {
+        view.isHidden = commit == nil
+        guard let commit else { return }
+        summary.stringValue = text(commit.summary)
+        let description = optional(commit.has_description, commit.description)
+        details.stringValue = description ?? ""
+        details.isHidden = description == nil
+        let by = optional(commit.has_author, commit.author)
+        author.stringValue = by ?? ""
+        author.isHidden = by == nil
+        let when = optional(commit.has_date, commit.date)
+        date.stringValue = when ?? ""
+        date.isHidden = when == nil
+        sha.stringValue = text(commit.shortSha)
+        tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for name in list(commit.tags, commit.tags_len).map({ text($0) }) {
+            tags.addArrangedSubview(TagBadge(name, identifier: "detailTag:\(name)"))
+        }
+    }
+}
+
+/// The name of a tag on a tinted ground.
+final class TagBadge: NSTextField {
+    convenience init(_ name: String, identifier: String) {
+        self.init(labelWithString: name)
+        font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        drawsBackground = true
+        backgroundColor = NSColor.systemBlue.withAlphaComponent(0.15)
+        setAccessibilityIdentifier(identifier)
+        setContentHuggingPriority(.required, for: .horizontal)
+    }
+}
+
+/// A row of the history: the summary of a commit over its byline, its tags, and an arrow while
+/// it is not pushed.
 final class CommitCell: NSTableCellView {
     static let id = NSUserInterfaceItemIdentifier("commit")
     private let summary = NSTextField(labelWithString: "")
+    private let byline = NSTextField(labelWithString: "")
     private let tags = row([], spacing: 4)
     private let unpushed = NSImageView()
 
     init() {
         super.init(frame: .zero)
         identifier = CommitCell.id
-        summary.lineBreakMode = .byTruncatingTail
-        summary.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        summary.setContentHuggingPriority(.init(1), for: .horizontal)
+        for text in [summary, byline] {
+            text.lineBreakMode = .byTruncatingTail
+            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+        byline.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        byline.textColor = .secondaryLabelColor
+        let lines = column([summary, byline], spacing: 1)
+        lines.setContentHuggingPriority(.init(1), for: .horizontal)
+        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         unpushed.image = NSImage(systemSymbolName: "arrow.up.circle", accessibilityDescription: nil)
         unpushed.contentTintColor = .secondaryLabelColor
         unpushed.setContentHuggingPriority(.required, for: .horizontal)
         tags.setContentHuggingPriority(.required, for: .horizontal)
-        let stack = row([summary, tags, unpushed], spacing: 6)
+        let stack = row([lines, tags, unpushed], spacing: 6)
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
         stack.pin(to: self)
     }
@@ -158,14 +339,13 @@ final class CommitCell: NSTableCellView {
         let sha = text(commit?.sha)
         summary.stringValue = text(commit?.summary)
         summary.setAccessibilityIdentifier("commit:\(sha)")
+        let said = commit.flatMap { optional($0.has_byline, $0.byline) }
+        byline.stringValue = said ?? ""
+        byline.isHidden = said == nil
+        byline.setAccessibilityIdentifier("byline:\(sha)")
         tags.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for name in list(commit?.tags, commit?.tags_len ?? 0).map({ text($0) }) {
-            let badge = NSTextField(labelWithString: name)
-            badge.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-            badge.drawsBackground = true
-            badge.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.15)
-            badge.setAccessibilityIdentifier("tag:\(name)")
-            tags.addArrangedSubview(badge)
+            tags.addArrangedSubview(TagBadge(name, identifier: "tag:\(name)"))
         }
         unpushed.isHidden = commit == nil || commit?.pushed != 0
         unpushed.setAccessibilityIdentifier("unpushed:\(sha)")

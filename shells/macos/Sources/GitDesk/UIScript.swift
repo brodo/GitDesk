@@ -8,7 +8,10 @@
 //   click <id>           a mouse click in the middle of the view
 //   rightclick <id>      a right click in the middle of the view
 //   menu <count>         until the open menu has this many items, separators too
+//   item <id>            until the open menu has an item with this identifier
 //   pick <id>            chooses the item of the open menu with this identifier
+//   rightpick <id>       asks for the menu of the item of the open menu, as a right click on it does
+//   menubar <id>         until the item of the menu bar with this identifier is enabled, and chooses it
 //   closemenu            closes the open menu without a choice
 //   closepopover         closes the open popover, as a click outside it does
 //   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n
@@ -48,6 +51,15 @@ final class UIScript {
     /// The menu that is open, if one is.
     private func menu() -> NSMenu? {
         shell?.openedMenu
+    }
+
+    /// The item of `menu` or of a menu under it with the identifier `id`.
+    private func menuBarItem(_ id: String, in menu: NSMenu?) -> NSMenuItem? {
+        for item in menu?.items ?? [] {
+            if item.identifier?.rawValue == id { return item }
+            if let found = menuBarItem(id, in: item.submenu) { return found }
+        }
+        return nil
     }
 
     /// The action called `name`: the id whose name the header gives as `name`.
@@ -158,6 +170,23 @@ final class UIScript {
             if !open.items[index].isEnabled { fail("\(argument) is disabled") }
             open.cancelTracking()
             open.performActionForItem(at: index)
+        case "item":
+            if menu()?.items.contains(where: { $0.identifier?.rawValue == argument }) != true {
+                return retry("the menu has no item \(argument)")
+            }
+        case "rightpick":
+            guard let open = menu() else { return retry("no menu is open") }
+            guard let item = open.items.first(where: { $0.identifier?.rawValue == argument }) else {
+                fail("the menu has no item \(argument)")
+            }
+            guard let owner = open.delegate as? Menus.Open else { fail("the menu is not a view's") }
+            open.cancelTracking()
+            if !owner.openContext(of: item) { fail("\(argument) has no menu") }
+        case "menubar":
+            guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            if shell?.validateMenuItem(item) != true { return retry("\(argument) is disabled") }
+            guard let action = item.action else { fail("\(argument) does nothing") }
+            NSApp.sendAction(action, to: item.target, from: item)
         case "closemenu":
             guard let open = menu() else { fail("no menu is open") }
             open.cancelTracking()

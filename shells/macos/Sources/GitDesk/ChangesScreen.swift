@@ -231,7 +231,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     }
 }
 
-/// The table of the changed files. A right click asks for the menu of the row under it.
+/// A table of files: those changed, those of a commit or of the stash. A right click asks for the
+/// menu of the row under it.
 final class FileTable: NSObject {
     let scroll = NSScrollView()
     let table = MenuTable()
@@ -259,7 +260,7 @@ final class FileTable: NSObject {
         }
     }
 
-    override init() {
+    init(identifier: String = "changes.files") {
         super.init()
         let column = NSTableColumn(identifier: .init("file"))
         column.resizingMask = .autoresizingMask
@@ -269,7 +270,7 @@ final class FileTable: NSObject {
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.allowsMultipleSelection = false
         table.allowsEmptySelection = true
-        table.setAccessibilityIdentifier("changes.files")
+        table.setAccessibilityIdentifier(identifier)
         table.asked = { [weak self] row in self?.contextMenu(row) }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
@@ -310,12 +311,17 @@ final class FileCell: NSTableCellView {
         include.setAccessibilityIdentifier("include:\(name)")
         path.stringValue = name
         path.setAccessibilityIdentifier("file:\(name)")
-        switch file.kind {
-        case GD_ChangeKind_new: (kind.stringValue, kind.textColor) = ("+", .systemGreen)
-        case GD_ChangeKind_deleted: (kind.stringValue, kind.textColor) = ("−", .systemRed)
-        default: (kind.stringValue, kind.textColor) = ("●", .systemOrange)
-        }
+        (kind.stringValue, kind.textColor) = FileCell.mark(of: file.kind)
         self.toggled = toggled
+    }
+
+    /// The mark of a kind of change, and its colour.
+    static func mark(of kind: gd_ChangeKind) -> (String, NSColor) {
+        switch kind {
+        case GD_ChangeKind_new: ("+", .systemGreen)
+        case GD_ChangeKind_deleted: ("−", .systemRed)
+        default: ("●", .systemOrange)
+        }
     }
 
     @objc private func clicked() {
