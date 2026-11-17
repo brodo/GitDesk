@@ -312,15 +312,16 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again.
 - [ ] **A project has no handle on its host**
-  ([ADR 0156](docs/adr/0156-a-project-is-handed-a-way-to-post-to-its-host.md), not built). An
+  ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md), not
+  built). An
   executor can't send the core a message of its own, so the watcher of the working tree is a
   task that waits on a blocking effect, which a timer of `src/core.zig` starts every five
   seconds
   ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
-  Once it is built, whether the watcher posts a notification instead is GitDesk's to decide.
+  Once it is built, whether the watcher is a source instead is GitDesk's to decide.
 - [ ] **The runtime records a `start_task` that can't start** (open). A recorded session logs
-  one of `WatchChanges` every five seconds, also while the task runs; a watcher that posts
-  needs no timer.
+  one of `WatchChanges` every five seconds, also while the task runs; a watcher that is a
+  source needs no timer.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
