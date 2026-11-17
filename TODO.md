@@ -8,7 +8,10 @@ below them.
 - [ ] **Model what the views still show nothing of.** The About dialog has a view model
   with a `notice` only, and `Op.CheckForUpdates` returns nothing.
 - [ ] **No clock.** A commit's time is a date in the author's zone, not how long ago, and the
-  remote's button has no "Last fetched".
+  remote's button has no "Last fetched". Decided, not built: the time comes in with the
+  messages ([ADR 0151](docs/adr/0151-a-message-carries-the-time-it-arrived.md)), and the app
+  core words a time by how long ago it was
+  ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
