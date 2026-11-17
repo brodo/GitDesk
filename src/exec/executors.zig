@@ -134,9 +134,6 @@ pub const Executors = struct {
     routes: [routed.len]Host.Route,
 
     pub fn create(gpa: Allocator, options: Options) Allocator.Error!*Executors {
-        // `Host.routesOf` compares each effect with those before it: more branches than the
-        // compiler's default for this many effects.
-        @setEvalBranchQuota(routed.len * routed.len);
         const x = try gpa.create(Executors);
         errdefer gpa.destroy(x);
         var inherited = try git.Git.init(gpa, options.git, options.git_environment);

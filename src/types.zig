@@ -913,6 +913,9 @@ pub const DiffArea = union(enum) {
     noLinesChanged,
     /// The history has no commit selected.
     noCommitSelected,
+    /// A call in flight reads the diff of the selected file, or the files of the selected
+    /// commits, and nothing of them is shown yet.
+    loading,
 
     /// What the diff area says in place of the rows: nothing for `lines`,
     /// which shows the rows.
@@ -920,6 +923,7 @@ pub const DiffArea = union(enum) {
         return switch (area) {
             .noChanges => "No local changes",
             .noCommitSelected => "No commit selected",
+            .loading => "Loading the changes\u{2026}",
             .nothingSelected => "Select a file to see its changes",
             .lines => "",
             .binary => "This is a binary file",

@@ -5,10 +5,11 @@
 //!
 //! The log is the text `gd_recorded` hands a shell (ADR 0074): every message
 //! the runtime received, the outcome of each effect among them. The replay
-//! hands the messages to a fresh runtime on a fresh app core, one at a time,
-//! with the library's `MessageLog(M).replay`, and runs no effect, so it needs
-//! no git, no repository and no folder of the app's state: the core's
-//! settings name only what the executors use, and the replay has none
+//! hands the messages to a fresh runtime on a fresh app core, once through,
+//! with the library's `MessageLog(M).replaying`, which says how each message
+//! ended, and runs no effect, so it needs no git, no repository and no folder
+//! of the app's state: the core's settings name only what the executors use,
+//! and the replay has none
 //! ([ADR 0080](../docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
 //!
 //! It prints how many messages it replayed and how many the runtime refused,
@@ -43,39 +44,36 @@ pub const Replay = struct {
     /// The first message the runtime refused.
     first_refused: ?Refusal = null,
     /// The event the last message led to; null for an empty log.
-    last: ?std.meta.Tag(Rt.Event) = null,
+    last: ?std.meta.Tag(Log.Event) = null,
     /// Why the machine broke, if it did.
-    failed: ?@FieldType(Rt.Event, "failed") = null,
+    failed: ?Log.Failed = null,
 
     pub const Refusal = struct {
         /// Its place in the log, from 0.
         index: usize,
         /// The message as the log has it.
         input: []const u8,
-        rejected: Rt.Rejected,
+        rejected: Log.Rejected,
     };
 
-    /// Replays `log`, one message at a time, on a fresh runtime on a fresh
-    /// app core, made as a shell's core makes them.
+    /// Replays `log` once through, on a fresh runtime on a fresh app core,
+    /// made as a shell's core makes them, and keeps what a report says of
+    /// each message.
     pub fn run(gpa: Allocator, log: *const Log) *Replay {
         const replay = must(gpa.create(Replay));
         const app = App.create(gpa);
         replay.* = .{ .gpa = gpa, .arena = .init(gpa), .app = app, .rt = Rt.create(gpa, .of(app)) };
         const a = replay.arena.allocator();
-        var one: Log = .init(gpa);
-        defer one.deinit();
-        for (log.inputs.items, 0..) |input, index| {
-            one.inputs.clearRetainingCapacity();
-            one.add(input);
-            const event = one.replay(replay.rt).?;
+        var messages = log.replaying(replay.rt);
+        while (messages.next()) |message| {
             replay.messages += 1;
-            replay.last = std.meta.activeTag(event);
-            switch (event) {
+            replay.last = std.meta.activeTag(message.event);
+            switch (message.event) {
                 .rejected => |rejected| {
                     replay.refused += 1;
                     if (replay.first_refused == null) replay.first_refused = .{
-                        .index = index,
-                        .input = must(std.json.Stringify.valueAlloc(a, input, .{})),
+                        .index = message.index,
+                        .input = must(std.json.Stringify.valueAlloc(a, message.input, .{})),
                         .rejected = uim.typed.clone(a, rejected),
                     };
                 },

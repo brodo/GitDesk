@@ -830,6 +830,8 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try expectEqualStrings("v1", details.tags[0]);
     try expectEqual(null, model.files); // the files come with the diff of the commit
     try expectEqual(null, model.filesLabel);
+    // The call that reads them is in flight, and the diff area says so.
+    try expectEqual(.loading, std.meta.activeTag(model.diff));
 
     const files: []const t.Change = &.{
         .{ .path = "app.js", .kind = .new },
@@ -849,6 +851,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     j.send(.@"commitFile.select", .{ .path = "app.js" });
     model = (try j.shown()).view_model.HistoryView;
     try expect(model.files.?[0].selected); // at once
+    try expectEqual(.loading, std.meta.activeTag(model.diff));
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
         .path = "app.js",
         .canExpand = true,

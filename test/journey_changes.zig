@@ -42,7 +42,7 @@ test "selecting a file highlights it at once and asks for its diff" {
     try expectEqualStrings("app.js", (try j.step(.@"Op.LoadDiff", .@"Git.Diff")).of().path().?);
     var model = (try j.shown()).view_model.ChangesView;
     try expect(model.files.?[0].selected and !model.files.?[1].selected); // before the diff arrives
-    try expectEqual(.nothingSelected, model.diff);
+    try expectEqual(.loading, model.diff);
     try j.expectRunning(&.{.@"Op.LoadDiff"});
     try expectEqualStrings("app.js", j.state().selection.file.?);
 
@@ -120,7 +120,7 @@ test "the lines of a diff are kept, and the view lists them as rows" {
 
     // Another file is selected: its lines are gone until its diff arrives.
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
-    try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
+    try expectEqual(.loading, (try j.shown()).view_model.ChangesView.diff);
     try expectEqual(null, j.rt.slice(a, .diffLines, 0, 5, null));
     try showDiff(j, .{ .path = "notes.txt", .canExpand = false, .content = .binary });
     try expectEqual(.binary, (try j.shown()).view_model.ChangesView.diff);
@@ -138,7 +138,8 @@ test "the view model says what the diff area shows" {
     // What a shell shows in place of the rows is the text of the case.
     try expectEqualStrings("Select a file to see its changes", t.DiffArea.text(try area(j)));
     j.send(.@"changes.file.select", .{ .path = "app.js" });
-    try expectEqual(.nothingSelected, try area(j)); // until the diff arrives
+    try expectEqual(.loading, try area(j)); // until the diff arrives
+    try expectEqualStrings("Loading the changes\u{2026}", t.DiffArea.text(try area(j)));
     try showDiff(j, two_hunks);
     try expectEqual(.lines, try area(j));
     try expectEqualStrings("", t.DiffArea.text(try area(j))); // the rows say it
@@ -429,6 +430,27 @@ test "a diff read during a pull, that arrives half done, is replaced once the pu
     try j.expectRunning(&.{});
 }
 
+test "the diff area says the changes load while the call made for the selected file reads them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    // What the call in flight was made for, its request, is the file selected.
+    try expectEqualStrings("app.js", (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff".plain.working.path);
+    try expectEqual(.loading, (try j.shown()).view_model.ChangesView.diff);
+    // The status is read after the diff failed, and the area still says the changes load.
+    try j.fail(.@"Op.LoadDiff", .{ .name = .@"Git.Failed", .cause = "unreadable" });
+    try expectEqual(.loading, (try j.shown()).view_model.ChangesView.diff);
+    // The call ends: nothing reads the diff any more, and the area asks for a file again.
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectRunning(&.{});
+    try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
+    // The history doesn't say the diff of a file of the changes loads.
+    j.send(.@"changes.file.select", .{ .path = "notes.txt" });
+    try expectEqual(.loading, (try j.shown()).view_model.ChangesView.diff);
+    j.send(.@"view.history", {});
+    try expectEqual(.noCommitSelected, std.meta.activeTag((try j.shown()).view_model.HistoryView.diff));
+}
+
 test "a diff read during a pull that arrives after the pull's own is dropped" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -440,7 +462,7 @@ test "a diff read during a pull that arrives after the pull's own is dropped" {
     try j.answer(.@"Op.Pull", .{ .@"Git.Pull" = {} });
     try j.answer(.@"Op.Pull", .{ .@"Git.Status" = j.status(.{}) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.Pull", .@"Git.Diff")).plain.working.path);
-    try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff); // still loading
+    try expectEqual(.loading, (try j.shown()).view_model.ChangesView.diff); // the selection's call still reads
     try j.answer(.@"Op.Pull", .{ .@"Git.Diff" = pulled() });
     try expectEqual(9, (try linesOf((try j.shown()).view_model.ChangesView)).lines.total);
 
@@ -534,8 +556,8 @@ test "the latest file selection wins" {
     try expect(j.rt.awaits(first));
 
     j.resolve(first, .{ .result = .{ .@"Git.Diff" = diffOf("app.js", true) } });
-    // The late result is ignored.
-    try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
+    // The late result is ignored: the newer call still reads the diff of the file selected.
+    try expectEqual(.loading, (try j.shown()).view_model.ChangesView.diff);
     var notes = two_hunks;
     notes.path = "notes.txt";
     j.resolve(second, .{ .result = .{ .@"Git.Diff" = notes } });

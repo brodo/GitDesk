@@ -1,5 +1,8 @@
 # The macOS shell records to a file, and a tool replays a log on the app core
 
+The tool replays a log once through, with `MessageLog(M).replaying`, which says how each
+message ended ([ADR 0135](0135-a-replay-says-how-each-message-ended.md)). The rest stands.
+
 A shell turns recording on with `gd_record` and fetches the log with `gd_recorded`
 ([ADR 0074](0074-a-shell-turns-recording-on-before-start-and-fetches-the-log-as-text.md)); where
 the log goes is the shell's choice. A log holds every message the runtime received, the outcome

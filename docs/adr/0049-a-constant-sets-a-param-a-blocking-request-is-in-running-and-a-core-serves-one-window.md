@@ -5,7 +5,9 @@ field of the `shown` event that repeats an entry of `running`, and several windo
 even though another app might use them.
 
 - **A constant always sets a value.** An action's `params` set each named param of its context
-  to a value; none is null, and the checks refuse a null one. An action can't clear a param of
+  to a value, as the `params` of a way of a route do
+  ([ADR 0132](0132-a-way-of-a-route-sets-constant-params.md)); none is null, and the checks
+  refuse a null one. An action can't clear a param of
   its view. Two params that mean different things get different names, so scoping alone keeps a
   param out of a view that would read another meaning into it. In GitDesk's machine
   `CreateBranchDialog` holds the `startPoint` of the branch, which `commit.createBranch` takes as

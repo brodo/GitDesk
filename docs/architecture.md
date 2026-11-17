@@ -309,8 +309,12 @@ The library's rule, applied to GitDesk:
 - Selection: the file, commits, compare branch
   - Owner: core
   - Why: Operations act on it. A file is selected when the call that loads its diff starts, not
-    when the diff arrives, so its row is highlighted before the diff is read. A call that waits
-    for another of its repository, such as a push, starts once that one ends
+    when the diff arrives, so its row is highlighted before the diff is read, and the diff area
+    says the changes load: the view model finds the call in `running` whose request is the
+    diff of the selection (`Running.call`,
+    [ADR 0131](adr/0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md),
+    [ADR 0133](adr/0133-the-diff-area-says-the-changes-load-while-a-call-reads-them.md)). A
+    call that waits for another of its repository, such as a push, starts once that one ends
 - Settings, last repository, the worktree each repository has open, recent branches
   - Owner: core, in its saved state. A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings dialog changes them as a form, and a confirmation's box "Do
@@ -386,7 +390,9 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/replay_test.zig`, through `tools/replay.zig`, the tool
     `zig build replay -- <log file>` runs on the log of a report. The log holds the outcome of
     every effect, so the replay runs none and needs no git, no state and no settings
-    ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md))
+    ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
+    It replays the log once through, and hears from the library how each message ended
+    ([ADR 0135](adr/0135-a-replay-says-how-each-message-ended.md))
 - The order of calls
   - What: A call that changes a repository waits for the one before it, and a read starts
     beside it: a diff asked for while a push or a refresh runs, the newer diff beside the one it
@@ -606,7 +612,8 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_effect_id`, …), a
   struct for each type a value of the ABI has and the typed inline functions for GitDesk's
   machine (`gd_send_commit_submit`, `gd_edit_CommitMessageForm_summary`, `gd_shown_ChangesView`,
-  …), as `zig-out/include/gitdesk.h`. None of them is checked in. Every value of GitDesk's
+  `gd_shown_as_ConfirmModel`, …), as `zig-out/include/gitdesk.h`. None of them is checked in.
+  Every value of GitDesk's
   machine that crosses is a struct; `zig build test` compares the header's structs and constants
   with the Zig side ([ADR 0017](adr/0017-how-a-value-crosses-the-c-abi.md),
   [ADR 0046](adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
@@ -653,7 +660,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   is the view model's `diff`, a tagged union
   ([ADR 0061](adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)):
   its case `lines` points to the diff with its rows, and the other cases say why there are none
-  (no changes, no file selected, a binary file, a diff too long, no lines changed). The shell
+  (no changes, no file selected, a binary file, a diff too long, no lines changed, the changes
+  of the selection loading). The shell
   shows the rows where `lines` is not `NULL`, and `gd_DiffArea_text` of the tag, which is empty
   for the rows; the commit button's title is the view model's `commitButton`.
 - **Words** ([ADR 0058](adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
@@ -686,7 +694,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   platform, which the error carries, and what a call in flight
   is doing, which its entry in the event's `running` carries. A dialog of a kind that many
   views share carries all its words in the model of that kind, so one piece of code draws them
-  all ([ADR 0075](adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)): a dialog that
+  all ([ADR 0075](adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)), and reads
+  the model by its type, `gd_shown_as_<Type>`, naming none of the views
+  ([ADR 0130](adr/0130-the-header-reads-a-view-model-by-its-type-too.md)): a dialog that
   asks before it acts has a `ConfirmModel`, whose `confirmation` holds the title, the message
   with what it names, the text of the primary button and whether that button is `destructive`,
   and, for a confirmation a setting can turn off, `dontShowAgain`: the words of the box "Do not

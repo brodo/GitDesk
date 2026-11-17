@@ -114,10 +114,17 @@ pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.C
     return out;
 }
 
-/// The diff of a file of `kind` as the view of that kind shows it, or why there is none: `none`
-/// while no such diff is shown. It can be expanded where its view offers `diff.expand`.
-fn diffArea(a: Allocator, app: *const App, kind: core.FileOf, none: t.DiffArea) t.DiffArea {
-    const loaded = app.shownDiffOf(kind) orelse return none;
+/// The diff of a file of `kind` as the view of that kind shows it, or why there is none: `loading`
+/// while a call of `running` reads the diff of what is selected there, and `none` while no such
+/// diff is shown otherwise. It can be expanded where its view offers `diff.expand`.
+fn diffArea(
+    a: Allocator,
+    app: *const App,
+    kind: core.FileOf,
+    none: t.DiffArea,
+    running: []const core.Running,
+) t.DiffArea {
+    const loaded = app.shownDiffOf(kind) orelse return if (loadsSelected(app, kind, running)) .loading else none;
     const hunks = loaded.hunks;
     const file: t.Path = .{ .path = app.selection.file.get().? };
     const shown: t.DiffView = .{
@@ -134,6 +141,27 @@ fn diffArea(a: Allocator, app: *const App, kind: core.FileOf, none: t.DiffArea) 
         .selectable = kind == .working and app.selectableDiff() != null,
     };
     return diffs.area(shown, loaded.content, true);
+}
+
+/// Whether a call of `running` reads the diff of what is selected in the view of `kind`: the
+/// selected file, or the selected commits while none of their files is. What the call was made
+/// for is its request, read while it waits for the diff.
+fn loadsSelected(app: *const App, kind: core.FileOf, running: []const core.Running) bool {
+    const selection = &app.selection;
+    const file = if (selection.file_of == kind) selection.file.get() else null;
+    for (running) |*r| {
+        const call = r.call(.@"Op.LoadDiff") orelse continue;
+        const diff = (call.request orelse continue).of();
+        const diff_of: core.FileOf = switch (diff) {
+            .working => .working,
+            .commit, .commits => .commit,
+            .stash => .stash,
+        };
+        if (diff_of != kind) continue;
+        const path = diff.path() orelse return kind == .commit and file == null and selection.commits.get() != null;
+        if (file) |selected| if (core.eql(selected, path)) return true;
+    }
+    return false;
 }
 
 /// `changed` as files of the commits or of the stash, as `kind` says, the selected one marked so.
@@ -194,7 +222,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .files = files,
         .filesLabel = texts.changedFiles(a, s.changes.len),
         .includeAll = if (included == 0) .off else if (whole) .on else .mixed,
-        .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges),
+        .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges, running),
         .commitButton = texts.commitButton(a, app.amending, included, s.branch),
         .lastCommit = if (app.can_undo_commit and s.commits.len != 0)
             texts.lastCommit(a, s.commits[0].summary)
@@ -229,7 +257,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
         .commit = if (picked.len == 1) details(a, app, picked[0]) else null,
         .files = if (files) |changed| committedFiles(a, app, .commit, changed) else null,
         .filesLabel = if (files) |changed| texts.changedFiles(a, changed.len) else null,
-        .diff = diffArea(a, app, .commit, if (picked.len != 0) .nothingSelected else .noCommitSelected),
+        .diff = diffArea(a, app, .commit, if (picked.len != 0) .nothingSelected else .noCommitSelected, running),
     };
 }
 
@@ -300,7 +328,7 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .hasStash = s.stash,
         .files = committedFiles(a, app, .stash, s.stashFiles),
-        .diff = diffArea(a, app, .stash, .nothingSelected),
+        .diff = diffArea(a, app, .stash, .nothingSelected, running),
     };
 }
 

@@ -9,7 +9,8 @@ differ mostly in their words, and the message of most names what the dialog acts
   `title`, the `message`, the text of the `primary` button and whether that button destroys
   something (`destructive`): then it has the secondary style and Cancel is the default button,
   otherwise the primary button is. A shell draws every confirmation with one piece of code and
-  switches over no view.
+  switches over no view: the header reads the model by its type, `gd_shown_as_ConfirmModel`,
+  whichever view has it ([ADR 0130](0130-the-header-reads-a-view-model-by-its-type-too.md)).
 - **The model carries the words, those that never change too.** The app core writes them
   (`src/app/texts.zig`, `texts.confirmation`), and the message names what the dialog acts on:
   a path, lines of a file, a commit, tags, a worktree, a branch or the operation that is

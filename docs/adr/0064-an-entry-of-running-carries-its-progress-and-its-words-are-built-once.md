@@ -21,9 +21,11 @@ alone, and repeats the id, the operation and the task of each. The runtime also 
   `<p>_progress_as_<Type>(running)` for every effect that reports the type
   ([ADR 0068](0068-the-header-reads-the-progress-of-a-call-by-its-type-too.md)).
 - **The words are the event's.** The `Running` the runtime hands to `state` and `viewModel` is
-  data: the id, the operation, the mode, the task, the subject, the effect and its progress.
-  It has no `doing`. The runtime asks the `doing` hook once per call, when it builds the event,
-  and the entry of the event holds the text.
+  data: the id, the operation, the mode, the task, the subject, the effect and its progress,
+  and `call(op)` reads what the call was made with
+  ([ADR 0131](0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)). It has no
+  `doing`. The runtime asks the `doing` hook once per call, when it builds the event, and the
+  entry of the event holds the text.
 - **A view model lists no calls.** What a view shows of a call that every view could show, its
   words, its progress, whether it can be cancelled, a shell reads from the event. A view model
   still says what only its view knows of a call, such as the row a load belongs to.

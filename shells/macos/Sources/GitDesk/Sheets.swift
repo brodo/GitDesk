@@ -1,35 +1,14 @@
 // The dialogs, as sheets of the window, drawn by the kind of their view model (ADR 0075): a
 // confirmation (`ConfirmModel`, `SwitchBranchModel`, `DeleteBranchModel`), a dialog with a form
 // (`FormDialogModel`), one that picks a branch (`BranchPickModel`), the conflicts, an error and
-// the about dialog. An event doesn't say which kind its view model is, so each kind lists the
-// header's typed functions that read it, one per view. A dialog shows the error that led to it.
+// the about dialog. The header reads a view model by its type, whichever view has it
+// (`gd_shown_as_<Type>`, ADR 0130), so a kind names none of its views. A dialog shows the error
+// that led to it.
 
 import AppKit
 import CGitDesk
 
-/// A typed function of the header that reads the view model of a view, NULL for another view.
-typealias ReadModel<Model> = (UnsafePointer<gd_event>?) -> UnsafePointer<Model>?
-
 enum Dialogs {
-    static let confirmations: [ReadModel<gd_ConfirmModel>] = [
-        gd_shown_RemoveRepositoryDialog, gd_shown_ConfirmRebaseForcePushDialog,
-        gd_shown_AmendRequiresForcePushDialog, gd_shown_PushRejectedDialog, gd_shown_ConfirmAbortOperationDialog,
-        gd_shown_ConfirmDiscardChangesDialog, gd_shown_ConfirmDiscardAllChangesDialog,
-        gd_shown_ConfirmDiscardStashDialog, gd_shown_ConfirmCheckoutCommitDialog, gd_shown_ConfirmForcePushDialog,
-        gd_shown_ConfirmUndoCommitDialog, gd_shown_ConfirmRemoveWorktreeDialog,
-        gd_shown_ConfirmCommitFilteredChangesDialog, gd_shown_ConfirmResetToCommitDialog,
-        gd_shown_ConfirmDeleteTagDialog,
-    ]
-    static let formDialogs: [ReadModel<gd_FormDialogModel>] = [
-        gd_shown_CreateRepositoryDialog, gd_shown_AddLocalRepositoryDialog, gd_shown_CloneRepositoryDialog,
-        gd_shown_RepositorySettingsDialog, gd_shown_CreateAliasDialog, gd_shown_AddWorktreeDialog,
-        gd_shown_CreateBranchDialog, gd_shown_RenameBranchDialog, gd_shown_CreateTagDialog,
-        gd_shown_AppSettingsDialog,
-    ]
-    static let branchPicks: [ReadModel<gd_BranchPickModel>] = [
-        gd_shown_MergeDialog, gd_shown_RebaseDialog, gd_shown_CherryPickDialog,
-    ]
-
     /// The sheet that draws the view of `shown`.
     static func make(_ shown: Shown, core: Core) -> Sheet {
         let event = shown.event.c
@@ -37,15 +16,17 @@ enum Dialogs {
         case GD_VIEW_ErrorDialog: return ErrorSheet(core: core)
         case GD_VIEW_AboutDialog: return AboutSheet(core: core)
         case GD_VIEW_ConflictsDialog: return ConflictsSheet(core: core)
-        case GD_VIEW_SwitchBranchDialog, GD_VIEW_DeleteBranchDialog: return ConfirmSheet(core: core)
         default: break
         }
-        if confirmations.contains(where: { $0(event) != nil }) { return ConfirmSheet(core: core) }
-        if let read = formDialogs.first(where: { $0(event) != nil }), let form = shown.form {
-            return FormSheet(core: core, read: read, fields: FormFields.of(form.form_id, core: core))
+        if gd_shown_as_ConfirmModel(event) != nil || gd_shown_as_SwitchBranchModel(event) != nil
+            || gd_shown_as_DeleteBranchModel(event) != nil {
+            return ConfirmSheet(core: core)
         }
-        if let read = branchPicks.first(where: { $0(event) != nil }), let form = shown.form {
-            return BranchPickSheet(core: core, read: read, form: form.form_id)
+        if gd_shown_as_FormDialogModel(event) != nil, let form = shown.form {
+            return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core))
+        }
+        if gd_shown_as_BranchPickModel(event) != nil, let form = shown.form {
+            return BranchPickSheet(core: core, form: form.form_id)
         }
         return UnbuiltSheet(core: core, view: shown.view)
     }
@@ -203,16 +184,16 @@ final class ConfirmSheet: DialogFrame {
         choices.isHidden = true
         boxShown = false
         dontShowAgain.isHidden = true
-        if let model = gd_shown_SwitchBranchDialog(event)?.pointee {
+        if let model = gd_shown_as_SwitchBranchModel(event)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = .switchBranch
             showChoices(list(model.changes, model.changes_len))
-        } else if let model = gd_shown_DeleteBranchDialog(event)?.pointee {
+        } else if let model = gd_shown_as_DeleteBranchModel(event)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = .deleteBranch
             boxShown = model.remoteBranchExists != 0
             box.title = text(model.deleteRemote)
-        } else if let model = Dialogs.confirmations.lazy.compactMap({ $0(event) }).first?.pointee {
+        } else if let model = gd_shown_as_ConfirmModel(event)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = shown.can(GD_ACTION_repository_remove_submit) ? .removeRepository : .confirm
             boxShown = submits == .removeRepository
@@ -277,12 +258,10 @@ final class ConfirmSheet: DialogFrame {
 /// A dialog with a form, `FormDialogModel`: a row per field of the form, with its label, its
 /// error and its hint, and the explanation beside them.
 final class FormSheet: DialogFrame {
-    private let read: ReadModel<gd_FormDialogModel>
     private let fields: [FormFields.Row]
     private let explanation: NSTextField
 
-    init(core: Core, read: @escaping ReadModel<gd_FormDialogModel>, fields: [FormFields.Row]) {
-        self.read = read
+    init(core: Core, fields: [FormFields.Row]) {
         self.fields = fields
         let explanation = label()
         explanation.preferredMaxLayoutWidth = DialogFrame.width - 40
@@ -294,7 +273,7 @@ final class FormSheet: DialogFrame {
     }
 
     override func render(_ shown: Shown) {
-        guard let model = read(shown.event.c)?.pointee else { return }
+        guard let model = gd_shown_as_FormDialogModel(shown.event.c)?.pointee else { return }
         let current = shown.form.map(core.includesEdits) ?? true
         for field in fields { field.render(shown, current: current) }
         let said = optional(model.has_explanation, model.explanation)
@@ -309,7 +288,6 @@ final class FormSheet: DialogFrame {
 /// branch of the form, and what a submit does with the one picked. The merge dialog also picks
 /// whether it merges or squashes.
 final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegate {
-    private let read: ReadModel<gd_BranchPickModel>
     private let form: gd_form_id
     private let table: NSTableView
     private let status: NSTextField
@@ -320,8 +298,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     private var applying = false
     private static let strategies = [GD_MergeOrSquash_merge, GD_MergeOrSquash_squash]
 
-    init(core: Core, read: @escaping ReadModel<gd_BranchPickModel>, form: gd_form_id) {
-        self.read = read
+    init(core: Core, form: gd_form_id) {
         self.form = form
         let table = NSTableView()
         table.addTableColumn(NSTableColumn(identifier: .init("branch")))
@@ -376,7 +353,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     }
 
     override func render(_ shown: Shown) {
-        guard let model = read(shown.event.c)?.pointee else { return }
+        guard let model = gd_shown_as_BranchPickModel(shown.event.c)?.pointee else { return }
         branches = list(model.branches, model.branches_len).map { text($0) }
         let (branch, fieldError) = picked(shown)
         applying = true

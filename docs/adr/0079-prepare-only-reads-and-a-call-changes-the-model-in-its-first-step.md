@@ -53,8 +53,10 @@ In GitDesk:
   clear it: a page that continues the history as it was would be added to the new one, with a gap.
   Since ADR 0083 there is no such flag: a page names the commit it continues.
 - **Keeping the selection a file shows at once in the view model,** made from the calls in
-  flight. `running` holds no request or action, and the view model would say what the model
-  doesn't.
+  flight, whose request a view model reads
+  ([ADR 0131](0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)). The view
+  model would say what the model doesn't: the conditions, the routes and the requests read the
+  selection of the model.
 
 ## Consequences
 

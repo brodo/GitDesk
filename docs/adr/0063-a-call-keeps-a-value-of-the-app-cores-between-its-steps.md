@@ -22,7 +22,10 @@ keeps every call in one table, with its request and the effect it waits for.
   ([ADR 0062](0062-a-hook-that-only-reads-gets-a-const-app-core.md)). `prepare` runs before
   the call is made and `subject` before its first step, and both see none, as `applyError`
   does for a call that was not prepared.
-- **It stays in the core.** It is no part of `running`, crosses no C ABI and needs no C layout
+- **It stays in the core.** It is no field of `running`: a reading hook reads it through
+  `Running.call(op)`, as `doing` reads it on its call
+  ([ADR 0131](0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)). It crosses
+  no C ABI and needs no C layout
   ([ADR 0055](0055-a-machine-needs-a-c-layout-only-where-the-c-abi-is-built.md)). An executor
   and a shell never see it, and the simulator makes no value of it: it is what `step` wrote.
 - **A call names the effect it waits for as an `M.Effect`.** `call.effect` is that effect, null

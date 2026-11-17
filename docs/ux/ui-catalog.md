@@ -536,7 +536,10 @@ all, and for a commit with several, `deleteTags`, an item per tag ("Delete Tag v
 `authorName`, `authorEmail` and `initials` apart, the date in the author's time zone and the
 tags), the `files` of the selected commits with `filesLabel`
 ("3 changed files"), and the `diff` of the file picked, a `DiffArea` whose case
-`noCommitSelected` says "No commit selected". It also has the current `branch`, the remote's
+`noCommitSelected` says "No commit selected", and whose case `loading` says "Loading the
+changes…" while the files of the selected commits, or the diff of the file picked, are read
+([ADR 0133](../adr/0133-the-diff-area-says-the-changes-load-while-a-call-reads-them.md)), as
+the changes view's and the stash's do. It also has the current `branch`, the remote's
 button and `commitsLabel`, the count of the commits in words.
 
 `CompareEmptyView`: illustration with "No commit selected".
@@ -594,7 +597,8 @@ the model section 7.4 names.
   - Opens with what the repository has, which `Op.LoadRepositorySettings` reads first: the URL of
     `origin`, `.gitignore`, and the repository's own name and email. A save writes what changed;
     an emptied URL removes `origin`, which the field's hint says ("Saving removes the remote
-    origin"). Opened by the remote's button or Push without a remote (param `publishBranch`), it
+    origin"). Opened by the remote's button or Push without a remote (param `publishBranch`, which
+    the case of their route for a repository without a remote sets), it
     says why ("This repository has no remote. Enter the URL of one, and main is published to it
     once you save.") and publishes the branch in the same call
     ([ADR 0121](../adr/0121-the-repository-settings-start-with-what-the-repository-has.md))

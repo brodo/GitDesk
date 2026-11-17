@@ -21,7 +21,9 @@ why, and its branch had to be published in a second step.
   with what git keeps of its branches. The field says so while it is blank: "Saving removes
   the remote origin". The settings show the URL they read, so a field the user empties is meant.
 - **Opened to give the repository a remote, the dialog says why and publishes the branch.**
-  The remote's button and Push set the param `publishBranch`, which the dialog holds. While the
+  The remote's button and Push lead to it through their routes, whose case for a repository
+  without a remote sets the param `publishBranch`
+  ([ADR 0132](0132-a-way-of-a-route-sets-constant-params.md)), which the dialog holds. While the
   repository has no remote and the current branch is one the remote doesn't have, the dialog
   explains "This repository has no remote. Enter the URL of one, and main is published to it
   once you save." and its button is "Save and Publish Branch". The same call then publishes the
@@ -45,7 +47,9 @@ why, and its branch had to be published in a second step.
 ## Consequences
 
 - `RemoteFields` has `ignored`, `gitConfig`, `name` and `email`; `RepositorySettingsParams`
-  has `publishBranch`; `Op.SaveRepositorySettings` takes a `RepositorySettingsRequest`.
+  has `publishBranch`, which the case `hasNoRemote` of `RemoteAction.Route` and of `Push.Route`
+  sets, and no other call carries; `Op.SaveRepositorySettings` takes a
+  `RepositorySettingsRequest`.
 - `src/exec/remote.zig` reads the settings, removes `origin` and sets the local config.
 - The local config is the repository's: a linked worktree shares it with the others.
 - The `.gitignore` editor writes the file of the worktree that is open; it is a change to

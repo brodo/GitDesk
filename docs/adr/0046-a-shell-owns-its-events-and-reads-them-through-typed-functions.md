@@ -27,7 +27,9 @@ was read or passed, and the library owns the envelope of a form.
   exports, which stay public: the exported symbols are the same for every machine. For the
   machine at hand the header has:
   - `<p>_shown_<View>(event)`: the view model of a `shown` event of that view, `NULL` for an
-    event of another view; `<p>_params_<View>(event)` for the params;
+    event of another view, and `<p>_shown_as_<Type>(event)` for every view whose model is of
+    the type ([ADR 0130](0130-the-header-reads-a-view-model-by-its-type-too.md));
+    `<p>_params_<View>(event)` for the params;
   - `<p>_form_<Form>(event)`: the fields of the form of the top view, if it is that form;
   - `<p>_effect_<Op>(effect)` for the payload of an effect, and `<p>_effect_subject(effect)`;
   - `<p>_items_<list>(window)`: the items of a window of that list; a window names its list;

@@ -286,6 +286,20 @@ below them.
   doc comments in `uim/src/abi.zig` list the other refusals of the two.
 - [ ] **An executor's progress from an older job of a call** is not held against the call's
   current job; the runtime refuses only progress of another effect's case (`wrong_payload`).
+- [ ] **Compile-time work that grows faster than the machine**
+  ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
+  the lookups by name, the lists of names built again and the checks in pairs of
+  `uim/src/compile.zig` and `uim/src/check.zig`, and `reaching`, which walks the graph from
+  each action. They cost compile time. `compile.actionConstants` and
+  `compile.routeConstants` raise no limit of branches, which about a thousand actions pass.
+- [ ] **Refusals without a test in `uim/test/refused/`**: a `shown_as_<Type>` whose name
+  another name of the header has
+  ([ADR 0130](docs/adr/0130-the-header-reads-a-view-model-by-its-type-too.md)), and a constant of
+  a route's way that names a param no target declares
+  ([ADR 0132](docs/adr/0132-a-way-of-a-route-sets-constant-params.md)).
+- [ ] **The entries of a `Shown` event carry no record of their call**
+  ([ADR 0131](docs/adr/0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)):
+  a driver that hands them to `state` or `viewModel` gets no `call(op)`.
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function
@@ -314,30 +328,11 @@ below them.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **An event doesn't name the type of its view model** (open). The header ties a view to
-  its view model only by a comment of `gd_view_id`, and reads a call's progress by its type
-  (`gd_progress_as_<Type>`) but no view model so: a shell that draws every view with a
-  `ConfirmModel`, a `FormDialogModel` or a `BranchPickModel` with one piece of code lists the
-  views of each. A `gd_shown_as_<Type>(event)`, NULL for a view whose view model is of another
-  type, would let it name none.
-- [ ] **A case of a route can't set a param** (open). The constant `publishBranch` sits on
-  the actions `remote.primary` and `remote.push`, so every call they lead to carries it,
-  though only the repository settings read it.
 - [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
   declarations only, so the private files of the app core are checked by type through an
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again.
-- [ ] **Many routes pass the compiler's limit of branches** (open). `Host.routesOf` checks for
-  an effect listed twice with a loop over all pairs at compile time, which passes the default
-  limit at about 45 effects; `Executors.create` raises it with `@setEvalBranchQuota`.
-- [ ] **A call that waits says nothing of what it is for** (open). `running` holds the
-  operation and the progress of a call, not its request or its action, so a view model can't
-  show what a waiting call is about to change, such as the file it will select.
-- [ ] **A replay says how its last message ended, not each** (open). `MessageLog(M).replay`
-  returns the event of the last message, so `tools/replay.zig` replays a log of one message
-  at a time to find the first one refused, and copies each. The type of a failure has no
-  name (`Rt.Failed`); the tool takes it from the event's field.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

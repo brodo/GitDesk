@@ -1,5 +1,8 @@
 # The runtime tells a recorder each message, and a log replays them
 
+A log also replays a message at a time and says how each ended
+([ADR 0135](0135-a-replay-says-how-each-message-ended.md)). The rest stands.
+
 The runtime plus an app core is a deterministic function of the messages it receives. A bug
 report needs that list: what the user did, how each effect ended, what came from outside, in
 the order the core took them. A shell, a host and a simulator each drive the runtime, and the

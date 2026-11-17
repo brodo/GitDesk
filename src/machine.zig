@@ -144,21 +144,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"worktreeList.open", .do = .to(.WorktreeListFoldout) },
         .{ .name = .@"remoteMenu.toggle", .do = .to(.RemoteActionMenu) },
         // Without a remote, both lead to the repository settings, which publish the branch once
-        // the URL is saved (ADR 0121).
-        .{
-            .name = .@"remote.primary",
-            .do = .to(.@"RemoteAction.Route"),
-            .when = .remoteIdle,
-            .params = .of(.{ .publishBranch = true }),
-        },
+        // the URL is saved: the case of their route sets publishBranch (ADR 0121).
+        .{ .name = .@"remote.primary", .do = .to(.@"RemoteAction.Route"), .when = .remoteIdle },
         .{ .name = .@"remote.fetch", .do = .to(.@"Op.Fetch"), .when = .canFetch },
         .{ .name = .@"remote.pull", .do = .to(.@"Op.Pull"), .when = .canPull },
-        .{
-            .name = .@"remote.push",
-            .do = .to(.@"Push.Route"),
-            .when = .canPush,
-            .params = .of(.{ .publishBranch = true }),
-        },
+        .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },
         .{ .name = .@"branch.publish", .do = .to(.@"Op.PublishBranch"), .when = .branchUnpublished },
         .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog) },
@@ -1036,7 +1026,11 @@ pub const machine: uim.Machine = .{
         }, .otherwise = .to(.@"Op.ReorderCommits") },
         // RemoteActionButton: what the toolbar's primary remote button does right now.
         .{ .name = .@"RemoteAction.Route", .cases = &.{
-            .{ .when = .hasNoRemote, .do = .to(.@"Op.LoadRepositorySettings") },
+            .{
+                .when = .hasNoRemote,
+                .do = .to(.@"Op.LoadRepositorySettings"),
+                .params = .of(.{ .publishBranch = true }),
+            },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
             .{ .when = .remoteAhead, .do = .to(.@"Op.Push") },
             .{ .when = .canPull, .do = .to(.@"Op.Pull") },
@@ -1044,7 +1038,11 @@ pub const machine: uim.Machine = .{
         // Repository › Push (⌘P): asks for the remote if there is none, publishes an unpublished
         // branch, otherwise pushes.
         .{ .name = .@"Push.Route", .cases = &.{
-            .{ .when = .hasNoRemote, .do = .to(.@"Op.LoadRepositorySettings") },
+            .{
+                .when = .hasNoRemote,
+                .do = .to(.@"Op.LoadRepositorySettings"),
+                .params = .of(.{ .publishBranch = true }),
+            },
             .{ .when = .branchUnpublished, .do = .to(.@"Op.PublishBranch") },
         }, .otherwise = .to(.@"Op.Push") },
         // Checking out with uncommitted changes asks, brings or stashes (Settings › Prompts).
