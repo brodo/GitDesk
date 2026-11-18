@@ -929,6 +929,14 @@ test "a published branch is deleted on the remote too when asked, and renaming o
     // A branch the remote doesn't have: there is nothing to delete there.
     try s.call(.@"Git.BranchDelete", repo, .{ .branch = "local-only", .deleteRemote = true });
     try expect(!try hasBranch(s, "work", "local-only"));
+    // A branch the remote lost since the last fetch: the local one goes, and what the last fetch
+    // saw of the remote's.
+    _ = try s.git("work", &.{ "branch", "lost-there" });
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "lost-there" });
+    _ = try s.git("origin.git", &.{ "branch", "--delete", "--force", "lost-there" });
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "lost-there", .deleteRemote = true });
+    try expect(!try hasBranch(s, "work", "lost-there"));
+    try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", "refs/remotes/origin/lost-there" });
 
     // The new name is unpublished, and the remote keeps the old one.
     try s.call(.@"Git.BranchRename", repo, .{ .branch = "renamed", .name = "new-name" });

@@ -114,9 +114,6 @@ below them.
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
   leave the repository between two states.
-- [ ] **Deleting a branch the remote already lost.** `Git.BranchDelete` deletes the branch of
-  the remote unless the last fetch saw it gone. If the remote deleted it since, the push fails
-  with git's words and the local branch stays.
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are: in a rebase, ours is
   the branch rebased onto, not the one rebased. A file deleted on one side has no version on
   that side, and taking it fails.

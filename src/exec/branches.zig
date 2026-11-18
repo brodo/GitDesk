@@ -63,7 +63,8 @@ pub fn rename(work: *Work, request: t.RenameBranchRequest) !void {
 ///
 /// The remote's branch goes before the local one, so a remote that refuses
 /// leaves the local branch with its upstream, and the deletion can be tried
-/// again. A branch without an upstream has nothing on the remote to delete.
+/// again. A branch without an upstream has nothing on the remote to delete,
+/// and neither has one whose branch the remote lost since the last fetch.
 pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     try work.inSubject();
     work.watch();
@@ -78,7 +79,19 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     if (request.deleteRemote) {
         const upstream = try upstreamOf(work, branch);
         if (upstream.remote.len != 0 and !upstream.gone and !std.mem.eql(u8, upstream.remote, ".")) {
-            _ = try r.out(&.{ "push", "--quiet", upstream.remote, "--delete", upstream.ref });
+            const push = [_][]const u8{ "push", "--quiet", upstream.remote, "--delete", upstream.ref };
+            const pushed = try r.exec(&push);
+            if (pushed.code != 0) {
+                // The remote may have lost the branch since the last fetch: `ls-remote` exits
+                // with 2 where it has no such ref. What this repository still holds of it goes.
+                const there = try r.exec(&.{ "ls-remote", "--exit-code", upstream.remote, upstream.ref });
+                if (there.code != 2) return r.failed(&push, pushed);
+                const tracking = try r.exec(&.{
+                    "rev-parse", "--symbolic-full-name", try work.arena.print("{s}@{{upstream}}", .{branch}),
+                });
+                const ref = std.mem.trim(u8, tracking.stdout, "\r\n");
+                if (tracking.code == 0 and ref.len != 0) _ = try r.out(&.{ "update-ref", "-d", ref });
+            }
         }
     }
     _ = try r.out(&.{ "branch", "--delete", "--force", "--end-of-options", branch });
