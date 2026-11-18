@@ -195,7 +195,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         .@"Op.CreateTag" => .{
             .name = forms.sanitizeRef(a, formValues(.CreateTagDialog, app).name orelse ""),
-            .sha = dupe(a, p.sha orelse head(app) orelse return invalid(op, "there is no commit to tag")),
+            .sha = dupe(a, p.sha),
         },
         // The one tag named, or every tag of the commit.
         .@"Op.DeleteTag" => tags: {
@@ -280,15 +280,9 @@ fn repositorySettings(a: Allocator, app: *const App, p: t.RepositorySettingsPara
     return out;
 }
 
-/// The sha of HEAD, if the repository has a commit.
-fn head(app: *const App) ?[]const u8 {
-    const commits = app.st().commits;
-    return if (commits.len != 0) commits[0].sha else null;
-}
-
-/// The tags of the commit `sha`, or of the commit of the open CommitContextMenu; null if it has none.
-fn tagsOf(a: Allocator, app: *const App, sha: ?[]const u8) ?[]const []const u8 {
-    const known = app.commitOf(sha orelse app.selection.commit.get() orelse return null) orelse return null;
+/// The tags of the commit `sha`; null if it has none.
+fn tagsOf(a: Allocator, app: *const App, sha: []const u8) ?[]const []const u8 {
+    const known = app.commitOf(sha) orelse return null;
     return if (known.tags.len != 0) uim.typed.clone(a, known.tags) else null;
 }
 
@@ -384,8 +378,9 @@ fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipbo
         .@"repository.copyPath" => tree,
         .@"branch.copyName" => p.branch orelse app.st().branch,
         .@"commit.copySha" => p.sha orelse "",
-        .@"commit.copyTag" => if (app.selectedCommit()) |selected|
-            must(std.mem.join(a, ", ", selected.tags))
+        // The tags of the commit the menu names.
+        .@"commit.copyTag" => if (if (p.sha) |sha| app.commitOf(sha) else null) |tagged|
+            must(std.mem.join(a, ", ", tagged.tags))
         else
             "",
         .@"file.copyPath" => must(a.print("{s}/{s}", .{ tree, p.path orelse "" })),

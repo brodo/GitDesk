@@ -59,10 +59,6 @@ below them.
     worktree
   - through a symlink, the main worktree's path as git names it can differ from the path of
     the list, so picking it from a linked worktree opens it as another worktree
-  - `Selection.worktree`, set when the worktree's menu opens, is never cleared, as
-    `Selection.commit` is not. Decided, not built: what a menu was opened on is in its params
-    alone, and the selection has neither
-    ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md))
 - [ ] **The branches to compare with carry no counts** of commits ahead and behind
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
@@ -211,6 +207,11 @@ below them.
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only.
+- [ ] **The gutter of a commit's diff.** The history offers `commitDiff.gutter.contextMenu`
+  over the diff of a commit's file, a menu that copies the commit's sha and tag
+  ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
+  The shell asks for no menu in that gutter, whose rows toggle nothing, and its menu of the
+  gutter has no item that copies.
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. `ReorderMode` shows its notice and a button back to the history, and
   no commits: its model has none, so nothing sends `reorder.drag`, and its toolbar is empty;
@@ -393,6 +394,13 @@ below them.
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
+- [ ] **A condition looks a param up in lists the live state carries** (open). A condition
+  reads the live state and the params, not the model, so the conditions of a commit's menu and
+  of a worktree's read the sha or the path of their view and search the model's lists, which
+  the state carries for them: `history.commits` (`KnownCommits`) and `repo.worktrees`
+  (`KnownWorktrees`)
+  ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
+  The simulator takes such a condition as able to hold, and keeps no prefix by its values.
 - [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
   declarations only, so the private files of the app core are checked by type through an
   import of their copy beside the test

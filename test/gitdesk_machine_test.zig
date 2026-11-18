@@ -221,6 +221,7 @@ test "every condition compiles on the machine's types and runs on an empty state
             .state = &state,
             .view = view,
             .params = g.Context{},
+            .context = g.Context{},
             .payload = @as(g.Payload, .none),
             .@"error" = err,
         };

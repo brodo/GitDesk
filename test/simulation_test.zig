@@ -55,8 +55,8 @@ const unreached = [_]Point{
     // from it only once a change from outside stops at a conflict while it is open.
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"conflicts.view" } },
     // The tag of a commit is copied from the menu of the gutter only while that menu is open over
-    // a diff whose lines can be picked, after the menu of a commit with a tag was opened in the
-    // history.
+    // the diff of a commit with a tag, in the history
+    // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
     .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
     // A commit confirmed under the dialog that warns of changes the filter hides, whose message is
     // no longer valid by then (docs/adr/0093-a-confirmation-closes-when-the-form-under-it-is-no-longer-valid.md).

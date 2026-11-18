@@ -116,14 +116,10 @@ pub const Selection = struct {
     /// The diff that is shown was expanded: hunk by hunk, or to the whole file.
     expanded: bool = false,
     whole_file: bool = false,
-    /// The sha of the commit the open CommitContextMenu is for.
-    commit: Held([]const u8) = .{},
     /// The commits selected in the history: the diff of a file of theirs is asked for with them.
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
     commit_files: Held([]const t.Change) = .{},
-    /// The worktree the open WorktreeContextMenu is for, by its path.
-    worktree: Held([]const u8) = .{},
 };
 
 /// The filter of the changed files of the working tree open: a text and the options that are on.
@@ -256,10 +252,8 @@ pub const App = struct {
         app.selection.file.clear();
         app.selection.diff.clear();
         app.selection.asked.clear();
-        app.selection.commit.clear();
         app.selection.commits.clear();
         app.selection.commit_files.clear();
-        app.selection.worktree.clear();
         app.filter.text.clear();
         app.history.commits.clear();
         app.history.compare_branch.clear();
@@ -303,14 +297,20 @@ pub const App = struct {
 
     /// The commit `sha`, of the history loaded or of the comparison shown; null if neither has it.
     pub fn commitOf(app: *const App, sha: []const u8) ?t.CommitInfo {
-        const h = &app.history;
-        const lists = [_][]const t.CommitInfo{
-            app.loadedCommits(),
-            h.ahead.get() orelse &.{},
-            h.behind.get() orelse &.{},
+        return app.knownCommits().of(sha);
+    }
+
+    /// The commits the history has loaded and those of the comparison shown, which a view names
+    /// by their sha (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+    pub fn knownCommits(app: *const App) t.KnownCommits {
+        const commits = app.st().commits;
+        return .{
+            .loaded = app.loadedCommits(),
+            .ahead = app.history.ahead.get() orelse &.{},
+            .behind = app.history.behind.get() orelse &.{},
+            .head = if (commits.len != 0) commits[0].sha else null,
+            .rewritableCount = @intCast(app.rewritableCount()),
         };
-        for (lists) |list| for (list) |commit| if (eql(commit.sha, sha)) return commit;
-        return null;
     }
 
     /// The working tree the calls act on: the worktree open in the current repository, or its own
@@ -325,12 +325,15 @@ pub const App = struct {
         return null;
     }
 
+    /// The worktrees of the current repository, which a view names by their path, and the one open.
+    pub fn knownWorktrees(app: *const App) t.KnownWorktrees {
+        return .{ .open = app.workTree(), .listed = app.st().worktrees };
+    }
+
     /// Whether the worktree at `path` can be removed: one the status lists, linked, and not the
     /// one that is open. git removes neither the main worktree nor the one it runs in.
     pub fn worktreeRemovable(app: *const App, path: []const u8) bool {
-        if (app.workTree()) |open| if (eql(open, path)) return false;
-        for (app.st().worktrees) |listed| if (eql(listed.path, path)) return !listed.main;
-        return false;
+        return app.knownWorktrees().removable(path);
     }
 
     /// The place of the commit `sha` among the loaded commits, HEAD's being 0; null if it is not
@@ -548,11 +551,6 @@ pub const App = struct {
         if (app.hides(path)) app.clearFileSelection();
     }
 
-    /// The commit the open CommitContextMenu is for, if it is loaded or compared.
-    pub fn selectedCommit(app: *const App) ?t.CommitInfo {
-        return app.commitOf(app.selection.commit.get() orelse return null);
-    }
-
     /// What a repository is called in the UI: its alias, or the last part of its path.
     pub fn repositoryName(app: *const App, path: []const u8) []const u8 {
         for (app.aliases.get() orelse &.{}) |alias| if (eql(alias.repository, path)) return alias.alias;
@@ -620,7 +618,6 @@ pub const App = struct {
 
     pub fn state(app: *const App, _: Allocator, running: []const Running) t.State {
         const s = app.st();
-        const commit = app.selectedCommit();
         const acts_on = app.menu_branch.get() orelse s.branch;
         return .{
             .app = .{
@@ -643,21 +640,13 @@ pub const App = struct {
                 .operation = s.operation,
                 .conflictedFiles = @intCast(s.conflicts.len),
                 .statusUnread = app.status_unread,
+                .worktrees = app.knownWorktrees(),
             },
             .selection = .{
                 .file = app.selection.file.get(),
                 .diffOf = app.diffShownOf(),
                 .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
                 .diffSelectable = app.selectableDiff() != null,
-                .commitIsHead = if (commit) |c| s.commits.len != 0 and eql(c.sha, s.commits[0].sha) else false,
-                .commitPushed = if (commit) |c| c.pushed else false,
-                .commitHasTag = if (commit) |c| c.tags.len != 0 else false,
-                // A commit of the comparison that the history hasn't loaded is written again by none.
-                .commitRewritable = if (commit) |c|
-                    (if (app.commitIndex(c.sha)) |i| i < app.rewritableCount() else false)
-                else
-                    false,
-                .worktreeRemovable = if (app.selection.worktree.get()) |path| app.worktreeRemovable(path) else false,
             },
             .filter = app.filterState(),
             .history = .{
@@ -666,6 +655,7 @@ pub const App = struct {
                 .hasMore = !app.history.comparing and app.loadedCommits().len < app.history.total,
                 .compareBehind = app.history.comparing and app.history.behind.get() != null and
                     app.history.behind.get().?.len != 0,
+                .commits = app.knownCommits(),
             },
             .settings = app.settings,
         };
@@ -773,9 +763,7 @@ pub const App = struct {
                     .email = if (local) |who| who.email else if (app.identity.get()) |who| who.email else "",
                 });
             },
-            .CommitContextMenu => app.selection.commit.set(app.gpa, params.sha),
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
-            .WorktreeContextMenu => app.selection.worktree.set(app.gpa, params.worktree),
             else => {},
         }
     }
@@ -1013,10 +1001,8 @@ pub const App = struct {
         app.changed_index.clear();
         app.clearExcluded();
         app.clearFileSelection();
-        app.selection.commit.clear();
         app.selection.commits.clear();
         app.selection.commit_files.clear();
-        app.selection.worktree.clear();
         app.repository_settings.clear();
         app.history.commits.clear();
         app.history.total = 0;

@@ -107,8 +107,11 @@ further along than the shell.
   ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)). It words a commit's time, and when the repository was last
   fetched, by how long before the time the model keeps it was, which `minute` posts each minute
   ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
-  [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). A request
-  holds everything its steps need
+  [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). The commit
+  or the worktree a menu was opened on is in the params of the menu and of what it opens, which
+  act on it whatever opened since
+  ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). A
+  request holds everything its steps need
   ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through
   the runtime without a host and state the steps of each call, and the simulator explores it
   against a fake git that answers each effect on every `zig build test`, from the prefixes that

@@ -18,8 +18,9 @@ of any commit of the history, whose merges it couldn't tell.
   `git log`), and the fake git keeps the flag it had already.
 - **The history says which commits can be written again:** `CommitInfo.rewritable`, which the
   app core adds in the copy it lists: neither the commit nor one after it up to HEAD is a
-  merge. The state's `selection.commitRewritable` says it of the commit of `CommitContextMenu`,
-  whose `commit.reorder` is offered only then.
+  merge. The condition `commitRewritable` says it of the commit `CommitContextMenu` names in its
+  params, looked up in the state's `history.commits`, and `commit.reorder` is offered only then
+  ([ADR 0166](0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
 - **A reorder or a squash across a merge fails before git is asked.** The app core works out the
   commits the rebase writes again as the executor does: from the oldest commit named up to
   HEAD, but for that oldest one when a reorder moves commits just after it. If a merge it has
@@ -47,7 +48,7 @@ of any commit of the history, whose merges it couldn't tell.
 
 ## Consequences
 
-- `CommitInfo` has `merge` and `rewritable`, and `Selection` has `commitRewritable`; a shell can
+- `CommitInfo` has `merge` and `rewritable`, and `KnownCommits` has `rewritableCount`; a shell can
   mark a merge and keep a drag of a row without `rewritable` from becoming a reorder or a
   squash.
 - `src/machine.zig` has the conditions `droppedOnItself` and `commitRewritable` and the route

@@ -4,7 +4,7 @@ The history drew an arrow beside every commit whose `CommitInfo.pushed` is false
 that a branch of a remote holds the commit, which `git name-rev` reads; without a remote no
 branch of one holds anything, so every commit of a repository without a remote had the arrow,
 though there is nowhere to push it. `pushed` is read by more than the arrow: amending a pushed
-commit asks to force push (`selection.commitPushed`), which a commit no remote holds needs not.
+commit asks to force push (the condition `commitPushed`), which a commit no remote holds needs not.
 
 - **`pushed` stays what git says:** a branch of a remote holds the commit. Without a remote, or
   before the first fetch of one, none is pushed, and amending one asks nothing.

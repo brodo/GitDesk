@@ -622,7 +622,7 @@ test "what a commit's menu offers depends on the commit" {
     try expectEqualStrings("A tag named stable already exists", form.errors.name.?);
     j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
     j.send(.@"dialog.submit", {});
-    try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha.?);
+    try expectEqualStrings("b2", (try j.request(.@"Op.CreateTag")).call.params.@"Op.CreateTag".sha);
     const tag = (try j.request(.@"Op.CreateTag")).request.@"Op.CreateTag";
     try expectEqualStrings("v2", tag.name);
     try expectEqualStrings("b2", tag.sha);
@@ -675,6 +675,100 @@ test "a commit with several tags offers to delete each one" {
     j.send(.@"tag.deleteOne", .{ .tag = "stable" });
     j.send(.@"dialog.submit", {});
     try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
+}
+
+test "a dialog acts on the commit of its own menu, after another's menu and as the history changes" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const tagged: []const t.CommitInfo = &.{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{"v1"} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .commits = tagged }) });
+    j.send(.@"view.history", {});
+    // The menu of the tagged commit opened and closed leaves nothing of it to the next menu
+    // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    try expect(try j.can(.@"tag.delete") and try j.can(.@"commit.copyTag"));
+    j.send(.dismiss, {});
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expect(!try j.can(.@"tag.delete") and !try j.can(.@"commit.copyTag"));
+    j.send(.@"commit.createTag", {});
+    try j.expectStack(&.{ .HistoryView, .CreateTagDialog });
+    const at_a1 = "The tag will be added to a1 \u{201c}Initial commit\u{201d}.";
+    try expectEqualStrings(at_a1, (try j.shown()).top().view_model.CreateTagDialog.explanation.?);
+    // A commit lands on top while the dialog asks: it still tags the commit of its menu.
+    const newer: t.CommitInfo = .{ .sha = "c3", .summary = "More", .pushed = false, .tags = &.{} };
+    const more = [_]t.CommitInfo{newer} ++ tagged[0..2].*;
+    j.notify(.{ .status = j.status(.{ .commits = &more, .totalCommits = 3, .ahead = 1 }) });
+    try expectEqualStrings(at_a1, (try j.shown()).top().view_model.CreateTagDialog.explanation.?);
+    j.edit(.{ .CreateTagDialog = .{ .name = "v2" } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("a1", (try j.request(.@"Op.CreateTag")).request.@"Op.CreateTag".sha);
+    try j.finishWith(.@"Op.CreateTag", j.status(.{ .commits = &more, .totalCommits = 3, .ahead = 1 }));
+    try j.expectStack(&.{.HistoryView});
+
+    // A commit selected in the list is not the one a menu acts on: the menu's is.
+    j.send(.@"commit.select", .{ .shas = &.{"c3"} });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = &.{} } }, j.status(.{
+        .commits = &more,
+        .totalCommits = 3,
+        .ahead = 1,
+    }));
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.cherryPick", {});
+    j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
+    const status = (try j.shown()).top().view_model.CherryPickDialog.status.?;
+    try expectEqualStrings("This will apply b2 \u{201c}Add app.js\u{201d} to feature-x", status);
+    j.send(.@"dialog.submit", {});
+    const picked = (try j.request(.@"Op.CherryPick")).request.@"Op.CherryPick";
+    try expectEqual(1, picked.shas.len);
+    try expectEqualStrings("b2", picked.shas[0]);
+}
+
+test "the menu of the gutter of a commit's diff names the commit, whose tag it copies" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = authored }) });
+    j.send(.@"view.history", {});
+    // No diff of a file is shown: there is no gutter.
+    try expect(!try j.can(.@"commitDiff.gutter.contextMenu"));
+    j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
+    const files: []const t.Change = &.{.{ .path = "app.js", .kind = .new }};
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
+        .commits = authored,
+    }));
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
+        .path = "app.js",
+        .canExpand = false,
+        .hunks = &.{.{
+            .header = "@@ -0,0 +1 @@",
+            .oldStart = 0,
+            .oldLines = 0,
+            .newStart = 1,
+            .newLines = 1,
+            .lines = &.{.{ .kind = .added, .newLine = 1, .text = "let app;" }},
+        }},
+    } }, j.status(.{ .commits = authored }));
+    try expect(try j.can(.@"commitDiff.gutter.contextMenu"));
+    try expect(!try j.can(.@"diff.gutter.contextMenu")); // the changes view's, whose lines are picked
+
+    j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "b2c3d4e5f6", .path = "app.js", .from = 2, .to = 2 });
+    try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
+    // A commit's lines are not discarded.
+    try expectEqual(null, (try j.shown()).top().view_model.DiffGutterContextMenu.discardLines);
+    try expect(!try j.can(.@"diff.line.discard") and !try j.can(.@"diff.hunk.discard"));
+    try expect(try j.can(.@"commit.copySha"));
+    j.send(.@"commit.copyTag", {});
+    try expectEqualStrings("v1", (try j.request(.@"Op.CopyToClipboard")).request.@"Op.CopyToClipboard".text);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+    try j.expectStack(&.{.HistoryView});
+
+    // Over the diff of a commit without a tag, none is copied.
+    j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "a1", .path = "app.js", .from = 2, .to = 2 });
+    try expect(!try j.can(.@"commit.copyTag"));
+    j.send(.dismiss, {});
 }
 
 test "a dragged commit is squashed, cherry-picked or reordered by where it lands" {

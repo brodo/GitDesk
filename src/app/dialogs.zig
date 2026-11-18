@@ -166,7 +166,7 @@ pub fn formDialog(
         .CreateTagDialog => .{
             .title = title,
             .primary = primary,
-            .explanation = if (params.sha orelse head(app)) |sha| texts.tagAt(a, commitName(a, app, sha)) else null,
+            .explanation = texts.tagAt(a, commitName(a, app, params.sha)),
         },
         // Why it opened: to give the repository a remote, which the branch is published to once
         // it is saved (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
@@ -248,19 +248,12 @@ fn publishes(params: t.RepositorySettingsParams, app: *const App) bool {
         !forms.contains(s.published, s.branch);
 }
 
-/// The sha of HEAD, if the repository has a commit.
-fn head(app: *const App) ?[]const u8 {
-    const commits = app.st().commits;
-    return if (commits.len != 0) commits[0].sha else null;
-}
-
 /// The commit `sha` by its name, with its summary if the history or the comparison has it.
 fn commitName(a: Allocator, app: *const App, sha: []const u8) []const u8 {
     return texts.commitName(a, sha, if (app.commitOf(sha)) |commit| commit.summary else null);
 }
 
-/// The tags of the commit `sha`, or of the commit of the open CommitContextMenu.
-fn tagsOf(app: *const App, sha: ?[]const u8) []const []const u8 {
-    const commit = app.commitOf(sha orelse app.selection.commit.get() orelse return &.{}) orelse return &.{};
-    return commit.tags;
+/// The tags of the commit `sha`.
+fn tagsOf(app: *const App, sha: []const u8) []const []const u8 {
+    return if (app.commitOf(sha)) |commit| commit.tags else &.{};
 }

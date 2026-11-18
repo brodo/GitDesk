@@ -372,6 +372,15 @@ The library's rule, applied to GitDesk:
     shows every one of them: a commit of the comparison's other tab, or one a merge took out of
     the tab, stays selected and shows nothing
     ([ADR 0144](adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md))
+- What a menu was opened on: a commit, a worktree
+  - Owner: the machine, in the params of the menu and of what it opens
+  - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its
+    `sha`, the menu of a worktree its `worktree`, and the dialogs and operations reached from
+    them declare the same param, so each acts on the commit or the worktree of its own menu,
+    whichever menu opened before and however the list changed since. The model of a menu and
+    the conditions of its actions read the param, and look it up in what the live state lists:
+    `history.commits` (`KnownCommits`) and `repo.worktrees` (`KnownWorktrees`)
+    ([ADR 0166](adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md))
 - Settings, last repository, the worktree each repository has open, recent branches
   - Owner: core, in its saved state. A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings dialog changes them as a form, and a confirmation's box "Do
@@ -1254,7 +1263,10 @@ none crosses as JSON text.
   `diff.hunk.toggleInclude` includes a hunk whole unless it is. Lines are picked in the changes
   view, in the diff of a new or modified file that is not conflicted, while no operation waits
   and white space is shown: `selection.diffSelectable` and `DiffView.selectable` say so, and the
-  condition `diffSelectable` offers the toggles and the gutter's menu. A diff read again keeps
+  condition `diffSelectable` offers the toggles and the gutter's menu. Over the diff of a
+  commit's file the history offers the gutter's menu too, `commitDiff.gutter.contextMenu`, whose
+  params name the commit: it discards nothing there, and copies the commit's sha and its tag
+  ([ADR 0166](adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). A diff read again keeps
   each changed line's pick by its kind, its text and its place among lines of the same text; a
   file that is no change, deleted or conflicted, or a status that names an operation, includes
   the file whole, and so does a commit for every file.

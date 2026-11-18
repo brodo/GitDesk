@@ -37,9 +37,12 @@ pub fn of(
             .deleteTags = tagItems(a, tagsOf(app, params.sha)),
         },
         // The lines of the rows the gutter named, which a discard takes back
-        // (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md).
+        // (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md); over a commit's diff, none.
         .DiffGutterContextMenu => .{
-            .discardLines = texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to)),
+            .discardLines = if (params.sha == null)
+                texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to))
+            else
+                null,
         },
         else => switch (Model) {
             t.ConfirmModel => dialogs.confirm(a, view, params, app),

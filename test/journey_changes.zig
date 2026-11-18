@@ -939,7 +939,7 @@ test "amending starts with the message of the last commit" {
     j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1 }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
-    try expect(j.state().selection.commitIsHead);
+    try expect(try j.can(.@"commit.amend")); // the menu's commit is HEAD
     j.send(.@"commit.amend", {});
     try j.expectStack(&.{.ChangesView});
     try expectEqual(0, j.unresolved()); // entering amend mode needs no request
@@ -1424,6 +1424,30 @@ test "no line is picked in a deleted or conflicted file, while an operation wait
     try expect(!try j.can(.@"diff.hunk.toggleInclude"));
     try expect(!(try linesOf((try j.shown()).top().view_model.ChangesView)).selectable);
     try expect(!(try rowsShown(j))[2].toggles);
+}
+
+test "the menu of the gutter of a change names no commit, after the menu of a tagged one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const tagged: []const t.CommitInfo = &.{
+        .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{"v1"} },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .commits = tagged }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    try expect(try j.can(.@"commit.copyTag"));
+    j.send(.dismiss, {});
+    j.send(.@"view.changes", {});
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = picked_diff });
+    try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .commits = tagged }) });
+    // The gutter of the working tree's diff copies no commit's tag
+    // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+    j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
+    try j.expectStack(&.{ .ChangesView, .DiffGutterContextMenu });
+    try expect(try j.can(.@"diff.line.discard") and try j.can(.@"diff.hunk.discard"));
+    try expect(!try j.can(.@"commit.copyTag") and !try j.can(.@"commit.copySha"));
 }
 
 test "a discard of lines takes their patch back out of the working tree, and of all of them the file" {

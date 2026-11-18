@@ -234,6 +234,30 @@ test "a worktree is added with a branch no worktree has checked out" {
     try j.finishWith(.@"Op.AddWorktree", j.status(.{ .worktrees = &worktrees }));
 }
 
+test "a worktree is removed by its own menu, after another's menu and as the list changes" {
+    const j = try withWorktrees();
+    defer j.destroy();
+    j.send(.@"worktreeList.toggle", {});
+    // The menu of a linked worktree opened and closed leaves nothing of it to the next menu
+    // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    try expect(try j.can(.@"worktree.remove"));
+    j.send(.dismiss, {});
+    j.send(.@"worktree.contextMenu", .{ .worktree = journey.demo });
+    try expect(!try j.can(.@"worktree.remove"));
+    j.send(.dismiss, {});
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    j.send(.@"worktree.remove", {});
+    try j.expectStack(&.{ .ChangesView, .ConfirmRemoveWorktreeDialog });
+    // The list changes while it asks: it removes the worktree of its menu.
+    const reordered = [_]t.WorktreeInfo{ worktrees[0], worktrees[2], worktrees[1] };
+    j.notify(.{ .status = j.status(.{ .worktrees = &reordered }) });
+    j.send(.@"dialog.submit", {});
+    const removed = (try j.request(.@"Op.RemoveWorktree")).request.@"Op.RemoveWorktree";
+    try expectEqualStrings(review, removed.worktree);
+    try j.finishWith(.@"Op.RemoveWorktree", j.status(.{ .worktrees = &.{ worktrees[0], worktrees[2] } }));
+}
+
 test "a linked worktree is removed by what the list names it, after the prompt" {
     const j = try withWorktrees();
     defer j.destroy();

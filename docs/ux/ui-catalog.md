@@ -421,8 +421,12 @@ this repository. Here are some friendly suggestions for what to do next." It hol
     (`GD_TEXT_discard_hunk_ellipsis`) ([ADR 0141](../adr/0141-the-gutter-words-its-menu-and-its-marks.md)).
     The changed lines of the rows, or the hunk of the first row, are taken back out of the working
     tree; all the changed lines of a file discard the file
-    ([ADR 0113](../adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md))
-  - Actions: `diff.line.discard`, `diff.hunk.discard`
+    ([ADR 0113](../adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)).
+    Over the diff of a commit's file in the history, `commitDiff.gutter.contextMenu` opens it
+    with the commit in its params: it discards nothing, `discardLines` is null, and it copies the
+    commit's sha and tag
+    ([ADR 0166](../adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md))
+  - Actions: `diff.line.discard`, `diff.hunk.discard`, `commit.copySha`, `commit.copyTag`
 - `DiffTextContextMenu`
   - Kind: menu
   - Notes: *Copy*, *Select All*, *Expand Whole File*

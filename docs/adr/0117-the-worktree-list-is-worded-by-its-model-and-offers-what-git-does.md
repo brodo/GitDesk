@@ -26,7 +26,8 @@ worktree at a time.
   repository has a linked worktree; without one the button is not shown, as GitHub Desktop
   hides it.
 - **A worktree is removed if it is linked and not the one open:** `worktree.remove` holds while
-  `selection.worktreeRemovable` does, of the worktree of the menu open. The menu also offers
+  the condition `worktreeRemovable` does, of the worktree the menu names in its params
+  ([ADR 0166](0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). The menu also offers
   `worktree.showInFinder`, which opens its folder in the file manager.
 - **The dialog that adds a worktree offers the branches no worktree has checked out**
   (`FormDialogModel.branches`), and its form refuses one that a worktree has: "Checked out in
@@ -48,7 +49,7 @@ worktree at a time.
 ## Consequences
 
 - `src/types.zig` has `WorktreeInfo`, `Status.worktrees`, `WorktreeItem`, `WorktreeListModel`,
-  `Selection.worktreeRemovable`, `FormDialogModel.branches` and `worktree` in `ChangesModel`,
+  `KnownWorktrees`, `FormDialogModel.branches` and `worktree` in `ChangesModel`,
   `HistoryModel` and `StashModel`; `src/texts.zig` has the words of the list.
 - `src/exec/status.zig` reads and parses the worktrees; a snapshot runs one more command.
 - `test/journey_worktrees.zig` checks the list's words, the menu of the main and of a linked

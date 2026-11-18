@@ -51,9 +51,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .hasPath, .reads = &.{.param(.path)} },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
         .{ .name = .branchPublished, .reads = &.{.state(.@"repo.branchPublished")} },
-        .{ .name = .commitPushed, .reads = &.{.state(.@"selection.commitPushed")} },
+        // A commit's conditions read the commit its view names (ADR 0166).
+        .{ .name = .commitPushed, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
         .{ .name = .hasSha, .reads = &.{.param(.sha)} },
-        .{ .name = .commitHasTag, .reads = &.{.state(.@"selection.commitHasTag")} },
+        .{ .name = .linesOfWorkingTree, .reads = &.{.param(.sha)} },
+        .{ .name = .commitHasTag, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
         .{ .name = .diffCanExpand, .reads = &.{
             .view,
             .state(.@"selection.diffOf"),
@@ -71,12 +73,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .amending, .reads = &.{.state(.@"repo.amending")} },
         .{ .name = .comparing, .reads = &.{.state(.@"history.comparing")} },
         .{ .name = .canMergeCompared, .reads = &.{ .state(.@"history.comparing"), .state(.@"history.compareBehind") } },
-        .{ .name = .worktreeRemovable, .reads = &.{.state(.@"selection.worktreeRemovable")} },
+        .{ .name = .worktreeRemovable, .reads = &.{ .param(.worktree), .state(.@"repo.worktrees") } },
         .{ .name = .historyHasMore, .reads = &.{.state(.@"history.hasMore")} },
         .{ .name = .hasStash, .reads = &.{.state(.@"repo.hasStash")} },
-        .{ .name = .commitIsHead, .reads = &.{.state(.@"selection.commitIsHead")} },
-        .{ .name = .commitNotPushed, .reads = &.{.state(.@"selection.commitPushed")} },
-        .{ .name = .commitIsNotHead, .reads = &.{.state(.@"selection.commitIsHead")} },
+        .{ .name = .commitIsHead, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
+        .{ .name = .commitNotPushed, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
+        .{ .name = .commitIsNotHead, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
         .{ .name = .canContinue, .reads = &.{ .state(.@"repo.operation"), .state(.@"repo.conflictedFiles") } },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
         .{ .name = .noRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
@@ -90,7 +92,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .droppedOnCommitList, .reads = &.{.payload} },
         .{ .name = .droppedOnCommit, .reads = &.{.payload} },
         .{ .name = .droppedOnItself, .reads = &.{.payload} },
-        .{ .name = .commitRewritable, .reads = &.{.state(.@"selection.commitRewritable")} },
+        .{ .name = .commitRewritable, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
         .{ .name = .remoteAhead, .reads = &.{.state(.@"repo.remoteStatus")} },
         .{ .name = .noChanges, .reads = &.{.state(.@"repo.hasChanges")} },
         .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
@@ -343,6 +345,13 @@ pub const machine: uim.Machine = .{
                 },
                 .{ .name = .@"commit.contextMenu", .do = .to(.CommitContextMenu), .payload = t.Commit },
                 .{ .name = .@"commitFile.contextMenu", .do = .to(.CommittedFileContextMenu), .payload = t.Path },
+                // The menu of the gutter of a commit's diff, which names the commit (ADR 0166).
+                .{
+                    .name = .@"commitDiff.gutter.contextMenu",
+                    .do = .to(.DiffGutterContextMenu),
+                    .when = .diffShown,
+                    .payload = t.CommitLines,
+                },
                 .{ .name = .@"diff.text.contextMenu", .do = .to(.DiffTextContextMenu), .when = .diffShown },
                 .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
                 .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .payload = t.CommitDrag },
@@ -507,18 +516,21 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Right-click in the gutter of a working-tree diff (params: path, and the rows from, to).
+        // Right-click in the gutter of a diff (params: path, the rows from, to, and the sha over the
+        // diff of a commit). The lines of a change of the working tree are discarded; a commit's
+        // tag is copied (ADR 0166).
         .{
             .name = .DiffGutterContextMenu,
             .kind = .menu,
             .global = true,
-            .params = t.LineRange,
+            .params = t.GutterParams,
             .view_model = t.DiffGutterMenuModel,
             .actions = &.{
-                .{ .name = .@"diff.line.discard", .do = .to(.@"Prompt.DiscardChanges") },
+                .{ .name = .@"diff.line.discard", .do = .to(.@"Prompt.DiscardChanges"), .when = .linesOfWorkingTree },
                 .{
                     .name = .@"diff.hunk.discard",
                     .do = .to(.@"Prompt.DiscardChanges"),
+                    .when = .linesOfWorkingTree,
                     .params = .of(.{ .wholeHunk = true }),
                 },
                 .{ .name = .dismiss, .do = .back },
@@ -800,19 +812,19 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Tag the selected commit.
+        // Tag the commit of the menu it was opened from.
         .{
             .name = .CreateTagDialog,
             .kind = .dialog,
             .form = .CreateTagDialog,
-            .params = t.MaybeSha,
+            .params = t.Commit,
             .view_model = t.FormDialogModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CreateTag"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Pick the target branch for the selected commit(s).
+        // Pick the target branch for the commit of the menu it was opened from.
         .{
             .name = .CherryPickDialog,
             .kind = .dialog,
@@ -1010,7 +1022,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // † Reset the branch to the selected (unpushed) commit.
+        // † Reset the branch to the (unpushed) commit of the menu it was opened from.
         .{
             .name = .ConfirmResetToCommitDialog,
             .kind = .dialog,
@@ -1750,7 +1762,7 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.CreateTag",
             .effects = &.{ .@"Git.Tag", .@"Git.Status" },
             .then = .back,
-            .params = t.MaybeSha,
+            .params = t.Commit,
             .request = t.TagRequest,
             .keeps = Kept,
             .subject = true,
@@ -1998,8 +2010,9 @@ pub const conditions = struct {
         return value;
     }
 
-    pub fn commitPushed(value: bool) bool {
-        return value;
+    /// A remote holds the commit `sha`.
+    pub fn commitPushed(sha: []const u8, commits: t.KnownCommits) bool {
+        return if (commits.of(sha)) |commit| commit.pushed else false;
     }
 
     /// The top view holds a commit's sha: one that holds none doesn't call it.
@@ -2007,8 +2020,13 @@ pub const conditions = struct {
         return true;
     }
 
-    pub fn commitHasTag(value: bool) bool {
-        return value;
+    /// The menu of a diff's gutter is over a change of the working tree: it names no commit.
+    pub fn linesOfWorkingTree(sha: ?[]const u8) bool {
+        return sha == null;
+    }
+
+    pub fn commitHasTag(sha: []const u8, commits: t.KnownCommits) bool {
+        return if (commits.of(sha)) |commit| commit.tags.len != 0 else false;
     }
 
     /// The diff of a file is shown in this view, and lines of its file it doesn't show can be shown
@@ -2054,8 +2072,8 @@ pub const conditions = struct {
         return isComparing and compareBehind;
     }
 
-    pub fn worktreeRemovable(value: bool) bool {
-        return value;
+    pub fn worktreeRemovable(worktree: []const u8, worktrees: t.KnownWorktrees) bool {
+        return worktrees.removable(worktree);
     }
 
     pub fn historyHasMore(hasMore: bool) bool {
@@ -2066,16 +2084,16 @@ pub const conditions = struct {
         return value;
     }
 
-    pub fn commitIsHead(value: bool) bool {
-        return value;
+    pub fn commitIsHead(sha: []const u8, commits: t.KnownCommits) bool {
+        return commits.isHead(sha);
     }
 
-    pub fn commitNotPushed(pushed: bool) bool {
-        return !pushed;
+    pub fn commitNotPushed(sha: []const u8, commits: t.KnownCommits) bool {
+        return !commitPushed(sha, commits);
     }
 
-    pub fn commitIsNotHead(head: bool) bool {
-        return !head;
+    pub fn commitIsNotHead(sha: []const u8, commits: t.KnownCommits) bool {
+        return !commits.isHead(sha);
     }
 
     /// A merge, rebase, cherry-pick or revert waits, and no file is conflicted.
@@ -2141,8 +2159,9 @@ pub const conditions = struct {
         };
     }
 
-    pub fn commitRewritable(value: bool) bool {
-        return value;
+    /// A reorder can write the commit `sha` again: it is no merge and none comes after it up to HEAD.
+    pub fn commitRewritable(sha: []const u8, commits: t.KnownCommits) bool {
+        return commits.canRewrite(sha);
     }
 
     pub fn remoteAhead(remoteStatus: t.RemoteStatus) bool {
