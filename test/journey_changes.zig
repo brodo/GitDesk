@@ -478,7 +478,7 @@ test "a pull that stops at conflicts reads the diff shown again, then fails as a
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, two_hunks);
     pull(j);
-    const conflicted = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} });
+    const conflicted = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.Pull", .{ .name = .@"Git.Failed", .cause = "1 file" }, conflicted);
     // A diff read again that fails leaves the diff as it is, and the call ends as its commands did.
     try j.fail(.@"Op.Pull", .{ .name = .@"Git.Failed", .cause = "app.js: unmerged" });
@@ -796,7 +796,7 @@ test "no commit is offered while a file is conflicted, and the banner says what 
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Merge feature-x" } });
     try expect(try j.can(.@"commit.submit"));
-    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} }) });
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted }) });
     try expect(!try j.can(.@"commit.submit"));
     const model = (try j.shown()).top().view_model.ChangesView;
     try expectEqualStrings("Resolve 1 conflicted file to continue the merge", model.banner.?.text);
@@ -819,7 +819,7 @@ test "a file conflicted under the confirmation fails the commit before git is as
     j.send(.@"changes.filter", .{ .filter = "app" });
     j.send(.@"commit.submit", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
-    j.notify(.{ .status = j.status(.{ .operation = .conflictsLeft, .conflicts = &.{"app.js"} }) });
+    j.notify(.{ .status = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted }) });
     j.send(.@"dialog.submit", {});
     try j.expectSteps(&.{});
     try expectEqual(0, j.unresolved());
@@ -834,7 +834,7 @@ test "a commit that learns of a conflict between its commands asks for no more, 
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
     j.send(.@"commit.submit", {});
     _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
-    const conflicted = j.status(.{ .operation = .conflictsLeft, .conflicts = &.{"app.js"} });
+    const conflicted = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     j.notify(.{ .status = conflicted }); // what a status read beside it says
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     _ = try j.step(.@"Op.Commit", .@"Git.Status"); // neither Git.Add nor Git.Commit
@@ -868,14 +868,15 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
 test "a git am that stopped is worded as applying patches, its sides as a cherry-pick's" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .operation = .am, .conflicts = &.{"app.js"} }) });
+    j.notify(.{ .status = j.status(.{ .operation = .am, .conflicts = journey.app_js_conflicted }) });
     const banner = (try j.top()).view_model.ChangesView.banner.?;
     try expectEqualStrings("Resolve 1 conflicted file to continue applying patches", banner.text);
     j.send(.@"conflicts.view", {});
     const model = (try j.top()).view_model.ConflictsDialog;
     try expectEqualStrings("Resolve conflicts before Applying Patches", model.title);
-    try expectEqualStrings("Use the modified file from main", model.useOurs);
-    try expectEqualStrings("Use the modified file from the patch", model.useTheirs);
+    try expectEqualStrings("Modified on main and in the patch", model.conflicts.?[0].conflict);
+    try expectEqualStrings("Use the modified file from main", model.conflicts.?[0].useOurs);
+    try expectEqualStrings("Use the modified file from the patch", model.conflicts.?[0].useTheirs.?);
     try expectEqualStrings("Abort Applying Patches", model.abortButton);
     try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
     try expect(!try j.can(.@"operation.continue"));
@@ -1433,7 +1434,7 @@ test "no line is picked in a deleted or conflicted file, while an operation wait
     try expect(!(try linesOf((try j.shown()).top().view_model.ChangesView)).selectable);
 
     // Conflicted, or deleted.
-    j.notify(.{ .status = j.status(.{ .operation = .conflictsLeft, .conflicts = &.{"app.js"} }) });
+    j.notify(.{ .status = j.status(.{ .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted }) });
     try expect(!j.state().selection.diffSelectable);
     j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .deleted }} }) });
     try expect(!j.state().selection.diffSelectable);
@@ -1713,7 +1714,7 @@ test "the options of one kind widen, and the kinds narrow" {
 test "a conflicted file always shows" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} }) });
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted }) });
     j.send(.@"changes.filter", .{ .filter = "notes" });
     try expectEqualStrings("app.js notes.txt", try listed(j));
     j.send(.@"changes.filter", .{ .filter = "nothing has this" });

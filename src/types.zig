@@ -183,7 +183,8 @@ pub const Status = struct {
     /// changed, and is continued and given up as a rebase
     /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
     editing: bool = false,
-    conflicts: []const []const u8,
+    /// The conflicted files, each with what each side did to it.
+    conflicts: []const Conflict,
     /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
     commits: []const CommitInfo,
     totalCommits: u32,
@@ -192,6 +193,26 @@ pub const Status = struct {
     /// Empty where the executor read none
     /// (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
     worktrees: []const WorktreeInfo = &.{},
+
+    /// Whether the file at `path` is conflicted.
+    pub fn conflicted(s: Status, path: []const u8) bool {
+        for (s.conflicts) |c| if (std.mem.eql(u8, c.path, path)) return true;
+        return false;
+    }
+};
+
+/// What one side of a conflict did to the file, as the two letters of an unmerged entry of
+/// `git status --porcelain=v2` say
+/// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md). A side that has
+/// no version of the file deleted it: taking it removes the file.
+pub const SideChange = enum { modified, added, deleted };
+
+/// A conflicted file of a status: its path, and what ours and theirs did to it, the sides git
+/// names (in a rebase, ours is the branch rebased onto).
+pub const Conflict = struct {
+    path: []const u8,
+    ours: SideChange,
+    theirs: SideChange,
 };
 
 /// A working tree of a repository, as git keeps it: the main one, whose folder holds the
@@ -1686,17 +1707,28 @@ pub const SwitchBranchModel = struct {
     changes: []const LeaveOrBringChoice,
 };
 
-/// A conflicted file, as a row of the conflicts dialog shows it.
+/// A conflicted file, as a row of the conflicts dialog shows it: what the conflict is, and the
+/// choices of a side, each worded by what that side did to the file
+/// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md).
 pub const ConflictedFile = struct {
     path: []const u8,
     /// The folder it is in, with the slash after it; null at the top of the working tree.
     folder: ?[]const u8 = null,
     /// Its name without the folder.
     name: []const u8,
+    /// What each side did to it: "Modified on main, deleted on the merged branch".
+    conflict: []const u8,
+    /// The choice that takes ours (`conflict.useOurs`): "Use the modified file from main",
+    /// "Use the added file from main", "Delete the file, as main did". Where both sides deleted
+    /// the file, the one choice the row offers: "Delete the file".
+    useOurs: []const u8,
+    /// The choice that takes theirs (`conflict.useTheirs`), worded as `useOurs`; null where
+    /// both sides deleted the file, and `useOurs` is the one choice.
+    useTheirs: ?[]const u8 = null,
 };
 
 /// The view model of the conflicts dialog: the conflicted files, and the
-/// words that name the operation and its sides.
+/// words that name the operation.
 pub const ConflictsModel = struct {
     notice: ?Notice = null,
     operation: ?Operation = null,
@@ -1707,10 +1739,6 @@ pub const ConflictsModel = struct {
     /// How many files are left: "2 conflicted files", "All conflicted files
     /// have been resolved".
     summary: []const u8,
-    /// The items of a row's menu that resolve the file with one side:
-    /// "Use the modified file from main".
-    useOurs: []const u8,
-    useTheirs: []const u8,
     /// The button that aborts: "Abort Merge".
     abortButton: []const u8,
     /// The button that continues: "Continue Merge"; null where nothing waits

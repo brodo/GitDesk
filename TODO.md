@@ -75,6 +75,14 @@ below them.
   Which of them a round reaches changes with any change to the app core,
   the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
+- [ ] **A comparison and a long list of changes cost each event what grows with them.** A view
+  under a menu costs what it costs on top, and the runtime adds 0.1 to 2 µs around the hooks
+  (`cd uim; zig build bench`), so the history, a window of `page_size` rows, is built in 4 µs in
+  a release build. What costs is the app core's, measured once with a program outside the
+  repository: while comparing, `listed` looks up each row's place among the loaded commits one
+  by one, 0.6 ms in a release build and 59 ms in Debug with 5 000 loaded; `commitOf` and
+  `allListed` search them too; and the changes view lists every changed file with no window,
+  4 ms in a release build and 55 ms in Debug for 100 000 files, the C conversion included.
 
 ### Open questions
 
@@ -125,20 +133,24 @@ below them.
     have been resolved" at an `edit` step, where no file was conflicted
   - a `git am` without `--3way` stops at a patch that doesn't apply with no conflicted file,
     and the banner says "All conflicts are resolved: continue applying patches"; continuing
-    skips the patch
+    skips the patch. Decided, not built: the status says the patch is not applied, and
+    skipping is an action of its own
+    ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md))
   - the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step
     of `done`, as git 2.54 writes them; no older git was tried
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
   leave the repository between two states.
-- [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are: in a rebase, ours is
-  the branch rebased onto, not the one rebased. Taking the side that deleted a file removes it,
-  as `git rm` does; the status names no side that deleted a file, so the conflicts dialog offers
-  that side as "Use the modified file from …" all the same. Decided, not built: the status says
-  what each side did to a conflicted file, and the dialog words a side by it
-  ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)). The
-  conflict of such a file can't be made again: git lacks that side, and undoing fails.
+- [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are, and the conflicts
+  dialog words whichever side git names
+  ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)): in a
+  rebase, ours is the branch rebased onto, not the one rebased; whether GitDesk turns the words
+  round is not decided. The conflict of a file a side deleted can't be made again with
+  `git checkout -m`: git lacks that side, and undoing fails; `git update-index --unresolve`
+  makes it again
+  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md),
+  not built).
 - [ ] **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in
   the index before the pop is lost, and a file the stash had untracked stays
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). GitDesk leaves
@@ -300,7 +312,9 @@ below them.
     ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md))
   - `help.open`: its request names a `HelpTopic` and no place (ADR 0040), and no place of
     GitDesk's help is decided: no page, no URL, no folder of the logs; nor has a topic a text for
-    an item of the Help menu. The shell fails the request as `Shell.Unsupported`
+    an item of the Help menu. The shell fails the request as `Shell.Unsupported`. Decided, not
+    built: the settings say where the help is, and the core turns a topic into a place
+    ([ADR 0176](docs/adr/0176-the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md))
   - `app.cli.install` and `notifications.grantPermission`, whose effects the shell fails as
     `Shell.Unsupported`. Decided, not built: a shell says what it can do, and the core offers
     nothing it can't
@@ -369,11 +383,6 @@ below them.
   its simulation test accepts.
 - [ ] **A shell's runs at `destroy`.** The C ABI tells the shell of no run turned off when the
   core is destroyed: the shell stops its own runs.
-- [ ] **A message costs a view model for each open view**
-  ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)). The
-  runtime builds every entry with each `Shown` event, also for a message that changed nothing
-  of a view under the top one; nothing measured what a main view with a long list costs to
-  build again under a menu.
 - [ ] **The entries of a `Shown` event carry no record of their call**
   ([ADR 0131](docs/adr/0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)):
   a driver that hands them to `state` or `viewModel` gets no `call(op)`.
@@ -409,7 +418,9 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`KnownWorktrees`)
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
   The simulator takes such a condition as able to hold, and keeps no prefix by its values.
-- [ ] **An action that is not offered can't say why** (open). An event lists the actions
+- [ ] **An action that is not offered can't say why**
+  ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md),
+  not built). An event lists the actions
   offered; a condition that doesn't hold has no words. Why continuing a rebase stopped at an
   `edit` step is not offered is a field of the conflicts dialog's model,
   `ConflictsModel.continueHelp`, which the app core words from the same state the condition

@@ -225,7 +225,7 @@ pub const Tree = struct {
     behind: u32 = 0,
     stashes: u32 = 0,
     changes: []const t.Change = &.{},
-    conflicts: []const []const u8 = &.{},
+    conflicts: []const t.Conflict = &.{},
 };
 
 /// Reads the output of `git status --porcelain=v2 -z --branch --show-stash`.
@@ -233,7 +233,7 @@ pub const Tree = struct {
 pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
     var tree: Tree = .{};
     var changes: std.ArrayList(t.Change) = .empty;
-    var conflicts: std.ArrayList([]const u8) = .empty;
+    var conflicts: std.ArrayList(t.Conflict) = .empty;
     var entries = std.mem.splitScalar(u8, text, 0);
     while (entries.next()) |entry| {
         if (entry.len < 2) continue;
@@ -269,7 +269,8 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
             // A file with a conflict: `u XY sub m1 m2 m3 mW h1 h2 h3 path`.
             'u' => {
                 const path = after(entry, 10) orelse continue;
-                try conflicts.append(a, path);
+                const ours, const theirs = sidesOf(entry[2..4]) orelse continue;
+                try conflicts.append(a, .{ .path = path, .ours = ours, .theirs = theirs });
                 try changes.append(a, .{ .path = path, .kind = .modified });
             },
             '?' => try changes.append(a, .{ .path = entry[2..], .kind = .new }),
@@ -279,6 +280,24 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
     tree.changes = changes.items;
     tree.conflicts = conflicts.items;
     return tree;
+}
+
+/// What ours and theirs did to a conflicted file, by the two letters `xy` of its unmerged entry
+/// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md); null for letters
+/// git doesn't write. Where one side added the file (`AU`, `UA`), the other has no version of it,
+/// as after a rename on one side: taking that side removes the file, so it deleted it.
+fn sidesOf(xy: []const u8) ?struct { t.SideChange, t.SideChange } {
+    const codes = [_]struct { []const u8, t.SideChange, t.SideChange }{
+        .{ "UU", .modified, .modified },
+        .{ "AA", .added, .added },
+        .{ "DU", .deleted, .modified },
+        .{ "UD", .modified, .deleted },
+        .{ "DD", .deleted, .deleted },
+        .{ "AU", .added, .deleted },
+        .{ "UA", .deleted, .added },
+    };
+    for (codes) |code| if (std.mem.eql(u8, code[0], xy)) return .{ code[1], code[2] };
+    return null;
 }
 
 /// What is left of `entry` after `fields` fields: its path, which may hold spaces.
@@ -709,7 +728,33 @@ test "a porcelain status has a branch, its distance to the upstream, the stash a
         try expectEqual(want.kind, got.kind);
     }
     try expectEqual(1, tree.conflicts.len);
-    try expectEqualStrings("both.txt", tree.conflicts[0]);
+    try expectEqualStrings("both.txt", tree.conflicts[0].path);
+    try expectEqual(.{ .modified, .modified }, .{ tree.conflicts[0].ours, tree.conflicts[0].theirs });
+}
+
+test "a conflicted file has what each side did to it, by the two letters of its entry" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const text = "u AA N... 000000 100644 100644 100644 000 bbb ccc added.txt\x00" ++
+        "u DU N... 100644 000000 100644 100644 aaa 000 ccc ours gone.txt\x00" ++
+        "u UD N... 100644 100644 000000 100644 aaa bbb 000 theirs gone.txt\x00" ++
+        "u DD N... 100644 000000 000000 000000 aaa 000 000 both gone.txt\x00" ++
+        "u AU N... 000000 100644 000000 100644 000 bbb 000 ours renamed.txt\x00" ++
+        "u UA N... 000000 000000 100644 100644 000 000 ccc theirs renamed.txt\x00";
+    const tree = try parseStatus(arena.allocator(), text);
+    const expected = [_]t.Conflict{
+        .{ .path = "added.txt", .ours = .added, .theirs = .added },
+        .{ .path = "ours gone.txt", .ours = .deleted, .theirs = .modified },
+        .{ .path = "theirs gone.txt", .ours = .modified, .theirs = .deleted },
+        .{ .path = "both gone.txt", .ours = .deleted, .theirs = .deleted },
+        .{ .path = "ours renamed.txt", .ours = .added, .theirs = .deleted },
+        .{ .path = "theirs renamed.txt", .ours = .deleted, .theirs = .added },
+    };
+    try expectEqual(expected.len, tree.conflicts.len);
+    for (expected, tree.conflicts) |want, got| {
+        try expectEqualStrings(want.path, got.path);
+        try expectEqual(.{ want.ours, want.theirs }, .{ got.ours, got.theirs });
+    }
 }
 
 test "a branch without a commit is unborn, and a clean tree has no changes" {

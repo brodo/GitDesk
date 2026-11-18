@@ -189,7 +189,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             .path = if (s.other())
                 missing_path
             else if (view.status.conflicts.len != 0)
-                view.status.conflicts[s.a % view.status.conflicts.len]
+                view.status.conflicts[s.a % view.status.conflicts.len].path
             else
                 return null,
             .choice = @as(t.ConflictChoice, @fromBackingInt(@intCast(s.b % 3))),
@@ -293,7 +293,10 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     try w.print("\nstash {any}:", .{s.stash});
     for (s.stashFiles) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
     try w.print("\noperation {?t}{s}, conflicts:", .{ s.operation, if (s.editing) " at an edit" else "" });
-    for (try sorted(a, s.conflicts)) |c| try w.print(" {s}", .{c});
+    // Each with what ours and theirs did to it.
+    const conflicts = try a.dupe(t.Conflict, s.conflicts);
+    std.mem.sort(t.Conflict, conflicts, {}, conflictByPath);
+    for (conflicts) |c| try w.print(" {s} ({t} by ours, {t} by theirs)", .{ c.path, c.ours, c.theirs });
     try w.print("\n{d} commits:\n", .{s.totalCommits});
     for (s.commits) |c| try describeCommit(w, a, c);
     try w.writeAll("worktrees:");
@@ -366,6 +369,10 @@ fn lessThan(_: void, x: []const u8, y: []const u8) bool {
 }
 
 fn byPath(_: void, x: t.Change, y: t.Change) bool {
+    return std.mem.lessThan(u8, x.path, y.path);
+}
+
+fn conflictByPath(_: void, x: t.Conflict, y: t.Conflict) bool {
     return std.mem.lessThan(u8, x.path, y.path);
 }
 

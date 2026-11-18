@@ -730,7 +730,8 @@ test "the status knows a stash, a detached HEAD, a merge that waits and its conf
     const merging = try s.status(repo);
     try expectEqual(.merge, merging.operation.?);
     try expectEqual(1, merging.conflicts.len);
-    try expectEqualStrings("a.txt", merging.conflicts[0]);
+    try expectEqualStrings("a.txt", merging.conflicts[0].path);
+    try expectSides(.modified, .modified, merging.conflicts[0]);
     try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, merging.changes);
 
     // The merge is committed with the index as it is resolved: the app core keeps the index.
@@ -1052,7 +1053,7 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     const stopped = try s.status(repo);
     try expectEqual(.merge, stopped.operation.?);
     try expectEqual(1, stopped.conflicts.len);
-    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try expectEqualStrings("a.txt", stopped.conflicts[0].path);
     // Another merge doesn't start while one waits.
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .merge });
     try s.call(.@"Git.Abort", repo, {});
@@ -1136,7 +1137,7 @@ test "a squash merge makes one commit of the changes of a branch, none when they
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "topic", .strategy = .squash });
     const stopped = try s.status(repo);
     try expectEqual(.merge, stopped.operation.?);
-    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try expectEqualStrings("a.txt", stopped.conflicts[0].path);
     try expect(try s.exists("work/.git/SQUASH_MSG"));
     _ = try s.expectFailure(.@"Git.Continue", repo, {});
     try expectEqual(.merge, (try s.status(repo)).operation.?);
@@ -1230,13 +1231,13 @@ test "a rebase writes the commits of the branch again on top of another, and one
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
     const first = try s.status(repo);
     try expectEqual(.rebase, first.operation.?);
-    try expectEqualStrings("a.txt", first.conflicts[0]);
+    try expectEqualStrings("a.txt", first.conflicts[0].path);
     try s.write("work/a.txt", "main 1, topic 1\n");
     _ = try s.git("work", &.{ "add", "a.txt" });
     _ = try s.expectFailure(.@"Git.Continue", repo, {});
     const second = try s.status(repo);
     try expectEqual(.rebase, second.operation.?);
-    try expectEqualStrings("a.txt", second.conflicts[0]);
+    try expectEqualStrings("a.txt", second.conflicts[0].path);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
     try s.call(.@"Git.Continue", repo, {});
     const continued = try s.status(repo);
@@ -1305,7 +1306,7 @@ test "commits are picked onto the current branch or another, and a pick that sto
     try expect(std.mem.find(u8, cause, "could not apply") != null);
     const stopped = try s.status(repo);
     try expectEqual(.cherryPick, stopped.operation.?);
-    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try expectEqualStrings("a.txt", stopped.conflicts[0].path);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
     try s.call(.@"Git.Continue", repo, {});
     const continued = try s.status(repo);
@@ -1416,7 +1417,7 @@ test "a pick of several commits waits while commits are left, also after the one
     _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = picks, .branch = "main" });
     const stopped = try s.status(repo);
     try expectEqual(.cherryPick, stopped.operation.?);
-    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try expectEqualStrings("a.txt", stopped.conflicts[0].path);
     try expectEqualStrings("Add b", stopped.commits[0].summary);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
     try s.call(.@"Git.Commit", repo, message("Take a from the topic"));
@@ -1562,7 +1563,10 @@ test "taking the side that deleted a conflicted file removes it, and the other s
             _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = case.theirs, .strategy = .merge });
             const stopped = try s.status(repo);
             try expectEqual(.merge, stopped.operation.?);
-            try expectEqualStrings("a.txt", stopped.conflicts[0]);
+            try expectEqualStrings("a.txt", stopped.conflicts[0].path);
+            const ours: t.SideChange, const theirs: t.SideChange =
+                if (deletes_ours) .{ .deleted, .modified } else .{ .modified, .deleted };
+            try expectSides(ours, theirs, stopped.conflicts[0]);
             const removes = (choice == .ours) == deletes_ours;
             try resolveAndContinue(s, repo, choice, if (removes) null else case.kept);
         }
@@ -1572,7 +1576,9 @@ test "taking the side that deleted a conflicted file removes it, and the other s
     for ([_]t.ConflictChoice{ .theirs, .ours }) |choice| {
         _ = try s.git("work", &.{ "switch", "--quiet", "--force-create", "work", "changed" });
         _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{deleting}, .branch = "work" });
-        try expectEqual(.cherryPick, (try s.status(repo)).operation.?);
+        const picked = try s.status(repo);
+        try expectEqual(.cherryPick, picked.operation.?);
+        try expectSides(.modified, .deleted, picked.conflicts[0]);
         try resolveAndContinue(s, repo, choice, if (choice == .theirs) null else "changed\n");
     }
 
@@ -1581,7 +1587,9 @@ test "taking the side that deleted a conflicted file removes it, and the other s
     for ([_]t.ConflictChoice{ .theirs, .ours }) |choice| {
         _ = try s.git("work", &.{ "switch", "--quiet", "--force-create", "work", "gone" });
         _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "changed" });
-        try expectEqual(.rebase, (try s.status(repo)).operation.?);
+        const rebasing = try s.status(repo);
+        try expectEqual(.rebase, rebasing.operation.?);
+        try expectSides(.modified, .deleted, rebasing.conflicts[0]);
         try resolveAndContinue(s, repo, choice, if (choice == .theirs) null else "changed\n");
     }
 
@@ -1591,12 +1599,62 @@ test "taking the side that deleted a conflicted file removes it, and the other s
     try commitOn(s, "work", "added", "b.txt", "theirs\n", "Add b there");
     try commitOn(s, "work", "work", "b.txt", "ours\n", "Add b here");
     _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "added", .strategy = .merge });
-    try expectEqualStrings("b.txt", (try s.status(repo)).conflicts[0]);
+    try expectEqualStrings("b.txt", (try s.status(repo)).conflicts[0].path);
+    try expectSides(.added, .added, (try s.status(repo)).conflicts[0]);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "b.txt", .choice = .theirs });
     try expectEqual(0, (try s.status(repo)).conflicts.len);
     try s.call(.@"Git.Continue", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings("theirs\n", try s.read("work/b.txt"));
+}
+
+/// That the conflict `c` is what `ours` and `theirs` did to its file
+/// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md).
+fn expectSides(ours: t.SideChange, theirs: t.SideChange, c: t.Conflict) !void {
+    try expectEqual(.{ ours, theirs }, .{ c.ours, c.theirs });
+}
+
+test "renames of one file on both sides conflict: it is deleted by both, each name added by one side" {
+    // docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md
+    for ([_]t.ConflictChoice{ .ours, .theirs }) |choice| {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try s.init("work");
+        try s.commitFile("work", "f.txt", ten_lines, "Add f");
+        _ = try s.git("work", &.{ "switch", "--quiet", "-c", "there" });
+        _ = try s.git("work", &.{ "mv", "f.txt", "h.txt" });
+        _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Rename f to h" });
+        _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+        _ = try s.git("work", &.{ "mv", "f.txt", "g.txt" });
+        _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Rename f to g" });
+        _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "there", .strategy = .merge });
+        const stopped = try s.status(repo);
+        try expectEqual(.merge, stopped.operation.?);
+        const expected = [_]t.Conflict{
+            .{ .path = "f.txt", .ours = .deleted, .theirs = .deleted },
+            .{ .path = "g.txt", .ours = .added, .theirs = .deleted },
+            .{ .path = "h.txt", .ours = .deleted, .theirs = .added },
+        };
+        try expectEqual(expected.len, stopped.conflicts.len);
+        for (expected) |want| {
+            const got = for (stopped.conflicts) |c| {
+                if (std.mem.eql(u8, c.path, want.path)) break c;
+            } else return error.TestExpectedConflict;
+            try expectSides(want.ours, want.theirs, got);
+        }
+        // Either side of the file both deleted removes it; a name one side added is kept by that
+        // side and removed by the other, which has no version of it.
+        for ([_][]const u8{ "f.txt", "g.txt", "h.txt" }) |path| {
+            try s.call(.@"Git.ResolveFile", repo, .{ .path = path, .choice = choice });
+        }
+        const resolved = try s.status(repo);
+        try expectEqual(0, resolved.conflicts.len);
+        try expect(!try s.exists("work/f.txt"));
+        try expectEqual(choice == .ours, try s.exists("work/g.txt"));
+        try expectEqual(choice == .theirs, try s.exists("work/h.txt"));
+        try s.call(.@"Git.Continue", repo, {});
+        try expectEqual(null, (try s.status(repo)).operation);
+    }
 }
 
 /// Runs an interactive rebase in the repository `name` over the commits after `upstream`, whose
@@ -1716,7 +1774,7 @@ test "a git am that stops is named as such, and git am continues it, skips a pat
     const stopped = try s.status(repo);
     try expectEqual(.am, stopped.operation.?);
     try expect(!stopped.editing);
-    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try expectEqualStrings("a.txt", stopped.conflicts[0].path);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
     try s.call(.@"Git.Continue", repo, {});
     const continued = try s.status(repo);
@@ -2055,7 +2113,7 @@ test "a pull that stops at a conflict fails, and the status it left has the conf
     try expect(cause.len != 0);
     const left = try s.status(repo);
     try expectEqual(.merge, left.operation.?);
-    try expectEqualStrings("a.txt", left.conflicts[0]);
+    try expectEqualStrings("a.txt", left.conflicts[0].path);
 }
 
 test "a revert that stops at a conflict waits as a revert, and is continued once resolved, or aborted" {
@@ -2074,7 +2132,7 @@ test "a revert that stops at a conflict waits as a revert, and is continued once
     const stopped = try s.status(repo);
     try expectEqual(.revert, stopped.operation.?);
     try expectEqual(1, stopped.conflicts.len);
-    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try expectEqualStrings("a.txt", stopped.conflicts[0].path);
 
     // A side is taken and added; undoing that makes the conflict again.
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
@@ -2142,7 +2200,7 @@ test "a stash pop that conflicts leaves conflicts and the stash, which are resol
     const popped = try s.status(repo);
     try expectEqual(.conflictsLeft, popped.operation.?);
     try expectEqual(1, popped.conflicts.len);
-    try expectEqualStrings("a.txt", popped.conflicts[0]);
+    try expectEqualStrings("a.txt", popped.conflicts[0].path);
     try expect(popped.stash);
     try expectChanges(&.{
         .{ .path = "b.txt", .kind = .modified },
@@ -2859,7 +2917,7 @@ test "a reorder is refused over changes and across a merge, and one that conflic
     _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{before}, .onto = base });
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
-    try expectEqualStrings("f.txt", stopped.conflicts[0]);
+    try expectEqualStrings("f.txt", stopped.conflicts[0].path);
     try s.call(.@"Git.Abort", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
@@ -2941,7 +2999,7 @@ test "a squash is refused over changes, and one that conflicts waits as a rebase
     _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{before}, .onto = base });
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
-    try expectEqualStrings("f.txt", stopped.conflicts[0]);
+    try expectEqualStrings("f.txt", stopped.conflicts[0].path);
     // Resolved and continued, the squash and the rest of the rebase are done.
     try s.write("work/f.txt", "2\n");
     _ = try s.git("work", &.{ "add", "--", "f.txt" });

@@ -410,7 +410,7 @@ pub const App = struct {
     /// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
     pub fn linesOfFileCanBePicked(app: *const App, path: []const u8) bool {
         const s = app.st();
-        if (s.operation != null or forms.contains(s.conflicts, path)) return false;
+        if (s.operation != null or s.conflicted(path)) return false;
         for (s.changes) |change| if (eql(change.path, path)) return change.kind != .deleted;
         return false;
     }
@@ -499,7 +499,7 @@ pub const App = struct {
     /// other, when none of the kind's options is on or one that is holds for it, and holds the
     /// text anywhere in its path, whatever the case of its letters.
     pub fn shows(app: *const App, change: t.Change) bool {
-        if (forms.contains(app.st().conflicts, change.path)) return true;
+        if (app.st().conflicted(change.path)) return true;
         const kinds = [_][]const t.FilterOption{ &.{ .included, .excluded }, &.{ .new, .modified, .deleted } };
         for (kinds) |kind| {
             var on = false;

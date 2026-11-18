@@ -273,7 +273,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try j.failWith(
         .@"Op.Merge",
         .{ .name = .@"Git.Failed", .cause = "1 file" },
-        j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} }),
+        j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted }),
     );
     try j.expectSteps(&.{ .@"Git.Merge", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
@@ -285,11 +285,13 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expectEqualStrings("app.js", model.conflicts.?[0].name);
     try expectEqual(null, model.conflicts.?[0].folder);
     try expect(!try j.can(.@"operation.continue"));
-    // Its words name the operation and the sides.
+    // Its words name the operation, and a row the sides by what each did.
     try expectEqualStrings("Resolve conflicts before Merge", model.title);
     try expectEqualStrings("1 conflicted file", model.summary);
-    try expectEqualStrings("Use the modified file from main", model.useOurs);
-    try expectEqualStrings("Use the modified file from the merged branch", model.useTheirs);
+    const row = model.conflicts.?[0];
+    try expectEqualStrings("Modified on main and on the merged branch", row.conflict);
+    try expectEqualStrings("Use the modified file from main", row.useOurs);
+    try expectEqualStrings("Use the modified file from the merged branch", row.useTheirs.?);
     try expectEqualStrings("Abort Merge", model.abortButton);
     try expectEqualStrings("Continue Merge", model.continueButton.?);
 
@@ -316,14 +318,83 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expect(!try j.can(.@"conflicts.view"));
 }
 
+test "a row of the conflicts dialog says what each side did, and words its choices by it" {
+    // docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md
+    // An operation, what ours and theirs did, and the row's words: what the conflict is, the
+    // choice of ours and that of theirs.
+    const Case = struct { t.Operation, t.SideChange, t.SideChange, [3]?[]const u8 };
+    const cases = [_]Case{
+        .{ .merge, .modified, .deleted, .{
+            "Modified on main, deleted on the merged branch",
+            "Use the modified file from main",
+            "Delete the file, as the merged branch did",
+        } },
+        .{ .merge, .added, .added, .{
+            "Added on main and on the merged branch",
+            "Use the added file from main",
+            "Use the added file from the merged branch",
+        } },
+        .{ .merge, .deleted, .modified, .{
+            "Deleted on main, modified on the merged branch",
+            "Delete the file, as main did",
+            "Use the modified file from the merged branch",
+        } },
+        // Both deleted it: the row offers one choice.
+        .{ .merge, .deleted, .deleted, .{ "Deleted on main and on the merged branch", "Delete the file", null } },
+        // In a rebase, ours is the base.
+        .{ .rebase, .deleted, .modified, .{
+            "Deleted on the base, modified on main",
+            "Delete the file, as the base did",
+            "Use the modified file from main",
+        } },
+        .{ .cherryPick, .modified, .deleted, .{
+            "Modified on main, deleted in the picked commit",
+            "Use the modified file from main",
+            "Delete the file, as the picked commit did",
+        } },
+        .{ .revert, .added, .deleted, .{
+            "Added on main, deleted by the revert",
+            "Use the added file from main",
+            "Delete the file, as the revert did",
+        } },
+        .{ .am, .modified, .added, .{
+            "Modified on main, added in the patch",
+            "Use the modified file from main",
+            "Use the added file from the patch",
+        } },
+        .{ .conflictsLeft, .modified, .modified, .{
+            "Modified on main and in the incoming changes",
+            "Use the modified file from main",
+            "Use the modified file from the incoming changes",
+        } },
+    };
+    for (cases) |case| {
+        const operation, const ours, const theirs, const words = case;
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        const conflicts: []const t.Conflict = &.{.{ .path = "src/app.js", .ours = ours, .theirs = theirs }};
+        j.notify(.{ .status = j.status(.{ .operation = operation, .conflicts = conflicts }) });
+        j.send(.@"conflicts.view", {});
+        const row = (try j.shown()).top().view_model.ConflictsDialog.conflicts.?[0];
+        try expectEqualStrings("src/", row.folder.?);
+        try expectEqualStrings("app.js", row.name);
+        try expectEqualStrings(words[0].?, row.conflict);
+        try expectEqualStrings(words[1].?, row.useOurs);
+        if (words[2]) |use_theirs| {
+            try expectEqualStrings(use_theirs, row.useTheirs.?);
+        } else try expectEqual(null, row.useTheirs);
+    }
+}
+
 test "a choice for a conflicted file can be undone, and the operation aborted" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .operation = .rebase, .conflicts = &.{"app.js"} }) });
+    j.notify(.{ .status = j.status(.{ .operation = .rebase, .conflicts = journey.app_js_conflicted }) });
     j.send(.@"conflicts.view", {});
     j.send(.@"conflict.undo", .{ .path = "app.js" });
     try expectEqual(.undo, (try j.request(.@"Op.ResolveConflictedFile")).request.@"Op.ResolveConflictedFile".choice);
-    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .rebase, .conflicts = &.{"app.js"} }));
+    const again = j.status(.{ .operation = .rebase, .conflicts = journey.app_js_conflicted });
+    try j.finishWith(.@"Op.ResolveConflictedFile", again);
 
     j.send(.@"conflict.openInEditor", .{ .path = "app.js" });
     var open = (try j.request(.@"Op.OpenConflictExternally")).request.@"Op.OpenConflictExternally";
@@ -469,7 +540,7 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
     try j.failWith(
         .@"Op.CherryPick",
         .{ .name = .@"Git.Failed", .cause = "conflict" },
-        j.status(.{ .operation = .cherryPick, .conflicts = &.{"app.js"} }),
+        j.status(.{ .operation = .cherryPick, .conflicts = journey.app_js_conflicted }),
     );
     try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
     try expectEqual(.cherryPick, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
@@ -486,7 +557,7 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     try j.failWith(
         .@"Op.RevertCommit",
         .{ .name = .@"Git.Failed", .cause = "could not revert b2" },
-        j.status(.{ .operation = .revert, .conflicts = &.{"app.js"} }),
+        j.status(.{ .operation = .revert, .conflicts = journey.app_js_conflicted }),
     );
     try j.expectSteps(&.{ .@"Git.Revert", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
@@ -506,7 +577,7 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
 
     // Stopped again, and aborted from the banner of the changes view.
     j.send(.@"view.changes", {});
-    j.notify(.{ .status = j.status(.{ .operation = .revert, .conflicts = &.{"app.js"} }) });
+    j.notify(.{ .status = j.status(.{ .operation = .revert, .conflicts = journey.app_js_conflicted }) });
     const stopped = (try j.shown()).top().view_model.ChangesView.banner.?;
     try expectEqual(.revert, stopped.operation);
     try expectEqualStrings("Resolve 1 conflicted file to continue the revert", stopped.text);
@@ -527,7 +598,7 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     j.send(.@"stash.show", {});
     j.send(.@"stash.restore", {});
     // git keeps nothing of the pop: the status names the conflicts it left, and the stash is kept.
-    const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = &.{"app.js"} });
+    const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.RestoreStash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
     try j.expectSteps(&.{ .@"Git.StashPop", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
@@ -560,7 +631,8 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
 test "the conflicts a restored stash left are given up, and the stash stays" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.notify(.{ .status = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = &.{"app.js"} }) });
+    const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    j.notify(.{ .status = left });
     const banner = (try j.shown()).top().view_model.ChangesView.banner.?;
     try expectEqual(.conflictsLeft, banner.operation);
     try expectEqual(1, banner.conflicts);

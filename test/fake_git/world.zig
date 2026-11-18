@@ -594,8 +594,8 @@ pub const World = struct {
         if (eql(field, "path")) {
             var paths: std.ArrayList([]const u8) = .empty;
             for (repo.changes.items) |change| try paths.append(a, change.path);
-            for (repo.conflicts.items) |path| {
-                if (!has(paths.items, path)) try paths.append(a, path);
+            for (repo.conflicts.items) |c| {
+                if (!has(paths.items, c.path)) try paths.append(a, c.path);
             }
             return .{ .bytes = paths.items };
         }
@@ -679,7 +679,7 @@ pub const World = struct {
             };
             const by_kind = !(on.contains(.new) or on.contains(.modified) or on.contains(.deleted)) or
                 on.contains(of_kind);
-            const expected = has(s.conflicts, change.path) or
+            const expected = s.conflicted(change.path) or
                 (by_inclusion and by_kind and holdsIgnoringCase(change.path, filter));
             if (app.shows(change) != expected) try problems.add("{s} shows: {}, and the filter {s} with {} says {}", .{
                 change.path, !expected, filter, on.count(), expected,

@@ -7,12 +7,14 @@ file. Git's status says for each unmerged file what each side did, and the execu
 
 - **A conflicted file of the status has what each side did:** `Status.conflicts` holds, for
   each, the path and `ours` and `theirs`, each `modified`, `added` or `deleted`, as the two
-  letters of an unmerged entry of `git status --porcelain=v2` say.
+  letters of an unmerged entry of `git status --porcelain=v2` say. Where one side added the
+  file and git marks the other unmerged, as after a rename on both sides, that other side has
+  no version of it: it is `deleted`, and taking it removes the file.
 - **The dialog words a side by what it did:** a row of `ConflictsModel` carries the label of
   each choice. A side that changed or added the file is "Use the modified file from …" or
   "Use the added file from …"; a side that deleted it is "Delete the file, as … did". The
-  words that name a side, the branch, the base, the picked commit, are the operation's, as
-  they are.
+  words that name a side are the operation's: the branch, the merged branch, the base, the
+  picked commit, the revert, the patch, the incoming changes.
 - **A row says what the conflict is:** "Modified on main, deleted on feature", so that the
   two choices are read against it.
 - **Both sides deleted it** is a conflict git lists where a rename is involved. Either choice

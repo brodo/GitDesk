@@ -487,6 +487,11 @@ pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []
     return must(a.print("This will apply {s} to {s}", .{ commit, branch }));
 }
 
+/// How the conflicts dialog names a side of an operation: by `name` in the choices of a row,
+/// "Use the modified file from main", and with `where` before the name in what the conflict is,
+/// "deleted on main".
+const SideName = struct { where: []const u8, name: []const u8 };
+
 /// The model of the conflicts dialog of `operation` on `branch`, with the
 /// files still `conflicted`, and its words. `changes_at_edit`: a rebase
 /// stopped at an `edit` step and the working tree has a change, so continuing
@@ -495,71 +500,114 @@ pub fn conflictsDialog(
     a: Allocator,
     operation: ?t.Operation,
     branch: []const u8,
-    conflicted: []const []const u8,
+    conflicted: []const t.Conflict,
     changes_at_edit: bool,
 ) t.ConflictsModel {
     const left = conflicted.len;
-    const ours = must(a.print("Use the modified file from {s}", .{branch}));
+    const current: SideName = .{ .where = "on", .name = branch };
     const summary = if (left == 0)
         "All conflicted files have been resolved"
     else
         must(a.print("{d} conflicted {s}", .{ left, plural(left, "file", "files") }));
-    const words: struct { []const u8, []const u8, []const u8, []const u8, ?[]const u8 } =
+    const words: struct { []const u8, SideName, SideName, []const u8, ?[]const u8 } =
         switch (operation orelse .conflictsLeft) {
             .merge => .{
                 "Resolve conflicts before Merge",
-                ours,
-                "Use the modified file from the merged branch",
+                current,
+                .{ .where = "on", .name = "the merged branch" },
                 "Abort Merge",
                 "Continue Merge",
             },
             // A rebase replays the commits of the branch on the base: ours is the base.
             .rebase => .{
                 "Resolve conflicts before Rebase",
-                "Use the modified file from the base",
-                ours,
+                .{ .where = "on", .name = "the base" },
+                current,
                 "Abort Rebase",
                 "Continue Rebase",
             },
             .cherryPick => .{
                 "Resolve conflicts before Cherry-pick",
-                ours,
-                "Use the modified file from the picked commit",
+                current,
+                .{ .where = "in", .name = "the picked commit" },
                 "Abort Cherry-pick",
                 "Continue Cherry-pick",
             },
             .revert => .{
                 "Resolve conflicts before Revert",
-                ours,
-                "Use the file as the revert leaves it",
+                current,
+                .{ .where = "by", .name = "the revert" },
                 "Abort Revert",
                 "Continue Revert",
             },
             // A patch is applied to the current branch, as a picked commit is.
             .am => .{
                 "Resolve conflicts before Applying Patches",
-                ours,
-                "Use the modified file from the patch",
+                current,
+                .{ .where = "in", .name = "the patch" },
                 "Abort Applying Patches",
                 "Continue Applying Patches",
             },
-            .conflictsLeft => .{ "Resolve conflicts", ours, "Use the incoming modified file", "Abort", null },
+            .conflictsLeft => .{
+                "Resolve conflicts",
+                current,
+                .{ .where = "in", .name = "the incoming changes" },
+                "Abort",
+                null,
+            },
         };
+    const ours, const theirs = .{ words[1], words[2] };
     const rows = must(a.alloc(t.ConflictedFile, conflicted.len));
-    for (rows, conflicted) |*row, path| {
-        const file: t.Path = .{ .path = path };
-        row.* = .{ .path = path, .folder = file.folder(), .name = file.name() };
+    for (rows, conflicted) |*row, c| {
+        const file: t.Path = .{ .path = c.path };
+        const both_deleted = c.ours == .deleted and c.theirs == .deleted;
+        row.* = .{
+            .path = c.path,
+            .folder = file.folder(),
+            .name = file.name(),
+            .conflict = conflictOf(a, c, ours, theirs),
+            .useOurs = if (both_deleted) "Delete the file" else useSide(a, c.ours, ours),
+            .useTheirs = if (both_deleted) null else useSide(a, c.theirs, theirs),
+        };
     }
     return .{
         .operation = operation,
         .conflicts = rows,
         .title = words[0],
         .summary = summary,
-        .useOurs = words[1],
-        .useTheirs = words[2],
         .abortButton = words[3],
         .continueButton = words[4],
         .continueHelp = if (changes_at_edit) continue_after_edit else null,
+    };
+}
+
+/// What each side did to the conflicted file `c`, the sides named `ours` and `theirs`:
+/// "Modified on main, deleted on the merged branch", "Added on main and on the merged branch".
+fn conflictOf(a: Allocator, c: t.Conflict, ours: SideName, theirs: SideName) []const u8 {
+    const did: []const u8 = switch (c.ours) {
+        .modified => "Modified",
+        .added => "Added",
+        .deleted => "Deleted",
+    };
+    if (c.ours == c.theirs) return must(a.print("{s} {s} {s} and {s} {s}", .{
+        did, ours.where, ours.name, theirs.where, theirs.name,
+    }));
+    const they_did: []const u8 = switch (c.theirs) {
+        .modified => "modified",
+        .added => "added",
+        .deleted => "deleted",
+    };
+    return must(a.print("{s} {s} {s}, {s} {s} {s}", .{
+        did, ours.where, ours.name, they_did, theirs.where, theirs.name,
+    }));
+}
+
+/// The choice that takes the side named `side`, which did `change` to the file.
+fn useSide(a: Allocator, change: t.SideChange, side: SideName) []const u8 {
+    return switch (change) {
+        .modified => must(a.print("Use the modified file from {s}", .{side.name})),
+        .added => must(a.print("Use the added file from {s}", .{side.name})),
+        .deleted => must(a.print("Delete the file, as {s} did", .{side.name})),
     };
 }
 

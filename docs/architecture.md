@@ -276,8 +276,13 @@ How an executor works:
   conflicted, and a commit that starts, or goes on, once the model knows of one fails before
   git is asked ([ADR 0107](adr/0107-no-commit-is-offered-while-files-are-conflicted.md)).
 - **Conflicts.** A revert and a stash pop that stop at a conflict fail with what git said, and
-  the status after them has the conflicted files. Resolving a file checks out ours or theirs
-  and adds it, or makes its conflict again with `git checkout -m`. `Git.Continue` and
+  the status after them has the conflicted files, each with what ours and theirs did to it,
+  `modified`, `added` or `deleted`, by the two letters of its unmerged entry. A side that has
+  no version of the file deleted it: `DU`, `UD` and `DD` name deletions, and where one side
+  added the file (`AU`, `UA`), as after a rename on that side, the other has no version of it
+  ([ADR 0167](adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)). Resolving
+  a file checks out ours or theirs and adds it, removes it with `git rm` where the side taken
+  has no version of it, or makes its conflict again with `git checkout -m`. `Git.Continue` and
   `Git.Abort` find the operation git keeps, as the status does, and run its command with
   `--continue` or `--abort`. A cherry-pick, a revert or a rebase that applies patches whose
   commit brings nothing once resolved is continued with `--skip`: that commit is left out
@@ -583,9 +588,11 @@ messages. GitDesk's part of it:
   another commit there, and takes the tags of its commits along; a fetch brings the remote's
   branches, tags and HEAD
   ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
-  `git init` makes a repository on a branch without a commit. A conflicted file was changed by
-  both sides or deleted by one, whose side, taken, removes it, and whose conflict is not made
-  again. A change from outside now and then edits
+  `git init` makes a repository on a branch without a commit. A conflicted file holds what each
+  side did to it, as git names the conflict: modified by both, added by both, deleted by one
+  side, or by both, as after a rename on each; a stash pop's is what the index or the commits
+  since and the stash did, a change or a deletion. A side that deleted the file, taken, removes
+  it, and its conflict is not made again. A change from outside now and then edits
   a file of a name with a space, quotes or a line end, not in UTF-8, long, or differing from
   another by case, or a binary, an empty file, one whose mode changed, a link or a submodule,
   whose diffs have no lines, one or two.
@@ -939,7 +946,11 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   ([ADR 0141](adr/0141-the-gutter-words-its-menu-and-its-marks.md)). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
   commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an operation that waits ("Resolve 2 conflicted files to
-  continue the merge"), the item of a file's menu that ignores its extension ("Ignore All *.txt
+  continue the merge"), what each side did to a conflicted file and the choices of a side in its
+  row of the conflicts dialog ("Modified on main, deleted on the merged branch", "Delete the
+  file, as the merged branch did"; one choice, "Delete the file", where both deleted it,
+  [ADR 0167](adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)), the item of
+  a file's menu that ignores its extension ("Ignore All *.txt
   Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
   items of the menu under it, which each main view's model carries
   ([ADR 0096](adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)), the name of

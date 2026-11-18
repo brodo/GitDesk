@@ -663,7 +663,7 @@ test "a command of git the shell doesn't run reads the status after it, and is n
     try j.failWith(
         .@"Op.Merge",
         .{ .name = .@"Shell.Unsupported" },
-        j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} }),
+        j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted }),
     );
     const shown = (try j.shown()).@"error".?;
     try expectEqual(.@"Shell.Unsupported", shown.name);

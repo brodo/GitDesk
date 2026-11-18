@@ -442,8 +442,9 @@ final class ConflictsSheet: DialogFrame {
     private let files: NSStackView
     private let commandLine: ActionButton
     private let abort: ActionButton
-    /// The conflicted files of the event drawn.
-    private var paths: [String] = []
+    /// The rows of the event drawn: each file's path, what its conflict is and the words of its
+    /// choices.
+    private var rows: [[String?]] = []
 
     init(core: Core) {
         commandLine = ActionButton(GD_TEXT_open_in_command_line, identifier: "conflicts.commandLine") {
@@ -473,10 +474,13 @@ final class ConflictsSheet: DialogFrame {
     override func render(_ shown: Shown) {
         guard let model = gd_model_ConflictsDialog(shown.top)?.pointee else { return }
         let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len) : list(nil, 0)
-        if conflicts.map({ text($0.path) }) != paths {
-            paths = conflicts.map { text($0.path) }
+        let drawn = conflicts.map { file -> [String?] in
+            [text(file.path), text(file.conflict), text(file.useOurs), optional(file.has_useTheirs, file.useTheirs)]
+        }
+        if drawn != rows {
+            rows = drawn
             files.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            for file in conflicts { files.addArrangedSubview(fileRow(file, model)) }
+            for file in conflicts { files.addArrangedSubview(fileRow(file)) }
         }
         for case let file as NSStackView in files.arrangedSubviews {
             for case let part as NSStackView in file.arrangedSubviews {
@@ -492,20 +496,28 @@ final class ConflictsSheet: DialogFrame {
              canSubmit: shown.can(GD_ACTION_operation_continue))
     }
 
-    /// A conflicted file: its folder and its name, and under them the sides to take and the editor.
-    private func fileRow(_ file: gd_ConflictedFile, _ model: gd_ConflictsModel) -> NSView {
+    /// A conflicted file: its folder and its name, what each side did to it, and under them the
+    /// sides to take, one where the row offers one, and the editor.
+    private func fileRow(_ file: gd_ConflictedFile) -> NSView {
         let path = text(file.path)
         let name = FileName(weight: .medium)
         name.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: path, prefix: "conflict")
+        let conflict = label(text(file.conflict), size: NSFont.smallSystemFontSize)
+        conflict.textColor = .secondaryLabelColor
+        conflict.setAccessibilityIdentifier("conflict.sides:\(path)")
         let core = self.core
-        let ours = ActionButton(text(model.useOurs), identifier: "conflict.ours:\(path)") {
+        let ours = ActionButton(text(file.useOurs), identifier: "conflict.ours:\(path)") {
             core.send(path: path, gd_send_conflict_useOurs)
         }
         ours.stands = GD_ACTION_conflict_useOurs
-        let theirs = ActionButton(text(model.useTheirs), identifier: "conflict.theirs:\(path)") {
-            core.send(path: path, gd_send_conflict_useTheirs)
+        var sides = [ours]
+        if let words = optional(file.has_useTheirs, file.useTheirs) {
+            let theirs = ActionButton(words, identifier: "conflict.theirs:\(path)") {
+                core.send(path: path, gd_send_conflict_useTheirs)
+            }
+            theirs.stands = GD_ACTION_conflict_useTheirs
+            sides.append(theirs)
         }
-        theirs.stands = GD_ACTION_conflict_useTheirs
         let editor = ActionButton(GD_TEXT_open_in_editor, identifier: "conflict.editor:\(path)") {
             core.send(path: path, gd_send_conflict_openInEditor)
         }
@@ -519,9 +531,9 @@ final class ConflictsSheet: DialogFrame {
             core.send(path: path, gd_send_conflict_reveal)
         }
         reveal.stands = GD_ACTION_conflict_reveal
-        for button in [ours, theirs, editor, program, reveal] { button.controlSize = .small }
+        for button in sides + [editor, program, reveal] { button.controlSize = .small }
         let title = row([symbol("exclamationmark.triangle.fill", size: 12, color: .systemOrange), name], spacing: 6)
-        let file = column([title, row([ours, theirs], spacing: 6), row([editor, program, reveal], spacing: 6)],
+        let file = column([title, conflict, row(sides, spacing: 6), row([editor, program, reveal], spacing: 6)],
                           spacing: 8, insets: 12)
         return file
     }

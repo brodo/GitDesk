@@ -753,6 +753,9 @@ snapshot $tmp/10-merge
 click dialog.submit
 expect dialog.title Resolve conflicts before Merge
 wait conflict:numbers.txt
+expect conflict.sides:numbers.txt Modified on main and on the merged branch
+expect conflict.ours:numbers.txt Use the modified file from main
+expect conflict.theirs:numbers.txt Use the modified file from the merged branch
 wait conflict.openDefault:numbers.txt
 wait conflict.reveal:numbers.txt
 snapshot $tmp/11-conflicts
@@ -766,6 +769,26 @@ expect dialog.title Abort merge
 click dialog.submit
 gone changes.banner
 gone dialog.title
+# A branch that deleted the file main changed: its row says so, and words that side by it.
+run git -C $tmp/repo checkout -q -b gone main~1 && git -C $tmp/repo rm -q numbers.txt
+run git -C $tmp/repo -c user.name=Test -c user.email=t@example.com commit -qm "Delete numbers"
+run git -C $tmp/repo checkout -q main
+expect toolbar.branch main
+send branch.merge.open
+expect dialog.title Merge into main
+click branch:gone
+click dialog.submit
+expect dialog.title Resolve conflicts before Merge
+expect conflict.sides:numbers.txt Modified on main, deleted on the merged branch
+expect conflict.ours:numbers.txt Use the modified file from main
+expect conflict.theirs:numbers.txt Delete the file, as the merged branch did
+snapshot $tmp/11a-conflict-deleted
+click conflicts.abort
+expect dialog.title Abort merge
+click dialog.submit
+gone changes.banner
+gone dialog.title
+run git -C $tmp/repo branch -q -D gone
 # A commit and its undo, which asks first.
 rows changes.files 1
 type commit.summary Add new

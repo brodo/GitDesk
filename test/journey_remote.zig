@@ -105,7 +105,7 @@ test "a pull that stops at conflicts reads the status they left, and fails as a 
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .behind = 1 }) });
     j.send(.@"remote.pull", {});
-    const conflicted = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} });
+    const conflicted = j.status(.{ .operation = .merge, .conflicts = journey.app_js_conflicted });
     try j.failWith(.@"Op.Pull", .{ .name = .@"Git.Failed", .cause = "1 file" }, conflicted);
     try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Status" });
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });

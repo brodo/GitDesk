@@ -137,7 +137,9 @@ further along than the shell.
   ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md),
   [ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
   A status names why files are conflicted
-  ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)), names a `git am`
+  ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)) and what each side
+  did to each, modified, added or deleted, by which the conflicts dialog words its choices
+  ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)); it names a `git am`
   that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
   once the working tree has no change
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).

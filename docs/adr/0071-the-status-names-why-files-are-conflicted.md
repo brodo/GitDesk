@@ -25,8 +25,10 @@ can't say what they are for, nor what giving up does.
   names it when the working tree has a conflicted file and git keeps no file or folder of an
   operation.
 - **Resolving a file works as in any other case.** Taking ours or theirs checks that version out
-  and adds the file; undoing the choice is `git checkout -m`, which makes the conflict again from
-  what git keeps of it, also after a stash pop.
+  and adds the file, or removes it where that side deleted it
+  ([ADR 0167](0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)); undoing the
+  choice is `git checkout -m`, which makes the conflict again from what git keeps of it, also
+  after a stash pop.
 - **A `conflictsLeft` has nothing to continue.** Once no file is conflicted, the status names no
   operation: the state is over. The conflicts dialog offers to continue only while an operation
   that git continues waits and no file is conflicted, and to abort only while the status names

@@ -163,13 +163,12 @@ pub const Repo = struct {
     /// The merge, rebase, cherry-pick or revert that waits, as git keeps it. Conflicted files
     /// without one are those a command left that is over, which the status names.
     operation: ?t.Operation = null,
-    conflicts: std.ArrayList([]const u8) = .empty,
-    /// Which side deleted a conflicted file, where one did, as git names the conflict: deleted by
-    /// us or by them. A file not named here was changed by both, or added by both.
-    deleted_by: std.ArrayList(DeletedBy) = .empty,
-    /// The conflicted files that were resolved, which undoing brings back: git keeps what it needs
-    /// for that until the index is set back.
-    resolved: std.ArrayList([]const u8) = .empty,
+    /// The conflicted files, each with what each side did to it, as git names the conflict
+    /// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md).
+    conflicts: std.ArrayList(t.Conflict) = .empty,
+    /// The conflicted files that were resolved, with what each side did, which undoing brings
+    /// back: git keeps what it needs for that until the index is set back.
+    resolved: std.ArrayList(t.Conflict) = .empty,
     /// The files that a command which stopped at a conflict changed, and were unchanged before it:
     /// giving it up sets them back.
     applied: std.ArrayList([]const u8) = .empty,
@@ -279,11 +278,11 @@ pub const demo_url = "https://example.com/ada/demo.git";
 /// leaves those of the stash conflicted that it merges with other changes.
 pub const conflicted = "app.js";
 
-/// A conflicted file one side deleted, which has no version of that side.
-pub const DeletedBy = struct {
-    path: []const u8,
-    side: enum { us, them },
-};
+/// The place in `list` of the conflict of the file at `path`, if it has one.
+pub fn conflictAt(list: []const t.Conflict, path: []const u8) ?usize {
+    for (list, 0..) |c, i| if (std.mem.eql(u8, c.path, path)) return i;
+    return null;
+}
 
 /// What a command that stopped halfway left in a folder that holds no repository: nothing, or some
 /// files, which a clone into it refuses.
@@ -492,7 +491,7 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         .stashFiles = if (newestStash(repo)) |s| try a.dupe(t.Change, s.files.items) else &.{},
         .operation = operationOf(repo),
         .editing = repo.editing and repo.operation == .rebase,
-        .conflicts = try a.dupe([]const u8, repo.conflicts.items),
+        .conflicts = try a.dupe(t.Conflict, repo.conflicts.items),
         .commits = commits,
         .totalCommits = mine.count(),
         .worktrees = try world.worktreesOf(a, repo),

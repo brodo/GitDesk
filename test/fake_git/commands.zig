@@ -23,7 +23,7 @@ const Link = repo_file.Link;
 const Remote = repo_file.Remote;
 const Rewrite = repo_file.Rewrite;
 const Leftover = repo_file.Leftover;
-const DeletedBy = repo_file.DeletedBy;
+const conflictAt = repo_file.conflictAt;
 const conflicted = repo_file.conflicted;
 const detached = repo_file.detached;
 const mainOf = repo_file.mainOf;
@@ -91,27 +91,24 @@ pub fn stopAt(world: *World, repo: *Repo, operation: t.Operation, pending: u32) 
     repo.squashing = false;
     repo.merge_head = null;
     repo.conflicts.clearRetainingCapacity();
-    repo.deleted_by.clearRetainingCapacity();
     repo.resolved.clearRetainingCapacity();
     repo.applied.clearRetainingCapacity();
-    try repo.conflicts.append(a, conflicted);
-    // Each way git names a conflict, by the seed: changed by both, or deleted by one side.
-    switch (world.chance(repo, .@"Git.Status", @tagName(operation)) / 7 % 4) {
-        0 => try repo.deleted_by.append(a, .{ .path = conflicted, .side = .us }),
-        1 => try repo.deleted_by.append(a, .{ .path = conflicted, .side = .them }),
-        else => {},
-    }
+    // Each kind of conflict git names, by the seed: modified by both, added by both, deleted by
+    // one side, or by both, as after a rename on each.
+    const kind = world.chance(repo, .@"Git.Status", @tagName(operation)) / 7 % 6;
+    const ours: t.SideChange, const theirs: t.SideChange = switch (kind) {
+        0 => .{ .deleted, .modified },
+        1 => .{ .modified, .deleted },
+        2 => .{ .added, .added },
+        3 => .{ .deleted, .deleted },
+        else => .{ .modified, .modified },
+    };
+    try repo.conflicts.append(a, .{ .path = conflicted, .ours = ours, .theirs = theirs });
     // The status names a conflicted file as modified, whichever side deleted it.
     if (!changed(repo, conflicted)) {
         try repo.changes.append(a, .{ .path = conflicted, .kind = .modified });
         try repo.applied.append(a, conflicted);
     }
-}
-
-/// The side of the conflicted file `path` of `repo` that was deleted, if one was.
-pub fn deletedBy(repo: *const Repo, path: []const u8) ?@FieldType(DeletedBy, "side") {
-    for (repo.deleted_by.items) |d| if (eql(d.path, path)) return d.side;
-    return null;
 }
 
 /// A rebase of `repo` stopped at an `edit` step, with `pending` more commits to apply: it waits
@@ -124,7 +121,6 @@ pub fn stopToEdit(repo: *Repo, pending: u32) void {
     repo.pulling = false;
     repo.merge_head = null;
     repo.conflicts.clearRetainingCapacity();
-    repo.deleted_by.clearRetainingCapacity();
     repo.resolved.clearRetainingCapacity();
     repo.applied.clearRetainingCapacity();
 }
@@ -136,6 +132,21 @@ pub fn popConflicts(world: *const World, repo: *const Repo, since: []const t.Cha
     if (file.kind == .new) return false;
     if (!has(repo.staged.items, file.path) and !hasChange(since, file.path)) return false;
     return world.conflicts(repo, .@"Git.StashPop", file.path);
+}
+
+/// The conflict a pop of the stash leaves in its `file`, which the index of `repo` or the
+/// commits since the stash, which changed `since`, changed too: ours is what they did, theirs
+/// what the stash did, each a deletion or a change.
+fn popConflict(repo: *const Repo, since: []const t.Change, file: t.Change) t.Conflict {
+    const index_change = if (has(repo.staged.items, file.path)) changeOf(repo, file.path) else null;
+    const ours = index_change orelse for (since) |c| {
+        if (eql(c.path, file.path)) break c;
+    } else t.Change{ .path = file.path, .kind = .modified };
+    return .{
+        .path = file.path,
+        .ours = if (ours.kind == .deleted) .deleted else .modified,
+        .theirs = if (file.kind == .deleted) .deleted else .modified,
+    };
 }
 
 /// The command that runs stops at a conflict, as `stopAt` leaves it, and fails.
@@ -237,7 +248,7 @@ pub fn operationOf(repo: *const Repo) ?t.Operation {
 
 /// Fails while `repo` has conflicted files: git leaves no index that holds them.
 pub fn merged(world: *World, repo: *const Repo) Failed!void {
-    if (repo.conflicts.items.len != 0) return world.fail("{s} needs merge", .{repo.conflicts.items[0]});
+    if (repo.conflicts.items.len != 0) return world.fail("{s} needs merge", .{repo.conflicts.items[0].path});
 }
 
 /// The place in `chain`, the commits HEAD continues newest first, of the oldest of the commits
@@ -659,7 +670,7 @@ pub fn run(
             const hunks: []const t.DiffHunk = switch (request.of()) {
                 .working => |file| hunks: {
                     const change = changeOf(repo, file.path) orelse break :hunks &.{};
-                    if (has(repo.conflicts.items, file.path)) break :hunks &.{};
+                    if (conflictAt(repo.conflicts.items, file.path) != null) break :hunks &.{};
                     break :hunks try hunksOf(a, change.kind, linesOf(repo, file.path));
                 },
                 .commits, .commit, .stash => &.{},
@@ -815,7 +826,7 @@ pub fn run(
                 });
                 const change = changeOf(repo, file.path) orelse
                     return world.fail("error: {s}: does not match index", .{file.path});
-                if (change.kind == .deleted or has(repo.conflicts.items, file.path)) return refused;
+                if (change.kind == .deleted or conflictAt(repo.conflicts.items, file.path) != null) return refused;
                 numbers.* = try numbersOf(a, file.hunks) orelse return refused;
                 const in_index = if (request.action == .discard) &.{} else stagedLines(repo, file.path);
                 for (numbers.*) |n| if (!hasNumber(linesOf(repo, file.path), n) or hasNumber(in_index, n))
@@ -1205,20 +1216,25 @@ pub fn run(
             // git takes a side only of a file that is conflicted, and makes the conflict again
             // only of one it keeps what it needs for.
             // A file that is neither conflicted nor resolved is not one the app core names.
-            if (!has(repo.conflicts.items, request.path) and !has(repo.resolved.items, request.path))
-                return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
-            const deleted = deletedBy(repo, request.path);
-            // A conflict of a file one side deleted can't be made again: git lacks that side.
-            if (request.choice == .undo and deleted != null)
-                return world.fail("error: path '{s}' does not have all necessary versions", .{request.path});
-            const removes = if (deleted) |side|
-                (side == .us and request.choice == .ours) or (side == .them and request.choice == .theirs)
+            const sides = if (conflictAt(repo.conflicts.items, request.path)) |i|
+                repo.conflicts.items[i]
+            else if (conflictAt(repo.resolved.items, request.path)) |i|
+                repo.resolved.items[i]
             else
-                false;
+                return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
+            // A conflict of a file a side deleted can't be made again: git lacks that side.
+            if (request.choice == .undo and (sides.ours == .deleted or sides.theirs == .deleted))
+                return world.fail("error: path '{s}' does not have all necessary versions", .{request.path});
+            const removes = switch (request.choice) {
+                .ours => sides.ours == .deleted,
+                .theirs => sides.theirs == .deleted,
+                .undo => false,
+            };
             switch (request.choice) {
-                .ours, .theirs => if (indexOf(repo.conflicts.items, request.path)) |i| {
-                    const path = repo.conflicts.orderedRemove(i);
-                    try repo.resolved.append(world.w(), path);
+                .ours, .theirs => if (conflictAt(repo.conflicts.items, request.path)) |i| {
+                    const taken = repo.conflicts.orderedRemove(i);
+                    const path = taken.path;
+                    try repo.resolved.append(world.w(), taken);
                     if (removes) {
                         // The file goes: a deletion of the last commit's file, or nothing.
                         unchange(repo, path);
@@ -1230,9 +1246,10 @@ pub fn run(
                         unchange(repo, path);
                     } else if (!has(repo.staged.items, path)) try repo.staged.append(world.w(), path);
                 },
-                .undo => if (indexOf(repo.resolved.items, request.path)) |i| {
-                    const path = repo.resolved.orderedRemove(i);
-                    try repo.conflicts.append(world.w(), path);
+                .undo => if (conflictAt(repo.resolved.items, request.path)) |i| {
+                    const again = repo.resolved.orderedRemove(i);
+                    const path = again.path;
+                    try repo.conflicts.append(world.w(), again);
                     remove(&repo.staged, path);
                     if (!changed(repo, path))
                         try repo.changes.append(world.w(), .{ .path = path, .kind = .modified });
@@ -1419,15 +1436,14 @@ pub fn run(
                 if (world.popConflicts(repo, since, file)) break true;
             } else false;
             if (stops) {
-                repo.deleted_by.clearRetainingCapacity();
                 repo.resolved.clearRetainingCapacity();
                 repo.applied.clearRetainingCapacity();
             }
             for (stash.files.items) |file| {
                 if (if (file.kind == .new) in_way != null else overwritten != null) continue;
                 const conflicting = world.popConflicts(repo, since, file);
-                if (conflicting and !has(repo.conflicts.items, file.path))
-                    try repo.conflicts.append(world.w(), file.path);
+                if (conflicting and conflictAt(repo.conflicts.items, file.path) == null)
+                    try repo.conflicts.append(world.w(), popConflict(repo, since, file));
                 // Giving the conflicts up sets back what the merge changed, a change in the
                 // index before it among them, and keeps the untracked files.
                 if (stops and file.kind != .new and (!changed(repo, file.path) or conflicting) and
@@ -1606,9 +1622,10 @@ pub fn over(repo: *Repo) void {
     repo.pulling = false;
     repo.squashing = false;
     repo.merge_head = null;
-    for ([_][]const []const u8{ repo.conflicts.items, repo.resolved.items, repo.applied.items }) |paths| {
-        for (paths) |path| unchange(repo, path);
+    for ([_][]const t.Conflict{ repo.conflicts.items, repo.resolved.items }) |files| {
+        for (files) |c| unchange(repo, c.path);
     }
+    for (repo.applied.items) |path| unchange(repo, path);
     while (repo.staged.items.len != 0) unchange(repo, repo.staged.items[0]);
     repo.resolved.clearRetainingCapacity();
     repo.conflicts.clearRetainingCapacity();

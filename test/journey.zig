@@ -16,6 +16,9 @@ const must = uim.must;
 /// The repository the journeys start in.
 pub const demo = "/r/demo";
 
+/// The conflict of a status where both sides modified `app.js`.
+pub const app_js_conflicted: []const t.Conflict = &.{.{ .path = "app.js", .ours = .modified, .theirs = .modified }};
+
 /// The git the journeys run, and a version of it new enough.
 pub const git_program = "/usr/bin/git";
 pub const new_git: t.Version = .{ .major = 2, .minor = 54, .patch = 0 };
@@ -61,7 +64,7 @@ pub const Over = struct {
     stashFiles: []const t.Change = &.{},
     operation: ?t.Operation = null,
     editing: bool = false,
-    conflicts: []const []const u8 = &.{},
+    conflicts: []const t.Conflict = &.{},
     commits: []const t.CommitInfo = &.{
         .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },

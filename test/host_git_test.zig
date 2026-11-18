@@ -678,8 +678,9 @@ test "a git am that stops in a terminal is named applying patches, and is contin
     const dialog = try c.send(.@"conflicts.view", {});
     const model = dialog.view_model.ConflictsDialog;
     try expectEqualStrings("Resolve conflicts before Applying Patches", model.title);
-    try expectEqualStrings("Use the modified file from main", model.useOurs);
-    try expectEqualStrings("Use the modified file from the patch", model.useTheirs);
+    try expectEqualStrings("Modified on main and in the patch", model.conflicts.?[0].conflict);
+    try expectEqualStrings("Use the modified file from main", model.conflicts.?[0].useOurs);
+    try expectEqualStrings("Use the modified file from the patch", model.conflicts.?[0].useTheirs.?);
     try expectEqualStrings("Abort Applying Patches", model.abortButton);
     try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
     try expectEqual(null, model.continueHelp);
