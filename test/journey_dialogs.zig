@@ -649,7 +649,8 @@ test "the about dialog says the core's version, and the controls that open dialo
     try j.expectStack(&.{ .ChangesView, .AboutDialog });
     try expect(try j.can(.@"about.checkForUpdates"));
     try expectEqualStrings("About GitDesk", M.texts.about_title);
-    try expectEqualStrings("Version 0.1", M.texts.about_version); // the core's: it reads nothing of its process
+    // The package's, as build.zig.zon states it: the core reads nothing of its process.
+    try expectEqualStrings("Version 0.1.0", M.texts.about_version);
     try expectEqualStrings("Check for Updates", M.texts.check_for_updates);
     j.send(.@"dialog.cancel", {});
     // The tabs, and the controls of the changes view and the menus that open a dialog.

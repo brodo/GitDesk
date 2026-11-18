@@ -1027,8 +1027,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
   `THIRD_PARTY_NOTICES.md` among its resources, which names nightwatch with its license
-  ([ADR 0155](adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)); `zig build
-  run` runs it.
+  ([ADR 0155](adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)), and its
+  `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,
+  which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it.
 - **Bridge.** `Bridge.swift` owns the `gd_core`. It fills `gd_settings` from
   `ProcessInfo.processInfo.environment`: the folder `GITDESK_STATE_DIR` names, if that is set,
   else `GitDesk` in the user's Application Support folder; the first executable `git` in an
@@ -1165,8 +1166,11 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   items that take one side and the buttons, by the operation and the branch, and says what a
   row of a file resolved is, "Resolved", whose undo is `undo`
   ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)). The version the
-  about dialog shows is the core's text `about_version`; its button that checks for updates is
-  drawn where its `AboutModel` words it, which it doesn't for this shell, and the settings have
+  about dialog shows is the core's text `about_version`, the version `build.zig.zon` states,
+  which the build hands the machine, and the header's generator, in the module of options
+  `gitdesk_options`
+  ([ADR 0183](adr/0183-a-machines-header-is-generated-with-the-modules-its-build-names.md)); its
+  button that checks for updates is drawn where its `AboutModel` words it, which it doesn't for this shell, and the settings have
   the two sections their `FormDialogModel` lists for it, Git and Prompts, titled by
   `gd_SettingsSection_text`
   ([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).

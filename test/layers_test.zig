@@ -72,7 +72,14 @@ const outside_executors = [_][]const u8{
 };
 
 const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
-    .machine = .{ .imports = &.{.machine}, .modules = &.{"uim"}, .io = .none, .refused = &outside_the_app },
+    .machine = .{
+        .imports = &.{.machine},
+        // The build's options, which hold the version
+        // (docs/adr/0183-a-machines-header-is-generated-with-the-modules-its-build-names.md).
+        .modules = &.{ "uim", "gitdesk_options" },
+        .io = .none,
+        .refused = &outside_the_app,
+    },
     .app = .{
         .imports = &.{.app},
         .modules = &.{ "uim", "gitdesk_machine" },

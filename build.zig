@@ -27,6 +27,17 @@ pub fn build(b: *std.Build) void {
         b.dependency("nightwatch", .{ .target = target, .optimize = optimize });
     const nightwatch = nightwatch_dep.module("nightwatch");
 
+    // GitDesk's version, as build.zig.zon states it: the machine's texts word it, and the macOS
+    // shell's Info.plist takes it
+    // (docs/adr/0183-a-machines-header-is-generated-with-the-modules-its-build-names.md).
+    const version = @import("build.zig.zon").version;
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", version);
+    // The modules the machine imports beside `uim`, in the core and in the header's generator alike.
+    const machine_imports: []const std.Build.Module.Import = &.{
+        .{ .name = "gitdesk_options", .module = options.createModule() },
+    };
+
     // GitDesk's machine, written in Zig.
     const machine_file = b.path("src/machine.zig");
     const machine = b.createModule(.{
@@ -36,9 +47,10 @@ pub fn build(b: *std.Build) void {
         .sanitize_thread = sanitize_thread,
         .imports = &.{.{ .name = "uim", .module = uim }},
     });
+    for (machine_imports) |import| machine.addImport(import.name, import.module);
 
     // The C header of the core's ABI, for the shells. It isn't checked in.
-    const header = uim_build.addMachineHeader(b, uim_dep, "gitdesk.h", machine_file, "gd");
+    const header = uim_build.addMachineHeader(b, uim_dep, "gitdesk.h", machine_file, machine_imports, "gd");
     const header_step = b.step("header", "Write the C header of the core to zig-out/include");
     header_step.dependOn(&b.addInstallHeaderFile(header, "gitdesk.h").step);
 
@@ -137,7 +149,7 @@ pub fn build(b: *std.Build) void {
 
     // The macOS shell, a Swift package that links the static library and reads the header.
     if (target.result.os.tag == .macos) {
-        const build_shell = b.addSystemCommand(&.{"shells/macos/build.sh"});
+        const build_shell = b.addSystemCommand(&.{ "shells/macos/build.sh", version });
         build_shell.step.dependOn(b.getInstallStep());
         b.step("shell", "Build the macOS shell on the core, as shells/macos/.build/GitDesk.app")
             .dependOn(&build_shell.step);

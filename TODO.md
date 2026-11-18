@@ -41,8 +41,7 @@ below them.
     ours doesn't name the branch merged: the status carries neither
   - the status line of `MergeDialog`, `RebaseDialog` and `CherryPickDialog` says what will
     happen and counts no commits: no request counts them for a branch not compared
-  - `AboutDialog` has no release notes, and its version is a constant of the core (0.1), which
-    the shell's `Info.plist` and `build.zig.zon` each say again
+  - `AboutDialog` has no release notes
 - [ ] **A merge in a page of the history that isn't loaded.** The core refuses a reorder or a
   squash that would write a loaded merge again
   ([ADR 0108](docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)); one beyond

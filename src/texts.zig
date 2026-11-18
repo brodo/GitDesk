@@ -163,9 +163,10 @@ pub const view_conflicts = "View Conflicts";
 pub const open_in_command_line = "Open in command line";
 pub const resolve_elsewhere = "Resolve the files with your tool of choice, or close this dialog to resolve them later.";
 
-// The about dialog. The version is the core's, the one the macOS shell's Info.plist names.
+// The about dialog. The version is the package's, as `build.zig.zon` states it, which the build
+// hands the machine as an option.
 pub const about_title = "About GitDesk";
-pub const about_version = "Version 0.1";
+pub const about_version = "Version " ++ @import("gitdesk_options").version;
 pub const check_for_updates = "Check for Updates";
 
 // The settings, whose sections are titled by `SettingsSection.text`: the button of notifications,
