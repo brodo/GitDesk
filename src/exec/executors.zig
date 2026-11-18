@@ -12,6 +12,12 @@
 //! An effect that acts on a repository runs in the working tree of the
 //! call's subject; `Git.Status`, `Git.TopLevel`, `Git.Init` and `Git.Clone`
 //! name the folder they read or make.
+//!
+//! A failure becomes an error here, once, by what is there after it and not
+//! by what git said (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md):
+//! `Git.Missing` where git can't be started, `Repository.Missing`,
+//! `Remote.Failed`, `Repository.Locked` (`Work.failureOf`), and `Git.Failed`
+//! with git's words for whatever else failed.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -177,13 +183,33 @@ pub const Executors = struct {
             .run = .{ .git = &x.git, .io = job.io, .arena = job.arena, .cwd = x.store.dir },
         };
         return perform(effect, &work, request) catch |e| switch (e) {
-            error.GitFailed, error.GitNotFound => job.fail(.@"Git.Failed", work.run.cause),
+            error.GitNotFound => job.fail(.@"Git.Missing", work.run.cause),
+            error.GitFailed => job.fail(work.failureOf(effect, false), work.run.cause),
+            error.RemoteFailed => job.fail(work.failureOf(effect, true), work.run.cause),
             error.StateUnreadable => job.fail(.@"Git.Failed", "the file of GitDesk's state can't be read"),
             error.Rejected => job.fail(.@"Git.PushRejected", work.run.cause),
             else => |other| other,
         };
     }
 };
+
+/// The git folder of the working tree at `tree`, as its `.git` says: that folder, or the one a
+/// `.git` file names, as a linked worktree's does (`gitdir: <path>`). Null where there is none.
+pub fn gitFolder(io: Io, arena: Allocator, tree: []const u8) ?[]const u8 {
+    const cwd = Io.Dir.cwd();
+    const dot_git = std.fs.path.join(arena, &.{ tree, ".git" }) catch return null;
+    const stat = cwd.statFile(io, dot_git, .{}) catch return null;
+    if (stat.kind == .directory) return dot_git;
+    const text = cwd.readFileAlloc(io, dot_git, arena, .limited(64 * 1024)) catch return null;
+    const prefix = "gitdir: ";
+    const line = std.mem.trimEnd(u8, text, "\r\n");
+    if (!std.mem.startsWith(u8, line, prefix)) return null;
+    const named = line[prefix.len..];
+    const folder = if (std.fs.path.isAbsolute(named)) named else std.fs.path.join(arena, &.{ tree, named }) catch
+        return null;
+    cwd.access(io, folder, .{}) catch return null;
+    return folder;
+}
 
 fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect)) anyerror!M.ResultOf(effect) {
     const s = &work.x.store;
@@ -267,6 +293,24 @@ pub const Work = struct {
     pub fn in(work: *Work, path: []const u8) !void {
         work.run = work.run.confined(path, try work.x.environments.of(work.io, path));
         work.repository = path;
+    }
+
+    /// The error a failure of the work of `effect` ends with, as what is there after it says
+    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md): `Repository.Missing`
+    /// where the working tree it runs in is not there or holds no repository; `Remote.Failed` where
+    /// it failed in a command that talks to a remote (`talked`); `Repository.Locked` where a
+    /// command git ran failed and the git folder holds `index.lock`; else `Git.Failed`. `Git.Init`
+    /// makes the repository it runs in.
+    fn failureOf(work: *Work, comptime effect: M.Effect, talked: bool) M.Error {
+        const tree = if (effect == .@"Git.Init") null else work.repository;
+        const folder = if (tree) |path| gitFolder(work.io, work.arena, path) else null;
+        if (tree != null and folder == null) return .@"Repository.Missing";
+        if (talked) return .@"Remote.Failed";
+        if (folder) |git_folder| if (work.run.git_failed) {
+            const lock = std.fs.path.join(work.arena, &.{ git_folder, "index.lock" }) catch return .@"Git.Failed";
+            if (Io.Dir.cwd().access(work.io, lock, .{})) |_| return .@"Repository.Locked" else |_| {}
+        };
+        return .@"Git.Failed";
     }
 
     /// The git commands of the work run in the working tree of the call's subject.

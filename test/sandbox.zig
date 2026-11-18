@@ -312,8 +312,22 @@ pub const Sandbox = struct {
         repository: ?[]const u8,
         request: M.RequestOf(effect),
     ) ![]const u8 {
+        return s.expectError(effect, .@"Git.Failed", repository, request);
+    }
+
+    /// Expects `effect` to fail as `name`, and returns why it did.
+    pub fn expectError(
+        s: *Sandbox,
+        comptime effect: M.Effect,
+        name: M.Error,
+        repository: ?[]const u8,
+        request: M.RequestOf(effect),
+    ) ![]const u8 {
         try std.testing.expectError(error.OpFailed, s.call(effect, repository, request));
-        try std.testing.expectEqual(.@"Git.Failed", s.failure.?.name);
+        std.testing.expectEqual(name, s.failure.?.name) catch |e| {
+            std.debug.print("{t} failed with {t}: {s}\n", .{ effect, s.failure.?.name, s.failure.?.cause });
+            return e;
+        };
         return s.failure.?.cause;
     }
 

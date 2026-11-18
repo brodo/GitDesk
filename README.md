@@ -147,6 +147,11 @@ further along than the shell.
   that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
   once the working tree has no change
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+  A failure whose cause lasts is an error of its own, which they find by what is there and
+  the app core words with what ends it: git that can't be started, a repository whose folder
+  is gone or holds none, another git's lock of the index, and a remote that can't be reached or
+  refuses, which a fetch GitDesk starts by itself says once; a pull is a fetch and then a merge
+  ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
   They are tested against real git in temporary repositories.
 - **The core as a library** (`src/core.zig`) exports the `gd_*` functions. `zig build` writes
   `libgitdesk.a`, a dynamic library and `gitdesk.h`. Tests drive it from the first start to a

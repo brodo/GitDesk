@@ -84,9 +84,11 @@ The cycle is the library's. What GitDesk adds:
   data are the program and its version. `StartErrorView` says which git was found, at which path,
   and which version GitDesk needs: "The git at /usr/bin/git is version 2.34.1, and GitDesk needs
   git 2.36.0 or newer. Update git, then try again." Trying again asks for the version again. A
-  git that is not there, or whose version can't be read, fails the start with `Git.Failed` and
-  its words, on the same view. Nothing after the start asks for the version
-  ([ADR 0162](adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
+  git that can't be started ends the start with `Git.Missing`, and one whose version can't be
+  read with `Git.Failed` and its words, on the same view. Nothing after the start asks for the
+  version
+  ([ADR 0162](adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md),
+  [ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
 - **A status that can't be read after a command** is read once more. If that fails too, the call
   fails with the command's error, or with "It was done, but the changes couldn't be read after
   it:" and git's words; the model says its status is unread, a notice says so, and
@@ -245,6 +247,32 @@ How an executor works:
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
   publish the remote refuses is `Git.PushRejected`, which opens `PushRejectedDialog`
   ([ADR 0109](adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)).
+- **A failure whose cause lasts** is an error of its own, which an executor finds by what is there
+  after the command failed, never by git's words, where the failure becomes an error
+  (`Work.failureOf` in `src/exec/executors.zig`,
+  [ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)):
+  - `Git.Missing`: the program the settings name can't be started; the executor looks for it once
+    a start of it failed, a file that runs.
+  - `Repository.Missing`: the folder of the working tree the command ran in is not there, or holds
+    no repository: no `.git`, or a `.git` file that names a git folder that is not there.
+  - `Remote.Failed`: a command that talks to a remote failed, known by the command: a fetch, a
+    push other than one the remote refuses (`Git.PushRejected`), a clone, a deletion of a branch
+    of the remote, and the fetch of a pull, which the executor runs apart from its merge
+    (`git fetch`, then `git merge FETCH_HEAD`, or a rebase where `pull.rebase` asks for one). A
+    branch without a commit to push and a folder to clone into that holds something are refused
+    before git is asked, with `Git.Failed`.
+  - `Repository.Locked`: a command git ran failed, and the git folder of the working tree, a linked
+    worktree's own, holds `index.lock`.
+
+  `step` words each, from the error, the request of the effect and the model (`lastingFailure` in
+  `src/app/texts.zig`): what is wrong, what ends it, and that the same happens until then, and what
+  git said after it, as "The remote origin can't be reached, or it refuses access to you: git
+  doesn't tell which. Check your connection and your access to it, then try again. Until then,
+  this fails each time." `Remote.Failed` names the remote of the branch the model shows, where
+  the call is of it, the URL of a clone, or else "The remote"; `Repository.Missing` and
+  `Repository.Locked` name the working tree. Each is shown where `Git.Failed` is: in the error
+  dialog, as a notice, on `StartErrorView` at the start. A full disk stays `Git.Failed`: nothing
+  but git's words tells it from another failure. Whatever else failed is `Git.Failed`.
 - **A failure of the platform** is one of three errors without data, which a shell fails an
   effect with, and its cause is what the platform said, as the platform words it, or nothing
   ([ADR 0065](adr/0065-a-shell-fails-an-effect-with-an-error-of-the-machine-and-the-core-words-it.md)).
@@ -266,7 +294,8 @@ How an executor works:
   core keeps which call failed, its task and its error (`App.Failure`); the view model's
   notice carries the text alone. Only
   `Git.Failed` is read as more: a status read after it that has conflicts makes it
-  `Git.MergeConflict`, and a repository whose status fails with it at the start is skipped. A
+  `Git.MergeConflict`. A repository whose status fails at the start with `Git.Failed`,
+  `Repository.Missing` or `Repository.Locked` is skipped, as one that is gone. A
   command that fails with one of the three is followed by the status read as after any other,
   where the operation reads one.
 - **A commit** holds the files and the lines its request names and nothing else: the app core
@@ -575,7 +604,8 @@ messages. GitDesk's part of it:
 - **A fake git** that answers each effect from repositories in memory, each about one command,
   one read or one change of the saved state, on the repository of the call's subject or the one
   the effect names. Like an executor, it reads what to do from the effect's request alone, and
-  fails an effect with `Git.Failed` or `Git.PushRejected`. The simulator fails any step with
+  fails an effect with `Git.Failed`, `Git.PushRejected`, or the error of a cause that lasts. The
+  simulator fails any step with
   any error an effect can end with, those of a shell's platform among them, holds any in
   flight and changes the world between two. The fake never reports an error only the app core
   raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid` and `Git.MergeConflict` are the
@@ -627,7 +657,12 @@ messages. GitDesk's part of it:
   for them, from what the repository holds and now and then from what it doesn't, and takes a
   repository of the fake and one of git through each: after every effect both must end alike,
   with a result or an error of the same name, and have the same status but for the shas and
-  the times. A difference the fake keeps is named in the test, with why, and ends its
+  the times, or fail to read it with the same error. One step in twelve begins or ends a cause
+  that lasts on both sides, of those the sandbox makes: an empty `index.lock` in git's folder, the
+  repository's folder moved away, the remote's folder moved away, so the error an executor
+  finds by looking is held against the fake's
+  ([ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)). A difference the
+  fake keeps is named in the test, with why, and ends its
   sequence; one that is not fails the test, which prints the sequence shortened to the steps
   that still part them
   ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
@@ -696,13 +731,17 @@ messages. GitDesk's part of it:
   the remote's branch and kept the local one. The saved state is written whole or not at all,
   as the store renames it into place, and a read leaves nothing.
 - **Causes that last.** The world has states in which the effects they touch fail, each time,
-  with git's words, until `disturb` ends them (ADR 0159): the remote's host is not found, or the
-  remote refuses who asks, and a fetch, a pull, a push, a clone and a deletion of a branch of
-  the remote fail; another git holds the index of the repository shown, and what writes the
-  index fails on `index.lock` while a status reads on; the repository's folder is gone, or is no
-  repository, and every command in it fails; the disk is full, and what writes fails and leaves
-  what it did, as a failure the simulator draws does, by the seed; git is not there, and every
-  git effect fails; git is too old, and `Git.Version` answers 2.34.1, which ends the start on
+  with git's words and the error an executor finds by looking, until `disturb` ends them
+  (ADR 0159, [ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)): the
+  remote's host is not found, or the remote refuses who asks, and the command that talks to it
+  fails with `Remote.Failed`, in a fetch, a pull's fetch, a push, a clone and a deletion of a
+  branch of the remote; another git holds the index of the repository shown, and what writes the
+  index fails with `Repository.Locked` while a status reads on, a pull once it fetched and a
+  branch deletion where it leaves the branch for the default one; the repository's folder is
+  gone, or is no repository, and every command in it fails with `Repository.Missing`; the disk
+  is full, and what writes fails with `Git.Failed` and leaves what it did, as a failure the
+  simulator draws does, by the seed; git is not there, and every git effect fails with
+  `Git.Missing`; git is too old, and `Git.Version` answers 2.34.1, which ends the start on
   `StartErrorView`, while every other git effect fails (ADR 0162). One varied session in eight
   starts in one, and a change from outside begins one where none is on and ends the one that is.
   With no working tree shown, as after a start that failed, a change from outside installs or
@@ -846,8 +885,9 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **What git runs with** is named in `gd_settings`
   ([ADR 0056](adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)): the
   core reads nothing of the process, links no libc for it, and its `Io` holds no environment.
-  git is the file `git` names, started by that path with no search (`src/exec/git.zig`); a file
-  that is missing fails the operation as `Git.Failed`, with a cause that names the path. A
+  git is the file `git` names, started by that path with no search (`src/exec/git.zig`); one
+  that can't be started, not there or no file that runs, fails the operation as `Git.Missing`,
+  with a cause that names the path (ADR 0165). A
   child gets the variables of the fields of `gitEnvironment` that are set, and those GitDesk
   sets on purpose (`GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, `LANGUAGE=C`, `GIT_PAGER=cat`,
   `GIT_EDITOR=true`, `GIT_MERGE_AUTOEDIT=no`, `GIT_OPTIONAL_LOCKS=0`), and nothing else. A shell fills each field from a
@@ -1082,7 +1122,12 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   comparison still loading goes on
   ([ADR 0085](adr/0085-picking-a-tab-of-a-comparison-loads-nothing.md)).
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`, which `Fetch.Due` starts. Its errors become
-  a notice such as "Couldn't fetch: offline". `ReadChanges: {op: Op.RefreshStatus, when:
+  a notice such as "Couldn't fetch: offline". It says a remote that fails once: while
+  `Remote.Failed` is the last result of a fetch of the remote of the working tree shown
+  (`App.fetch_failed`), an `AutoFetch` that fails the same way shows nothing new; a fetch that
+  succeeds or fails otherwise ends that, and one the user starts says its failure in the error
+  dialog ([ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+  `ReadChanges: {op: Op.RefreshStatus, when:
   repositoryOpen}`, which `Folder.Watch` starts, reads a change from outside, and its errors
   become "Couldn't read the changes: …", as a refresh's do.
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,

@@ -1,7 +1,10 @@
 //! The causes that make the fake git's effects fail each time they touch them, until a change
 //! from outside ends them (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
 //! a remote that can't be reached or refuses, another git's lock of the index, a folder that is
-//! gone or no repository, a full disk, and a git that is not there or too old. A git too old says
+//! gone or no repository, a full disk, and a git that is not there or too old. Each fails with the
+//! error an executor finds by what is there: `Remote.Failed`, `Repository.Locked`,
+//! `Repository.Missing` and `Git.Missing`; a full disk and a git too old fail as `Git.Failed`
+//! (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md). A git too old says
 //! its version, which ends the start
 //! (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
 
@@ -81,9 +84,11 @@ pub fn toggleCause(world: *World, repo: *Repo, which: u8) void {
     }
 }
 
-/// Why `effect` with `request` fails, as git words it, where a cause that lasts touches it: null
-/// where none does. A write the full disk fails leaves what it did, as one the simulator fails
-/// does (`leaveWork`), by the seed, where it is the effect of the simulator's `job`.
+/// How `effect` with `request` fails where a cause that lasts touches it: the error an executor
+/// finds by what is there, and git's words; null where none does
+/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md). A write the full disk
+/// fails leaves what it did, as one the simulator fails does (`leaveWork`), by the seed, where it
+/// is the effect of the simulator's `job`.
 pub fn lasting(
     world: *World,
     a: Allocator,
@@ -91,50 +96,44 @@ pub fn lasting(
     request: M.RequestOf(effect),
     subject: ?M.Subject,
     job: ?*S.Job,
-) !?[]const u8 {
+) !?S.Rt.OpError {
     const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
     const name = @tagName(effect);
     const of_git = comptime std.mem.startsWith(u8, name, "Git.");
     if (of_git) if (world.git_trouble) |trouble| switch (trouble) {
-        .missing => return "git was not found at " ++ git_program,
+        .missing => return .{ .name = .@"Git.Missing", .cause = "git was not found at " ++ git_program },
         // An old git tells its version, and knows no option of a newer one.
-        .too_old => if (effect != .@"Git.Version") return "error: unknown option `end-of-options'",
+        .too_old => if (effect != .@"Git.Version")
+            return .{ .name = .@"Git.Failed", .cause = "error: unknown option `end-of-options'" },
     };
     // The repository the effect runs in: the subject's, or the one a status reads.
     const in: ?*Repo = if (effect == .@"Git.Status") world.find(request.repository) else repo;
     const in_folder = of_git or comptime std.mem.startsWith(u8, name, "File.");
     if (in_folder) if (in) |r| if (r.away) |away| {
-        if (away == .gone) return try a.print("git could not be started in {s}: it doesn't exist", .{r.path});
-        if (of_git) return "fatal: not a git repository (or any of the parent directories): .git";
-    };
-    const reaches_remote = switch (effect) {
-        .@"Git.Fetch", .@"Git.Pull", .@"Git.Push", .@"Git.Clone" => true,
-        .@"Git.BranchDelete" => request.deleteRemote and repo != null and
-            trackingOf(repo.?.git, request.branch) != null,
-        else => false,
-    };
-    if (reaches_remote) if (world.remote_trouble) |trouble| {
-        const url = if (effect == .@"Git.Clone")
-            request.source
-        else if (repo) |r| if (world.remoteOf(r.git, null)) |link| link.url else "" else "";
-        return switch (trouble) {
-            .unreachable_host => try a.print("fatal: unable to access '{s}/': Could not resolve host", .{url}),
-            .refuses => try a.print(
-                "remote: Permission denied.\nfatal: unable to access '{s}/': The requested URL returned error: 403",
-                .{url},
-            ),
+        if (away == .gone) return .{
+            .name = .@"Repository.Missing",
+            .cause = try a.print("git could not be started in {s}: it doesn't exist", .{r.path}),
+        };
+        if (of_git) return .{
+            .name = .@"Repository.Missing",
+            .cause = "fatal: not a git repository (or any of the parent directories): .git",
         };
     };
+    // These take the lock of the index first. The others that write it find it at the stage
+    // they write it, once what they refuse before is refused and where they have something to
+    // do: a switch, a checkout, a reset, a merge and a pull's merge, a rebase, a pick, a revert,
+    // a reorder, a squash, a continue, giving up and a branch deletion's switch (`indexFree`).
+    // Any command of git that fails while the lock is held is `Repository.Locked`, as the
+    // executor finds it (`World.lockedAfter`), and the commands that
+    // talk to a remote find one that fails (`reachRemote`).
     const writes_index = switch (effect) {
-        .@"Git.Add", .@"Git.ResetIndex", .@"Git.Apply", .@"Git.Commit", .@"Git.ResetHard" => true,
-        .@"Git.ResetMixed", .@"Git.RestoreFile", .@"Git.Switch", .@"Git.CheckoutDetached" => true,
-        .@"Git.Merge", .@"Git.Rebase", .@"Git.CherryPick", .@"Git.Revert", .@"Git.Pull" => true,
-        .@"Git.StashPush", .@"Git.StashPop", .@"Git.ResolveFile", .@"Git.Continue", .@"Git.Abort" => true,
-        .@"Git.Reorder", .@"Git.Squash", .@"Git.BranchDelete" => true,
+        .@"Git.Add", .@"Git.ResetIndex", .@"Git.Commit", .@"Git.ResetHard" => true,
+        // Lines staged are applied to the index; lines discarded to the working tree alone.
+        .@"Git.Apply" => request.action == .stage,
+        .@"Git.RestoreFile", .@"Git.StashPush", .@"Git.StashPop", .@"Git.ResolveFile" => true,
         else => false,
     };
-    if (writes_index) if (repo) |r| if (r.locked)
-        return try a.print("fatal: Unable to create '{s}/.git/index.lock': File exists.", .{r.path});
+    if (writes_index) if (repo) |r| if (r.locked) return try locked(a, r);
     const writes = switch (effect) {
         .@"State.Read", .@"Git.Version", .@"Git.Identity", .@"Git.RepositorySettings" => false,
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => false,
@@ -142,15 +141,50 @@ pub fn lasting(
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,
         else => true,
     };
+    // A full disk is told from another failure by git's words alone: it stays `Git.Failed`.
     if (writes and world.disk_full) {
         var hasher: std.hash.Wyhash = .init(world.seed);
         hasher.update(name);
         hasher.update(std.mem.asBytes(&world.version));
         var prng: std.Random.DefaultPrng = .init(hasher.final());
-        const cause = "No space left on device";
-        const failure: S.Rt.OpError = .{ .name = .@"Git.Failed", .cause = cause };
+        const failure: S.Rt.OpError = .{ .name = .@"Git.Failed", .cause = "No space left on device" };
         if (job) |j| try world.leaveWork(a, effect, j, failure, prng.random());
-        return cause;
+        return failure;
     }
     return null;
+}
+
+/// How a command that writes the index of `repo` fails while another git holds its lock.
+fn locked(a: Allocator, repo: *const Repo) !S.Rt.OpError {
+    return .{
+        .name = .@"Repository.Locked",
+        .cause = try a.print("fatal: Unable to create '{s}/.git/index.lock': File exists.", .{repo.path}),
+    };
+}
+
+/// A command of an effect that writes the index of `repo` at one of its stages fails there while
+/// another git holds its lock: the merge of a pull, after its fetch, and the switch before a branch
+/// is deleted.
+pub fn indexFree(world: *World, a: Allocator, repo: *const Repo) !void {
+    if (!repo.locked) return;
+    const failure = try locked(a, repo);
+    return world.failAs(failure.name, "{s}", .{failure.cause});
+}
+
+/// The command that talks to the remote at `url` fails while the remote can't be reached or
+/// refuses who asks: a fetch, a pull's fetch, a push, a clone and a deletion on the remote.
+pub fn reachRemote(world: *World, url: []const u8) !void {
+    const trouble = world.remote_trouble orelse return;
+    return switch (trouble) {
+        .unreachable_host => world.failAs(
+            .@"Remote.Failed",
+            "fatal: unable to access '{s}/': Could not resolve host",
+            .{url},
+        ),
+        .refuses => world.failAs(
+            .@"Remote.Failed",
+            "remote: Permission denied.\nfatal: unable to access '{s}/': The requested URL returned error: 403",
+            .{url},
+        ),
+    };
 }

@@ -210,7 +210,7 @@ fn configAlone(r: Run, args: []const []const u8) Run.Alone {
     own.progress = null;
     const output = own.exec(args) catch |e| return .{ .result = e, .cause = own.cause };
     if (output.code == 1) return .{ .result = "", .cause = "" };
-    if (output.code != 0) return .{ .result = own.failed(args, output), .cause = own.cause };
+    if (output.code != 0) return .{ .result = own.failed(args, output), .cause = own.cause, .git_failed = true };
     return .{ .result = output.stdout, .cause = "" };
 }
 

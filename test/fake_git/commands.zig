@@ -165,7 +165,9 @@ pub fn rebaseOnto(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, br
     const onto = refIn(repo.git.branches.items, branch) orelse
         return world.fail("there is no branch named {s}", .{branch});
     const ours = tipOf(repo) orelse return world.fail("fatal: invalid upstream '{s}'", .{branch});
+    // Up to date, though another git holds the lock of the index.
     if (try world.isAncestor(a, onto, ours)) return;
+    try world.indexFree(a, repo);
     if (try world.isAncestor(a, ours, onto)) return world.moveTo(a, repo, onto, "rebase");
     try world.identified(repo);
     const drawn = world.chance(repo, effect, branch);
@@ -262,13 +264,14 @@ pub fn rewritable(
     kept: ?[]const u8,
 ) Failed!usize {
     var oldest: usize = 0;
-    for (named) |one_named| oldest = @max(oldest, placeIn(chain, one_named) orelse return world.fail(
-        "{s} is not a commit of the current branch that can be written again",
-        .{one_named},
-    ));
+    // git says a commit that is not there is none; the executor refuses one off the branch.
+    for (named) |one_named| oldest = @max(oldest, placeIn(chain, one_named) orelse {
+        if (world.commitOf(one_named) == null) return world.fail("fatal: Not a valid commit name {s}", .{one_named});
+        return world.refuse("{s} is not a commit of the current branch that can be written again", .{one_named});
+    });
     const keeps = if (kept) |onto| eql(chain[oldest].sha, onto) else false;
     for (chain[0 .. oldest + @intFromBool(!keeps)]) |c| if (c.merge())
-        return world.fail("the commit {s} is a merge, and is not written again", .{c.sha});
+        return world.refuse("the commit {s} is a merge, and is not written again", .{c.sha});
     return oldest;
 }
 
@@ -348,9 +351,9 @@ pub fn sharersChanged(world: *World, repo: *Repo, outside: bool) void {
 pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
     const request = @field(job.request.effect.?, @tagName(effect));
     world.changing(effect, job.request.subject);
-    if (try world.lasting(a, effect, request, job.request.subject, job)) |cause| {
+    if (try world.lasting(a, effect, request, job.request.subject, job)) |lasted| {
         if (effect == .@"Git.Status") try world.unread(request.repository);
-        return job.fail(.@"Git.Failed", cause);
+        return job.fail(lasted.name, lasted.cause);
     }
     world.in_flight = true;
     defer world.in_flight = false;
@@ -362,7 +365,10 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
     world.in_flight = false;
     try world.settleSubject(job.request.subject);
     return ran catch |e| return switch (e) {
-        error.Failed => job.fail(.@"Git.Failed", world.cause),
+        error.Failed => job.fail(
+            world.lockedAfter(if (job.request.subject) |s| s.repository else null),
+            world.cause,
+        ),
         error.Rejected => job.fail(.@"Git.PushRejected", "the remote has newer commits"),
         else => |other| other,
     };
@@ -551,8 +557,8 @@ pub fn forgetOpenWorktree(world: *World, repository: []const u8) void {
 
 /// The repository of the call's subject, which must be on disk.
 pub fn subjectRepo(world: *World, subject: ?M.Subject) Failed!*Repo {
-    const path = (subject orelse return world.fail("no repository is open", .{})).repository orelse
-        return world.fail("no repository is open", .{});
+    const path = (subject orelse return world.refuse("no repository is open", .{})).repository orelse
+        return world.refuse("no repository is open", .{});
     return world.find(path) orelse world.fail("{s} is no longer there", .{path});
 }
 
@@ -781,7 +787,7 @@ pub fn run(
             const repo = try world.subjectRepo(subject);
             const main = mainOf(repo);
             if (eql(request.worktree, repo.path))
-                return world.fail("{s} is the worktree that is open, and is not removed", .{request.worktree});
+                return world.refuse("{s} is the worktree that is open, and is not removed", .{request.worktree});
             if (eql(request.worktree, main.path))
                 return world.fail("fatal: '{s}' is a main working tree", .{request.worktree});
             if (!has(main.worktrees.items, request.worktree))
@@ -818,7 +824,7 @@ pub fn run(
         // lines a file doesn't have, and lines the index already holds.
         .@"Git.Apply" => {
             const repo = try world.subjectRepo(subject);
-            if (request.files.len == 0) return world.fail("the patch names no file", .{});
+            if (request.files.len == 0) return world.refuse("the patch names no file", .{});
             const taken = try a.alloc([]const u32, request.files.len);
             for (request.files, taken) |file, *numbers| {
                 const refused = world.fail("error: patch failed: {s}\nerror: {s}: patch does not apply", .{
@@ -986,29 +992,28 @@ pub fn run(
         .@"Git.Fetch" => {
             const repo = try world.subjectRepo(subject);
             const link = world.remoteOf(repo.git, request.branch) orelse
-                return world.fail("the repository has no remote", .{});
+                return world.refuse("the repository has no remote", .{});
+            try world.reachRemote(link.url);
             try world.fetchNow(repo, link);
         },
-        // git pulls the upstream of the current branch, and refuses without one, once it
-        // fetched; then it merges what the remote has, which may stop at a conflict.
+        // As the executor pulls, in two commands: the fetch, and then the merge of the upstream of
+        // the current branch, which refuses without one, and may stop at a conflict.
         .@"Git.Pull" => {
             const repo = try world.subjectRepo(subject);
             const link = world.remoteOf(repo.git, request.branch) orelse
-                return world.fail("the repository has no remote", .{});
+                return world.refuse("the repository has no remote", .{});
             const upstream = if (eql(repo.branch, detached)) null else upstreamIn(repo.git, repo.branch);
             const on_link = if (upstream) |up| eql(up.remote, link.name) else false;
-            if (!on_link) {
-                try world.fetchNow(repo, link);
-                if (eql(repo.branch, detached)) return world.fail("You are not currently on a branch.", .{});
-                return world.fail(
-                    "You asked to pull from the remote '{s}', but did not specify\na branch.",
-                    .{link.name},
-                );
-            }
-            try world.atRest(repo);
+            try world.reachRemote(link.url);
             try world.fetchNow(repo, link);
-            // Between the fetch and the merge.
+            if (!on_link) {
+                if (eql(repo.branch, detached)) return world.refuse("HEAD is on no branch", .{});
+                return world.refuse("{s} has no upstream on {s} to pull from", .{ repo.branch, link.name });
+            }
+            // Between the fetch and the merge, which another git's lock fails where it brings
+            // something (`mergeIn`).
             try world.midway(a, repo, effect, 1);
+            try world.atRest(repo);
             const theirs = refIn(link.tracking.items, upstream.?.merge) orelse return world.fail(
                 "Your configuration specifies to merge with the ref 'refs/heads/{s}'\n" ++
                     "from the remote, but no such ref was fetched.",
@@ -1025,7 +1030,7 @@ pub fn run(
         .@"Git.Push" => {
             const repo = try world.subjectRepo(subject);
             const link = world.remoteOf(repo.git, request.branch) orelse
-                return world.fail("{s} has no remote", .{repo.path});
+                return world.refuse("{s} has no remote", .{repo.path});
             try world.push(a, repo, link, request.branch, request.kind);
         },
 
@@ -1075,7 +1080,7 @@ pub fn run(
             const branch = request.branch;
             const default = try world.defaultOf(a, repo);
             if (eql(branch, default))
-                return world.fail("{s} is the default branch, and is not deleted", .{branch});
+                return world.refuse("{s} is the default branch, and is not deleted", .{branch});
             if (refIn(repo.git.branches.items, branch) == null)
                 return world.fail("error: branch '{s}' not found", .{branch});
             if (world.checkedOutAt(mainOf(repo), branch)) |at_| if (!eql(at_, repo.path))
@@ -1086,9 +1091,11 @@ pub fn run(
             }
             if (request.deleteRemote) if (upstreamIn(repo.git, branch)) |up| {
                 if (linkNamed(repo.git, up.remote)) |link| if (refIn(link.tracking.items, up.merge) != null) {
+                    try world.reachRemote(link.url);
                     const remote = world.remoteAt(link.url);
                     if (remote != null and remote.?.declines and world.chance(repo, effect, branch) % 3 == 0)
-                        return world.fail(
+                        return world.failAs(
+                            .@"Remote.Failed",
                             " ! [remote rejected] {s} (pre-receive hook declined)\n" ++
                                 "error: failed to push some refs to '{s}'",
                             .{ branch, link.name },
@@ -1119,7 +1126,7 @@ pub fn run(
         // the request names, which is checked out first.
         .@"Git.CherryPick" => {
             const repo = try world.subjectRepo(subject);
-            if (request.shas.len == 0) return world.fail("no commit to pick is named", .{});
+            if (request.shas.len == 0) return world.refuse("no commit to pick is named", .{});
             var picks: std.ArrayList(*const Commit) = .empty;
             for (request.shas) |named| {
                 const c = world.commitOf(named) orelse return world.fail("fatal: bad revision '{s}'", .{named});
@@ -1131,6 +1138,7 @@ pub fn run(
             for (depths, picks.items) |*d, c| d.* = (try world.reach(a, &.{c.sha})).count();
             std.mem.sort(*const Commit, picks.items, Depths{ .picks = picks.items, .depths = depths }, Depths.less);
             try world.atRest(repo);
+            try world.indexFree(a, repo);
             if (!eql(request.branch, repo.branch)) try world.switchTo(a, repo, request.branch);
             for (picks.items, 0..) |picked, i| {
                 const left: u32 = @intCast(picks.items.len - i - 1);
@@ -1181,6 +1189,7 @@ pub fn run(
                 "error: commit {s} is a merge but no -m option was given.\nfatal: revert failed",
                 .{reverted.sha},
             );
+            try world.indexFree(a, repo);
             const before: []const Entry = if (reverted.parents.len != 0)
                 world.commitOf(reverted.parents[0]).?.tree
             else
@@ -1262,7 +1271,8 @@ pub fn run(
         // brings nothing ends without one.
         .@"Git.Continue" => {
             const repo = try world.subjectRepo(subject);
-            const operation = repo.operation orelse return world.fail("nothing waits to be continued", .{});
+            const operation = repo.operation orelse return world.refuse("nothing waits to be continued", .{});
+            try world.indexFree(a, repo);
             try world.merged(repo);
             // At an `edit` step, git refuses a change it tracks that is not added, in words of a
             // conflict though none is there.
@@ -1305,8 +1315,10 @@ pub fn run(
         // Without an operation that waits, the conflicts a command left are given up.
         .@"Git.Abort" => {
             const repo = try world.subjectRepo(subject);
+            if (repo.operation == null and repo.conflicts.items.len == 0)
+                return world.refuse("nothing is in progress", .{});
+            try world.indexFree(a, repo);
             if (repo.operation != null) return over(repo);
-            if (repo.conflicts.items.len == 0) return world.fail("nothing is in progress", .{});
             giveUp(repo);
         },
         // The branch goes to the commit, and what differs between it and the last commit is in
@@ -1316,6 +1328,7 @@ pub fn run(
             const repo = try world.subjectRepo(subject);
             const target = world.commitOf(request.sha) orelse
                 return world.fail("there is no commit {s}", .{request.sha});
+            try world.indexFree(a, repo);
             try world.keepWorkingTree(repo, world.headTree(repo), target.tree);
             try world.setTip(repo, target.sha);
             resetIndex(repo);
@@ -1326,6 +1339,7 @@ pub fn run(
             try world.atRest(repo);
             const target = world.commitOf(request.sha) orelse
                 return world.fail("there is no commit {s}", .{request.sha});
+            try world.indexFree(a, repo);
             try world.checkout(a, repo, target.sha, null);
         },
         // As the executor does: the commits move, in the order they have in the history, to just
@@ -1333,14 +1347,15 @@ pub fn run(
         // are written again, but for those that keep their place and their parent.
         .@"Git.Reorder" => {
             const repo = try world.subjectRepo(subject);
-            if (request.shas.len == 0) return world.fail("no commit to move is named", .{});
+            if (request.shas.len == 0) return world.refuse("no commit to move is named", .{});
             if (request.onto) |onto| if (has(request.shas, onto))
-                return world.fail("{s} is not moved next to itself", .{onto});
+                return world.refuse("{s} is not moved next to itself", .{onto});
             const named = try a.alloc([]const u8, request.shas.len + @intFromBool(request.onto != null));
             @memcpy(named[0..request.shas.len], request.shas);
             if (request.onto) |onto| named[named.len - 1] = onto;
             const chain = try world.firstParents(a, tipOf(repo));
             _ = try world.rewritable(chain, named, request.onto);
+            try world.indexFree(a, repo);
             try world.noTrackedChanges(repo, "rebase");
             var at_moved: std.ArrayList(usize) = .empty;
             for (request.shas) |wanted| {
@@ -1385,7 +1400,8 @@ pub fn run(
             const others = for (request.shas) |wanted| {
                 if (!eql(wanted, request.onto)) break true;
             } else false;
-            if (!others) return world.fail("no commit to squash into {s} is named", .{request.onto});
+            if (!others) return world.refuse("no commit to squash into {s} is named", .{request.onto});
+            try world.indexFree(a, repo);
             try world.noRebase(repo);
             try world.noTrackedChanges(repo, "rebase");
             try world.identified(repo);
@@ -1526,6 +1542,7 @@ pub fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Erro
         return world.fail("fatal: invalid reference: {s}", .{name});
     if (world.checkedOutAt(mainOf(repo), branch)) |at_| if (!eql(at_, repo.path))
         return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at_ });
+    try world.indexFree(a, repo);
     try world.checkout(a, repo, refIn(repo.git.branches.items, branch).?, branch);
 }
 
@@ -1570,9 +1587,10 @@ pub fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: 
 /// publish it, which sets its upstream there.
 pub fn push(world: *World, a: Allocator, repo: *Repo, link: *Link, branch: []const u8, kind: t.PushKind) Error!void {
     const tip = refIn(repo.git.branches.items, branch) orelse
-        return world.fail("error: src refspec {s} does not match any", .{branch});
+        return world.refuse("{s} has no commit to push", .{branch});
+    try world.reachRemote(link.url);
     const remote = world.remoteAt(link.url) orelse
-        return world.fail("fatal: '{s}' does not appear to be a git repository", .{link.url});
+        return world.failAs(.@"Remote.Failed", "fatal: '{s}' does not appear to be a git repository", .{link.url});
     if (refIn(remote.branches.items, branch)) |theirs| switch (kind) {
         .plain, .publish => if (!try world.isAncestor(a, theirs, tip)) return error.Rejected,
         .force => if (refIn(link.tracking.items, branch)) |seen| {

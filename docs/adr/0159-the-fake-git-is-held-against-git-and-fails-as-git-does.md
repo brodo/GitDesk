@@ -50,15 +50,21 @@ It is built in the steps below, in their order, each a commit with the checks pa
 ## 4. A failure has a cause that lasts
 
 The world has states in which the effects they touch fail, each time, until the state ends.
-`disturb` begins and ends them, and a round may start in one:
+`disturb` begins and ends them, and a round may start in one. Each fails with the error an
+executor finds by looking
+([ADR 0165](0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)):
 
-- **The remote can't be reached**: a fetch, a pull, a push and a clone fail, with git's words
-  for a host that is not found; and **the remote refuses who asks**, with its words for that.
-- **Another git holds the index**: what writes the index fails on `index.lock`.
-- **The folder is gone**, or is no repository any more; and it comes back.
-- **The disk is full**: what writes fails, and what it leaves is as in step 3.
-- **Git is not there**: every git effect fails. **Git is too old**: `Git.Version` answers its
-  version, which ends the start, and every other git effect fails
+- **The remote can't be reached**: a fetch, a pull, a push and a clone fail with
+  `Remote.Failed`, with git's words for a host that is not found; and **the remote refuses who
+  asks**, with its words for that.
+- **Another git holds the index**: what writes the index fails on `index.lock`, with
+  `Repository.Locked`.
+- **The folder is gone**, or is no repository any more, and what runs in it fails with
+  `Repository.Missing`; and it comes back.
+- **The disk is full**: what writes fails with `Git.Failed`, and what it leaves is as in
+  step 3.
+- **Git is not there**: every git effect fails with `Git.Missing`. **Git is too old**:
+  `Git.Version` answers its version, which ends the start, and every other git effect fails
   ([ADR 0162](0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
 
 ## 5. The history is a graph
@@ -138,5 +144,6 @@ The world has states in which the effects they touch fail, each time, until the 
 - The course of a seed changes with every step, and the points a budget reaches with it. The
   seed and the budget of the simulation stay; a point that newly goes unreached is reported.
 - The machine may lack an error for a cause of step 4: one is added where the app says
-  something else for it than for a git that failed.
+  something else for it than for a git that failed, as
+  [ADR 0165](0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md) adds four.
 - The test of step 1 runs git a few hundred times, and `zig build test` takes that longer.

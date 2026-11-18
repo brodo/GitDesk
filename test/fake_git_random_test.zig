@@ -3,7 +3,11 @@
 //! effects is drawn from a seed, as a session could ask for them, and a repository of the fake and
 //! one of git in a sandbox (sandbox.zig) are taken through each. After every effect both must have
 //! the same outcome: its result or its error by name, and then the status as the app core reads
-//! it, with the history, the branches, the stash and the worktrees.
+//! it, with the history, the branches, the stash and the worktrees, or the error its read failed
+//! with. Now and then a step begins or ends a cause that lasts on both sides, as the sandbox can
+//! make one: a lock of the index held, the repository's folder moved away, the remote's folder
+//! moved away (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md), so the error
+//! an executor finds by looking is held against the fake's.
 //!
 //! A difference the fake keeps is named in `named`, with why. It ends its sequence, since the two
 //! repositories part there, and the next starts afresh. One that is not named fails the test,
@@ -80,19 +84,35 @@ const missing_path = "missing.txt";
 const missing_branch = "nope";
 const missing_sha = "0123456789abcdef0123456789abcdef01234567";
 
+/// A cause that lasts, which a step begins where it is not on and ends where it is, on both sides
+/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md): another git holds the
+/// lock of the index, the repository's folder is gone, or the remote is.
+const Cause = enum { lock, folder, remote };
+
+/// How often a step is a cause in place of an effect: one time in this many.
+const cause_odds = 12;
+
 /// One drawn effect: the effect and the numbers that pick what it names from what the repository
-/// holds, which each side reads from its own.
+/// holds, which each side reads from its own; or a cause that lasts begun or ended.
 const Step = struct {
     effect: M.Effect,
     a: u8,
     b: u8,
     /// One time in eight, a value the repository doesn't hold.
     c: u8,
+    cause: ?Cause = null,
 
     fn draw(r: std.Random) Step {
         var weights: [drawn.len]u8 = undefined;
         for (&weights, drawn) |*weight, d| weight.* = d[1];
-        return .{ .effect = drawn[r.weightedIndex(u8, &weights)][0], .a = r.int(u8), .b = r.int(u8), .c = r.int(u8) };
+        const cause: ?Cause = if (r.uintLessThan(u8, cause_odds) == 0) r.enumValue(Cause) else null;
+        return .{
+            .effect = drawn[r.weightedIndex(u8, &weights)][0],
+            .a = r.int(u8),
+            .b = r.int(u8),
+            .c = r.int(u8),
+            .cause = cause,
+        };
     }
 
     fn other(step: Step) bool {
@@ -277,6 +297,20 @@ const Said = struct {
     status: []const u8,
 };
 
+/// The status a side read after a step, or the error its read failed with, as while the folder
+/// of the repository is gone.
+const Read = union(enum) {
+    status: t.Status,
+    failed: M.Error,
+
+    fn describe(read: Read, a: Allocator) ![]const u8 {
+        return switch (read) {
+            .status => |s| describeStatus(a, s),
+            .failed => |name| std.fmt.allocPrint(a, "the status failed with {t}\n", .{name}),
+        };
+    }
+};
+
 /// The status as the app core reads it, in words that the two sides must agree on: what git says
 /// of commits but their shas and times, which differ.
 fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
@@ -390,6 +424,8 @@ const Parted = struct {
     real: Said,
     fake_before: []const u8,
     real_before: []const u8,
+    /// A step before discarded lines of `.gitignore`.
+    ignore_lines_discarded: bool = false,
 };
 
 /// A difference the fake keeps, and why.
@@ -411,6 +447,15 @@ const named = [_]Named{
                 };
                 const fake_waits = lineOf(p.fake.status, "operation");
                 return stops and !std.mem.eql(u8, fake_waits, lineOf(p.real.status, "operation"));
+            }
+        }.holds,
+    },
+    .{
+        .why = "lines of `.gitignore` discarded: the fake holds which lines of a file changed, and not " ++
+            "what they say, so `.gitignore` keeps the text it had and ignores what it did",
+        .holds = struct {
+            fn holds(p: *const Parted) bool {
+                return p.ignore_lines_discarded;
             }
         }.holds,
     },
@@ -475,14 +520,68 @@ const Pair = struct {
         pair.world.deinit();
     }
 
-    fn fakeView(pair: *Pair, a: Allocator) !View {
-        const st = try pair.world.perform(a, .@"Git.Status", pair.fake_path, .{ .repository = pair.fake_path });
+    fn fakeView(_: *Pair, a: Allocator, st: t.Status) !View {
         return view(a, st, "/fake", "/fake/remote.git");
     }
 
-    fn realView(pair: *Pair, a: Allocator) !View {
-        const st = try pair.s.status(pair.real_path);
+    fn realView(pair: *Pair, a: Allocator, st: t.Status) !View {
         return view(a, st, std.fs.path.dirname(pair.real_path).?, pair.real_url);
+    }
+
+    /// The status of the fake's repository, as `Git.Status` reads it.
+    fn readFake(pair: *Pair, a: Allocator) !Read {
+        const request: M.RequestOf(.@"Git.Status") = .{ .repository = pair.fake_path };
+        const st = pair.world.perform(a, .@"Git.Status", pair.fake_path, request) catch |e| switch (e) {
+            error.Failed => return .{ .failed = pair.world.failed_with },
+            else => |other| return other,
+        };
+        return .{ .status = st };
+    }
+
+    /// The status of git's repository, as `Git.Status` reads it.
+    fn readReal(pair: *Pair) !Read {
+        const st = pair.s.status(pair.real_path) catch |e| switch (e) {
+            error.OpFailed => return .{ .failed = pair.s.failure.?.name },
+            else => |other| return other,
+        };
+        return .{ .status = st };
+    }
+
+    /// Begins `cause` on both sides where it is not on, and ends it where it is: an empty
+    /// `index.lock` written in git's folder of the repository, or deleted; the folder of the
+    /// repository moved away, or back; the remote's folder moved away, or back.
+    fn toggle(pair: *Pair, cause: Cause) !void {
+        const a = pair.s.arena();
+        const io = pair.s.io;
+        const cwd = std.Io.Dir.cwd();
+        const repo = pair.world.find(pair.fake_path).?;
+        switch (cause) {
+            // No git takes a lock in a folder that is gone.
+            .lock => if (repo.away == null) {
+                repo.locked = !repo.locked;
+                const lock = try std.fs.path.join(a, &.{ pair.real_path, ".git", "index.lock" });
+                if (repo.locked)
+                    try cwd.writeFile(io, .{ .sub_path = lock, .data = "" })
+                else
+                    try cwd.deleteFile(io, lock);
+            },
+            .folder => {
+                repo.away = if (repo.away == null) .gone else null;
+                const away = try std.mem.concat(a, u8, &.{ pair.real_path, ".away" });
+                if (repo.away != null)
+                    try cwd.rename(pair.real_path, cwd, away, io)
+                else
+                    try cwd.rename(away, cwd, pair.real_path, io);
+            },
+            .remote => {
+                pair.world.remote_trouble = if (pair.world.remote_trouble == null) .unreachable_host else null;
+                const away = try std.mem.concat(a, u8, &.{ pair.real_url, ".away" });
+                if (pair.world.remote_trouble != null)
+                    try cwd.rename(pair.real_url, cwd, away, io)
+                else
+                    try cwd.rename(away, cwd, pair.real_url, io);
+            },
+        }
     }
 
     fn view(a: Allocator, st: t.Status, root: []const u8, url: []const u8) !View {
@@ -509,7 +608,10 @@ const Pair = struct {
             const fake_ended: Ended = if (pair.world.perform(a, effect, pair.fake_path, fake_request)) |result|
                 .{ .result = try describeResult(a, effect, result) }
             else |e| switch (e) {
-                error.Failed => .{ .failed = .{ .name = .@"Git.Failed", .cause = try a.dupe(u8, pair.world.cause) } },
+                error.Failed => .{ .failed = .{
+                    .name = pair.world.failed_with,
+                    .cause = try a.dupe(u8, pair.world.cause),
+                } },
                 error.Rejected => .{ .failed = .{ .name = .@"Git.PushRejected", .cause = "" } },
                 else => |other| return other,
             };
@@ -558,22 +660,37 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
     try pair.init(s, app, number);
     defer pair.deinit();
     const a = s.arena();
-    var fake_view = try pair.fakeView(a);
-    var real_view = try pair.realView(a);
+    var fake_read = try pair.readFake(a);
+    var real_read = try pair.readReal();
+    // The requests are made from the last status each side read.
+    var fake_view = try pair.fakeView(a, fake_read.status);
+    var real_view = try pair.realView(a, real_read.status);
+    var ignore_lines_discarded = false;
     for (steps, 0..) |step, at| {
+        if (step.cause) |cause| {
+            try pair.toggle(cause);
+            continue;
+        }
+        // A patch of lines discards where `step.b` is odd (`requestOf`).
+        if (step.effect == .@"Git.Apply" and step.b % 2 == 1) if (fake_view.change(step, step.a)) |path| {
+            if (std.mem.eql(u8, path, ".gitignore")) ignore_lines_discarded = true;
+        };
         const ended = try pair.take(a, step, at, &fake_view, &real_view) orelse continue;
         taken.* += 1;
-        const fake_before = try describeStatus(a, fake_view.status);
-        const real_before = try describeStatus(a, real_view.status);
-        fake_view = try pair.fakeView(a);
-        real_view = try pair.realView(a);
+        const fake_before = try fake_read.describe(a);
+        const real_before = try real_read.describe(a);
+        fake_read = try pair.readFake(a);
+        real_read = try pair.readReal();
+        if (fake_read == .status) fake_view = try pair.fakeView(a, fake_read.status);
+        if (real_read == .status) real_view = try pair.realView(a, real_read.status);
         const parted: Parted = .{
             .step = step,
             .at = at,
-            .fake = .{ .ended = ended[0], .status = try describeStatus(a, fake_view.status) },
-            .real = .{ .ended = ended[1], .status = try describeStatus(a, real_view.status) },
+            .fake = .{ .ended = ended[0], .status = try fake_read.describe(a) },
+            .real = .{ .ended = ended[1], .status = try real_read.describe(a) },
             .fake_before = fake_before,
             .real_before = real_before,
+            .ignore_lines_discarded = ignore_lines_discarded,
         };
         if (agree(&parted)) continue;
         if (nameOf(&parted)) |n| return .{ .named = n };
@@ -642,7 +759,10 @@ test "the fake and git agree on random sequences of effects, but where a differe
                     }
                 }
                 std.debug.print("the fake and git part, where no difference is named, after:\n", .{});
-                for (short) |step| std.debug.print("  {t} {d} {d} {d}\n", .{ step.effect, step.a, step.b, step.c });
+                for (short) |step| if (step.cause) |cause|
+                    std.debug.print("  the cause {t}\n", .{cause})
+                else
+                    std.debug.print("  {t} {d} {d} {d}\n", .{ step.effect, step.a, step.b, step.c });
                 std.debug.print("the fake: ", .{});
                 printEnded(last.fake.ended);
                 std.debug.print("git: ", .{});

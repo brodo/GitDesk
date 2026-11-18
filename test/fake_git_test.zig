@@ -56,7 +56,13 @@ const Fake = struct {
     }
 
     fn fails(f: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !void {
+        try f.failsWith(effect, .@"Git.Failed", request);
+    }
+
+    /// `effect` fails as `name`, the error an executor finds.
+    fn failsWith(f: *Fake, comptime effect: M.Effect, name: M.Error, request: M.RequestOf(effect)) !void {
         try std.testing.expectError(error.Failed, f.call(effect, request));
+        try std.testing.expectEqual(name, f.world.failed_with);
     }
 
     /// The working tree has `changes`.
@@ -472,10 +478,11 @@ test "another git's lock of the index fails what writes it, and a folder that is
 
     try s.write("work/.git/index.lock", "");
     f.repo.locked = true;
-    _ = try s.expectFailure(.@"Git.Add", repo, .{ .paths = &.{"a.txt"} });
-    try f.fails(.@"Git.Add", .{ .paths = &.{"a.txt"} });
-    _ = try s.expectFailure(.@"Git.StashPush", repo, {});
-    try f.fails(.@"Git.StashPush", {});
+    const locked: M.Error = .@"Repository.Locked";
+    _ = try s.expectError(.@"Git.Add", locked, repo, .{ .paths = &.{"a.txt"} });
+    try f.failsWith(.@"Git.Add", locked, .{ .paths = &.{"a.txt"} });
+    _ = try s.expectError(.@"Git.StashPush", locked, repo, {});
+    try f.failsWith(.@"Git.StashPush", locked, {});
     // A status reads on beside the lock, and finds the change where it was.
     for ([_]t.Status{ try s.status(repo), try f.call(.@"Git.Status", .{ .repository = f.path }) }) |read| {
         try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, read.changes);
@@ -484,10 +491,11 @@ test "another git's lock of the index fails what writes it, and a folder that is
 
     try s.remove("work/.git");
     f.repo.away = .not_repository;
-    _ = try s.expectFailure(.@"Git.Status", null, .{ .repository = repo });
-    try f.fails(.@"Git.Status", .{ .repository = f.path });
-    _ = try s.expectFailure(.@"Git.Log", repo, .{ .from = "HEAD", .offset = 0, .limit = 1 });
-    try f.fails(.@"Git.Log", .{ .from = f.head(0), .offset = 0, .limit = 1 });
+    const missing: M.Error = .@"Repository.Missing";
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = repo });
+    try f.failsWith(.@"Git.Status", missing, .{ .repository = f.path });
+    _ = try s.expectError(.@"Git.Log", missing, repo, .{ .from = "HEAD", .offset = 0, .limit = 1 });
+    try f.failsWith(.@"Git.Log", missing, .{ .from = f.head(0), .offset = 0, .limit = 1 });
 }
 
 test "the worktree that is open is not removed" {

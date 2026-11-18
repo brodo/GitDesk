@@ -99,8 +99,11 @@ pub const World = struct {
     made_outside: u32 = 0,
     /// The number of the last status snapshot.
     version: u64 = 0,
-    /// Why the effect that runs failed.
+    /// Why the effect that runs failed, and the error it fails with.
     cause: []const u8 = "",
+    failed_with: M.Error = .@"Git.Failed",
+    /// The effect that runs was refused by the executor before git was asked (`refuse`).
+    refused: bool = false,
     /// The world's time, in milliseconds since 1970-01-01 00:00 UTC: when a fetch or a commit
     /// made now is made. It starts at the time Ada wrote her commits, and moves as a wall clock
     /// does each time a run of `Clock.Minute` asks for it, which posts it (`post`)
@@ -208,6 +211,8 @@ pub const World = struct {
     // ---- the causes that last (causes.zig) ----
     pub const toggleCause = causes_file.toggleCause;
     pub const lasting = causes_file.lasting;
+    pub const indexFree = causes_file.indexFree;
+    pub const reachRemote = causes_file.reachRemote;
     pub const gitVersion = causes_file.version;
 
     // ---- what changes outside (outside.zig) ----
@@ -502,9 +507,37 @@ pub const World = struct {
         return world.w().dupe(u8, kept);
     }
 
+    /// Fails the effect that runs as git does: with `Git.Failed`, or `Repository.Locked` where
+    /// another git holds the lock of the index of `repo`, as the executor finds a lock after any
+    /// command of git that failed (`lockedAfter`).
     pub fn fail(world: *World, comptime fmt: []const u8, args: anytype) Failed {
+        return world.failAs(.@"Git.Failed", fmt, args);
+    }
+
+    /// Fails the effect that runs with `err`, as an executor finds it.
+    pub fn failAs(world: *World, err: M.Error, comptime fmt: []const u8, args: anytype) Failed {
         world.cause = world.w().print(fmt, args) catch "out of memory";
+        world.failed_with = err;
+        world.refused = false;
         return error.Failed;
+    }
+
+    /// Fails the effect that runs as the executor refuses it before git is asked, in words of
+    /// GitDesk's own: `Git.Failed`, whatever is there.
+    pub fn refuse(world: *World, comptime fmt: []const u8, args: anytype) Failed {
+        const failed = world.fail(fmt, args);
+        world.refused = true;
+        return failed;
+    }
+
+    /// The error an effect in the working tree at `path` that failed as `Git.Failed` ends with:
+    /// `Repository.Locked` where a command of git failed and another git holds the lock of its
+    /// index, as the executor looks for it
+    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    pub fn lockedAfter(world: *World, path: ?[]const u8) M.Error {
+        if (world.failed_with != .@"Git.Failed" or world.refused) return world.failed_with;
+        const repo = world.find(path orelse return world.failed_with) orelse return world.failed_with;
+        return if (repo.locked and repo.away == null) .@"Repository.Locked" else world.failed_with;
     }
 
     /// The working tree the app shows, the current repository's or a worktree open in it: what a
@@ -548,13 +581,17 @@ pub const World = struct {
         path: []const u8,
         request: M.RequestOf(effect),
     ) Error!M.ResultOf(effect) {
-        if (try world.lasting(a, effect, request, .{ .repository = path }, null)) |cause| {
-            world.cause = cause;
+        if (try world.lasting(a, effect, request, .{ .repository = path }, null)) |lasted| {
+            world.cause = lasted.cause;
+            world.failed_with = lasted.name;
             return error.Failed;
         }
         const ran = world.run(a, effect, request, .{ .repository = path });
         try world.settleSubject(.{ .repository = path });
-        return ran;
+        return ran catch |e| {
+            if (e == error.Failed) world.failed_with = world.lockedAfter(path);
+            return e;
+        };
     }
 
     // ---- what the simulator asks ----
@@ -715,6 +752,18 @@ pub const World = struct {
         }
         if (shown.@"error") |err| if (err.name == .Internal or err.name == .@"Result.Invalid")
             try problems.add("{t} is shown: {s}", .{ err.name, err.cause });
+        // A failure whose cause lasts is said in the app core's words, which say what ends it, in
+        // a dialog and in a notice alike
+        // (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+        const Told = struct { name: M.Error, cause: []const u8 };
+        const told: [2]?Told = .{
+            if (shown.@"error") |err| .{ .name = err.name, .cause = err.cause } else null,
+            if (app.notice.get()) |failure| .{ .name = failure.err.name, .cause = failure.err.cause } else null,
+        };
+        for (told) |maybe| if (maybe) |err| if (gitdesk_app.texts.lasts(err.name)) {
+            if (std.mem.find(u8, err.cause, "Until ") == null)
+                try problems.add("{t} is said without what ends it: {s}", .{ err.name, err.cause });
+        };
         // A file the next commit includes in part is a change whose lines can be picked, is not left
         // out, and has some lines picked and some not.
         for (app.partialFiles()) |file| {

@@ -991,6 +991,65 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, said: []cons
     return must(a.print("Couldn't {s}: {s} {s}", .{ what, why, said }));
 }
 
+/// Whether `err` is a failure whose cause lasts, which `lastingFailure` words
+/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+pub fn lasts(err: M.Error) bool {
+    return switch (err) {
+        .@"Git.Missing", .@"Repository.Locked", .@"Repository.Missing", .@"Remote.Failed" => true,
+        else => false,
+    };
+}
+
+/// What a failure whose cause lasts is about, as far as the call knows it.
+pub const Lasting = struct {
+    /// The working tree the command ran in.
+    repository: ?[]const u8 = null,
+    /// The remote it talked to: its name, or the URL a clone names.
+    remote: ?Remote = null,
+
+    pub const Remote = union(enum) { name: []const u8, url: []const u8 };
+};
+
+/// Why an effect failed with `err`, one that `lasts` names: what is wrong, what ends it, and that
+/// the same happens until then; then what git said, if `said` is not empty. `Remote.Failed` says
+/// both that the remote may be out of reach and that it may refuse who asks, which git doesn't
+/// tell apart. The text is allocated in `a`.
+pub fn lastingFailure(a: Allocator, err: M.Error, about: Lasting, said: []const u8) []const u8 {
+    const at = if (about.repository) |path| must(a.print(" at {s}", .{path})) else "";
+    const why = switch (err) {
+        .@"Git.Missing" => "Git can't be started: GitDesk finds no git it can run. Install git, then try " ++
+            "again. Until git is there, everything that needs it fails this way.",
+        .@"Repository.Locked" => must(a.print(
+            "Another git program is changing the repository{s}: its git folder holds the file " ++
+                "index.lock. Wait until it is done, then try again; if no git is running, delete " ++
+                "index.lock. Until then, this fails each time.",
+            .{at},
+        )),
+        .@"Repository.Missing" => must(a.print(
+            "The repository{s} is not there any more, or its folder holds no repository. Bring it " ++
+                "back, or remove it from GitDesk. Until then, everything in it fails this way.",
+            .{at},
+        )),
+        .@"Remote.Failed" => must(a.print(
+            "{s} can't be reached, or it refuses access to you: git doesn't tell which. Check your " ++
+                "connection and your access to it, then try again. Until then, this fails each time.",
+            .{remoteName(a, about.remote)},
+        )),
+        else => unreachable,
+    };
+    if (said.len == 0) return must(a.dupe(u8, why));
+    return must(a.print("{s} {s}", .{ why, said }));
+}
+
+/// The remote a failure names, as a sentence starts with it.
+fn remoteName(a: Allocator, remote: ?Lasting.Remote) []const u8 {
+    const known = remote orelse return "The remote";
+    return switch (known) {
+        .name => |name| must(a.print("The remote {s}", .{name})),
+        .url => |url| must(a.print("The remote at {s}", .{url})),
+    };
+}
+
 /// What a call of `op` is doing while it waits for `effect`, null while it
 /// waits for a call of its subject: the `doing` of its entry in the event's
 /// `running`, which a shell shows while the machine waits for it.

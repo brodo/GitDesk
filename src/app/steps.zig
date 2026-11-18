@@ -407,8 +407,10 @@ fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) 
 /// A step ended with `failed`. A command's error waits until the status it
 /// left is read, if the operation reads one. A failure of the platform is
 /// worded here, from the effect's request and what the platform said
-/// (ADR 0065); only `Git.Failed` skips a repository that is gone or becomes
-/// a conflict.
+/// (ADR 0065), and so is a failure whose cause lasts, from what the call
+/// knows of it and what git said (ADR 0165). A status that fails with
+/// `Git.Failed`, `Repository.Missing` or `Repository.Locked` skips a
+/// repository that is gone; only `Git.Failed` becomes a conflict.
 fn stepFailed(
     app: *const App,
     comptime op: M.Operation,
@@ -420,6 +422,9 @@ fn stepFailed(
     const err: OpError = if (texts.byPlatform(failed.name)) .{
         .name = failed.name,
         .cause = texts.shellFailure(call.keep, failed.name, M.requestOf(op, call.step.?), failed.cause),
+    } else if (texts.lasts(failed.name)) .{
+        .name = failed.name,
+        .cause = texts.lastingFailure(call.keep, failed.name, lastingOf(app, op, call), failed.cause),
     } else failed;
     // The saved state couldn't be made to name what the call opens: nothing opens (ADR 0138).
     if (kept.held != null) return .{ .fail = err };
@@ -431,7 +436,10 @@ fn stepFailed(
         const removes_current = op == .@"Op.RemoveRepository" and kept.saved == null;
         const looks_for_one = op == .@"Op.LoadAppState" or removes_current or
             (op == .@"Op.SwitchRepository" and kept.candidates.len > 1);
-        const skips = err.name == .@"Git.Failed" or removes_current;
+        const skips = removes_current or switch (err.name) {
+            .@"Git.Failed", .@"Repository.Missing", .@"Repository.Locked" => true,
+            else => false,
+        };
         if (looks_for_one and skips and kept.candidates.len != 0) {
             kept.candidates = kept.candidates[1..];
             return status(op, call) orelse noneOpened(op, call);
@@ -448,7 +456,7 @@ fn stepFailed(
             const shown = app.workTree() orelse "";
             if (eql(call.step.?.@"Git.Status".repository, shown)) kept.status_unread = keep(op, call, err.cause);
             return .{ .fail = kept.failure orelse .{
-                .name = .@"Git.Failed",
+                .name = if (texts.lasts(err.name)) err.name else .@"Git.Failed",
                 .cause = texts.statusUnread(call.keep, err.cause),
             } };
         }
@@ -472,6 +480,41 @@ fn stepFailed(
     if (!setting_back) kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
     if (effect != .@"Git.ResetIndex") if (indexSetBack(op, call)) |reset| return reset;
     return status(op, call) orelse .{ .fail = kept.failure.? };
+}
+
+/// What a failure whose cause lasts is about, as the call knows it (ADR 0165): the working tree the
+/// step ran in, and the remote it talked to, the URL a clone names, or the remote of the branch the
+/// model shows where a fetch, a pull or a push is of that branch.
+fn lastingOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) texts.Lasting {
+    const request = M.requestOf(op, call.step.?);
+    const of_subject = if (call.subject) |subject| subject.repository else null;
+    return switch (request) {
+        .@"Git.Status" => |read| .{ .repository = read.repository },
+        .@"Git.Clone" => |clone| .{ .remote = .{ .url = clone.source } },
+        .@"Git.Fetch", .@"Git.Pull" => |of| .{
+            .repository = of_subject,
+            .remote = shownRemote(app, op, call, of.branch),
+        },
+        .@"Git.Push" => |push| .{
+            .repository = of_subject,
+            .remote = shownRemote(app, op, call, push.branch),
+        },
+        else => .{ .repository = of_subject },
+    };
+}
+
+/// The remote of `branch`, as the model's status names it, where the call is made for the working
+/// tree shown and `branch` is its current branch.
+fn shownRemote(
+    app: *const App,
+    comptime op: M.Operation,
+    call: Rt.StepCall(op),
+    branch: []const u8,
+) ?texts.Lasting.Remote {
+    if (app.dropped(op, call.subject)) return null;
+    const s = app.st();
+    if (!s.remote or !eql(s.branch, branch)) return null;
+    return .{ .name = s.remoteName orelse return null };
 }
 
 /// Whether a command of a call of `op` happened before the status it reads: one ended, or failed.

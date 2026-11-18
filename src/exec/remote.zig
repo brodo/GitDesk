@@ -2,8 +2,10 @@
 //! ones of the repository settings: the URL of `origin`, set or removed, what the settings start
 //! with, and the repository's own name and email. Those that talk to it report the
 //! progress git prints and stop when their call is cancelled. A push the
-//! remote refuses fails as `Git.PushRejected`; what the status says after a
-//! failure is the app core's to read.
+//! remote refuses fails as `Git.PushRejected`, and any other failure of the command that talks
+//! to the remote as `Remote.Failed` (`Run.talk`,
+//! docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md); what the status says
+//! after a failure is the app core's to read.
 
 const std = @import("std");
 const Io = std.Io;
@@ -36,9 +38,11 @@ fn remoteOf(work: *Work, branch: []const u8) ![]const u8 {
 
 /// Clones `request.source` into the folder `request.path`, absolute, which
 /// must be missing or empty; git makes it, and the folders on the way to it
-/// are made first. A clone that fails leaves the folder as it was: git deletes
-/// what it made, and a clone that is cancelled is killed, so the folder is
-/// deleted here, or emptied if it was there before.
+/// are made first. A folder that holds something is refused before git is
+/// asked, so a clone that fails is one of the remote. A clone that fails leaves
+/// the folder as it was: git deletes what it made, and a clone that is
+/// cancelled is killed, so the folder is deleted here, or emptied if it was
+/// there before.
 pub fn clone(work: *Work, request: t.CloneRequest) !void {
     const path = request.path;
     if (!std.fs.path.isAbsolute(path)) return work.run.fail("{s} is not an absolute path", .{path});
@@ -47,11 +51,12 @@ pub fn clone(work: *Work, request: t.CloneRequest) !void {
     cwd.createDirPath(work.io, parent) catch |e|
         return work.run.fail("the folder {s} can't be created: {t}", .{ parent, e });
     const before = try folderOf(work.io, path);
+    if (before == .full) return work.run.fail("{s} already exists, and is no empty folder", .{path});
     // The folder around the clone, with the environment of the repository it becomes.
     work.run = work.run.confined(parent, try work.x.environments.of(work.io, path));
     work.watch();
-    _ = work.run.out(&.{ "clone", "--progress", "--", request.source, path }) catch |e| {
-        if (e == error.Canceled and before != .full) {
+    _ = work.run.talk(&.{ "clone", "--progress", "--", request.source, path }) catch |e| {
+        if (e == error.Canceled) {
             cwd.deleteTree(work.io, path) catch {};
             if (before == .empty) cwd.createDirPath(work.io, path) catch {};
         }
@@ -146,29 +151,118 @@ pub fn setLocalConfig(work: *Work, request: t.LocalConfig) !void {
 pub fn fetch(work: *Work, request: t.Branch) !void {
     try work.inSubject();
     work.watch();
-    const remote = try remoteOf(work, request.branch);
-    _ = try work.run.out(&.{ "fetch", "--progress", "--prune", remote });
+    _ = try fetchRemote(work, request.branch);
 }
 
-/// Pulls the upstream of the current branch: a rebase if git's config asks for one, else a merge.
+/// Fetches the remote of `branch`, and prunes the branches it no longer has; the remote's name.
+fn fetchRemote(work: *Work, branch: []const u8) ![]const u8 {
+    const remote = try remoteOf(work, branch);
+    _ = try work.run.talk(&.{ "fetch", "--progress", "--prune", remote });
+    return remote;
+}
+
+/// Pulls the upstream of the current branch from the remote of `request.branch`, as `git pull`
+/// does, in two commands: the fetch, then the merge of what the fetch marked for the current branch
+/// in `FETCH_HEAD`, or a rebase onto its upstream where git's config asks for one. The fetch is
+/// apart, so a remote that fails is told from a merge that does
+/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
 pub fn pull(work: *Work, request: t.Branch) !void {
     try work.inSubject();
     work.watch();
     const r = &work.run;
-    const remote = try remoteOf(work, request.branch);
+    const remote = try fetchRemote(work, request.branch);
+    if (!try fetchedForMerge(work)) return nothingToPull(work, remote);
     var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(work.arena, &.{ "pull", "--progress", "--no-edit" });
-    // Without a setting, git refuses to pull branches that have diverged.
-    if (!try r.succeeds(&.{ "config", "--get", "pull.rebase" })) try args.append(work.arena, "--no-rebase");
-    try args.append(work.arena, remote);
+    switch (try pullsBy(work)) {
+        .merge => {
+            try args.appendSlice(work.arena, &.{ "merge", "--no-edit" });
+            const ff = try configOf(work, "pull.ff");
+            if (ff) |value| {
+                if (std.ascii.eqlIgnoreCase(value, "only")) try args.append(work.arena, "--ff-only");
+                if (isFalse(value)) try args.append(work.arena, "--no-ff");
+            }
+            try args.append(work.arena, "FETCH_HEAD");
+        },
+        .rebase => try args.append(work.arena, "rebase"),
+        .rebase_merges => try args.appendSlice(work.arena, &.{ "rebase", "--rebase-merges" }),
+        .interactive => try args.appendSlice(work.arena, &.{ "rebase", "--interactive" }),
+    }
     _ = try r.out(args.items);
 }
 
-/// Pushes `request.branch` and the tags of its commits to its remote.
+/// How a pull brings the commits it fetched, as `pull.rebase` of git's config says: a merge where
+/// it says nothing.
+const PullBy = enum { merge, rebase, rebase_merges, interactive };
+
+fn pullsBy(work: *Work) !PullBy {
+    const value = try configOf(work, "pull.rebase") orelse return .merge;
+    const is = std.ascii.eqlIgnoreCase;
+    if (is(value, "merges") or is(value, "m")) return .rebase_merges;
+    if (is(value, "interactive") or is(value, "i")) return .interactive;
+    return if (isFalse(value)) .merge else .rebase;
+}
+
+/// Whether a value of git's config is false, as git reads a boolean.
+fn isFalse(value: []const u8) bool {
+    const is = std.ascii.eqlIgnoreCase;
+    if (is(value, "false") or is(value, "no") or is(value, "off")) return true;
+    return if (std.fmt.parseInt(i64, value, 10)) |number| number == 0 else |_| false;
+}
+
+/// The value of `key` in git's config of the repository, null where it is not set.
+fn configOf(work: *Work, key: []const u8) !?[]const u8 {
+    return configValue(work, &.{ "config", "--get", key });
+}
+
+/// Whether the last fetch marked a branch to be merged in `FETCH_HEAD`: a line whose second field,
+/// which says `not-for-merge` of the others, is empty. A fetch marks the upstream of the current
+/// branch, where it is a branch of the remote fetched.
+fn fetchedForMerge(work: *Work) !bool {
+    const named = try work.run.line(&.{ "rev-parse", "--git-path", "FETCH_HEAD" });
+    const path = if (std.fs.path.isAbsolute(named))
+        named
+    else
+        try std.fs.path.join(work.arena, &.{ work.run.cwd, named });
+    const limit: Io.Limit = .limited(64 * 1024 * 1024);
+    const text = Io.Dir.cwd().readFileAlloc(work.io, path, work.arena, limit) catch |e| switch (e) {
+        error.FileNotFound => return false,
+        else => return work.run.fail("FETCH_HEAD can't be read: {t}", .{e}),
+    };
+    var lines = std.mem.tokenizeAny(u8, text, "\r\n");
+    while (lines.next()) |line| {
+        var fields = std.mem.splitScalar(u8, line, '\t');
+        _ = fields.next();
+        if ((fields.next() orelse continue).len == 0) return true;
+    }
+    return false;
+}
+
+/// Fails a pull whose fetch brought nothing to merge into the current branch, as the branch's
+/// config says why: HEAD is on no branch, the branch has no upstream on `remote`, or the remote no
+/// longer has it.
+fn nothingToPull(work: *Work, remote: []const u8) !void {
+    const r = &work.run;
+    const branch = try branches.currentBranch(work) orelse
+        return r.fail("HEAD is on no branch: there is no branch to pull into", .{});
+    const merge = try configOf(work, try work.arena.print("branch.{s}.merge", .{branch}));
+    const of_branch = try configOf(work, try work.arena.print("branch.{s}.remote", .{branch}));
+    if (merge != null and of_branch != null and std.mem.eql(u8, of_branch.?, remote)) {
+        const heads = "refs/heads/";
+        const name = if (std.mem.startsWith(u8, merge.?, heads)) merge.?[heads.len..] else merge.?;
+        return r.fail("{s} has no branch {s} any more to pull into {s}", .{ remote, name, branch });
+    }
+    return r.fail("{s} has no upstream on {s} to pull from", .{ branch, remote });
+}
+
+/// Pushes `request.branch` and the tags of its commits to its remote. A branch without a commit
+/// is refused before git is asked: a push that fails is one of the remote.
 pub fn push(work: *Work, request: t.PushRequest) !void {
     try work.inSubject();
     work.watch();
     const r = &work.run;
+    const local = try work.arena.print("refs/heads/{s}", .{request.branch});
+    if (!try r.succeeds(&.{ "show-ref", "--verify", "--quiet", local }))
+        return r.fail("{s} has no commit to push", .{request.branch});
     const remote = try remoteOf(work, request.branch);
     var args: std.ArrayList([]const u8) = .empty;
     try args.appendSlice(work.arena, &.{ "push", "--porcelain", "--progress", "--follow-tags" });
@@ -180,8 +274,8 @@ pub fn push(work: *Work, request: t.PushRequest) !void {
     try args.appendSlice(work.arena, &.{ remote, try branches.refOf(work, request.branch) });
     const output = try r.exec(args.items);
     if (output.code == 0) return;
-    const failure = r.failed(args.items, output);
-    if (failure == error.GitFailed and rejected(output.stdout)) return error.Rejected;
+    const failure = r.failedTalking(args.items, output);
+    if (failure == error.RemoteFailed and rejected(output.stdout)) return error.Rejected;
     return failure;
 }
 

@@ -91,7 +91,8 @@ test "a repository that is gone stays in the list, and the next one that opens i
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try expectEqualStrings("/r/gone", (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
-    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
+    // The executor finds the folder gone (ADR 0165).
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try expectEqualStrings(demo, (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
     // The saved state names the one that opened, which the next start tries first (ADR 0138).
@@ -176,19 +177,62 @@ test "git 2.36.0, the oldest GitDesk runs with, starts" {
     try expectEqual(.lt, oldest.order(.{ .major = 2, .minor = 36, .patch = 1 }));
 }
 
-test "a git that is not there fails the start as git that failed, on the same view" {
+test "a git that is not there ends the start with Git.Missing, which says what ends it, on the same view" {
     const j = try Journey.begin();
     defer j.destroy();
-    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = "git was not found at /usr/bin/git" });
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Missing", .cause = "git was not found at /usr/bin/git" });
     try j.expectSteps(&.{.@"Git.Version"});
     try expectEqual(0, j.unresolved());
     try j.expectView(.StartErrorView);
     const shown = try j.shown();
-    try expectEqual(.@"Git.Failed", shown.@"error".?.name);
-    try expectEqualStrings("git was not found at /usr/bin/git", shown.@"error".?.cause);
+    try expectEqual(.@"Git.Missing", shown.@"error".?.name);
+    try expectEqualStrings(
+        "Git can't be started: GitDesk finds no git it can run. Install git, then try again. Until git is " ++
+            "there, everything that needs it fails this way. git was not found at /usr/bin/git",
+        shown.@"error".?.cause,
+    );
     j.send(.@"start.retry", {});
     try j.load(.{});
     try j.expectView(.ChangesView);
+}
+
+test "a git whose version can't be read fails the start as git that failed, on the same view" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    const unread = "the version of the git at /usr/bin/git can't be read: it says \"hub\"";
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = unread });
+    try j.expectView(.StartErrorView);
+    try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
+    try expectEqualStrings(unread, (try j.shown()).@"error".?.cause);
+}
+
+test "a status that fails as a repository locked at the start skips it, as one that is gone" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/busy", demo };
+    saved.current = "/r/busy";
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Locked", .cause = "index.lock" });
+    try j.finishWith(.@"Op.LoadAppState", j.status(.{}));
+    try j.expectView(.ChangesView);
+    try expectEqualStrings(demo, j.app.current.get().?);
+    try expectEqual(2, j.app.repositoryList().len);
+}
+
+test "git missing at a later step of the start ends it the same way, and skips no repository" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(.{}) });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try expectEqualStrings(demo, (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Missing", .cause = "git was not found at /usr/bin/git" });
+    try expectEqual(0, j.unresolved());
+    try j.expectView(.StartErrorView);
+    try expectEqual(.@"Git.Missing", (try j.shown()).@"error".?.name);
 }
 
 test "a result that holds what its type can't rule out is refused, and goes the way of a failure" {

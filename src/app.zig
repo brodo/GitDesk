@@ -44,7 +44,7 @@ const PathIndex = @import("app/path_index.zig").PathIndex;
 const requests = @import("app/requests.zig");
 const steps = @import("app/steps.zig");
 const view_models = @import("app/view_models.zig");
-const texts = @import("app/texts.zig");
+pub const texts = @import("app/texts.zig");
 const must = uim.must;
 
 pub const M = gitdesk.M;
@@ -155,6 +155,17 @@ pub const Failure = struct {
     text: []const u8,
 };
 
+/// The remote a fetch reached for: the working tree it was made for, and the remote of its branch,
+/// as the status names it.
+pub const FetchedRemote = struct {
+    work_tree: []const u8,
+    remote: ?[]const u8,
+
+    fn eql(x: FetchedRemote, y: FetchedRemote) bool {
+        return std.mem.eql(u8, x.work_tree, y.work_tree) and optionalEql(x.remote, y.remote);
+    }
+};
+
 pub const App = struct {
     gpa: Allocator,
 
@@ -221,6 +232,10 @@ pub const App = struct {
 
     /// The last failure of a task or a concurrent operation, shown as a banner.
     notice: Held(Failure) = .{},
+    /// The remote whose last fetch ended with `Remote.Failed`: a fetch GitDesk starts by itself
+    /// that fails the same way says nothing new
+    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    fetch_failed: Held(FetchedRemote) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
@@ -263,6 +278,7 @@ pub const App = struct {
         app.created_branch.clear();
         app.menu_branch.clear();
         app.notice.clear();
+        app.fetch_failed.clear();
         app.forms.deinit();
         const gpa = app.gpa;
         gpa.destroy(app);
@@ -843,6 +859,7 @@ pub const App = struct {
             if (!app.dropped(op, call.subject)) {
                 // It worked this time.
                 if (app.notice.get()) |failure| if (failure.op == op) app.notice.clear();
+                if (op == .@"Op.Fetch") app.fetch_failed.clear();
                 steps.finished(app, op, call);
             }
         } else if (asked == .fail) {
@@ -873,9 +890,29 @@ pub const App = struct {
         if (call.request) |request| if (!steps.wanted(app, op, request)) return;
         const from_dialog = std.mem.findScalar(M.View, call.stack, .SwitchBranchDialog) != null;
         if (comptime isCheckout(op)) if (!from_dialog) app.created_branch.clear();
+        if (op == .@"Op.Fetch" and app.fetchFailedAgain(call.task, err)) return;
         // No dialog shows the failure of a concurrent call.
         if (call.mode == .concurrent and err.name != .Cancelled and err.name != .Superseded)
             app.setNotice(op, call.task, err);
+    }
+
+    /// A fetch of the working tree shown failed with `err`: whether it is one GitDesk started by
+    /// itself, `task`, that fails as the last fetch of its remote did, with `Remote.Failed`, and so
+    /// says nothing new. A fetch that failed otherwise ends that; one that didn't run leaves it
+    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    fn fetchFailedAgain(app: *App, task: ?M.Task, err: OpError) bool {
+        switch (err.name) {
+            .@"Remote.Failed" => {},
+            .Cancelled, .Busy, .Superseded => return false,
+            else => {
+                app.fetch_failed.clear();
+                return false;
+            },
+        }
+        const now: FetchedRemote = .{ .work_tree = app.workTree() orelse "", .remote = app.st().remoteName };
+        const again = if (app.fetch_failed.get()) |last| last.eql(now) else false;
+        app.fetch_failed.set(app.gpa, now);
+        return again and task == .AutoFetch;
     }
 
     fn setNotice(app: *App, op: M.Operation, task: ?M.Task, err: OpError) void {

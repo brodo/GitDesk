@@ -63,7 +63,7 @@ pub fn rename(work: *Work, request: t.RenameBranchRequest) !void {
 ///
 /// The remote's branch goes before the local one, so a remote that refuses
 /// leaves the local branch with its upstream, and the deletion can be tried
-/// again. A branch without an upstream has nothing on the remote to delete,
+/// again; it fails as `Remote.Failed`. A branch without an upstream has nothing on the remote to delete,
 /// and neither has one whose branch the remote lost since the last fetch.
 pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
     try work.inSubject();
@@ -84,8 +84,10 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
             if (pushed.code != 0) {
                 // The remote may have lost the branch since the last fetch: `ls-remote` exits
                 // with 2 where it has no such ref. What this repository still holds of it goes.
+                // Else the deletion on the remote failed
+                // (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
                 const there = try r.exec(&.{ "ls-remote", "--exit-code", upstream.remote, upstream.ref });
-                if (there.code != 2) return r.failed(&push, pushed);
+                if (there.code != 2) return r.failedTalking(&push, pushed);
                 const tracking = try r.exec(&.{
                     "rev-parse", "--symbolic-full-name", try work.arena.print("{s}@{{upstream}}", .{branch}),
                 });

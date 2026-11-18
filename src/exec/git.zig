@@ -87,6 +87,15 @@ pub const Git = struct {
         return .{ .gpa = gpa, .program = try gpa.dupe(u8, program), .env = map };
     }
 
+    /// Whether the program is there, and is a file that runs, by what the file system says of it.
+    pub fn startable(git: *const Git, io: Io) bool {
+        const cwd = Io.Dir.cwd();
+        const stat = cwd.statFile(io, git.program, .{}) catch return false;
+        if (stat.kind != .file) return false;
+        cwd.access(io, git.program, .{ .execute = builtin.os.tag != .windows }) catch return false;
+        return true;
+    }
+
     pub fn deinit(git: *Git) void {
         git.gpa.free(git.program);
         git.env.deinit();
@@ -172,8 +181,11 @@ pub const Output = struct {
 pub const Error = error{
     /// git ended with an exit code that says it failed; `Run.cause` says why.
     GitFailed,
-    /// There is no git at the path the shell named.
+    /// The git the shell named can't be started: it is not there, or is no program that runs.
     GitNotFound,
+    /// A command that talks to a remote failed; `Run.cause` says why
+    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    RemoteFailed,
     /// The command was told to stop.
     Canceled,
     /// It printed more than the limit allows.
@@ -200,6 +212,8 @@ pub const Run = struct {
     env: ?*const Environ.Map = null,
     /// Why the last command that failed did: what it printed for the user.
     cause: []const u8 = "",
+    /// The last failure is of a command git ran and that exited as failed, not one of GitDesk's own.
+    git_failed: bool = false,
     /// Asked between reads; a command stops when it says so.
     stop: ?Stop = null,
     /// Told of the progress git reports on stderr, for a command run with `--progress`.
@@ -223,6 +237,7 @@ pub const Run = struct {
         var other = r.*;
         other.cwd = cwd;
         other.cause = "";
+        other.git_failed = false;
         other.env = null;
         return other;
     }
@@ -258,12 +273,18 @@ pub const Run = struct {
             .create_no_window = true,
         }) catch |e| switch (e) {
             error.Canceled => return error.Canceled,
-            // Either git or the folder is missing.
-            error.FileNotFound => if (Io.Dir.cwd().access(r.io, r.cwd, .{})) |_| {
-                r.cause = try r.arena.print("git was not found at {s}", .{r.git.program});
-                return error.GitNotFound;
-            } else |_| return r.fail("git could not be started in {s}: it doesn't exist", .{r.cwd}),
-            else => return r.fail("git could not be started in {s}: {t}", .{ r.cwd, e }),
+            error.OutOfMemory => return error.OutOfMemory,
+            // What is not there is looked for: git, then the folder it runs in.
+            else => {
+                if (!r.git.startable(r.io)) {
+                    r.cause = try r.arena.print("git was not found at {s}", .{r.git.program});
+                    r.git_failed = false;
+                    return error.GitNotFound;
+                }
+                Io.Dir.cwd().access(r.io, r.cwd, .{}) catch
+                    return r.fail("git could not be started in {s}: it doesn't exist", .{r.cwd});
+                return r.fail("git could not be started in {s}: {t}", .{ r.cwd, e });
+            },
         };
         defer child.kill(r.io);
 
@@ -316,6 +337,12 @@ pub const Run = struct {
         return std.mem.trimEnd(u8, try r.out(args), "\r\n");
     }
 
+    /// Like `out`, for a command that talks to a remote: one that fails is `RemoteFailed`
+    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    pub fn talk(r: *Run, args: []const []const u8) Error![]const u8 {
+        return r.out(args) catch |e| return if (e == error.GitFailed) error.RemoteFailed else e;
+    }
+
     /// Whether `git <args>` exits with 0. For commands that answer with their exit code.
     pub fn succeeds(r: *Run, args: []const []const u8) Error!bool {
         return (try r.exec(args)).code == 0;
@@ -330,7 +357,14 @@ pub const Run = struct {
             r.arena.print("git {s} failed with exit code {d}", .{
                 if (args.len != 0) args[0] else "", output.code,
             }) catch return error.OutOfMemory;
+        r.git_failed = true;
         return error.GitFailed;
+    }
+
+    /// Fails as `RemoteFailed` because of `output` of a command that talks to a remote.
+    pub fn failedTalking(r: *Run, args: []const []const u8, output: Output) Error {
+        const failure = r.failed(args, output);
+        return if (failure == error.GitFailed) error.RemoteFailed else failure;
     }
 
     /// `out` on a copy of `r`, for a command that runs beside other
@@ -340,18 +374,20 @@ pub const Run = struct {
         var own = r;
         own.progress = null;
         const result = own.out(args);
-        return .{ .result = result, .cause = own.cause };
+        return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
     }
 
     /// What a command run beside others brought: its stdout, or the error and why.
     pub const Alone = struct {
         result: Error![]const u8,
         cause: []const u8,
+        git_failed: bool = false,
 
         /// The stdout, or the error, whose cause is then the cause of `r`.
         pub fn take(alone: Alone, r: *Run) Error![]const u8 {
             return alone.result catch |e| {
                 r.cause = alone.cause;
+                r.git_failed = alone.git_failed;
                 return e;
             };
         }
@@ -360,6 +396,7 @@ pub const Run = struct {
     /// Fails as `GitFailed` with a cause of GitDesk's own.
     pub fn fail(r: *Run, comptime fmt: []const u8, args: anytype) Error {
         r.cause = r.arena.print(fmt, args) catch return error.OutOfMemory;
+        r.git_failed = false;
         return error.GitFailed;
     }
 };

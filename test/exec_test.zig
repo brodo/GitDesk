@@ -65,7 +65,8 @@ test "a folder that is no repository has no top and no status" {
     try expect(std.mem.find(u8, cause, "not a git repository") != null);
     const gone = try s.expectFailure(.@"Git.TopLevel", null, .{ .path = try s.path("nowhere") });
     try expect(gone.len != 0);
-    _ = try s.expectFailure(.@"Git.Status", null, .{ .repository = try s.path("plain") });
+    // A status is of a repository GitDesk knows: one whose folder holds none is missing (ADR 0165).
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .repository = try s.path("plain") });
     const state = try s.call(.@"State.Read", null, {});
     try expectEqual(0, state.repositories.len);
 }
@@ -554,7 +555,7 @@ test "the status names the remote the branch's config names, else origin, else t
     // A remote without a branch to merge is the one fetch, pull and push use: fork.
     _ = try s.git("work", &.{ "config", "branch.main.remote", "fork" });
     try expectEqualStrings("fork", (try s.status(repo)).remoteName.?);
-    const fetched = try s.expectFailure(.@"Git.Fetch", repo, .{ .branch = "main" });
+    const fetched = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, .{ .branch = "main" });
     try expect(std.mem.find(u8, fetched, "fork.git") != null);
     // The upstream is on fork, whether or not a fetch has seen its branch.
     _ = try s.git("work", &.{ "config", "branch.main.merge", "refs/heads/main" });
@@ -759,14 +760,16 @@ test "an executor acts on the repository of its subject, and on no repository ar
     // A folder inside a working tree that is no repository of its own, as one that was deleted and made again.
     try s.write("outer/inner/file.txt", "x\n");
     const inner = try s.path("outer/inner");
-    const cause = try s.expectFailure(.@"Git.ResetHard", inner, {});
+    // Its folder holds no repository: each fails as `Repository.Missing` (ADR 0165).
+    const missing: sandbox.M.Error = .@"Repository.Missing";
+    const cause = try s.expectError(.@"Git.ResetHard", missing, inner, {});
     try expect(std.mem.find(u8, cause, "not a git repository") != null);
-    _ = try s.expectFailure(.@"Git.Clean", inner, .{});
+    _ = try s.expectError(.@"Git.Clean", missing, inner, .{});
     try expect(try s.exists("outer/inner/file.txt"));
-    _ = try s.expectFailure(.@"Git.Status", null, .{ .repository = inner });
+    _ = try s.expectError(.@"Git.Status", missing, null, .{ .repository = inner });
     var empty = message("x");
     empty.allowEmpty = true;
-    _ = try s.expectFailure(.@"Git.Commit", try s.path("nowhere"), empty);
+    _ = try s.expectError(.@"Git.Commit", missing, try s.path("nowhere"), empty);
     try expectEqualStrings("no repository is open", try s.expectFailure(.@"Git.ResetSoft", null, {}));
     const head = try revParse(s, "outer", "HEAD");
     try expectEqual(1, (try s.call(.@"Git.Log", outer, .{ .from = head, .offset = 0, .limit = 1 })).total);
@@ -974,11 +977,13 @@ test "a published branch is deleted on the remote too when asked, and renaming o
     try expect(!try hasBranch(s, "origin.git", "new-name"));
     try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", "new-name@{upstream}" });
 
-    // A remote that refuses: the local branch stays, with its upstream, to be tried again.
+    // A remote that refuses: the local branch stays, with its upstream, to be tried again. The
+    // deletion on the remote failed (ADR 0165).
     _ = try s.git("work", &.{ "branch", "refused" });
     _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "refused" });
     _ = try s.git("origin.git", &.{ "config", "receive.denyDeletes", "true" });
-    _ = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "refused", .deleteRemote = true });
+    const deletion: t.DeleteBranchRequest = .{ .branch = "refused", .deleteRemote = true };
+    _ = try s.expectError(.@"Git.BranchDelete", .@"Remote.Failed", repo, deletion);
     try expect(try hasBranch(s, "work", "refused"));
     try expect(try hasBranch(s, "origin.git", "refused"));
     try expectEqual(2, (try s.status(repo)).published.len);
@@ -1922,7 +1927,7 @@ test "git's version is the program the settings name and its three numbers; a gi
 
     s.git_program = try s.path("nowhere/git");
     try s.restart();
-    const cause = try s.expectFailure(.@"Git.Version", null, {});
+    const cause = try s.expectError(.@"Git.Version", .@"Git.Missing", null, {});
     try expectEqualStrings(try s.arena().print("git was not found at {s}", .{s.git_program}), cause);
 }
 
@@ -2496,18 +2501,22 @@ test "a git that is not at the path the settings name is not found" {
     var run: sandbox.exec.git.Run = .{ .git = &missing, .io = s.io, .arena = s.arena(), .cwd = s.root };
     try std.testing.expectError(error.GitNotFound, run.out(&.{"--version"}));
     try expect(std.mem.find(u8, run.cause, "nowhere") != null);
-    // A folder that is missing is not git that is.
+    // Git is looked for first: in a folder that is missing too, it is git that is.
     var elsewhere = run.in(try s.path("gone"));
-    try std.testing.expectError(error.GitFailed, elsewhere.out(&.{"--version"}));
-    try expect(std.mem.find(u8, elsewhere.cause, "doesn't exist") != null);
+    try std.testing.expectError(error.GitNotFound, elsewhere.out(&.{"--version"}));
+    // A folder that is missing, where git is there, is not git that is.
+    var present: sandbox.exec.git.Run = .{ .git = &s.executors.git, .io = s.io, .arena = s.arena(), .cwd = s.root };
+    var gone = present.in(try s.path("gone"));
+    try std.testing.expectError(error.GitFailed, gone.out(&.{"--version"}));
+    try expect(std.mem.find(u8, gone.cause, "doesn't exist") != null);
 
-    // An executor fails as `Git.Failed`, with the same cause.
+    // An executor fails as `Git.Missing`, with the same cause (ADR 0165).
     const repo = try s.init("work");
     s.executors.destroy();
     var options = s.options();
     options.git = try s.path("nowhere/git");
     s.executors = try sandbox.exec.Executors.create(s.gpa, options);
-    const cause = try s.expectFailure(.@"Git.Status", null, .{ .repository = repo });
+    const cause = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .repository = repo });
     try expect(std.mem.find(u8, cause, "nowhere") != null);
 }
 
@@ -2745,9 +2754,10 @@ test "a clone makes its folder and the folders on the way, reports progress, and
     const refused = try s.expectFailure(.@"Git.Clone", full, .{ .source = source, .path = full });
     try expect(std.mem.find(u8, refused, "already exists") != null);
     try expectEqualStrings("keep\n", try s.read("full/keep.txt"));
-    // A source that isn't there leaves no folder.
+    // A source that isn't there leaves no folder, and fails as a remote that does (ADR 0165).
     const nowhere = try s.path("clones/nowhere");
-    _ = try s.expectFailure(.@"Git.Clone", nowhere, .{ .source = try s.path("missing"), .path = nowhere });
+    const missing: t.CloneRequest = .{ .source = try s.path("missing"), .path = nowhere };
+    _ = try s.expectError(.@"Git.Clone", .@"Remote.Failed", nowhere, missing);
     try expect(!try s.exists("clones/nowhere"));
     _ = try s.expectFailure(.@"Git.Clone", null, .{ .source = source, .path = "relative/work" });
 
@@ -3315,4 +3325,176 @@ test "in a repository of sha256, a file of a branch without a commit is diffed a
     try expectEqual(.added, diff.hunks[0].lines[1].kind);
     const whole = try s.call(.@"Git.Diff", repo, .{ .wholeFile = .{ .working = .{ .path = "a.txt" } } });
     try expectEqual(2, whole.hunks[0].lines.len);
+}
+
+// ---- failures whose cause lasts (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md) ----
+
+test "a git that can't be started is Git.Missing: a file that doesn't run, or a folder, in a repository too" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("plain/git", "not a program\n");
+    s.git_program = try s.path("plain/git");
+    try s.restart();
+    _ = try s.expectError(.@"Git.Version", .@"Git.Missing", null, {});
+    _ = try s.expectError(.@"Git.Status", .@"Git.Missing", null, .{ .repository = repo });
+    try std.Io.Dir.cwd().createDirPath(s.io, try s.path("folder/git"));
+    s.git_program = try s.path("folder/git");
+    try s.restart();
+    _ = try s.expectError(.@"Git.Identity", .@"Git.Missing", null, {});
+    _ = try s.expectError(.@"Git.Commit", .@"Git.Missing", repo, message("First"));
+}
+
+test "a command that writes the index fails as Repository.Locked while another git holds its lock" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.write("work/a.txt", "changed\n");
+    try s.write("work/.git/index.lock", "");
+    const said = try s.expectError(.@"Git.Add", .@"Repository.Locked", repo, .{ .paths = &.{"a.txt"} });
+    try expect(std.mem.find(u8, said, "index.lock") != null);
+    var allowed = message("Empty");
+    allowed.allowEmpty = true;
+    _ = try s.expectError(.@"Git.Commit", .@"Repository.Locked", repo, allowed);
+    _ = try s.expectError(.@"Git.Switch", .@"Repository.Locked", repo, .{ .branch = "main" });
+    // What takes no lock of the index works on, and a command that fails for another reason while
+    // the lock is held, in GitDesk's own words, is what it is: a push without a remote.
+    try s.call(.@"Git.Branch", repo, .{ .name = "topic", .from = null });
+    _ = try s.status(repo);
+    _ = try s.expectFailure(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
+    // Once the lock is gone, the command works.
+    try s.remove("work/.git/index.lock");
+    try s.call(.@"Git.Add", repo, .{ .paths = &.{"a.txt"} });
+}
+
+test "a linked worktree's lock is in its own git folder, and locks that worktree alone" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    try s.write("work/.git/worktrees/topic/index.lock", "");
+    var allowed = message("Empty");
+    allowed.allowEmpty = true;
+    _ = try s.expectError(.@"Git.Commit", .@"Repository.Locked", tree, allowed);
+    try s.call(.@"Git.Commit", repo, allowed);
+}
+
+test "a repository whose folder is gone, or holds no repository, is Repository.Missing" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    try s.remove("work/.git");
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .repository = repo });
+    _ = try s.expectError(.@"Git.Add", .@"Repository.Missing", repo, .{ .paths = &.{"a.txt"} });
+    try s.remove("work");
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .repository = repo });
+    _ = try s.expectError(.@"Git.Commit", .@"Repository.Missing", repo, message("Second"));
+    _ = try s.expectError(.@"File.Write", .@"Repository.Missing", repo, .{ .path = "b.txt", .text = "b\n" });
+    // A linked worktree whose repository is gone holds none either.
+    const main = try s.init("main");
+    try s.commitFile("main", "a.txt", "a\n", "First");
+    _ = try s.git("main", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    try s.call(.@"Git.WorktreeAdd", main, .{ .path = tree, .branch = "topic" });
+    try s.remove("main");
+    _ = try s.expectError(.@"Git.Status", .@"Repository.Missing", null, .{ .repository = tree });
+}
+
+test "a command that talks to a remote whose folder is gone is Remote.Failed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("work", "a.txt", "a\n", "First");
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "origin", "main" });
+    _ = try s.git("work", &.{ "push", "--quiet", "origin", "main:topic" });
+    _ = try s.git("work", &.{ "branch", "--quiet", "--track", "topic", "origin/topic" });
+    const main: t.Branch = .{ .branch = "main" };
+    const deletion: t.DeleteBranchRequest = .{ .branch = "topic", .deleteRemote = true };
+
+    // The remote's folder is gone: each command that talks to it fails.
+    try s.remove("origin.git");
+    const said = try s.expectError(.@"Git.Fetch", .@"Remote.Failed", repo, main);
+    try expect(said.len != 0);
+    _ = try s.expectError(.@"Git.Pull", .@"Remote.Failed", repo, main);
+    _ = try s.expectError(.@"Git.Push", .@"Remote.Failed", repo, .{ .branch = "main", .kind = .plain });
+    _ = try s.expectError(.@"Git.BranchDelete", .@"Remote.Failed", repo, deletion);
+    const copy = try s.path("copy");
+    _ = try s.expectError(.@"Git.Clone", .@"Remote.Failed", copy, .{ .source = origin, .path = copy });
+    try expect(!try s.exists("copy"));
+    // What fails before git talks to it is no failure of the remote: a branch without a commit to
+    // push, and a folder to clone into that holds something.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--orphan", "empty" });
+    _ = try s.expectFailure(.@"Git.Push", repo, .{ .branch = "empty", .kind = .plain });
+    _ = try s.expectFailure(.@"Git.Clone", repo, .{ .source = origin, .path = repo });
+}
+
+test "a pull is a fetch, then a merge: the merge another git's lock fails comes after the fetch" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "a\n", "First");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("other", "b.txt", "b\n", "Second");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.commitFile("work", "c.txt", "c\n", "Third");
+
+    try s.write("work/.git/index.lock", "");
+    _ = try s.expectError(.@"Git.Pull", .@"Repository.Locked", repo, .{ .branch = "main" });
+    // The fetch happened: the remote's commit is known, and not merged.
+    const fetched = try s.status(repo);
+    try expectEqual(.{ 1, 1 }, .{ fetched.ahead, fetched.behind });
+    try s.remove("work/.git/index.lock");
+
+    // The merge is that of `git pull`, with its message.
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    const merged = try s.status(repo);
+    try expectEqual(.{ 2, 0 }, .{ merged.ahead, merged.behind });
+    try expect(std.mem.startsWith(u8, merged.commits[0].summary, "Merge branch 'main' of "));
+
+    // A branch without an upstream, and HEAD on no branch, have nothing to pull, once fetched.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "alone" });
+    const alone = try s.expectFailure(.@"Git.Pull", repo, .{ .branch = "alone" });
+    try expectEqualStrings("alone has no upstream on origin to pull from", alone);
+    _ = try s.git("work", &.{ "switch", "--quiet", "--detach" });
+    const detached = try s.expectFailure(.@"Git.Pull", repo, .{ .branch = "HEAD" });
+    try expectEqualStrings("HEAD is on no branch: there is no branch to pull into", detached);
+}
+
+test "a pull rebases where git's config asks for it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "other" });
+    try s.identify("other");
+    try s.commitFile("other", "a.txt", "a\n", "First");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    const repo = try s.path("work");
+    try s.commitFile("other", "b.txt", "b\n", "Second");
+    _ = try s.git("other", &.{ "push", "--quiet", "origin", "main" });
+    try s.commitFile("work", "c.txt", "c\n", "Third");
+    _ = try s.git("work", &.{ "config", "pull.rebase", "true" });
+    try s.call(.@"Git.Pull", repo, .{ .branch = "main" });
+    const rebased = try s.status(repo);
+    try expectEqual(.{ 1, 0 }, .{ rebased.ahead, rebased.behind });
+    try expectEqualStrings("Third", rebased.commits[0].summary);
+    try expectEqualStrings("Second", rebased.commits[1].summary);
 }

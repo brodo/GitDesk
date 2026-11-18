@@ -74,6 +74,9 @@ const unreached = [_]Point{
     // it, and is refused when its answer comes
     // (docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md).
     .{ .stale = .@"State.Forget" },
+    // The saved name of a renamed repository fails only where a round draws a failure for it,
+    // among the errors an exploration tries on each effect.
+    .{ .failed = .@"State.Rename" },
 };
 
 fn isAccepted(p: Point) bool {

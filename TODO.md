@@ -68,13 +68,18 @@ below them.
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
 - [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, runs 4000 rounds of 80
-  messages. Beside the points no round can reach, the test accepts seven it reached or missed
+  messages. Beside the points no round can reach, the test accepts ten it reached or missed
   by turns (`unreached` in `test/simulation_test.zig`): viewing the conflicts and copying a tag
   from the menu of the diff's gutter, `Form.Invalid` of a commit under its confirmation, the
-  three points of `Git.Apply`, and removing a worktree without its confirmation.
+  four points of `Git.Apply`, removing a worktree without its confirmation, the stale step of
+  `State.Forget` and a failed `State.Rename`.
   Which of them a round reaches changes with any change to the app core,
   the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
-  newly goes unreached, to add to the list.
+  newly goes unreached, to add to the list. An error added to the machine moves them most: an
+  exploration first fails each effect with the errors it has not tried. Of the seeds 2 to 9,
+  an amend ends in five.
+- [ ] **Seed 4 of the exploration finds a violation** of an invariant, at the test's budget.
+  It was seen once and not looked into; the test runs seed 2.
 - [ ] **A comparison and a long list of changes cost each event what grows with them.** A view
   under a menu costs what it costs on top, and the runtime adds 0.1 to 2 µs around the hooks
   (`cd uim; zig build bench`), so the history, a window of `page_size` rows, is built in 4 µs in
@@ -98,15 +103,28 @@ below them.
 - [ ] **Reordering, squashing and a cancelled clone are not run on Windows.** The steps of the
   rebase reach git through a shell function as its sequence editor
   ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
-- [ ] **A failure of a cause that lasts is worded as git's.** Git that is not there, a remote
-  that can't be reached or refuses, a lock of the index, a folder that is gone and a full disk
-  each end an effect with `Git.Failed` and git's words, as any git that failed. Decided, not
-  built: the errors `Git.Missing`, `Repository.Locked`, `Repository.Missing` and
-  `Remote.Failed`, which an executor finds by looking and the core words
+- [ ] **A full disk is worded as git's.** It ends an effect with `Git.Failed` and git's words,
+  as any git that failed: nothing but those words tells it from another failure
+  ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+- [ ] **Any command of git that fails while another git holds the lock is `Repository.Locked`**,
+  as the executor finds the lock after the failure: a rebase onto a branch that is not there, or
+  a squash of a commit that is not there, is worded as a lock while one is held. The fake git
+  does the same (`World.lockedAfter`), and refuses with `Git.Failed` only what the executor
+  refuses before git is asked (`World.refuse`)
+  ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+- [ ] **`Remote.Failed` is known by the command, so a refusal that is no failure of the remote
+  is worded as one.** A clone and a deletion on the remote fail as `Remote.Failed` whatever git
+  said, such as a source that is no repository, or a remote that declines a deletion (a hook,
+  `receive.denyDeletes`), which says "can't be reached, or it refuses access to you"; the
+  executors refuse before git is asked only a branch without a commit to push and a folder to
+  clone into that holds something. A deletion on the remote names "the remote", not the remote
+  of the branch deleted, which the model doesn't hold
   ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
 - [ ] **The fake git and real git differ** (`test/fake_git/`). The random test names
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the
-  diff of a change has lines of the fake's own. Not named, and not reached by its seed:
+  diff of a change has lines of the fake's own; lines of `.gitignore` discarded leave the fake's
+  `.gitignore` with the text it had, since it holds which lines changed and not what they say.
+  Not named, and not reached by its seed:
   `Git.Add` of a conflicted file adds it and leaves it conflicted, and `Git.ResetIndex` of one
   takes it out of the index and leaves it conflicted, where git's `git add` resolves the file
   and `git reset -- <path>` sets its entry to the last commit's, which also ends its conflict;

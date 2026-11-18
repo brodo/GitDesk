@@ -18,8 +18,10 @@ with the usage text of `git worktree`. Nothing says that git is too old.
   rule.
 - **`StartErrorView` words it**: which git it found, at which path, and which version GitDesk
   needs. Trying again asks for the version again, so a git updated since is taken.
-- **A git that is not there, or whose version can't be read, fails as it does**: with
-  `Git.Failed` and what was said, on the same view.
+- **A git that is not there, or whose version can't be read, fails as it does**, on the same
+  view: one that can't be started with `Git.Missing`
+  ([ADR 0165](0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)), one whose version
+  can't be read with `Git.Failed` and what was said.
 - **The check is of the start alone.** The program of a session is the one its settings name,
   and a status read after the start asks nothing more.
 

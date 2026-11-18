@@ -404,6 +404,7 @@ pub fn addNew(world: *World, path: []const u8, source: ?[]const u8) !*Repo {
         return world.fail("fatal: destination path '{s}' already exists and is not an empty directory.", .{path});
     world.forgetLeftover(path);
     const url = source orelse return world.addEmpty(path);
+    try world.reachRemote(url);
     return world.cloneOf(path, url);
 }
 
@@ -928,9 +929,11 @@ pub fn mergeIn(
     squash: bool,
     summary: []const u8,
 ) Error!void {
+    // Already up to date: nothing changes, and what the index holds stays, though another git
+    // holds its lock.
+    if (tipOf(repo)) |ours| if (try world.isAncestor(a, merging, ours)) return;
+    try world.indexFree(a, repo);
     const ours = tipOf(repo) orelse return world.moveTo(a, repo, merging, "merge");
-    // Already up to date: nothing changes, and what the index holds stays.
-    if (try world.isAncestor(a, merging, ours)) return;
     if (!squash and try world.isAncestor(a, ours, merging)) return world.moveTo(a, repo, merging, "merge");
     // A squash that conflicts waits as a merge, for a commit of one parent. Neither
     // overwrites a change of the working tree: git refuses first.
