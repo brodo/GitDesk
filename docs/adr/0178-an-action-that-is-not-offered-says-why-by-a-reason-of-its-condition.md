@@ -82,6 +82,9 @@ only for an action whose view has a model. A global action of the menu bar has n
 
 ## Consequences
 
+- To undo: hard. The event, the header and the digest of a machine hold the reasons, each app
+  core with a condition that names them has the hook, and a shell shows them; a log recorded
+  since would not replay.
 - `uim/src/def.zig`: `Condition` gains `why`; `uim.Holds` is new. `uim/src/compile.zig` makes
   `M.Reason`, `M.ReasonOf` and a `when` that gives the reason, and tries the reasons at compile
   time; `uim/src/check.zig` checks the function's type, the hook and the reasons given.

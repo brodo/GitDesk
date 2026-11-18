@@ -38,6 +38,9 @@ answers nothing.
 
 ## Consequences
 
+- To undo: every world that has `disturb` changes again, and a session recorded with a change
+  that notified nothing replays to another one. The worlds are tests, so no shell and no log of
+  a shell is touched.
 - `disturb` of a world returns a value of three cases in place of an optional notification,
   and every world that has the hook changes. `uim/src/sim.zig` records a step for the two
   cases that changed something.

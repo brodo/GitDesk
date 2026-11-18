@@ -43,6 +43,8 @@ on the second.
 
 ## Consequences
 
+- To undo: hard. Every answer to an effect names its step, in Zig and in C: each executor,
+  each shell, each world of the simulator and every recorded log would change with it.
 - `resolve`, `progress` and the failure of an effect take a step in Zig and in C, and every
   driver changes: the hosts, the journeys, the simulator, the test shells and each shell.
 - `uim/docs/architecture.md` says so in the sections on the messages, the wrong calls, the

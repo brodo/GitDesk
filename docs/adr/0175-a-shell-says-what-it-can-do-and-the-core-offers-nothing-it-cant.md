@@ -34,6 +34,8 @@ offered all the same: "Check for Updates" in the about dialog always ends in an 
 
 ## Consequences
 
+- To undo: hard once a second shell exists. The settings every shell passes and the first line
+  of every log hold `can`, and each shell names its cases there.
 - `gd_settings` gains `can`; the first line of a log holds it with the other settings
   ([ADR 0160](0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)), so
   a replay runs with what the recording shell could do.

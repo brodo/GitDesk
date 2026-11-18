@@ -44,6 +44,9 @@ the model of the view on top.
 
 ## Consequences
 
+- To undo: hard. The event's shape is read by the header, each shell, the hosts, the journeys
+  and the simulator, a shell draws the views under the top one from it, and every log recorded
+  since would stop at its first message.
 - `Shown` in `uim/src/runtime.zig`, the C structs and the header change, and every driver with
   them: the hosts, the journeys, the simulator, the test shells and each shell. The event has
   the entries alone: its top view, with its kind, params and model, is its last entry.

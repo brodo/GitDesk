@@ -64,6 +64,24 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
 - **Keep README.md and TODO.md current** in the same commit as the change: tick or remove what
   is done, and add what you found and left.
 
+## Decisions
+
+- **`docs/adr/` holds what the user decided.** A decision someone proposes is a file in
+  `docs/adr/proposed/`, named by its slug, with no number. When the user accepts it, it gets
+  the next number and moves to `docs/adr/`.
+- **An ADR says what it costs to undo,** as the first of its consequences: "To undo: …". One
+  that changes the C header, the format of a log, the settings a shell passes or what every
+  world of the simulator implements is hard to undo. Such a proposal is put to the user by
+  itself, and is built only after the user has read it and said yes to it.
+- **What an ADR relies on is tried before it is decided,** where that is what git or the
+  compiler does: a test against git, or a spike on a small machine in `uim/test/`. The ADR
+  links the test.
+- **A decision found while building is a new ADR.** An ADR is edited where a fact in it was
+  wrong; a choice it did not make, or one that changes, is proposed and waits for the user.
+  A sub-agent that meets one stops on it and reports it.
+- **An ADR does not say whether it is built.** TODO.md lists the ADRs that are decided and not
+  built.
+
 ## How to work here
 
 - Edit files with the Edit and Write tools, not with `python3` or `sed` scripts in the shell.

@@ -49,6 +49,8 @@ a replay on a core made otherwise takes another course, and nothing says so, nor
 
 ## Consequences
 
+- To undo: hard. The format of a log and the functions a shell records with change again, in
+  the header, each shell and the replay tool, and every log recorded since reads as nothing.
 - `<p>_recorded`, `<p>_release_log` and `<p>_log` are gone, and the core's log, its mutex and
   its flag with them. A shell that wants the text while it runs keeps the lines it was handed.
 - `uim/docs/architecture.md` says the form of a log and how a replay compares, and ADR 0072
