@@ -70,7 +70,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.ConflictsModel => conflicts: {
             const s = app.st();
             const changes_at_edit = s.editing and s.changes.len != 0;
-            break :conflicts texts.conflictsDialog(a, s.operation, s.branch, s.conflicts, changes_at_edit);
+            break :conflicts texts.conflictsDialog(a, s.operation, s.branch, s.conflicts, s.resolved, changes_at_edit);
         },
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),

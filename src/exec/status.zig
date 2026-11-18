@@ -3,8 +3,9 @@
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
 //! output run at the same time: six, then the count and the first page of
-//! the history, and the files of the stash if there is one, then the one that
-//! says which commits of the page are pushed.
+//! the history, the files of the stash if there is one, and the files resolved
+//! while an operation waits or conflicts are left, then the one that says
+//! which commits of the page are pushed.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -84,12 +85,17 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     if (!is_detached and !contains(branches, branch)) {
         branches = try std.mem.concat(a, []const u8, &.{ &.{branch}, branches });
     }
-    // The files of the stash are read beside the history, and awaited before a failure of it returns.
+    // The files of the stash, and while something waits the conflicts git holds of the files
+    // resolved, are read beside the history, and awaited before a failure of it returns. git keeps
+    // what it holds past the end of the operation, so it is read only while one waits.
     var stash_read = if (tree.stashes != 0) io.async(Run.outAlone, .{ r.*, &stash_files_args }) else null;
+    var resolved_read = if (in_progress != null) io.async(Run.outAlone, .{ r.*, &resolve_undo_args }) else null;
     const history_read = History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
     const stash_out: ?Run.Alone = if (stash_read) |*f| f.await(io) else null;
+    const resolved_out: ?Run.Alone = if (resolved_read) |*f| f.await(io) else null;
     const history = try history_read;
     const stash_files = if (stash_out) |out| try parseStashFiles(a, try out.take(r)) else &.{};
+    const resolved = if (resolved_out) |out| try parseResolved(a, try out.take(r), tree.conflicts) else &.{};
     const remote_name = remoteNameOf(branch_remotes, if (is_detached) null else branch, remotes);
     return .{
         .version = version,
@@ -111,6 +117,7 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
         .operation = in_progress,
         .editing = kept == .rebase_edit,
         .conflicts = tree.conflicts,
+        .resolved = resolved,
         .commits = history.commits,
         .totalCommits = history.total,
         .worktrees = worktrees,
@@ -205,6 +212,33 @@ fn configAlone(r: Run, args: []const []const u8) Run.Alone {
     if (output.code == 1) return .{ .result = "", .cause = "" };
     if (output.code != 0) return .{ .result = own.failed(args, output), .cause = own.cause };
     return .{ .result = output.stdout, .cause = "" };
+}
+
+// ---- the files resolved: git ls-files --resolve-undo -z ----
+
+/// The conflicts git holds of the files resolved, which `git update-index --unresolve` makes again
+/// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+const resolve_undo_args = [_][]const u8{ "ls-files", "--resolve-undo", "-z" };
+
+/// Reads the output of `git ls-files --resolve-undo -z`: an entry for each stage git holds of a
+/// file, `<mode> <object> <stage>\t<path>`, each ended by a NUL, sorted by path. The paths, once
+/// each, but those `conflicted` again.
+pub fn parseResolved(
+    a: Allocator,
+    text: []const u8,
+    conflicted: []const t.Conflict,
+) Allocator.Error![]const []const u8 {
+    var paths: std.ArrayList([]const u8) = .empty;
+    var entries = std.mem.splitScalar(u8, text, 0);
+    next: while (entries.next()) |entry| {
+        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
+        const path = entry[tab + 1 ..];
+        if (path.len == 0) continue;
+        if (paths.items.len != 0 and std.mem.eql(u8, paths.items[paths.items.len - 1], path)) continue;
+        for (conflicted) |c| if (std.mem.eql(u8, c.path, path)) continue :next;
+        try paths.append(a, path);
+    }
+    return paths.items;
 }
 
 /// The default branch of a repository whose remote names none: `main` or
@@ -755,6 +789,22 @@ test "a conflicted file has what each side did to it, by the two letters of its 
         try expectEqualStrings(want.path, got.path);
         try expectEqual(.{ want.ours, want.theirs }, .{ got.ours, got.theirs });
     }
+}
+
+test "the files resolved are listed once each, but those conflicted again" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const object = "0123456789012345678901234567890123456789";
+    const text = "100644 " ++ object ++ " 1\ta b.txt\x00100644 " ++ object ++ " 2\ta b.txt\x00" ++
+        "100644 " ++ object ++ " 3\ta b.txt\x00100644 " ++ object ++ " 1\tagain.txt\x00" ++
+        "100644 " ++ object ++ " 2\tagain.txt\x00100644 " ++ object ++ " 1\tsrc/gone.txt\x00" ++
+        "100644 " ++ object ++ " 3\tsrc/gone.txt\x00";
+    const conflicted: []const t.Conflict = &.{.{ .path = "again.txt", .ours = .modified, .theirs = .deleted }};
+    const paths = try parseResolved(arena.allocator(), text, conflicted);
+    try expectEqual(2, paths.len);
+    try expectEqualStrings("a b.txt", paths[0]);
+    try expectEqualStrings("src/gone.txt", paths[1]);
+    try expectEqual(0, (try parseResolved(arena.allocator(), "", &.{})).len);
 }
 
 test "a branch without a commit is unborn, and a clean tree has no changes" {

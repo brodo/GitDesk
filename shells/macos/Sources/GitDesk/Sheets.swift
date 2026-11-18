@@ -437,13 +437,14 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
 }
 
 /// `ConflictsDialog`: the conflicted files, each with the side to take and the programs that open
-/// it, and the buttons that give up or continue the operation.
+/// it, under them the files resolved, each with its undo, and the buttons that give up or continue
+/// the operation.
 final class ConflictsSheet: DialogFrame {
     private let files: NSStackView
     private let commandLine: ActionButton
     private let abort: ActionButton
-    /// The rows of the event drawn: each file's path, what its conflict is and the words of its
-    /// choices.
+    /// The rows of the event drawn: each conflicted file's path, what its conflict is and the words
+    /// of its choices, then each resolved file's path and what it is.
     private var rows: [[String?]] = []
 
     init(core: Core) {
@@ -474,13 +475,15 @@ final class ConflictsSheet: DialogFrame {
     override func render(_ shown: Shown) {
         guard let model = gd_model_ConflictsDialog(shown.top)?.pointee else { return }
         let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len) : list(nil, 0)
+        let resolved = list(model.resolved, model.resolved_len)
         let drawn = conflicts.map { file -> [String?] in
             [text(file.path), text(file.conflict), text(file.useOurs), optional(file.has_useTheirs, file.useTheirs)]
-        }
+        } + resolved.map { file -> [String?] in [text(file.path), text(file.resolution)] }
         if drawn != rows {
             rows = drawn
             files.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for file in conflicts { files.addArrangedSubview(fileRow(file)) }
+            for file in resolved { files.addArrangedSubview(resolvedRow(file)) }
         }
         for case let file as NSStackView in files.arrangedSubviews {
             for case let part as NSStackView in file.arrangedSubviews {
@@ -536,6 +539,25 @@ final class ConflictsSheet: DialogFrame {
         let file = column([title, conflict, row(sides, spacing: 6), row([editor, program, reveal], spacing: 6)],
                           spacing: 8, insets: 12)
         return file
+    }
+
+    /// A resolved file: its folder and its name, what it is, and the button that undoes its
+    /// resolution.
+    private func resolvedRow(_ file: gd_ResolvedFile) -> NSView {
+        let path = text(file.path)
+        let name = FileName(weight: .medium)
+        name.show(folder: optional(file.has_folder, file.folder), name: text(file.name), path: path, prefix: "resolved")
+        let resolution = label(text(file.resolution), size: NSFont.smallSystemFontSize)
+        resolution.textColor = .secondaryLabelColor
+        resolution.setAccessibilityIdentifier("resolved.state:\(path)")
+        let core = self.core
+        let undo = ActionButton(GD_TEXT_undo, identifier: "resolved.undo:\(path)") {
+            core.send(path: path, gd_send_conflict_undo)
+        }
+        undo.stands = GD_ACTION_conflict_undo
+        undo.controlSize = .small
+        let title = row([symbol("checkmark.circle.fill", size: 12, color: .systemGreen), name], spacing: 6)
+        return column([title, resolution, row([undo], spacing: 6)], spacing: 8, insets: 12)
     }
 }
 

@@ -493,7 +493,7 @@ pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []
 const SideName = struct { where: []const u8, name: []const u8 };
 
 /// The model of the conflicts dialog of `operation` on `branch`, with the
-/// files still `conflicted`, and its words. `changes_at_edit`: a rebase
+/// files still `conflicted` and those `resolved`, and its words. `changes_at_edit`: a rebase
 /// stopped at an `edit` step and the working tree has a change, so continuing
 /// is not offered.
 pub fn conflictsDialog(
@@ -501,6 +501,7 @@ pub fn conflictsDialog(
     operation: ?t.Operation,
     branch: []const u8,
     conflicted: []const t.Conflict,
+    resolved: []const []const u8,
     changes_at_edit: bool,
 ) t.ConflictsModel {
     const left = conflicted.len;
@@ -570,9 +571,17 @@ pub fn conflictsDialog(
             .useTheirs = if (both_deleted) null else useSide(a, c.theirs, theirs),
         };
     }
+    // The files resolved, under the conflicted ones
+    // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+    const done = must(a.alloc(t.ResolvedFile, resolved.len));
+    for (done, resolved) |*row, path| {
+        const file: t.Path = .{ .path = path };
+        row.* = .{ .path = path, .folder = file.folder(), .name = file.name(), .resolution = "Resolved" };
+    }
     return .{
         .operation = operation,
         .conflicts = rows,
+        .resolved = done,
         .title = words[0],
         .summary = summary,
         .abortButton = words[3],

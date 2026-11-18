@@ -209,7 +209,13 @@ How an executor works:
   always names why
   ([ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md),
   [ADR 0091](adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md),
-  [ADR 0100](adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)). A detached HEAD is the
+  [ADR 0100](adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)). While an
+  operation waits or conflicts are left, `resolved` names the files whose conflict was resolved
+  and git still holds, as `git ls-files --resolve-undo -z` lists them, read beside the history:
+  git keeps them past the end of the operation, so the status names none while nothing waits,
+  and none that is conflicted again
+  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  A detached HEAD is the
   branch `HEAD`. A renamed file is
   a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
   by asking it. `lastFetched` is the time git last wrote `FETCH_HEAD`, in seconds, which
@@ -281,8 +287,14 @@ How an executor works:
   no version of the file deleted it: `DU`, `UD` and `DD` name deletions, and where one side
   added the file (`AU`, `UA`), as after a rename on that side, the other has no version of it
   ([ADR 0167](adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)). Resolving
-  a file checks out ours or theirs and adds it, removes it with `git rm` where the side taken
-  has no version of it, or makes its conflict again with `git checkout -m`. `Git.Continue` and
+  a file checks out ours or theirs and adds it, or removes it with `git rm` where the side taken
+  has no version of it. Undoing that puts back the stages git holds of it with
+  `git update-index --unresolve`, whatever the kind of conflict, and where both sides have the
+  file writes it again with its markers with `git checkout -m`; where a side deleted it, the file
+  stays as the resolution left it. A git older than 2.43 can't make the conflict of a removed
+  file again, and fails with its words
+  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  `Git.Continue` and
   `Git.Abort` find the operation git keeps, as the status does, and run its command with
   `--continue` or `--abort`. A cherry-pick, a revert or a rebase that applies patches whose
   commit brings nothing once resolved is continued with `--skip`: that commit is left out
@@ -592,7 +604,11 @@ messages. GitDesk's part of it:
   side did to it, as git names the conflict: modified by both, added by both, deleted by one
   side, or by both, as after a rename on each; a stash pop's is what the index or the commits
   since and the stash did, a change or a deletion. A side that deleted the file, taken, removes
-  it, and its conflict is not made again. A change from outside now and then edits
+  it. A file resolved keeps its conflict, which undoing makes again whatever its kind, past a
+  commit, until the index is set back or a command stops at a conflict again; the status names
+  it while something waits
+  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  A change from outside now and then edits
   a file of a name with a space, quotes or a line end, not in UTF-8, long, or differing from
   another by case, or a binary, an empty file, one whose mode changed, a link or a submodule,
   whose diffs have no lines, one or two.
@@ -721,7 +737,8 @@ messages. GitDesk's part of it:
   is selected shows (ADR 0153). With nothing in flight, the core keeps
   nothing of a call, and its status equals the repository's unless it is older than the first
   read since an effect last changed what a status holds, and then the core says its status is
-  unread (ADR 0137); the saved state names the current repository and the worktree open in it,
+  unread (ADR 0137); the conflicts dialog then has a row for each conflicted file and one for
+  each file resolved that the repository holds, in its order, none of them both (ADR 0173); the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none, one that is gone, or one whose last status read failed,
   which the core can't tell from one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
   refused. The model's time is the one the world gave last, and none before it gave one. A row
@@ -999,7 +1016,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   the one picked), and the label of each field is declared by the form's fields type
   (`src/types.zig`), which the header has as `gd_<Form>_label(field)`
   ([ADR 0076](adr/0076-a-form-labels-its-fields-as-an-enum-words-its-cases.md)). `ConflictsModel` words the title, the count of the files, the
-  items that take one side and the buttons, by the operation and the branch. The version the
+  items that take one side and the buttons, by the operation and the branch, and says what a
+  row of a file resolved is, "Resolved", whose undo is `undo`
+  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)). The version the
   about dialog shows is the core's text `about_version`.
   The shell keeps the words of its platform: the
   app, File, Edit, View, Window and Help menus by their names and their standard items (the

@@ -139,6 +139,32 @@ test "the files of several commits are those from before the oldest to the newes
     }
 }
 
+test "a revert makes a commit where it doesn't stop at a conflict, also after a resolved conflict was committed" {
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
+    // A conflict resolved and committed: git keeps it as resolved, and nothing waits.
+    try f.world.stopAt(f.repo, .merge, 0);
+    const path = f.repo.conflicts.items[0].path;
+    try f.call(.@"Git.ResolveFile", .{ .path = path, .choice = .ours });
+    try f.call(.@"Git.Commit", message("Merge"));
+    try expectEqual(1, f.repo.resolved.items.len);
+    try expectEqual(0, (try f.status()).resolved.len);
+    // A revert stops at a conflict by the seed: of the commits, one doesn't.
+    var reverted = false;
+    for (1..4) |back| {
+        const total = (try f.status()).totalCommits;
+        if (f.call(.@"Git.Revert", .{ .sha = f.head(back) })) |_| {
+            try expectEqual(total + 1, (try f.status()).totalCommits);
+            reverted = true;
+            break;
+        } else |_| f.call(.@"Git.Abort", {}) catch {};
+    }
+    try expect(reverted);
+}
+
 test "stashes lie one above the other, list their tracked files first, and a drop without one fails" {
     const s = try Sandbox.create();
     defer s.destroy();

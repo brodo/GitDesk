@@ -878,8 +878,8 @@ pub fn run(
             if (!staged_any and request.amend and !request.allowEmpty and head.?.files.len == 0)
                 return world.fail("You asked to amend the most recent commit, but it would be empty.", .{});
             // The commit ends a merge, and a cherry-pick or a revert with no commit left; git's
-            // sequencer keeps one with commits left waiting, and a rebase waits as it did.
-            repo.resolved.clearRetainingCapacity();
+            // sequencer keeps one with commits left waiting, and a rebase waits as it did. git
+            // keeps the conflicts of the files resolved past the commit.
             repo.applied.clearRetainingCapacity();
             const merging_from = if (merge_waits) repo.merge_head else null;
             if (repo.operation) |operation| switch (operation) {
@@ -1210,21 +1210,21 @@ pub fn run(
         },
         // A side is taken and added, or the conflict made again from what git keeps of it, with
         // or without an operation that waits. The side of the last commit leaves the file as it
-        // has it; a side that deleted the file removes it, as `git rm` does.
+        // has it; a side that deleted the file removes it, as `git rm` does. Made again, the file
+        // is conflicted, whatever the kind of conflict
+        // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
         .@"Git.ResolveFile" => {
             const repo = try world.subjectRepo(subject);
             // git takes a side only of a file that is conflicted, and makes the conflict again
-            // only of one it keeps what it needs for.
-            // A file that is neither conflicted nor resolved is not one the app core names.
+            // only of one it keeps what it needs for; undoing one that is conflicted changes
+            // nothing git tracks. A file that is neither conflicted nor resolved is not one the
+            // app core names.
             const sides = if (conflictAt(repo.conflicts.items, request.path)) |i|
                 repo.conflicts.items[i]
-            else if (conflictAt(repo.resolved.items, request.path)) |i|
-                repo.resolved.items[i]
+            else if (request.choice == .undo and conflictAt(repo.resolved.items, request.path) != null)
+                repo.resolved.items[conflictAt(repo.resolved.items, request.path).?]
             else
                 return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
-            // A conflict of a file a side deleted can't be made again: git lacks that side.
-            if (request.choice == .undo and (sides.ours == .deleted or sides.theirs == .deleted))
-                return world.fail("error: path '{s}' does not have all necessary versions", .{request.path});
             const removes = switch (request.choice) {
                 .ours => sides.ours == .deleted,
                 .theirs => sides.theirs == .deleted,
@@ -1246,13 +1246,14 @@ pub fn run(
                         unchange(repo, path);
                     } else if (!has(repo.staged.items, path)) try repo.staged.append(world.w(), path);
                 },
+                // The status names a conflicted file as modified, whichever side deleted it, also
+                // one the resolution removed.
                 .undo => if (conflictAt(repo.resolved.items, request.path)) |i| {
                     const again = repo.resolved.orderedRemove(i);
                     const path = again.path;
                     try repo.conflicts.append(world.w(), again);
-                    remove(&repo.staged, path);
-                    if (!changed(repo, path))
-                        try repo.changes.append(world.w(), .{ .path = path, .kind = .modified });
+                    unchange(repo, path);
+                    try repo.changes.append(world.w(), .{ .path = path, .kind = .modified });
                 },
             }
         },
@@ -1285,6 +1286,9 @@ pub fn run(
             }
             repo.staged.clearRetainingCapacity();
             repo.partly.clearRetainingCapacity();
+            // git keeps the conflicts of the files resolved past a continue, and forgets them at
+            // the next stop: continued, the operation stops again or nothing waits, and the status
+            // names none.
             repo.resolved.clearRetainingCapacity();
             repo.applied.clearRetainingCapacity();
             if (merging or committed.items.len != 0) {

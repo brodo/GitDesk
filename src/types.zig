@@ -185,6 +185,11 @@ pub const Status = struct {
     editing: bool = false,
     /// The conflicted files, each with what each side did to it.
     conflicts: []const Conflict,
+    /// The files whose conflict was resolved and git still holds, by path, which undoing makes
+    /// conflicted again: read only while an operation waits or conflicts are left, and empty
+    /// otherwise. A file conflicted again is not among them
+    /// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+    resolved: []const []const u8 = &.{},
     /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
     commits: []const CommitInfo,
     totalCommits: u32,
@@ -1727,13 +1732,29 @@ pub const ConflictedFile = struct {
     useTheirs: ?[]const u8 = null,
 };
 
-/// The view model of the conflicts dialog: the conflicted files, and the
+/// A file whose conflict was resolved, as a row of the conflicts dialog shows it under the
+/// conflicted ones: it offers `conflict.undo` with its path, and nothing else
+/// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+pub const ResolvedFile = struct {
+    path: []const u8,
+    /// The folder it is in, with the slash after it; null at the top of the working tree.
+    folder: ?[]const u8 = null,
+    /// Its name without the folder.
+    name: []const u8,
+    /// What it is: "Resolved".
+    resolution: []const u8,
+};
+
+/// The view model of the conflicts dialog: the conflicted files, the files resolved, and the
 /// words that name the operation.
 pub const ConflictsModel = struct {
     notice: ?Notice = null,
     operation: ?Operation = null,
     /// The files that are still conflicted, a row each.
     conflicts: ?[]const ConflictedFile = null,
+    /// The files whose conflict was resolved while the operation waits, a row each under the
+    /// conflicted ones.
+    resolved: []const ResolvedFile = &.{},
     /// "Resolve conflicts before Merge".
     title: []const u8,
     /// How many files are left: "2 conflicted files", "All conflicted files

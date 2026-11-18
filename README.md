@@ -139,7 +139,11 @@ further along than the shell.
   A status names why files are conflicted
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)) and what each side
   did to each, modified, added or deleted, by which the conflicts dialog words its choices
-  ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)); it names a `git am`
+  ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)), and
+  while something waits the files resolved, whose conflict git still holds, which the dialog
+  lists under the conflicted ones and makes conflicted again on undo, a file resolved outside
+  GitDesk too
+  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)); it names a `git am`
   that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
   once the working tree has no change
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).

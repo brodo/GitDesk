@@ -184,15 +184,17 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
                 try a.dupe([]const u8, &.{ view.sha(s, s.b, 4), view.sha(s, s.b +% 1, 4) }),
             .branch = view.branch(s, s.a),
         },
-        // A conflicted file, as the app core names one.
-        .@"Git.ResolveFile" => .{
-            .path = if (s.other())
-                missing_path
-            else if (view.status.conflicts.len != 0)
-                view.status.conflicts[s.a % view.status.conflicts.len].path
-            else
-                return null,
-            .choice = @as(t.ConflictChoice, @fromBackingInt(@intCast(s.b % 3))),
+        // A conflicted file, as the app core names one, or a file resolved, whose undo the
+        // conflicts dialog offers.
+        .@"Git.ResolveFile" => resolve: {
+            const choice: t.ConflictChoice = @fromBackingInt(@intCast(s.b % 3));
+            if (s.other()) break :resolve .{ .path = missing_path, .choice = choice };
+            const conflicts = view.status.conflicts;
+            const resolved = view.status.resolved;
+            if (choice == .undo and resolved.len != 0 and (conflicts.len == 0 or s.a % 2 == 0))
+                break :resolve .{ .path = resolved[s.a / 2 % resolved.len], .choice = choice };
+            if (conflicts.len == 0) break :resolve null;
+            break :resolve .{ .path = conflicts[s.a % conflicts.len].path, .choice = choice };
         },
         .@"Git.Reorder" => .{
             .shas = try a.dupe([]const u8, &.{view.sha(s, s.a, 5)}),
@@ -297,6 +299,9 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     const conflicts = try a.dupe(t.Conflict, s.conflicts);
     std.mem.sort(t.Conflict, conflicts, {}, conflictByPath);
     for (conflicts) |c| try w.print(" {s} ({t} by ours, {t} by theirs)", .{ c.path, c.ours, c.theirs });
+    // The files resolved that git holds the conflict of, in git's order.
+    try w.writeAll("\nresolved:");
+    for (s.resolved) |path| try w.print(" {s},", .{path});
     try w.print("\n{d} commits:\n", .{s.totalCommits});
     for (s.commits) |c| try describeCommit(w, a, c);
     try w.writeAll("worktrees:");

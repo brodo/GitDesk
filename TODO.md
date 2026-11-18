@@ -106,7 +106,12 @@ below them.
   ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
 - [ ] **The fake git and real git differ** (`test/fake_git/`). The random test names
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the
-  diff of a change has lines of the fake's own.
+  diff of a change has lines of the fake's own. Not named, and not reached by its seed:
+  `Git.Add` of a conflicted file adds it and leaves it conflicted, and `Git.ResetIndex` of one
+  takes it out of the index and leaves it conflicted, where git's `git add` resolves the file
+  and `git reset -- <path>` sets its entry to the last commit's, which also ends its conflict;
+  git then holds the conflict of either as resolved
+  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
   stash of a branch needs a decision, and a stash message that names the branch.
@@ -146,11 +151,19 @@ below them.
   dialog words whichever side git names
   ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)): in a
   rebase, ours is the branch rebased onto, not the one rebased; whether GitDesk turns the words
-  round is not decided. The conflict of a file a side deleted can't be made again with
-  `git checkout -m`: git lacks that side, and undoing fails; `git update-index --unresolve`
-  makes it again
-  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md),
-  not built).
+  round is not decided.
+- [ ] **The files resolved**
+  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)):
+  - git keeps the conflict of a file resolved past a commit and past the end of the operation,
+    until the index is set back or a command stops at a conflict again; the status reads it only
+    while something waits, so a resolution is not undone once the operation is continued to its
+    end, though git could
+  - a stop that writes no index, such as a `git am` without `--3way` at a patch it doesn't apply,
+    may list a file resolved in an operation before it, whose undo makes that older conflict
+    again; not tried
+  - undoing a file git holds no conflict of fails with the executor's words, not git's
+  - the simulation's changes from outside resolve no file: a file resolved outside GitDesk is
+    held only against git
 - [ ] **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in
   the index before the pop is lost, and a file the stash had untracked stays
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). GitDesk leaves
@@ -206,6 +219,17 @@ below them.
   closed. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
   names the branch, and the remote's button has one line. ⌘N and ⌘T were not pressed on a real
   keyboard.
+- [ ] **A click on the abort's confirmation did nothing** in `shells/macos/smoke.sh`, twice, right
+  after a side of `numbers.txt` was taken and undone in the conflicts dialog: the script closed
+  the dialog, opened it again from the banner, clicked *Abort Merge*, found the title "Abort
+  merge" and clicked its submit, and the sheet stayed, with the merge and its conflict as they
+  were. The core gives up such a merge (`test/host_git_test.zig`). Neither a stale revision nor
+  a sheet built again explains it: a status read changes no revision (the runtime counts it up
+  only when a view opens or closes), and the shell keeps the sheet of a view that stays on top
+  and draws it again (`Shell.render`); a `busy` or `not available` refusal would be logged, and
+  the output of those runs was not kept. Left open: a click the UI script posts while the sheet
+  is still being shown, which `UIScript` checks only by the `attachedSheet` of its window. The
+  script waits 1.5 s after the undo for now.
 - [ ] **The help of continuing.** It doesn't draw `ConflictsModel.continueHelp`, why continuing
   a rebase stopped at an `edit` step is not offered, as the help of the disabled button
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
@@ -293,7 +317,7 @@ below them.
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 53, and
-  of its 144 actions a control sends 123. Nothing sends:
+  of its 144 actions a control sends 124. Nothing sends:
   - `commitOptions.open` and `commitOptions.toggle`: `CommitOptionsMenu` is not drawn and its
     model says nothing of what is on, so no commit bypasses hooks, signs off or is empty.
     Decided, not built: the menu's model and what the commit form says of it
@@ -307,9 +331,6 @@ below them.
   - `repository.alias.create`: only `RepositoryContextMenu` has it, which is not drawn.
     Decided, not built: items of the Repository menu that edit and remove the alias
     ([ADR 0172](docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md))
-  - `conflict.undo`: a file whose side was taken has no row left in `ConflictsModel` to undo
-    from. Decided, not built: the dialog lists the files resolved
-    ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md))
   - `help.open`: its request names a `HelpTopic` and no place (ADR 0040), and no place of
     GitDesk's help is decided: no page, no URL, no folder of the logs; nor has a topic a text for
     an item of the Help menu. The shell fails the request as `Shell.Unsupported`. Decided, not

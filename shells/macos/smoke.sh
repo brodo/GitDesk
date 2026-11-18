@@ -28,7 +28,8 @@
 # session with the menu bar's shortcuts,
 # the settings, the about dialog with the toolbar under it following a branch git switches to, the
 # repository settings, a merge that stops on a conflict with
-# its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
+# its dialog and banner, a side taken and undone from the row of the file resolved, giving it up,
+# undoing a commit, the menu of a file, the diff settings, a
 # new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
 # while it runs; then a fifth with the remote's button, its help, its menu and when it last
 # fetched, before and after a fetch, a branch's menu,
@@ -759,6 +760,20 @@ expect conflict.theirs:numbers.txt Use the modified file from the merged branch
 wait conflict.openDefault:numbers.txt
 wait conflict.reveal:numbers.txt
 snapshot $tmp/11-conflicts
+# A side taken: the file is a row of its own under the conflicted ones, whose undo makes it
+# conflicted again.
+click conflict.ours:numbers.txt
+wait resolved:numbers.txt
+expect resolved.state:numbers.txt Resolved
+expect resolved.undo:numbers.txt Undo
+gone conflict.ours:numbers.txt
+snapshot $tmp/11b-resolved
+click resolved.undo:numbers.txt
+wait conflict.ours:numbers.txt
+expect conflict.sides:numbers.txt Modified on main and on the merged branch
+gone resolved:numbers.txt
+# The undo wrote the file: the watcher's read of it comes and goes before the next clicks.
+sleep 1500
 click dialog.cancel
 expect changes.banner Resolve 1 conflicted file to continue the merge
 snapshot $tmp/12-banner.png
@@ -783,6 +798,13 @@ expect conflict.sides:numbers.txt Modified on main, deleted on the merged branch
 expect conflict.ours:numbers.txt Use the modified file from main
 expect conflict.theirs:numbers.txt Delete the file, as the merged branch did
 snapshot $tmp/11a-conflict-deleted
+# The side that deleted the file taken, and undone: the conflict is made again.
+click conflict.theirs:numbers.txt
+wait resolved.undo:numbers.txt
+click resolved.undo:numbers.txt
+wait conflict.theirs:numbers.txt
+expect conflict.sides:numbers.txt Modified on main, deleted on the merged branch
+sleep 1500
 click conflicts.abort
 expect dialog.title Abort merge
 click dialog.submit

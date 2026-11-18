@@ -642,14 +642,58 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     try expectEqualStrings("a.txt", stopped.view_model.ConflictsDialog.conflicts.?[0].path);
     try expect(!stopped.can(.@"operation.continue"));
 
-    const resolved = try c.send(.@"conflict.useTheirs", .{ .path = "a.txt" });
+    var resolved = try c.send(.@"conflict.useTheirs", .{ .path = "a.txt" });
     try expectEqual(0, resolved.status.conflicts.len);
     try expect(resolved.can(.@"operation.continue"));
+    // The file resolved is a row under the conflicted ones, whose undo makes it conflicted again
+    // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+    const row = resolved.view_model.ConflictsDialog.resolved[0];
+    try expectEqualStrings("a.txt", row.path);
+    try expectEqualStrings("Resolved", row.resolution);
+    const undone = try c.send(.@"conflict.undo", .{ .path = "a.txt" });
+    try expectEqual(null, undone.failed);
+    try expectEqual(0, undone.view_model.ConflictsDialog.resolved.len);
+    const again = undone.view_model.ConflictsDialog.conflicts.?[0];
+    try expectEqualStrings("Modified on main and on the merged branch", again.conflict);
+    try expect(std.mem.find(u8, try s.read("work/a.txt"), "<<<<<<<") != null);
+    resolved = try c.send(.@"conflict.useTheirs", .{ .path = "a.txt" });
+    try expectEqual(1, resolved.view_model.ConflictsDialog.resolved.len);
     const continued = try c.send(.@"operation.continue", {});
     try expectEqual(null, continued.failed);
     try expectEqual(null, continued.status.operation);
     try expectEqualStrings("Merge branch 'topic'", continued.status.commits[0].summary);
     try expectEqualStrings("theirs\n", try s.read("work/a.txt"));
+}
+
+test "a merge whose side taken was undone is given up" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    _ = try c.addRepository(repo);
+    _ = try c.send(.@"branch.merge.open", {});
+    _ = try c.edit(.{ .MergeDialog = .{ .branch = "topic", .mergeOrSquash = .merge } });
+    _ = try c.send(.@"dialog.submit", {});
+    _ = try c.send(.@"conflict.useOurs", .{ .path = "a.txt" });
+    const undone = try c.send(.@"conflict.undo", .{ .path = "a.txt" });
+    try expectEqual(null, undone.failed);
+    _ = try c.send(.@"dialog.cancel", {});
+    _ = try c.send(.@"conflicts.view", {});
+    const asked = try c.send(.@"operation.abort", {});
+    try expectEqual(.ConfirmAbortOperationDialog, asked.view);
+    const aborted = try c.send(.@"dialog.submit", {});
+    try expectEqual(null, aborted.failed);
+    try expectEqual(null, aborted.status.operation);
+    try expectEqual(.ChangesView, aborted.view);
 }
 
 test "a git am that stops in a terminal is named applying patches, and is continued once resolved" {

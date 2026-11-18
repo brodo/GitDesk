@@ -2140,13 +2140,19 @@ test "a revert that stops at a conflict waits as a revert, and is continued once
     const resolved = try s.status(repo);
     try expectEqual(.revert, resolved.operation.?);
     try expectEqual(0, resolved.conflicts.len);
+    try expectEqual(1, resolved.resolved.len);
+    try expectEqualStrings("a.txt", resolved.resolved[0]);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .undo });
-    try expectEqual(1, (try s.status(repo)).conflicts.len);
+    const again = try s.status(repo);
+    try expectEqual(1, again.conflicts.len);
+    try expectEqual(0, again.resolved.len);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
     // Keeping what the branch has leaves nothing to commit: continuing skips the revert, and it is over.
     try s.call(.@"Git.Continue", repo, {});
     const skipped = try s.status(repo);
     try expectEqual(null, skipped.operation);
+    // git still holds the conflict of a.txt, and nothing waits: the status names no file resolved.
+    try expectEqual(0, skipped.resolved.len);
     try expectEqual(0, skipped.changes.len);
     try expectEqual(3, skipped.totalCommits);
     try expect(!try s.exists("work/.git/REVERT_HEAD"));
@@ -2179,6 +2185,89 @@ test "a revert that stops at a conflict waits as a revert, and is continued once
     // Nothing waits now: there is nothing to continue or to give up.
     _ = try s.expectFailure(.@"Git.Continue", repo, {});
     _ = try s.expectFailure(.@"Git.Abort", repo, {});
+}
+
+test "the status names the files resolved while a merge waits, and undoing makes each kind of conflict again" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    for ([_][]const u8{ "both.txt", "theirs gone.txt", "ours gone.txt", "terminal.txt" }) |file| {
+        try s.commitFile("work", file, "base\n", "Base");
+    }
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "other" });
+    try s.commitFile("work", "both.txt", "theirs\n", "Theirs");
+    try s.commitFile("work", "added.txt", "theirs\n", "Theirs");
+    try s.commitFile("work", "ours gone.txt", "theirs\n", "Theirs");
+    try s.commitFile("work", "terminal.txt", "theirs\n", "Theirs");
+    _ = try s.git("work", &.{ "rm", "--quiet", "--", "theirs gone.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Delete" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "both.txt", "ours\n", "Ours");
+    try s.commitFile("work", "added.txt", "ours\n", "Ours");
+    try s.commitFile("work", "theirs gone.txt", "ours\n", "Ours");
+    try s.commitFile("work", "terminal.txt", "ours\n", "Ours");
+    _ = try s.git("work", &.{ "rm", "--quiet", "--", "ours gone.txt" });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Delete" });
+
+    // Nothing waits: no file is named resolved.
+    try expectEqual(0, (try s.status(repo)).resolved.len);
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "other", .strategy = .merge });
+    const kinds = [_]t.Conflict{
+        .{ .path = "added.txt", .ours = .added, .theirs = .added },
+        .{ .path = "both.txt", .ours = .modified, .theirs = .modified },
+        .{ .path = "ours gone.txt", .ours = .deleted, .theirs = .modified },
+        .{ .path = "theirs gone.txt", .ours = .modified, .theirs = .deleted },
+    };
+    const stopped = try s.status(repo);
+    try expectEqual(5, stopped.conflicts.len);
+    try expectEqual(0, stopped.resolved.len);
+
+    // Each kind resolved by GitDesk, a side that deleted the file taken where there is one, and
+    // one file edited and added in a terminal.
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "added.txt", .choice = .theirs });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "both.txt", .choice = .ours });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "ours gone.txt", .choice = .ours });
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "theirs gone.txt", .choice = .theirs });
+    try s.write("work/terminal.txt", "edited\n");
+    _ = try s.git("work", &.{ "add", "--", "terminal.txt" });
+    const resolved = try s.status(repo);
+    try expectEqual(.merge, resolved.operation.?);
+    try expectEqual(0, resolved.conflicts.len);
+    const all = [_][]const u8{ "added.txt", "both.txt", "ours gone.txt", "terminal.txt", "theirs gone.txt" };
+    try expectEqual(all.len, resolved.resolved.len);
+    for (all, resolved.resolved) |want, got| try expectEqualStrings(want, got);
+
+    // Undone, each is conflicted again with what each side did, and no longer resolved. Where
+    // both sides have the file it is written with its markers; where a side deleted it, it stays
+    // as the resolution left it.
+    for (kinds) |kind| try s.call(.@"Git.ResolveFile", repo, .{ .path = kind.path, .choice = .undo });
+    const again = try s.status(repo);
+    try expectEqual(1, again.resolved.len);
+    try expectEqualStrings("terminal.txt", again.resolved[0]);
+    try expectEqual(kinds.len, again.conflicts.len);
+    for (kinds) |kind| {
+        const c = for (again.conflicts) |c| {
+            if (std.mem.eql(u8, c.path, kind.path)) break c;
+        } else return error.TestNotConflicted;
+        try expectEqual(.{ kind.ours, kind.theirs }, .{ c.ours, c.theirs });
+    }
+    try expect(std.mem.find(u8, try s.read("work/added.txt"), "<<<<<<<") != null);
+    try expect(std.mem.find(u8, try s.read("work/both.txt"), "<<<<<<<") != null);
+    try expect(!try s.exists("work/ours gone.txt"));
+    try expect(!try s.exists("work/theirs gone.txt"));
+    // The file resolved in the terminal too.
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "terminal.txt", .choice = .undo });
+    const all_again = try s.status(repo);
+    try expectEqual(5, all_again.conflicts.len);
+    try expectEqual(0, all_again.resolved.len);
+    // A file git holds no conflict of has none to make again.
+    _ = try s.expectFailure(.@"Git.ResolveFile", repo, .{ .path = "missing.txt", .choice = .undo });
+
+    // Given up, nothing waits, and no file is named resolved.
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqual(0, aborted.resolved.len);
 }
 
 test "a stash pop that conflicts leaves conflicts and the stash, which are resolved or given up" {
@@ -2228,6 +2317,8 @@ test "a stash pop that conflicts leaves conflicts and the stash, which are resol
     const resolved = try s.status(repo);
     try expectEqual(null, resolved.operation);
     try expectEqual(0, resolved.conflicts.len);
+    // The last file of the pop resolved: nothing waits, and no file is named resolved.
+    try expectEqual(0, resolved.resolved.len);
     try expect(resolved.stash);
     try expectEqualStrings("stashed\n", try s.read("work/a.txt"));
     // Undoing the choice makes the conflict again, from what git keeps of it.

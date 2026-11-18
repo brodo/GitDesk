@@ -415,6 +415,56 @@ test "a choice for a conflicted file can be undone, and the operation aborted" {
     try expectEqual(null, j.state().repo.operation);
 }
 
+test "the conflicts dialog lists the files resolved under the conflicted ones, and undoes one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const notes_conflicted: t.Conflict = .{ .path = "src/notes.txt", .ours = .deleted, .theirs = .modified };
+    j.notify(.{ .status = j.status(.{
+        .operation = .merge,
+        .conflicts = journey.app_js_conflicted,
+        .resolved = &.{"src/notes.txt"},
+    }) });
+    j.send(.@"conflicts.view", {});
+    var model = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqual(1, model.conflicts.?.len);
+    try expectEqual(1, model.resolved.len);
+    const row = model.resolved[0];
+    try expectEqualStrings("src/notes.txt", row.path);
+    try expectEqualStrings("src/", row.folder.?);
+    try expectEqualStrings("notes.txt", row.name);
+    try expectEqualStrings("Resolved", row.resolution);
+    // The summary counts the files still conflicted.
+    try expectEqualStrings("1 conflicted file", model.summary);
+
+    // Undone, it is conflicted again, a row with what each side did, and no longer resolved.
+    j.send(.@"conflict.undo", .{ .path = "src/notes.txt" });
+    const asked = (try j.request(.@"Op.ResolveConflictedFile")).request.@"Op.ResolveConflictedFile";
+    try expectEqual(.undo, asked.choice);
+    try expectEqualStrings("src/notes.txt", asked.path);
+    const conflicts: []const t.Conflict = &.{ journey.app_js_conflicted[0], notes_conflicted };
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .merge, .conflicts = conflicts }));
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    model = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqual(0, model.resolved.len);
+    try expectEqual(2, model.conflicts.?.len);
+    try expectEqualStrings("Deleted on main, modified on the merged branch", model.conflicts.?[1].conflict);
+    try expectEqualStrings("2 conflicted files", model.summary);
+
+    // Both resolved: the dialog lists them under no conflicted file, and offers to continue.
+    j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{
+        .operation = .merge,
+        .resolved = &.{ "app.js", "src/notes.txt" },
+    }));
+    model = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqual(0, model.conflicts.?.len);
+    try expectEqual(2, model.resolved.len);
+    try expectEqual(null, model.resolved[0].folder);
+    try expectEqualStrings("All conflicted files have been resolved", model.summary);
+    try expect(try j.can(.@"operation.continue"));
+    try expect(try j.can(.@"conflict.undo"));
+}
+
 test "a squash merge sends its strategy" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -615,9 +665,11 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
 
     j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .stash = true }));
-    // With the last file resolved, nothing is left: no operation, nothing to continue or give up.
+    // With the last file resolved, nothing is left: no operation, nothing to continue or give up,
+    // and no row of a file resolved, since the status names none while nothing waits.
     try expectEqual(.ConflictsDialog, (try j.top()).view);
     try expectEqual(null, (try j.shown()).top().view_model.ConflictsDialog.operation);
+    try expectEqual(0, (try j.shown()).top().view_model.ConflictsDialog.resolved.len);
     try expect(!try j.can(.@"operation.continue"));
     try expect(!try j.can(.@"operation.abort"));
     j.send(.@"dialog.cancel", {});

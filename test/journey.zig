@@ -65,6 +65,7 @@ pub const Over = struct {
     operation: ?t.Operation = null,
     editing: bool = false,
     conflicts: []const t.Conflict = &.{},
+    resolved: []const []const u8 = &.{},
     commits: []const t.CommitInfo = &.{
         .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },

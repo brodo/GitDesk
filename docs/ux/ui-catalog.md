@@ -705,15 +705,18 @@ the model section 7.4 names.
 - `ConflictsDialog`
   - Title: Resolve conflicts before {Merge / Rebase / Cherry-pick / Revert / Applying Patches}
   - Fields / widgets: Banner "✓ All conflicted files have been resolved" when done, "N conflicted
-    file(s)", and a `ConflictedFileRow` for each file: path, "N conflicts" in red or a green "Using
-    the modified file from main" with an Undo button (`conflict.undo`) and ✓. Each row has a split
-    button *Open in {Editor}* ▾ `ConflictedFileMenu`. Footer note "*Open in command line*, your tool
-    of choice, or close to resolve manually."
+    file(s)", which counts the conflicted files alone, a `ConflictedFileRow` for each conflicted
+    file, with a split button *Open in {Editor}* ▾ `ConflictedFileMenu`, and under them a
+    `ResolvedFileRow` for each file resolved: path, a green ✓ "Resolved" and an *Undo* button
+    (`conflict.undo`), which makes the file conflicted again and moves it back up; a file resolved
+    outside GitDesk is listed too
+    ([ADR 0173](../adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+    Footer note "*Open in command line*, your tool of choice, or close to resolve manually."
   - Primary: Continue Merge (enabled when 0 conflicts), plus *Abort Merge*
   - The same for a revert, and for a `git am` that stopped (`am`), whose sides are the current
     branch and "the patch". For the conflicts a command left that is over, such as a stash pop
-    (`conflictsLeft`), there is nothing to continue: resolving the last file ends them, and
-    *Abort* gives them up while any is left
+    (`conflictsLeft`), there is nothing to continue: resolving the last file ends them, with no
+    row of a file resolved, and *Abort* gives them up while any is left
     ([ADR 0071](../adr/0071-the-status-names-why-files-are-conflicted.md)). A rebase stopped at
     an `edit` step is continued only once the working tree has no change; until then the
     button's help says "Commit or discard your changes to continue the rebase"
@@ -731,8 +734,9 @@ the model section 7.4 names.
     null where nothing waits to be continued, and `continueHelp`, why continuing is not offered
     at an `edit` step. A row (`ConflictedFile`) has `conflict`, what each side did, and
     `useOurs` and `useTheirs`, the words of its choices; `useTheirs` is null where both sides
-    deleted the file and `useOurs` is the one choice. *Undo*, *Open in command line* and the
-    footer note are texts of the machine
+    deleted the file and `useOurs` is the one choice. `resolved` are the rows of the files
+    resolved (`ResolvedFile`), each with its path, folder and name and `resolution`, "Resolved".
+    *Undo*, *Open in command line* and the footer note are texts of the machine
 - `ConflictedFileMenu`
   - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, and the row's choices of a
     side

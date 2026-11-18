@@ -43,6 +43,7 @@ const tagOf = repo_file.tagOf;
 const linkNamed = repo_file.linkNamed;
 const entryByPath = repo_file.entryByPath;
 const has = repo_file.has;
+const resolvedOf = repo_file.resolvedOf;
 const commands_file = @import("commands.zig");
 const causes_file = @import("causes.zig");
 const RemoteTrouble = causes_file.RemoteTrouble;
@@ -597,6 +598,11 @@ pub const World = struct {
             for (repo.conflicts.items) |c| {
                 if (!has(paths.items, c.path)) try paths.append(a, c.path);
             }
+            // Undoing is offered on the rows of the files resolved too
+            // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+            if (place == .payload and place.payload == .@"conflict.undo") for (try resolvedOf(a, repo)) |path| {
+                if (!has(paths.items, path)) try paths.append(a, path);
+            };
             return .{ .bytes = paths.items };
         }
         const tips: []const []const u8 = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{};
@@ -754,8 +760,8 @@ pub const World = struct {
         }
         const fresh = try world.status(problems.arena, theirs);
         const converged = .{
-            "branch",  "branches",  "changes", "stash",  "stashFiles",  "operation",
-            "editing", "conflicts", "ahead",   "behind", "lastFetched",
+            "branch",    "branches", "changes", "stash",  "stashFiles",  "operation", "editing",
+            "conflicts", "resolved", "ahead",   "behind", "lastFetched",
         };
         inline for (converged) |field| {
             if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(
@@ -763,8 +769,34 @@ pub const World = struct {
                 .{},
             );
         }
+        // The conflicts dialog lists the files git holds the conflict of, a row each under the
+        // conflicted ones, and no file twice
+        // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+        if (shown.modelOf(.ConflictsDialog)) |dialog| try checkResolvedRows(dialog, fresh, problems);
     }
 };
+
+/// The rows of the conflicts dialog `dialog` are the repository's, whose status is `status`: a
+/// conflicted row for each conflicted file, and a resolved row for each file git holds the conflict
+/// of while something waits, in the order git lists them, each called resolved.
+fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.sim.Problems) !void {
+    const conflicts = dialog.conflicts orelse &.{};
+    if (conflicts.len != status.conflicts.len)
+        try problems.add("the conflicts dialog has {d} conflicted rows, and {d} files are", .{
+            conflicts.len, status.conflicts.len,
+        });
+    if (dialog.resolved.len != status.resolved.len)
+        return problems.add("the conflicts dialog has {d} resolved rows, and git holds {d} files resolved", .{
+            dialog.resolved.len, status.resolved.len,
+        });
+    for (dialog.resolved, status.resolved) |row, path| {
+        if (!eql(row.path, path)) try problems.add("a resolved row is {s}, and git holds {s}", .{ row.path, path });
+        if (!eql(row.resolution, "Resolved"))
+            try problems.add("the resolved row {s} says {s}", .{ row.path, row.resolution });
+        for (conflicts) |c| if (eql(c.path, row.path))
+            try problems.add("{s} is a conflicted row and a resolved one", .{row.path});
+    }
+}
 
 /// The toolbar of a main view names the repository that is open as the list of repositories names
 /// it, and none while none is open, as after the current one was removed and no other opened

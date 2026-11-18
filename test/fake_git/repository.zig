@@ -167,7 +167,9 @@ pub const Repo = struct {
     /// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md).
     conflicts: std.ArrayList(t.Conflict) = .empty,
     /// The conflicted files that were resolved, with what each side did, which undoing brings
-    /// back: git keeps what it needs for that until the index is set back.
+    /// back: git keeps what it needs for that past a commit, until the index is set back or a
+    /// command stops at a conflict again. The status names them while something waits
+    /// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
     resolved: std.ArrayList(t.Conflict) = .empty,
     /// The files that a command which stopped at a conflict changed, and were unchanged before it:
     /// giving it up sets them back.
@@ -492,10 +494,27 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         .operation = operationOf(repo),
         .editing = repo.editing and repo.operation == .rebase,
         .conflicts = try a.dupe(t.Conflict, repo.conflicts.items),
+        .resolved = try resolvedOf(a, repo),
         .commits = commits,
         .totalCommits = mine.count(),
         .worktrees = try world.worktreesOf(a, repo),
     };
+}
+
+/// The files resolved of `repo` as the status names them, sorted by path as git lists them: none
+/// while nothing waits, and none conflicted again.
+pub fn resolvedOf(a: Allocator, repo: *const Repo) ![]const []const u8 {
+    if (operationOf(repo) == null) return &.{};
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (repo.resolved.items) |c| if (conflictAt(repo.conflicts.items, c.path) == null) {
+        if (!has(paths.items, c.path)) try paths.append(a, c.path);
+    };
+    std.mem.sort([]const u8, paths.items, {}, struct {
+        fn lessThan(_: void, x: []const u8, y: []const u8) bool {
+            return std.mem.lessThan(u8, x, y);
+        }
+    }.lessThan);
+    return paths.items;
 }
 
 /// The branches of `repo`, as the status names them: a branch HEAD names without a commit

@@ -40,31 +40,57 @@ pub fn resolveFile(work: *Work, request: t.ResolveConflictRequest) !void {
     switch (request.choice) {
         .ours, .theirs => {
             const ours = request.choice == .ours;
-            if (try sideDeleted(r, path, if (ours) '2' else '3')) {
+            const stages = try stagesOf(r, path);
+            if (stages.conflicted() and !stages.has(if (ours) 2 else 3)) {
                 _ = try r.out(&.{ literal, "rm", "--quiet", "--", path });
             } else {
                 _ = try r.out(&.{ literal, "checkout", "--quiet", if (ours) "--ours" else "--theirs", "--", path });
                 _ = try r.out(&.{ literal, "add", "--", path });
             }
         },
-        .undo => _ = try r.out(&.{ literal, "checkout", "--quiet", "-m", "--", path }),
+        // The stages git holds of the resolved file are put back, whatever the kind of conflict;
+        // where both sides have the file, it is written again with its markers. Where a side
+        // deleted it, the file stays as the resolution left it
+        // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+        .undo => {
+            _ = try r.out(&.{ literal, "update-index", "--unresolve", "--", path });
+            const stages = try stagesOf(r, path);
+            if (!stages.conflicted()) return r.fail("git holds no conflict of {s} to make again", .{path});
+            if (stages.has(2) and stages.has(3)) _ = try r.out(&.{ literal, "checkout", "--quiet", "-m", "--", path });
+        },
     }
 }
 
-/// Whether the file `path` is conflicted and its side `stage` deleted it: the index holds
-/// other sides of it and not that one, '2' ours, '3' theirs.
-fn sideDeleted(r: *git.Run, path: []const u8, stage: u8) !bool {
+/// The stages of a file the index holds while it is conflicted: of 1 the base, 2 ours, 3 theirs.
+const Stages = struct {
+    held: [4]bool = @splat(false),
+
+    fn has(s: Stages, stage: u2) bool {
+        return s.held[stage];
+    }
+
+    fn conflicted(s: Stages) bool {
+        return s.held[1] or s.held[2] or s.held[3];
+    }
+};
+
+/// The stages the index holds of the file `path` while it is conflicted; none of a file that is not.
+fn stagesOf(r: *git.Run, path: []const u8) !Stages {
     // `<mode> <object> <stage>\t<path>`, each ended by a NUL.
     const unmerged = try r.out(&.{ literal, "ls-files", "--unmerged", "-z", "--", path });
-    var conflicted = false;
+    var stages: Stages = .{};
     var entries = std.mem.splitScalar(u8, unmerged, 0);
     while (entries.next()) |entry| {
         const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
         if (tab == 0 or !std.mem.eql(u8, entry[tab + 1 ..], path)) continue;
-        if (entry[tab - 1] == stage) return false;
-        conflicted = true;
+        switch (entry[tab - 1]) {
+            '1' => stages.held[1] = true,
+            '2' => stages.held[2] = true,
+            '3' => stages.held[3] = true,
+            else => {},
+        }
     }
-    return conflicted;
+    return stages;
 }
 
 /// The command of git that continues or gives up what waits; a squash merge has none.

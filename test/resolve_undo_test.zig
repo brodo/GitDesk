@@ -281,18 +281,95 @@ test "git keeps the conflict of a file resolved in each way, and makes it again"
     try expectEqual(0, mismatches);
 }
 
-test "GitDesk's undo, `checkout -m`, fails where a side deleted the file, and says why" {
-    for ([_]Kind{ .deleted_by_us, .deleted_by_them }) |kind| {
+test "GitDesk's undo makes each kind of conflict again, the file with markers where both sides have it" {
+    for (std.enums.values(Kind)) |kind| for ([_]Way{ .ours, .theirs }) |way| {
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try makeConflict(s, .merge, kind);
-        try resolve(s, repo, .ours);
-        const cause = try s.expectFailure(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .undo });
-        try expect(std.mem.find(u8, cause, "path 'f.txt' does not have all necessary versions") != null);
-        // What makes it again is `update-index --unresolve`.
-        try expectEqual(null, try tryGit(s, &.{ "update-index", "--unresolve", "--", "f.txt" }));
+        try resolve(s, repo, way);
+        const left = try fileState(s);
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .undo });
         try expectEqualStrings(kind.code(), try code(s));
+        try expectEqualStrings("", try resolveUndo(s));
+        // A side deleted the file: it stays as the resolution left it.
+        const both = kind == .both_modified or kind == .both_added;
+        try expectEqualStrings(if (both) "markers" else left, try fileState(s));
+    };
+}
+
+test "git forgets the conflicts it keeps of the files resolved when a command stops again" {
+    var result: std.ArrayList(u8) = .empty;
+    const a = std.testing.allocator;
+    defer result.deinit(a);
+    {
+        // A rebase of two commits, each conflicting in a file of its own.
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try s.init(repo_name);
+        try s.write(repo_name ++ "/f.txt", "base\n");
+        try s.write(repo_name ++ "/g.txt", "base\n");
+        _ = try s.git(repo_name, &.{ "add", "." });
+        try commitAll(s, "Base");
+        _ = try s.git(repo_name, &.{ "switch", "--quiet", "-c", "theirs" });
+        try setFile(s, "theirs\n");
+        try commitAll(s, "F");
+        try s.write(repo_name ++ "/g.txt", "theirs\n");
+        _ = try s.git(repo_name, &.{ "add", "g.txt" });
+        try commitAll(s, "G");
+        _ = try s.git(repo_name, &.{ "switch", "--quiet", "main" });
+        try setFile(s, "ours\n");
+        try s.write(repo_name ++ "/g.txt", "ours\n");
+        _ = try s.git(repo_name, &.{ "add", "g.txt" });
+        try commitAll(s, "Ours");
+        _ = try s.git(repo_name, &.{ "switch", "--quiet", "theirs" });
+        try s.gitFails(repo_name, &.{ "rebase", "main" });
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .theirs });
+        try result.print(a, "resolved:{s}", .{try resolvedPaths(s)});
+        _ = try s.expectFailure(.@"Git.Continue", repo, {});
+        try result.print(a, " next:{s}", .{try resolvedPaths(s)});
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "g.txt", .choice = .theirs });
+        try result.print(a, " next-resolved:{s}", .{try resolvedPaths(s)});
     }
+    for ([_][]const u8{ "merge", "pop", "cherry-pick", "commit-in-rebase" }) |then| {
+        // A merge resolved and committed, then a command that stops at a conflict in another file,
+        // or a rebase resolved and committed by hand, which still waits.
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try makeConflict(s, .merge, .both_modified);
+        try resolve(s, repo, .theirs);
+        try s.call(.@"Git.Continue", repo, {});
+        try s.commitFile(repo_name, "g.txt", "base\n", "G");
+        if (std.mem.eql(u8, then, "pop")) {
+            try s.write(repo_name ++ "/g.txt", "stashed\n");
+            _ = try s.git(repo_name, &.{ "stash", "--quiet" });
+            try s.commitFile(repo_name, "g.txt", "ours\n", "G ours");
+            try s.gitFails(repo_name, &.{ "stash", "pop", "--quiet" });
+        } else {
+            _ = try s.git(repo_name, &.{ "switch", "--quiet", "-c", "second" });
+            try s.commitFile(repo_name, "g.txt", "second\n", "G second");
+            _ = try s.git(repo_name, &.{ "switch", "--quiet", "main" });
+            try s.commitFile(repo_name, "g.txt", "ours\n", "G ours");
+            if (std.mem.eql(u8, then, "merge")) {
+                try s.gitFails(repo_name, &.{ "merge", "--no-edit", "second" });
+            } else if (std.mem.eql(u8, then, "cherry-pick")) {
+                try s.gitFails(repo_name, &.{ "cherry-pick", "second" });
+            } else {
+                _ = try s.git(repo_name, &.{ "switch", "--quiet", "second" });
+                try s.gitFails(repo_name, &.{ "rebase", "main" });
+                try s.call(.@"Git.ResolveFile", repo, .{ .path = "g.txt", .choice = .theirs });
+                _ = try s.git(repo_name, &.{ "commit", "--quiet", "-m", "By hand" });
+                try expectEqual(.rebase, (try s.status(repo)).operation.?);
+            }
+        }
+        try result.print(a, " {s}:{s}", .{ then, try resolvedPaths(s) });
+    }
+    // Surprising: the conflict of a file resolved is kept past a commit, also one by hand while
+    // a rebase waits, and each command that stops at a conflict forgets it, the next pick of a
+    // rebase too.
+    try expectEqualStrings(
+        "resolved:f.txt next:- next-resolved:g.txt merge:- pop:- cherry-pick:- commit-in-rebase:g.txt",
+        result.items,
+    );
 }
 
 /// When git forgets the conflict of `f.txt`, resolved by taking theirs, in `operation`: after
@@ -363,6 +440,23 @@ fn forgetting(operation: Operation) ![]const u8 {
         try result.print(gpa, " {s}:{s}", .{ how, dash(try resolveUndo(s)) });
     }
     return result.toOwnedSlice(gpa);
+}
+
+/// The paths `git ls-files --resolve-undo -z` lists, once each, joined by commas, or "-".
+fn resolvedPaths(s: *Sandbox) ![]const u8 {
+    const out = try s.git(repo_name, &.{ "ls-files", "--resolve-undo", "-z" });
+    var paths: std.ArrayList(u8) = .empty;
+    var last: []const u8 = "";
+    var entries = std.mem.splitScalar(u8, out, 0);
+    while (entries.next()) |entry| {
+        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
+        const path = entry[tab + 1 ..];
+        if (std.mem.eql(u8, path, last)) continue;
+        if (paths.items.len != 0) try paths.append(s.arena(), ',');
+        try paths.appendSlice(s.arena(), path);
+        last = path;
+    }
+    return dash(paths.items);
 }
 
 test "git forgets the conflicts it keeps when the operation ends" {
