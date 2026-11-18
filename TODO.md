@@ -357,7 +357,7 @@ below them.
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 54, and
-  of its 146 actions a control sends 130, `about.checkForUpdates` among them, whose button shows
+  of its 147 actions a control sends 130, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not

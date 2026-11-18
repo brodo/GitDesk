@@ -45,7 +45,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its core, a library with a C ABI that a shell links, is
 further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 65 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 66 operations,
   64 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` for a change from outside; and
