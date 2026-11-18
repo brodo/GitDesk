@@ -765,6 +765,47 @@ test "a confirmation ticked not to show again turns its prompt off once it is co
     try expect(j.state().settings.prompts.discardingChanges);
 }
 
+test "a confirmed call that waits for its subject turns its prompt off when its turn comes" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // A fetch in the background holds the turn of the repository; the user goes on.
+    try j.startTask(.AutoFetch);
+    const fetch = try j.idOf(.@"Op.Fetch");
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"changes.file.discard", {});
+    j.send(.@"prompt.dontShowAgain.toggle", {});
+    try expect((try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    j.send(.@"dialog.submit", {});
+    // The discard waits for the fetch, and the user waits for it: the box can't change meanwhile.
+    // Nothing is written yet, and the prompt is on.
+    const discard = try j.idOf(.@"Op.DiscardChanges");
+    try expectEqual(.waiting, j.rt.turnOf(discard).?);
+    try expectEqualStrings("Waiting for another operation\u{2026}", (try j.busy()).?);
+    try expect((try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try j.expectSteps(&.{.@"Git.Fetch"});
+    try expect(j.state().settings.prompts.discardingChanges);
+    // The fetch ends: the discard starts, with the box as it is then, and its first step turns
+    // the prompt off.
+    j.resolve(fetch, .{ .result = .{ .@"Git.Fetch" = {} } });
+    try expectEqual(.begun, j.rt.turnOf(fetch).?);
+    try expectEqual(.waiting, j.rt.turnOf(discard).?);
+    j.resolve(fetch, .{ .result = .{ .@"Git.Status" = j.status(.{}) } });
+    try expectEqual(.begun, j.rt.turnOf(discard).?);
+    try expectEqual(.discardingChanges, (try j.step(.@"Op.DiscardChanges", .@"State.PromptOff")).prompt);
+    try expect(j.state().settings.prompts.discardingChanges);
+    try j.answer(.@"Op.DiscardChanges", .{ .@"State.PromptOff" = {} });
+    try expect(!j.state().settings.prompts.discardingChanges);
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
+    try j.expectSteps(&.{
+        .@"Git.Status", .@"State.PromptOff", .@"Git.ResetIndex", .@"Git.Clean", .@"Git.Status",
+    });
+    try j.expectStack(&.{.ChangesView});
+    // The next discard asks nothing.
+    j.send(.@"changes.file.contextMenu", .{ .path = "app.js" });
+    j.send(.@"changes.file.discard", {});
+    _ = try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex");
+}
+
 test "the box of a confirmation is kept apart from the operation that is not made from it" {
     const j = try Journey.start(.{});
     defer j.destroy();
