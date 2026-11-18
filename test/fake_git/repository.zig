@@ -180,6 +180,12 @@ pub const Repo = struct {
     /// The rebase in progress stopped at an `edit` step, with no conflicted file: it waits for
     /// the commit to be changed, and refuses to go on while a change git tracks is not added.
     editing: bool = false,
+    /// The subject of the patch the `git am` in progress stopped at, as `final-commit` holds it.
+    patch: []const u8 = "",
+    /// What the patches the `git am` in progress has left do, the first `pending` of them in turn;
+    /// one past those it names conflicts
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    patches: std.ArrayList(Patch) = .empty,
     /// The merge in progress is that of a pull.
     pulling: bool = false,
     /// The merge in progress is a squash merge, which makes a commit of one parent.
@@ -213,6 +219,23 @@ pub const Repo = struct {
     /// outside it; a clone and a push don't.
     fetched: ?i64 = null,
 };
+
+/// A patch of a mailbox a `git am` has left, and what it does when it comes.
+pub const Patch = struct {
+    subject: []const u8,
+    does: enum {
+        /// It applies, and adds the file `path`, which neither HEAD nor the working tree has.
+        adds,
+        /// It doesn't apply: the `git am` stops, and changes nothing.
+        notApplied,
+        /// It conflicts, as one applied with `--3way`.
+        conflicts,
+    },
+    path: []const u8 = "",
+};
+
+/// The subject of a patch whose subject the fake has no other for.
+pub const mailbox_patch = "Change from the mailbox";
 
 pub const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
 
@@ -494,12 +517,25 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         .stashFiles = if (newestStash(repo)) |s| try a.dupe(t.Change, s.files.items) else &.{},
         .operation = operationOf(repo),
         .editing = repo.editing and repo.operation == .rebase,
+        .patchNotApplied = patchNotApplied(repo),
+        .patch = if (repo.operation == .am) repo.patch else null,
         .conflicts = try a.dupe(t.Conflict, repo.conflicts.items),
         .resolved = try resolvedOf(a, repo),
         .commits = commits,
         .totalCommits = mine.count(),
         .worktrees = try world.worktreesOf(a, repo),
     };
+}
+
+/// A `git am` of `repo` waits, no file is conflicted, and the index holds what HEAD has: none of
+/// the patch it stopped at is applied.
+pub fn patchNotApplied(repo: *const Repo) bool {
+    return repo.operation == .am and repo.conflicts.items.len == 0 and indexIsHead(repo);
+}
+
+/// The index of `repo` holds what HEAD has: nothing is added to it.
+pub fn indexIsHead(repo: *const Repo) bool {
+    return repo.staged.items.len == 0 and repo.partly.items.len == 0;
 }
 
 /// The files resolved of `repo` as the status names them, sorted by path as git lists them: none

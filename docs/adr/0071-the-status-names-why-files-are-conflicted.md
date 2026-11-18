@@ -39,8 +39,11 @@ can't say what they are for, nor what giving up does.
   `Git.Continue` and `Git.Abort` find it in the repository as the status does, and run
   `git merge`, `git rebase`, `git cherry-pick`, `git revert` or `git am` with `--continue` or
   `--abort`;
-  a commit that brings nothing once resolved is skipped with `--skip`
-  ([ADR 0092](0092-continuing-with-nothing-to-commit-skips-the-commit.md)), and a squash merge
+  a commit of a cherry-pick, a revert or a rebase that brings nothing once resolved is skipped
+  with `--skip` ([ADR 0092](0092-continuing-with-nothing-to-commit-skips-the-commit.md)); a
+  `git am` is not skipped by continuing, and its patch that is not applied is skipped by an
+  action of its own
+  ([ADR 0177](0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)); and a squash merge
   is committed or given up as [ADR 0100](0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)
   says. `Git.Continue` fails where git keeps no operation.
 - **Giving up a `conflictsLeft` is `git reset --merge`.** It sets the index back to the last

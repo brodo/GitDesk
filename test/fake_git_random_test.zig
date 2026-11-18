@@ -54,6 +54,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.Revert", 1 },
     .{ .@"Git.ResolveFile", 2 },
     .{ .@"Git.Continue", 1 },
+    .{ .@"Git.Skip", 1 },
     .{ .@"Git.Abort", 1 },
     .{ .@"Git.Reorder", 1 },
     .{ .@"Git.Squash", 1 },
@@ -92,8 +93,16 @@ const Cause = enum { lock, folder, remote };
 /// How often a step is a cause in place of an effect: one time in this many.
 const cause_odds = 12;
 
+/// A `git am` run in a terminal, on both sides where both are at rest: its first patch doesn't
+/// apply, and the one after it, if there is one, is applied, or doesn't apply either
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+const Mail = enum { alone, then_applied, then_not_applied };
+
+/// How often a step that is no cause is a `git am`: one time in this many.
+const mail_odds = 16;
+
 /// One drawn effect: the effect and the numbers that pick what it names from what the repository
-/// holds, which each side reads from its own; or a cause that lasts begun or ended.
+/// holds, which each side reads from its own; or a cause that lasts begun or ended; or a `git am`.
 const Step = struct {
     effect: M.Effect,
     a: u8,
@@ -101,17 +110,20 @@ const Step = struct {
     /// One time in eight, a value the repository doesn't hold.
     c: u8,
     cause: ?Cause = null,
+    mail: ?Mail = null,
 
     fn draw(r: std.Random) Step {
         var weights: [drawn.len]u8 = undefined;
         for (&weights, drawn) |*weight, d| weight.* = d[1];
         const cause: ?Cause = if (r.uintLessThan(u8, cause_odds) == 0) r.enumValue(Cause) else null;
+        const mail: ?Mail = if (cause == null and r.uintLessThan(u8, mail_odds) == 0) r.enumValue(Mail) else null;
         return .{
             .effect = drawn[r.weightedIndex(u8, &weights)][0],
             .a = r.int(u8),
             .b = r.int(u8),
             .c = r.int(u8),
             .cause = cause,
+            .mail = mail,
         };
     }
 
@@ -250,6 +262,7 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
         .@"Git.ResetHard",
         .@"Git.ResetSoft",
         .@"Git.Continue",
+        .@"Git.Skip",
         .@"Git.Abort",
         .@"Git.StashPush",
         .@"Git.StashPop",
@@ -328,7 +341,12 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     for (try sortedChanges(a, s.changes)) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
     try w.print("\nstash {any}:", .{s.stash});
     for (s.stashFiles) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
-    try w.print("\noperation {?t}{s}, conflicts:", .{ s.operation, if (s.editing) " at an edit" else "" });
+    try w.print("\noperation {?t}{s}{s}, patch {?s}, conflicts:", .{
+        s.operation,
+        if (s.editing) " at an edit" else "",
+        if (s.patchNotApplied) " at a patch not applied" else "",
+        s.patch,
+    });
     // Each with what ours and theirs did to it.
     const conflicts = try a.dupe(t.Conflict, s.conflicts);
     std.mem.sort(t.Conflict, conflicts, {}, conflictByPath);
@@ -584,6 +602,54 @@ const Pair = struct {
         }
     }
 
+    /// Runs a `git am` of the patches `mail` names on both sides, where both are at rest and the
+    /// index holds what HEAD has, as git asks: on git's side of a mailbox written for it, the
+    /// `at`-th step's. Its first patch changes a file no repository has; the second adds a file
+    /// of the step's own, or changes that same file again. Whether it ran.
+    fn mailIn(pair: *Pair, a: Allocator, mail: Mail, at: usize) !bool {
+        const repo = pair.world.find(pair.fake_path).?;
+        const fake_rests = repo.operation == null and repo.conflicts.items.len == 0 and
+            repo.staged.items.len == 0 and repo.partly.items.len == 0 and repo.away == null and !repo.locked;
+        if (!fake_rests) return false;
+        var terminal: sandbox.exec.git.Run = .{
+            .git = &pair.s.executors.git,
+            .io = pair.s.io,
+            .arena = a,
+            .cwd = pair.real_path,
+            .env = &pair.s.harness_env,
+        };
+        const real = try pair.s.status(pair.real_path);
+        if (real.operation != null or !try terminal.succeeds(&.{ "diff-index", "--cached", "--quiet", "HEAD", "--" }))
+            return false;
+        const first = try a.print("Change absent.txt by mail {d}", .{at});
+        const added = try a.print("patched-{d}.txt", .{at});
+        const second: ?fake.Patch = switch (mail) {
+            .alone => null,
+            .then_applied => .{ .subject = try a.print("Add {s} by mail", .{added}), .does = .adds, .path = added },
+            .then_not_applied => .{
+                .subject = try a.print("Change absent.txt again by mail {d}", .{at}),
+                .does = .notApplied,
+                .path = "absent.txt",
+            },
+        };
+        var mbox: std.Io.Writer.Allocating = .init(a);
+        const total: usize = if (second == null) 1 else 2;
+        try mailPatch(&mbox.writer, 1, total, first, "absent.txt", false);
+        if (second) |patch| try mailPatch(&mbox.writer, 2, total, patch.subject, patch.path, patch.does == .adds);
+        const name = try a.print("mail-{d}.mbox", .{at});
+        try pair.s.write(name, mbox.written());
+        // git stops at the first patch, which doesn't apply.
+        _ = try terminal.exec(&.{ "am", "--quiet", try pair.s.path(name) });
+        // git applies no patch where it knows no one to commit it as.
+        pair.world.identified(repo) catch |e| switch (e) {
+            error.Failed => return true,
+            else => |other| return other,
+        };
+        const left: []const fake.Patch = if (second) |patch| try a.dupe(fake.Patch, &.{patch}) else &.{};
+        try pair.world.stopNotApplied(repo, first, left);
+        return true;
+    }
+
     fn view(a: Allocator, st: t.Status, root: []const u8, url: []const u8) !View {
         return .{
             .status = st,
@@ -643,6 +709,40 @@ const Pair = struct {
     }
 };
 
+/// Writes the patch `n` of `total` of a mailbox, of `subject`: one that adds the file `path`, or
+/// changes a line of it, which no repository has, as `git format-patch` writes one.
+fn mailPatch(w: *std.Io.Writer, n: usize, total: usize, subject: []const u8, path: []const u8, adds: bool) !void {
+    try w.print(
+        \\From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+        \\From: Grace Hopper <grace@example.com>
+        \\Date: Mon, 1 Jan 2024 00:00:00 +0000
+        \\Subject: [PATCH {d}/{d}] {s}
+        \\
+        \\---
+        \\
+    , .{ n, total, subject });
+    if (adds) try w.print(
+        \\diff --git a/{s} b/{s}
+        \\new file mode 100644
+        \\index 0000000..e69de29
+        \\--- /dev/null
+        \\+++ b/{s}
+        \\@@ -0,0 +1 @@
+        \\+patched
+        \\
+    , .{ path, path, path }) else try w.print(
+        \\diff --git a/{s} b/{s}
+        \\index 1111111..2222222 100644
+        \\--- a/{s}
+        \\+++ b/{s}
+        \\@@ -1 +1 @@
+        \\-old
+        \\+new
+        \\
+    , .{ path, path, path, path });
+    try w.writeAll("--\n2.54.0\n\n");
+}
+
 /// How a sequence went.
 const Course = union(enum) {
     /// The two sides agreed after every step.
@@ -675,7 +775,12 @@ fn run(s: *Sandbox, app: *gitdesk_app.App, number: usize, steps: []const Step, t
         if (step.effect == .@"Git.Apply" and step.b % 2 == 1) if (fake_view.change(step, step.a)) |path| {
             if (std.mem.eql(u8, path, ".gitignore")) ignore_lines_discarded = true;
         };
-        const ended = try pair.take(a, step, at, &fake_view, &real_view) orelse continue;
+        // A `git am` in a terminal ends as nothing the app asked for: what both sides say after it
+        // is compared.
+        const ended: [2]Ended = if (step.mail) |mail| ended: {
+            if (!try pair.mailIn(a, mail, at)) continue;
+            break :ended .{ .{ .result = "" }, .{ .result = "" } };
+        } else try pair.take(a, step, at, &fake_view, &real_view) orelse continue;
         taken.* += 1;
         const fake_before = try fake_read.describe(a);
         const real_before = try real_read.describe(a);
@@ -761,6 +866,8 @@ test "the fake and git agree on random sequences of effects, but where a differe
                 std.debug.print("the fake and git part, where no difference is named, after:\n", .{});
                 for (short) |step| if (step.cause) |cause|
                     std.debug.print("  the cause {t}\n", .{cause})
+                else if (step.mail) |mail|
+                    std.debug.print("  a git am, {t}\n", .{mail})
                 else
                     std.debug.print("  {t} {d} {d} {d}\n", .{ step.effect, step.a, step.b, step.c });
                 std.debug.print("the fake: ", .{});

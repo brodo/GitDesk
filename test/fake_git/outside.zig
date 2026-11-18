@@ -42,6 +42,8 @@ const commands_file = @import("commands.zig");
 const over = commands_file.over;
 const giveUp = commands_file.giveUp;
 const stopToEdit = commands_file.stopToEdit;
+const Patch = repo_file.Patch;
+const mailbox_patch = repo_file.mailbox_patch;
 const causes_file = @import("causes.zig");
 const causes = causes_file.causes;
 
@@ -111,18 +113,35 @@ pub fn upstreamRemote(world: *World, repo: *Repo) ?UpstreamRemote {
 }
 
 /// `repo` stops at a conflict of a merge, rebase, cherry-pick, revert or `git am`, or one a
-/// stash pop left, which keeps the stash; or a rebase stops at an `edit` step, with no conflict.
+/// stash pop left, which keeps the stash; a rebase stops at an `edit` step, with no conflict; or
+/// a `git am` stops at a patch that doesn't apply, with nothing changed
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
 pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
     const operations = [_]t.Operation{ .merge, .rebase, .cherryPick, .revert, .am, .conflictsLeft };
-    // The draw past the operations stops a rebase to edit.
-    const drawn = r.uintLessThan(usize, operations.len + 1);
+    // The first draw past the operations stops a rebase to edit, the second a `git am` at a patch
+    // that doesn't apply, before one that is applied, one that doesn't apply either, or none.
+    const drawn = r.uintLessThan(usize, operations.len + 2);
     if (drawn == operations.len) return stopToEdit(repo, r.uintLessThan(u32, 2));
+    if (drawn == operations.len + 1) {
+        // git applies no patch to an index that holds a change.
+        if (!repo_file.indexIsHead(repo)) return;
+        const left: []const Patch = switch (r.uintLessThan(u8, 3)) {
+            0 => &.{.{ .subject = "Add the patched file", .does = .adds, .path = "patched.txt" }},
+            1 => &.{.{ .subject = "Change the README by mail", .does = .notApplied, .path = "README.md" }},
+            else => &.{},
+        };
+        return world.stopNotApplied(repo, "Change app.js by mail", left);
+    }
     const operation = operations[drawn];
     const pending: u32 = switch (operation) {
         .rebase, .cherryPick, .am => r.uintLessThan(u32, 2),
         else => 0,
     };
     try world.stopAt(repo, operation, pending);
+    if (operation == .am) {
+        repo.patch = mailbox_patch;
+        repo.patches.clearRetainingCapacity();
+    }
     if (operation == .conflictsLeft and repo.git.stashes.items.len == 0)
         try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }});
 }

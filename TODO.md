@@ -154,13 +154,20 @@ below them.
     untracked file's too, though git goes on over one
   - the conflicts dialog, which the banner's *View Conflicts* opens, says "All conflicted files
     have been resolved" at an `edit` step, where no file was conflicted
-  - a `git am` without `--3way` stops at a patch that doesn't apply with no conflicted file,
-    and the banner says "All conflicts are resolved: continue applying patches"; continuing
-    skips the patch. Decided, not built: the status says the patch is not applied, and
-    skipping is an action of its own
-    ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md))
   - the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step
     of `done`, as git 2.54 writes them; no older git was tried
+- [ ] **A patch that is not applied**
+  ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)):
+  - a rebase that applies patches (`rebase-apply` without `applying`) keeps ADR 0092: whether it
+    can stop at a patch that doesn't apply, as a `git am` without `--3way` does, and whose
+    continue would then skip it, is not known
+  - the fake git forgets the files resolved when a `git am` is continued, also where the next
+    patch doesn't apply; git keeps them then (`test/patch_not_applied_test.zig`). The random
+    test runs no `git am` with `--3way`, so nothing holds the fake to git there
+  - the smoke test of the macOS shell makes no `git am`: the button *Skip Patch* is checked by
+    the build alone
+  - with the starting state of a `git am` at a patch that doesn't apply, the simulation's seed 2
+    no longer ends `Op.AmendCommit` (seeds 1, 3, 4 and 5 do); the test's lists are not changed
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
@@ -176,9 +183,10 @@ below them.
     until the index is set back or a command stops at a conflict again; the status reads it only
     while something waits, so a resolution is not undone once the operation is continued to its
     end, though git could
-  - a stop that writes no index, such as a `git am` without `--3way` at a patch it doesn't apply,
-    may list a file resolved in an operation before it, whose undo makes that older conflict
-    again; not tried
+  - a stop that writes no index, such as a `git am` at a patch it doesn't apply, lists a file
+    resolved at a patch before it, whose undo would make that older conflict again; the dialog
+    of a patch that is not applied has no rows (ADR 0177), so nothing offers it there, nor the
+    undo of a conflict of that patch resolved to the branch's side by mistake
   - undoing a file git holds no conflict of fails with the executor's words, not git's
   - the simulation's changes from outside resolve no file: a file resolved outside GitDesk is
     held only against git
@@ -345,7 +353,7 @@ below them.
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 54, and
-  of its 145 actions a control sends 128, `about.checkForUpdates` among them, whose button shows
+  of its 146 actions a control sends 129, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not

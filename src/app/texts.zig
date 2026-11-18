@@ -65,6 +65,14 @@ pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32, editing: boo
 pub const edit_stop = "The rebase stopped so that you can change a commit. " ++
     "Commit or discard your changes, then continue.";
 
+/// The banner of a `git am` stopped at a patch that is not applied, the patch named by its
+/// `subject` where it is known
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+pub fn patchNotApplied(a: Allocator, subject: ?[]const u8) []const u8 {
+    const said = subject orelse return "The current patch is not applied: skip it, or abort applying patches";
+    return must(a.print("The patch \u{201c}{s}\u{201d} is not applied: skip it, or abort applying patches", .{said}));
+}
+
 /// Why continuing is not offered, for `reason`, with the number of files still `conflicted`
 /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
 pub fn continueWithheld(a: Allocator, reason: t.ContinueWithheld, conflicted: u32) []const u8 {
@@ -75,6 +83,7 @@ pub fn continueWithheld(a: Allocator, reason: t.ContinueWithheld, conflicted: u3
             conflicted, plural(conflicted, "file", "files"),
         })),
         .changesAtEditStop => "Commit or discard your changes to continue the rebase",
+        .patchNotApplied => "None of the patch's changes are applied: skip it instead",
     };
 }
 
@@ -506,15 +515,23 @@ pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []
 /// "deleted on main".
 const SideName = struct { where: []const u8, name: []const u8 };
 
-/// The model of the conflicts dialog of `operation` on `branch`, with the
-/// files still `conflicted` and those `resolved`, and its words.
-pub fn conflictsDialog(
-    a: Allocator,
-    operation: ?t.Operation,
-    branch: []const u8,
-    conflicted: []const t.Conflict,
-    resolved: []const []const u8,
-) t.ConflictsModel {
+/// The model of the conflicts dialog of the status `s`: the operation that waits on its branch,
+/// the files still conflicted and those resolved, and its words. At a patch a `git am` stopped
+/// at that is not applied, it says so, has no rows, and skips in place of continuing
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
+    if (s.patchNotApplied) return .{
+        .operation = s.operation,
+        .conflicts = &.{},
+        .title = "Patch not applied",
+        .summary = notAppliedSummary(a, s.patch, s.branch),
+        .abortButton = "Abort Applying Patches",
+        .skipButton = "Skip Patch",
+    };
+    const operation = s.operation;
+    const branch = s.branch;
+    const conflicted = s.conflicts;
+    const resolved = s.resolved;
     const left = conflicted.len;
     const current: SideName = .{ .where = "on", .name = branch };
     const summary = if (left == 0)
@@ -598,6 +615,17 @@ pub fn conflictsDialog(
         .abortButton = words[3],
         .continueButton = words[4],
     };
+}
+
+/// What the conflicts dialog says of a patch that is not applied, named by its `subject` where it
+/// is known, on `branch`.
+fn notAppliedSummary(a: Allocator, subject: ?[]const u8, branch: []const u8) []const u8 {
+    const patch = if (subject) |said| must(a.print("\u{201c}{s}\u{201d}", .{said})) else "the current patch";
+    return must(a.print(
+        "None of the changes of {s} are in {s}: they don't apply to its files, " ++
+            "or each conflict was resolved to {s}'s side.",
+        .{ patch, branch, branch },
+    ));
 }
 
 /// What each side did to the conflicted file `c`, the sides named `ours` and `theirs`:
@@ -1119,6 +1147,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
         .@"Op.Merge" => "Merging\u{2026}",
         .@"Op.Rebase" => "Rebasing\u{2026}",
         .@"Op.CherryPick" => "Cherry-picking\u{2026}",
+        .@"Op.SkipPatch" => "Skipping the patch\u{2026}",
         .@"Op.StashAll" => "Stashing the changes\u{2026}",
         .@"Op.DiscardChanges" => "Discarding the changes\u{2026}",
         .@"Op.RemoveRepository" => "Removing the repository\u{2026}",
@@ -1354,6 +1383,65 @@ test "a banner names what waits and counts the conflicted files" {
         "The rebase stopped so that you can change a commit. Commit or discard your changes, then continue.",
         banner(a, .rebase, 0, true),
     );
+    try expectEqualStrings(
+        "The patch \u{201c}Change a on topic\u{201d} is not applied: skip it, or abort applying patches",
+        patchNotApplied(a, "Change a on topic"),
+    );
+    try expectEqualStrings(
+        "The current patch is not applied: skip it, or abort applying patches",
+        patchNotApplied(a, null),
+    );
+}
+
+test "the conflicts dialog of a patch that is not applied says so, has no rows, and skips in place of continuing" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var s: t.Status = .{
+        .version = 1,
+        .branch = "main",
+        .defaultBranch = "main",
+        .branches = &.{"main"},
+        .published = &.{},
+        .remote = false,
+        .ahead = 0,
+        .behind = 0,
+        .unpushedTags = 0,
+        .changes = &.{},
+        .stash = false,
+        .operation = .am,
+        .patchNotApplied = true,
+        .patch = "Change a on topic",
+        .conflicts = &.{},
+        .resolved = &.{"a.txt"},
+        .commits = &.{},
+        .totalCommits = 0,
+    };
+    const model = conflictsDialog(a, s);
+    try expectEqualStrings("Patch not applied", model.title);
+    try expectEqualStrings(
+        "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
+            "or each conflict was resolved to main's side.",
+        model.summary,
+    );
+    try std.testing.expectEqual(0, model.conflicts.?.len);
+    try std.testing.expectEqual(0, model.resolved.len);
+    try expectEqualStrings("Skip Patch", model.skipButton.?);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try std.testing.expectEqual(null, model.continueButton);
+    s.patch = null;
+    try expectEqualStrings(
+        "None of the changes of the current patch are in main: they don't apply to its files, " ++
+            "or each conflict was resolved to main's side.",
+        conflictsDialog(a, s).summary,
+    );
+    // A `git am` with a conflict continues, and skips nothing.
+    s.patchNotApplied = false;
+    s.conflicts = &.{.{ .path = "a.txt", .ours = .modified, .theirs = .modified }};
+    const conflicted = conflictsDialog(a, s);
+    try expectEqualStrings("Continue Applying Patches", conflicted.continueButton.?);
+    try std.testing.expectEqual(null, conflicted.skipButton);
 }
 
 test "why continuing is not offered is worded for each reason, with the files still conflicted" {
@@ -1371,5 +1459,9 @@ test "why continuing is not offered is worded for each reason, with the files st
     try expectEqualStrings(
         "Commit or discard your changes to continue the rebase",
         continueWithheld(a, .changesAtEditStop, 0),
+    );
+    try expectEqualStrings(
+        "None of the patch's changes are applied: skip it instead",
+        continueWithheld(a, .patchNotApplied, 0),
     );
 }

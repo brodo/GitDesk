@@ -84,6 +84,7 @@ pub const routed = [_]M.Effect{
     .@"Git.StashPop",
     .@"Git.ResolveFile",
     .@"Git.Continue",
+    .@"Git.Skip",
     .@"Git.Abort",
     // Bringing commits from one place to another, and setting a branch back.
     .@"Git.Merge",
@@ -247,6 +248,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.StashPop" => conflicts.stashPop(work),
         .@"Git.ResolveFile" => conflicts.resolveFile(work, request),
         .@"Git.Continue" => conflicts.continueWaiting(work),
+        .@"Git.Skip" => conflicts.skipPatch(work),
         .@"Git.Abort" => conflicts.abortWaiting(work),
         .@"Git.Merge" => integrate.merge(work, request),
         .@"Git.Rebase" => integrate.rebase(work, request.branch),

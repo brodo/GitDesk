@@ -160,6 +160,10 @@ pub const ContinueWithheld = enum {
     /// refuse to continue with
     /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
     changesAtEditStop,
+    /// A `git am` stopped at a patch that is not applied: there is nothing to commit, and the
+    /// patch is skipped by its own action
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    patchNotApplied,
 };
 
 /// How many commits a page of the history holds. A status carries the first
@@ -198,6 +202,14 @@ pub const Status = struct {
     /// changed, and is continued and given up as a rebase
     /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
     editing: bool = false,
+    /// A `git am` waits, no file is conflicted, and the index holds what HEAD has: none of the
+    /// changes of the patch it stopped at are applied, whether it didn't apply or each conflict
+    /// was resolved to the branch's side
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    patchNotApplied: bool = false,
+    /// The subject of the patch a `git am` stopped at, the one git would commit it with: the first
+    /// line of `rebase-apply/final-commit`. Null while no `git am` waits, and where it can't be read.
+    patch: ?[]const u8 = null,
     /// The conflicted files, each with what each side did to it.
     conflicts: []const Conflict,
     /// The files whose conflict was resolved and git still holds, by path, which undoing makes
@@ -831,6 +843,8 @@ pub const Repo = struct {
     operation: ?Operation = null,
     /// A rebase waits at an `edit` step (`Status.editing`).
     editing: bool = false,
+    /// A `git am` waits at a patch that is not applied (`Status.patchNotApplied`).
+    patchNotApplied: bool = false,
     conflictedFiles: u32,
     /// The status after a command couldn't be read: what is shown is from before it
     /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
@@ -1883,8 +1897,12 @@ pub const ConflictsModel = struct {
     /// The button that aborts: "Abort Merge".
     abortButton: []const u8,
     /// The button that continues: "Continue Merge"; null where nothing waits
-    /// to be continued.
+    /// to be continued, and while the patch a `git am` stopped at is not applied.
     continueButton: ?[]const u8 = null,
+    /// The button that skips the patch a `git am` stopped at (`operation.skip`): "Skip Patch",
+    /// while it is not applied; null otherwise
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    skipButton: ?[]const u8 = null,
 };
 
 pub const DiscardParams = struct {

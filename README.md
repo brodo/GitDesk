@@ -45,8 +45,8 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its core, a library with a C ABI that a shell links, is
 further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 64 operations,
-  63 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 65 operations,
+  64 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` for a change from outside; and
   `Clock.Minute`, which posts `minute` with the time as a working tree opens and each minute
@@ -150,6 +150,9 @@ further along than the shell.
   that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
   once the working tree has no change
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+  A patch a `git am` stopped at that is not applied is said to be so, by its subject, and is
+  skipped by an action of its own, not by continuing
+  ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)).
   While continuing is not offered, its button's help says why, by a reason of its condition
   that the app core words
   ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).

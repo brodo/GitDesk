@@ -1,6 +1,6 @@
 //! The executors of commands that can stop at a conflict and of what
 //! follows one: a revert, restoring the stash, resolving a conflicted file,
-//! and continuing or giving up what waits
+//! continuing or giving up what waits, and skipping a patch that is not applied
 //! (docs/adr/0071-the-status-names-why-files-are-conflicted.md). Each runs
 //! in the working tree of the call's subject. A command that stops at a
 //! conflict fails with what git said; what the status says after it is the
@@ -106,9 +106,13 @@ fn command(waiting: status.Waiting) ?[]const u8 {
 }
 
 /// Continues the merge, rebase, cherry-pick, revert or `git am` that waits, or commits
-/// the squash merge that waits with git's message for it. A commit whose
-/// resolution leaves nothing to commit is skipped, and what is left of the
-/// operation goes on (docs/adr/0092-continuing-with-nothing-to-commit-skips-the-commit.md).
+/// the squash merge that waits with git's message for it. A commit of a cherry-pick, a revert
+/// or a rebase that applies patches whose resolution leaves nothing to commit is skipped, and
+/// what is left of the operation goes on
+/// (docs/adr/0092-continuing-with-nothing-to-commit-skips-the-commit.md). A `git am` is not:
+/// where the patch it stopped at is not applied, continuing fails and runs nothing, and the
+/// patch is skipped by its own action
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
 pub fn continueWaiting(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
@@ -118,10 +122,11 @@ pub fn continueWaiting(work: *Work) !void {
         // commit may bring nothing; commits left after one committed by hand have none stopped;
         // at an `edit` step, git goes on from the commit that is there.
         .merge, .rebase_merge, .rebase_edit, .picks_left, .reverts_left => {},
-        .rebase_apply, .am, .cherry_pick, .revert => if (try nothingToCommit(r)) {
+        .rebase_apply, .cherry_pick, .revert => if (try nothingToCommit(r)) {
             _ = try r.out(&.{ command(waiting).?, "--skip" });
             return;
         },
+        .am => if (try nothingToCommit(r)) return r.fail(not_applied, .{}),
         .squash_merge => {
             // Without a change, the squash brought nothing: a reset of the index, which equals
             // the last commit, ends it and removes git's message of it.
@@ -136,9 +141,27 @@ pub fn continueWaiting(work: *Work) !void {
     _ = try r.out(&.{ command(waiting).?, "--continue" });
 }
 
+/// Why continuing a `git am` fails where the patch it stopped at is not applied.
+const not_applied = "the patch git am stopped at is not applied: there is nothing to continue with";
+
+/// Leaves out the patch a `git am` stopped at, which is not applied: the next one is applied, or
+/// stops, or the `git am` is over. `git am --skip` sets the index and the files it holds back to
+/// the last commit, so it runs only where the index holds what the last commit has, asked right
+/// before it: otherwise it fails and runs nothing, as a skip would drop what was added
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+pub fn skipPatch(work: *Work) !void {
+    try work.inSubject();
+    const r = &work.run;
+    const waiting = try status.waiting(r);
+    if (waiting != .am) return r.fail("no git am waits at a patch to skip", .{});
+    if (!try nothingToCommit(r))
+        return r.fail("the patch git am stopped at is applied, or a change was added: a skip would drop it", .{});
+    _ = try r.out(&.{ "am", "--skip" });
+}
+
 /// Whether the index holds what the last commit has: no conflicted file and no change to commit.
 fn nothingToCommit(r: *git.Run) !bool {
-    return r.succeeds(&.{ "diff-index", "--cached", "--quiet", "HEAD", "--" });
+    return r.succeeds(&status.index_is_head_args);
 }
 
 /// Gives up the merge, rebase, cherry-pick, revert or `git am` that waits; without one,

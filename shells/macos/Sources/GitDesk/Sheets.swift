@@ -440,11 +440,12 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
 
 /// `ConflictsDialog`: the conflicted files, each with the side to take and the programs that open
 /// it, under them the files resolved, each with its undo, and the buttons that give up or continue
-/// the operation.
+/// the operation, or skip the patch a `git am` stopped at while the model words that button.
 final class ConflictsSheet: DialogFrame {
     private let files: NSStackView
     private let commandLine: ActionButton
     private let abort: ActionButton
+    private let skip: ActionButton
     /// The rows of the event drawn: each conflicted file's path, what its conflict is and the words
     /// of its choices, then each resolved file's path and what it is.
     private var rows: [[String?]] = []
@@ -456,6 +457,8 @@ final class ConflictsSheet: DialogFrame {
         commandLine.stands = GD_ACTION_conflict_openCommandLine
         abort = ActionButton("", identifier: "conflicts.abort") { core.send(gd_send_operation_abort) }
         abort.stands = GD_ACTION_operation_abort
+        skip = ActionButton("", identifier: "conflicts.skip") { core.send(gd_send_operation_skip) }
+        skip.stands = GD_ACTION_operation_skip
         let files = column([], spacing: 0)
         self.files = files
         // The files in a rounded box, a row each.
@@ -465,8 +468,8 @@ final class ConflictsSheet: DialogFrame {
         let elsewhere = label(GD_TEXT_resolve_elsewhere, size: NSFont.smallSystemFontSize)
         elsewhere.textColor = .secondaryLabelColor
         elsewhere.preferredMaxLayoutWidth = DialogFrame.wide - 40
-        for button in [commandLine, abort] { button.controlSize = .large }
-        super.init(core: core, body: [box, elsewhere], buttons: [commandLine, abort], width: DialogFrame.wide,
+        for button in [commandLine, abort, skip] { button.controlSize = .large }
+        super.init(core: core, body: [box, elsewhere], buttons: [commandLine, abort, skip], width: DialogFrame.wide,
                    cancelTitle: "Close")
         // The primary button continues: while that is withheld, its help says why.
         primary.stands = GD_ACTION_operation_continue
@@ -497,6 +500,10 @@ final class ConflictsSheet: DialogFrame {
         commandLine.enable(shown)
         abort.title = text(model.abortButton)
         abort.enable(shown)
+        let skipping = optional(model.has_skipButton, model.skipButton)
+        skip.title = skipping ?? ""
+        skip.isHidden = skipping == nil
+        skip.enable(shown)
         let next = optional(model.has_continueButton, model.continueButton)
         show(shown, title: text(model.title), message: text(model.summary),
              notice: optional(model.has_notice, model.notice), primary: next,

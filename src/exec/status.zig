@@ -3,8 +3,9 @@
 //! with a handful of git commands whose output is made for programs, and
 //! numbered by the executors. The commands that don't need each other's
 //! output run at the same time: six, then the count and the first page of
-//! the history, the files of the stash if there is one, and the files resolved
-//! while an operation waits or conflicts are left, then the one that says
+//! the history, the files of the stash if there is one, the files resolved
+//! while an operation waits or conflicts are left, and while a `git am` waits
+//! with no file conflicted whether its patch is applied, then the one that says
 //! which commits of the page are pushed.
 
 const std = @import("std");
@@ -90,10 +91,19 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     // what it holds past the end of the operation, so it is read only while one waits.
     var stash_read = if (tree.stashes != 0) io.async(Run.outAlone, .{ r.*, &stash_files_args }) else null;
     var resolved_read = if (in_progress != null) io.async(Run.outAlone, .{ r.*, &resolve_undo_args }) else null;
+    // While a `git am` waits with no file conflicted, whether the index holds what HEAD has: if it
+    // does, the patch it stopped at is not applied
+    // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    const am_waits = kept == .am;
+    const asks_index = am_waits and tree.conflicts.len == 0;
+    var index_read = if (asks_index) io.async(succeedsAlone, .{ r.*, &index_is_head_args }) else null;
     const history_read = History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
     const stash_out: ?Run.Alone = if (stash_read) |*f| f.await(io) else null;
     const resolved_out: ?Run.Alone = if (resolved_read) |*f| f.await(io) else null;
+    const index_out: ?Answer = if (index_read) |*f| f.await(io) else null;
     const history = try history_read;
+    const not_applied = if (index_out) |answer| try answer.take(r) else false;
+    const patch = if (am_waits) try patchSubject(r, paths) else null;
     const stash_files = if (stash_out) |out| try parseStashFiles(a, try out.take(r)) else &.{};
     const resolved = if (resolved_out) |out| try parseResolved(a, try out.take(r), tree.conflicts) else &.{};
     const remote_name = remoteNameOf(branch_remotes, if (is_detached) null else branch, remotes);
@@ -116,6 +126,8 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
         .stashFiles = stash_files,
         .operation = in_progress,
         .editing = kept == .rebase_edit,
+        .patchNotApplied = not_applied,
+        .patch = patch,
         .conflicts = tree.conflicts,
         .resolved = resolved,
         .commits = history.commits,
@@ -212,6 +224,48 @@ fn configAlone(r: Run, args: []const []const u8) Run.Alone {
     if (output.code == 1) return .{ .result = "", .cause = "" };
     if (output.code != 0) return .{ .result = own.failed(args, output), .cause = own.cause, .git_failed = true };
     return .{ .result = output.stdout, .cause = "" };
+}
+
+// ---- a patch a `git am` stopped at ----
+
+/// Whether the index holds what HEAD has: no file conflicted, and nothing added to commit. git
+/// answers with its exit code.
+pub const index_is_head_args = [_][]const u8{ "diff-index", "--cached", "--quiet", "HEAD", "--" };
+
+/// What a command run beside others answered with its exit code, or the error and why.
+const Answer = struct {
+    result: git.Error!bool,
+    cause: []const u8,
+    git_failed: bool = false,
+
+    fn take(answer: Answer, r: *Run) git.Error!bool {
+        return answer.result catch |e| {
+            r.cause = answer.cause;
+            r.git_failed = answer.git_failed;
+            return e;
+        };
+    }
+};
+
+/// `succeeds` on a copy of `r`, for a command that runs beside other commands of the same work.
+fn succeedsAlone(r: Run, args: []const []const u8) Answer {
+    var own = r;
+    own.progress = null;
+    const result = own.succeeds(args);
+    return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
+}
+
+/// The subject of the patch a `git am` stopped at, the one git would commit it with: the first line
+/// of `final-commit` in `rebase-apply`, whose path is the second of `paths`, what `operation_args`
+/// printed. Null where it can't be read, or is empty.
+fn patchSubject(r: *Run, paths: []const u8) Allocator.Error!?[]const u8 {
+    var lines = std.mem.tokenizeAny(u8, paths, "\r\n");
+    _ = lines.next();
+    const folder = try absoluteIn(r, lines.next() orelse return null);
+    const file = try std.fs.path.join(r.arena, &.{ folder, "final-commit" });
+    const message = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
+    const first = std.mem.trimEnd(u8, message[0 .. std.mem.findScalar(u8, message, '\n') orelse message.len], "\r");
+    return if (first.len == 0) null else first;
 }
 
 // ---- the files resolved: git ls-files --resolve-undo -z ----

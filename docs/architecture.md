@@ -137,7 +137,7 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     - changes of a working tree: `File.Write`, `File.AppendLine`, `Git.ResetIndex`, `Git.Add`,
       `Git.Apply`, `Git.Commit`, `Git.ResetHard`, `Git.Clean`, `Git.RestoreFile`, `Git.ResetSoft`
     - commands that can stop at a conflict, and what follows one: `Git.Revert`, `Git.StashPop`,
-      `Git.ResolveFile`, `Git.Continue`, `Git.Abort`
+      `Git.ResolveFile`, `Git.Continue`, `Git.Skip`, `Git.Abort`
     - branches: `Git.Branch`, `Git.Switch`, `Git.BranchRename`, `Git.BranchDelete`, and
       `Git.CheckoutDetached` for a commit without a branch
     - bringing commits from one place to another, and setting a branch back: `Git.Merge`,
@@ -227,6 +227,11 @@ How an executor works:
   whose folder `rebase-merge` holds `amend` and whose last step done is an `edit` waits for the
   commit to be changed: the status says `editing`
   ([ADR 0168](adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+  While a `git am` waits, `patch` is the subject of the patch it stopped at, the first line of
+  `rebase-apply/final-commit`; with no file conflicted, `patchNotApplied` says that the index
+  holds what HEAD has (`git diff-index --cached --quiet HEAD`): none of the patch is applied,
+  whether it didn't apply or each conflict was resolved to the branch's side
+  ([ADR 0177](adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)).
   Else it is `conflictsLeft` while a file is conflicted: the
   conflicts of a command that is over, such as a stash pop, so a status with a conflicted file
   always names why
@@ -353,14 +358,22 @@ How an executor works:
   is continued with `git commit --no-edit`, and given up with `git reset --merge`. Without an
   operation, `Git.Abort` gives up the conflicts a command left
   with `git reset --merge`, which keeps the changes never added to the index and loses those
-  that were, and `Git.Continue` fails. A `git am` is continued and given up with `git am`. The
+  that were, and `Git.Continue` fails. A `git am` is continued and given up with `git am`, and
+  is not skipped by continuing: where the patch it stopped at is not applied, `Git.Continue`
+  fails and runs nothing. `Git.Skip` leaves that patch out with `git am --skip`, once it asked
+  right before whether the index holds what HEAD has, and fails without running anything where
+  it doesn't, since a skip sets the index back and would drop what was added
+  ([ADR 0177](adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)). The
   conflicts dialog offers to continue only while an operation other than `conflictsLeft` waits
-  with no conflicted file, and, at an `edit` step of a rebase, once the working tree has no
-  change. While it doesn't, the condition `canContinue` says why by a reason, `ContinueWithheld`:
-  nothing waits, the conflicts a command left, files still conflicted, or changes at an `edit`
-  stop; the event lists continuing as withheld for it, and the app core's `whyNot` words it
+  with no conflicted file, at an `edit` step of a rebase once the working tree has no change,
+  and at a `git am` once its patch is applied. While it doesn't, the condition `canContinue`
+  says why by a reason, `ContinueWithheld`: nothing waits, the conflicts a command left, files
+  still conflicted, changes at an `edit` stop, or a patch not applied; the event lists
+  continuing as withheld for it, and the app core's `whyNot` words it
   ([ADR 0178](adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
-  It offers to abort while the status names an operation.
+  While the patch is not applied, the dialog is titled "Patch not applied", has no rows, and
+  offers `operation.skip`, `Op.SkipPatch`, by its button "Skip Patch". It offers to abort while
+  the status names an operation.
 - **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
   the switch after it. A switch, to a branch or to a commit without one, brings the changes of
   the working tree along, and git refuses one it would overwrite. A renamed branch leaves its
@@ -698,7 +711,10 @@ messages. GitDesk's part of it:
   that lasts on both sides, of those the sandbox makes: an empty `index.lock` in git's folder, the
   repository's folder moved away, the remote's folder moved away, so the error an executor
   finds by looking is held against the fake's
-  ([ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)). A difference the
+  ([ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)). One step in
+  sixteen of the others runs a `git am` on both sides where both are at rest, of a mailbox whose
+  first patch doesn't apply and whose second, if it has one, is applied or doesn't apply either
+  ([ADR 0177](adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)). A difference the
   fake keeps is named in the test, with why, and ends its
   sequence; one that is not fails the test, which prints the sequence shortened to the steps
   that still part them
@@ -719,8 +735,9 @@ messages. GitDesk's part of it:
   forked from and `main` may track, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
   a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick, revert or `git am` that
-  waits with a conflicted file, a rebase stopped at an `edit` step, or a conflicted file a stash
-  pop left, with the stash kept; the repository
+  waits with a conflicted file, a rebase stopped at an `edit` step, a `git am` stopped at a patch
+  that doesn't apply, before one that is applied, one that doesn't apply either, or none, or a
+  conflicted file a stash pop left, with the stash kept; the repository
   has a name and email of its own config, or a `.gitignore`, a tag `feature-x` beside the
   branch, or a branch `Feature-X` beside `feature-x`, a history of thousands of commits,
   hundreds of branches or of changed files, or GitDesk's current repository has no commit; and
@@ -791,9 +808,11 @@ messages. GitDesk's part of it:
   pushes a commit to the remote's branch, the last commit is written again, a branch is made or
   checked out as `git switch` would, the
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
-  merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop leaves one or
-  a rebase stops at an `edit` step, or what waits is given up, a worktree is added or one
-  removed that the app doesn't have open or a switch in flight open, the remote is set or the branch published. The remote changes by itself: a branch of it is pushed
+  merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop leaves one,
+  a rebase stops at an `edit` step or a `git am` at a patch that doesn't apply, or what waits is
+  given up, a worktree is added or one removed that the app doesn't have open or a switch in
+  flight open, the remote is set or the branch published. The remote changes by itself: a
+  branch of it is pushed
   by force, deleted or made, which a fetch sees, and a push by force refuses until one did.
   Seldom, a branch is deleted or renamed, the one checked out too, HEAD is set to no branch, a
   remote is removed, renamed or set to another URL, `.gitignore`, git's identity or the

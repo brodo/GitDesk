@@ -5,8 +5,8 @@
 //! Most operations run their commands in order and end with `Git.Status`,
 //! the status they leave behind. A command that fails does not end the call
 //! at once: the status it left is read, and then the operation fails with the
-//! command's error, as `Git.MergeConflict` where the status has conflicts and
-//! the operation can stop at them. What a step asks for is read from
+//! command's error, as `Git.MergeConflict` where the status has conflicts, or a
+//! patch that is not applied, and the operation can stop at them. What a step asks for is read from
 //! `call.request`, which `prepare` made once, and from what the call found on
 //! the way, which it keeps in `call.kept` (`Kept`), never from a model that
 //! changed while it ran. The one step that reads the model is the diff that
@@ -542,10 +542,12 @@ fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 }
 
 /// The error a call fails with after the status `after` was read: a conflict
-/// if the command stopped at one, and the operation can.
+/// if the command stopped at one, or at a patch that is not applied, and the operation can
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
 fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status) OpError {
     if (comptime !canConflict(op)) return failure;
-    if (failure.name != .@"Git.Failed" or after.conflicts.len == 0) return failure;
+    if (failure.name != .@"Git.Failed") return failure;
+    if (after.conflicts.len == 0 and !after.patchNotApplied) return failure;
     return .{ .name = .@"Git.MergeConflict", .cause = failure.cause };
 }
 
@@ -651,6 +653,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.CherryPick" => &.{.{ .@"Git.CherryPick" = r }},
         .@"Op.ResolveConflictedFile" => &.{.{ .@"Git.ResolveFile" = r }},
         .@"Op.ContinueOperation" => &.{.@"Git.Continue"},
+        .@"Op.SkipPatch" => &.{.@"Git.Skip"},
         .@"Op.AbortOperation" => &.{.@"Git.Abort"},
 
         // ---- the working tree and commits ----
@@ -958,6 +961,7 @@ fn canConflict(comptime op: M.Operation) bool {
         .@"Op.Rebase",
         .@"Op.CherryPick",
         .@"Op.ContinueOperation",
+        .@"Op.SkipPatch",
         .@"Op.RestoreStash",
         .@"Op.RevertCommit",
         .@"Op.ReorderCommits",

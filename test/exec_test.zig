@@ -1758,7 +1758,7 @@ test "a rebase that stops at an edit step whose commit conflicts, or at a break,
     try s.call(.@"Git.Abort", repo, {});
 }
 
-test "a git am that stops is named as such, and git am continues it, skips a patch that brings nothing, or gives up" {
+test "a git am that stops is named as such, and git am continues it, or gives up" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -1780,26 +1780,19 @@ test "a git am that stops is named as such, and git am continues it, skips a pat
     try expectEqual(.am, stopped.operation.?);
     try expect(!stopped.editing);
     try expectEqualStrings("a.txt", stopped.conflicts[0].path);
+    // A file is conflicted: the patch is not one that is not applied, and the status names it.
+    try expect(!stopped.patchNotApplied);
+    try expectEqualStrings("Change a on topic", stopped.patch.?);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try expect(!(try s.status(repo)).patchNotApplied);
     try s.call(.@"Git.Continue", repo, {});
     const continued = try s.status(repo);
     try expectEqual(null, continued.operation);
     try expectEqual(0, continued.changes.len);
+    try expect(!continued.patchNotApplied);
+    try expectEqual(null, continued.patch);
     try expectEqualStrings("Add e on topic\nChange a on topic\nChange a on main\nAdd a\n", try summaries(s, "work"));
     try expect(!try s.exists("work/.git/rebase-apply"));
-
-    // Without, the patch that doesn't apply leaves nothing in the index: continuing skips it,
-    // and the next is applied.
-    _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
-    try s.gitFails("work", &.{ "am", "--quiet", patches[0], patches[1] });
-    const unapplied = try s.status(repo);
-    try expectEqual(.am, unapplied.operation.?);
-    try expectEqual(0, unapplied.conflicts.len);
-    try expectEqual(0, unapplied.changes.len);
-    try s.call(.@"Git.Continue", repo, {});
-    try expectEqual(null, (try s.status(repo)).operation);
-    try expectEqualStrings("Add e on topic\nChange a on main\nAdd a\n", try summaries(s, "work"));
-    try expectEqualStrings("ours\n", try s.read("work/a.txt"));
 
     // Given up, the branch is as it was, the conflict too.
     _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
@@ -1811,6 +1804,146 @@ test "a git am that stops is named as such, and git am continues it, skips a pat
     try expectEqualStrings(start, try revParse(s, "work", "HEAD"));
     try expectEqualStrings("ours\n", try s.read("work/a.txt"));
     try expect(!try s.exists("work/.git/rebase-apply"));
+}
+
+/// The repository `work`, whose main conflicts with the first of the patches of its topic branch
+/// in `../patches`, `0001-Change-a-on-topic.patch`, and to which the second,
+/// `0002-Add-e-on-topic.patch`, applies. Returns its path.
+fn patchesOfTopic(s: *Sandbox) ![]const u8 {
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    try s.commitFile("work", "o.txt", "o\n", "Add o");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    try s.commitFile("work", "e.txt", "e\n", "Add e on topic");
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    return repo;
+}
+
+const topic_patches = [_][]const u8{
+    "../patches/0001-Change-a-on-topic.patch",
+    "../patches/0002-Add-e-on-topic.patch",
+};
+
+/// Everything of `work` a command could change: HEAD, the index, the working tree, and the place
+/// of a `git am` in its series.
+fn amSnapshot(s: *Sandbox) ![]const u8 {
+    const waits = try s.exists("work/.git/rebase-apply");
+    const next: []const u8 = if (waits) try s.read("work/.git/rebase-apply/next") else "-";
+    return s.arena().print("{s}|{s}|{s}|{s}", .{
+        try s.git("work", &.{ "rev-parse", "HEAD" }),
+        try s.git("work", &.{ "ls-files", "--stage" }),
+        try s.git("work", &.{ "status", "--porcelain=v2", "--untracked-files=all" }),
+        next,
+    });
+}
+
+test "a git am that stops at a patch that is not applied is not continued, and its patch is skipped" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try patchesOfTopic(s);
+
+    // Without three-way merges, the first patch doesn't apply: nothing is conflicted, the index
+    // holds what HEAD has, and the status says the patch is not applied, by the subject git
+    // would commit it with.
+    try s.gitFails("work", &.{ "am", "--quiet", topic_patches[0], topic_patches[1] });
+    const unapplied = try s.status(repo);
+    try expectEqual(.am, unapplied.operation.?);
+    try expectEqual(0, unapplied.conflicts.len);
+    try expectEqual(0, unapplied.changes.len);
+    try expect(unapplied.patchNotApplied);
+    try expectEqualStrings("Change a on topic", unapplied.patch.?);
+
+    // Continuing fails, and changes nothing: the patch is not skipped by it.
+    const before = try amSnapshot(s);
+    const refused = try s.expectFailure(.@"Git.Continue", repo, {});
+    try expect(std.mem.find(u8, refused, "not applied") != null);
+    try expectEqualStrings(before, try amSnapshot(s));
+
+    // Skipped, the patch is left out, and the next one is applied: the `git am` is over.
+    try s.call(.@"Git.Skip", repo, {});
+    const skipped = try s.status(repo);
+    try expectEqual(null, skipped.operation);
+    try expect(!skipped.patchNotApplied);
+    try expectEqual(null, skipped.patch);
+    try expectEqualStrings("Add e on topic\nChange a on main\nAdd o\nAdd a\n", try summaries(s, "work"));
+    try expectEqualStrings("ours\n", try s.read("work/a.txt"));
+
+    // Nothing waits: there is no patch to skip.
+    _ = try s.expectFailure(.@"Git.Skip", repo, {});
+}
+
+test "a git am resolved to the branch's side is not applied either, and a skip fails once a change was added" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try patchesOfTopic(s);
+
+    // With three-way merges the first patch conflicts; taken as main has it, none of its changes
+    // are in the index, which reads as a patch that didn't apply.
+    try s.gitFails("work", &.{ "am", "--quiet", "--3way", topic_patches[0], topic_patches[1] });
+    try expect(!(try s.status(repo)).patchNotApplied);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
+    const resolved = try s.status(repo);
+    try expectEqual(.am, resolved.operation.?);
+    try expect(resolved.patchNotApplied);
+    try expectEqualStrings("Change a on topic", resolved.patch.?);
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+
+    // A change added to the index makes it differ from HEAD: a skip would drop it, so it fails
+    // and runs nothing, and the change is still added.
+    try s.write("work/o.txt", "the user's\n");
+    _ = try s.git("work", &.{ "add", "--", "o.txt" });
+    try expect(!(try s.status(repo)).patchNotApplied);
+    const before = try amSnapshot(s);
+    const refused = try s.expectFailure(.@"Git.Skip", repo, {});
+    try expect(std.mem.find(u8, refused, "would drop it") != null);
+    try expectEqualStrings(before, try amSnapshot(s));
+    try expectEqualStrings("M  o.txt\n", try s.git("work", &.{ "status", "--porcelain", "--untracked-files=no" }));
+
+    // Taken out of the index, and kept in the working tree, the patch is skipped, and the next is
+    // applied; the edit stays.
+    _ = try s.git("work", &.{ "restore", "--staged", "--", "o.txt" });
+    try s.call(.@"Git.Skip", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings("Add e on topic\nChange a on main\nAdd o\nAdd a\n", try summaries(s, "work"));
+    try expectEqualStrings("the user's\n", try s.read("work/o.txt"));
+}
+
+test "a patch skipped whose next one doesn't apply either stops there, and the status names it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try patchesOfTopic(s);
+    // The first patch twice: the second time it doesn't apply either.
+    try s.gitFails("work", &.{ "am", "--quiet", topic_patches[0], topic_patches[0] });
+    try expectEqualStrings("1", std.mem.trimEnd(u8, try s.read("work/.git/rebase-apply/next"), "\n"));
+    _ = try s.expectFailure(.@"Git.Skip", repo, {});
+    const next = try s.status(repo);
+    try expectEqual(.am, next.operation.?);
+    try expect(next.patchNotApplied);
+    try expectEqualStrings("Change a on topic", next.patch.?);
+    try expectEqualStrings("2", std.mem.trimEnd(u8, try s.read("work/.git/rebase-apply/next"), "\n"));
+    try s.call(.@"Git.Skip", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+}
+
+test "continuing a rebase that applies patches still skips a commit that brings nothing" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try patchesOfTopic(s);
+    // A rebase by the apply backend of topic onto main: the change of `a.txt` conflicts.
+    _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+    try s.gitFails("work", &.{ "-c", "rebase.backend=apply", "rebase", "--quiet", "main" });
+    try expect(try s.exists("work/.git/rebase-apply"));
+    try expect(!try s.exists("work/.git/rebase-apply/applying"));
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
+    const stopped = try s.status(repo);
+    try expectEqual(.rebase, stopped.operation.?);
+    try expect(!stopped.patchNotApplied);
+    try s.call(.@"Git.Continue", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings("Add e on topic\nChange a on main\nAdd o\nAdd a\n", try summaries(s, "work"));
 }
 
 test "a squash merge's message left from outside with nothing to commit waits as a merge until continued or given up" {

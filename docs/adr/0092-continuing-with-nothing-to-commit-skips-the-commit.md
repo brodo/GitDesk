@@ -14,6 +14,9 @@ for a commit that brings nothing, and the conflicts dialog offers continuing and
   operation's command with `--skip`: the commit is left out, and what is left of the operation
   goes on, or it is over. Otherwise it runs `--continue`, which fails with git's words while a
   file is conflicted.
+- **A `git am` is not skipped by continuing.** Where the patch it stopped at is not applied,
+  `Git.Continue` fails and runs nothing, and the patch is skipped by an action of its own
+  ([ADR 0177](0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)).
 - **A rebase by the sequencer, a merge, and commits left after one committed by hand are
   continued** with `--continue` as they are. The rebase drops the commit itself; a merge commit
   may bring no change; and nothing has stopped when only the sequencer's list is left

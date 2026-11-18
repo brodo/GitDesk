@@ -684,6 +684,7 @@ pub const App = struct {
                 .hasRemote = s.remote,
                 .operation = s.operation,
                 .editing = s.editing,
+                .patchNotApplied = s.patchNotApplied,
                 .conflictedFiles = @intCast(s.conflicts.len),
                 .statusUnread = app.status_unread,
                 .worktrees = app.knownWorktrees(),

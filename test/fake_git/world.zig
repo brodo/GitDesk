@@ -177,6 +177,7 @@ pub const World = struct {
     pub const chance = commands_file.chance;
     pub const conflicts = commands_file.conflicts;
     pub const stopAt = commands_file.stopAt;
+    pub const stopNotApplied = commands_file.stopNotApplied;
     pub const popConflicts = commands_file.popConflicts;
     pub const stop = commands_file.stop;
     pub const rebaseOnto = commands_file.rebaseOnto;
@@ -864,8 +865,9 @@ pub const World = struct {
         }
         const fresh = try world.status(problems.arena, theirs);
         const converged = .{
-            "branch",    "branches", "changes", "stash",  "stashFiles",  "operation", "editing",
-            "conflicts", "resolved", "ahead",   "behind", "lastFetched",
+            "branch",  "branches",        "changes", "stash",     "stashFiles", "operation",
+            "editing", "patchNotApplied", "patch",   "conflicts", "resolved",   "ahead",
+            "behind",  "lastFetched",
         };
         inline for (converged) |field| {
             if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(
@@ -878,8 +880,44 @@ pub const World = struct {
         // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
         if (shown.modelOf(.ConflictsDialog)) |dialog| try checkResolvedRows(dialog, fresh, problems);
         if (shown.top().view == .ConflictsDialog) try checkContinueAtEdit(shown, fresh, problems);
+        try checkPatchNotApplied(shown, fresh, problems);
     }
 };
+
+/// While the repository, whose status is `status`, is a `git am` stopped at a patch that is not
+/// applied, and only then: the banner says so, the conflicts dialog offers to skip the patch, by
+/// the button its model words, and has no button to continue, and continuing is withheld for that
+/// reason, in the app core's words
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+fn checkPatchNotApplied(shown: *const Rt.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
+    const not_applied = status.patchNotApplied;
+    const not = if (not_applied) "not " else "";
+    const a = problems.arena;
+    for (shown.stack) |*open| if (open.modelOf(.ChangesView)) |changes| if (changes.banner) |banner| {
+        const says = eql(banner.text, gitdesk_app.texts.patchNotApplied(a, status.patch));
+        if (says != not_applied)
+            try problems.add("the patch is {s}applied, and the banner says {s}", .{ not, banner.text });
+    };
+    if (shown.top().view != .ConflictsDialog) return;
+    const dialog = shown.top().modelOf(.ConflictsDialog).?;
+    if ((dialog.skipButton != null) != not_applied or (not_applied and dialog.continueButton != null))
+        try problems.add("the patch is {s}applied, and the dialog's buttons are skip {?s}, continue {?s}", .{
+            not, dialog.skipButton, dialog.continueButton,
+        });
+    const skips = std.mem.findScalar(M.Action, shown.actions, .@"operation.skip") != null;
+    if (skips != not_applied)
+        try problems.add("the patch is {s}applied, and skipping it is offered: {}", .{ not, skips });
+    const held: ?Rt.Withheld = for (shown.withheld) |entry| {
+        if (entry.action == .@"operation.continue") break entry;
+    } else null;
+    const patch_reason = M.reasonOf(.canContinue, .patchNotApplied);
+    const for_patch = if (held) |entry| uim.typed.eql(entry.reason, patch_reason) else false;
+    if (for_patch != not_applied)
+        try problems.add("the patch is {s}applied, and continuing is withheld for it: {}", .{ not, for_patch });
+    const words = gitdesk_app.texts.continueWithheld(a, .patchNotApplied, 0);
+    if (for_patch and !eql(held.?.why, words))
+        try problems.add("continuing is withheld for the patch not applied, and says {s}", .{held.?.why});
+}
 
 /// Continuing is withheld for the changes at an `edit` stop, in the app core's words, while the
 /// repository, whose status is `status`, is a rebase stopped at an `edit` step with a change in the
@@ -972,11 +1010,14 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
         try problems.add("the conflicts dialog has {d} conflicted rows, and {d} files are", .{
             conflicts.len, status.conflicts.len,
         });
-    if (dialog.resolved.len != status.resolved.len)
+    // At a patch that is not applied the dialog has no rows: it says what the patch is
+    // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    const resolved: []const []const u8 = if (status.patchNotApplied) &.{} else status.resolved;
+    if (dialog.resolved.len != resolved.len)
         return problems.add("the conflicts dialog has {d} resolved rows, and git holds {d} files resolved", .{
-            dialog.resolved.len, status.resolved.len,
+            dialog.resolved.len, resolved.len,
         });
-    for (dialog.resolved, status.resolved) |row, path| {
+    for (dialog.resolved, resolved) |row, path| {
         if (!eql(row.path, path)) try problems.add("a resolved row is {s}, and git holds {s}", .{ row.path, path });
         if (!eql(row.resolution, "Resolved"))
             try problems.add("the resolved row {s} says {s}", .{ row.path, row.resolution });

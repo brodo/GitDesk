@@ -968,6 +968,93 @@ test "a git am that stopped is worded as applying patches, its sides as a cherry
     try expectEqualStrings("Abort applying patches", confirmation.title);
 }
 
+test "a git am stopped at a patch that is not applied says so, withholds continuing, and skips the patch" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const not_applied: journey.Over = .{
+        .operation = .am,
+        .patchNotApplied = true,
+        .patch = "Change a on topic",
+        .changes = &.{},
+        .resolved = &.{"app.js"},
+    };
+    j.notify(.{ .status = j.status(not_applied) });
+    const banner = (try j.top()).view_model.ChangesView.banner.?;
+    try expectEqual(.am, banner.operation);
+    try expectEqualStrings(
+        "The patch \u{201c}Change a on topic\u{201d} is not applied: skip it, or abort applying patches",
+        banner.text,
+    );
+    j.send(.@"conflicts.view", {});
+    const model = (try j.top()).view_model.ConflictsDialog;
+    try expectEqualStrings("Patch not applied", model.title);
+    try expectEqualStrings(
+        "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
+            "or each conflict was resolved to main's side.",
+        model.summary,
+    );
+    // No rows: neither a conflicted file nor one resolved.
+    try expectEqual(0, model.conflicts.?.len);
+    try expectEqual(0, model.resolved.len);
+    try expectEqualStrings("Skip Patch", model.skipButton.?);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expectEqual(null, model.continueButton);
+    try expect(try j.can(.@"operation.skip"));
+    try expect(try j.can(.@"operation.abort"));
+    try expect(!try j.can(.@"operation.continue"));
+    const held = (try j.withheld(.@"operation.continue")).?;
+    try expectEqual(journey.M.reasonOf(.canContinue, .patchNotApplied), held.reason);
+    try expectEqualStrings("None of the patch's changes are applied: skip it instead", held.why);
+    j.send(.@"operation.continue", {});
+    try j.expectRejected(.not_available);
+    try expectEqual(0, j.unresolved());
+
+    // Skipped, the next patch doesn't apply either: the dialog says so of it.
+    j.send(.@"operation.skip", {});
+    var next = not_applied;
+    next.patch = "Add e on topic";
+    try j.failWith(.@"Op.SkipPatch", .{ .name = .@"Git.Failed", .cause = "Patch failed at 0002" }, j.status(next));
+    try j.expectSteps(&.{ .@"Git.Skip", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try expectEqualStrings(
+        "None of the changes of \u{201c}Add e on topic\u{201d} are in main: they don't apply to its files, " ++
+            "or each conflict was resolved to main's side.",
+        (try j.top()).view_model.ConflictsDialog.summary,
+    );
+
+    // Skipped again, the `git am` is over.
+    j.send(.@"operation.skip", {});
+    try j.finishWith(.@"Op.SkipPatch", j.status(.{ .changes = &.{} }));
+    try j.expectSteps(&.{ .@"Git.Skip", .@"Git.Status" });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, j.state().repo.operation);
+    try expectEqual(null, (try j.top()).view_model.ChangesView.banner);
+}
+
+test "a patch not applied whose subject can't be read is the current patch, and a conflict offers no skip" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .operation = .am, .patchNotApplied = true, .changes = &.{} }) });
+    try expectEqualStrings(
+        "The current patch is not applied: skip it, or abort applying patches",
+        (try j.top()).view_model.ChangesView.banner.?.text,
+    );
+    j.send(.@"conflicts.view", {});
+    try expectEqualStrings(
+        "None of the changes of the current patch are in main: they don't apply to its files, " ++
+            "or each conflict was resolved to main's side.",
+        (try j.top()).view_model.ConflictsDialog.summary,
+    );
+    // A `git am` at a conflict offers no skip, and has no such button.
+    const conflicted = j.status(.{ .operation = .am, .patch = "Change a", .conflicts = journey.app_js_conflicted });
+    j.notify(.{ .status = conflicted });
+    try expect(!try j.can(.@"operation.skip"));
+    try expectEqual(null, (try j.top()).view_model.ConflictsDialog.skipButton);
+    j.send(.@"operation.skip", {});
+    try j.expectRejected(.not_available);
+}
+
 test "the summary says it is required once it was touched, and not after a commit empties it" {
     const j = try Journey.start(.{});
     defer j.destroy();

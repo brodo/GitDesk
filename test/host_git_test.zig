@@ -753,6 +753,91 @@ test "a git am that stops in a terminal is named applying patches, and is contin
     try expectEqualStrings("Change a on topic", continued.status.commits[0].summary);
 }
 
+test "a git am stopped in a terminal at a patch that doesn't apply says so, withholds continuing, and skips the patch" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    try s.commitFile("work", "e.txt", "e\n", "Add e on topic");
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.gitFails("work", &.{
+        "am", "--quiet", "../patches/0001-Change-a-on-topic.patch", "../patches/0002-Add-e-on-topic.patch",
+    });
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    const added = try c.addRepository(repo);
+    try expect(added.status.patchNotApplied);
+    try expectEqualStrings(
+        "The patch \u{201c}Change a on topic\u{201d} is not applied: skip it, or abort applying patches",
+        added.view_model.ChangesView.banner.?.text,
+    );
+
+    const dialog = try c.send(.@"conflicts.view", {});
+    const model = dialog.view_model.ConflictsDialog;
+    try expectEqualStrings("Patch not applied", model.title);
+    try expectEqualStrings(
+        "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
+            "or each conflict was resolved to main's side.",
+        model.summary,
+    );
+    try expectEqual(0, model.conflicts.?.len);
+    try expectEqualStrings("Skip Patch", model.skipButton.?);
+    try expectEqual(null, model.continueButton);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expect(dialog.can(.@"operation.skip"));
+    try expect(!dialog.can(.@"operation.continue"));
+    const held = dialog.withheldOf(.@"operation.continue").?;
+    try expectEqual(M.reasonOf(.canContinue, .patchNotApplied), held.reason);
+    try expectEqualStrings("None of the patch's changes are applied: skip it instead", held.why);
+
+    // Skipped, the next patch is applied, and nothing waits.
+    const skipped = try c.send(.@"operation.skip", {});
+    try expectEqual(null, skipped.failed);
+    try expectEqual(.ChangesView, skipped.view);
+    try expectEqual(null, skipped.status.operation);
+    try expect(!skipped.status.patchNotApplied);
+    try expectEqualStrings("Add e on topic", skipped.status.commits[0].summary);
+    try expectEqualStrings("Change a on main", skipped.status.commits[1].summary);
+}
+
+test "a patch whose conflict is resolved to the branch's side in the dialog is not applied, and is skipped" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~1" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.gitFails("work", &.{ "am", "--quiet", "--3way", "../patches/0001-Change-a-on-topic.patch" });
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    _ = try c.addRepository(repo);
+    _ = try c.send(.@"conflicts.view", {});
+    const resolved = try c.send(.@"conflict.useOurs", .{ .path = "a.txt" });
+    try expect(resolved.status.patchNotApplied);
+    const model = resolved.view_model.ConflictsDialog;
+    try expectEqualStrings("Patch not applied", model.title);
+    // The file resolved has no row: the dialog says what the patch is.
+    try expectEqual(0, model.resolved.len);
+    try expect(!resolved.can(.@"operation.continue"));
+    const skipped = try c.send(.@"operation.skip", {});
+    try expectEqual(null, skipped.failed);
+    try expectEqual(null, skipped.status.operation);
+    try expectEqualStrings("Change a on main", skipped.status.commits[0].summary);
+}
+
 test "a rebase stopped to edit in a terminal says what it waits for, and is continued once nothing is changed" {
     const s = try Sandbox.create();
     defer s.destroy();

@@ -35,7 +35,8 @@ pub const machine: uim.Machine = .{
     },
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
-    // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts;
+    // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts, or a
+    // patch that is not applied (ADR 0177);
     // `Git.TooOld`: the git the settings name is older than the oldest GitDesk runs with
     // (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
     .core_errors = &.{
@@ -98,7 +99,9 @@ pub const machine: uim.Machine = .{
             .state(.@"repo.conflictedFiles"),
             .state(.@"repo.editing"),
             .state(.@"repo.hasChanges"),
+            .state(.@"repo.patchNotApplied"),
         }, .why = t.ContinueWithheld },
+        .{ .name = .patchNotApplied, .reads = &.{.state(.@"repo.patchNotApplied")} },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
         .{ .name = .noRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
@@ -915,6 +918,8 @@ pub const machine: uim.Machine = .{
                     .when = .operationInProgress,
                 },
                 .{ .name = .@"operation.continue", .do = .to(.@"Op.ContinueOperation"), .when = .canContinue },
+                // A patch a `git am` stopped at that is not applied is left out (ADR 0177).
+                .{ .name = .@"operation.skip", .do = .to(.@"Op.SkipPatch"), .when = .patchNotApplied },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -1597,6 +1602,17 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
+        // Leave out the patch a `git am` stopped at, which is not applied: the next one is applied,
+        // or stops, or the `git am` is over
+        // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+        .{
+            .name = .@"Op.SkipPatch",
+            .effects = &.{ .@"Git.Skip", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+            .then = .home,
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .keeps = Kept,
+            .subject = true,
+        },
         // Abort the merge/rebase/cherry-pick/revert, or give up the conflicts a command left: the
         // index and the files it changed go back to the last commit.
         .{
@@ -1884,6 +1900,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.StashPop" },
         .{ .name = .@"Git.ResolveFile", .request = t.ResolveConflictRequest },
         .{ .name = .@"Git.Continue" },
+        .{ .name = .@"Git.Skip" },
         .{ .name = .@"Git.Abort" },
         // ---- branches, and a commit checked out without one ----
         .{ .name = .@"Git.Branch", .request = t.CreateBranchRequest },
@@ -2154,7 +2171,9 @@ pub const conditions = struct {
 
     /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted; a rebase
     /// stopped at an `edit` step, once the working tree has no change
-    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md);
+    /// a `git am`, once the patch it stopped at is applied
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
     /// Each way it fails is a reason, which the app core words
     /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
     pub fn canContinue(
@@ -2162,12 +2181,19 @@ pub const conditions = struct {
         conflictedFiles: u32,
         editing: bool,
         changes: bool,
+        notApplied: bool,
     ) uim.Holds(t.ContinueWithheld) {
         const waiting = operation orelse return .{ .no = .nothingWaits };
         if (waiting == .conflictsLeft) return .{ .no = .conflictsLeft };
         if (conflictedFiles != 0) return .{ .no = .conflicted };
         if (editing and changes) return .{ .no = .changesAtEditStop };
+        if (notApplied) return .{ .no = .patchNotApplied };
         return .yes;
+    }
+
+    /// A `git am` waits at a patch that is not applied: skipping it is offered.
+    pub fn patchNotApplied(notApplied: bool) bool {
+        return notApplied;
     }
 
     pub fn welcomePending(welcomeCompleted: bool) bool {

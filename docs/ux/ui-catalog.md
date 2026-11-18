@@ -730,6 +730,13 @@ the model section 7.4 names.
     for, in the app core's words: "Commit or discard your changes to continue the rebase",
     "Resolve 2 conflicted files first", "Nothing waits to be continued"
     ([ADR 0178](../adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md))
+  - A `git am` stopped at a patch that is not applied, one that didn't apply or whose conflicts
+    were all resolved to the branch's side: title "Patch not applied", the summary "None of the
+    changes of “Change a on topic” are in main: they don't apply to its files, or each conflict
+    was resolved to main's side." ("of the current patch" where its subject can't be read), no
+    rows, *Skip Patch* (`operation.skip`) in place of continuing, which is withheld with "None of
+    the patch's changes are applied: skip it instead", and *Abort Applying Patches*
+    ([ADR 0177](../adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md))
   - Each row says what each side did to the file, "Modified on main, deleted on the merged
     branch", and words the choice of a side by it: "Use the modified file from {side}", "Use the
     added file from {side}", "Delete the file, as {side} did". A side is named by the operation:
@@ -880,7 +887,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - `CherryPickDialog`: `branch.new.open`
 - `ConflictsDialog`: `conflict.useOurs`, `conflict.useTheirs`, `conflict.undo`,
   `conflict.openInEditor`, `conflict.openDefault`, `conflict.reveal`, `conflict.openCommandLine`,
-  `operation.abort`, `operation.continue`
+  `operation.abort`, `operation.continue`, `operation.skip`
 - `AppSettingsDialog`: `notifications.grantPermission`, `git.config.edit`
 - `AboutDialog`†: `about.checkForUpdates`
 - `ErrorDialog`†: `error.openInTerminal`
@@ -897,7 +904,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   - Text: Same, for rebase, cherry-pick or revert, and "… to continue applying patches" for a
     `git am`; "1 conflicted file left" for conflicts a command left that is over, such as a
     stash pop; "The rebase stopped so that you can change a commit. Commit or discard your
-    changes, then continue." for a rebase stopped at an `edit` step
+    changes, then continue." for a rebase stopped at an `edit` step; "The patch “Change a on
+    topic” is not applied: skip it, or abort applying patches" for a `git am` stopped at a patch
+    that is not applied, "The current patch is not applied: …" where its subject can't be read
   - Actions: `conflicts.view`
 - `SuccessBanner`
   - Text: "✓ Successfully merged **main** into **feature-x**", plus a close ✕. Variants for rebase,
@@ -1022,7 +1031,7 @@ conventions on top of it:
 * **Live state** is the type `State` of `types.zig`:
   * `app.{welcomeCompleted, hasRepositories}`
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
-    canUndoCommit, hasStash, operation, editing, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
+    canUndoCommit, hasStash, operation, editing, patchNotApplied, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasRemote}`
   * `selection.{file, diffOf, diffCanExpand, diffSelectable, commitIsHead, commitPushed, commitHasTag,
     commitRewritable, worktreeRemovable}`
