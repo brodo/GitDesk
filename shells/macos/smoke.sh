@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs GitDesk through its first session without a person: the onboarding, the blank slate's
-# buttons, adding a
+# buttons and the clone dialog one opens, adding a
 # repository, including all files and none, the filter of the changed files by a text and by an
 # option, the diff of a changed file with a line wider than
 # the view, the hint of a long summary, and a commit with a description of two lines; then a
@@ -14,14 +14,17 @@
 # with another in the history, its tabs, a commit of the comparison, the strategies of the merge,
 # and the merge; then one that turns a confirmation off with its box "Do not show this message
 # again" and on again in the settings, which also change what a branch switch does, and one that
-# finds the settings kept; then one that creates a repository from File › New Repository… with a
+# finds the settings kept; then one that opens File › Clone Repository… and cancels it, finds the
+# Repository menu's items of the repository open and copies its name and path (onto the user's
+# clipboard), and creates a repository from File › New Repository… with a
 # .gitignore and a license and
 # removes it, its folder moved to the Trash (which leaves one folder gitdesk-smoke-trash-<random>
 # in the Trash of the user per run); then one with the repository settings: publishing without a
 # remote, the URL of the remote, the ignored files and a local identity, read-only while the global
 # config is picked; then one that deletes one
 # of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
-# the cherry-pick dialog offers, and reordering commits and leaving it; then a
+# the cherry-pick dialog offers, reordering commits and leaving it, and amend mode entered and
+# left; then a
 # session with the menu bar's shortcuts,
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
@@ -70,10 +73,16 @@ snapshot $tmp/1-welcome.png
 click welcome.finish
 wait blank.addLocal
 expect blank.create New Repository
+expect blank.clone Clone Repository
 wait blank.settings
 wait blank.about
 wait blank.quit
 snapshot $tmp/1a-blank.png
+click blank.clone
+expect dialog.title Clone a Repository
+wait field:source
+click dialog.cancel
+gone dialog.title
 click blank.addLocal
 wait field:path
 expect dialog.title Add Local Repository
@@ -470,6 +479,8 @@ expect section:git Git
 expect section:prompts Prompts
 expect section:confirmations Show a confirmation dialog before
 expect field:name Ada Lovelace
+# The button that opens git's global config in the editor, which is not clicked.
+expect settings.editGitConfig Edit your global Git config file
 expect field:discardingChanges Discarding changes
 state field:discardingChanges off
 state field:removingRepositories on
@@ -520,6 +531,24 @@ grep -Eq '"branchSwitchBehavior": ?"ask"' "$tmp/state/state.json"
 trash="gitdesk-smoke-trash-$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
+# File › Clone Repository… opens its dialog. The Repository menu has the items of the repository
+# open: those that copy its name and path are chosen, those that open it elsewhere are not.
+menubartitle menubar.repository.clone.open Clone Repository
+menubar menubar.repository.clone.open
+expect dialog.title Clone a Repository
+click dialog.cancel
+gone dialog.title
+menubartitle menubar.repository.openInTerminal Open in Terminal
+menubartitle menubar.repository.showInFinder Show in Finder
+menubartitle menubar.repository.openInEditor Open in Editor
+menubartitle menubar.repository.copyName Copy Repository Name
+menubartitle menubar.repository.copyPath Copy Repository Path
+menubar menubar.repository.copyPath
+sleep 300
+run test "\$(pbpaste)" = $tmp/repo
+menubar menubar.repository.copyName
+sleep 300
+run test "\$(pbpaste)" = repo
 menubartitle menubar.repository.create.open New Repository
 key cmd+n
 expect dialog.title Create a New Repository
@@ -610,7 +639,8 @@ git remote remove origin
 
 # ---- a commit with two tags ----
 # Its menu deletes one of them; the Branch menu words the update from the default branch. The
-# cherry-pick dialog offers a new branch, and reordering leads back to the history.
+# cherry-pick dialog offers a new branch, reordering leads back to the history, and amend mode is
+# entered from the commit's menu and left.
 # HEAD is the merge of the comparison: a commit over it can be reordered.
 git commit -q --allow-empty -m "Over the merge"
 git tag v0.1
@@ -644,11 +674,22 @@ gone dialog.title
 rightclick commit:$head
 pick menu.reorder
 wait reorder.cancel
-expect reorder.cancel History
+expect reorder.cancel Cancel Reordering
 snapshot $tmp/14i-reorder.png
 click reorder.cancel
 wait history.count
-click tab.changes
+# Amending the last commit: the form says what it amends, and amend mode is left.
+rightclick commit:$head
+pick menu.amend
+expect commit.amending Amending: Over the merge
+expect amend.stop Cancel Amend
+expect commit.submit Amend last commit
+expect commit.summary Over the merge
+snapshot $tmp/14j-amend.png
+click amend.stop
+gone amend.stop
+gone commit.amending
+expect commit.submit Commit
 wait changes.filesLabel
 quit
 SCRIPT

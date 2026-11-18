@@ -728,6 +728,11 @@ pub const World = struct {
             try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, given });
         try checkTimes(shown, app.st(), app.now, problems);
         try checkRepositoryName(app, shown, problems);
+        // The commit form says it amends while amend mode is on, and only then.
+        if (shown.view_model == .ChangesView and (shown.view_model.ChangesView.amending != null) != app.amending)
+            try problems.add("amend mode is {}, and the commit form says {?s}", .{
+                app.amending, shown.view_model.ChangesView.amending,
+            });
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;

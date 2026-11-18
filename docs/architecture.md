@@ -665,10 +665,8 @@ messages. GitDesk's part of it:
   `StartErrorView`, while every other git effect fails (ADR 0162). One varied session in eight
   starts in one, and a change from outside begins one where none is on and ends the one that is.
   With no working tree shown, as after a start that failed, a change from outside installs or
-  updates git, and a start tried again opens: the simulator keeps a change only with the
-  notification it brings, so it notifies the status of the first repository on disk, which the
-  core, with none open, leaves. A status read that fails for one counts as one the core couldn't
-  make.
+  updates git, and a start tried again opens: no watcher runs, so the change notifies the core of
+  nothing (ADR 0170). A status read that fails for one counts as one the core couldn't make.
 - **Changes from outside**, by the seed of their step, the way a terminal `git` would make
   them: a file is edited or an edit taken back, someone
   pushes a commit to the remote's branch, the last commit is written again, a branch is made or
@@ -896,7 +894,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   (no changes, no file selected, a binary file, a diff too long, no lines changed, the changes
   of the selection loading). The shell
   shows the rows where `lines` is not `NULL`, and `gd_DiffArea_text` of the tag, which is empty
-  for the rows; the commit button's title is the view model's `commitButton`.
+  for the rows; the commit button's title is the view model's `commitButton`. In amend mode the
+  form shows the model's `amending` over its fields, with a button that sends `amend.stop`.
 - **Words** ([ADR 0058](adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
@@ -904,7 +903,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   file that are the app's own, the diff settings, and the controls that open a dialog. The menus
   Repository and Branch of the menu bar are the app's, and so are their names and items
   (`GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_merge_into_current_branch_ellipsis`,
-  …), as are File › New Repository… and the items of a commit's menu
+  `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, the
+  buttons that leave amend mode and reordering, and the items of a commit's menu
   ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)), the titles of the sections of the
   settings, the help of the mark of a merge commit, and that of the button that ends a
   comparison. A case of an enum or a union has its text
@@ -912,7 +912,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   diff's gutter: what it says and what a click on it does
   ([ADR 0141](adr/0141-the-gutter-words-its-menu-and-its-marks.md)). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
-  commit just made, the banner of an operation that waits ("Resolve 2 conflicted files to
+  commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an operation that waits ("Resolve 2 conflicted files to
   continue the merge"), the item of a file's menu that ignores its extension ("Ignore All *.txt
   Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
   items of the menu under it, which each main view's model carries
@@ -967,7 +967,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   The shell keeps the words of its platform: the
   app, File, Edit, View, Window and Help menus by their names and their standard items (the
   Window menu's Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its
-  search), Finder and the default program in the file menu, the standard buttons
+  search), Finder and the default program in the file menu, Finder in the Repository menu and
+  "Settings…" on the blank slate, the standard buttons
   (OK, Cancel, Choose…) and its alerts when the core can't start or stops. It also says that a
   view is not built yet, with the name of its id. An effect that failed it reports with an error
   of the machine and what the platform said, and writes no sentence of its own.
@@ -977,14 +978,18 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it where there
   is one: a field that is empty and untouched is quiet, and has none (ADR 0101).
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
-  Finder, the default program, the editor for plain text or Terminal (`External.Open`), and
+  Finder, the default program, the editor for plain text or Terminal (`External.Open`), git's
+  global config in that editor, from where git run with the `HOME` and `XDG_CONFIG_HOME` the
+  bridge passes keeps it (`~/.gitconfig`, or `git/config` under the XDG config folder where
+  only that one is there; ADR 0040 leaves the place to the shell), and
   resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the
   effect it was handed
   ([ADR 0161](adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). It fails one with
   `gd_fail`, under both too, and `Path.Missing` where
   the path is not there, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
   failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
-  fails every other effect, and a case of `External.Open` it doesn't run, at once with
+  fails every other effect, and a case of `External.Open` it doesn't run (`help`, `chooser`), at
+  once with
   `Shell.Unsupported` and no cause.
 - **Becoming active.** The shell sends `app.activated` when the app becomes active and the
   event lists the action.

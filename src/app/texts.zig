@@ -28,6 +28,11 @@ pub fn lastCommit(a: Allocator, summary: []const u8) []const u8 {
     return must(a.print("Committed: {s}", .{summary}));
 }
 
+/// What amend mode amends: the last commit, by its summary while the status lists it.
+pub fn amendingCommit(a: Allocator, summary: ?[]const u8) []const u8 {
+    return must(a.print("Amending: {s}", .{summary orelse return "Amending the last commit"}));
+}
+
 /// The item of a changed file's menu that ignores every file of its
 /// `extension`, which holds its dot.
 pub fn ignoreExtension(a: Allocator, extension: []const u8) []const u8 {
@@ -1019,6 +1024,8 @@ test "the labels of the changes view" {
     const a = arena.allocator();
     try std.testing.expectEqualStrings("Branch: main", branchLabel(a, "main"));
     try std.testing.expectEqualStrings("Committed: Fix it", lastCommit(a, "Fix it"));
+    try std.testing.expectEqualStrings("Amending: Fix it", amendingCommit(a, "Fix it"));
+    try std.testing.expectEqualStrings("Amending the last commit", amendingCommit(a, null));
     try std.testing.expectEqualStrings("Ignore All *.txt Files (Add to .gitignore)", ignoreExtension(a, ".txt"));
 }
 

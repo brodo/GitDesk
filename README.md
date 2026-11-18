@@ -146,8 +146,8 @@ further along than the shell.
   the onboarding, the blank slate, the changes view with the filter and its options and the file
   list, the diff as a
   virtualized list whose gutter includes and discards lines and hunks, and the commit form with
-  its hints, the history with its commits, reordering commits as a mode with the way back to the
-  history, the details, files and
+  its hints and amend mode, which it says it is in and can leave, the history with its commits,
+  reordering commits as a mode that can be cancelled, cloning a repository, the details, files and
   diff of a commit and the menus of a commit and of its files, the stashed changes, the worktrees
   with switching, adding and removing, a comparison of branches with a merge from it, the settings, a
   confirmation's box that turns its prompt off, the settings of a repository, a file
@@ -155,7 +155,9 @@ further along than the shell.
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
   repository open, which opens the list of repositories, the branches, the remote's button with
   when the repository was last fetched and its menu, and the diff settings, a menu bar with the
-  menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, the
+  menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, with
+  the Repository menu's items that copy the name and path of the repository open and open it in
+  an editor, a terminal or the Finder, the
   state of a blocking operation with its progress, and the calls that run beside the user, which can be cancelled. One file
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells

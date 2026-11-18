@@ -230,10 +230,13 @@ below them.
   real mouse, showing a worktree in the Finder, the popups and radio buttons of the forms
   with a real mouse, *Update from {default}* and its shortcut, a `Folder.Trash` that fails,
   and the
-  shortcut ⌘⌫ of Remove…, which takes the key from a text field. No tooltip was seen on
-  hover.
+  shortcut ⌘⌫ of Remove…, which takes the key from a text field. Nor were the Repository menu's
+  items that open the repository in the editor, in Terminal and in the Finder, and the settings'
+  button that opens git's global config: their effects reach outside the app; nor the shortcuts
+  ⇧⌘O, ⌃`, ⇧⌘F and ⇧⌘A on a real keyboard. No tooltip was seen on hover.
 - [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one
-  blocking call that can be cancelled is a clone, which no view of the shell starts.
+  blocking call that can be cancelled is a clone, which the smoke test doesn't run: it opens the
+  clone dialog and cancels it.
 - [ ] **The look on screen is not checked.** The PNGs of the smoke test come from
   `cacheDisplay`, which draws no glass
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
@@ -266,11 +269,7 @@ below them.
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 53, and
-  of its 144 actions a control sends 115. Nothing sends:
-  - `amend.stop`: amend mode ends only with the amend commit, and `ChangesModel` has no word
-    for the mode or for leaving it
-  - `repository.clone.open`: `CloneRepositoryDialog` is drawn and nothing opens it, neither the
-    menu bar nor the blank slate, which offers it: the core has no text for the item or the button
+  of its 144 actions a control sends 123. Nothing sends:
   - `commitOptions.open` and `commitOptions.toggle`: `CommitOptionsMenu` is not drawn and its
     model says nothing of what is on, so no commit bypasses hooks, signs off or is empty.
     Decided, not built: the menu's model and what the commit form says of it
@@ -279,26 +278,25 @@ below them.
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the
     menu's items (copying, expanding the whole file), and the rows of a diff can't be selected
-  - `repository.openInEditor`, `showInFinder`, `openInTerminal`, `openWith`, `copyName` and
-    `copyPath`; `openWith` needs the `chooser` of `External.Open`, which the shell fails
+  - `repository.openWith`: it needs the `chooser` of `External.Open`, which the shell fails
+    (ADR 0175, not built)
   - `repository.alias.create`: only `RepositoryContextMenu` has it, which is not drawn.
     Decided, not built: items of the Repository menu that edit and remove the alias
     ([ADR 0172](docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md))
   - `conflict.undo`: a file whose side was taken has no row left in `ConflictsModel` to undo
     from. Decided, not built: the dialog lists the files resolved
     ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md))
-  - `help.open` and `git.config.edit`: the shell opens no URL and not git's config
+  - `help.open`: its request names a `HelpTopic` and no place (ADR 0040), and no place of
+    GitDesk's help is decided: no page, no URL, no folder of the logs; nor has a topic a text for
+    an item of the Help menu. The shell fails the request as `Shell.Unsupported`
   - `app.cli.install` and `notifications.grantPermission`, whose effects the shell fails as
     `Shell.Unsupported`. Decided, not built: a shell says what it can do, and the core offers
     nothing it can't
     ([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md))
   - `reorder.drag`: the model of `ReorderMode` is a `ViewModel` and holds no commits to drag
 - [ ] **Drawn, and something is dropped.**
-  - `ReorderMode`'s button back to the history is worded "History" (`GD_TEXT_history`): the
-    core has no text for leaving the mode
   - `about.checkForUpdates` is offered and always ends in `ErrorDialog`: the shell fails
     `Updates.Check` (ADR 0175, not built)
-  - `NoRepositoriesView` draws five of its six actions: cloning has no text
   - a notice is not shown by the menus, the popovers, `WelcomeConfigureGit`,
     `NoRepositoriesView`, `StartErrorView`, `ErrorDialog` and `AboutDialog`
   - `BranchItem.isDefault` and `published` are not shown in the list of branches: a menu item
@@ -312,9 +310,11 @@ below them.
   ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
   The field of a comparison accepts a typed branch
   only if the list has it. The editor is the default program for plain text and the terminal
-  Terminal.app, by the shell's choice. The word "Close" is the shell's. The blank slate's
-  "Settings…" and a conflicted file's "Reveal in Finder" and "Open with Default Program" are the
-  platform's words, as the menus have them
+  Terminal.app, by the shell's choice. Where git's global config is, which the settings' button
+  opens, the shell works out as git does from `HOME` and `XDG_CONFIG_HOME`; a file that isn't
+  there yet fails as `Path.Missing`. The word "Close" is the shell's. The blank slate's
+  "Settings…", the Repository menu's "Show in Finder" and a conflicted file's "Reveal in Finder"
+  and "Open with Default Program" are the platform's words, as the menus have them
   ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
 
 ## UI machine library (`uim/`)
@@ -410,20 +410,6 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   event of it had it: the changes listed under `ChangesFilterPopover` stay as they were while an
   option is toggled there, until the popover closes. The popover's model carries whether an option
   is on for the button under it (ADR 0153), and nothing more of the view.
-- [ ] **A world answers `fail` for an error no effect ends with**
-  ([ADR 0170](docs/adr/0170-an-exploration-records-every-change-from-outside-and-asks-a-world-only-for-what-it-uses.md),
-  not built). A machine with
-  `error_data` needs the hook `fail` in every world of the simulator, also where each error that
-  carries data is a core error the simulator never fails an effect with: GitDesk's worlds
-  (`test/gitdesk_world.zig`, `test/gitdesk_machine_test.zig`) return null for `Git.TooOld`
-  ([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
-- [ ] **A change from outside without a notification is not a step** (ADR 0170, not built). The
-  simulator
-  records `disturb` only when it returns a notification, and a change it made that returned null
-  is not made again on a replay, which then parts from the session. Git updated while no working
-  tree is shown has no notification of its own: the fake notifies the status of the first
-  repository on disk, which the core, with none open, leaves (`gitUpdated` in
-  `test/fake_git/outside.zig`).
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

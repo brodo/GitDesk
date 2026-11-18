@@ -1,8 +1,8 @@
 // `ChangesView`: the filter of the changed files, the files it shows with what the next commit
-// includes, the diff of the selected file and the commit form. Everything shown is of the last
-// event, which the screen keeps and reads as the C structs it holds; a click or a keystroke sends
-// an action and changes nothing here. Which files show is the core's: the screen lists those of
-// the model.
+// includes, the diff of the selected file and the commit form, with what amend mode amends and
+// the button that leaves it. Everything shown is of the last event, which the screen keeps and
+// reads as the C structs it holds; a click or a keystroke sends an action and changes nothing
+// here. Which files show is the core's: the screen lists those of the model.
 
 import AppKit
 import CGitDesk
@@ -40,6 +40,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The hints of the form's fields, such as a summary longer than git's habit.
     private let formHint = label(size: NSFont.smallSystemFontSize)
     private let commit: ActionButton
+    /// What amend mode amends, over the form, and the button that leaves the mode.
+    private let amending = NSTextField(labelWithString: "")
+    private let cancelAmend: ActionButton
+    private let amendRow: NSStackView
     private let lastCommit = NSTextField(labelWithString: "")
     private let undo: ActionButton
     private let lastRow: NSStackView
@@ -74,6 +78,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         conflicts.stands = GD_ACTION_conflicts_view
         lastRow = row([lastCommit, undo], spacing: 8)
+        cancelAmend = ActionButton(GD_TEXT_cancel_amend, identifier: "amend.stop") { core.send(gd_send_amend_stop) }
+        cancelAmend.stands = GD_ACTION_amend_stop
+        amendRow = row([amending, cancelAmend], spacing: 8)
         noticePill = GlassPanel(notice, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 16))
         diff = DiffPane(core: core)
         view = NSView()
@@ -83,11 +90,15 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.table.delegate = self
         files.contextMenu = { [weak self] row in self?.openMenu(row) }
         lastCommit.setAccessibilityIdentifier("commit.last")
-        lastCommit.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        lastCommit.textColor = .secondaryLabelColor
-        lastCommit.lineBreakMode = .byTruncatingTail
-        lastCommit.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        lastCommit.setContentHuggingPriority(.init(1), for: .horizontal)
+        amending.setAccessibilityIdentifier("commit.amending")
+        for text in [lastCommit, amending] {
+            text.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            text.textColor = .secondaryLabelColor
+            text.lineBreakMode = .byTruncatingTail
+            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            text.setContentHuggingPriority(.init(1), for: .horizontal)
+        }
+        amendRow.isHidden = true
         notice.textColor = .systemRed
         notice.setAccessibilityIdentifier("changes.notice")
         banner.setAccessibilityIdentifier("changes.banner")
@@ -117,8 +128,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commit.tintProminence = .primary
         commit.controlSize = .large
         commit.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-        undo.bezelStyle = .glass
-        undo.controlSize = .small
+        for button in [undo, cancelAmend] {
+            button.bezelStyle = .glass
+            button.controlSize = .small
+        }
         conflicts.controlSize = .small
         formHint.textColor = .secondaryLabelColor
         formHint.setAccessibilityIdentifier("commit.hint")
@@ -141,7 +154,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let filterBar = row([filter, filterOptions], spacing: 6)
         filterBar.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         filter.setContentHuggingPriority(.init(1), for: .horizontal)
-        let formBox = column([summary.field, details.view, formError, formHint, commit, lastRow], spacing: 8)
+        let formBox = column([amendRow, summary.field, details.view, formError, formHint, commit, lastRow],
+                             spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
         }
@@ -246,6 +260,12 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         commit.title = text(model.commitButton)
         commit.enable(shown)
+        let amends = optional(model.has_amending, model.amending)
+        amending.stringValue = amends ?? ""
+        amending.isHidden = amends == nil
+        cancelAmend.enable(shown)
+        cancelAmend.isHidden = !shown.can(GD_ACTION_amend_stop)
+        amendRow.isHidden = amends == nil && cancelAmend.isHidden
         let last = optional(model.has_lastCommit, model.lastCommit)
         lastCommit.stringValue = last ?? ""
         lastCommit.isHidden = last == nil

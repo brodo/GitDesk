@@ -212,6 +212,16 @@ enum FormFields {
         return Row(view: text, render: { _, _ in })
     }
 
+    /// A button of a form that is no field: it sends `action`, enabled while offered.
+    static func button(_ title: String, identifier: String, action: gd_action_id,
+                       send: @escaping () -> Void) -> Row {
+        let button = ActionButton(title, identifier: identifier, run: send)
+        button.stands = action
+        button.controlSize = .small
+        let view = row([button, NSView()])
+        return Row(view: view, render: { shown, _ in button.enable(shown) })
+    }
+
     /// The rows of the fields of `form`, in the order of its fields type.
     static func of(_ form: gd_form_id, core: Core) -> [Row] {
         switch form {
@@ -314,8 +324,8 @@ enum FormFields {
         case GD_FORM_AppSettingsDialog:
             let f = Form(id: form, core: core, label: gd_AppSettingsDialog_label, error: gd_AppSettingsDialog_error,
                          hint: gd_AppSettingsDialog_hint, fields: gd_form_AppSettingsDialog)
-            // The identity of git's global config, a box per prompt, and what a branch switch does
-            // with the changes.
+            // The identity of git's global config with the button that opens the file, a box per
+            // prompt, and what a branch switch does with the changes.
             let prompts = [
                 f.flag("removingRepositories", GD_AppSettingsDialog_removingRepositories,
                        has: \.has_removingRepositories, value: \.removingRepositories,
@@ -348,6 +358,8 @@ enum FormFields {
                            edit: gd_edit_AppSettingsDialog_name),
                     f.text("email", GD_AppSettingsDialog_email, has: \.has_email, value: \.email,
                            edit: gd_edit_AppSettingsDialog_email),
+                    button(GD_TEXT_edit_git_config, identifier: "settings.editGitConfig",
+                           action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
                 ], spacing: 12),
                 divider(),
                 heading(GD_TEXT_settings_prompts, identifier: "section:prompts"),

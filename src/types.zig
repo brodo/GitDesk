@@ -1124,6 +1124,9 @@ pub const ChangesModel = struct {
     diff: DiffArea,
     /// The title of the commit button: what a click commits, and where to.
     commitButton: []const u8,
+    /// What the commit form amends while amend mode is on, in words: "Amending: Fix it"; null
+    /// otherwise. `amend.stop` is offered meanwhile, and its control is worded `cancel_amend`.
+    amending: ?[]const u8 = null,
     /// The commit just made, while it can be undone, in words: "Committed: Fix it".
     lastCommit: ?[]const u8 = null,
     banner: ?Banner = null,

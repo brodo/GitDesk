@@ -60,8 +60,13 @@ pub const current_branch_help = "Switch to another branch, or create one";
 pub const remote_menu_help = "More actions of the remote";
 pub const diff_settings_help = "Change how diffs are shown";
 
-// The changes view: undoing the commit just made (`commit.undo`).
+// The changes view: undoing the commit just made (`commit.undo`), and leaving amend mode
+// (`amend.stop`), which the model words as `ChangesModel.amending`.
 pub const undo = "Undo";
+pub const cancel_amend = "Cancel Amend";
+
+// Reordering commits: leaving the mode for the history (`reorder.cancel`).
+pub const cancel_reordering = "Cancel Reordering";
 
 // The menus of the menu bar that are the app's (docs/adr/0098-the-app-names-its-own-menus.md).
 // The app menu, File, Edit, View, Window and Help are the platform's.
@@ -69,8 +74,10 @@ pub const repository_menu = "Repository";
 pub const branch_menu = "Branch";
 
 // Items of the menus that open a dialog.
-// File › New Repository… (`repository.create.open`).
+// File › New Repository… and Clone Repository… (`repository.create.open`, `repository.clone.open`),
+// and the blank slate's buttons.
 pub const new_repository_ellipsis = "New Repository\u{2026}";
+pub const clone_repository_ellipsis = "Clone Repository\u{2026}";
 pub const new_branch_ellipsis = "New Branch\u{2026}";
 pub const discard_all_changes_ellipsis = "Discard All Changes\u{2026}";
 // Branch › … (`branch.rename.open`, `branch.delete.open`), and the menu of a branch.
@@ -112,6 +119,11 @@ pub const fetch = "Fetch";
 pub const stash_all_changes = "Stash All Changes";
 pub const compare_to_branch = "Compare to Branch";
 pub const copy_branch_name = "Copy Branch Name";
+// Repository › … for the repository open (`repository.openInEditor`, `repository.openInTerminal`,
+// `repository.copyName`, `repository.copyPath`), with `open_in_editor` and `open_in_terminal`; the
+// item that shows its folder names the platform's file manager (`repository.showInFinder`).
+pub const copy_repository_name = "Copy Repository Name";
+pub const copy_repository_path = "Copy Repository Path";
 // View › … (`repositoryList.open`, `stash.show`).
 pub const show_repository_list = "Show Repository List";
 pub const show_stashed_changes = "Show Stashed Changes";

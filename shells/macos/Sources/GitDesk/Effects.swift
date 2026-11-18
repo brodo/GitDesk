@@ -46,18 +46,34 @@ enum Effects {
         }
     }
 
+    /// The global config file of git, where git, run with this shell's `HOME` and
+    /// `XDG_CONFIG_HOME` (`Core.create`), writes it: `~/.gitconfig`, or the one under the XDG
+    /// config folder where only that one is there.
+    private static func gitConfig() -> String? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let home = environment["HOME"], !home.isEmpty else { return nil }
+        let classic = (home as NSString).appendingPathComponent(".gitconfig")
+        let base = environment["XDG_CONFIG_HOME"].flatMap { $0.isEmpty ? nil : $0 }
+            ?? (home as NSString).appendingPathComponent(".config")
+        let xdg = ((base as NSString).appendingPathComponent("git") as NSString).appendingPathComponent("config")
+        let files = FileManager.default
+        return !files.fileExists(atPath: classic) && files.fileExists(atPath: xdg) ? xdg : classic
+    }
+
     /// Opens what `request` names, and calls `done` on the main thread with why it couldn't, or nil.
-    /// The case its tag names holds the path; the others are NULL.
+    /// The case its tag names holds the path; the others are NULL. Git's global config is opened
+    /// in the editor, from where git keeps it. A help topic is not opened: no place of the help
+    /// is known.
     private static func open(_ request: gd_OpenRequest, _ done: @escaping (Failure?) -> Void) {
-        let named: UnsafePointer<CChar>? = switch request.tag {
-        case GD_OpenRequest_fileManager: request.fileManager
-        case GD_OpenRequest_defaultProgram: request.defaultProgram
-        case GD_OpenRequest_editor: request.editor
-        case GD_OpenRequest_terminal: request.terminal
+        let named: String? = switch request.tag {
+        case GD_OpenRequest_fileManager: request.fileManager.map { text($0) }
+        case GD_OpenRequest_defaultProgram: request.defaultProgram.map { text($0) }
+        case GD_OpenRequest_editor: request.editor.map { text($0) }
+        case GD_OpenRequest_terminal: request.terminal.map { text($0) }
+        case GD_OpenRequest_gitConfig: gitConfig()
         default: nil
         }
-        guard let named else { return done(Failure(error: GD_ERROR_Shell_Unsupported)) }
-        let path = text(named)
+        guard let path = named else { return done(Failure(error: GD_ERROR_Shell_Unsupported)) }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
             return done(Failure(error: GD_ERROR_Path_Missing))
@@ -73,7 +89,7 @@ enum Effects {
             done(nil)
         case GD_OpenRequest_defaultProgram:
             done(workspace.open(url) ? nil : refused)
-        case GD_OpenRequest_editor:
+        case GD_OpenRequest_editor, GD_OpenRequest_gitConfig:
             guard let editor = workspace.urlForApplication(toOpen: .plainText) else { return done(refused) }
             open(url, with: editor, done)
         case GD_OpenRequest_terminal:

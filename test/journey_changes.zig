@@ -945,6 +945,9 @@ test "amending starts with the message of the last commit" {
     try expectEqual(0, j.unresolved()); // entering amend mode needs no request
     var model = (try j.shown()).view_model.ChangesView;
     try expectEqualStrings("Amend last commit", model.commitButton);
+    // The form says what it amends, and amend mode can be left.
+    try expectEqualStrings("Amending: Add notes", model.amending.?);
+    try expect(try j.can(.@"amend.stop"));
     try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
 
     j.edit(.{ .CommitMessageForm = .{ .description = "With the notes." } });
@@ -956,6 +959,8 @@ test "amending starts with the message of the last commit" {
     try j.finishWith(.@"Op.AmendCommit", j.status(.{ .ahead = 1, .changes = &.{}, .commits = &.{head} }));
     model = (try j.shown()).view_model.ChangesView;
     try expect(!j.state().repo.amending and !j.state().repo.canUndoCommit);
+    try expectEqual(null, model.amending);
+    try expect(!try j.can(.@"amend.stop"));
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
 }
 
@@ -969,8 +974,13 @@ test "amending a pushed commit warns first, and can be left" {
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{.ChangesView});
     try expect(j.state().repo.amending);
+    try expect((try j.shown()).view_model.ChangesView.amending != null);
     j.send(.@"amend.stop", {});
     try expect(!j.state().repo.amending);
+    // Left, the form says nothing of amending, and the commit button commits again.
+    const model = (try j.shown()).view_model.ChangesView;
+    try expectEqual(null, model.amending);
+    try expect(!std.mem.eql(u8, "Amend last commit", model.commitButton));
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?);
 }
 

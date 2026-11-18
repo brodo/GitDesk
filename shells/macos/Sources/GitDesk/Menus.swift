@@ -327,6 +327,8 @@ enum MainMenu {
                           gd_send_repository_create_open, key: "n"))
         file.addItem(item(GD_TEXT_add_local_repository_ellipsis, GD_ACTION_repository_addLocal_open,
                           gd_send_repository_addLocal_open, key: "o"))
+        file.addItem(item(GD_TEXT_clone_repository_ellipsis, GD_ACTION_repository_clone_open,
+                          gd_send_repository_clone_open, key: "o", modifiers: shifted))
 
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
@@ -357,6 +359,20 @@ enum MainMenu {
                                 modifiers: shifted))
         repository.addItem(item(GD_TEXT_remove_ellipsis, GD_ACTION_repository_remove_open,
                                 gd_send_repository_remove_open, key: "\u{8}"))
+        repository.addItem(.separator())
+        // The repository open: copying its name and path, and opening its folder elsewhere, in the
+        // platform's words for the Finder (ADR 0098).
+        repository.addItem(item(GD_TEXT_copy_repository_name, GD_ACTION_repository_copyName,
+                                gd_send_repository_copyName))
+        repository.addItem(item(GD_TEXT_copy_repository_path, GD_ACTION_repository_copyPath,
+                                gd_send_repository_copyPath))
+        repository.addItem(.separator())
+        repository.addItem(item(GD_TEXT_open_in_terminal, GD_ACTION_repository_openInTerminal,
+                                gd_send_repository_openInTerminal, key: "`", modifiers: .control))
+        repository.addItem(item("Show in Finder", GD_ACTION_repository_showInFinder,
+                                gd_send_repository_showInFinder, key: "f", modifiers: shifted))
+        repository.addItem(item(GD_TEXT_open_in_editor, GD_ACTION_repository_openInEditor,
+                                gd_send_repository_openInEditor, key: "a", modifiers: shifted))
         repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_new_worktree_ellipsis, GD_ACTION_worktree_new_open,
                                 gd_send_worktree_new_open))

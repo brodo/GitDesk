@@ -106,9 +106,9 @@ final class WelcomeScreen: Screen {
     }
 }
 
-/// `NoRepositoriesView`: the blank slate. Adding a repository from the disk and creating one, and
-/// under them the settings, the about dialog and quitting, each enabled while offered. The
-/// settings are named as the platform names them (ADR 0098). Cloning has no word of the core.
+/// `NoRepositoriesView`: the blank slate. Creating a repository, cloning one and adding one from
+/// the disk, and under them the settings, the about dialog and quitting, each enabled while
+/// offered. The settings are named as the platform names them (ADR 0098).
 final class NoRepositoriesScreen: Screen {
     let view: NSView
     private let buttons: [ActionButton]
@@ -123,7 +123,11 @@ final class NoRepositoriesScreen: Screen {
             core.send(gd_send_repository_create_open)
         }
         create.stands = GD_ACTION_repository_create_open
-        for button in [create, add] { button.controlSize = .large }
+        let clone = ActionButton(GD_TEXT_clone_repository_ellipsis, identifier: "blank.clone") {
+            core.send(gd_send_repository_clone_open)
+        }
+        clone.stands = GD_ACTION_repository_clone_open
+        for button in [create, clone, add] { button.controlSize = .large }
         let settings = ActionButton("Settings…", identifier: "blank.settings") {
             core.send(gd_send_app_settings_open)
         }
@@ -136,15 +140,15 @@ final class NoRepositoriesScreen: Screen {
             button.bezelStyle = .accessoryBarAction
             button.controlSize = .small
         }
-        buttons = [add, create, settings, about, quit]
+        buttons = [add, create, clone, settings, about, quit]
         let stack = column([
             intro(symbol: "folder.badge.plus", title: GD_TEXT_no_repositories_title,
                   explanation: GD_TEXT_no_repositories_explanation),
-            row([create, add]),
+            row([create, clone, add]),
             row([settings, about, quit], spacing: 4),
         ], spacing: 24)
         stack.alignment = .centerX
-        view = centered(stack, width: 400)
+        view = centered(stack, width: 520)
     }
 
     func render(_ shown: Shown) {
@@ -184,19 +188,18 @@ final class StartErrorScreen: Screen {
     }
 }
 
-/// `ReorderMode`: its notice, and the way back to the history. Its model holds no commits, so
-/// nothing here is dragged; the core has no word for leaving the mode, and the button names
-/// where it leads.
+/// `ReorderMode`: its notice, and the button that leaves the mode for the history. Its model holds
+/// no commits, so nothing here is dragged.
 final class ReorderScreen: Screen {
     let view: NSView
     private let notice = label()
     private let back: ActionButton
 
     init(core: Core) {
-        back = ActionButton(GD_TEXT_history, identifier: "reorder.cancel") { core.send(gd_send_reorder_cancel) }
+        back = ActionButton(GD_TEXT_cancel_reordering, identifier: "reorder.cancel") {
+            core.send(gd_send_reorder_cancel)
+        }
         back.stands = GD_ACTION_reorder_cancel
-        back.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: nil)
-        back.imagePosition = .imageLeading
         back.controlSize = .large
         back.keyEquivalent = "\u{1b}"
         notice.textColor = .systemRed
