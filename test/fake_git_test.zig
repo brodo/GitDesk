@@ -430,6 +430,37 @@ test "a discard of some lines of a file leaves it a change, and of the last one 
     try f.fails(.@"Git.Apply", none);
 }
 
+test "another git's lock of the index fails what writes it, and a folder that is no repository fails all" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/a.txt", "a, changed\n");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
+
+    try s.write("work/.git/index.lock", "");
+    f.repo.locked = true;
+    _ = try s.expectFailure(.@"Git.Add", repo, .{ .paths = &.{"a.txt"} });
+    try f.fails(.@"Git.Add", .{ .paths = &.{"a.txt"} });
+    _ = try s.expectFailure(.@"Git.StashPush", repo, {});
+    try f.fails(.@"Git.StashPush", {});
+    // A status reads on beside the lock, and finds the change where it was.
+    for ([_]t.Status{ try s.status(repo), try f.call(.@"Git.Status", .{ .repository = f.path }) }) |read| {
+        try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, read.changes);
+        try expect(!read.stash);
+    }
+
+    try s.remove("work/.git");
+    f.repo.away = .not_repository;
+    _ = try s.expectFailure(.@"Git.Status", null, .{ .repository = repo });
+    try f.fails(.@"Git.Status", .{ .repository = f.path });
+    _ = try s.expectFailure(.@"Git.Log", repo, .{ .from = "HEAD", .offset = 0, .limit = 1 });
+    try f.fails(.@"Git.Log", .{ .from = f.head(0), .offset = 0, .limit = 1 });
+}
+
 test "the worktree that is open is not removed" {
     const s = try Sandbox.create();
     defer s.destroy();

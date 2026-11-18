@@ -153,6 +153,10 @@ pub const Repo = struct {
     read_at: ?u64 = 0,
     /// `disturb` changed it since a run of `Folder.Watch` on it last started `ReadChanges`.
     changed_outside: bool = false,
+    /// Another git holds its index: what writes the index fails on `index.lock`.
+    locked: bool = false,
+    /// Its folder is gone, or is no repository: every command in it fails.
+    away: ?Away = null,
     /// When it was last fetched, as git keeps it in the time `FETCH_HEAD` was written: seconds
     /// since 1970-01-01 00:00 UTC; null for never. A fetch and a pull write it, in the app or
     /// outside it; a clone and a push don't.
@@ -197,6 +201,30 @@ const LeftFolder = struct {
     what: Leftover,
 };
 
+/// Why the remote fails each command that reaches it, while it does.
+const RemoteTrouble = enum {
+    /// Its host is not found.
+    unreachable_host,
+    /// It refuses who asks.
+    refuses,
+};
+
+/// Why every git command fails, while it does.
+const GitTrouble = enum {
+    /// There is no git where the app runs it.
+    missing,
+    /// The git there is too old for what the executors ask of it.
+    too_old,
+};
+
+/// Why every command in a repository's folder fails, while it does.
+const Away = enum {
+    /// The folder is gone.
+    gone,
+    /// The folder is there, and is no repository.
+    not_repository,
+};
+
 /// The fake git, with the app core it is checked against.
 pub const World = struct {
     /// Holds the repositories; freed with the world.
@@ -211,6 +239,13 @@ pub const World = struct {
     /// The working trees whose last status read failed: the core can't tell them from one whose
     /// folder is gone.
     unreadable: std.ArrayList([]const u8) = .empty,
+    /// The causes that make the effects they touch fail each time, until `disturb` ends them
+    /// (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md); those of one
+    /// repository it holds itself.
+    remote_trouble: ?RemoteTrouble = null,
+    git_trouble: ?GitTrouble = null,
+    /// The disk is full: what writes fails, and leaves what it did.
+    disk_full: bool = false,
     /// The saved state: the repositories GitDesk knows, the current one, the names it shows
     /// some under and how it shows a diff.
     known: std.ArrayList([]const u8) = .empty,
@@ -437,10 +472,40 @@ pub const World = struct {
         }
         // The repository's own name and email, and what it ignores.
         if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
+        // Now and then a cause that lasts is on from the start.
+        if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
         if (one(r, 3)) {
             repo.ignored = "*.log\n";
             repo.head_ignored = repo.ignored;
             repo.commits.items[repo.commits.items.len - 1].files = &committed_ignoring;
+        }
+    }
+
+    /// How many causes that last there are, which `toggleCause` numbers.
+    const causes = 8;
+
+    /// Where no cause that lasts is on, the one numbered `which` begins, the repository's of
+    /// `repo`; where one is, it ends, and the folder that was gone comes back.
+    fn toggleCause(world: *World, repo: *Repo, which: u8) void {
+        const on = world.remote_trouble != null or world.git_trouble != null or world.disk_full or
+            repo.locked or repo.away != null;
+        if (on) {
+            world.remote_trouble = null;
+            world.git_trouble = null;
+            world.disk_full = false;
+            repo.locked = false;
+            repo.away = null;
+            return;
+        }
+        switch (which) {
+            0 => world.remote_trouble = .unreachable_host,
+            1 => world.remote_trouble = .refuses,
+            2 => repo.locked = true,
+            3 => world.disk_full = true,
+            4 => world.git_trouble = .missing,
+            5 => world.git_trouble = .too_old,
+            6 => repo.away = .not_repository,
+            else => repo.away = .gone,
         }
     }
 
@@ -867,6 +932,10 @@ pub const World = struct {
     pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
         const request = @field(job.request.effect.?, @tagName(effect));
         world.changing(effect, job.request.subject);
+        if (try world.lasting(a, effect, request, job.request.subject, job)) |cause| {
+            if (effect == .@"Git.Status") try world.unread(request.repository);
+            return job.fail(.@"Git.Failed", cause);
+        }
         const ran = world.run(a, effect, request, job.request.subject);
         try world.settleSubject(job.request.subject);
         return ran catch |e| return switch (e) {
@@ -874,6 +943,77 @@ pub const World = struct {
             error.Rejected => job.fail(.@"Git.PushRejected", "the remote has newer commits"),
             else => |other| other,
         };
+    }
+
+    /// Why `effect` with `request` fails, as git words it, where a cause that lasts touches it: null
+    /// where none does. A write the full disk fails leaves what it did, as one the simulator fails
+    /// does (`leaveWork`), by the seed, where it is the effect of the simulator's `job`.
+    fn lasting(
+        world: *World,
+        a: Allocator,
+        comptime effect: M.Effect,
+        request: M.RequestOf(effect),
+        subject: ?M.Subject,
+        job: ?*S.Job,
+    ) !?[]const u8 {
+        const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
+        const name = @tagName(effect);
+        const of_git = comptime std.mem.startsWith(u8, name, "Git.");
+        if (of_git) if (world.git_trouble) |trouble| return switch (trouble) {
+            .missing => "git was not found at /usr/bin/git",
+            .too_old => "error: unknown option `end-of-options'",
+        };
+        // The repository the effect runs in: the subject's, or the one a status reads.
+        const in: ?*Repo = if (effect == .@"Git.Status") world.find(request.repository) else repo;
+        const in_folder = of_git or comptime std.mem.startsWith(u8, name, "File.");
+        if (in_folder) if (in) |r| if (r.away) |away| {
+            if (away == .gone) return try a.print("git could not be started in {s}: it doesn't exist", .{r.path});
+            if (of_git) return "fatal: not a git repository (or any of the parent directories): .git";
+        };
+        const reaches_remote = switch (effect) {
+            .@"Git.Fetch", .@"Git.Pull", .@"Git.Push", .@"Git.Clone" => true,
+            .@"Git.BranchDelete" => request.deleteRemote and repo != null and
+                has(repo.?.published.items, request.branch),
+            else => false,
+        };
+        if (reaches_remote) if (world.remote_trouble) |trouble| {
+            const url = if (effect == .@"Git.Clone") request.source else if (repo) |r| r.url else "";
+            return switch (trouble) {
+                .unreachable_host => try a.print("fatal: unable to access '{s}/': Could not resolve host", .{url}),
+                .refuses => try a.print(
+                    "remote: Permission denied.\nfatal: unable to access '{s}/': The requested URL returned error: 403",
+                    .{url},
+                ),
+            };
+        };
+        const writes_index = switch (effect) {
+            .@"Git.Add", .@"Git.ResetIndex", .@"Git.Apply", .@"Git.Commit", .@"Git.ResetHard" => true,
+            .@"Git.ResetMixed", .@"Git.RestoreFile", .@"Git.Switch", .@"Git.CheckoutDetached" => true,
+            .@"Git.Merge", .@"Git.Rebase", .@"Git.CherryPick", .@"Git.Revert", .@"Git.Pull" => true,
+            .@"Git.StashPush", .@"Git.StashPop", .@"Git.ResolveFile", .@"Git.Continue", .@"Git.Abort" => true,
+            .@"Git.Reorder", .@"Git.Squash", .@"Git.BranchDelete" => true,
+            else => false,
+        };
+        if (writes_index) if (repo) |r| if (r.locked)
+            return try a.print("fatal: Unable to create '{s}/.git/index.lock': File exists.", .{r.path});
+        const writes = switch (effect) {
+            .@"State.Read", .@"Git.Identity", .@"Git.RepositorySettings" => false,
+            .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => false,
+            .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash" => false,
+            .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,
+            else => true,
+        };
+        if (writes and world.disk_full) {
+            var hasher: std.hash.Wyhash = .init(world.seed);
+            hasher.update(name);
+            hasher.update(std.mem.asBytes(&world.version));
+            var prng: std.Random.DefaultPrng = .init(hasher.final());
+            const cause = "No space left on device";
+            const failure: S.Rt.OpError = .{ .name = .@"Git.Failed", .cause = cause };
+            if (job) |j| try world.leaveWork(a, effect, j, failure, prng.random());
+            return cause;
+        }
+        return null;
     }
 
     /// What the effect `job` waits for left, which the simulator fails with `failure` or whose call
@@ -2277,6 +2417,10 @@ pub const World = struct {
         path: []const u8,
         request: M.RequestOf(effect),
     ) Error!M.ResultOf(effect) {
+        if (try world.lasting(a, effect, request, .{ .repository = path }, null)) |cause| {
+            world.cause = cause;
+            return error.Failed;
+        }
         const ran = world.run(a, effect, request, .{ .repository = path });
         try world.settleSubject(.{ .repository = path });
         return ran;
@@ -2348,7 +2492,7 @@ pub const World = struct {
         const repo = world.shownRepo() orelse return null;
         const w_ = world.w();
         const resting = repo.operation == null and repo.conflicts.items.len == 0;
-        switch (random.uintLessThan(u8, 15)) {
+        switch (random.uintLessThan(u8, 16)) {
             // A file is edited, or an edit taken back.
             0, 1 => if (resting) {
                 const path = files[random.uintLessThan(usize, files.len)];
@@ -2419,12 +2563,14 @@ pub const World = struct {
                 try publish(w_, repo, repo.branch);
             },
             // A branch of its own, which the remote doesn't have yet.
-            else => if (repo.conflicts.items.len == 0) {
+            14 => if (repo.conflicts.items.len == 0) {
                 world.made_outside += 1;
                 const name = try w_.print("topic-{d}", .{world.made_outside});
                 try repo.branches.append(w_, name);
                 repo.branch = name;
             },
+            // A cause that lasts begins, or the one there is ends.
+            else => world.toggleCause(repo, random.uintLessThan(u8, causes)),
         }
         repo.changed_outside = true;
         try world.settle(repo);

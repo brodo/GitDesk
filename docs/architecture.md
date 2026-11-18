@@ -585,6 +585,16 @@ messages. GitDesk's part of it:
   files; the repository's own config got its name and not its email; a branch deletion deleted
   the remote's branch and kept the local one. The saved state is written whole or not at all,
   as the store renames it into place, and a read leaves nothing.
+- **Causes that last.** The world has states in which the effects they touch fail, each time,
+  with git's words, until `disturb` ends them (ADR 0159): the remote's host is not found, or the
+  remote refuses who asks, and a fetch, a pull, a push, a clone and a deletion of a branch of
+  the remote fail; another git holds the index of the repository shown, and what writes the
+  index fails on `index.lock` while a status reads on; the repository's folder is gone, or is no
+  repository, and every command in it fails; the disk is full, and what writes fails and leaves
+  what it did, as a failure the simulator draws does, by the seed; git is not there, or is too
+  old, and every git effect fails. One varied session in eight starts in one, and a change from
+  outside begins one where none is on and ends the one that is. A status read that fails for
+  one counts as one the core couldn't make.
 - **Changes from outside**, by the seed of their step, the way a terminal `git` would make
   them: a file is edited or an edit taken back, someone
   pushes to the remote, the last commit is written again, a branch is made or checked out, the
