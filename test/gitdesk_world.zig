@@ -575,13 +575,24 @@ pub const World = struct {
             1 => try world.stopSomewhere(repo, r),
             else => {},
         }
-        // A remote that is not called `origin`.
-        if (one(r, 4)) if (linkNamed(repo.git, "origin")) |link| {
-            link.name = "upstream";
-            for (repo.git.upstreams.items) |*up| if (eql(up.remote, "origin")) {
-                up.remote = "upstream";
-            };
-        };
+        // A remote that is not called `origin`, or a second one: `upstream`, the repository it was
+        // forked from, whose `main` has a commit `origin`'s lacks, and which `main` now and then
+        // tracks.
+        if (one(r, 4)) {
+            if (linkNamed(repo.git, "origin")) |link| {
+                link.name = "upstream";
+                for (repo.git.upstreams.items) |*up| if (eql(up.remote, "origin")) {
+                    up.remote = "upstream";
+                };
+            }
+        } else if (repo.git.remotes.items.len != 0 and one(r, 4)) {
+            const url = "https://example.com/grace/demo.git";
+            const forked = try world.makeRemote(url);
+            try setRef(a, &forked.branches, "main", refIn(repo.git.branches.items, "main").?);
+            try world.pushedElsewhere(.{ .remote = forked, .branch = "main" }, "Commit upstream", r);
+            try world.fetchFrom(repo, try world.linkFor(repo, "upstream", url));
+            if (one(r, 2)) try world.setUpstream(repo, "main", "upstream", "main");
+        }
         // The repository was left with a linked worktree open, which may be gone since.
         switch (r.uintLessThan(u8, 6)) {
             0 => if (repo.worktrees.items.len != 0)
@@ -3100,6 +3111,14 @@ pub const World = struct {
         var c = world.headCommit(repo).?;
         for (0..steps) |_| c = world.commitOf(c.parents[0]).?;
         return c.sha;
+    }
+
+    /// `repo` has the remote `name` at `url`, where the world holds an empty repository, and
+    /// publishes `branch` there, as `git remote add` and `git push --set-upstream` do.
+    pub fn publishTo(world: *World, repo: *Repo, name: []const u8, url: []const u8, branch: []const u8) !void {
+        try world.published(repo, name, url, branch);
+        // A push keeps no HEAD of the remote.
+        linkNamed(repo.git, name).?.head = null;
     }
 
     /// A branch `name` of `repo` at HEAD.

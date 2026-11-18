@@ -567,6 +567,49 @@ test "worktrees share commits, branches and the stash, and a branch another has 
     try f.fails(.@"Git.Switch", .{ .branch = "topic" });
 }
 
+test "a branch's upstream names its remote, which fetch and push use, and origin removed leaves the other" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "up.git" });
+    _ = try s.git("work", &.{ "remote", "add", "origin", try s.path("origin.git") });
+    _ = try s.git("work", &.{ "remote", "add", "upstream", try s.path("up.git") });
+    _ = try s.git("work", &.{ "push", "--quiet", "--set-upstream", "upstream", "main" });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try f.world.publishTo(f.repo, "upstream", "/fake/up.git", "main");
+
+    try s.write("work/b.txt", "b\n");
+    _ = try s.commit(repo, message("Add b"), &.{"b.txt"});
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try std.testing.expectEqualStrings("upstream", st.remoteName.?);
+        try expectEqual(1, st.ahead);
+        try std.testing.expectEqualStrings("main", st.published[0]);
+    }
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .plain });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .plain });
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main" });
+    try f.call(.@"Git.Fetch", .{ .branch = "main" });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try expectEqual(0, st.ahead);
+        try expect(st.commits[0].pushed);
+    }
+    // origin has none of it.
+    try std.testing.expectEqualStrings("", try s.git("", &.{ "ls-remote", "--heads", try s.path("origin.git") }));
+
+    try s.call(.@"Git.RemoveRemote", repo, {});
+    try f.call(.@"Git.RemoveRemote", {});
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try expect(st.remote);
+        try std.testing.expectEqualStrings("upstream", st.remoteName.?);
+    }
+}
+
 test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes none" {
     const s = try Sandbox.create();
     defer s.destroy();

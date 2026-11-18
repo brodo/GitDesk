@@ -99,12 +99,12 @@ below them.
 - [ ] **The fake git is held against git** (decided, built in part). It is held
   against git by random sequences (`test/fake_git_random_test.zig`), refuses what git refuses,
   leaves what a failure did, fails for causes that last, and keeps git's graph, which its
-  worktrees share; it is still to have any number of remotes and a remote that changes by
+  worktrees share, with any number of remotes; it is still to have a remote that changes by
   itself, be in more states and be a folder: steps 5 to 8 of
   [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`). The random test names
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the
-  diff of a change has lines of the fake's own. Beside them, a repository has one remote.
+  diff of a change has lines of the fake's own.
 - [ ] **A squash merge of a branch the current one has** commits what the index holds with no
   message, which git refuses (`Git.Merge`, `src/exec/integrate.zig`): `git merge --squash`
   writes no `SQUASH_MSG` when there is nothing to merge, and the executor commits whenever the

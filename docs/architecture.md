@@ -555,7 +555,8 @@ messages. GitDesk's part of it:
   pages with a tag `v1.0`, the welcome finished and an identity in git's config. The others change
   it by the seed: the welcome is pending, git knows no identity, GitDesk knows no repository or
   has none current, or knows one whose folder is gone, which may be the current one,
-  the repository has no remote, is on a published or an unpublished branch or on a detached
+  the repository has no remote, one not called `origin`, or a second, `upstream`, that it was
+  forked from and `main` may track, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
   a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick or revert that waits with a
   conflicted file, or a conflicted file a stash pop left, with the stash kept; the repository
