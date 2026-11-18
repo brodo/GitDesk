@@ -63,7 +63,11 @@ below them.
   through `uim.Host` with the fake git on threads yet. What such a session promises, how its
   failure is reproduced and what a world's `execute` may read are proposed in
   [docs/adr/proposed](docs/adr/proposed/a-random-session-runs-through-the-host-with-the-world-on-its-threads.md),
-  which waits for the user.
+  which waits for the user. Under `-Dsanitize-thread` the thread sanitizer reports no data race
+  in the library's tests of the host and its sources, nor in the core's tests of the host with
+  the real executors, the C ABI, the watcher on nightwatch and the replay, each run several
+  times; but those tests follow a few fixed courses, and the sanitizer sees only the
+  interleavings a run takes. Random sessions through the host would show it more of them.
 - [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).

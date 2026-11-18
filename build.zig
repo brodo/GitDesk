@@ -6,9 +6,11 @@ const uim_build = @import("uim");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    // The thread sanitizer, on the library, the machine, the app core and the journeys: the seeds
-    // of the exploration run each on a thread of its own.
-    const sanitize_thread = b.option(bool, "sanitize-thread", "Build the app core and its journeys with TSan");
+    // The thread sanitizer, on the library, the machine, the app core, the journeys, the core with
+    // its executors and their tests, and nightwatch, which inherits it from the core: the seeds of
+    // the exploration run each on a thread of its own, and a host runs its executors and its
+    // sources on threads.
+    const sanitize_thread = b.option(bool, "sanitize-thread", "Build the core and its tests with TSan");
     // How thin the exploration's coverage is: the points fewer than this many seeds reached.
     const thin = b.option(usize, "thin", "Print the points fewer than this many seeds of the exploration reached");
 
@@ -130,6 +132,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/core.zig"),
         .target = target,
         .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
         .pic = true,
         .imports = &.{
             .{ .name = "uim", .module = uim },
@@ -212,6 +215,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("test/core_test.zig"),
             .target = target,
             .optimize = optimize,
+            .sanitize_thread = sanitize_thread,
             .imports = &.{
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
