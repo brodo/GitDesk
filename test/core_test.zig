@@ -1,7 +1,7 @@
 //! The core with its executors: against real git in temporary
 //! repositories, through a host, and through the exported C functions; and a
 //! session recorded through them, replayed on the app core; and the fake git
-//! of the simulation held to real git.
+//! of the simulation held to real git, by hand and by random sequences.
 
 test {
     _ = @import("exec_test.zig");
@@ -9,5 +9,6 @@ test {
     _ = @import("abi_test.zig");
     _ = @import("replay_test.zig");
     _ = @import("fake_git_test.zig");
+    _ = @import("fake_git_random_test.zig");
     _ = @import("watch_test.zig");
 }

@@ -85,8 +85,7 @@ below them.
 
 - [ ] **The fake git's worktrees**
   ([ADR 0118](docs/adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md)):
-  the commits, the branches and the stash of one worktree aren't seen in the others, and a
-  switch to a branch checked out in another worktree is not refused.
+  the commits, the branches and the stash of one worktree aren't seen in the others.
 - [ ] **A squash takes git's message**: that of the commit squashed into, then the others'.
   `SquashRequest` has no message a dialog could edit.
 - [ ] **A commit can't be moved below the oldest one**: `CommitsOnto.onto` is the commit that
@@ -94,16 +93,19 @@ below them.
 - [ ] **Reordering, squashing and a cancelled clone are not run on Windows.** The steps of the
   rebase reach git through a shell function as its sequence editor
   ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
-- [ ] **The fake git is held against git by hand, and fails without leaving anything**
-  (decided, not built). It is to be held against git by random sequences, refuse what git
-  refuses, leave what a failure did, fail for causes that last, keep its history as a graph,
-  and be in more states, in eight steps
-  ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
-- [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`): giving up what waits
-  clears every change in the fake, where git keeps the ones that have nothing to do with it;
-  the fake never refuses a merge over local changes, a commit with nothing staged or a commit
-  without an identity; a pull adds no commit to the history; a repository has one remote; and
-  every branch shares one history
+- [ ] **The fake git fails without leaving anything** (decided, built in part). It is held
+  against git by random sequences (`test/fake_git_random_test.zig`); it is still to refuse what
+  git refuses, leave what a failure did, fail for causes that last, keep its history as a
+  graph, be in more states and be a folder: steps 2 to 8 of
+  [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
+- [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`). The random test names
+  what it finds: a commit with nothing staged is made; a command stops at a conflict by the
+  seed, not by what the files hold; a checkout of a branch or a commit keeps the one history;
+  the diff of a change has a number of lines of the fake's own. Beside them, giving up what
+  waits clears every change in the fake, where git keeps the ones that have nothing to do with
+  it; the fake never refuses a merge over local changes or a commit without an identity; a
+  pull adds no commit to the history; a repository has one remote; and every branch shares one
+  history
   ([ADR 0106](docs/adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A

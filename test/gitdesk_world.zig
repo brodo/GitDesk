@@ -57,6 +57,8 @@ const Stash = struct {
     /// commits made since changed, and those of the commits dropped since. A pop merges the
     /// stash's changes of them with these.
     since: std.ArrayList([]const u8) = .empty,
+    /// What `.gitignore` held, where the stash holds a change of it.
+    ignored: []const u8 = "",
 };
 
 /// Who wrote a commit of the fake, and when: 2026-11-17 14:03 +0100. Those made in the app have
@@ -121,8 +123,12 @@ pub const Repo = struct {
     remote_name: []const u8 = "origin",
     /// The URL of the remote, while it has one.
     url: []const u8 = "https://example.com/ada/demo.git",
-    /// What `.gitignore` at the top of its working tree holds.
+    /// What `.gitignore` at the top of its working tree holds, and what that of the last commit
+    /// holds where it has one.
     ignored: []const u8 = "",
+    head_ignored: []const u8 = "",
+    /// The files git doesn't track that `.gitignore` leaves out: no changes while it does.
+    hidden: std.ArrayList(t.Change) = .empty,
     /// The name and email of its own git config, which its commits have; null for git's global one.
     local_identity: ?t.Identity = null,
     /// Newest first.
@@ -151,6 +157,16 @@ pub const Repo = struct {
 };
 
 const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
+
+/// The files the first commit of the ordinary state's repositories adds: all of `files` but
+/// `notes.txt`, which is new.
+const committed_at_start = [_]t.Change{
+    .{ .path = "app.js", .kind = .new },
+    .{ .path = "README.md", .kind = .new },
+    .{ .path = "src/main.zig", .kind = .new },
+};
+/// Those of a repository that starts with a `.gitignore`.
+const committed_ignoring = committed_at_start ++ [_]t.Change{.{ .path = ".gitignore", .kind = .new }};
 
 /// Where a user could make or find a repository: one the world holds, a new one, and none.
 const folders = [_][]const u8{ "/r/gitdesk-ux-test", "/work/new", "" };
@@ -234,6 +250,7 @@ pub const World = struct {
     /// Builds the ordinary state, and returns its first repository.
     fn ordinary(world: *World) !*Repo {
         const first = try world.add("/r/gitdesk-ux-test", true);
+        first.commits.items[0].files = &committed_at_start;
         try first.branches.append(world.w(), "feature-x");
         try first.published.append(world.w(), "feature-x");
         try first.remote_branches.append(world.w(), "feature-x");
@@ -241,16 +258,22 @@ pub const World = struct {
         try first.changes.append(world.w(), .{ .path = "notes.txt", .kind = .new });
         for (0..70) |n| {
             const summary = try world.w().print("Commit {d}", .{n + 1});
+            // Each changed one of the files the first commit added.
             try first.commits.insert(world.w(), 0, .{
                 .sha = try world.sha(),
                 .summary = summary,
                 .pushed = true,
+                .files = try world.w().dupe(t.Change, &.{.{
+                    .path = committed_at_start[n % committed_at_start.len].path,
+                    .kind = .modified,
+                }}),
                 .author = if (n % 3 == 1) other_author else author,
             });
         }
         // It was last fetched when Grace wrote her commits.
         first.fetched = other_author.time;
         const other = try world.add("/work/other", true);
+        other.commits.items[0].files = &committed_at_start;
         try world.known.appendSlice(world.w(), &.{ first.path, other.path });
         world.current = first.path;
         // Two linked worktrees, each at the newest commit without a branch.
@@ -395,7 +418,11 @@ pub const World = struct {
         }
         // The repository's own name and email, and what it ignores.
         if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
-        if (one(r, 3)) repo.ignored = "*.log\n";
+        if (one(r, 3)) {
+            repo.ignored = "*.log\n";
+            repo.head_ignored = repo.ignored;
+            repo.commits.items[repo.commits.items.len - 1].files = &committed_ignoring;
+        }
     }
 
     /// `repo` stops at a conflict of a merge, rebase, cherry-pick or revert, or one a stash pop
@@ -546,7 +573,8 @@ pub const World = struct {
     /// The change that a merge of `named` brings, by the seed: what the commits of the branch
     /// changed.
     fn brought(world: *const World, repo: *const Repo, effect: M.Effect, named: []const u8) t.Change {
-        return .{ .path = files[world.chance(repo, effect, named) / 3 % files.len], .kind = .modified };
+        const path = files[world.chance(repo, effect, named) / 3 % files.len];
+        return .{ .path = path, .kind = if (inHead(repo, path)) .modified else .new };
     }
 
     /// Fails unless `repo` is at rest: git starts no merge, rebase, cherry-pick or revert, and
@@ -644,6 +672,7 @@ pub const World = struct {
         const first_page = repo.commits.items[0..@min(repo.commits.items.len, t.page_size)];
         const commits = try a.alloc(t.CommitInfo, first_page.len);
         for (commits, first_page) |*info, commit| info.* = try infoOf(a, commit);
+        const upstream = repo.remote and has(repo.published.items, repo.branch);
         return .{
             .version = world.version,
             .repository = repo.path,
@@ -653,8 +682,9 @@ pub const World = struct {
             .published = try a.dupe([]const u8, repo.published.items),
             .remote = repo.remote,
             .remoteName = if (repo.remote) repo.remote_name else null,
-            .ahead = repo.ahead,
-            .behind = repo.behind,
+            // Counted against the upstream of the branch: without one, there is none to count.
+            .ahead = if (upstream) repo.ahead else 0,
+            .behind = if (upstream) repo.behind else 0,
             .unpushedTags = repo.unpushed_tags,
             .lastFetched = repo.fetched,
             .changes = try a.dupe(t.Change, repo.changes.items),
@@ -716,6 +746,7 @@ pub const World = struct {
         try repo.commits.insert(world.w(), 0, made);
         repo.ahead += 1;
         try sinceStash(world.w(), repo, committed);
+        if (hasChange(committed, ".gitignore")) repo.head_ignored = repo.ignored;
     }
 
     /// A commit that changed `moved` was made or dropped: the last commit differs in them from the
@@ -740,7 +771,7 @@ pub const World = struct {
     /// `changes` are put away on a new stash of `repo`, as git lists them: those git tracks by
     /// path, then the untracked ones by path.
     fn putAway(a: Allocator, repo: *Repo, changes: []const t.Change) !void {
-        var stash: Stash = .{};
+        var stash: Stash = .{ .ignored = repo.ignored };
         for ([_]bool{ false, true }) |untracked_part| for (changes) |file| {
             const untracked = file.kind == .new and !has(repo.staged.items, file.path);
             if (untracked == untracked_part) try stash.files.append(a, file);
@@ -772,11 +803,19 @@ pub const World = struct {
         if (!reads) if (job.request.subject) |subject| if (subject.repository) |path| if (world.find(path)) |repo| {
             repo.read_at = null;
         };
-        return world.run(a, effect, request, job.request.subject) catch |e| return switch (e) {
+        const ran = world.run(a, effect, request, job.request.subject);
+        try world.settleSubject(job.request.subject);
+        return ran catch |e| return switch (e) {
             error.Failed => job.fail(.@"Git.Failed", world.cause),
             error.Rejected => job.fail(.@"Git.PushRejected", "the remote has newer commits"),
             else => |other| other,
         };
+    }
+
+    /// What `.gitignore` of the repository of the call's subject holds follows the file (`settle`).
+    fn settleSubject(world: *World, subject: ?M.Subject) !void {
+        const path = (subject orelse return).repository orelse return;
+        try world.settle(world.find(path) orelse return);
     }
 
     /// The saved state names no worktree open in `repository`.
@@ -993,30 +1032,14 @@ pub const World = struct {
             // ---- the working tree and commits ----
             .@"File.Write" => {
                 const repo = try world.subjectRepo(subject);
-                const ignore_file = eql(request.path, ".gitignore");
-                const was_there = ignore_file and repo.ignored.len != 0;
-                if (!changed(repo, request.path)) try repo.changes.append(world.w(), .{
-                    .path = try world.keep(request.path),
-                    .kind = if (was_there) .modified else .new,
-                });
-                if (ignore_file) {
-                    repo.ignored = try world.keep(request.text);
-                    var lines = std.mem.tokenizeScalar(u8, request.text, '\n');
-                    while (lines.next()) |line| unignored(repo, line);
-                }
+                try world.writeFile(repo, request.path);
+                if (eql(request.path, ".gitignore")) try world.ignore(repo, try world.keep(request.text));
             },
             .@"File.AppendLine" => {
                 const repo = try world.subjectRepo(subject);
+                try world.writeFile(repo, request.path);
                 if (eql(request.path, ".gitignore"))
-                    repo.ignored = try world.w().print("{s}{s}\n", .{ repo.ignored, request.line });
-                var i: usize = 0;
-                while (i < repo.changes.items.len) {
-                    if (ignores(request.line, repo.changes.items[i].path)) {
-                        _ = repo.changes.orderedRemove(i);
-                    } else i += 1;
-                }
-                if (!changed(repo, request.path))
-                    try repo.changes.append(world.w(), .{ .path = try world.keep(request.path), .kind = .modified });
+                    try world.ignore(repo, try world.w().print("{s}{s}\n", .{ repo.ignored, request.line }));
             },
             .@"Git.ResetIndex" => {
                 const repo = try world.subjectRepo(subject);
@@ -1065,8 +1088,11 @@ pub const World = struct {
                     }
                 }
             },
+            // A path git neither tracks nor finds in the working tree is refused, and nothing is added.
             .@"Git.Add" => {
                 const repo = try world.subjectRepo(subject);
+                for (request.paths) |path| if (!changed(repo, path) and !inHead(repo, path))
+                    return world.fail("fatal: pathspec '{s}' did not match any files", .{path});
                 for (request.paths) |path| {
                     if (changed(repo, path) and !has(repo.staged.items, path))
                         try repo.staged.append(world.w(), try world.keep(path));
@@ -1143,6 +1169,7 @@ pub const World = struct {
                         repo.behind = 1;
                     }
                     try sinceStash(world.w(), repo, committed.items);
+                    if (hasChange(committed.items, ".gitignore")) repo.head_ignored = repo.ignored;
                 } else {
                     try world.record(repo, request.summary, committed.items);
                     repo.commits.items[0].description = try world.keep(request.description);
@@ -1157,32 +1184,55 @@ pub const World = struct {
                     if (repo.changes.items[i].kind != .new) _ = repo.changes.orderedRemove(i) else i += 1;
                 }
             },
+            // The files git doesn't track go, but those the index holds, of a patch among them.
             .@"Git.Clean" => {
                 const repo = try world.subjectRepo(subject);
-                if (request.path) |path| return unchange(repo, path);
                 var i: usize = 0;
                 while (i < repo.changes.items.len) {
-                    if (repo.changes.items[i].kind == .new) _ = repo.changes.orderedRemove(i) else i += 1;
+                    const change = repo.changes.items[i];
+                    const named = if (request.path) |path| eql(path, change.path) else true;
+                    if (named and change.kind == .new and !inIndex(repo, change.path)) {
+                        unchange(repo, change.path);
+                    } else i += 1;
                 }
             },
-            .@"Git.RestoreFile" => unchange(try world.subjectRepo(subject), request.path),
+            // The file as the last commit has it: one it doesn't have is refused.
+            .@"Git.RestoreFile" => {
+                const repo = try world.subjectRepo(subject);
+                if (!inHead(repo, request.path))
+                    return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
+                unchange(repo, request.path);
+            },
             .@"Git.ResetSoft" => {
                 const repo = try world.subjectRepo(subject);
                 if (repo.commits.items.len < 2) return world.fail("there is no commit before HEAD", .{});
                 try world.retire(repo);
+                // Its changes are those of the index again.
                 const head = repo.commits.orderedRemove(0);
                 for (head.files) |file| {
                     if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
+                    if (!has(repo.staged.items, file.path)) try repo.staged.append(world.w(), file.path);
                 }
                 try sinceStash(world.w(), repo, head.files);
                 repo.ahead -|= 1;
             },
 
             // ---- the remote ----
-            .@"Git.Fetch" => world.fetchNow(try world.subjectRepo(subject)),
+            .@"Git.Fetch" => {
+                const repo = try world.subjectRepo(subject);
+                if (!repo.remote) return world.fail("the repository has no remote", .{});
+                world.fetchNow(repo);
+            },
+            // git pulls the upstream of the current branch, and refuses without one, once it
+            // fetched.
             .@"Git.Pull" => {
                 const repo = try world.subjectRepo(subject);
-                if (!repo.remote) return world.fail("{s} has no remote", .{repo.path});
+                if (!repo.remote) return world.fail("the repository has no remote", .{});
+                if (!has(repo.published.items, repo.branch)) world.fetchNow(repo);
+                if (!has(repo.published.items, repo.branch)) return world.fail(
+                    "You asked to pull from the remote '{s}', but did not specify\na branch.",
+                    .{repo.remote_name},
+                );
                 try world.atRest(repo);
                 world.fetchNow(repo);
                 // What the remote has is merged, and the merge may stop at a conflict.
@@ -1227,20 +1277,27 @@ pub const World = struct {
                 const repo = try world.subjectRepo(subject);
                 if (has(repo.branches.items, request.name))
                     return world.fail("a branch named {s} already exists", .{request.name});
+                if (request.from) |from| if (historyOf(repo, from) == null)
+                    return world.fail("fatal: not a valid object name: '{s}'", .{from});
                 try repo.branches.append(world.w(), try world.keep(request.name));
             },
             // `git switch` refuses while a file is conflicted or an operation waits.
             .@"Git.Switch" => {
                 const repo = try world.subjectRepo(subject);
                 try world.atRest(repo);
-                repo.branch = held(repo.branches.items, request.branch) orelse
+                const branch = held(repo.branches.items, request.branch) orelse
                     return world.fail("there is no branch named {s}", .{request.branch});
+                if (world.checkedOutAt(mainOf(repo), branch)) |at| if (!eql(at, repo.path))
+                    return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at });
+                repo.branch = branch;
             },
             .@"Git.BranchRename" => {
                 const repo = try world.subjectRepo(subject);
                 const from = request.branch;
                 const index = indexOf(repo.branches.items, from) orelse
                     return world.fail("there is no branch named {s}", .{from});
+                // A branch renamed to its own name keeps it, and leaves its upstream as any does.
+                if (eql(from, request.name)) return remove(&repo.published, from);
                 if (has(repo.branches.items, request.name))
                     return world.fail("a branch named {s} already exists", .{request.name});
                 const to = try world.keep(request.name);
@@ -1323,8 +1380,13 @@ pub const World = struct {
                 // branch, and not on another.
                 const onto_current = eql(request.branch, repo.branch);
                 try world.atRest(repo);
-                if (!onto_current) repo.branch = held(repo.branches.items, request.branch) orelse
-                    return world.fail("fatal: invalid reference: {s}", .{request.branch});
+                if (!onto_current) {
+                    const branch = held(repo.branches.items, request.branch) orelse
+                        return world.fail("fatal: invalid reference: {s}", .{request.branch});
+                    if (world.checkedOutAt(mainOf(repo), branch)) |at|
+                        return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at });
+                    repo.branch = branch;
+                }
                 for (picks.items, 0..) |picked, i| {
                     const left: u32 = @intCast(picks.items.len - i - 1);
                     // A commit the branch has brings nothing: git stops at it, with nothing to commit.
@@ -1346,6 +1408,8 @@ pub const World = struct {
                 try world.atRest(repo);
                 const reverted = (historyOf(repo, request.sha) orelse
                     return world.fail("fatal: bad revision '{s}'", .{request.sha}))[0];
+                // Undoing a commit that changed nothing leaves nothing to commit, which git refuses.
+                if (reverted.files.len == 0) return world.fail("nothing to commit, working tree clean", .{});
                 if (world.conflicts(repo, effect, request.sha)) return world.stop(repo, .revert, 0);
                 const undone = try a.alloc(t.Change, reverted.files.len);
                 for (undone, reverted.files) |*back, file| back.* = .{ .path = file.path, .kind = switch (file.kind) {
@@ -1360,6 +1424,11 @@ pub const World = struct {
             // has it.
             .@"Git.ResolveFile" => {
                 const repo = try world.subjectRepo(subject);
+                // git takes a side only of a file that is conflicted, and makes the conflict again
+                // only of one it keeps what it needs for.
+                // A file that is neither conflicted nor resolved is not one the app core names.
+                if (!has(repo.conflicts.items, request.path) and !has(repo.resolved.items, request.path))
+                    return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
                 switch (request.choice) {
                     .ours, .theirs => if (indexOf(repo.conflicts.items, request.path)) |i| {
                         const path = repo.conflicts.orderedRemove(i);
@@ -1468,6 +1537,11 @@ pub const World = struct {
                 }
                 const at = if (request.onto) |onto| indexOfCommit(repo, onto).? else 0;
                 try repo.commits.insertSlice(world.w(), at, moved.items);
+                // Commits that keep their order are not written again, and conflict with nothing.
+                const same = for (before, repo.commits.items) |x, y| {
+                    if (!eql(x.sha, y.sha)) break false;
+                } else true;
+                if (same) return;
                 try world.writtenAgain(repo, before);
                 if (world.conflicts(repo, effect, request.shas[0])) return world.stop(repo, .rebase, 0);
             },
@@ -1523,7 +1597,8 @@ pub const World = struct {
                 try world.merged(repo);
                 const stash = newestStash(repo) orelse return world.fail("No stash entries found.", .{});
                 const in_way = for (stash.files.items) |file| {
-                    if (file.kind == .new and changed(repo, file.path)) break file.path;
+                    if (file.kind == .new and (changed(repo, file.path) or hasChange(repo.hidden.items, file.path)))
+                        break file.path;
                 } else null;
                 const overwritten = for (stash.files.items) |file| {
                     if (file.kind != .new and changed(repo, file.path) and !has(repo.staged.items, file.path))
@@ -1546,6 +1621,7 @@ pub const World = struct {
                     if (stops and file.kind != .new and (!changed(repo, file.path) or conflicting) and
                         !has(repo.applied.items, file.path)) try repo.applied.append(world.w(), file.path);
                     if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
+                    if (eql(file.path, ".gitignore")) try world.ignore(repo, stash.ignored);
                 }
                 if (overwritten == null and in_way == null and !stops) return world.dropStash(repo);
                 return world.fail("{s}{s}The stash entry is kept in case you need it again.", .{
@@ -1663,15 +1739,13 @@ pub const World = struct {
     }
 
     /// The changes of `repo` go to the stash, and the index and the working tree are those of the
-    /// last commit again.
+    /// last commit again, as after a hard reset, which ends what waits as `resetIndex` does.
     fn stashChanges(a: Allocator, repo: *Repo) !void {
-        // Without a change there is nothing to put away, and no stash is made.
-        if (repo.changes.items.len != 0) try putAway(a, repo, repo.changes.items);
+        // Without a change there is nothing to put away, no stash is made and nothing is reset.
+        if (repo.changes.items.len == 0) return;
+        try putAway(a, repo, repo.changes.items);
         repo.changes.clearRetainingCapacity();
-        repo.staged.clearRetainingCapacity();
-        repo.partly.clearRetainingCapacity();
-        repo.resolved.clearRetainingCapacity();
-        repo.applied.clearRetainingCapacity();
+        resetIndex(repo);
     }
 
     /// The conflicts a command left that is over are given up, as `git reset --merge` does: the
@@ -1760,6 +1834,64 @@ pub const World = struct {
         return changeOf(repo, path) != null;
     }
 
+    /// Whether the last commit of `repo` has the file at `path`: the newest commit that changed it
+    /// added or modified it.
+    fn inHead(repo: *const Repo, path: []const u8) bool {
+        for (repo.commits.items) |c| for (c.files) |file| {
+            if (eql(file.path, path)) return file.kind != .deleted;
+        };
+        return false;
+    }
+
+    /// The change a write of the file at `path` makes, where it was none: of a file the last
+    /// commit has, or a new one.
+    fn written(repo: *const Repo, path: []const u8) t.ChangeKind {
+        return if (inHead(repo, path)) .modified else .new;
+    }
+
+    /// The file at `path` of the working tree of `repo` is written: a change, or a file `.gitignore`
+    /// leaves out that git doesn't track.
+    fn writeFile(world: *World, repo: *Repo, path: []const u8) !void {
+        if (changed(repo, path) or hasChange(repo.hidden.items, path)) return;
+        const change: t.Change = .{ .path = try world.keep(path), .kind = written(repo, path) };
+        try (if (change.kind == .new and ignoredBy(repo.ignored, path)) &repo.hidden else &repo.changes)
+            .append(world.w(), change);
+    }
+
+    /// `.gitignore` of the working tree of `repo` holds `text`: the files git doesn't track that it
+    /// leaves out are no changes, and those it no longer leaves out are.
+    fn ignore(world: *World, repo: *Repo, text: []const u8) !void {
+        repo.ignored = text;
+        var i: usize = 0;
+        while (i < repo.changes.items.len) {
+            const change = repo.changes.items[i];
+            const untracked = change.kind == .new and !inIndex(repo, change.path);
+            if (untracked and !eql(change.path, ".gitignore") and ignoredBy(text, change.path)) {
+                try repo.hidden.append(world.w(), repo.changes.orderedRemove(i));
+            } else i += 1;
+        }
+        i = 0;
+        while (i < repo.hidden.items.len) {
+            if (ignoredBy(text, repo.hidden.items[i].path)) {
+                i += 1;
+            } else try repo.changes.append(world.w(), repo.hidden.orderedRemove(i));
+        }
+    }
+
+    /// What `.gitignore` of `repo` holds follows the file: without a change of it, it is as the last
+    /// commit has it, or gone. A command that set it back runs this after it.
+    fn settle(world: *World, repo: *Repo) !void {
+        if (changed(repo, ".gitignore")) return;
+        const committed = if (inHead(repo, ".gitignore")) repo.head_ignored else "";
+        if (!eql(committed, repo.ignored)) try world.ignore(repo, committed);
+    }
+
+    /// Whether the index of `repo` holds the file at `path`: the last commit has it, or it was added,
+    /// whole or some of its lines.
+    fn inIndex(repo: *const Repo, path: []const u8) bool {
+        return inHead(repo, path) or has(repo.staged.items, path) or countOf(repo.partly.items, path) != 0;
+    }
+
     fn changeOf(repo: *const Repo, path: []const u8) ?t.Change {
         for (repo.changes.items) |change| if (eql(change.path, path)) return change;
         return null;
@@ -1835,7 +1967,9 @@ pub const World = struct {
         path: []const u8,
         request: M.RequestOf(effect),
     ) Error!M.ResultOf(effect) {
-        return world.run(a, effect, request, .{ .repository = path });
+        const ran = world.run(a, effect, request, .{ .repository = path });
+        try world.settleSubject(.{ .repository = path });
+        return ran;
     }
 
     // ---- what the simulator asks ----
@@ -1908,10 +2042,8 @@ pub const World = struct {
             // A file is edited, or an edit taken back.
             0, 1 => if (resting) {
                 const path = files[random.uintLessThan(usize, files.len)];
-                if (!changed(repo, path)) {
-                    try repo.changes.append(w_, .{ .path = path, .kind = .modified });
-                    forget(&repo.edited, path);
-                }
+                if (!changed(repo, path)) forget(&repo.edited, path);
+                try world.writeFile(repo, path);
             },
             2 => if (resting and repo.changes.items.len != 0) {
                 const taken_back = repo.changes.items[random.uintLessThan(usize, repo.changes.items.len)];
@@ -1940,7 +2072,8 @@ pub const World = struct {
             },
             // A commit is made, or the newest ones get the tags of a release.
             8 => if (resting) {
-                try world.record(repo, "Commit from a terminal", &.{.{ .path = "notes.txt", .kind = .modified }});
+                const kind: t.ChangeKind = if (inHead(repo, "notes.txt")) .modified else .new;
+                try world.record(repo, "Commit from a terminal", &.{.{ .path = "notes.txt", .kind = kind }});
                 repo.commits.items[0].author.name = other_author.name;
                 repo.commits.items[0].author.email = other_author.email;
                 repo.commits.items[0].author.offset = other_author.offset;
@@ -1984,6 +2117,7 @@ pub const World = struct {
             },
         }
         repo.changed_outside = true;
+        try world.settle(repo);
         return .{ .status = try world.status(a, repo) };
     }
 
@@ -2212,15 +2346,11 @@ fn isDate(words: []const u8) bool {
     return shape[4] == '-' and shape[7] == '-' and shape[10] == ' ' and shape[13] == ':';
 }
 
-/// The changes of `repo` that the line `pattern` of its `.gitignore` leaves out are no changes.
-fn unignored(repo: *Repo, pattern: []const u8) void {
-    var i: usize = 0;
-    while (i < repo.changes.items.len) {
-        const path = repo.changes.items[i].path;
-        if (!eql(path, ".gitignore") and ignores(pattern, path)) {
-            _ = repo.changes.orderedRemove(i);
-        } else i += 1;
-    }
+/// Does a `.gitignore` that holds `text` leave out `path`?
+fn ignoredBy(text: []const u8, path: []const u8) bool {
+    var lines = std.mem.tokenizeScalar(u8, text, '\n');
+    while (lines.next()) |line| if (ignores(line, path)) return true;
+    return false;
 }
 
 /// Does the line `pattern` of a `.gitignore` leave out `path`? It is a path, or `*.ext`.

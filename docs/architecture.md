@@ -517,7 +517,18 @@ messages. GitDesk's part of it:
   keeps apart
   ([ADR 0118](adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md)).
   `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
-  same outcome.
+  same outcome, each test for a difference someone thought of. `test/fake_git_random_test.zig`
+  draws sequences of effects from a fixed seed, three hundred effects in all, as a session asks
+  for them, from what the repository holds and now and then from what it doesn't, and takes a
+  repository of the fake and one of git through each: after every effect both must end alike,
+  with a result or an error of the same name, and have the same status but for the shas and
+  the times. A difference the fake keeps is named in the test, with why, and ends its
+  sequence; one that is not fails the test, which prints the sequence shortened to the steps
+  that still part them
+  ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
+  The fake knows which files the last commit has from the files its commits changed, so a
+  write is a change of a file it has or a new file, and `.gitignore` leaves out only the files
+  git doesn't track; what `.gitignore` holds follows the file.
 - **A state to start in, by the seed.** The simulator hands the fake a seed when a session
   starts. One session in three starts in the ordinary state: two repositories, both known, the
   first on `main` with a remote, two changed files, two linked worktrees without a branch and a

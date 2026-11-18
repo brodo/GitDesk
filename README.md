@@ -107,7 +107,9 @@ further along than the shell.
   the runtime without a host and state the steps of each call, and the simulator explores it
   against a fake git that answers each effect on every `zig build test`, from the prefixes that
   reached something new, and fails on a point of the machine no round reached that the test
-  does not accept.
+  does not accept. Random sequences of effects hold the fake against real git, and fail on a
+  difference the test doesn't name
+  ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
 - **The executors** (`src/exec/`) run real git, one effect each:
   the app's saved state with its settings, the identity in git's global config, the status of
   a repository, the top of a working tree, a new repository with a `.gitignore` and a
