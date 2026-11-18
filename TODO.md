@@ -403,10 +403,23 @@ below them.
   [docs/adr/proposed](docs/adr/proposed/a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md):
   - destroying the core kills the git it runs and waits for none: a clone, fetch, push or pull
     at the quit message, since the host cancels every job then, and any other command at
-    `destroy`. A rebase killed in a hook stays in progress with picks left, a pull killed in its
-    merge leaves the remote's files staged with no `MERGE_HEAD`, and a commit killed in a hook
-    leaves no commit and no lock. An executor could shield its command from the cancel
-    (`Io.swapCancelProtection`), and `destroy` would then wait for it
+    `destroy`, with `SIGTERM`; a hook git runs outlives it. A rebase killed in a hook stays in
+    progress with picks left, and a commit killed in a hook leaves no commit and no lock
+    ([test/stop_git_test.zig](test/stop_git_test.zig))
+  - an executor that doesn't watch its job and runs under `Io.swapCancelProtection(.blocked)`
+    runs its git to the end through `app.quit` and `destroy`, which returns once git ended: the
+    commit is made, the rebase applies every pick. The test wraps the app's executor so; none of
+    the app's executors is shielded (test/stop_git_test.zig)
+  - a read of the status takes no lock of the index (`GIT_OPTIONAL_LOCKS=0`): it leaves a stale
+    index unwritten and a lock another command holds as it is, so one killed halfway leaves none;
+    and git killed with `SIGTERM` removes an `index.lock` it holds. The kill at the right moment
+    of a read is not tried: it can't be timed (test/stop_git_test.zig)
+  - a pull told to stop is killed where it is: in its fetch it fetched nothing; between its fetch
+    and its merge (the commands that read `FETCH_HEAD` and `pull.rebase`) the remote's branch is
+    fetched and nothing merged, as after a fetch; in its merge (a `pre-merge-commit` hook) the
+    remote's files are staged with no `MERGE_HEAD`, which the status shows as changes with no
+    operation; in its rebase the rebase stays in progress with its picks left. None leaves
+    `index.lock` (test/stop_git_test.zig)
   - `app.quit` is refused while a dialog is on top, a rebase or a merge started from its dialog
     among them (`rejected busy`): a dialog takes no global action
   - no event reaches the shell after `finished`, so it can't say what it waits for (under
