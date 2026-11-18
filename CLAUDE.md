@@ -96,4 +96,8 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   checks yourself.
 - If something an ADR relies on is unproven (a compile-time technique, a library's behaviour),
   spike it on a small test machine in `uim/test/` first, and stop and report if it fails.
+- Never wait for a command in a shell loop (`until … do sleep`, `while pgrep …`): a loop that
+  waits for a line that is never printed, or matches its own command line, runs for hours. Run
+  a command that takes long in the background and wait for its notification, or in the
+  foreground with a timeout. A sub-agent's brief says so.
 - Commands the user runs are for nushell: `;` between commands, not `&&`.
