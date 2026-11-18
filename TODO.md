@@ -229,7 +229,7 @@ below them.
   dragging a divider and the popups of the forms were not looked at.
 - [ ] **The app.** `GitDesk.app` has an icon drawn as one flat image
   (`shells/macos/Icon.svg`, made into `GitDesk.icns` by `shells/macos/icon.sh`), not in the
-  layers macOS 26 draws as glass, and it was not looked at in the Dock. It is not signed, and is built for the system it is
+  layers macOS 26 draws as glass. It is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
   The executors use nightwatch (MIT), which no notice of the app names. An app that ships git ships
   GPL-2.0 code: it needs git's license text and an offer of its source, and the About

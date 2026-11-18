@@ -49,4 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let delegate = AppDelegate()
 NSApplication.shared.delegate = delegate
 NSApplication.shared.setActivationPolicy(.regular)
+// The Dock reads the icon of an app the system has registered. One started by its executable,
+// as `zig build run` starts it, is not, so the app sets the icon of its bundle itself.
+if let url = Bundle.main.url(forResource: "GitDesk", withExtension: "icns"), let icon = NSImage(contentsOf: url) {
+    NSApplication.shared.applicationIconImage = icon
+}
 NSApplication.shared.run()
