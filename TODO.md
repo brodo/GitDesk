@@ -128,8 +128,10 @@ below them.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
   leave the repository between two states.
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are: in a rebase, ours is
-  the branch rebased onto, not the one rebased. A file deleted on one side has no version on
-  that side, and taking it fails.
+  the branch rebased onto, not the one rebased. Taking the side that deleted a file removes it,
+  as `git rm` does; the status names no side that deleted a file, so the conflicts dialog offers
+  that side as "Use the modified file from …" all the same. The conflict of such a file can't be
+  made again: git lacks that side, and undoing fails.
 - [ ] **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in
   the index before the pop is lost, and a file the stash had untracked stays
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). GitDesk leaves
@@ -180,7 +182,10 @@ below them.
   `ChangesView`, `HistoryView`, `StashView`, every dialog with a `ConfirmModel`, a
   `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
-  and a branch, `RemoteActionMenu`, `BranchListFoldout` as a menu, `DiffSettingsPopover` and `ChangesFilterPopover`.
+  and a branch, `RemoteActionMenu`, `BranchListFoldout` and `RepositoryListFoldout` as menus,
+  `DiffSettingsPopover` and `ChangesFilterPopover`. No control opens `RepositoryListFoldout`:
+  the menu bar's View › Show Repository List needs a word of the core, and the toolbar has no
+  button of the repository; the smoke test sends `repositoryList.open`.
   Any other view is a sheet that can only be closed. It draws neither
   `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar names the branch, and a
   toolbar button has one line. ⌘N was not pressed on a real keyboard.
@@ -198,8 +203,8 @@ below them.
   - the list under `ChangesFilterPopover` is the one drawn when the popover opened: an option
     toggled shows in the list once the popover closes (see "Library friction"); only the button
     of the options follows the popover's model
-  - the filter's field, its popover and the button that clears it were not looked at on screen,
-    and `shells/macos/smoke.sh` with its filter steps was not run
+  - the filter's field, its popover and the button that clears it were not looked at on screen;
+    `shells/macos/smoke.sh` drives them
 - [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
   copy something, and so the effects behind them, were never clicked: the UI script can't
   drive a panel another process draws, and the effects reach outside the app. Nor were a

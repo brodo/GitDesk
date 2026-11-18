@@ -217,11 +217,15 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 13 sessions of the built app without a person, in a temporary
+`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 15 sessions of the built app without a person, in a temporary
 folder: the onboarding, a repository, the filter of its changes, a diff and a commit; a diff side by side; the history;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
-menu, and the stash, with a PNG of each step. It needs the display awake.
+menu, and the stash; and two repositories more, the filter with a selection and a commit of a
+file it hides, and switching between them from the list of repositories, with a PNG of each
+step. It needs the display awake. A failure names the
+line of `smoke.sh` and the folder of the run, and a failed session the command of its UI script
+and why, with a PNG of the window.
 
 When `GITDESK_RECORD` names a file, GitDesk records the session there, a line as each message
 is done, so a session that crashes leaves every message but the last

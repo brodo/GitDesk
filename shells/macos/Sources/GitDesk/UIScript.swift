@@ -18,8 +18,9 @@
 //   menubar <id>         until the item of the menu bar with this identifier is enabled, and chooses it
 //   menubartitle <id> <text>  until the item of the menu bar with this identifier is shown, and its
 //                        title contains the text
-//   closemenu            closes the open menu without a choice
-//   closepopover         closes the open popover, as a click outside it does
+//   closemenu            closes the open menu without a choice, until the view under it shows
+//   closepopover         closes the open popover, as a click outside it does, until the view under
+//                        it shows
 //   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
@@ -55,6 +56,9 @@ final class UIScript {
     private weak var shell: Shell?
     private weak var core: Core?
     private var waited = 0.0
+    /// The menu or popover `closemenu` or `closepopover` closes, and the view it drew: the command
+    /// is done once the core shows another view, so the next command acts on what is under it.
+    private var closing: (menu: NSMenu?, view: gd_view_id?)?
 
     init?(shell: Shell, core: Core) {
         guard let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"],
@@ -265,11 +269,25 @@ final class UIScript {
             if !button.isEnabled { fail("\(argument) is disabled") }
             button.performClick(nil)
         case "closemenu":
-            guard let open = menu() else { fail("no menu is open") }
-            open.cancelTracking()
+            if closing == nil {
+                guard let open = menu() else { fail("no menu is open") }
+                closing = (open, shell?.shown?.view)
+                open.cancelTracking()
+            }
+            if let left = closing, menu() === left.menu || shell?.shown?.view == left.view {
+                return retry("the menu did not close")
+            }
+            closing = nil
         case "closepopover":
-            guard let popover = shell?.openedPopover else { return retry("no popover is open") }
-            popover.performClose(nil)
+            if closing == nil {
+                guard let popover = shell?.openedPopover else { return retry("no popover is open") }
+                closing = (nil, shell?.shown?.view)
+                popover.performClose(nil)
+            }
+            if let left = closing, shell?.openedPopover != nil || shell?.shown?.view == left.view {
+                return retry("the popover did not close")
+            }
+            closing = nil
         case "key":
             press(argument)
         case "send":

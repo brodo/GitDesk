@@ -258,6 +258,15 @@ final class Core {
         }
     }
 
+    /// An action whose payload is a `gd_Repository`.
+    func send(repository: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Repository>?) -> Void) {
+        guard let revision else { return }
+        CText.lend { text in
+            var payload = gd_Repository(repository: text(repository))
+            send(core, revision, &payload)
+        }
+    }
+
     /// An action whose payload is a `gd_Tag`.
     func send(tag: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Tag>?) -> Void) {
         guard let revision else { return }

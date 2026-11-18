@@ -9,12 +9,12 @@ import CGitDesk
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
     /// branch, a worktree and the gutter of a diff, the remote's menu, the strategies of the merge
-    /// of a comparison, and the lists of branches and of worktrees.
+    /// of a comparison, and the lists of repositories, of branches and of worktrees.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_WorktreeContextMenu, GD_VIEW_DiffGutterContextMenu,
-         GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_BranchListFoldout,
-         GD_VIEW_WorktreeListFoldout].contains(view)
+         GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_RepositoryListFoldout,
+         GD_VIEW_BranchListFoldout, GD_VIEW_WorktreeListFoldout].contains(view)
     }
 
     /// A menu of a view, and whether the user chose one of its items. An item can have a menu of
@@ -125,6 +125,18 @@ enum Menus {
             open.add(text(model.forcePush.title), id: "menu.forcePush", action: GD_ACTION_remote_forcePush, in: shown,
                      subtitle: optional(model.forcePush.has_description, model.forcePush.description)) {
                 core.send(gd_send_remote_forcePush)
+            }
+        } else if let model = gd_shown_RepositoryListFoldout(event)?.pointee {
+            // The repositories by name, with their folder under it; the one open checked.
+            let current = optional(model.has_current, model.current)
+            let repositories = model.has_repositories != 0
+                ? list(model.repositories, model.repositories_len) : list(nil, 0)
+            for repository in repositories {
+                let path = text(repository.path)
+                open.add(text(repository.name), id: "repository:\(path)", action: GD_ACTION_repository_select,
+                         in: shown, on: path == current, subtitle: path) {
+                    core.send(repository: path, gd_send_repository_select)
+                }
             }
         } else if let model = gd_shown_BranchListFoldout(event)?.pointee {
             let branches = model.has_branches != 0 ? list(model.branches, model.branches_len) : list(nil, 0)

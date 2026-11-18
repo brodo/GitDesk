@@ -13,4 +13,7 @@ cp GitDesk.icns "$app/Contents/Resources/GitDesk.icns"
 # The notices that the licenses of the software the core links ask for.
 cp ../../THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 plutil -replace LSMinimumSystemVersion -string "$(sw_vers -productVersion | cut -d. -f1).0" "$app/Contents/Info.plist"
+# The binary goes in as a new file, never written over the one there: the system keeps the
+# signature of a file it ran, and kills at once a process of that file whose code differs from it.
+rm -f "$app/Contents/MacOS/GitDesk"
 cp "$(swift build --show-bin-path)/GitDesk" "$app/Contents/MacOS/GitDesk"

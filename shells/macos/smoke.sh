@@ -28,7 +28,10 @@
 # rebasing a published branch from the Branch menu, a commit of the history with its details,
 # author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
 # from a commit's menu, the stash made, shown and restored from the menu bar, and a file in a
-# folder, its folder and its name apart. It runs in a temporary folder with a state and a
+# folder, its folder and its name apart; then a last one with two repositories more: the filter
+# with a selected file, the box that includes all and a commit of a file it hides, an option
+# ticked with its popover open, and switching between the repositories from their list. It runs
+# in a temporary folder with a state and a
 # home of its own: git, the app's and that of this script, finds its global config there. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
 # step in the folder it prints, and the log of the first session, which it records, as
@@ -39,6 +42,11 @@ app="$(cd "$(dirname "$0")" && pwd)/.build/GitDesk.app/Contents/MacOS/GitDesk"
 tmp="$(cd "$(mktemp -d)" && pwd -P)"
 mkdir "$tmp/state" "$tmp/repo" "$tmp/home"
 export GITDESK_STATE_DIR="$tmp/state" HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config"
+# A command that fails says which line of this script it is, and where the folder of the run is.
+# A session that fails ends the app with exit code 1, after the UI script printed the command
+# and why, and left the window as $tmp/script.failed.png beside the script it ran; an app the
+# system killed ends with 137.
+trap 'echo "smoke: line $LINENO failed with exit code $?; the run is in $tmp" >&2' ERR
 
 cd "$tmp/repo"
 git init -q -b main .
@@ -852,4 +860,155 @@ git merge-base --is-ancestor main feature
 test "$(git tag -l)" = "v1"
 test -z "$(git stash list)"
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
+
+# ---- the filter, and two repositories ----
+# Two repositories more, each with a branch and changes of its own. In one, the filter of the
+# changed files hides the selected file, the box that includes all acts on the files that show, a
+# commit that takes a file the filter hides asks first, and an option ticks with the popover
+# open; and the list of repositories switches from one to the other and back, right after the
+# commit and while a diff shows, each showing what it has and nothing of the other, and its
+# filter empty.
+mkdir "$tmp/one" "$tmp/two"
+git -C "$tmp/one" init -q -b main
+printf 'a\n' > "$tmp/one/alpha.txt"
+printf 'b\n' > "$tmp/one/beta.txt"
+git -C "$tmp/one" add .
+git -C "$tmp/one" commit -qm "One's first"
+first_one="$(git -C "$tmp/one" rev-parse HEAD)"
+echo more >> "$tmp/one/alpha.txt"
+echo more >> "$tmp/one/beta.txt"
+git -C "$tmp/two" init -q -b trunk
+printf 'g\n' > "$tmp/two/gamma.txt"
+git -C "$tmp/two" add .
+git -C "$tmp/two" commit -qm "Two's first"
+first_two="$(git -C "$tmp/two" rev-parse HEAD)"
+echo more >> "$tmp/two/gamma.txt"
+echo d > "$tmp/two/delta.txt"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+menubar menubar.repository.addLocal.open
+expect dialog.title Add Local Repository
+type field:path $tmp/two
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+# Without a linked worktree the toolbar names no repository: the list of repositories checks the
+# one open.
+send repositoryList.open
+checked repository:$tmp/two
+closemenu
+expect toolbar.branch trunk
+rows changes.files 2
+expect file:delta.txt delta.txt
+click file:gamma.txt
+expect diff.name:gamma.txt gamma.txt
+# Another repository added while a diff shows: its own files, and no diff.
+menubar menubar.repository.addLocal.open
+expect dialog.title Add Local Repository
+type field:path $tmp/one
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+send repositoryList.open
+checked repository:$tmp/one
+closemenu
+expect toolbar.branch main
+rows changes.files 2
+gone file:gamma.txt
+gone diff.name:gamma.txt
+expect diff.placeholder Select a file to see its changes
+# The filter hides the selected file: its selection and its diff go.
+click file:alpha.txt
+expect diff.name:alpha.txt alpha.txt
+type changes.filter beta
+rows changes.files 1
+gone diff.name:alpha.txt
+expect diff.placeholder Select a file to see its changes
+# With a filter, the box that includes all acts on the files that show.
+state changes.includeAll on
+click changes.includeAll
+state changes.includeAll off
+state include:beta.txt off
+type changes.filter
+rows changes.files 2
+state include:alpha.txt on
+state include:beta.txt off
+state changes.includeAll mixed
+# A commit that takes a file the filter hides asks first.
+type changes.filter beta
+rows changes.files 1
+type commit.summary Alpha more
+expect commit.submit Commit 1 file to main
+click commit.submit
+expect dialog.title Commit Hidden Changes
+expect dialog.message Some of the 1 file this commit includes are hidden by the filter
+snapshot $tmp/27-commit-hidden
+click dialog.submit
+gone dialog.title
+expect commit.last Committed: Alpha more
+rows changes.files 1
+# Right after the commit, the other repository from the list of repositories.
+send repositoryList.open
+checked repository:$tmp/one
+item repository:$tmp/two two
+pick repository:$tmp/two
+expect toolbar.branch trunk
+rows changes.files 2
+gone file:beta.txt
+click tab.history
+rows history.commits 1
+expect commit:$first_two Two's first
+click tab.changes
+rows changes.files 2
+click file:gamma.txt
+expect diff.name:gamma.txt gamma.txt
+snapshot $tmp/28-two.png
+# Back, while a diff shows.
+send repositoryList.open
+checked repository:$tmp/two
+pick repository:$tmp/one
+expect toolbar.branch main
+rows changes.files 1
+gone diff.name:gamma.txt
+expect diff.placeholder Select a file to see its changes
+click tab.history
+rows history.commits 2
+expect commit:$first_one One's first
+click tab.changes
+rows changes.files 1
+# An option ticked with the popover open: the list under it is the one drawn when it opened, until
+# it closes.
+click changes.filterOptions
+wait filter:2
+click filter:2
+state filter:2 on
+sleep 500
+rows changes.files 1
+snapshot $tmp/29-option-open
+closepopover
+rows changes.files 0
+wait changes.filterHidesAll
+# Away and back, the filter is empty.
+send repositoryList.open
+pick repository:$tmp/two
+expect toolbar.branch trunk
+rows changes.files 2
+gone changes.filterHidesAll
+send repositoryList.open
+checked repository:$tmp/two
+pick repository:$tmp/one
+expect toolbar.branch main
+rows changes.files 1
+gone changes.filterHidesAll
+expect changes.filesLabel 1 changed file
+send repositoryList.open
+checked repository:$tmp/one
+closemenu
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git -C "$tmp/one" log -1 --format=%s)" = "Alpha more"
+test "$(git -C "$tmp/one" show --name-only --format= HEAD)" = "alpha.txt"
+test "$(git -C "$tmp/one" status --porcelain)" = " M beta.txt"
+test "$(git -C "$tmp/two" status --porcelain)" = "$(printf ' M gamma.txt\n?? delta.txt')"
 echo "ok: $tmp"
