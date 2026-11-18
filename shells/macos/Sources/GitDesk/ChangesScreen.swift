@@ -139,7 +139,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commitOptions.controlSize = .large
         commitOptions.image = NSImage(systemSymbolName: "ellipsis.circle",
                                       accessibilityDescription: GD_TEXT_commit_options_help)
-        commitOptions.toolTip = GD_TEXT_commit_options_help
+        commitOptions.help = GD_TEXT_commit_options_help
         commitOptions.setContentHuggingPriority(.required, for: .horizontal)
         commitOptions.setContentCompressionResistancePriority(.required, for: .horizontal)
         showCommitOptions(nil)
