@@ -37,6 +37,14 @@ pub const commit_description = "Description";
 pub const show_more_above = "Show more lines above";
 pub const show_more_below = "Show more lines below";
 
+// The filter of the changed files: the placeholder of its field (`changes.filter`), the help of
+// the button that opens its options (`changesFilter.open`), and the button that empties it
+// (`changes.filter.clear`). An option's words are its case's (`FilterOption.text`), and its
+// item in the popover counts its files (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+pub const filter = "Filter";
+pub const filter_options_help = "Show only some kinds of changed files";
+pub const clear_filter = "Clear Filter";
+
 // The tabs of the main window (`view.changes`, `view.history`).
 pub const changes = "Changes";
 pub const history = "History";

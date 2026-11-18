@@ -566,6 +566,21 @@ pub const World = struct {
             .WelcomeConfigureGit, .AppSettingsDialog => return .{ .bytes = &.{ "Ada Lovelace", "" } },
             else => {},
         };
+        // The text of the filter of the changed files: none, a text no path holds, and the start of
+        // the name of a change, as it is and in capitals
+        // (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+        if (eql(field, "filter")) {
+            var texts: std.ArrayList([]const u8) = .empty;
+            try texts.appendSlice(a, &.{ "", "no path holds this" });
+            const changes: []const t.Change = if (world.shownRepo()) |repo| repo.changes.items else &.{};
+            for (changes[0..@min(changes.len, 3)]) |change| {
+                const name = std.fs.path.basename(change.path);
+                const part = name[0..@min(name.len, 3)];
+                try texts.append(a, part);
+                try texts.append(a, try std.ascii.allocUpperString(a, part));
+            }
+            return .{ .bytes = texts.items };
+        }
         const repo = world.shownRepo() orelse {
             // Without a repository there is nothing of one to pick.
             for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
@@ -643,6 +658,36 @@ pub const World = struct {
             });
     }
 
+    /// The filter of the changed files (docs/adr/0153-the-app-core-filters-the-changed-files.md): a
+    /// conflicted file shows; any other shows where it passes each kind of options, none of whose
+    /// options is on or one of those that are holds for it, and its path holds the text, whatever
+    /// the case of its letters. A file of the working tree that is selected shows.
+    fn checkFilter(app: *const App, problems: *uim.sim.Problems) !void {
+        const s = app.st();
+        const filter = app.filterText();
+        const on = app.filter.options;
+        for (s.changes) |change| {
+            const included = app.inclusionOf(change.path) != .none;
+            const by_inclusion = !(on.contains(.included) or on.contains(.excluded)) or
+                on.contains(if (included) .included else .excluded);
+            const of_kind: t.FilterOption = switch (change.kind) {
+                .new => .new,
+                .modified => .modified,
+                .deleted => .deleted,
+            };
+            const by_kind = !(on.contains(.new) or on.contains(.modified) or on.contains(.deleted)) or
+                on.contains(of_kind);
+            const expected = has(s.conflicts, change.path) or
+                (by_inclusion and by_kind and holdsIgnoringCase(change.path, filter));
+            if (app.shows(change) != expected) try problems.add("{s} shows: {}, and the filter {s} with {} says {}", .{
+                change.path, !expected, filter, on.count(), expected,
+            });
+        }
+        if (app.selection.file_of == .working) if (app.selection.file.get()) |path| {
+            if (app.hides(path)) try problems.add("{s} is selected, and the filter hides it", .{path});
+        };
+    }
+
     pub fn check(world: *World, quiet: bool, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
         const app = world.app;
         try invariants.check(app.state(problems.arena, shown.calls(problems.arena)), shown.view, problems);
@@ -671,6 +716,7 @@ pub const World = struct {
             if (all != .some)
                 try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
         }
+        try checkFilter(app, problems);
         // A shell's busy overlay says what the event says a call is doing.
         for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
@@ -791,6 +837,18 @@ fn agesAgree(words: []const u8, at: i64, now_or_none: ?i64) bool {
 }
 
 /// Whether `words` are a date as a row says it: "2026-11-17 14:03".
+/// Whether `path` holds `text` anywhere, the letters of either in any case.
+fn holdsIgnoringCase(path: []const u8, held: []const u8) bool {
+    if (held.len > path.len) return false;
+    var at: usize = 0;
+    while (at + held.len <= path.len) : (at += 1) {
+        for (path[at..][0..held.len], held) |p, x| {
+            if (std.ascii.toLower(p) != std.ascii.toLower(x)) break;
+        } else return true;
+    }
+    return false;
+}
+
 fn isDate(words: []const u8) bool {
     if (words.len < 16) return false;
     const shape = words[words.len - 16 ..];

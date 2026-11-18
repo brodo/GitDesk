@@ -14,6 +14,12 @@ below them.
     the others "Never fetched" or older, and a clone is "Never fetched" until its first fetch
   - a fetch outside GitDesk that changes no ref shows at the next status read: the watcher
     takes a write of `FETCH_HEAD` alone for noise (`src/exec/watcher.zig`)
+- [ ] **What the filter of the changed files leaves out**
+  ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)):
+  - the text matches whatever the case of letters of ASCII only: a letter beyond them matches in
+    its own case alone
+  - a renamed file is a deleted and a new one in the status, so `new` and `deleted` hold for its
+    two halves, not `modified` as the ADR has it
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
@@ -168,7 +174,7 @@ below them.
   `ChangesView`, `HistoryView`, `StashView`, every dialog with a `ConfirmModel`, a
   `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
-  and a branch, `RemoteActionMenu`, `BranchListFoldout` as a menu and `DiffSettingsPopover`.
+  and a branch, `RemoteActionMenu`, `BranchListFoldout` as a menu, `DiffSettingsPopover` and `ChangesFilterPopover`.
   Any other view is a sheet that can only be closed. It draws neither
   `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar names the branch, and a
   toolbar button has one line. ⌘N was not pressed on a real keyboard.
@@ -180,12 +186,14 @@ below them.
   `rewritable` rows only. `ReorderMode` is a sheet that can only be closed; nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
   row has no target (`DropTarget.commitList` names the commit that becomes the parent).
-- [ ] **The changes view.** No filter.
-  - the filter is the shell's (`docs/architecture.md`, section 4), and
-    `ChangesFilterPopover` has no model. Decided, not built: the app core filters the files
-    ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md))
+- [ ] **The changes view.**
   - the split layout shows the rows of the core one to one, a removed line left and an added
     one right, not paired
+  - the list under `ChangesFilterPopover` is the one drawn when the popover opened: an option
+    toggled shows in the list once the popover closes (see "Library friction"); only the button
+    of the options follows the popover's model
+  - the filter's field, its popover and the button that clears it were not looked at on screen,
+    and `shells/macos/smoke.sh` with its filter steps was not run
 - [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
   copy something, and so the effects behind them, were never clicked: the UI script can't
   drive a panel another process draws, and the effects reach outside the app. Nor were a
@@ -314,6 +322,11 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log
   holds the minute, then for a query, before it reads on (`sandbox.awaitMinute`); a minute
   after it, in a session that lasts a minute, would come between two of its events again.
+- [ ] **A popover's event carries no model of the view under it** (open). A `shown` event has the
+  model of the top view alone, so a shell keeps drawing the main view under a popover as its last
+  event of it had it: the changes listed under `ChangesFilterPopover` stay as they were while an
+  option is toggled there, until the popover closes. The popover's model carries whether an option
+  is on for the button under it (ADR 0153), and nothing more of the view.
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

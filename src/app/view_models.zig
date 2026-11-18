@@ -67,6 +67,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.ConflictsModel => texts.conflictsDialog(a, app.st().operation, app.st().branch, app.st().conflicts),
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
+        t.ChangesFilterModel => changesFilter(a, app),
         t.WorktreeListModel => .{ .current = worktreeName(app), .worktrees = worktrees(a, app) },
         t.MergeStrategyModel => mergeStrategies(a, app),
         t.RemoteMenuModel => menu: {
@@ -202,6 +203,25 @@ fn committedFiles(
     return out;
 }
 
+/// The options of the filter of the changed files, in their order: each with its words, how many
+/// changed files it holds for, counted without the filter, and whether it is on
+/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+fn changesFilter(a: Allocator, app: *const App) t.ChangesFilterModel {
+    const options = std.enums.values(t.FilterOption);
+    const choices = must(a.alloc(t.FilterChoice, options.len));
+    for (choices, options) |*choice, option| {
+        var count: u32 = 0;
+        for (app.st().changes) |change| count += @intFromBool(app.optionHolds(option, change));
+        choice.* = .{
+            .option = option,
+            .title = texts.filterOption(a, option, count),
+            .count = count,
+            .on = app.filter.options.contains(option),
+        };
+    }
+    return .{ .options = choices, .anyOn = app.filter.options.count() != 0 };
+}
+
 fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
     const layouts = std.enums.values(t.Layout);
     const choices = must(a.alloc(t.LayoutChoice, layouts.len));
@@ -209,12 +229,17 @@ fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
     return .{ .layouts = choices, .hideWhitespace = app.hide_whitespace };
 }
 
+/// The changes view lists the files the filter shows, counts them against all, and says how the
+/// next commit includes those (docs/adr/0153-the-app-core-filters-the-changed-files.md).
 fn changes(a: Allocator, app: *const App, running: []const core.Running) t.ChangesModel {
     const s = app.st();
     const selection = &app.selection;
     const selected: ?[]const u8 = if (selection.file_of == .working) selection.file.get() else null;
-    const files = must(a.alloc(t.FileChange, s.changes.len));
-    for (files, s.changes) |*file, change| {
+    const shown = app.shownChanges(a);
+    const files = must(a.alloc(t.FileChange, shown.len));
+    var shown_included: usize = 0;
+    var shown_whole: usize = 0;
+    for (files, shown) |*file, change| {
         const named: t.Path = .{ .path = change.path };
         file.* = .{
             .path = change.path,
@@ -225,9 +250,11 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
             .inclusion = app.inclusionOf(change.path),
             .selected = if (selected) |path| core.eql(path, change.path) else false,
         };
+        shown_included += @intFromBool(file.inclusion != .none);
+        shown_whole += @intFromBool(file.inclusion == .all);
     }
     const included = app.includedCount();
-    const whole = included == s.changes.len and app.partialFiles().len == 0;
+    const hides_all = s.changes.len != 0 and shown.len == 0;
     return .{
         .branch = s.branch,
         .worktree = worktreeButton(app),
@@ -235,8 +262,11 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
-        .filesLabel = texts.changedFiles(a, s.changes.len),
-        .includeAll = if (included == 0) .off else if (whole) .on else .mixed,
+        .filesLabel = texts.shownFiles(a, shown.len, s.changes.len),
+        .filter = app.filterText(),
+        .filterOptionOn = app.filter.options.count() != 0,
+        .filterHidesAll = if (hides_all) texts.filterHidesAll(a, s.changes.len) else null,
+        .includeAll = if (shown_included == 0) .off else if (shown_whole == shown.len) .on else .mixed,
         .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges, running),
         .commitButton = texts.commitButton(a, app.amending, included, s.branch),
         .lastCommit = if (app.can_undo_commit and s.commits.len != 0)

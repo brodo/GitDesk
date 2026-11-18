@@ -404,10 +404,20 @@ final class Core {
         }
     }
 
-    func submitCommit() {
+    /// `changes.filter`: the text of the filter of the changed files, as the field holds it.
+    func filter(_ value: String) {
         guard let revision else { return }
-        var payload = gd_CommitSubmit(has_hasChangesHiddenByFilter: 0, hasChangesHiddenByFilter: 0)
-        gd_send_commit_submit(core, revision, &payload)
+        CText.lend { text in
+            var payload = gd_ChangesFilter(filter: text(value))
+            gd_send_changes_filter(core, revision, &payload)
+        }
+    }
+
+    /// `changesFilter.toggle`: the option of the filter it turns on or off.
+    func toggle(filterOption: gd_FilterOption) {
+        guard let revision else { return }
+        var payload = gd_FilterOptionToggle(filterOption: filterOption)
+        gd_send_changesFilter_toggle(core, revision, &payload)
     }
 
     /// An edit of one text field of `form` with `edit`, the typed function of the field.

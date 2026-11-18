@@ -247,16 +247,19 @@ items are texts of the machine (`GD_TEXT_main_worktree`, `GD_TEXT_linked_worktre
 
 - `ChangesFilterOptionsButton`
   - Kind: icon drop-down
-  - Notes: Opens `ChangesFilterPopover`
+  - Notes: Opens `ChangesFilterPopover`; shows whether an option is on (`filterOptionOn`)
   - Actions: `changesFilter.open`
 - `ChangesFilterField`
   - Kind: text field "Filter"
-  - Notes: Filters file paths
-  - Actions: `changes.filter`
+  - Notes: Filters file paths; the core holds the text (`filter`) and filters
+    ([ADR 0153](../adr/0153-the-app-core-filters-the-changed-files.md)). While it hides every
+    file, the list says so (`filterHidesAll`) with a button *Clear Filter*
+  - Actions: `changes.filter` (the text as its payload), `changes.filter.clear`
 - `SelectAllChangesCheckbox`
   - Kind: tri-state checkbox
-  - Notes: "N changed files", the view model's `filesLabel`; on, off or mixed (some files, or
-    some lines of a file, included) as the view model's `includeAll` says
+  - Notes: "N changed files", or "3 of 12 changed files" while the filter hides some, the view
+    model's `filesLabel`; on, off or mixed (some files, or some lines of a file, included) for
+    the files that show, as the view model's `includeAll` says
   - Actions: `changes.includeAll.toggle`
 - `ChangedFileList`
   - Kind: list
@@ -311,8 +314,10 @@ items are texts of the machine (`GD_TEXT_main_worktree`, `GD_TEXT_linked_worktre
   - Actions: `commit.undo`
 
 `ChangesFilterPopover`: checkboxes *Included in commit (n)*, *Excluded from commit (n)*, *New files
-(n)*, *Modified files (n)*, *Deleted files (n)*, plus a close ✕. Actions: `changesFilter.toggle`,
-`changesFilter.close`.
+(n)*, *Modified files (n)*, *Deleted files (n)*, each counting the changed files it holds for
+without the filter, plus a close ✕ and *Clear Filter* while an option is on; its model is
+`ChangesFilterModel`, and a toggle leaves it open. Actions: `changesFilter.toggle`,
+`changes.filter.clear`, `changesFilter.close`.
 
 `CommitOptionsMenu` (toggle items): *Bypass Commit Hooks*, *Add Signed-off-by Trailer*, *Allow Empty
 Commit* → `commitOptions.toggle`.
@@ -949,13 +954,14 @@ conventions on top of it:
   * `selection.{file, diffOf, diffCanExpand, diffSelectable, commitIsHead, commitPushed, commitHasTag,
     commitRewritable, worktreeRemovable}`
   * `history.{comparing, hasMore, compareBehind}`
+  * `filter.{optionOn, hidesEveryFile, hidesIncluded}`
   * `settings.{prompts.*, branchSwitchBehavior}`
   * `forms.<FormId>`
 * **Numbers.** A count, a line number and a page offset are `u32`,
   and the version of a status snapshot and the id of a request `u64`: none is ever negative.
-* **Out of scope.** Background fetch, window chrome, and view-local state such as filter text, tab
-  selection inside a foldout, and changes-filter checkboxes stay inside the view. They are not
-  actions.
+* **Out of scope.** Background fetch, window chrome, and view-local state such as the text of a
+  foldout's filter and tab selection inside a foldout stay inside the view. They are not actions.
+  The filter of the changed files is the core's (ADR 0153).
 
 ## 11. What GitDesk leaves out of GitHub Desktop
 

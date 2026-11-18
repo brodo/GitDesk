@@ -45,7 +45,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its core, a library with a C ABI that a shell links, is
 further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 63 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 64 operations,
   62 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` for a change from outside; and
@@ -102,7 +102,9 @@ further along than the shell.
 
 - **The app core** in Zig is written (`src/app.zig`): the model of repositories, a request
   builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
-  and a validator for every form. It words a commit's time, and when the repository was last
+  and a validator for every form. It filters the changed files by a text and five options, and
+  "include all" and the question before a commit go by what the filter hides
+  ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)). It words a commit's time, and when the repository was last
   fetched, by how long before the time the model keeps it was, which `minute` posts each minute
   ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
   [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). A request
@@ -141,7 +143,8 @@ further along than the shell.
 - **The macOS shell** (`shells/macos`) is a Swift package with AppKit views, drawn with Liquid
   Glass on macOS 26 and later
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
-  the onboarding, the blank slate, the changes view with the file list, the diff as a
+  the onboarding, the blank slate, the changes view with the filter and its options and the file
+  list, the diff as a
   virtualized list whose gutter includes and discards lines and hunks, and the commit form, the history with its commits, the details, files and
   diff of a commit and the menus of a commit and of its files, the stashed changes, the worktrees
   with switching, adding and removing, a comparison of branches with a merge from it, the settings, a
@@ -159,8 +162,6 @@ further along than the shell.
 
 Not there yet:
 
-- **A filter of the changed files**
-  ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)).
 - **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed. The Windows and the Linux shell don't exist.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
@@ -212,7 +213,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
 ```
 
 `zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 13 sessions of the built app without a person, in a temporary
-folder: the onboarding, a repository, a diff and a commit; a diff side by side; the history;
+folder: the onboarding, a repository, the filter of its changes, a diff and a commit; a diff side by side; the history;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
 menu, and the stash, with a PNG of each step. It needs the display awake.

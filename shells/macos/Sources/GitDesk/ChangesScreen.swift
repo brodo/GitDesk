@@ -1,11 +1,13 @@
-// `ChangesView`: the changed files with what the next commit includes, the diff of the
-// selected file and the commit form. Everything shown is of the last event, which the screen
-// keeps and reads as the C structs it holds; a click sends an action and changes nothing here.
+// `ChangesView`: the filter of the changed files, the files it shows with what the next commit
+// includes, the diff of the selected file and the commit form. Everything shown is of the last
+// event, which the screen keeps and reads as the C structs it holds; a click or a keystroke sends
+// an action and changes nothing here. Which files show is the core's: the screen lists those of
+// the model.
 
 import AppKit
 import CGitDesk
 
-final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
+final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     let view: NSView
     private let core: Core
     /// The last event: what the tables list and which actions are offered.
@@ -13,6 +15,13 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The changed files of its view model, which it holds.
     private var changed: UnsafeBufferPointer<gd_FileChange> = list(nil, 0)
 
+    /// The text of the filter, which each keystroke sends, and the button of its options.
+    private let filter = NSSearchField()
+    private let filterOptions: ActionButton
+    /// Why no file shows while the filter hides them all, and the button that clears it.
+    private let hidesAll = label(size: NSFont.smallSystemFontSize)
+    private let clearFilter: ActionButton
+    private let hidesAllBox: NSStackView
     /// The count of the changed files; the toolbar names the branch.
     private let filesLabel = headerLabel("changes.filesLabel")
     /// Whether the next commit includes every file, none, or some, as the model says.
@@ -47,8 +56,15 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         details = FormTextView(placeholder: GD_TEXT_commit_description, identifier: "commit.description") {
             core.edit(form, $0, gd_edit_CommitMessageForm_description)
         }
-        commit = ActionButton("", identifier: "commit.submit") { core.submitCommit() }
+        commit = ActionButton("", identifier: "commit.submit") { core.send(gd_send_commit_submit) }
         commit.stands = GD_ACTION_commit_submit
+        filterOptions = ActionButton("", identifier: "changes.filterOptions") { core.send(gd_send_changesFilter_open) }
+        filterOptions.stands = GD_ACTION_changesFilter_open
+        clearFilter = ActionButton(GD_TEXT_clear_filter, identifier: "changes.filter.clear") {
+            core.send(gd_send_changes_filter_clear)
+        }
+        clearFilter.stands = GD_ACTION_changes_filter_clear
+        hidesAllBox = column([hidesAll, clearFilter], spacing: 8)
         undo = ActionButton(GD_TEXT_undo, identifier: "commit.undo") { core.send(gd_send_commit_undo) }
         undo.stands = GD_ACTION_commit_undo
         conflicts = ActionButton(GD_TEXT_view_conflicts, identifier: "banner.conflicts") {
@@ -78,6 +94,21 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         includeAll.target = self
         includeAll.action = #selector(toggleAll)
         includeAll.setAccessibilityIdentifier("changes.includeAll")
+        filter.placeholderString = GD_TEXT_filter
+        filter.sendsSearchStringImmediately = true
+        filter.delegate = self
+        filter.setAccessibilityIdentifier("changes.filter")
+        filter.controlSize = .regular
+        filterOptions.bezelStyle = .glass
+        filterOptions.imagePosition = .imageOnly
+        filterOptions.toolTip = GD_TEXT_filter_options_help
+        showOptions(on: false)
+        hidesAll.alignment = .center
+        hidesAll.textColor = .secondaryLabelColor
+        hidesAll.setAccessibilityIdentifier("changes.filterHidesAll")
+        clearFilter.controlSize = .small
+        hidesAllBox.alignment = .centerX
+        hidesAllBox.isHidden = true
         summary.field.controlSize = .large
         summary.field.font = .systemFont(ofSize: NSFont.systemFontSize)
         commit.bezelStyle = .glass
@@ -101,6 +132,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let left = NSView()
         // The checkbox that includes every file stands over those of the files.
         let header = paneHeader([includeAll, filesLabel],spacing: 8, leading: 20)
+        // The filter over the files: its field, and the button of its options.
+        let filterBar = row([filter, filterOptions], spacing: 6)
+        filterBar.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
+        filter.setContentHuggingPriority(.init(1), for: .horizontal)
         let formBox = column([summary.field, details.view, formError, commit, lastRow], spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
@@ -109,14 +144,20 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         details.view.height(76)
         let commitBar = GlassPanel(formBox, shape: .concentric(16),
                                    padding: NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12))
-        for part in [header, bannerBox, files.scroll, commitBar] as [NSView] {
+        for part in [filterBar, header, bannerBox, files.scroll, hidesAllBox, commitBar] as [NSView] {
             part.translatesAutoresizingMaskIntoConstraints = false
             left.addSubview(part)
         }
         files.scroll.automaticallyAdjustsContentInsets = false
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor),
+            filterBar.topAnchor.constraint(equalTo: left.safeAreaLayoutGuide.topAnchor, constant: 8),
+            filterBar.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            filterBar.trailingAnchor.constraint(equalTo: left.trailingAnchor),
+            header.topAnchor.constraint(equalTo: filterBar.bottomAnchor, constant: 4),
             header.leadingAnchor.constraint(equalTo: left.leadingAnchor),
+            hidesAllBox.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 24),
+            hidesAllBox.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 16),
+            hidesAllBox.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -16),
             header.trailingAnchor.constraint(equalTo: left.trailingAnchor),
             bannerBox.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
             bannerBox.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 8),
@@ -151,6 +192,17 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         changed = model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0)
 
         filesLabel.stringValue = text(model.filesLabel)
+        // The text the core holds, unless the field is being typed into: the core has each keystroke.
+        if filter.currentEditor() == nil, filter.stringValue != text(model.filter) {
+            filter.stringValue = text(model.filter)
+        }
+        filter.isEnabled = shown.can(GD_ACTION_changes_filter)
+        filterOptions.enable(shown)
+        showOptions(on: model.filterOptionOn != 0)
+        let hidden = optional(model.has_filterHidesAll, model.filterHidesAll)
+        hidesAll.stringValue = hidden ?? ""
+        hidesAllBox.isHidden = hidden == nil
+        clearFilter.enable(shown)
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
         noticePill.isHidden = model.has_notice == 0
         banner.stringValue = model.has_banner != 0 ? text(model.banner.text) : ""
@@ -190,6 +242,26 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         lastCommit.isHidden = last == nil
         undo.isHidden = !shown.can(GD_ACTION_commit_undo)
         lastRow.isHidden = last == nil && undo.isHidden
+    }
+
+    // ---- the filter ----
+
+    func anchor(for view: gd_view_id) -> NSView? {
+        view == GD_VIEW_ChangesFilterPopover ? filterOptions : nil
+    }
+
+    /// The button of the options shows whether one is on, as the model of the view shown says:
+    /// this screen's, or that of the popover the button opened.
+    func showOptions(on: Bool) {
+        let name = on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
+        filterOptions.image = NSImage(systemSymbolName: name, accessibilityDescription: GD_TEXT_filter_options_help)
+        filterOptions.contentTintColor = on ? .controlAccentColor : nil
+        filterOptions.setAccessibilityValue(on ? "on" : "off")
+    }
+
+    func controlTextDidChange(_: Notification) {
+        guard let shown, shown.can(GD_ACTION_changes_filter) else { return }
+        core.filter(filter.stringValue)
     }
 
     // ---- the file list ----
@@ -338,5 +410,50 @@ final class FileCell: NSTableCellView {
         // The checkbox shows what the next event says, not what the click made of it.
         include.state = inclusion
         toggled()
+    }
+}
+
+/// `ChangesFilterPopover`: a box per option of the filter, with its words and its count as the
+/// model has them, ticked while it is on, and the button that clears the filter while one is.
+final class ChangesFilterView: NSObject, PopoverContent {
+    let view: NSView
+    private let core: Core
+    private let options = column([], spacing: 6)
+    private let clear: ActionButton
+    /// The option of each box, in the order of the model.
+    private var shownOptions: [gd_FilterOption] = []
+
+    init(core: Core) {
+        self.core = core
+        view = NSView()
+        clear = ActionButton(GD_TEXT_clear_filter, identifier: "changesFilter.clear") {
+            core.send(gd_send_changes_filter_clear)
+        }
+        clear.stands = GD_ACTION_changes_filter_clear
+        clear.controlSize = .small
+        super.init()
+        column([options, clear], spacing: 12, insets: 16).pin(to: view)
+        view.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+    }
+
+    func render(_ shown: Shown) {
+        guard let model = gd_shown_ChangesFilterPopover(shown.event.c)?.pointee else { return }
+        let given = list(model.options, model.options_len)
+        if shownOptions != given.map(\.option) {
+            shownOptions = given.map(\.option)
+            options.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for choice in given {
+                let option = choice.option
+                let box = CheckBox(title: "", identifier: "filter:\(option.rawValue)")
+                box.toggled = { [core] _ in core.toggle(filterOption: option) }
+                options.addArrangedSubview(box)
+            }
+        }
+        for (box, choice) in zip(options.arrangedSubviews.compactMap { $0 as? CheckBox }, given) {
+            box.title = text(choice.title)
+            box.state = choice.on != 0 ? .on : .off
+            box.isEnabled = shown.can(GD_ACTION_changesFilter_toggle)
+        }
+        clear.isHidden = !shown.can(GD_ACTION_changes_filter_clear)
     }
 }

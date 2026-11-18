@@ -190,7 +190,7 @@ const Core = struct {
     /// Commits the included files with `summary`.
     fn commit(c: *Core, summary: []const u8) !Seen {
         _ = try c.edit(.{ .CommitMessageForm = .{ .summary = summary } });
-        return c.send(.@"commit.submit", .{});
+        return c.send(.@"commit.submit", {});
     }
 };
 

@@ -42,8 +42,8 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 
 The cycle is the library's. What GitDesk adds:
 
-- **Operations without IO**: including or excluding a file, a hunk or lines of a file, and
-  entering amend mode.
+- **Operations without IO**: including or excluding a file, a hunk or lines of a file, setting
+  the filter of the changed files, and entering amend mode.
 - **An operation is steps** the app core orders (`src/app/steps.zig`,
   [ADR 0060](adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
   Each step asks for one effect: one git command, one read of several such as the status, or one
@@ -150,8 +150,8 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
   - An effect without an executor is the shell's: that is the host's rule.
 - none
-  - Operations: include or exclude a file, a hunk or lines, commit options, merge strategy,
-    entering or leaving amend mode, clearing a comparison
+  - Operations: include or exclude a file, a hunk or lines, the filter of the changed files,
+    commit options, merge strategy, entering or leaving amend mode, clearing a comparison
   - Runs in: the app core itself (the first step is `done`)
 
 How an executor works:
@@ -382,10 +382,27 @@ The library's rule, applied to GitDesk:
     submit the form refused, by the runtime or as `prepare` checked it again, touches every
     field, so every error shows
     ([ADR 0126](adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md))
-- Expanded or collapsed sections, the changes-filter text
+- The filter of the changed files: a text and five options, `included`, `excluded`, `new`,
+  `modified` and `deleted`, of the working tree open
+  - Owner: core (`App.filter`), not saved, and empty again when another working tree opens
+  - Why: What it hides decides what "include all" acts on and whether a commit asks first
+    ([ADR 0153](adr/0153-the-app-core-filters-the-changed-files.md)). A file shows when its path
+    holds the text, whatever the case of its letters, and it passes both kinds of options,
+    `included` and `excluded` one, `new`, `modified` and `deleted` the other: a kind none of whose
+    options is on, or one of whose options that are on holds for it. A file included in part is
+    included; a conflicted file always shows. `ChangesModel.files` are the files that show, and
+    `filesLabel` counts them against all; `includeAll` says how those are included, and
+    `changes.includeAll.toggle` includes or leaves out those. A commit takes every file included,
+    hidden or not, and asks first in `ConfirmCommitFilteredChangesDialog` while one is hidden
+    (`filter.hidesIncluded` of the state). A file selected that the filter hides is selected no
+    more. The text is the payload of `changes.filter`, which a shell sends with each keystroke and
+    which is refused as stale for a view stack that is gone, as an edit is; `changesFilter.toggle`
+    turns an option on or off and leaves `ChangesFilterPopover` open, whose model counts the files
+    each option holds for without the filter; `changes.filter.clear` empties both, offered while
+    the filter hides every file and, in the popover, while an option is on
+- Expanded or collapsed sections
   - Owner: shell
-  - Why: Nothing reads them yet; they move to the core as soon as a rule does (for example
-    `hasChangesHiddenByFilter`)
+  - Why: Nothing reads them; they move to the core as soon as a rule does
 
 ## 5. Testing
 
@@ -649,13 +666,17 @@ messages. GitDesk's part of it:
   fetch and the merge of a pull, and between two picks, which the file watcher then reports.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
   the working tree the app shows, by where the value goes: the `path` of a form is a folder, that
-  of a payload a changed file, a `worktree` one of the repository's, the main one first.
+  of a payload a changed file, a `worktree` one of the repository's, the main one first. The
+  text of the filter of the changed files is none, one no path holds, or the start of the name
+  of a change, as it is and in capitals, and an option of it any of the five (ADR 0153).
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
   of the `World` calls: conflicted files exist only while the status names an operation, and
   lines are picked only in the diff of a change while none does.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the working tree open in the current repository, which is one on disk. A file included in part is a change whose
-  lines can be picked, not left out, with some lines picked and some not. With nothing in flight, the core keeps
+  lines can be picked, not left out, with some lines picked and some not. A changed file shows
+  as the filter says, which the check works out on its own, and a file of the working tree that
+  is selected shows (ADR 0153). With nothing in flight, the core keeps
   nothing of a call, and its status equals the repository's unless it is older than the first
   read since an effect last changed what a status holds, and then the core says its status is
   unread (ADR 0137); the saved state names the current repository and the worktree open in it,
@@ -838,8 +859,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
   `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Any other view is a sheet that
   can only be closed.
-- **The changes view** lists the files with a checkbox each, the diff of the selected file and
-  the commit form. The diff is a table that makes views for the rows on screen: the event
+- **The changes view** lists the files the model lists with a checkbox each, under the filter's
+  field and the button of its options, the diff of the selected file and the commit form. The
+  field sends `changes.filter` with each keystroke and shows the text of the model while it is
+  not being typed into; the button opens `ChangesFilterPopover`, a popover with a box per option
+  as its model words it, and shows whether an option is on, from the popover's model while it is
+  open; while the filter hides every file, the list says so with `filterHidesAll` and a button
+  that clears the filter. The shell filters nothing (ADR 0153). The diff is a table that makes views for the rows on screen: the event
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
   header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
   is the view model's `diff`, a tagged union
@@ -998,7 +1024,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 - **Calls name their subject.** The `subject` of every call, a `Subject`, holds the path of the
   working tree it acts on, or says that it acts on git's global config
   ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)). `Subject` is the
-  machine's one subject type; the six operations the app core does itself have none.
+  machine's one subject type; the eight operations the app core does itself have none.
 - **The calls in flight are the runtime's.** The app core keeps no table of them: the live
   state reads `remoteStatus` from the list the runtime hands it, the view models list no
   calls, and the `doing` hook words each call and its step for the event's `running`. `step`

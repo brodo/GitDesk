@@ -681,6 +681,26 @@ pub fn changedFiles(a: Allocator, count: usize) []const u8 {
     return must(a.print("{d} changed {s}", .{ count, plural(count, "file", "files") }));
 }
 
+/// How many changed files the changes view lists, `shown` of `total`, as its header says it: all of
+/// them alone while the filter hides none, "12 changed files", else "3 of 12 changed files"
+/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+pub fn shownFiles(a: Allocator, shown: usize, total: usize) []const u8 {
+    if (shown == total) return changedFiles(a, total);
+    return must(a.print("{d} of {d} changed {s}", .{ shown, total, plural(total, "file", "files") }));
+}
+
+/// Why the changes view lists no file while the working tree has `total` changed files: the filter
+/// hides them all.
+pub fn filterHidesAll(a: Allocator, total: usize) []const u8 {
+    if (total == 1) return "The changed file doesn't match the filter";
+    return must(a.print("None of the {d} changed files matches the filter", .{total}));
+}
+
+/// An option of the filter with how many changed files it holds for: "New files (3)".
+pub fn filterOption(a: Allocator, option: t.FilterOption, count: u32) []const u8 {
+    return must(a.print("{s} ({d})", .{ option.text(), count }));
+}
+
 /// The item of a commit's menu that deletes its `tags`: "Delete Tag v1", "Delete Tags v1 and v2".
 pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
     if (tags.len == 0) return null;
@@ -1066,6 +1086,20 @@ test "a time is worded by how long ago it was, counted down, and from seven days
     // Before the model has a time, a date says when.
     try expectEqualStrings("2026-11-17 14:03", when(a, ada, null));
     try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", lastFetched(a, at, null));
+}
+
+test "the changes view counts the files that show against all, and the options of the filter count theirs" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("12 changed files", shownFiles(a, 12, 12));
+    try expectEqualStrings("3 of 12 changed files", shownFiles(a, 3, 12));
+    try expectEqualStrings("0 of 1 changed file", shownFiles(a, 0, 1));
+    try expectEqualStrings("The changed file doesn't match the filter", filterHidesAll(a, 1));
+    try expectEqualStrings("None of the 12 changed files matches the filter", filterHidesAll(a, 12));
+    try expectEqualStrings("Included in commit (3)", filterOption(a, .included, 3));
+    try expectEqualStrings("Deleted files (0)", filterOption(a, .deleted, 0));
 }
 
 test "the initials of an author are those of the first and the last word of the name" {

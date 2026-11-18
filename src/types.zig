@@ -772,11 +772,23 @@ pub const AppSettingsRequest = struct {
     settings: StateSettings,
 };
 
+/// What the filter of the changed files hides, which the app core keeps
+/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+pub const Filter = struct {
+    /// An option of the filter is on.
+    optionOn: bool = false,
+    /// The working tree has changes, the filter holds something, and no file shows.
+    hidesEveryFile: bool = false,
+    /// A file the next commit includes, whole or in part, doesn't show.
+    hidesIncluded: bool = false,
+};
+
 pub const State = struct {
     app: App,
     repo: Repo,
     selection: Selection,
     history: History,
+    filter: Filter = .{},
     settings: StateSettings,
 };
 
@@ -1000,6 +1012,66 @@ pub const Banner = struct {
 /// includes them all shows it: every one whole, none, or some files or lines.
 pub const IncludeAll = enum { on, off, mixed };
 
+/// An option of the filter of the changed files. A file passes a kind of options none of whose
+/// options is on, or one of whose options that are on holds for it: `included` and `excluded`
+/// are one kind, `new`, `modified` and `deleted` the other
+/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+pub const FilterOption = enum {
+    /// The next commit includes the file, whole or in part.
+    included,
+    /// The next commit leaves the file out.
+    excluded,
+    new,
+    modified,
+    deleted,
+
+    /// The option as the popover offers it, before its count.
+    pub fn text(option: FilterOption) []const u8 {
+        return switch (option) {
+            .included => "Included in commit",
+            .excluded => "Excluded from commit",
+            .new => "New files",
+            .modified => "Modified files",
+            .deleted => "Deleted files",
+        };
+    }
+};
+
+/// An option of the filter as its popover offers it.
+pub const FilterChoice = struct {
+    option: FilterOption,
+    /// Its words with how many files it holds for: "New files (3)".
+    title: []const u8,
+    /// How many changed files of the working tree it holds for, counted without the filter.
+    count: u32,
+    on: bool,
+};
+
+/// The view model of `ChangesFilterPopover`: the options of the filter, in the order of
+/// `FilterOption`.
+pub const ChangesFilterModel = struct {
+    notice: ?Notice = null,
+    options: []const FilterChoice,
+    /// An option is on, as the button that opens the popover shows it.
+    anyOn: bool,
+};
+
+/// The text of the filter of the changed files: what `changes.filter` sets it to.
+pub const ChangesFilter = struct {
+    filter: []const u8,
+};
+
+/// `changesFilter.toggle`: the option it turns on or off.
+pub const FilterOptionToggle = struct {
+    filterOption: FilterOption,
+};
+
+/// What `Op.FilterChanges` reads of its action: the text, or the option to toggle.
+pub const FilterParams = struct {
+    filter: ?[]const u8 = null,
+    filterOption: ?FilterOption = null,
+};
+
 pub const ChangesModel = struct {
     notice: ?Notice = null,
     branch: ?[]const u8 = null,
@@ -1012,11 +1084,21 @@ pub const ChangesModel = struct {
     updateFromDefault: []const u8 = "",
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
+    /// The changed files the filter shows.
     files: ?[]const FileChange = null,
-    /// How many files changed, in words: "3 changed files".
+    /// How many files changed, in words, and how many of them show while the filter hides some:
+    /// "12 changed files", "3 of 12 changed files".
     filesLabel: []const u8,
-    /// Whether the next commit includes every changed file, none or some; off
-    /// when nothing changed.
+    /// The text of the filter, which the field shows.
+    filter: []const u8 = "",
+    /// An option of the filter is on, as the button that opens its popover shows it.
+    filterOptionOn: bool = false,
+    /// Why no file shows while the working tree has changes and the filter hides them all, in
+    /// words: "None of the 12 changed files matches the filter". `changes.filter.clear` is
+    /// offered meanwhile.
+    filterHidesAll: ?[]const u8 = null,
+    /// Whether the next commit includes every changed file that shows, none or some; off
+    /// when none shows.
     includeAll: IncludeAll,
     diff: DiffArea,
     /// The title of the commit button: what a click commits, and where to.
@@ -1031,10 +1113,6 @@ pub const Direction = enum { up, down };
 pub const ExpandDiff = struct {
     hunk: u32,
     direction: ?Direction = null,
-};
-
-pub const CommitSubmit = struct {
-    hasChangesHiddenByFilter: ?bool = null,
 };
 
 pub const CommitList = struct {

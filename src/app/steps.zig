@@ -648,6 +648,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.DeleteTag" => &.{.{ .@"Git.TagDelete" = r }},
         // The app core does these itself.
         .@"Op.UpdatePartialSelection",
+        .@"Op.FilterChanges",
         .@"Op.SetCommitOption",
         .@"Op.SetMergeStrategy",
         .@"Op.ShowCompareTab",
@@ -805,6 +806,18 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             .@"compare.tab.behind" => .behind,
         },
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
+        // The text, an option, or nothing (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+        .@"Op.FilterChanges" => switch (call.action) {
+            .@"changes.filter" => |set| if (set.filter.len == 0)
+                app.filter.text.clear()
+            else
+                app.filter.text.set(app.gpa, set.filter),
+            .@"changesFilter.toggle" => |toggled| app.filter.options.toggle(toggled.filterOption),
+            .@"changes.filter.clear" => {
+                app.filter.text.clear();
+                app.filter.options = .empty;
+            },
+        },
         .@"Op.SetCommitOption" => switch (call.params.option) {
             .allowEmpty => app.allow_empty_commit = !app.allow_empty_commit,
             .bypassHooks => app.bypass_hooks = !app.bypass_hooks,
@@ -1039,8 +1052,10 @@ fn linesReadAgain(app: *App, path: []const u8, diff: t.LoadedDiff) void {
 }
 
 /// Which files, and which lines of them, the next commit includes
-/// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md). A file's checkbox, and the one of
-/// all files, includes each file whole unless each is included whole already, and then none.
+/// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md). A file's checkbox includes it whole
+/// unless it is included whole already, and then leaves it out; the one of all files does so for
+/// every file that shows, and leaves those the filter hides as they are
+/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
 fn partialSelection(app: *App, call: Rt.StepCall(.@"Op.UpdatePartialSelection")) void {
     const gpa = app.gpa;
     const excluded = app.excluded.get() orelse &.{};
@@ -1048,9 +1063,22 @@ fn partialSelection(app: *App, call: Rt.StepCall(.@"Op.UpdatePartialSelection"))
     defer left_out.deinit(gpa);
     switch (call.action) {
         .@"changes.includeAll.toggle" => {
-            const whole = excluded.len == 0 and app.partialFiles().len == 0;
-            if (whole) for (app.st().changes) |change| must(left_out.append(gpa, change.path));
-            app.partial.clear();
+            var arena: std.heap.ArenaAllocator = .init(gpa);
+            defer arena.deinit();
+            const shown = app.shownChanges(arena.allocator());
+            const whole = for (shown) |change| {
+                if (app.inclusionOf(change.path) != .all) break false;
+            } else true;
+            for (excluded) |path| {
+                const hidden = for (shown) |change| {
+                    if (eql(change.path, path)) break false;
+                } else true;
+                if (hidden) must(left_out.append(gpa, path));
+            }
+            for (shown) |change| {
+                if (whole) must(left_out.append(gpa, change.path));
+                app.setPartial(change.path, null);
+            }
         },
         .@"changes.file.toggleInclude" => |file| {
             const path = file.path;

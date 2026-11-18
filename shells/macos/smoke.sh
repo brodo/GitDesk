@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs GitDesk through its first session without a person: the onboarding, adding a
-# repository, including all files and none, the diff of a changed file with a line wider than
+# repository, including all files and none, the filter of the changed files by a text and by an
+# option, the diff of a changed file with a line wider than
 # the view, and a commit with a description of two lines; then a session that picks lines of a
 # file in the diff's gutter by a click, a hunk's header and a drag, and commits them, and one
 # that discards a line from the gutter's menu; then a session that shows a
@@ -73,6 +74,31 @@ state changes.includeAll off
 expect commit.submit Commit to main
 click changes.includeAll
 state changes.includeAll on
+type changes.filter NUMB
+rows changes.files 1
+expect changes.filesLabel 1 of 2 changed files
+type changes.filter nothing holds this
+rows changes.files 0
+expect changes.filterHidesAll None of the 2 changed files matches the filter
+click changes.filter.clear
+rows changes.files 2
+expect changes.filesLabel 2 changed files
+click changes.filterOptions
+wait filter:2
+expect filter:2 New files (1)
+click filter:2
+state filter:2 on
+wait changesFilter.clear
+snapshot $tmp/3-filter
+closepopover
+rows changes.files 1
+expect file:new.txt new.txt
+click changes.filterOptions
+wait changesFilter.clear
+click changesFilter.clear
+state filter:2 off
+closepopover
+rows changes.files 2
 snapshot $tmp/3-changes.png
 click file:numbers.txt
 rows diff.lines 9

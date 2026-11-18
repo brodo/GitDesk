@@ -439,7 +439,7 @@ test "a commit and a refresh read the comparison again, and a call without one r
     // A commit from the changes view makes the current branch one ahead.
     j.send(.@"view.changes", {});
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Commit" = {} });
@@ -1008,7 +1008,7 @@ test "amending and undoing a commit bring back its description too" {
     j.send(.@"amend.stop", {});
 
     j.edit(.{ .CommitMessageForm = .{ .summary = "Fix it", .description = "Because." } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     const made = [_]t.CommitInfo{
         .{ .sha = "c3", .summary = "Fix it", .pushed = false, .tags = &.{}, .description = "Because." },
     } ++ authored[0..2].*;

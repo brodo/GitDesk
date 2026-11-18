@@ -71,9 +71,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
         .{ .name = .noRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
-            .payload,
+            .state(.@"filter.hidesIncluded"),
             .state(.@"settings.prompts.committingHiddenChanges"),
         } },
+        .{ .name = .changesShow, .reads = &.{ .state(.@"repo.hasChanges"), .state(.@"filter.hidesEveryFile") } },
+        .{ .name = .filterHidesEveryFile, .reads = &.{.state(.@"filter.hidesEveryFile")} },
+        .{ .name = .filterOptionOn, .reads = &.{.state(.@"filter.optionOn")} },
         .{ .name = .droppedOnCommitList, .reads = &.{.payload} },
         .{ .name = .droppedOnCommit, .reads = &.{.payload} },
         .{ .name = .droppedOnItself, .reads = &.{.payload} },
@@ -253,10 +256,11 @@ pub const machine: uim.Machine = .{
                     .when = .hasChanges,
                     .payload = t.Path,
                 },
+                // Includes or leaves out the files that show (ADR 0153).
                 .{
                     .name = .@"changes.includeAll.toggle",
                     .do = .to(.@"Op.UpdatePartialSelection"),
-                    .when = .hasChanges,
+                    .when = .changesShow,
                 },
                 .{
                     .name = .@"changes.file.contextMenu",
@@ -265,6 +269,11 @@ pub const machine: uim.Machine = .{
                     .payload = t.Path,
                 },
                 .{ .name = .@"changesFilter.open", .do = .to(.ChangesFilterPopover), .when = .hasChanges },
+                // The text of the filter of the changed files, its param: an action sent for a view
+                // stack that is gone is stale, as an edit of a form is
+                // (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+                .{ .name = .@"changes.filter", .do = .to(.@"Op.FilterChanges"), .payload = t.ChangesFilter },
+                .{ .name = .@"changes.filter.clear", .do = .to(.@"Op.FilterChanges"), .when = .filterHidesEveryFile },
                 .{
                     .name = .@"diff.expand",
                     .do = .to(.@"Op.LoadDiff"),
@@ -294,13 +303,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"diff.text.contextMenu", .do = .to(.DiffTextContextMenu), .when = .diffShown },
                 .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
                 .{ .name = .@"commitOptions.open", .do = .to(.CommitOptionsMenu) },
-                .{
-                    .name = .@"commit.submit",
-                    .do = .to(.@"Commit.Route"),
-                    .when = .canCommit,
-                    .valid_form = true,
-                    .payload = t.CommitSubmit,
-                },
+                .{ .name = .@"commit.submit", .do = .to(.@"Commit.Route"), .when = .canCommit, .valid_form = true },
                 .{ .name = .@"commit.undo", .do = .to(.@"Prompt.UndoCommit"), .when = .canUndoCommit },
                 .{ .name = .@"amend.stop", .do = .to(.@"Op.StopAmend"), .when = .amending },
             },
@@ -559,13 +562,17 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Filter options: included/excluded/new/modified/deleted (view-local state).
+        // The options of the filter of the changed files: included, excluded, new, modified and
+        // deleted, which the app core keeps. A toggle leaves the popover open
+        // (docs/adr/0153-the-app-core-filters-the-changed-files.md).
         .{
             .name = .ChangesFilterPopover,
             .kind = .popover,
             .global = true,
-            .view_model = t.ViewModel,
+            .view_model = t.ChangesFilterModel,
             .actions = &.{
+                .{ .name = .@"changesFilter.toggle", .do = .to(.@"Op.FilterChanges"), .payload = t.FilterOptionToggle },
+                .{ .name = .@"changes.filter.clear", .do = .to(.@"Op.FilterChanges"), .when = .filterOptionOn },
                 .{ .name = .@"changesFilter.close", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
@@ -1022,7 +1029,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .welcomePending, .do = .to(.WelcomeConfigureGit) },
             .{ .when = .noRepositories, .do = .to(.NoRepositoriesView) },
         }, .otherwise = .to(.ChangesView) },
-        // Amend mode, filtered-out changes, or a normal commit.
+        // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
             .{ .when = .amending, .do = .to(.@"Op.AmendCommit") },
             .{ .when = .commitHidesChangesAndPromptIsOn, .do = .to(.ConfirmCommitFilteredChangesDialog) },
@@ -1553,6 +1560,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Op.ShowCompareTab", .then = .stay, .mode = .concurrent },
         // Update which files/hunks/lines are included in the next commit.
         .{ .name = .@"Op.UpdatePartialSelection", .then = .stay, .mode = .concurrent, .params = t.MaybePath },
+        // Set the text of the filter of the changed files, toggle one of its options, or clear it.
+        .{ .name = .@"Op.FilterChanges", .then = .stay, .mode = .concurrent, .params = t.FilterParams },
         // Persist hide-whitespace and unified/split.
         .{
             .name = .@"Op.SaveDiffSettings",
@@ -2065,11 +2074,23 @@ pub const conditions = struct {
         return !hasRepositories;
     }
 
-    pub fn commitHidesChangesAndPromptIsOn(payload: Payload, promptIsOn: bool) bool {
-        return (switch (payload) {
-            .CommitSubmit => |p| p.hasChangesHiddenByFilter == true,
-            else => false,
-        }) and promptIsOn;
+    /// The commit takes a file the filter hides, and asks first
+    /// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+    pub fn commitHidesChangesAndPromptIsOn(hidesIncluded: bool, promptIsOn: bool) bool {
+        return hidesIncluded and promptIsOn;
+    }
+
+    /// The working tree has changes, and the filter shows some of them.
+    pub fn changesShow(changes: bool, hidesEveryFile: bool) bool {
+        return changes and !hidesEveryFile;
+    }
+
+    pub fn filterHidesEveryFile(value: bool) bool {
+        return value;
+    }
+
+    pub fn filterOptionOn(value: bool) bool {
+        return value;
     }
 
     pub fn droppedOnCommitList(payload: Payload) bool {

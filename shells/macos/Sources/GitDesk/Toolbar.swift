@@ -256,7 +256,7 @@ final class ViewTabs {
 }
 
 /// `DiffSettingsPopover`: the layouts of a diff, one chosen, and whether it hides white space.
-final class DiffSettingsView: NSObject {
+final class DiffSettingsView: NSObject, PopoverContent {
     let view: NSView
     private let core: Core
     private let layouts = column([], spacing: 4)

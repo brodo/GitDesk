@@ -1,5 +1,6 @@
 // The window and what it shows: the main view of the top `shown` event under a unified toolbar,
-// a sheet for a dialog, a menu for a menu or a foldout, a popover for the diff settings, a glass
+// a sheet for a dialog, a menu for a menu or a foldout, a popover for the diff settings and the
+// options of the filter of the changed files, a glass
 // overlay while the core waits for a blocking call, and a glass pill with the calls that run
 // beside the user. The content runs under the toolbar; the chrome over it is glass.
 
@@ -26,6 +27,12 @@ protocol Sheet: AnyObject {
     func render(_ shown: Shown)
 }
 
+/// A popover of the machine: what it shows.
+protocol PopoverContent: AnyObject {
+    var view: NSView { get }
+    func render(_ shown: Shown)
+}
+
 final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
     private let core: Core
     private let window: NSWindow
@@ -36,7 +43,7 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
     /// The main view on screen, with the view it draws.
     private var screen: (view: gd_view_id, screen: Screen)?
     private var sheet: (view: gd_view_id, sheet: Sheet)?
-    private var popover: (popover: NSPopover, settings: DiffSettingsView)?
+    private var popover: (view: gd_view_id, popover: NSPopover, content: PopoverContent)?
     /// The event that was rendered last: what the user sees and acts on.
     private(set) var shown: Shown?
     /// The menu view that is open, and the menu that draws it, for the script that drives the app.
@@ -109,7 +116,7 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
         MainMenu.render(shown)
         activity.render(shown)
         if menuView != shown.view { openedMenu?.cancelTracking() }
-        if shown.view != GD_VIEW_DiffSettingsPopover { closePopover() }
+        if shown.view != popover?.view { closePopover() }
         switch shown.kind {
         case GD_KIND_MAIN:
             closeSheet()
@@ -130,7 +137,8 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
         case GD_KIND_MENU where Menus.draws(shown.view), GD_KIND_FOLDOUT where Menus.draws(shown.view):
             closeSheet()
             openMenu(shown)
-        case GD_KIND_POPOVER where shown.view == GD_VIEW_DiffSettingsPopover:
+        case GD_KIND_POPOVER where shown.view == GD_VIEW_DiffSettingsPopover,
+             GD_KIND_POPOVER where shown.view == GD_VIEW_ChangesFilterPopover:
             closeSheet()
             openPopover(shown)
         default:
@@ -191,25 +199,31 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
         }
     }
 
-    // ---- the diff settings ----
+    // ---- the popovers: the diff settings, and the options of the filter of the changed files ----
 
     private func openPopover(_ shown: Shown) {
+        // The button that opened the filter's options shows whether one is on, as its model says:
+        // the screen under the popover keeps the event it was drawn with.
+        if let model = gd_shown_ChangesFilterPopover(shown.event.c)?.pointee {
+            (screen?.screen as? ChangesScreen)?.showOptions(on: model.anyOn != 0)
+        }
         if let popover {
-            popover.settings.render(shown)
+            popover.content.render(shown)
             return
         }
-        guard let anchor = toolbar.anchor(for: shown.view) else { return }
-        let settings = DiffSettingsView(core: core)
+        guard let anchor = toolbar.anchor(for: shown.view) ?? screen?.screen.anchor(for: shown.view) else { return }
+        let content: PopoverContent = shown.view == GD_VIEW_ChangesFilterPopover
+            ? ChangesFilterView(core: core) : DiffSettingsView(core: core)
         let controller = NSViewController()
-        controller.view = settings.view
+        controller.view = content.view
         let next = NSPopover()
         next.contentViewController = controller
         next.behavior = .transient
         next.delegate = self
-        popover = (next, settings)
-        settings.render(shown)
+        popover = (shown.view, next, content)
+        content.render(shown)
         // The popover is as large as what it shows once it has its choices.
-        controller.preferredContentSize = settings.view.fittingSize
+        controller.preferredContentSize = content.view.fittingSize
         next.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
     }
 
@@ -222,9 +236,9 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
 
     /// The user closed the popover: the view is dismissed, if it is still the one shown.
     func popoverDidClose(_: Notification) {
-        guard popover != nil else { return }
+        guard let closed = popover else { return }
         popover = nil
-        if shown?.view == GD_VIEW_DiffSettingsPopover, shown?.can(GD_ACTION_dismiss) == true {
+        if shown?.view == closed.view, shown?.can(GD_ACTION_dismiss) == true {
             core.send(gd_send_dismiss)
         }
     }

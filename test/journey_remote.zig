@@ -193,7 +193,7 @@ test "a pushed commit can't be undone" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
     try expect(try j.can(.@"commit.undo"));
     j.send(.@"remote.push", {});

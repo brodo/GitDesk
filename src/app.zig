@@ -121,6 +121,14 @@ pub const Selection = struct {
     worktree: Held([]const u8) = .{},
 };
 
+/// The filter of the changed files of the working tree open: a text and the options that are on.
+/// It is not saved, and is empty again when another working tree opens
+/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+pub const Filter = struct {
+    text: Held([]const u8) = .{},
+    options: std.EnumSet(t.FilterOption) = .empty,
+};
+
 pub const HistoryModel = struct {
     /// The commits loaded so far, newest first.
     commits: Held([]const t.CommitInfo) = .{},
@@ -193,6 +201,7 @@ pub const App = struct {
     can_undo_commit: bool = false,
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
+    filter: Filter = .{},
     /// The number of the last diff a call asked for. A diff is numbered when
     /// its step asks for it, so one asked for later has a higher number: its
     /// read began later, and what it read is newer.
@@ -246,6 +255,7 @@ pub const App = struct {
         app.selection.commits.clear();
         app.selection.commit_files.clear();
         app.selection.worktree.clear();
+        app.filter.text.clear();
         app.history.commits.clear();
         app.history.compare_branch.clear();
         app.history.compare_asked.clear();
@@ -453,6 +463,86 @@ pub const App = struct {
         return n;
     }
 
+    // ---- the filter of the changed files (docs/adr/0153-the-app-core-filters-the-changed-files.md) ----
+
+    /// The text of the filter, empty for none.
+    pub fn filterText(app: *const App) []const u8 {
+        return app.filter.text.get() orelse "";
+    }
+
+    /// The filter holds something: a text, or an option that is on.
+    pub fn filtering(app: *const App) bool {
+        return app.filterText().len != 0 or app.filter.options.count() != 0;
+    }
+
+    /// Whether `option` holds for the changed file `change`, whatever the filter.
+    pub fn optionHolds(app: *const App, option: t.FilterOption, change: t.Change) bool {
+        return switch (option) {
+            .included => app.inclusionOf(change.path) != .none,
+            .excluded => app.inclusionOf(change.path) == .none,
+            .new => change.kind == .new,
+            .modified => change.kind == .modified,
+            .deleted => change.kind == .deleted,
+        };
+    }
+
+    /// Whether the changed file `change` shows. A conflicted file always does. Else it passes each
+    /// kind of options, `included` and `excluded` one and `new`, `modified` and `deleted` the
+    /// other, when none of the kind's options is on or one that is holds for it, and holds the
+    /// text anywhere in its path, whatever the case of its letters.
+    pub fn shows(app: *const App, change: t.Change) bool {
+        if (forms.contains(app.st().conflicts, change.path)) return true;
+        const kinds = [_][]const t.FilterOption{ &.{ .included, .excluded }, &.{ .new, .modified, .deleted } };
+        for (kinds) |kind| {
+            var on = false;
+            var holds = false;
+            for (kind) |option| if (app.filter.options.contains(option)) {
+                on = true;
+                holds = holds or app.optionHolds(option, change);
+            };
+            if (on and !holds) return false;
+        }
+        const text = app.filterText();
+        return text.len == 0 or std.ascii.findIgnoreCase(change.path, text) != null;
+    }
+
+    /// Whether the changed file at `path` is one the filter hides.
+    pub fn hides(app: *const App, path: []const u8) bool {
+        for (app.st().changes) |change| if (eql(change.path, path)) return !app.shows(change);
+        return false;
+    }
+
+    /// The changed files that show, in the order of the status.
+    pub fn shownChanges(app: *const App, a: Allocator) []const t.Change {
+        var out: std.ArrayList(t.Change) = .empty;
+        for (app.st().changes) |change| if (app.shows(change)) must(out.append(a, change));
+        return out.items;
+    }
+
+    /// What the filter hides, as the conditions read it.
+    pub fn filterState(app: *const App) t.Filter {
+        var shown: usize = 0;
+        var hides_included = false;
+        for (app.st().changes) |change| {
+            if (app.shows(change)) {
+                shown += 1;
+            } else if (app.inclusionOf(change.path) != .none) hides_included = true;
+        }
+        return .{
+            .optionOn = app.filter.options.count() != 0,
+            .hidesEveryFile = app.st().changes.len != 0 and shown == 0,
+            .hidesIncluded = hides_included,
+        };
+    }
+
+    /// A file of the working tree selected that the filter hides is selected no more, and the diff
+    /// shows none.
+    pub fn dropHiddenSelection(app: *App) void {
+        if (app.selection.file_of != .working) return;
+        const path = app.selection.file.get() orelse return;
+        if (app.hides(path)) app.clearFileSelection();
+    }
+
     /// The commit the open CommitContextMenu is for, if it is loaded or compared.
     pub fn selectedCommit(app: *const App) ?t.CommitInfo {
         return app.commitOf(app.selection.commit.get() orelse return null);
@@ -564,6 +654,7 @@ pub const App = struct {
                     false,
                 .worktreeRemovable = if (app.selection.worktree.get()) |path| app.worktreeRemovable(path) else false,
             },
+            .filter = app.filterState(),
             .history = .{
                 .comparing = app.history.comparing,
                 // While a comparison is shown, the list holds its commits: there is no page to load.
@@ -763,6 +854,9 @@ pub const App = struct {
         } else if (asked == .fail) {
             app.failed(op, call.read(), asked.fail);
         }
+        // What the step changed may have hidden the file selected: a status, an inclusion, the
+        // filter, or a file selected that it hides (ADR 0153).
+        app.dropHiddenSelection();
         return asked;
     }
 
@@ -806,7 +900,10 @@ pub const App = struct {
 
     pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {
         switch (kind) {
-            .status => if (check.problem(data) == null) app.takeStatus(data),
+            .status => if (check.problem(data) == null) {
+                app.takeStatus(data);
+                app.dropHiddenSelection();
+            },
             // A minute passed: the model keeps the time it carries, and the view shown again
             // after it words its times by it
             // (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
@@ -919,6 +1016,8 @@ pub const App = struct {
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();
+        app.filter.text.clear();
+        app.filter.options = .empty;
         app.amending = false;
         app.can_undo_commit = false;
         app.created_branch.clear();

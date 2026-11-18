@@ -645,7 +645,7 @@ test "leaving a file out needs no request and shapes the commit" {
 
     try expect(!try j.can(.@"commit.submit")); // no summary yet
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
     try expectEqualStrings("Update app.js", request.summary);
     try expectEqualStrings("", request.description);
@@ -729,7 +729,7 @@ test "commit options allow an empty commit and reach the request" {
     j.send(.@"commitOptions.toggle", .{ .option = .signedOffBy });
     try expect(try j.can(.@"commit.submit"));
 
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
     try expect(request.allowEmpty and request.paths.len == 0);
     try expectEqualStrings("Nothing changed.", request.description);
@@ -737,11 +737,13 @@ test "commit options allow an empty commit and reach the request" {
     try expectEqual(.signedOffBy, request.options[0]);
 }
 
-test "a commit that hides changes behind the filter asks first" {
+test "a commit that takes a file the filter hides asks first, and takes it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{ .hasChangesHiddenByFilter = true });
+    j.send(.@"changes.filter", .{ .filter = "app" }); // notes.txt is hidden, and included
+    try expect(j.state().filter.hidesIncluded);
+    j.send(.@"commit.submit", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
     try expectEqual(0, j.unresolved());
     j.send(.@"dialog.submit", {});
@@ -750,11 +752,36 @@ test "a commit that hides changes behind the filter asks first" {
     try j.expectStack(&.{.ChangesView});
 }
 
+test "a commit asks nothing where the filter hides only files it leaves out" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    try expect(!j.state().filter.hidesIncluded);
+    j.send(.@"commit.submit", {});
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(1, (try j.request(.@"Op.Commit")).request.@"Op.Commit".paths.len);
+}
+
+test "a commit that takes a hidden file asks nothing once its prompt is off" {
+    var settings: t.StateSettings = .{};
+    settings.prompts.committingHiddenChanges = false;
+    const j = try Journey.start(.{ .settings = settings });
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    j.send(.@"commit.submit", {});
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(2, (try j.request(.@"Op.Commit")).request.@"Op.Commit".paths.len);
+}
+
 test "a message emptied under the confirmation fails the commit, which closes over the message" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{ .hasChangesHiddenByFilter = true });
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    j.send(.@"commit.submit", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
     j.edit(.{ .CommitMessageForm = .{ .summary = "" } });
     j.send(.@"dialog.submit", {});
@@ -789,7 +816,8 @@ test "a file conflicted under the confirmation fails the commit before git is as
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{ .hasChangesHiddenByFilter = true });
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    j.send(.@"commit.submit", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmCommitFilteredChangesDialog });
     j.notify(.{ .status = j.status(.{ .operation = .conflictsLeft, .conflicts = &.{"app.js"} }) });
     j.send(.@"dialog.submit", {});
@@ -804,7 +832,7 @@ test "a commit that learns of a conflict between its commands asks for no more, 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     _ = try j.step(.@"Op.Commit", .@"Git.ResetIndex");
     const conflicted = j.status(.{ .operation = .conflictsLeft, .conflicts = &.{"app.js"} });
     j.notify(.{ .status = conflicted }); // what a status read beside it says
@@ -829,7 +857,7 @@ test "the summary says it is required once it was touched, and not after a commi
     j.edit(.{ .CommitMessageForm = .{ .summary = " " } });
     try expectEqualStrings("Required", (try j.form(.CommitMessageForm)).errors.summary.?);
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
     // The commit emptied the form: the core set it, and nothing is touched.
     form = try j.form(.CommitMessageForm);
@@ -841,14 +869,14 @@ test "a commit refused for an empty summary shows that it is required, until a c
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .description = "Why." } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     try expectEqual(0, j.unresolved()); // nothing runs
     var form = try j.form(.CommitMessageForm);
     try expectEqualStrings("Required", form.errors.summary.?);
     try expectEqual(1, (try j.shown()).form.?.refused);
     try expect(!form.valid());
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{}, .ahead = 1 }));
     // The commit set the form: it is untouched again, and the empty summary is quiet.
     form = try j.form(.CommitMessageForm);
@@ -877,7 +905,7 @@ test "undoing a commit puts its message back into the form" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     try j.finishWith(.@"Op.Commit", j.status(.{
         .changes = &.{},
         .ahead = 1,
@@ -920,7 +948,7 @@ test "amending starts with the message of the last commit" {
     try expectEqualStrings("Add notes", (try j.form(.CommitMessageForm)).fields.summary.?);
 
     j.edit(.{ .CommitMessageForm = .{ .description = "With the notes." } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     const amend = (try j.request(.@"Op.AmendCommit")).request.@"Op.AmendCommit";
     try expectEqualStrings("Add notes", amend.summary); // what a commit sends
     try expectEqualStrings("With the notes.", amend.description);
@@ -979,7 +1007,7 @@ test "a failed step is followed by the status it left, and then the operation fa
     const j = try Journey.start(.{});
     defer j.destroy();
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
     try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
     // A hook refuses the commit: the index is set back before the status is read, and holds
@@ -1225,7 +1253,7 @@ test "a commit adds the files included whole, then applies the lines of one incl
     try expectEqual(.some, try inclusionOf(j, "app.js"));
 
     j.edit(.{ .CommitMessageForm = .{ .summary = "Part of app.js" } });
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
     try expectEqual(1, request.paths.len);
     try expectEqualStrings("notes.txt", request.paths[0]);
@@ -1279,7 +1307,7 @@ test "an amend takes picked lines too, and a failed apply sets the index back" {
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     j.send(.@"commit.amend", {});
     try j.expectStack(&.{.ChangesView});
-    j.send(.@"commit.submit", .{});
+    j.send(.@"commit.submit", {});
     const request = (try j.request(.@"Op.AmendCommit")).request.@"Op.AmendCommit";
     try expectEqual(0, request.paths.len);
     try expectEqual(1, request.lines[0].hunks.len); // the second hunk alone
@@ -1509,4 +1537,236 @@ test "the menu of a changed file names the extension it ignores, and only a file
         try expect(try j.can(.@"changes.file.ignore"));
         j.send(.dismiss, {});
     }
+}
+
+// ---- the filter of the changed files (docs/adr/0153-the-app-core-filters-the-changed-files.md) ----
+
+/// The paths of the files the changes view lists, joined by spaces.
+fn listed(j: *Journey) ![]const u8 {
+    const files = (try j.shown()).view_model.ChangesView.files.?;
+    var out: std.ArrayList(u8) = .empty;
+    for (files, 0..) |file, i| {
+        if (i != 0) try out.append(j.arena.allocator(), ' ');
+        try out.appendSlice(j.arena.allocator(), file.path);
+    }
+    return out.items;
+}
+
+/// Three files, one of each kind, in a folder or not.
+const one_of_each: []const t.Change = &.{
+    .{ .path = "src/App.js", .kind = .new },
+    .{ .path = "notes.txt", .kind = .modified },
+    .{ .path = "docs/old.md", .kind = .deleted },
+};
+
+test "the filter lists the files whose path holds its text, whatever the case, and counts them against all" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = one_of_each }) });
+    var model = (try j.shown()).view_model.ChangesView;
+    try expectEqualStrings("3 changed files", model.filesLabel);
+    try expectEqualStrings("", model.filter);
+
+    j.send(.@"changes.filter", .{ .filter = "APP" });
+    model = (try j.shown()).view_model.ChangesView;
+    try expectEqualStrings("src/App.js", try listed(j));
+    try expectEqualStrings("1 of 3 changed files", model.filesLabel);
+    try expectEqualStrings("APP", model.filter);
+    try expectEqual(null, model.filterHidesAll);
+    try j.expectRunning(&.{}); // the app core filters by itself
+
+    // Anywhere in the path: a folder too.
+    j.send(.@"changes.filter", .{ .filter = "/" });
+    try expectEqualStrings("src/App.js docs/old.md", try listed(j));
+    j.send(.@"changes.filter", .{ .filter = "" });
+    try expectEqualStrings("src/App.js notes.txt docs/old.md", try listed(j));
+    try expectEqualStrings("3 changed files", (try j.shown()).view_model.ChangesView.filesLabel);
+}
+
+test "the options of one kind widen, and the kinds narrow" {
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = one_of_each }) });
+    j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" });
+
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .new });
+    try j.expectStack(&.{ .ChangesView, .ChangesFilterPopover }); // the popover stays open
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .modified });
+    var popover = (try j.shown()).view_model.ChangesFilterPopover;
+    try expect(popover.anyOn);
+    // Each option counts the files it holds for, whatever the filter shows.
+    const counts = [_]u32{ 2, 1, 1, 1, 1 };
+    const on = [_]bool{ false, false, true, true, false };
+    const titles = [_][]const u8{
+        "Included in commit (2)", "Excluded from commit (1)", "New files (1)", "Modified files (1)", "Deleted files (1)",
+    };
+    const options = std.enums.values(t.FilterOption);
+    for (popover.options, options, counts, on, titles) |choice, option, count, is_on, title| {
+        try expectEqual(option, choice.option);
+        try expectEqual(count, choice.count);
+        try expectEqual(is_on, choice.on);
+        try expectEqualStrings(title, choice.title);
+    }
+    j.send(.@"changesFilter.close", {});
+    try expectEqualStrings("src/App.js notes.txt", try listed(j)); // new or modified
+    try expect((try j.shown()).view_model.ChangesView.filterOptionOn);
+
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .excluded });
+    j.send(.dismiss, {});
+    try expectEqualStrings("notes.txt", try listed(j)); // and left out
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .included });
+    j.send(.dismiss, {});
+    try expectEqualStrings("src/App.js notes.txt", try listed(j)); // included or left out
+    j.send(.@"changes.filter", .{ .filter = "notes" });
+    try expectEqualStrings("notes.txt", try listed(j)); // and the text
+    j.send(.@"changesFilter.open", {});
+    popover = (try j.shown()).view_model.ChangesFilterPopover;
+    try expect(popover.options[0].on and popover.options[1].on);
+}
+
+test "a conflicted file always shows" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .operation = .merge, .conflicts = &.{"app.js"} }) });
+    j.send(.@"changes.filter", .{ .filter = "notes" });
+    try expectEqualStrings("app.js notes.txt", try listed(j));
+    j.send(.@"changes.filter", .{ .filter = "nothing has this" });
+    try expectEqualStrings("app.js", try listed(j));
+    try expectEqual(null, (try j.shown()).view_model.ChangesView.filterHidesAll);
+}
+
+test "while the filter hides every file the model says so and offers to clear it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(!try j.can(.@"changes.filter.clear"));
+    j.send(.@"changes.filter", .{ .filter = "nothing has this" });
+    var model = (try j.shown()).view_model.ChangesView;
+    try expectEqual(0, model.files.?.len);
+    try expectEqualStrings("0 of 2 changed files", model.filesLabel);
+    try expectEqualStrings("None of the 2 changed files matches the filter", model.filterHidesAll.?);
+    try expectEqual(.off, model.includeAll);
+    try expect(j.state().filter.hidesEveryFile);
+    try expect(!try j.can(.@"changes.includeAll.toggle"));
+    try expect(try j.can(.@"changes.filter.clear"));
+
+    j.send(.@"changes.filter.clear", {});
+    model = (try j.shown()).view_model.ChangesView;
+    try expectEqualStrings("app.js notes.txt", try listed(j));
+    try expectEqualStrings("", model.filter);
+    try expectEqual(null, model.filterHidesAll);
+    try expect(!try j.can(.@"changes.filter.clear"));
+}
+
+test "the popover offers to clear the filter while an option is on, and clearing empties the text too" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    j.send(.@"changesFilter.open", {});
+    try expect(!try j.can(.@"changes.filter.clear"));
+    try expect(!(try j.shown()).view_model.ChangesFilterPopover.anyOn);
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .deleted });
+    try expect(try j.can(.@"changes.filter.clear"));
+    j.send(.@"changes.filter.clear", {});
+    try j.expectStack(&.{ .ChangesView, .ChangesFilterPopover });
+    try expect(!(try j.shown()).view_model.ChangesFilterPopover.anyOn);
+    j.send(.dismiss, {});
+    try expectEqualStrings("app.js notes.txt", try listed(j));
+    try expectEqualStrings("", (try j.shown()).view_model.ChangesView.filter);
+}
+
+test "a file selected that the filter hides is selected no more, and none it hides is selected" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    j.send(.@"changes.filter", .{ .filter = "notes" });
+    try expectEqual(null, j.state().selection.file);
+    try expectEqual(.nothingSelected, (try j.shown()).view_model.ChangesView.diff);
+    j.send(.@"changes.filter", .{ .filter = "" });
+    try expect(!(try j.shown()).view_model.ChangesView.files.?[0].selected); // it doesn't come back
+
+    // A file the filter hides is not selected, and the diff that call reads is not shown.
+    j.send(.@"changes.filter", .{ .filter = "notes" });
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try expectEqual(null, j.state().selection.file);
+    try showDiff(j, two_hunks);
+    try expectEqual(null, j.state().selection.diffOf);
+    try expectEqual(null, j.app.notice.get());
+}
+
+test "a file that stops matching as it changes leaves the list at once" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" });
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .excluded });
+    j.send(.dismiss, {});
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    try showDiff(j, two_hunks);
+    try expectEqualStrings("app.js", try listed(j));
+    j.send(.@"changes.file.toggleInclude", .{ .path = "app.js" }); // included now
+    try expectEqual(0, (try j.shown()).view_model.ChangesView.files.?.len);
+    try expectEqual(null, j.state().selection.file);
+
+    // So does one a status changes: notes.txt left out, then deleted outside, under `new`.
+    j.send(.@"changes.filter.clear", {});
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .new });
+    j.send(.dismiss, {});
+    try expectEqualStrings("notes.txt", try listed(j));
+    j.notify(.{ .status = j.status(.{ .changes = &.{
+        .{ .path = "app.js", .kind = .modified },
+        .{ .path = "notes.txt", .kind = .deleted },
+    } }) });
+    try expectEqualStrings("", try listed(j));
+}
+
+test "including all includes or leaves out the files that show, and leaves those the filter hides" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    try expectEqual(.on, (try j.shown()).view_model.ChangesView.includeAll);
+    j.send(.@"changes.includeAll.toggle", {});
+    var model = (try j.shown()).view_model.ChangesView;
+    try expectEqual(.off, model.includeAll);
+    try expectEqualStrings("Commit 1 file to main", model.commitButton); // notes.txt, hidden, is included
+    j.send(.@"changes.filter", .{ .filter = "" });
+    try expectEqual(.mixed, (try j.shown()).view_model.ChangesView.includeAll);
+
+    // From some files left out, those that show are included; the hidden ones stay left out.
+    j.send(.@"changes.includeAll.toggle", {}); // every file whole
+    j.send(.@"changes.includeAll.toggle", {}); // none
+    j.send(.@"changes.filter", .{ .filter = "notes" });
+    j.send(.@"changes.includeAll.toggle", {});
+    model = (try j.shown()).view_model.ChangesView;
+    try expectEqual(.on, model.includeAll);
+    try expect(j.app.isExcluded("app.js") and !j.app.isExcluded("notes.txt"));
+}
+
+test "the filter is empty again when another repository opens" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"changes.filter", .{ .filter = "app" });
+    j.send(.@"changesFilter.open", {});
+    j.send(.@"changesFilter.toggle", .{ .filterOption = .new });
+    j.send(.dismiss, {});
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
+    const model = (try j.shown()).view_model.ChangesView;
+    try expectEqualStrings("", model.filter);
+    try expect(!model.filterOptionOn);
+    try expectEqualStrings("app.js notes.txt", try listed(j));
+}
+
+test "a text of the filter sent for a view stack that is gone is refused as stale" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const revision = (try j.shown()).revision;
+    j.send(.@"changesFilter.open", {});
+    j.send(.dismiss, {});
+    j.ev = j.rt.send(.@"changes.filter", .{ .filter = "app" }, revision);
+    try j.expectRejected(.stale);
+    try expectEqualStrings("", j.app.filterText());
 }
