@@ -13,9 +13,9 @@ the apply backend where the user's config asks for it, and so stops in the first
 There, `git rebase --continue` is refused with "No changes", and `git rebase --skip` drops the
 commit and goes on. GitDesk's status says a rebase with every conflict resolved; the banner
 offers continuing, and `Git.Continue` finds nothing to commit and runs `git rebase --skip`
-([ADR 0092](../0092-continuing-with-nothing-to-commit-skips-the-commit.md)): a commit of the
+([ADR 0092](0092-continuing-with-nothing-to-commit-skips-the-commit.md)): a commit of the
 user's branch is left out of it, and nothing said so. It is what
-[ADR 0177](../0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md) found for a
+[ADR 0177](0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md) found for a
 `git am`, on the user's own commits.
 
 - **The status says that the patch is not applied** while a rebase that applies patches waits

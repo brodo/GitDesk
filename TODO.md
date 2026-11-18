@@ -162,9 +162,8 @@ below them.
     new base deleted, a patch refused by `--whitespace=error` or `apply.whitespace = error`, and a
     file added where an untracked one is (`test/rebase_apply_stop_test.zig`). GitDesk's own
     rebase stops so where `rebase.backend = apply`. The status says every conflict is resolved,
-    and continuing runs `git rebase --skip`: the commit is dropped. The proposal
-    [a rebase that applies patches skips a patch not applied by its own action](docs/adr/proposed/a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)
-    waits for the user
+    and continuing runs `git rebase --skip`: the commit is dropped. Decided, not built:
+    [ADR 0181](docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)
   - the fake git forgets the files resolved when a `git am` is continued, also where the next
     patch doesn't apply; git keeps them then (`test/patch_not_applied_test.zig`). The random
     test runs no `git am` with `--3way`, so nothing holds the fake to git there
