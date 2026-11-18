@@ -1740,6 +1740,84 @@ test "an edit stop of a rebase waits as a rebase that is editing, and is continu
     try expect(!try s.exists("work/e.txt"));
 }
 
+/// A change made at an `edit` stop of a rebase.
+const EditStopChange = enum {
+    /// A new file, not added.
+    untracked,
+    /// `b.txt`, of the commit stopped at, edited and not added.
+    modified,
+    /// `b.txt` edited and added.
+    staged,
+    /// A new file, added.
+    staged_new,
+};
+
+test "continuing at an edit stop goes on over an untracked file, and refuses a change of a tracked file" {
+    // `<ok|fails> <waits|over> <the summaries of the branch> <the change: untracked, modified or
+    // committed>`. Surprising: git goes on over an untracked file and keeps it untracked, and
+    // amends the commit stopped at with a change added, a new file's too; only a change of a
+    // tracked file not added is refused
+    // (docs/adr/proposed/continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+    const expected = [_]struct { EditStopChange, []const u8 }{
+        .{ .untracked, "ok over Add c,Add b,Add a untracked" },
+        .{ .modified, "fails waits Add b,Add a modified" },
+        .{ .staged, "ok over Add c,Add b,Add a committed" },
+        .{ .staged_new, "ok over Add c,Add b,Add a committed" },
+    };
+    var mismatches: usize = 0;
+    for (expected) |case| {
+        const change, const want = case;
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try s.init("work");
+        try s.commitFile("work", "a.txt", "a\n", "Add a");
+        try s.commitFile("work", "b.txt", "b\n", "Add b");
+        try s.commitFile("work", "c.txt", "c\n", "Add c");
+        const steps = try s.arena().print("edit {s}\\npick {s}\\n", .{
+            try revParse(s, "work", "HEAD~1"),
+            try revParse(s, "work", "HEAD"),
+        });
+        try rebaseWith(s, "work", "HEAD~2", steps);
+        const file = switch (change) {
+            .untracked, .staged_new => "d.txt",
+            .modified, .staged => "b.txt",
+        };
+        const path = try s.arena().print("work/{s}", .{file});
+        try s.write(path, "the user's\n");
+        if (change == .staged or change == .staged_new) _ = try s.git("work", &.{ "add", "--", file });
+        try expect((try s.status(repo)).editing);
+
+        const ok = if (s.call(.@"Git.Continue", repo, {})) |_| true else |e| switch (e) {
+            error.OpFailed => false,
+            else => return e,
+        };
+        const st = try s.status(repo);
+        const log = std.mem.trimEnd(u8, try summaries(s, "work"), "\n");
+        const in_head = (try s.git("work", &.{ "ls-tree", "--name-only", "HEAD", "--", file })).len != 0 and
+            std.mem.eql(u8, "the user's\n", try s.git("work", &.{ "show", try s.arena().print("HEAD:{s}", .{file}) }));
+        const porcelain = try s.git("work", &.{ "status", "--porcelain", "--", file });
+        const left: []const u8 = if (in_head and porcelain.len == 0)
+            "committed"
+        else if (std.mem.startsWith(u8, porcelain, "??"))
+            "untracked"
+        else if (std.mem.startsWith(u8, porcelain, " M"))
+            "modified"
+        else
+            porcelain;
+        const got = try s.arena().print("{s} {s} {s} {s}", .{
+            if (ok) "ok" else "fails",
+            if (st.operation != null) "waits" else "over",
+            try std.mem.replaceOwned(u8, s.arena(), log, "\n", ","),
+            left,
+        });
+        if (!std.mem.eql(u8, want, got)) {
+            mismatches += 1;
+            std.debug.print("{t}: expected \"{s}\", got \"{s}\"\n", .{ change, want, got });
+        }
+    }
+    try expectEqual(0, mismatches);
+}
+
 test "a rebase that stops at an edit step whose commit conflicts, or at a break, is not editing" {
     const s = try Sandbox.create();
     defer s.destroy();

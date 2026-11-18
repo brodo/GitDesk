@@ -151,7 +151,8 @@ below them.
 - [ ] **A rebase stopped at an `edit` step, and a `git am` that stopped**
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)):
   - continuing at an `edit` step waits for every change to be committed or discarded, an
-    untracked file's too, though git goes on over one
+    untracked file's too, though git goes on over one and keeps it untracked (`test/exec_test.zig`;
+    [docs/adr/proposed](docs/adr/proposed/continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md))
   - the conflicts dialog, which the banner's *View Conflicts* opens, says "All conflicted files
     have been resolved" at an `edit` step, where no file was conflicted
   - the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step
