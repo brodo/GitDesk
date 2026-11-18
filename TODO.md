@@ -72,10 +72,11 @@ below them.
   (`src/exec/changes.zig`).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
   rounds of 80 messages, and together reach every point but those no round can reach:
-  `unreached` in `test/simulation_test.zig` is empty. Some are reached by one seed of the four
-  (`zig build test -Dthin=4` lists them): the four points of `Git.Apply` are missed by seed 2,
-  the stale step of `State.Forget` is reached by seed 2 alone, and a revert that succeeds and
-  one that stops at a conflict are each missed by one seed. Which of them a seed reaches
+  `unreached` in `test/simulation_test.zig` is empty. Some are reached by few of the four
+  (`zig build test -Dthin=4` lists them): the stale step of `State.Forget` by one seed; the
+  four points of `Git.Apply` and the end of `Op.AmendCommit` by two; and the result of
+  `Git.Tag`, the end of `Op.CreateTag` and `repository.alias.remove` in `ReorderMode` by
+  three. Which of them a seed reaches
   changes with any change to the app core, the machine, the simulator or the fake git; a point
   every seed misses fails the test, to be looked into and added to `unreached` with what a round
   needs to reach it.
@@ -172,10 +173,7 @@ below them.
     them as its help
   - the macOS shell's conflicts dialog says "Resolve the files with your tool of choice, or close
     this dialog to resolve them later" (`GD_TEXT_resolve_elsewhere`, drawn always) at a patch that
-    is not applied and at an `edit` stop, where no file is to be resolved
-  - with the starting state of a `git am` at a patch that doesn't apply, the simulation's seed 2
-    no longer ends `Op.AmendCommit` (seeds 1, 3, 4 and 5 do); the test's lists are not changed
-- [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
+    is not applied and at an `edit` stop, where no file is to be resolved- [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
   leave the repository between two states.
