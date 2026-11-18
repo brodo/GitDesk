@@ -275,11 +275,6 @@ below them.
   `uim/src/compile.zig` and `uim/src/check.zig`, and `reaching`, which walks the graph from
   each action. They cost compile time. `compile.actionConstants` and
   `compile.routeConstants` raise no limit of branches, which about a thousand actions pass.
-- [ ] **Refusals without a test in `uim/test/refused/`**: a `shown_as_<Type>` whose name
-  another name of the header has
-  ([ADR 0130](docs/adr/0130-the-header-reads-a-view-model-by-its-type-too.md)), and a constant of
-  a route's way that names a param no target declares
-  ([ADR 0132](docs/adr/0132-a-way-of-a-route-sets-constant-params.md)).
 - [ ] **No run of an exploration ends by itself**
   ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)). A
   world says what a run posts, the time an interval posts among it, and any other interval
