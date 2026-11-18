@@ -572,6 +572,19 @@ messages. GitDesk's part of it:
   the remote is removed, and the repository settings read back the URL, the `.gitignore` and
   the name and email of the repository's own config, which its commits then have. A folder
   moved to the trash is the platform's: nothing the fake holds changes.
+- **What a failure left.** An effect the simulator fails, or whose call it cancels, leaves what
+  the world's `left` draws among its stages
+  ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)): nothing,
+  all of it, or what a command that stops halfway leaves. A pull fetched and merged nothing; a
+  push sent the tags and not the branch; a clone or a new repository left its folder, empty or,
+  for a clone, half filled, which a later clone into it refuses and the top of a working tree
+  doesn't find; a worktree left a folder git doesn't list; a commit a hook refused keeps its
+  index; a rebase, a reorder or a squash applied its commits and waits, and a cherry-pick of
+  several picked the first and waits; a stash pop brought back some files and kept the stash, a
+  stash push made the stash and left the changes; a hard reset or a clean reached some of its
+  files; the repository's own config got its name and not its email; a branch deletion deleted
+  the remote's branch and kept the local one. The saved state is written whole or not at all,
+  as the store renames it into place, and a read leaves nothing.
 - **Changes from outside**, by the seed of their step, the way a terminal `git` would make
   them: a file is edited or an edit taken back, someone
   pushes to the remote, the last commit is written again, a branch is made or checked out, the
@@ -591,7 +604,8 @@ messages. GitDesk's part of it:
   nothing of a call, and its status equals the repository's unless it is older than the first
   read since an effect last changed what a status holds, and then the core says its status is
   unread (ADR 0137); the saved state names the current repository and the worktree open in it,
-  or, while the core shows none, none or one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
+  or, while the core shows none, none, one that is gone, or one whose last status read failed,
+  which the core can't tell from one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
   refused. The model's time is the one the world gave last, and none before it gave one. A row
   of the history shown says how long before the model's time its commit was written, and the
   remote's button when the repository was last fetched, as its status says: "just now" under a

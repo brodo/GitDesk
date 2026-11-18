@@ -187,6 +187,16 @@ const gone = "/r/gone";
 /// leaves those of the stash conflicted that it merges with other changes.
 const conflicted = "app.js";
 
+/// What a command that stopped halfway left in a folder that holds no repository: nothing, or some
+/// files, which a clone into it refuses.
+const Leftover = enum { empty, half };
+
+/// A folder that holds what a command left, and no repository.
+const LeftFolder = struct {
+    path: []const u8,
+    what: Leftover,
+};
+
 /// The fake git, with the app core it is checked against.
 pub const World = struct {
     /// Holds the repositories; freed with the world.
@@ -196,6 +206,11 @@ pub const World = struct {
     seed: u64 = 0,
     /// The repositories on disk.
     repos: std.ArrayList(*Repo) = .empty,
+    /// The folders a clone, a new repository or a worktree that failed left.
+    leftovers: std.ArrayList(LeftFolder) = .empty,
+    /// The working trees whose last status read failed: the core can't tell them from one whose
+    /// folder is gone.
+    unreadable: std.ArrayList([]const u8) = .empty,
     /// The saved state: the repositories GitDesk knows, the current one, the names it shows
     /// some under and how it shows a diff.
     known: std.ArrayList([]const u8) = .empty,
@@ -492,6 +507,10 @@ pub const World = struct {
         // A linked worktree's folder holds its files, and a `.git` file that names the repository.
         for (world.repos.items) |repo| if (has(repo.worktrees.items, path))
             return world.fail("fatal: destination path '{s}' already exists and is not an empty directory.", .{path});
+        // A clone refuses a folder a command left files in; `git init` makes a repository of any.
+        if (remote and world.leftAt(path) == .half)
+            return world.fail("fatal: destination path '{s}' already exists and is not an empty directory.", .{path});
+        world.forgetLeftover(path);
         return world.add(path, remote);
     }
 
@@ -823,11 +842,10 @@ pub const World = struct {
     // ---- the executor ----
 
     /// Runs the effect `job` waits for, the way its executor does.
-    pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
-        const request = @field(job.request.effect.?, @tagName(effect));
-        // What reads the repository, or changes nothing a status holds: the saved state, git's
-        // config and the platform.
-        const reads = switch (effect) {
+    /// Whether `effect` reads the repository, or changes nothing a status holds: the saved state,
+    /// git's config and the platform.
+    fn keepsStatus(effect: M.Effect) bool {
+        return switch (effect) {
             .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
             .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
             .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
@@ -836,15 +854,184 @@ pub const World = struct {
             .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash" => true,
             else => false,
         };
-        if (!reads) if (job.request.subject) |subject| if (subject.repository) |path| if (world.find(path)) |repo| {
-            repo.read_at = null;
-        };
+    }
+
+    /// An effect that changes what a status holds is about to change the repository of the
+    /// call's subject: the status read since is no longer its.
+    fn changing(world: *World, effect: M.Effect, subject: ?M.Subject) void {
+        if (keepsStatus(effect)) return;
+        const path = (subject orelse return).repository orelse return;
+        if (world.find(path)) |repo| repo.read_at = null;
+    }
+
+    pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
+        const request = @field(job.request.effect.?, @tagName(effect));
+        world.changing(effect, job.request.subject);
         const ran = world.run(a, effect, request, job.request.subject);
         try world.settleSubject(job.request.subject);
         return ran catch |e| return switch (e) {
             error.Failed => job.fail(.@"Git.Failed", world.cause),
             error.Rejected => job.fail(.@"Git.PushRejected", "the remote has newer commits"),
             else => |other| other,
+        };
+    }
+
+    /// What the effect `job` waits for left, which the simulator fails with `failure` or whose call
+    /// it cancels (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md). An
+    /// effect that changes things has stages, and what it left is drawn among them: nothing, all
+    /// of it, or what a command that stops halfway leaves. One that only reads leaves nothing.
+    pub fn leaveWork(
+        world: *World,
+        a: Allocator,
+        comptime effect: M.Effect,
+        job: *S.Job,
+        failure: S.Rt.OpError,
+        random: std.Random,
+    ) !void {
+        const request = @field(job.request.effect.?, @tagName(effect));
+        const subject = job.request.subject;
+        world.changing(effect, subject);
+        const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
+        switch (effect) {
+            .@"Git.Status" => try world.unread(request.repository),
+            .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
+            .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
+            .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => {},
+            .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash" => {},
+            // The saved state takes the place of the old one only once it is written whole, as
+            // the store renames it into place: a write that failed leaves the old one.
+            .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
+            .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff" => {},
+            // The repository's own name set, and not its email: git sets one at a time.
+            .@"Git.SetLocalConfig" => if (repo) |r| if (request.identity) |who| if (random.boolean()) {
+                const main = mainOf(r);
+                main.local_identity = .{
+                    .name = try world.keep(who.name),
+                    .email = if (main.local_identity) |was| was.email else "",
+                };
+            },
+            // A commit a hook refused: the index stays as it was. git applies a patch whole or not
+            // at all, and a file restored is one file.
+            .@"Git.Commit", .@"Git.Apply", .@"Git.RestoreFile", .@"Git.ResolveFile" => {},
+            // A clone or a new repository whose folder is there, empty or half filled. A cancelled
+            // clone's folder goes, as the executor deletes it.
+            .@"Git.Clone", .@"Git.Init" => if (failure.name != .Cancelled) switch (random.uintLessThan(u8, 3)) {
+                0 => {},
+                1 => try world.leave(request.path, .empty),
+                else => if (effect == .@"Git.Clone") try world.leave(request.path, .half),
+            },
+            // A worktree whose folder is there, which git doesn't list.
+            .@"Git.WorktreeAdd" => if (random.boolean()) try world.leave(request.path, .half),
+            // A fetch that got the remote's commits, and a pull that fetched and merged nothing.
+            .@"Git.Fetch", .@"Git.Pull" => if (repo) |r| if (r.remote and random.boolean()) world.fetchNow(r),
+            // A push that sent the tags and not the branch.
+            .@"Git.Push" => if (repo) |r| if (random.boolean()) {
+                r.unpushed_tags = 0;
+            },
+            // A discard that reached some of its files: the index is that of the last commit.
+            .@"Git.ResetHard", .@"Git.Clean" => if (repo) |r| {
+                var i: usize = 0;
+                while (i < r.changes.items.len) {
+                    const change = r.changes.items[i];
+                    const untracked = change.kind == .new and !inIndex(r, change.path);
+                    const named = if (effect == .@"Git.Clean")
+                        untracked and (request.path == null or eql(request.path.?, change.path))
+                    else
+                        !untracked;
+                    if (named and random.boolean()) unchange(r, change.path) else i += 1;
+                }
+                if (effect == .@"Git.ResetHard") resetIndex(r);
+            },
+            // A stash pop that brought back some of its files and kept the stash.
+            .@"Git.StashPop" => if (repo) |r| if (newestStash(r)) |stash| {
+                const brought_back = random.uintLessThan(usize, stash.files.items.len + 1);
+                for (stash.files.items[0..brought_back]) |file| {
+                    if (!changed(r, file.path)) try r.changes.append(world.w(), file);
+                }
+            },
+            // A stash made, with the changes still in the working tree.
+            .@"Git.StashPush" => if (repo) |r| if (random.boolean() and r.changes.items.len != 0) {
+                try putAway(world.w(), r, r.changes.items);
+            },
+            // A cherry-pick that picked the first commit and waits with the rest.
+            .@"Git.CherryPick" => if (repo) |r| if (random.boolean() and request.shas.len > 1) {
+                const first: M.RequestOf(effect) = .{ .shas = request.shas[0..1], .branch = request.branch };
+                world.run(a, effect, first, subject) catch |e| switch (e) {
+                    error.Failed, error.Rejected => return world.settleSubject(subject),
+                    else => |other| return other,
+                };
+                if (r.operation == null) {
+                    r.operation = .cherryPick;
+                    r.pending = 0;
+                }
+            },
+            // A rebase that applied its commits and waits, for a continue to end it.
+            .@"Git.Rebase", .@"Git.Reorder", .@"Git.Squash", .@"Git.Merge" => if (repo) |r| if (random.boolean()) {
+                const rebases = switch (effect) {
+                    .@"Git.Merge" => request.strategy == .rebase,
+                    else => true,
+                };
+                world.run(a, effect, request, subject) catch |e| switch (e) {
+                    error.Failed, error.Rejected => return world.settleSubject(subject),
+                    else => |other| return other,
+                };
+                if (rebases and r.operation == null and r.conflicts.items.len == 0) {
+                    r.operation = .rebase;
+                    r.pending = 0;
+                }
+            },
+            // The remote's branch deleted, and the local one kept.
+            .@"Git.BranchDelete" => if (repo) |r| switch (random.uintLessThan(u8, 3)) {
+                0 => {},
+                1 => if (request.deleteRemote and has(r.published.items, request.branch))
+                    remove(&r.remote_branches, request.branch),
+                else => try world.allOf(a, effect, request, subject),
+            },
+            // Done whole, or not at all: the saved state is written whole or not at all.
+            else => if (random.boolean()) try world.allOf(a, effect, request, subject),
+        }
+        try world.settleSubject(subject);
+    }
+
+    /// `effect` did all it does, though it is reported as failed.
+    fn allOf(
+        world: *World,
+        a: Allocator,
+        comptime effect: M.Effect,
+        request: M.RequestOf(effect),
+        subject: ?M.Subject,
+    ) !void {
+        _ = world.run(a, effect, request, subject) catch |e| switch (e) {
+            error.Failed, error.Rejected => {},
+            else => |other| return other,
+        };
+    }
+
+    /// The last status read of the working tree at `path` failed.
+    fn unread(world: *World, path: []const u8) !void {
+        if (!has(world.unreadable.items, path)) try world.unreadable.append(world.w(), try world.keep(path));
+    }
+
+    /// A folder at `path` holds no repository, but what a command left there.
+    fn leave(world: *World, path: []const u8, what: Leftover) !void {
+        if (path.len == 0 or world.find(path) != null) return;
+        for (world.leftovers.items) |*known| if (eql(known.path, path)) {
+            known.what = what;
+            return;
+        };
+        try world.leftovers.append(world.w(), .{ .path = try world.keep(path), .what = what });
+    }
+
+    /// What a command left in the folder at `path`, if it left one.
+    fn leftAt(world: *const World, path: []const u8) ?Leftover {
+        for (world.leftovers.items) |known| if (eql(known.path, path)) return known.what;
+        return null;
+    }
+
+    fn forgetLeftover(world: *World, path: []const u8) void {
+        for (world.leftovers.items, 0..) |known, i| if (eql(known.path, path)) {
+            _ = world.leftovers.orderedRemove(i);
+            return;
         };
     }
 
@@ -939,12 +1126,19 @@ pub const World = struct {
 
             // ---- reads ----
             .@"Git.Status" => {
-                const repo = world.find(request.repository) orelse
+                const repo = world.find(request.repository) orelse {
+                    try world.unread(request.repository);
                     return world.fail("{s} is not a repository", .{request.repository});
+                };
+                remove(&world.unreadable, request.repository);
                 return world.status(a, repo);
             },
             .@"Git.TopLevel" => {
                 if (request.path.len == 0) return world.fail("no folder is named", .{});
+                // A folder a clone or a worktree left half filled is no repository git reads.
+                if (world.leftAt(request.path) == .half)
+                    return world.fail("fatal: not a git repository: {s}", .{request.path});
+                world.forgetLeftover(request.path);
                 const repo = world.find(request.path) orelse try world.add(request.path, false);
                 return .{ .path = repo.path };
             },
@@ -1044,8 +1238,10 @@ pub const World = struct {
             // checked out.
             .@"Git.WorktreeAdd" => {
                 const main = mainOf(try world.subjectRepo(subject));
-                if (has(main.worktrees.items, request.path) or world.find(request.path) != null)
+                if (has(main.worktrees.items, request.path) or world.find(request.path) != null or
+                    world.leftAt(request.path) == .half)
                     return world.fail("fatal: '{s}' already exists", .{request.path});
+                world.forgetLeftover(request.path);
                 if (!has(main.branches.items, request.branch))
                     return world.fail("fatal: invalid reference: {s}", .{request.branch});
                 if (world.checkedOutAt(main, request.branch)) |at|
@@ -2289,7 +2485,7 @@ pub const World = struct {
         const app = world.app;
         const current = app.current.get() orelse {
             const named = world.current orelse return;
-            if (world.find(named) != null)
+            if (world.find(named) != null and !has(world.unreadable.items, named))
                 try problems.add("the saved state names {s} as current, and the core shows none", .{named});
             return;
         };
@@ -2607,6 +2803,17 @@ pub const Core = struct {
 
     pub fn begin(core: *Core, seed: u64) !void {
         return core.git.begin(seed);
+    }
+
+    pub fn left(
+        core: *Core,
+        a: Allocator,
+        comptime effect: M.Effect,
+        job: *S.Job,
+        failure: S.Rt.OpError,
+        random: std.Random,
+    ) !void {
+        return core.git.leaveWork(a, effect, job, failure, random);
     }
 
     pub fn candidates(

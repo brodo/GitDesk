@@ -93,10 +93,10 @@ below them.
 - [ ] **Reordering, squashing and a cancelled clone are not run on Windows.** The steps of the
   rebase reach git through a shell function as its sequence editor
   ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
-- [ ] **The fake git fails without leaving anything** (decided, built in part). It is held
-  against git by random sequences (`test/fake_git_random_test.zig`) and refuses what git
-  refuses; it is still to leave what a failure did, fail for causes that last, keep its history
-  as a graph, be in more states and be a folder: steps 3 to 8 of
+- [ ] **The fake git fails only for a moment** (decided, built in part). It is held
+  against git by random sequences (`test/fake_git_random_test.zig`), refuses what git refuses,
+  and leaves what a failure did; it is still to fail for causes that last, keep its history as a
+  graph, be in more states and be a folder: steps 4 to 8 of
   [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md). A switch
   over changes it would overwrite is not refused: in one history, no switch changes a file.
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`). The random test names
