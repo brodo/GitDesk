@@ -25,7 +25,9 @@
 # config is picked; then one that deletes one
 # of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
 # the cherry-pick dialog offers, reordering commits and leaving it, and amend mode entered and
-# left; then a
+# left; then one with a `git am` stopped at a patch that is not applied, which it skips, and one
+# with a rebase stopped at an `edit` step, where the help of continuing says why it is withheld;
+# then a
 # session with the menu bar's shortcuts,
 # the settings, the about dialog without a button that checks for updates, with the toolbar under
 # it following a branch git switches to, the
@@ -738,6 +740,67 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(git tag -l)" = "v0.1"
 git tag -d v0.1 > /dev/null
+
+# ---- a patch that is not applied, and an edit stop ----
+# Two patches made from commits of a branch, the first of which main's change of the same line
+# keeps from applying: `git am` stops at it with nothing applied. The banner and the conflicts
+# dialog say so, the dialog offers no continue, and skipping it applies the second patch, which
+# ends the `git am`.
+before="$(git rev-parse HEAD)"
+git checkout -q -b patched
+sed -i '' 's/^3$/three/' numbers.txt
+git commit -qam "Spell three"
+sed -i '' 's/^300$/three hundred/' numbers.txt
+git commit -qam "Spell three hundred"
+git format-patch -q -2 -o "$tmp/patches"
+git checkout -q main
+git branch -q -D patched
+sed -i '' 's/^3$/tres/' numbers.txt
+git commit -qam "Tres"
+git am -q "$tmp/patches"/*.patch > /dev/null 2>&1 || true
+test -f .git/rebase-apply/applying
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+expect changes.banner The patch “Spell three” is not applied: skip it, or abort applying patches
+click banner.conflicts
+expect dialog.title Patch not applied
+expect dialog.message None of the changes of “Spell three” are in main
+expect conflicts.abort Abort Applying Patches
+expect conflicts.skip Skip Patch
+gone dialog.submit
+snapshot $tmp/14k-patch-not-applied
+click conflicts.skip
+gone changes.banner
+gone dialog.title
+run test ! -e $tmp/repo/.git/rebase-apply
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git log -2 --format=%s)" = "$(printf 'Spell three hundred\nTres')"
+test "$(git status --porcelain)" = "?? new.txt"
+# A rebase stopped at an `edit` step with a change in the working tree: continuing is withheld,
+# and the continue button's help says why.
+GIT_SEQUENCE_EDITOR="sed -i '' 1s/^pick/edit/" git rebase -q -i HEAD~1 2> /dev/null
+test -f .git/rebase-merge/amend
+echo edited >> numbers.txt
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+expect changes.banner The rebase stopped so that you can change a commit
+click banner.conflicts
+expect dialog.title Resolve conflicts before Rebase
+expect dialog.submit Continue Rebase
+disabled dialog.submit
+help dialog.submit Commit or discard your changes to continue the rebase
+snapshot $tmp/14l-edit-stop
+click dialog.cancel
+gone dialog.title
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+git checkout -q -- numbers.txt
+git rebase --abort
+git reset -q --hard "$before"
+test "$(git status --porcelain)" = "?? new.txt"
 
 # ---- dialogs, menus, the toolbar and activity ----
 # A branch whose change of a line conflicts with one on main, for a merge that stops.

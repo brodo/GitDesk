@@ -160,8 +160,12 @@ below them.
   - the fake git forgets the files resolved when a `git am` is continued, also where the next
     patch doesn't apply; git keeps them then (`test/patch_not_applied_test.zig`). The random
     test runs no `git am` with `--3way`, so nothing holds the fake to git there
-  - the smoke test of the macOS shell makes no `git am`: the button *Skip Patch* is checked by
-    the build alone
+  - the words of the reason `patchNotApplied` are shown nowhere in the macOS shell: the
+    conflicts dialog draws no continue button while the patch is not applied, so nothing carries
+    them as its help
+  - the macOS shell's conflicts dialog says "Resolve the files with your tool of choice, or close
+    this dialog to resolve them later" (`GD_TEXT_resolve_elsewhere`, drawn always) at a patch that
+    is not applied and at an `edit` stop, where no file is to be resolved
   - with the starting state of a `git am` at a patch that doesn't apply, the simulation's seed 2
     no longer ends `Op.AmendCommit` (seeds 1, 3, 4 and 5 do); the test's lists are not changed
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
@@ -260,9 +264,7 @@ below them.
   continue button is the one so set. The other controls enabled from the event (the primary
   button of `ConfirmSheet` and the other dialogs, the radios and boxes of a popover, the buttons
   of the start and welcome screens) and a menu, which leaves out an item not offered, show no
-  reason: none of their conditions names one yet. `shells/macos/smoke.sh` reads the reason on
-  the continue button while a file is conflicted, not at an `edit` stop, which it doesn't make;
-  untried until the smoke test runs.
+  reason: none of their conditions names one yet.
 - [ ] **The repository button.** It draws a book for every repository: GitDesk has no symbol of a
   repository's kind
   ([ADR 0164](docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).

@@ -256,9 +256,10 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 16 sessions of the built app without a person, in a temporary
+`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 18 sessions of the built app without a person, in a temporary
 folder: the onboarding, a repository, the filter of its changes, a diff and a commit; an empty commit allowed in the
-menu of the commit options; a diff side by side; the history;
+menu of the commit options; a diff side by side; the history; a `git am` stopped at a patch
+that is not applied, which is skipped, and the help of continuing withheld at a rebase's `edit` stop;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
 menu, and the stash; and two repositories more, the filter with a selection and a commit of a
