@@ -861,12 +861,18 @@ pub fn run(
                 try world.ignore(repo, try world.w().print("{s}{s}\n", .{ repo.ignored, request.line }));
             world.sameAsHead(repo, request.path);
         },
+        // A conflicted file is resolved as the working tree has it, its entry the last commit's.
         .@"Git.ResetIndex" => {
             const repo = try world.subjectRepo(subject);
             if (request.path) |path| {
-                remove(&repo.staged, path);
-                forget(&repo.partly, path);
+                if (conflictAt(repo.conflicts.items, path)) |i| {
+                    try resolveAsIs(world, repo, i, false);
+                } else {
+                    remove(&repo.staged, path);
+                    forget(&repo.partly, path);
+                }
             } else {
+                while (repo.conflicts.items.len != 0) try resolveAsIs(world, repo, 0, false);
                 repo.staged.clearRetainingCapacity();
                 repo.partly.clearRetainingCapacity();
             }
@@ -909,12 +915,15 @@ pub fn run(
             }
         },
         // A path git neither tracks nor finds in the working tree is refused, and nothing is added.
+        // A conflicted file is resolved as the working tree has it.
         .@"Git.Add" => {
             const repo = try world.subjectRepo(subject);
             for (request.paths) |path| if (!changed(repo, path) and !world.inHead(repo, path))
                 return world.fail("fatal: pathspec '{s}' did not match any files", .{path});
             for (request.paths) |path| {
-                if (changed(repo, path) and !has(repo.staged.items, path))
+                if (conflictAt(repo.conflicts.items, path)) |i| {
+                    try resolveAsIs(world, repo, i, true);
+                } else if (changed(repo, path) and !has(repo.staged.items, path))
                     try repo.staged.append(world.w(), try world.keep(path));
             }
         },
@@ -1710,6 +1719,36 @@ pub fn resetIndex(repo: *Repo) void {
     repo.pulling = false;
     repo.squashing = false;
     repo.merge_head = null;
+}
+
+/// The conflicted file `conflicts[i]` of `repo` leaves the conflict as the working tree has it,
+/// added to the index (`git add`) or with its entry set to the last commit's (`git reset --`):
+/// either way it is no longer conflicted, and git keeps its conflict as resolved. The working
+/// tree holds what the conflict left there: our side where theirs deleted the file, which is the
+/// last commit's; no file where both deleted it; else the markers, or their side where ours
+/// deleted it, which the last commit has not
+/// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md,
+/// `test/resolve_undo_test.zig`).
+fn resolveAsIs(world: *World, repo: *Repo, i: usize, added: bool) !void {
+    const taken = repo.conflicts.orderedRemove(i);
+    const path = taken.path;
+    try repo.resolved.append(world.w(), taken);
+    if (taken.theirs == .deleted) {
+        unchange(repo, path);
+        if (taken.ours == .deleted and world.inHead(repo, path)) {
+            try repo.changes.append(world.w(), .{ .path = path, .kind = .deleted });
+            if (added) try repo.staged.append(world.w(), path);
+        }
+        return;
+    }
+    remove(&repo.staged, path);
+    forget(&repo.partly, path);
+    // The status names a conflicted file as modified; their side, where ours deleted the file, is
+    // a file of its own.
+    if (taken.ours == .deleted) for (repo.changes.items) |*change| {
+        if (eql(change.path, path)) change.kind = world.written(repo, path);
+    };
+    if (added) try repo.staged.append(world.w(), path);
 }
 
 /// The merge, rebase, cherry-pick, revert or `git am` of `repo` is over.

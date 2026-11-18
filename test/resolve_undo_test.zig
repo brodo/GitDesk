@@ -14,18 +14,18 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-const Operation = enum { merge, rebase, cherry_pick, revert, stash_pop };
+pub const Operation = enum { merge, rebase, cherry_pick, revert, stash_pop };
 
 /// The kind of conflict, by what each side did to `f.txt`; ours is the side the status calls
 /// ours (stage 2), in a rebase the branch rebased onto.
-const Kind = enum {
+pub const Kind = enum {
     both_modified,
     both_added,
     deleted_by_us,
     deleted_by_them,
 
     /// What `f.txt` holds at the base and on each side, null where it doesn't exist.
-    fn sides(kind: Kind) struct { base: ?[]const u8, ours: ?[]const u8, theirs: ?[]const u8 } {
+    pub fn sides(kind: Kind) struct { base: ?[]const u8, ours: ?[]const u8, theirs: ?[]const u8 } {
         return switch (kind) {
             .both_modified => .{ .base = "base\n", .ours = "ours\n", .theirs = "theirs\n" },
             .both_added => .{ .base = null, .ours = "ours\n", .theirs = "theirs\n" },
@@ -86,7 +86,7 @@ fn tryGit(s: *Sandbox, args: []const []const u8) !?[]const u8 {
 
 /// A new repository whose `operation` stopped at a conflict of the kind `kind` in `f.txt`;
 /// `other.txt` is a file the operation doesn't touch. The repository's path.
-fn makeConflict(s: *Sandbox, operation: Operation, kind: Kind) ![]const u8 {
+pub fn makeConflict(s: *Sandbox, operation: Operation, kind: Kind) ![]const u8 {
     const repo = try s.init(repo_name);
     const sides = kind.sides();
     try s.commitFile(repo_name, "other.txt", "other\n", "Add other");
@@ -482,6 +482,86 @@ test "git forgets the conflicts it keeps when the operation ends" {
         if (!std.mem.eql(u8, want, got)) {
             mismatches += 1;
             std.debug.print("{t}: expected \"{s}\", got \"{s}\"\n", .{ operation, want, got });
+        }
+    }
+    try expectEqual(0, mismatches);
+}
+
+/// How a conflicted file is taken into the index, or out of it, by GitDesk's executors: the
+/// file added as the working tree has it (`Git.Add`), its entry set to the last commit's
+/// (`Git.ResetIndex` of it), or every entry set so (`Git.ResetIndex` of all).
+pub const Indexing = enum { add, reset, reset_all };
+
+/// A merge stopped at a conflict of the kind `kind` in `f.txt`, which `how` takes into the
+/// index or out of it. What was seen, as `<git status --porcelain> <change of f.txt in the
+/// status> <conflicted files> <files resolved in the status> <stages listed> <file>
+/// <unresolve ok|fails>/<git status --porcelain after>`.
+fn indexed(kind: Kind, how: Indexing) ![]const u8 {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try makeConflict(s, .merge, kind);
+    switch (how) {
+        .add => try s.call(.@"Git.Add", repo, .{ .paths = &.{"f.txt"} }),
+        .reset => try s.call(.@"Git.ResetIndex", repo, .{ .path = "f.txt" }),
+        .reset_all => try s.call(.@"Git.ResetIndex", repo, .{}),
+    }
+    const status = try s.status(repo);
+    try expectEqual(.merge, status.operation.?);
+    var change: []const u8 = "-";
+    for (status.changes) |c| if (std.mem.eql(u8, c.path, "f.txt")) {
+        change = @tagName(c.kind);
+    };
+    var resolved: std.ArrayList(u8) = .empty;
+    for (status.resolved) |path| {
+        if (resolved.items.len != 0) try resolved.append(s.arena(), ',');
+        try resolved.appendSlice(s.arena(), path);
+    }
+    const stages = try resolveUndo(s);
+    const file = try fileState(s);
+    const before = try code(s);
+    const ok = null == try tryGit(s, &.{ "update-index", "--unresolve", "--", "f.txt" });
+    return std.testing.allocator.dupe(u8, try s.arena().print("{s} {s} {d} {s} {s} {s} {s}/{s}", .{
+        dash(before),
+        change,
+        status.conflicts.len,
+        dash(resolved.items),
+        dash(stages),
+        file,
+        if (ok) "ok" else "fails",
+        dash(try code(s)),
+    }));
+}
+
+test "git resolves a conflicted file added, or set to the last commit, and keeps its conflict" {
+    // Either way the file is no longer conflicted, the status names it among the files resolved,
+    // and `update-index --unresolve` makes its conflict again. The working tree keeps what the
+    // conflict left: the markers, or the side that has the file. Added, the index holds that; set
+    // to the last commit, it holds the last commit's file, or none, as after `git rm --cached`.
+    const expected = [_]struct { Kind, Indexing, []const u8 }{
+        .{ .both_modified, .add, "M  modified 0 f.txt 123 markers ok/UU" },
+        .{ .both_modified, .reset, " M modified 0 f.txt 123 markers ok/UU" },
+        .{ .both_modified, .reset_all, " M modified 0 f.txt 123 markers ok/UU" },
+        .{ .both_added, .add, "M  modified 0 f.txt 23 markers ok/AA" },
+        .{ .both_added, .reset, " M modified 0 f.txt 23 markers ok/AA" },
+        .{ .both_added, .reset_all, " M modified 0 f.txt 23 markers ok/AA" },
+        // The last commit has no file: added, it is new; set to the last commit, git doesn't
+        // track it.
+        .{ .deleted_by_us, .add, "A  new 0 f.txt 13 theirs ok/DU" },
+        .{ .deleted_by_us, .reset, "?? new 0 f.txt 13 theirs ok/DU" },
+        .{ .deleted_by_us, .reset_all, "?? new 0 f.txt 13 theirs ok/DU" },
+        // The working tree holds our side, the last commit's file: no change either way.
+        .{ .deleted_by_them, .add, "- - 0 f.txt 12 ours ok/UD" },
+        .{ .deleted_by_them, .reset, "- - 0 f.txt 12 ours ok/UD" },
+        .{ .deleted_by_them, .reset_all, "- - 0 f.txt 12 ours ok/UD" },
+    };
+    var mismatches: usize = 0;
+    for (expected) |case| {
+        const kind, const how, const want = case;
+        const got = try indexed(kind, how);
+        defer std.testing.allocator.free(got);
+        if (!std.mem.eql(u8, want, got)) {
+            mismatches += 1;
+            std.debug.print("{t} {t}: expected \"{s}\", got \"{s}\"\n", .{ kind, how, want, got });
         }
     }
     try expectEqual(0, mismatches);

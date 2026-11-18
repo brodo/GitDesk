@@ -752,3 +752,73 @@ test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes n
     try expect((try s.status(repo)).lastFetched != null);
     try expectEqual(1_794_920_580, (try f.status()).lastFetched.?);
 }
+
+/// What the status says of `f.txt`: its change, whether it is conflicted, and whether it is
+/// among the files resolved.
+fn conflictedFile(a: Allocator, st: t.Status) ![]const u8 {
+    var change: []const u8 = "-";
+    for (st.changes) |c| if (std.mem.eql(u8, c.path, "f.txt")) {
+        change = @tagName(c.kind);
+    };
+    var resolved = false;
+    for (st.resolved) |path| resolved = resolved or std.mem.eql(u8, path, "f.txt");
+    return a.print("{s} conflicted:{} resolved:{} {?t}", .{ change, st.conflicted("f.txt"), resolved, st.operation });
+}
+
+test "a conflicted file added, or set to the last commit, is resolved as git does, and committed so" {
+    const resolve_undo = @import("resolve_undo_test.zig");
+    for (std.enums.values(resolve_undo.Kind)) |kind| for (std.enums.values(resolve_undo.Indexing)) |how| {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try resolve_undo.makeConflict(s, .merge, kind);
+        const f = try Fake.create();
+        defer f.destroy();
+        // The merge stopped at the conflict: the last commit has the file where our side does.
+        const sides = kind.sides();
+        if (sides.ours != null) try f.commit("Ours", &.{.{ .path = "f.txt", .kind = .new }});
+        const side = struct {
+            fn of(base: ?[]const u8, side: ?[]const u8) t.SideChange {
+                return if (side == null) .deleted else if (base == null) .added else .modified;
+            }
+        }.of;
+        f.repo.operation = .merge;
+        try f.repo.conflicts.append(f.arena(), .{
+            .path = "f.txt",
+            .ours = side(sides.base, sides.ours),
+            .theirs = side(sides.base, sides.theirs),
+        });
+        try f.change(&.{.{ .path = "f.txt", .kind = .modified }});
+        try std.testing.expectEqualStrings(
+            try conflictedFile(s.arena(), try s.status(repo)),
+            try conflictedFile(s.arena(), try f.status()),
+        );
+
+        switch (how) {
+            .add => {
+                try s.call(.@"Git.Add", repo, .{ .paths = &.{"f.txt"} });
+                try f.call(.@"Git.Add", .{ .paths = &.{"f.txt"} });
+            },
+            .reset => {
+                try s.call(.@"Git.ResetIndex", repo, .{ .path = "f.txt" });
+                try f.call(.@"Git.ResetIndex", .{ .path = "f.txt" });
+            },
+            .reset_all => {
+                try s.call(.@"Git.ResetIndex", repo, .{});
+                try f.call(.@"Git.ResetIndex", .{});
+            },
+        }
+        const real = try conflictedFile(s.arena(), try s.status(repo));
+        std.testing.expectEqualStrings(real, try conflictedFile(s.arena(), try f.status())) catch |e| {
+            std.debug.print("{t} {t}\n", .{ kind, how });
+            return e;
+        };
+        // The commit holds what the index does: the file added, or the last commit's.
+        try s.call(.@"Git.Commit", repo, message("Merged"));
+        try f.call(.@"Git.Commit", message("Merged"));
+        const committed = try conflictedFile(s.arena(), try s.status(repo));
+        std.testing.expectEqualStrings(committed, try conflictedFile(s.arena(), try f.status())) catch |e| {
+            std.debug.print("{t} {t}, committed\n", .{ kind, how });
+            return e;
+        };
+    };
+}

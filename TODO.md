@@ -125,12 +125,9 @@ below them.
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the
   diff of a change has lines of the fake's own; lines of `.gitignore` discarded leave the fake's
   `.gitignore` with the text it had, since it holds which lines changed and not what they say.
-  Not named, and not reached by its seed:
-  `Git.Add` of a conflicted file adds it and leaves it conflicted, and `Git.ResetIndex` of one
-  takes it out of the index and leaves it conflicted, where git's `git add` resolves the file
-  and `git reset -- <path>` sets its entry to the last commit's, which also ends its conflict;
-  git then holds the conflict of either as resolved
-  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  Since the fake stops at a conflict by the seed, and in a file of its own, the two sides part
+  at each conflict, and the random test takes no step while a file is conflicted: what is done
+  to one, such as `Git.Add` and `Git.ResetIndex`, is held to git only by `fake_git_test.zig`.
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
   stash of a branch needs a decision, and a stash message that names the branch.
