@@ -3,9 +3,9 @@
 GitDesk is a native desktop Git client for macOS, Windows and Linux, modelled on GitHub Desktop.
 It is a client for plain git: it works with any remote git can reach, has no account and no
 sign-in, and uses no hosting service's API
-([ADR 0041](docs/adr/0041-gitdesk-is-a-client-for-plain-git.md)). All of its logic lives in one Zig core with headless view models, reached through a small
-message-passing C ABI. Each platform gets a thin native shell that only draws views and reports
-what the user does:
+([ADR 0041](docs/adr/0041-gitdesk-is-a-client-for-plain-git.md)). All of its logic lives in
+one Zig core with headless view models, reached through a small message-passing C ABI. Each
+platform gets a thin native shell that only draws views and reports what the user does:
 
 - macOS: Swift with AppKit
 - Windows: C# with WinUI 3
@@ -42,8 +42,8 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 
 GitDesk runs on macOS: the onboarding, adding a local repository, its changed files, the diff
 of a file, a commit and its undo, the history with the files and the diff of a commit,
-branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its core, a library with a C ABI that a shell links, is
-further along than the shell.
+branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
+core, a library with a C ABI that a shell links, is further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 66 operations,
   64 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
@@ -90,7 +90,8 @@ further along than the shell.
   a call asks for has its number in the call, which a result, a failure and a progress report
   name with the call's id: one of a step the call has left is refused as stale and dropped by the
   host, and the simulator sends such reports and counts each effect so reported as a point
-  ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). `send` in Zig takes the payload of its action
+  ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). `send` in Zig
+  takes the payload of its action
   ([ADR 0047](docs/adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)),
   which has one payload type in the whole machine and reaches the app core in the case of its
   action ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).
@@ -120,8 +121,9 @@ further along than the shell.
   against a fake git that answers each effect on every `zig build test`, from the prefixes that
   reached something new, with four seeds at once, and fails on a point of the machine no round
   of any seed reached that the test does not accept
-  ([ADR 0180](docs/adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)). Random sequences of effects hold the fake against real git, and fail on a
-  difference the test doesn't name
+  ([ADR 0180](docs/adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)).
+  Random sequences of effects hold the fake against real git, and fail on a difference the test
+  doesn't name
   ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
 - **The executors** (`src/exec/`) run real git, one effect each:
   the app's saved state with its settings, the identity in git's global config, the status of
@@ -130,7 +132,8 @@ further along than the shell.
   own identity), when a repository was last fetched, a file of the working tree, the diff of a
   file with
   its lines, expanded hunk by hunk, the pages of the history, the index, a commit of whole files and of
-  picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and push with progress and cancelling, making,
+  picked lines, throwing changes away, whole or by the line, undoing a commit, fetch, pull and
+  push with progress and cancelling, making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
   squashing commits, listing, adding and removing worktrees, stashing, restoring and dropping
@@ -147,8 +150,8 @@ further along than the shell.
   while something waits the files resolved, whose conflict git still holds, which the dialog
   lists under the conflicted ones and makes conflicted again on undo, a file resolved outside
   GitDesk too
-  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)); it names a `git am`
-  that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
+  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md));
+  it names a `git am` that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
   once the working tree has no change
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
   A patch a `git am` stopped at that is not applied is said to be so, by its subject, and is
@@ -181,7 +184,8 @@ further along than the shell.
   history with its commits,
   reordering commits as a mode that can be cancelled, cloning a repository, the details, files and
   diff of a commit and the menus of a commit, of its files and of its diff's gutter, the stashed
-  changes, the worktrees with switching, adding and removing, a comparison of branches with a merge from it, the settings, a
+  changes, the worktrees with switching, adding and removing, a comparison of branches with a
+  merge from it, the settings, a
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
@@ -190,7 +194,8 @@ further along than the shell.
   menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, with
   the Repository menu's items that copy the name and path of the repository open, open it in
   an editor, a terminal or the Finder, and give it an alias or remove its alias, the
-  state of a blocking operation with its progress, and the calls that run beside the user, which can be cancelled. One file
+  state of a blocking operation with its progress, and the calls that run beside the user,
+  which can be cancelled. One file
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells
   the core when the app becomes active, so a change made elsewhere shows, and records a
@@ -258,15 +263,18 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 19 sessions of the built app without a person, in a temporary
-folder: the onboarding, a repository, the filter of its changes, a diff and a commit; an empty commit allowed in the
-menu of the commit options; a diff side by side; the history; a `git am` stopped at a patch
-that is not applied, which is skipped, and then at the next one, which is skipped too; the help of continuing withheld at a rebase's `edit` stop;
+`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 19 sessions of
+the built app without a person, in a temporary folder: the onboarding, a repository, the filter
+of its changes, a diff and a commit; an empty commit allowed in the menu of the commit options;
+a diff side by side; the history; a `git am` stopped at a patch that is not applied, which is
+skipped, and then at the next one, which is skipped too; the help of continuing withheld at a
+rebase's `edit` stop;
 a rebase that applies patches stopped at a commit not applied, which is skipped;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
 menu, its sha and tag copied from the menu of its diff's gutter, and the stash; and two
-repositories more, the filter with a selection and a commit of a file it hides, and switching between them from the list of repositories, which the toolbar's
+repositories more, the filter with a selection and a commit of a file it hides, and switching
+between them from the list of repositories, which the toolbar's
 repository button and the View menu open, the button naming the one open, with a PNG of each
 step. It needs the display awake. A failure names the
 line of `smoke.sh` and the folder of the run, and a failed session the command of its UI script
