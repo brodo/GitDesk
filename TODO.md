@@ -272,7 +272,7 @@ below them.
   ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). An effect
   that is the last step of every call that asks for it, as the one effect of an operation is,
   has a point no round can reach: a step is late only while its call is at a later one.
-  GitDesk's simulation test accepts nine such points as not reached.
+  GitDesk's simulation test lists nine such points among those no round can reach.
 - [ ] **Compile-time work that grows faster than the machine**
   ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
   the lookups by name, the lists of names built again and the checks in pairs of

@@ -497,10 +497,12 @@ the view it is in, whose condition reads the view and, as `stash.show`'s does, a
 state, and holds there for no value of the flag
 ([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)). The test lists the
 points of the machine it accepts as not reached, as values of `Point`, each group with why:
-those no round can reach, `Form.Invalid` of a merge and of a cherry-pick, whose forms are
-checked in the message that submits them, and those no round of this budget reached, among
-them a report late for a step of an effect that is the last step of every call that asks for it:
-a step is late only while its call is at a later one
+those no round can reach, and those no round of this budget reached. No round can reach
+`Form.Invalid` of a merge and of a cherry-pick, whose forms are checked in the message that
+submits them; a source on twice, as the app core gives each source one request
+([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)); and a report
+late for a step of an effect that is the last step of every call that asks for it, as a step
+is late only while its call is at a later one
 ([ADR 0161](adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). The simulator sends a
 result, a failure or progress of a step a call has left now and then, which must be refused as
 stale and change nothing. It fails on a violation, with the shortest steps that still violate, on any other point not
