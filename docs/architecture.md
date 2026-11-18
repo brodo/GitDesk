@@ -611,8 +611,9 @@ of the process.
 Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md),
 [ADR 0069](adr/0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md),
 [ADR 0070](adr/0070-the-start-of-a-session-carries-the-seed-of-its-world.md),
-[ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md) and
-[ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md).
+[ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md),
+[ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md) and
+[ADR 0180](adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md).
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
@@ -621,8 +622,10 @@ its repositories (`repository.zig`), its commands (`commands.zig`), what changes
 (`world.zig`). Its app core is that of a shell that can do every case of `ShellCan`
 (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
-`zig build test` explores GitDesk with one
-seed in 4000 rounds of 80 messages (`test/simulation_test.zig`): each round replays a prefix,
+`zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
+and each in 4000 rounds of 80 messages (`test/simulation_test.zig`), and takes the time of the
+slowest; a point is reached where a seed reached it, and a violation of any seed fails the
+test, named by its seed. In each exploration, each round replays a prefix,
 the steps that first reached a point, first made an action available that was never sent
 there, or first ended with values of what a condition reads that no message ended with, such
 as the remote's status or a prompt turned off
@@ -646,8 +649,10 @@ is late only while its call is at a later one
 ([ADR 0161](adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). The simulator sends a
 result, a failure or progress of a step a call has left now and then, which must be refused as
 stale and change nothing. It fails on a violation, with the shortest steps that still violate, on any other point not
-reached, and on a point a round reached that the test says none can; one that only the budget
-leaves out may be reached. It runs the exploration on an allocator that checks for leaks
+reached by every seed, and on a point a round of any seed reached that the test says none can;
+one that only the budget leaves out may be reached. `zig build test -Dthin=N` prints the points
+fewer than N seeds reached, and `-Dsanitize-thread` runs the seeds under the thread
+sanitizer. It runs the exploration on an allocator that checks for leaks
 without recording a stack trace with every allocation, which would cost more than the
 messages. GitDesk's part of it:
 

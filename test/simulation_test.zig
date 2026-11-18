@@ -5,12 +5,15 @@
 //! reached that it says none can.
 
 const std = @import("std");
+const options = @import("simulation_options");
 const world = @import("gitdesk_world.zig");
 const S = world.S;
 const Point = S.Point;
 
-/// The seed of the exploration `zig build test` runs, and its budget.
-const seed = 2;
+/// The seeds of the exploration `zig build test` runs, each on a thread of its own, and the budget
+/// of each (docs/adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md).
+/// `zig build test -Dthin=N` prints the points fewer than N seeds reached.
+const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 
 /// The points no round can reach, by why. One that a round reaches fails the test. The fake
@@ -46,41 +49,11 @@ const never = [_]Point{
 /// The points the test accepts as not reached.
 const accepted = never ++ unreached;
 
-/// Points no round of this budget reached, though nothing found keeps the fake
-/// git from them. A round may reach one: which of them a budget reaches changes
-/// with the app core, the machine, the simulator and the fake git.
-const unreached = [_]Point{
-    // The menu of the gutter opens only while no operation waits, whose lines can be picked
-    // (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md): the conflicts are viewed
-    // from it only once a change from outside stops at a conflict while it is open.
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"conflicts.view" } },
-    // The tag of a commit is copied from the menu of the gutter only while that menu is open over
-    // the diff of a commit with a tag, in the history
-    // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
-    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
-    // A commit confirmed under the dialog that warns of changes the filter hides, whose message is
-    // no longer valid by then (docs/adr/0093-a-confirmation-closes-when-the-form-under-it-is-no-longer-valid.md).
-    .{ .op_error = .{ .op = .@"Op.Commit", .@"error" = .@"Form.Invalid" } },
-    // Lines are applied by a commit or a discard of lines picked in the diff's gutter, which a
-    // round reaches only once it loaded a diff, picked lines of it and committed or discarded them.
-    .{ .asked = .@"Git.Apply" },
-    .{ .result = .@"Git.Apply" },
-    .{ .failed = .@"Git.Apply" },
-    .{ .stale = .@"Git.Apply" },
-    // A worktree is removed without its confirmation only once a confirmation's box or the
-    // settings turned that prompt off, and then from the menu of a worktree that can be removed.
-    .{ .otherwise = .@"Prompt.RemoveWorktree" },
-    // The step that forgets a repository's state is left behind only by a call that ends before
-    // it, and is refused when its answer comes
-    // (docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md).
-    .{ .stale = .@"State.Forget" },
-    // The saved name of a renamed repository fails only where a round draws a failure for it,
-    // among the errors an exploration tries on each effect.
-    .{ .failed = .@"State.Rename" },
-    // An amend ends only where a round begins one from the menu of the last commit, edits a
-    // message that is valid and commits it before anything else replaces the form.
-    .{ .ended = .@"Op.AmendCommit" },
-};
+/// Points no round of any seed of this budget reached, though nothing found keeps the fake git
+/// from them, each with what a round needs to reach it. A round may reach one: which of them a
+/// budget reaches changes with the app core, the machine, the simulator and the fake git. Each
+/// point the test doesn't say no round can reach is reached by a seed.
+const unreached = [_]Point{};
 
 fn isAccepted(p: Point) bool {
     for (accepted) |a| if (std.meta.eql(a, p)) return true;
@@ -138,8 +111,8 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     var safe: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{ .stack_trace_frames = 0 });
     defer std.testing.expectEqual(0, safe.deinit()) catch @panic("the exploration leaked");
     const gpa = safe.allocator();
-    const maker: world.Maker = .{ .gpa = gpa };
-    const found = try S.explore(gpa, &maker, seed, budget);
+    const maker: world.Maker = .{};
+    const found = try S.explore(gpa, std.testing.io, &maker, &seeds, budget);
     defer found.coverage.deinit();
     if (found.violation) |v| {
         const short = try S.shrink(gpa, &maker, v, 400);
@@ -149,6 +122,18 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         return error.TestUnexpectedViolation;
     }
 
+    if (options.thin) |fewer_than| {
+        var out: std.Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        const w = &out.writer;
+        try w.print("points fewer than {d} of the {d} seeds reached:\n", .{ fewer_than, seeds.len });
+        try found.coverage.writeThin(w, fewer_than);
+        for (found.coverage.explorations) |e|
+            try w.print("seed {d}: {d} points in {d} rounds\n", .{ e.seed, e.reached, e.rounds });
+        try w.print("{d} points, {d} reached\n", .{ S.points.len, found.coverage.reached.len });
+        std.debug.print("{s}", .{out.written()});
+    }
+
     var wrong = false;
     for (found.coverage.missed) |p| if (!isAccepted(p)) {
         if (!wrong) std.debug.print("points no round reached, which the test doesn't accept:\n", .{});
@@ -156,10 +141,17 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         std.debug.print("    {f},\n", .{p});
     };
     var reached = false;
-    for (never) |p| if (found.coverage.has(p)) {
+    for (never) |p| if (found.coverage.find(p)) |r| {
         if (!reached) std.debug.print("points a round reached, which the test says none can:\n", .{});
         reached = true;
-        std.debug.print("    {f},\n", .{p});
+        std.debug.print("    {f}, by {d} seeds; the prefix of seed {d}:\n", .{ p, r.seeds, r.seed });
+        const core = try maker.make(gpa);
+        defer core.destroy();
+        var sim: S.Simulator = .init(gpa, core.runtime, core.world, r.seed, .{});
+        defer sim.deinit();
+        const v = try sim.replay(r.prefix);
+        defer if (v) |found_again| found_again.deinit();
+        for (if (v) |found_again| found_again.log else sim.log.items) |line| std.debug.print("      {s}\n", .{line});
     };
     if (wrong or reached) {
         std.debug.print("{d} points, {d} reached\n", .{ S.points.len, found.coverage.reached.len });

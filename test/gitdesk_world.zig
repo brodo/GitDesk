@@ -118,11 +118,9 @@ pub const Core = struct {
     }
 };
 
-/// Makes the cores of a simulation.
+/// Makes the cores of a simulation, each with the allocator the simulator hands it.
 pub const Maker = struct {
-    gpa: Allocator,
-
-    pub fn make(maker: *const Maker) !*Core {
-        return Core.create(maker.gpa);
+    pub fn make(_: *const Maker, gpa: Allocator) !*Core {
+        return Core.create(gpa);
     }
 };

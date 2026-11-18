@@ -67,19 +67,15 @@ below them.
 - [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
-- [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, runs 4000 rounds of 80
-  messages. Beside the points no round can reach, the test accepts ten it reached or missed
-  by turns (`unreached` in `test/simulation_test.zig`): viewing the conflicts and copying a tag
-  from the menu of the diff's gutter, `Form.Invalid` of a commit under its confirmation, the
-  four points of `Git.Apply`, removing a worktree without its confirmation, the stale step of
-  `State.Forget` and a failed `State.Rename`.
-  Which of them a round reaches changes with any change to the app core,
-  the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
-  newly goes unreached, to add to the list. An error added to the machine moves them most: an
-  exploration first fails each effect with the errors it has not tried. Of the seeds 2 to 9,
-  an amend ends in five.
-- [ ] **Seed 4 of the exploration finds a violation** of an invariant, at the test's budget.
-  It was seen once and not looked into; the test runs seed 2.
+- [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
+  rounds of 80 messages, and together reach every point but those no round can reach:
+  `unreached` in `test/simulation_test.zig` is empty. Some are reached by one seed of the four
+  (`zig build test -Dthin=4` lists them): the four points of `Git.Apply` are missed by seed 2,
+  the stale step of `State.Forget` is reached by seed 2 alone, and a revert that succeeds and
+  one that stops at a conflict are each missed by one seed. Which of them a seed reaches
+  changes with any change to the app core, the machine, the simulator or the fake git; a point
+  every seed misses fails the test, to be looked into and added to `unreached` with what a round
+  needs to reach it.
 - [ ] **A comparison and a long list of changes cost each event what grows with them.** A view
   under a menu costs what it costs on top, and the runtime adds 0.1 to 2 µs around the hooks
   (`cd uim; zig build bench`), so the history, a window of `page_size` rows, is built in 4 µs in

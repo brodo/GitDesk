@@ -6,8 +6,17 @@ const uim_build = @import("uim");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    // The thread sanitizer, on the library, the machine, the app core and the journeys: the seeds
+    // of the exploration run each on a thread of its own.
+    const sanitize_thread = b.option(bool, "sanitize-thread", "Build the app core and its journeys with TSan");
+    // How thin the exploration's coverage is: the points fewer than this many seeds reached.
+    const thin = b.option(usize, "thin", "Print the points fewer than this many seeds of the exploration reached");
 
-    const uim_dep = b.dependency("uim", .{ .target = target, .optimize = optimize });
+    const uim_dep = b.dependency("uim", .{
+        .target = target,
+        .optimize = optimize,
+        .@"sanitize-thread" = sanitize_thread orelse false,
+    });
     const uim = uim_dep.module("uim");
 
     // The file watcher of the executors. On macOS it watches with FSEvents, one stream for a
@@ -24,6 +33,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = machine_file,
         .target = target,
         .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
         .imports = &.{.{ .name = "uim", .module = uim }},
     });
 
@@ -59,6 +69,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/app.zig"),
         .target = target,
         .optimize = optimize,
+        .sanitize_thread = sanitize_thread,
         .imports = &.{
             .{ .name = "uim", .module = uim },
             .{ .name = "gitdesk_machine", .module = machine },
@@ -67,15 +78,19 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
 
     // The journeys through the app core and its simulation, with no host and no executor.
+    const simulation_options = b.addOptions();
+    simulation_options.addOption(?usize, "thin", thin);
     const app_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/app_test.zig"),
             .target = target,
             .optimize = optimize,
+            .sanitize_thread = sanitize_thread,
             .imports = &.{
                 .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
                 .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "simulation_options", .module = simulation_options.createModule() },
             },
         }),
     });

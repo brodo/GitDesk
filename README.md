@@ -118,8 +118,9 @@ further along than the shell.
   ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through
   the runtime without a host and state the steps of each call, and the simulator explores it
   against a fake git that answers each effect on every `zig build test`, from the prefixes that
-  reached something new, and fails on a point of the machine no round reached that the test
-  does not accept. Random sequences of effects hold the fake against real git, and fail on a
+  reached something new, with four seeds at once, and fails on a point of the machine no round
+  of any seed reached that the test does not accept
+  ([ADR 0180](docs/adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)). Random sequences of effects hold the fake against real git, and fail on a
   difference the test doesn't name
   ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
 - **The executors** (`src/exec/`) run real git, one effect each:

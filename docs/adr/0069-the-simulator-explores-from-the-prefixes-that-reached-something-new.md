@@ -50,8 +50,9 @@ a session is already kept as steps that replay without the seed.
   ([ADR 0078](0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)): one per
   combination of the values of a condition's input, and a round that meets one first is not
   fruitless.
-- **A round replays a prefix and goes on from its end.** `explore(gpa, maker, seed, budget)`
-  runs rounds. Each makes a fresh core, replays one prefix, sends `budget.messages` random
+- **A round replays a prefix and goes on from its end.** `explore(gpa, io, maker, seeds, budget)`
+  runs rounds, for each of its seeds
+  ([ADR 0180](0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)). Each makes a fresh core, replays one prefix, sends `budget.messages` random
   messages after it and lets every request finish, with the invariants checked after every
   message as in a random session. `budget.rounds` bounds the rounds; the exploration ends
   before that when every point is reached.
@@ -96,7 +97,7 @@ a session is already kept as steps that replay without the seed.
 - **A round starts from nothing now and then.** The first does, and one in `budget.starts`
   after it, each with a seed of its own for a world that behaves at random
   ([ADR 0070](0070-the-start-of-a-session-carries-the-seed-of-its-world.md)).
-- **One seed drives the exploration.** The choice of prefixes and every message after them come
+- **A seed drives its exploration.** The choice of prefixes and every message after them come
   from the seed, so the same seed and budget give the same rounds, the same corpus and the same
   result. A violation carries the steps of its round, the prefix and what followed, and
   `shrink` and `replay` take it as they take one of `simulate`.

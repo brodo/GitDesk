@@ -20,10 +20,13 @@ were found by seeds the test doesn't run.
   twice. It names its seed, and is shrunk and replayed as it is.
 - **A point no exploration may reach is held against every seed:** it is reached where any
   seed reached it.
-- **The seeds share nothing.** Each has its own world from the maker, its own runtime and its
-  own allocator under the one handed in, which has to serve threads. A maker says so by being
-  handed to each thread as a constant; one that holds a state of its own doesn't compile into
-  several seeds.
+- **The seeds share nothing.** Each has its own world from the maker and its own runtime. A
+  maker is handed to each thread as a constant, and one that is not doesn't compile.
+- **A maker makes its world with the allocator it is handed:** `make(allocator)`. With several
+  seeds `explore` hands each one allocator behind a lock, over the one it was given, so the
+  simulator and the worlds allocate through it and the caller's allocator need not serve
+  threads.
+- **`explore` takes the `Io` its threads and its lock run on,** as a host does.
 - **A test says how thin its coverage is when asked:** the points fewer than a number of seeds
   reached, printed and not failed, so a point one seed in four reaches is seen.
 
@@ -46,17 +49,19 @@ were found by seeds the test doesn't run.
 
 ## Consequences
 
-- `uim/src/sim.zig`: `explore` takes `[]const u64`; `Coverage` gains, for each point reached,
+- To undo: `explore` and every maker's `make` change back, in the tests of the library and of
+  each project; no shell, header or log is touched.
+- `uim/src/sim.zig`: `explore` takes an `Io` and `[]const u64`, and `make` the allocator; `Coverage` gains, for each point reached,
   the number of seeds that reached it and the seed of its prefix; `Explored.violation` names
   its seed. `uim/docs/architecture.md`, section 5.1, says so, and `uim/test/sim_test.zig`
   explores a machine with a point one seed reaches and another misses, and one with two
   violations.
-- Unproven until a test runs it under the thread sanitizer: that a world, a fake of the
-  effects and the runtime hold nothing two explorations share. The build starts there.
+- Both builds take `-Dsanitize-thread`: run under the thread sanitizer, two explorations on
+  two threads share nothing, in the library's tests and in GitDesk's.
 - GitDesk's `test/simulation_test.zig` names its seeds, 2, 3, 4 and 5, with the budget of
   4000 rounds of 80 messages each. Its `unreached` keeps what all four miss, and the entries a
   seed reaches go; `never` is held against all four.
 - A run of the test takes the time of its slowest seed, on four cores, and the memory of four
-  explorations.
+  explorations; `-Dthin=N` prints the points fewer than N seeds reached.
 - TODO.md's entry on the points the budget leaves out says which are left, and the entry on
   seeds that find a violation goes once the test runs them.
