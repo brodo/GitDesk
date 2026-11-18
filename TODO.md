@@ -245,9 +245,10 @@ below them.
   a sheet built again explains it: a status read changes no revision (the runtime counts it up
   only when a view opens or closes), and the shell keeps the sheet of a view that stays on top
   and draws it again (`Shell.render`); a `busy` or `not available` refusal would be logged, and
-  the output of those runs was not kept. Left open: a click the UI script posts while the sheet
-  is still being shown, which `UIScript` checks only by the `attachedSheet` of its window. The
-  script waits 1.5 s after the undo for now.
+  the output of those runs was not kept. The same step failed twice more without the undo
+  before it, and passed with the display kept awake (`caffeinate -u`), so the sleeping display
+  is the likely cause, as for the other sheets listed under the smoke test. The script still
+  waits 1.5 s after the undo; whether it needs to is not tried.
 - [ ] **The help of a withheld action, beyond a button**
   ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
   An `ActionButton` that stands for an action, and a dialog's primary button whose `stands` is
