@@ -36,8 +36,8 @@ below them.
     ours doesn't name the branch merged: the status carries neither
   - the status line of `MergeDialog`, `RebaseDialog` and `CherryPickDialog` says what will
     happen and counts no commits: no request counts them for a branch not compared
-  - `AboutDialog` has no release notes, and its version is a constant of the core (0.1, as
-    the shell's `Info.plist`), while `build.zig.zon` says 0.0.0
+  - `AboutDialog` has no release notes, and its version is a constant of the core (0.1), which
+    the shell's `Info.plist` and `build.zig.zon` each say again
 - [ ] **A merge in a page of the history that isn't loaded.** The core refuses a reorder or a
   squash that would write a loaded merge again
   ([ADR 0108](docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)); one beyond
@@ -146,11 +146,8 @@ below them.
   up or down, so an expansion at the first line of a file changes nothing. A diff of commits
   without a file has no lines. An expansion reads the patch of the whole file. Hidden white
   space is in no request. The diff of several commits
-  takes them as the history lists them, newest first, and fails if the oldest is the first
-  commit of the repository.
+  takes them as the history lists them, newest first.
 - [ ] **Unpushed tags.** `Status.unpushedTags` is always 0: finding them means asking the remote.
-- [ ] **Very many files in one commit.** The paths of a commit are arguments of `git add`, so
-  their total length is limited by the system.
 - [ ] **Credentials.** git never asks on a terminal (`GIT_TERMINAL_PROMPT=0`), and GitDesk has no
   askpass helper: a remote that needs a password works only through a credential helper or an
   SSH agent.

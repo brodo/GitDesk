@@ -610,6 +610,28 @@ test "the status lists the files of the newest stash, its untracked ones as new"
     try expectEqual(0, none.stashFiles.len);
 }
 
+test "files are added by paths git reads from a file, however many and whatever their names" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "gone.txt", "gone\n", "Add gone");
+    try s.remove("work/gone.txt");
+    const a = s.arena();
+    var paths: std.ArrayList([]const u8) = .empty;
+    for (0..300) |i| {
+        const path = try std.fmt.allocPrint(a, "a file *{d}.txt", .{i});
+        try paths.append(a, path);
+        try s.write(try std.fmt.allocPrint(a, "work/{s}", .{path}), "x\n");
+    }
+    try paths.append(a, "gone.txt");
+    try s.write("work/left.txt", "left\n");
+    try s.call(.@"Git.Add", repo, .{ .paths = paths.items });
+    const staged = try s.git("work", &.{ "diff", "--cached", "--name-only", "-z" });
+    try expectEqual(301, std.mem.count(u8, staged, "\x00"));
+    try expect(std.mem.find(u8, staged, "left.txt") == null);
+    try expect(!try s.exists("work/.git/GITDESK_PATHS"));
+}
+
 test "the diff of commits without a file lists the files they change, the first commit's too" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -656,6 +678,10 @@ test "the diff of commits without a file lists the files they change, the first 
         try expectEqual(0, diff.hunks.len);
         try expectChanges(case.files, diff.files);
     }
+    // A file of the commits from the first on is new, against nothing.
+    const from_first = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = &shas, .path = "e.txt" } } });
+    try expectEqualStrings("e.txt", from_first.path.?);
+    try expect(from_first.hunks.len != 0);
 
     // A merge commit changes what it brought to its first parent.
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side", "HEAD~1" });

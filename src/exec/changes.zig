@@ -84,8 +84,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
                 try patch(a, &args, &.{ literal, "show", "--format=", first_parent }, lines, &.{shas[0]});
             } else {
                 // The commits as the history lists them, newest first: from before the oldest to the newest.
-                const before = try a.print("{s}~1", .{shas[shas.len - 1]});
-                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ before, shas[0] });
+                try patch(a, &args, &.{ literal, "diff" }, lines, &.{ try beforeOldest(r, shas), shas[0] });
             }
             try args.appendSlice(a, &.{ "--", commits.path });
         },
@@ -148,14 +147,9 @@ fn filesOf(r: *git.Run, shas: []const []const u8) !t.LoadedDiff {
         try args.appendSlice(a, &listed);
         try args.appendSlice(a, &.{ "--end-of-options", shas[0], "--" });
     } else {
-        const parent = try a.print("{s}~1", .{shas[shas.len - 1]});
-        const has_parent = try r.succeeds(&.{
-            "rev-parse", "--verify", "--quiet", "--end-of-options", try a.print("{s}^{{commit}}", .{parent}),
-        });
-        const before = if (has_parent) parent else try emptyTree(r);
         try args.append(a, "diff");
         try args.appendSlice(a, &listed);
-        try args.appendSlice(a, &.{ "--end-of-options", before, shas[0], "--" });
+        try args.appendSlice(a, &.{ "--end-of-options", try beforeOldest(r, shas), shas[0], "--" });
     }
     const listing = r.execLimited(args.items, diff_cap) catch |e| switch (e) {
         error.OutputTooLong => return .{ .canExpand = false, .content = .tooLong },
@@ -170,6 +164,16 @@ fn filesOf(r: *git.Run, shas: []const []const u8) !t.LoadedDiff {
         try files.append(a, .{ .path = path, .kind = status_of.kindOfStatus(status[0]) });
     }
     return .{ .canExpand = false, .files = files.items };
+}
+
+/// What the commits `shas`, newest first, are diffed from: the parent of the oldest, or the empty
+/// tree where that is the first commit of the repository.
+fn beforeOldest(r: *git.Run, shas: []const []const u8) ![]const u8 {
+    const parent = try r.arena.print("{s}~1", .{shas[shas.len - 1]});
+    const has_parent = try r.succeeds(&.{
+        "rev-parse", "--verify", "--quiet", "--end-of-options", try r.arena.print("{s}^{{commit}}", .{parent}),
+    });
+    return if (has_parent) parent else emptyTree(r);
 }
 
 /// Whether the branch has a commit.
@@ -215,17 +219,44 @@ pub fn resetIndex(work: *Work, path: ?[]const u8) !void {
 }
 
 /// Adds the files of `paths` to the index as they are in the working tree, deleted ones too.
+///
+/// git reads the paths from a file, so their number is not held to what the system takes as the
+/// arguments of a program.
 pub fn add(work: *Work, paths: []const []const u8) !void {
     try work.inSubject();
-    var args: std.ArrayList([]const u8) = .empty;
-    try args.appendSlice(work.arena, &.{ literal, "add", "--all", "--" });
-    try args.appendSlice(work.arena, paths);
-    _ = try work.run.out(args.items);
+    const r = &work.run;
+    const a = work.arena;
+    if (paths.len == 0) {
+        _ = try r.out(&.{ literal, "add", "--all", "--" });
+        return;
+    }
+    var text: std.Io.Writer.Allocating = .init(a);
+    for (paths) |path| {
+        try text.writer.writeAll(path);
+        try text.writer.writeByte(0);
+    }
+    const where = try inGitFolder(work, paths_file);
+    const cwd = Io.Dir.cwd();
+    cwd.writeFile(work.io, .{ .sub_path = where, .data = text.written() }) catch |e|
+        return r.fail("the paths can't be written to {s}: {t}", .{ where, e });
+    defer cwd.deleteFile(work.io, where) catch {};
+    const from = try a.print("--pathspec-from-file={s}", .{where});
+    _ = try r.out(&.{ literal, "add", "--all", from, "--pathspec-file-nul" });
 }
 
-/// The file of the git folder a patch is written to for `git apply`. The calls of a repository
-/// that change it run one at a time, so one name serves them all.
+/// The files of the git folder a patch is written to for `git apply`, and the paths for
+/// `git add`. The calls of a repository that change it run one at a time, so one name serves
+/// them all.
 const patch_file = "GITDESK_PATCH";
+const paths_file = "GITDESK_PATHS";
+
+/// Where the file `name` of the git folder is: git names it from the top of the working tree,
+/// or absolute in the folder of a linked worktree.
+fn inGitFolder(work: *Work, name: []const u8) ![]const u8 {
+    const named = try work.run.line(&.{ "rev-parse", "--git-path", name });
+    if (std.fs.path.isAbsolute(named)) return named;
+    return std.fs.path.join(work.arena, &.{ work.repository.?, named });
+}
 
 /// Applies the patch of picked lines `request` names: to the index, the lines a commit takes,
 /// or taken back out of the working tree, the lines a discard throws away
@@ -242,9 +273,7 @@ pub fn apply(work: *Work, request: t.Patch) !void {
     var text: std.Io.Writer.Allocating = .init(a);
     for (request.files) |file| try writePatch(&text.writer, file);
 
-    // git names it from the top of the working tree, or absolute in the folder of a linked worktree.
-    const named = try r.line(&.{ "rev-parse", "--git-path", patch_file });
-    const where = if (std.fs.path.isAbsolute(named)) named else try std.fs.path.join(a, &.{ work.repository.?, named });
+    const where = try inGitFolder(work, patch_file);
     const cwd = Io.Dir.cwd();
     cwd.writeFile(work.io, .{ .sub_path = where, .data = text.written() }) catch |e|
         return r.fail("the patch can't be written to {s}: {t}", .{ where, e });
