@@ -253,9 +253,6 @@ below them.
   whose check differs. The check of an event hashes a `rejected` event's `detail` too, which
   the runtime words for logs, so a change to that wording alone stops a replay at the first
   refused message.
-- [ ] **A replay stops at a line it can't read** (open). `Replay.next` returns the error of a
-  line that is no message of the machine, and `gitdesk-replay` reports the error, not where the
-  replay had come to before it.
 - [ ] **A report late for a step is a point of every effect**
   ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). An effect
   that is the last step of every call that asks for it, as the one effect of an operation is,
@@ -296,9 +293,6 @@ below them.
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
-- [ ] **The place of a type that crosses is in a list beside it.** `M.crossing_at` names the
-  place of each type of `M.crossing` by index (`uim/src/compile.zig`); an entry that holds
-  both would need `uim/test/steps_test.zig` to find a type another way.
 
 ### Open questions
 
