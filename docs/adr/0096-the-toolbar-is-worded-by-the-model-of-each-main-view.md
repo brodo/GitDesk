@@ -7,10 +7,14 @@ core. A shell can't work them out: the event carries no live state, and the butt
 values in it ([ADR 0058](0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
 
 - **The model of each main view carries the toolbar:** `ChangesModel`, `HistoryModel` and
-  `StashModel` each have the current `branch` and the remote's button, `remote`, a
-  `RemoteButton`. A main view that shows no repository, the onboarding, the blank slate and a
-  start that failed, has no toolbar to word. Under a dialog, a menu or a popover the toolbar
-  keeps what the main view's model said last.
+  `StashModel` each have the `repository` open, by the name the list of repositories gives it
+  ([ADR 0164](0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)),
+  the `worktree` open while the repository has a linked one
+  ([ADR 0117](0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)), the
+  current `branch` and the remote's button, `remote`, a `RemoteButton`. A main view that shows
+  no repository, the onboarding, the blank slate and a start that failed, has no toolbar to
+  word. Under a dialog, a menu or a popover the toolbar keeps what the main view's model said
+  last.
 - **The button says what a click does:** `action`, a `RemoteAction` (`addRemote`, `publish`,
   `push`, `pull`, `fetch`), the way `RemoteAction.Route` takes by the status of the remote, as
   `App.remoteAction` works it out from the same status. A shell picks its symbol by it. The

@@ -63,10 +63,16 @@ by dragging.
 ## 3. Toolbar
 
 - `RepositoryButton`
-  - Kind: toolbar drop-down
-  - Content and states: Caption "Current Repository", repository name, and a `RepositoryKindIcon`:
-    monitor (no remote), book (has a remote)
-  - Actions: `repositoryList.toggle`
+  - Kind: toolbar drop-down, the first of the glass of the worktree and the branch
+  - Content and states: Caption "Current Repository" (`GD_TEXT_current_repository`) over the name
+    of the repository open, its alias or the last part of its path, as the list names it. The model
+    of each main view names it as `repository`, null while no repository is open (after the
+    current one was removed and no other opened), when the button shows the caption alone and
+    opens the list all the same. GitDesk has no `RepositoryKindIcon`: the macOS shell draws one
+    symbol, a book, for every repository, and the remote's button says whether it has a remote
+    ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md))
+  - Actions: `repositoryList.toggle`; the list opens under the button, which closes it while it is
+    open
 - `WorktreeButton`
   - Kind: toolbar drop-down
   - Content and states: Caption "Current Worktree" (`GD_TEXT_current_worktree`), the name of the
@@ -146,7 +152,8 @@ so the subtitle "Last fetched …" is not there
 says what a click does with the commits and the remote ("Push 2 commits to origin"), and
 `hasMenu` says that the button of the menu under it is shown: while the repository has a
 remote. The help of the other buttons of the toolbar is a text of the machine
-(`GD_TEXT_changes_help`, `GD_TEXT_history_help`, `GD_TEXT_current_branch_help`,
+(`GD_TEXT_changes_help`, `GD_TEXT_history_help`, `GD_TEXT_current_repository_help`,
+`GD_TEXT_current_branch_help`,
 `GD_TEXT_remote_menu_help`, `GD_TEXT_diff_settings_help`,
 [ADR 0104](../adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)).
 
@@ -188,6 +195,15 @@ title and a description. An item is there while the event offers its action.
 
 `AddRepositoryMenu`: *Clone Repository…* (`repository.clone.open`), *Create New Repository…*
 (`repository.create.open`), *Add Existing Repository…* (`repository.addLocal.open`).
+
+In GitDesk the list's model, `RepositoryListModel`, has a `RepositoryItem` per repository, its
+`name` (its alias or the last part of its path, as the toolbar names the open one) and its `path`,
+which tells two of one name apart, and `current`, the path of the one open. The macOS shell draws
+the list as a menu under `RepositoryButton`: an item per repository with its name and its path
+under it, the one open checked. It has no filter field, no groups, no kind icon and no status
+indicators; adding a repository is the File menu's, and what is done to the open one the
+Repository menu's. *Show Repository List* of the View menu opens it too
+([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
 
 `RepositoryContextMenu`: *Create Alias* (`repository.alias.create`†), *Show Worktrees*
 (`worktreeList.open`), *New Worktree…* (`worktree.new.open`), *Copy Repo Name*
@@ -890,8 +906,12 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_delete_ellipsis`, `GD_TEXT_discard_all_changes_ellipsis`, `GD_TEXT_stash_all_changes`,
 `GD_TEXT_compare_to_branch`, `GD_TEXT_merge_into_current_branch_ellipsis`,
 `GD_TEXT_squash_and_merge_into_current_branch_ellipsis` and
-`GD_TEXT_rebase_current_branch_ellipsis`, and so is File › New Repository…,
-`GD_TEXT_new_repository_ellipsis`. The app menu, File, Edit, View, Window and Help are named
+`GD_TEXT_rebase_current_branch_ellipsis`, and so are File › New Repository…,
+`GD_TEXT_new_repository_ellipsis`, and View › Show Repository List ⌘T,
+`GD_TEXT_show_repository_list`, which is there while the event offers `repositoryList.open`, also
+where no toolbar is, as while commits are reordered
+([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
+The app menu, File, Edit, View, Window and Help are named
 by the platform ([ADR 0098](../adr/0098-the-app-names-its-own-menus.md)). *Update from
 {default}* names a branch: the main views' models carry it as `updateFromDefault`, "Update from
 main" ([ADR 0123](../adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)).

@@ -1089,6 +1089,12 @@ pub const FilterParams = struct {
 
 pub const ChangesModel = struct {
     notice: ?Notice = null,
+    /// The repository that is open, by the name the list of repositories gives it: its alias, or
+    /// the last part of its path. The toolbar's repository button shows it
+    /// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+    /// Null while none is open: after the current one was removed, until another opens; the
+    /// button is shown all the same, and opens the list.
+    repository: ?[]const u8 = null,
     branch: ?[]const u8 = null,
     /// The name of the worktree that is open, which the toolbar's worktree button shows; null while
     /// the repository has no linked worktree, and the button is not shown.
@@ -1172,6 +1178,8 @@ pub const Compare = struct {
 
 pub const HistoryModel = struct {
     notice: ?Notice = null,
+    /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
+    repository: ?[]const u8 = null,
     /// The current branch, whose history is listed.
     branch: ?[]const u8 = null,
     /// The name of the worktree that is open, for the toolbar, as `ChangesModel.worktree`.
@@ -1280,6 +1288,8 @@ pub const CommitDrag = struct {
 
 pub const StashModel = struct {
     notice: ?Notice = null,
+    /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
+    repository: ?[]const u8 = null,
     branch: ?[]const u8 = null,
     /// The name of the worktree that is open, for the toolbar, as `ChangesModel.worktree`.
     worktree: ?[]const u8 = null,
@@ -1298,14 +1308,19 @@ pub const ReorderDrag = struct {
     onto: []const u8,
 };
 
+/// A repository of the list: its path, which tells two of one name apart, and its name, its alias
+/// or the last part of its path, as the main views' `repository` names the one open.
 pub const RepositoryItem = struct {
     path: []const u8,
     name: []const u8,
 };
 
+/// The view model of the list of repositories, which the toolbar's repository button opens
+/// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
 pub const RepositoryListModel = struct {
     notice: ?Notice = null,
     repositories: ?[]const RepositoryItem = null,
+    /// The path of the repository that is open.
     current: ?[]const u8 = null,
 };
 

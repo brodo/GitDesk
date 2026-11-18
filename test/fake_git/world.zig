@@ -727,6 +727,7 @@ pub const World = struct {
         if (!uim.typed.eql(app.now, given))
             try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, given });
         try checkTimes(shown, app.st(), app.now, problems);
+        try checkRepositoryName(app, shown, problems);
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0] == .StartErrorView) return;
@@ -759,6 +760,27 @@ pub const World = struct {
         }
     }
 };
+
+/// The toolbar of a main view names the repository that is open as the list of repositories names
+/// it, and none while none is open, as after the current one was removed and no other opened
+/// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+fn checkRepositoryName(app: *const App, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
+    const said = switch (shown.view_model) {
+        inline .ChangesView, .HistoryView, .StashView => |model| model.repository,
+        else => return,
+    };
+    const open = app.current.get() orelse {
+        if (said) |named| try problems.add("the toolbar names {s}, and no repository is open", .{named});
+        return;
+    };
+    const named = said orelse return problems.add("{s} is open, and the toolbar names no repository", .{open});
+    const list = app.viewModel(problems.arena, .RepositoryListFoldout, {}, &.{});
+    const item = for (list.repositories orelse &.{}) |item| {
+        if (eql(item.path, open)) break item;
+    } else return problems.add("{s} is open, and the list of repositories doesn't hold it", .{open});
+    if (!eql(named, item.name))
+        try problems.add("the toolbar names {s}, and the list names the repository open {s}", .{ named, item.name });
+}
 
 /// A time is worded by how long before the model's time it was
 /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md,

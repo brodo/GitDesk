@@ -183,13 +183,18 @@ below them.
   `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
   and a branch, `RemoteActionMenu`, `BranchListFoldout` and `RepositoryListFoldout` as menus,
-  `DiffSettingsPopover` and `ChangesFilterPopover`. No control opens `RepositoryListFoldout`,
-  and nothing names the open repository; the smoke test sends `repositoryList.open`. Decided,
-  not built: a button of the toolbar and an item of the View menu
+  `DiffSettingsPopover` and `ChangesFilterPopover`. Any other view is a sheet that can only be
+  closed. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
+  names the branch, and the remote's button has one line. ⌘N and ⌘T were not pressed on a real
+  keyboard.
+- [ ] **The repository button.** It draws a book for every repository: GitDesk has no symbol of a
+  repository's kind
   ([ADR 0164](docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
-  Any other view is a sheet that can only be closed. It draws neither
-  `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar names the branch, and a
-  toolbar button has one line. ⌘N was not pressed on a real keyboard.
+  Its two lines make it taller than its bezel, 31 points where the other buttons have 24. The
+  list drawn as a menu has no item that adds a repository, which is the File menu's.
+- [ ] **A main view with no repository open.** After the open one is removed and no other
+  opens, the changes are shown with none open, under a toolbar whose repository button has its
+  caption alone. Whether the blank slate belongs there is not decided.
 - [ ] **The layout.** Menu items have no symbols: none drew on the system they were tried on.
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
@@ -251,6 +256,40 @@ below them.
   it there.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
+
+- [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 52, and
+  of its 144 actions a control sends 112. Nothing sends:
+  - `amend.stop`: amend mode ends only with the amend commit, and `ChangesModel` has no word
+    for the mode or for leaving it
+  - `repository.clone.open`: `CloneRepositoryDialog` is drawn and no item opens it; the core
+    has no text for the item
+  - `commitOptions.open` and `commitOptions.toggle`: `CommitOptionsMenu` is not drawn and its
+    model says nothing of what is on, so no commit bypasses hooks, signs off or is empty
+  - `diff.text.contextMenu` and `diff.copy`: `DiffTextContextMenu` is not drawn, and the rows
+    of a diff can't be selected, so nothing of a diff is copied and no whole file is expanded
+  - `repository.openInEditor`, `showInFinder`, `openInTerminal`, `openWith`, `copyName` and
+    `copyPath`; `openWith` needs the `chooser` of `External.Open`, which the shell fails
+  - `repository.alias.create`: only `RepositoryContextMenu` has it, which is not drawn
+  - `conflict.undo`, `conflict.openDefault` and `conflict.reveal`; a file whose side was taken
+    has no row left in `ConflictsModel` to undo from
+  - `help.open`, `app.cli.install`, `notifications.grantPermission` and `git.config.edit`,
+    whose effects the shell fails as `Shell.Unsupported`
+  - `reorder.drag` and `reorder.cancel`
+- [ ] **Drawn, and something is dropped.**
+  - `ReorderMode` is a main view the shell has no screen for: "Reorder Commit" leads to a
+    placeholder without a way to close it, under a toolbar with nothing in it; ⌘1 and ⌘2 leave
+  - `about.checkForUpdates` is offered and always ends in `ErrorDialog`: the shell fails
+    `Updates.Check`
+  - the hints of `CommitMessageForm` are not read, so a long summary shows no hint
+  - `NoRepositoriesView` draws one of its six actions, and `AddLocalRepositoryDialog` and
+    `CherryPickDialog` each leave out a button they are offered
+  - a notice is not shown by the menus, the popovers, `WelcomeConfigureGit`,
+    `NoRepositoriesView`, `StartErrorView`, `ErrorDialog` and `AboutDialog`
+  - `BranchItem.isDefault` and `published` are not shown in the list of branches
+- [ ] **Rules the shell holds.** Quitting ends the app without `app.quit`, and whether that
+  cuts a push or a clone short is not checked. The field of a comparison accepts a typed branch
+  only if the list has it. The editor is the default program for plain text and the terminal
+  Terminal.app, by the shell's choice. The word "Close" is the shell's.
 
 ## UI machine library (`uim/`)
 

@@ -30,7 +30,8 @@
 # from a commit's menu, the stash made, shown and restored from the menu bar, and a file in a
 # folder, its folder and its name apart; then a last one with two repositories more: the filter
 # with a selected file, the box that includes all and a commit of a file it hides, an option
-# ticked with its popover open, and switching between the repositories from their list. It runs
+# ticked with its popover open, and switching between the repositories from their list, which the
+# toolbar's repository button, naming the one open, and the View menu open. It runs
 # in a temporary folder with a state and a
 # home of its own: git, the app's and that of this script, finds its global config there. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
@@ -865,9 +866,10 @@ test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
 # Two repositories more, each with a branch and changes of its own. In one, the filter of the
 # changed files hides the selected file, the box that includes all acts on the files that show, a
 # commit that takes a file the filter hides asks first, and an option ticks with the popover
-# open; and the list of repositories switches from one to the other and back, right after the
-# commit and while a diff shows, each showing what it has and nothing of the other, and its
-# filter empty.
+# open; and the list of repositories, opened by the toolbar's repository button and once by the
+# View menu, switches from one to the other and back, right after the commit and while a diff
+# shows, each showing what it has and nothing of the other, and its filter empty; the button names
+# the one open after each switch.
 mkdir "$tmp/one" "$tmp/two"
 git -C "$tmp/one" init -q -b main
 printf 'a\n' > "$tmp/one/alpha.txt"
@@ -886,15 +888,20 @@ echo more >> "$tmp/two/gamma.txt"
 echo d > "$tmp/two/delta.txt"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
+# The toolbar names the repository open, under its caption.
+expect toolbar.repository.caption Current Repository
+expect toolbar.repository.name repo
+help toolbar.repository Switch to another repository, or add one
 menubar menubar.repository.addLocal.open
 expect dialog.title Add Local Repository
 type field:path $tmp/two
 wait dialog.submit
 click dialog.submit
 gone dialog.title
-# Without a linked worktree the toolbar names no repository: the list of repositories checks the
-# one open.
-send repositoryList.open
+# The toolbar names the one added, and its button opens the list of repositories, which checks it.
+expect toolbar.repository.name two
+click toolbar.repository
+item repository:$tmp/repo repo
 checked repository:$tmp/two
 closemenu
 expect toolbar.branch trunk
@@ -909,7 +916,9 @@ type field:path $tmp/one
 wait dialog.submit
 click dialog.submit
 gone dialog.title
-send repositoryList.open
+# The View menu's item opens the list too.
+expect toolbar.repository.name one
+menubar menubar.repositoryList.open
 checked repository:$tmp/one
 closemenu
 expect toolbar.branch main
@@ -948,10 +957,11 @@ gone dialog.title
 expect commit.last Committed: Alpha more
 rows changes.files 1
 # Right after the commit, the other repository from the list of repositories.
-send repositoryList.open
+click toolbar.repository
 checked repository:$tmp/one
 item repository:$tmp/two two
 pick repository:$tmp/two
+expect toolbar.repository.name two
 expect toolbar.branch trunk
 rows changes.files 2
 gone file:beta.txt
@@ -964,9 +974,10 @@ click file:gamma.txt
 expect diff.name:gamma.txt gamma.txt
 snapshot $tmp/28-two.png
 # Back, while a diff shows.
-send repositoryList.open
+click toolbar.repository
 checked repository:$tmp/two
 pick repository:$tmp/one
+expect toolbar.repository.name one
 expect toolbar.branch main
 rows changes.files 1
 gone diff.name:gamma.txt
@@ -989,19 +1000,21 @@ closepopover
 rows changes.files 0
 wait changes.filterHidesAll
 # Away and back, the filter is empty.
-send repositoryList.open
+click toolbar.repository
 pick repository:$tmp/two
+expect toolbar.repository.name two
 expect toolbar.branch trunk
 rows changes.files 2
 gone changes.filterHidesAll
-send repositoryList.open
+click toolbar.repository
 checked repository:$tmp/two
 pick repository:$tmp/one
+expect toolbar.repository.name one
 expect toolbar.branch main
 rows changes.files 1
 gone changes.filterHidesAll
 expect changes.filesLabel 1 changed file
-send repositoryList.open
+click toolbar.repository
 checked repository:$tmp/one
 closemenu
 quit

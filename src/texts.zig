@@ -49,11 +49,13 @@ pub const clear_filter = "Clear Filter";
 pub const changes = "Changes";
 pub const history = "History";
 
-// The help of the toolbar's buttons: the tabs, the current branch (`branchList.toggle`), the
-// button of the remote's menu (`remoteMenu.toggle`) and the diff settings (`diffSettings.open`).
-// The help of the remote's button names the remote and is its model's (`RemoteButton.help`).
+// The help of the toolbar's buttons: the tabs, the current repository (`repositoryList.toggle`),
+// the current branch (`branchList.toggle`), the button of the remote's menu (`remoteMenu.toggle`)
+// and the diff settings (`diffSettings.open`). The help of the remote's button names the remote and
+// is its model's (`RemoteButton.help`).
 pub const changes_help = "Show the changes of the working tree";
 pub const history_help = "Show the history of the current branch";
+pub const current_repository_help = "Switch to another repository, or add one";
 pub const current_branch_help = "Switch to another branch, or create one";
 pub const remote_menu_help = "More actions of the remote";
 pub const diff_settings_help = "Change how diffs are shown";
@@ -85,6 +87,11 @@ pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 // The menu of a branch (`branch.checkoutInWorktree`).
 pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
 
+// The toolbar's repository button (`repositoryList.toggle`): its caption, over the name of the
+// repository open, which is the main views' model's (`ChangesModel.repository`)
+// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+pub const current_repository = "Current Repository";
+
 // The worktrees: the toolbar's button (`worktreeList.toggle`), the groups of the list and the marks
 // of a row (`WorktreeItem.locked`, `WorktreeItem.prunable`). Its button to add one is
 // `new_worktree_ellipsis` (`worktree.new.open`), and the item of a row's menu that removes it
@@ -105,7 +112,8 @@ pub const fetch = "Fetch";
 pub const stash_all_changes = "Stash All Changes";
 pub const compare_to_branch = "Compare to Branch";
 pub const copy_branch_name = "Copy Branch Name";
-// View › … (`stash.show`).
+// View › … (`repositoryList.open`, `stash.show`).
+pub const show_repository_list = "Show Repository List";
 pub const show_stashed_changes = "Show Stashed Changes";
 
 // The menu of a commit. The item that deletes its tags names them and is its model's.

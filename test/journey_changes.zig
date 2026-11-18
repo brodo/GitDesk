@@ -1041,6 +1041,7 @@ test "an outcome for a repository that is no longer current is dropped" {
     try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("trunk", (try j.shown()).view_model.ChangesView.branch.?);
+    try expectEqualStrings("other", (try j.shown()).view_model.ChangesView.repository.?); // the toolbar names it
     try expectEqual(null, j.state().selection.file); // what was selected belongs to the repository left
 
     j.resolve(diff, .{ .result = .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = true } } });

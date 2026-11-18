@@ -151,10 +151,10 @@ further along than the shell.
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
-  branches, the remote's button with when the repository was last fetched and its menu, and the
-  diff settings, a menu bar with the menus
-  File, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, the state of a blocking operation
-  with its progress, and the calls that run beside the user, which can be cancelled. One file
+  repository open, which opens the list of repositories, the branches, the remote's button with
+  when the repository was last fetched and its menu, and the diff settings, a menu bar with the
+  menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, the
+  state of a blocking operation with its progress, and the calls that run beside the user, which can be cancelled. One file
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells
   the core when the app becomes active, so a change made elsewhere shows, and records a
@@ -222,7 +222,8 @@ folder: the onboarding, a repository, the filter of its changes, a diff and a co
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
 menu, and the stash; and two repositories more, the filter with a selection and a commit of a
-file it hides, and switching between them from the list of repositories, with a PNG of each
+file it hides, and switching between them from the list of repositories, which the toolbar's
+repository button and the View menu open, the button naming the one open, with a PNG of each
 step. It needs the display awake. A failure names the
 line of `smoke.sh` and the folder of the run, and a failed session the command of its UI script
 and why, with a PNG of the window.

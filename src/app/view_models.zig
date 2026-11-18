@@ -256,6 +256,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
     const included = app.includedCount();
     const hides_all = s.changes.len != 0 and shown.len == 0;
     return .{
+        .repository = repositoryButton(app),
         .branch = s.branch,
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
@@ -293,6 +294,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
     // While a comparison is shown, the list holds the commits of its tab, all of them.
     const total = if (h.comparing) shown.len else h.total;
     return .{
+        .repository = repositoryButton(app),
         .branch = app.st().branch,
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
@@ -387,6 +389,7 @@ fn details(a: Allocator, app: *const App, sha: []const u8) ?t.CommitDetails {
 fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashModel {
     const s = app.st();
     return .{
+        .repository = repositoryButton(app),
         .branch = s.branch,
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
@@ -411,6 +414,14 @@ fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
     return out;
 }
 
+/// What the toolbar's repository button names: the repository that is open, by the name the list
+/// gives it (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md);
+/// null while none is.
+fn repositoryButton(app: *const App) ?[]const u8 {
+    return app.repositoryName(app.current.get() orelse return null);
+}
+
+/// The repositories of the list, each by its path and the name the toolbar names the open one by.
 fn repositories(a: Allocator, app: *const App) []const t.RepositoryItem {
     const paths = app.repositoryList();
     const out = must(a.alloc(t.RepositoryItem, paths.len));

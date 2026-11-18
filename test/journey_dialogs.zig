@@ -22,6 +22,9 @@ fn copied(j: *Journey) ![]const u8 {
 test "a repository is shown under its alias" {
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/gone", .alias = "Old" }} });
     defer j.destroy();
+    // The toolbar names the repository open as the list does
+    // (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+    try expectEqualStrings("demo", (try j.shown()).view_model.ChangesView.repository.?);
     j.send(.@"repositoryList.toggle", {});
     var list = (try j.shown()).view_model.RepositoryListFoldout;
     try expectEqualStrings("demo", list.repositories.?[0].name); // the last part of its path
@@ -38,6 +41,10 @@ test "a repository is shown under its alias" {
     try expectEqualStrings("Demo app", request.alias);
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("Demo app", (try j.shown()).view_model.ChangesView.repository.?);
+    j.send(.@"view.history", {});
+    try expectEqualStrings("Demo app", (try j.shown()).view_model.HistoryView.repository.?);
+    j.send(.@"view.changes", {});
 
     j.send(.@"repositoryList.toggle", {});
     list = (try j.shown()).view_model.RepositoryListFoldout;
@@ -46,6 +53,50 @@ test "a repository is shown under its alias" {
     try expectEqual(2, j.app.aliases.get().?.len); // the alias loaded at start is kept
     j.send(.@"repository.copyName", {});
     try expectEqualStrings("Demo app", try copied(j));
+
+    // Renamed, the repository has the new name in the toolbar too.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
+    j.send(.@"repository.alias.create", {});
+    j.edit(.{ .CreateAliasDialog = .{ .alias = "Renamed" } });
+    j.send(.@"dialog.submit", {});
+    try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("Renamed", (try j.shown()).view_model.ChangesView.repository.?);
+    j.send(.@"repositoryList.toggle", {});
+    try expectEqualStrings("Renamed", (try j.shown()).view_model.RepositoryListFoldout.repositories.?[0].name);
+}
+
+test "the toolbar names the repository open, after a switch by its alias" {
+    const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/other", .alias = "Other app" }} });
+    defer j.destroy();
+    try expectEqualStrings("demo", (try j.shown()).view_model.ChangesView.repository.?);
+    // The toolbar's button and the View menu's item open the list.
+    try expect(try j.can(.@"repositoryList.toggle") and try j.can(.@"repositoryList.open"));
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .stash = true }));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("Other app", (try j.shown()).view_model.ChangesView.repository.?);
+    j.send(.@"view.history", {});
+    try expectEqualStrings("Other app", (try j.shown()).view_model.HistoryView.repository.?);
+    j.send(.@"stash.show", {});
+    try expectEqualStrings("Other app", (try j.shown()).view_model.StashView.repository.?);
+    j.send(.@"repositoryList.open", {});
+    const list = (try j.shown()).view_model.RepositoryListFoldout;
+    try expectEqualStrings("/r/other", list.current.?);
+    for (list.repositories.?) |item| if (std.mem.eql(u8, item.path, "/r/other"))
+        try expectEqualStrings("Other app", item.name);
+    // While the list is open, the toolbar's button closes it.
+    j.send(.@"repositoryList.toggle", {});
+    try j.expectStack(&.{.StashView});
+    try j.switchTo(journey.demo, j.status(.{}));
+    try expectEqualStrings("demo", (try j.shown()).view_model.ChangesView.repository.?);
+}
+
+test "without a repository, the list of repositories is not offered" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    try j.expectStack(&.{.NoRepositoriesView});
+    try expect(!try j.can(.@"repositoryList.open") and !try j.can(.@"repositoryList.toggle"));
 }
 
 test "the copy actions copy what they name" {

@@ -428,6 +428,7 @@ test "removing the current repository shows the next one with its status" {
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(1, j.app.repositoryList().len);
     try expectEqualStrings("trunk", (try j.shown()).view_model.ChangesView.branch.?);
+    try expectEqualStrings("demo", (try j.shown()).view_model.ChangesView.repository.?);
     try expect(j.state().repo.hasChanges);
 }
 
@@ -482,6 +483,11 @@ test "a removal after which no repository opens saves none as current" {
     try expectEqual(0, j.unresolved());
     try expectEqual(null, j.app.current.get());
     try expectEqual(1, j.app.repositoryList().len);
+    // The toolbar names no repository, and its button opens the list all the same
+    // (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).view_model.ChangesView.repository);
+    try expect(try j.can(.@"repositoryList.toggle"));
 }
 
 test "removing a repository that is not the current one leaves the current one" {

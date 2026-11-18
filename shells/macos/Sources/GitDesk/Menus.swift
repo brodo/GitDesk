@@ -341,6 +341,10 @@ enum MainMenu {
         view.addItem(item(GD_TEXT_changes, GD_ACTION_view_changes, gd_send_view_changes, key: "1"))
         view.addItem(item(GD_TEXT_history, GD_ACTION_view_history, gd_send_view_history, key: "2"))
         view.addItem(.separator())
+        // Also where the toolbar has no repository button: while reordering commits.
+        view.addItem(item(GD_TEXT_show_repository_list, GD_ACTION_repositoryList_open, gd_send_repositoryList_open,
+                          key: "t"))
+        view.addItem(.separator())
         // The third main view, after the changes and the history.
         view.addItem(item(GD_TEXT_show_stashed_changes, GD_ACTION_stash_show, gd_send_stash_show, key: "3"))
         view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))

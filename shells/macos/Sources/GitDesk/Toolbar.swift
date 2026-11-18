@@ -1,8 +1,8 @@
 // The window's unified toolbar, whose controls take the glass of the platform: the tabs of the
-// main views, the worktree open, which opens the list of worktrees, the current branch, which
-// opens the list of branches, the remote's button with its menu, and the diff settings. A
-// control is enabled while the event offers its action. And the popover of the diff settings,
-// which the toolbar's control anchors.
+// main views, the repository open, which opens the list of repositories, the worktree open, which
+// opens the list of worktrees, the current branch, which opens the list of branches, the remote's
+// button with its menu, and the diff settings. A control is enabled while the event offers its
+// action. And the popover of the diff settings, which the toolbar's control anchors.
 
 import AppKit
 import CGitDesk
@@ -10,10 +10,12 @@ import CGitDesk
 final class Toolbar: NSObject, NSToolbarDelegate {
     let toolbar = NSToolbar(identifier: "GitDesk")
     private let tabs: ViewTabs
+    private let repository: RepositoryButton
     private let worktree: ActionButton
     private let branch: ActionButton
     private let remote: RemoteControl
     private let diffSettings: ActionButton
+    private var repositoryRow = NSStackView()
     private var worktreeRow = NSStackView()
     private var branchRow = NSStackView()
     private var diffSettingsRow = NSStackView()
@@ -23,6 +25,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     static let inset: CGFloat = 6
 
     private static let tabsItem = NSToolbarItem.Identifier("tabs")
+    private static let repositoryItem = NSToolbarItem.Identifier("repository")
     private static let worktreeItem = NSToolbarItem.Identifier("worktree")
     private static let branchItem = NSToolbarItem.Identifier("branch")
     private static let remoteItem = NSToolbarItem.Identifier("remote")
@@ -30,6 +33,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 
     init(core: Core) {
         tabs = ViewTabs(core: core)
+        repository = RepositoryButton(core: core)
         worktree = ActionButton("", identifier: "toolbar.worktree") { core.send(gd_send_worktreeList_toggle) }
         worktree.stands = GD_ACTION_worktreeList_toggle
         worktree.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
@@ -49,10 +53,12 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         diffSettings.toolTip = GD_TEXT_diff_settings_help
         super.init()
         for button in [worktree, branch, diffSettings] { button.bezelStyle = .toolbar }
+        repositoryRow = row([repository.button])
         worktreeRow = row([worktree])
         branchRow = row([branch])
         diffSettingsRow = row([diffSettings])
-        worktreeRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
+        // The repository is the first control of its glass, before the worktree and the branch.
+        repositoryRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
         diffSettingsRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
@@ -62,6 +68,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     /// The control a menu or a popover of `view` opens under, if the toolbar has it.
     func anchor(for view: gd_view_id) -> NSView? {
         switch view {
+        case GD_VIEW_RepositoryListFoldout: repository.button
         case GD_VIEW_WorktreeListFoldout: worktree
         case GD_VIEW_BranchListFoldout: branch
         case GD_VIEW_RemoteActionMenu: remote.menuButton
@@ -73,28 +80,31 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     func render(_ shown: Shown) {
         tabs.render(shown)
         for button in [worktree, branch, diffSettings] { button.enable(shown) }
+        repository.enable(shown)
         remote.enable(shown)
-        // The worktree open, the current branch and the remote's button, as a main view's model
-        // words them; the toolbar keeps them under a dialog, a menu or a popover.
+        // The repository open, the worktree open, the current branch and the remote's button, as a
+        // main view's model words them; the toolbar keeps them under a dialog, a menu or a popover.
         guard shown.kind == GD_KIND_MAIN else { return }
         let event = shown.event.c
-        let (open, name, button): (String?, String?, gd_RemoteButton?) =
+        let (repositoryName, open, name, button): (String?, String?, String?, gd_RemoteButton?) =
             if let model = gd_shown_ChangesView(event)?.pointee {
-                (optional(model.has_worktree, model.worktree), optional(model.has_branch, model.branch), model.remote)
+                (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
+                 optional(model.has_branch, model.branch), model.remote)
             } else if let model = gd_shown_HistoryView(event)?.pointee {
-                (optional(model.has_worktree, model.worktree), optional(model.has_branch, model.branch), model.remote)
+                (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
+                 optional(model.has_branch, model.branch), model.remote)
             } else if let model = gd_shown_StashView(event)?.pointee {
-                (optional(model.has_worktree, model.worktree), optional(model.has_branch, model.branch), model.remote)
+                (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
+                 optional(model.has_branch, model.branch), model.remote)
             } else {
-                (nil, nil, nil)
+                (nil, nil, nil, nil)
             }
         remote.render(button)
+        repository.render(repositoryName)
         branch.title = name ?? ""
         branch.imagePosition = name == nil ? .imageOnly : .imageLeading
         // The worktree button shows while the repository has a linked worktree.
         worktree.title = open ?? ""
-        // The branch is the first control of its glass while no worktree button shows.
-        branchRow.edgeInsets = NSEdgeInsets(top: 0, left: open == nil ? Toolbar.inset : 0, bottom: 0, right: 0)
         // A main view of no repository, such as the onboarding, has none of the controls.
         for item in toolbar.items {
             item.isHidden = button == nil || (item.itemIdentifier == Toolbar.worktreeItem && open == nil)
@@ -102,8 +112,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Toolbar.tabsItem, .flexibleSpace, Toolbar.worktreeItem, Toolbar.branchItem, Toolbar.remoteItem,
-         Toolbar.diffSettingsItem]
+        [Toolbar.tabsItem, .flexibleSpace, Toolbar.repositoryItem, Toolbar.worktreeItem, Toolbar.branchItem,
+         Toolbar.remoteItem, Toolbar.diffSettingsItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -117,6 +127,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         // clicks once a sheet of the window has closed.
         switch identifier {
         case Toolbar.tabsItem: item.view = tabs.view
+        case Toolbar.repositoryItem: item.view = repositoryRow
         case Toolbar.worktreeItem: item.view = worktreeRow
         case Toolbar.branchItem: item.view = branchRow
         case Toolbar.remoteItem: item.view = remote.view
@@ -124,6 +135,77 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         default: return nil
         }
         return item
+    }
+}
+
+/// The repository's button: a symbol, and the caption over the name of the repository open as a
+/// main view's model names it, or the caption alone while none is open; its help says what it does.
+/// A click sends `repositoryList.toggle`, which also closes the list while it is open
+/// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+final class RepositoryButton {
+    let button: ActionButton
+    private let caption = NSTextField(labelWithString: GD_TEXT_current_repository)
+    private let name = NSTextField(labelWithString: "")
+    private let image = symbol("book.closed", size: 14, color: .labelColor)
+
+    /// How wide the name is at most: a longer one is cut at its end.
+    private static let widest: CGFloat = 200
+
+    init(core: Core) {
+        button = ActionButton("", identifier: "toolbar.repository") { core.send(gd_send_repositoryList_toggle) }
+        button.stands = GD_ACTION_repositoryList_toggle
+        button.bezelStyle = .toolbar
+        button.imagePosition = .noImage
+        button.toolTip = GD_TEXT_current_repository_help
+        button.setAccessibilityLabel(GD_TEXT_current_repository)
+        caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize - 1)
+        caption.setAccessibilityIdentifier("toolbar.repository.caption")
+        name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        name.lineBreakMode = .byTruncatingTail
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        name.setAccessibilityIdentifier("toolbar.repository.name")
+        name.widthAnchor.constraint(lessThanOrEqualToConstant: RepositoryButton.widest).isActive = true
+        // Both lines keep their height: the button grows to them, past the height of its bezel.
+        for line in [caption, name] { line.setContentCompressionResistancePriority(.required, for: .vertical) }
+        // The words lie on the button and take none of its clicks.
+        let words = Untouched(views: [caption, name])
+        words.orientation = .vertical
+        words.alignment = .leading
+        words.spacing = 0
+        let content = Untouched(views: [image, words])
+        content.orientation = .horizontal
+        content.spacing = 6
+        content.translatesAutoresizingMaskIntoConstraints = false
+        button.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 8),
+            content.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -8),
+            content.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            button.heightAnchor.constraint(greaterThanOrEqualTo: content.heightAnchor, constant: 2),
+        ])
+        render(nil)
+    }
+
+    func enable(_ shown: Shown) {
+        button.enable(shown)
+        let on = button.isEnabled
+        caption.textColor = on ? .secondaryLabelColor : .tertiaryLabelColor
+        name.textColor = on ? .labelColor : .disabledControlTextColor
+        image.contentTintColor = on ? .labelColor : .disabledControlTextColor
+    }
+
+    /// Shows the name of the repository open, nil while none is.
+    func render(_ repository: String?) {
+        name.stringValue = repository ?? ""
+        name.isHidden = repository == nil
+        button.setAccessibilityValue(repository)
+    }
+}
+
+/// A stack of views that a click goes through, to the control under it.
+private final class Untouched: NSStackView {
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
     }
 }
 

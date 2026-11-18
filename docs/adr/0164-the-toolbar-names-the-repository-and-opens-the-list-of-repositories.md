@@ -9,8 +9,10 @@ sees neither which one is open nor a way to the other.
 - **The model of each main view names the repository:** `ChangesModel`, `HistoryModel` and
   `StashModel` have `repository`, the name the list gives the open one, its alias where it has
   one. It is beside `branch` and `worktree`, as the toolbar's other words are
-  ([ADR 0096](0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)), and is always
-  there: a main view with a toolbar shows a repository.
+  ([ADR 0096](0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)), and is there
+  while a repository is open, whether the list holds one or several.
+- **While none is open it is null,** as after the open one was removed and until another
+  opens. The button shows its caption alone then, and opens the list as ever.
 - **The toolbar has a button of the repository,** before the worktree's and the branch's. It
   shows the caption "Current Repository" and the name, and a click sends
   `repositoryList.toggle`. Its help says what it does, a text of the core as the help of the
@@ -49,7 +51,8 @@ sees neither which one is open nor a way to the other.
 
 - `ChangesModel`, `HistoryModel` and `StashModel` gain `repository`, and the texts
   `current_repository`, its help and `show_repository_list`. An invariant of the simulation
-  holds the name against the list's name of the open repository.
+  holds the name against the list's name of the open repository, and holds it null exactly
+  while none is open.
 - The macOS shell draws the button `toolbar.repository` and the item of the View menu, and its
   smoke test opens the list by each, where it sends the action now.
 - ADR 0096 names the repository among what the models carry, and `docs/ux/ui-catalog.md` and

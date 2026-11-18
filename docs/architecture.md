@@ -917,8 +917,14 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   continue the merge"), the item of a file's menu that ignores its extension ("Ignore All *.txt
   Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
   items of the menu under it, which each main view's model carries
-  ([ADR 0096](adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)) and the help
-  of the remote's button
+  ([ADR 0096](adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)), the name of
+  the repository open, its alias or the last part of its path, which those models carry as
+  `repository` for the toolbar's repository button, under its caption "Current Repository", and
+  which the list of repositories gives each repository beside its path, the open one marked
+  `current`; the button opens and closes the list, which opens under it, and so does View › Show
+  Repository List
+  ([ADR 0164](adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)),
+  the help of the remote's button
   ([ADR 0104](adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)) and when the
   repository was last fetched ("Last fetched 5 minutes ago", §7.5), who wrote a commit and how
   long ago, and the initials of the author
