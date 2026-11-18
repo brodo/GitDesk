@@ -178,8 +178,8 @@ further along than the shell.
   ([ADR 0171](docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)), the
   history with its commits,
   reordering commits as a mode that can be cancelled, cloning a repository, the details, files and
-  diff of a commit and the menus of a commit and of its files, the stashed changes, the worktrees
-  with switching, adding and removing, a comparison of branches with a merge from it, the settings, a
+  diff of a commit and the menus of a commit, of its files and of its diff's gutter, the stashed
+  changes, the worktrees with switching, adding and removing, a comparison of branches with a merge from it, the settings, a
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
@@ -262,8 +262,8 @@ menu of the commit options; a diff side by side; the history; a `git am` stopped
 that is not applied, which is skipped, and the help of continuing withheld at a rebase's `edit` stop;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
-menu, and the stash; and two repositories more, the filter with a selection and a commit of a
-file it hides, and switching between them from the list of repositories, which the toolbar's
+menu, its sha and tag copied from the menu of its diff's gutter, and the stash; and two
+repositories more, the filter with a selection and a commit of a file it hides, and switching between them from the list of repositories, which the toolbar's
 repository button and the View menu open, the button naming the one open, with a PNG of each
 step. It needs the display awake. A failure names the
 line of `smoke.sh` and the folder of the run, and a failed session the command of its UI script

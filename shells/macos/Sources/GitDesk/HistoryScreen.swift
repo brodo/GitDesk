@@ -185,7 +185,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.render(model.has_files != 0 ? list(model.files, model.files_len) : list(nil, 0),
                      canSelect: shown.can(GD_ACTION_commitFile_select))
         bottom.hide(0, model.has_files == 0 && model.has_filesLabel == 0)
-        diff.render(model.diff, of: shown)
+        // The diff is of the commit selected, which the menu of its gutter names.
+        diff.render(model.diff, of: shown, commit: optional(model.has_commit, model.commit).map { text($0.sha) })
     }
 
     func anchor(for view: gd_view_id) -> NSView? {

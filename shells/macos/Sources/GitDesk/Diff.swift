@@ -47,11 +47,12 @@ final class DiffPane {
         header.bottomAnchor
     }
 
-    /// Shows `area`, which `shown` holds: the folder and the name of its file over its rows.
-    func render(_ area: gd_DiffArea, of shown: Shown) {
+    /// Shows `area`, which `shown` holds: the folder and the name of its file over its rows. The
+    /// diff is of the file of `commit` where the history names one.
+    func render(_ area: gd_DiffArea, of shown: Shown, commit: String? = nil) {
         let lines = area.lines?.pointee
         let file = lines.map { text($0.path) }
-        list.render(lines, of: shown, path: file)
+        list.render(lines, of: shown, path: file, commit: commit)
         list.scroll.isHidden = lines == nil
         if let lines, let file {
             path.show(folder: optional(lines.has_folder, lines.folder), name: text(lines.name), path: file,
@@ -74,8 +75,9 @@ final class DiffPane {
 /// next commit's lines, each while the event offers its action: a click on a line or a drag over
 /// rows sends `diff.line.toggleInclude` with the rows, a click on a hunk's header
 /// `diff.hunk.toggleInclude`, and a right click `diff.gutter.contextMenu`. The rows under the
-/// pointer or the drag are highlighted. A new event of the same file redraws the rows on screen
-/// where they are.
+/// pointer or the drag are highlighted. Over the diff of a commit's file, a right click in the
+/// gutter of a row sends `commitDiff.gutter.contextMenu` with the commit and the row, while the
+/// event offers it. A new event of the same file redraws the rows on screen where they are.
 final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let scroll = NSScrollView()
     private let table = GutterTable()
@@ -97,6 +99,8 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private var widest: CGFloat = 0
     /// The file of the diff: another file, or another layout, starts at the top and the left.
     private var path: String?
+    /// The commit the diff is of, in the history.
+    private var commit: String?
     /// The row whose gutter is under the pointer, and the first and the last row of a drag in the
     /// gutter, by their index in the table.
     private var hover: Int?
@@ -132,9 +136,10 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             self, selector: #selector(widen), name: NSView.frameDidChangeNotification, object: scroll.contentView)
     }
 
-    /// Shows `diff`, which `shown` holds, of the file at `shownPath`.
-    func render(_ diff: gd_DiffView?, of shown: Shown, path shownPath: String?) {
+    /// Shows `diff`, which `shown` holds, of the file at `shownPath` of `commit`, if it is a commit's.
+    func render(_ diff: gd_DiffView?, of shown: Shown, path shownPath: String?, commit: String?) {
         self.shown = shown
+        self.commit = commit
         let count = Int(diff?.lines.total ?? 0)
         let same = count == total
         total = count
@@ -238,9 +243,15 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         shownRow.kind == GD_DiffRowKind_hunk ? GD_ACTION_diff_hunk_toggleInclude : GD_ACTION_diff_line_toggleInclude
     }
 
-    /// Whether `point` of the table is in the gutter of its row, where the diff is selectable.
+    /// The commit the gutter's menu names, while the event offers that menu over a commit's diff.
+    private var commitOfMenu: String? {
+        shown?.can(GD_ACTION_commitDiff_gutter_contextMenu) == true ? commit : nil
+    }
+
+    /// Whether `point` of the table is in the gutter of its row, where the diff is selectable or a
+    /// commit's whose gutter has a menu.
     fileprivate func inGutter(_ point: NSPoint) -> Bool {
-        guard selectable else { return false }
+        guard selectable || commitOfMenu != nil else { return false }
         let index = table.row(at: point)
         guard index >= 0, let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? DiffCell
         else { return false }
@@ -309,8 +320,14 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     /// A right click at `point` of the table: whether it asks for the menu of the gutter, of the
-    /// rows of the drag that goes on or of the row clicked.
+    /// rows of the drag that goes on or of the row clicked; over a commit's diff, of the row clicked.
     fileprivate func asksMenu(_ point: NSPoint) -> Bool {
+        if let commit = commitOfMenu, let path {
+            let index = table.row(at: point)
+            guard index >= 0, inGutter(point) else { return false }
+            core?.gutterMenu(commit: commit, path: path, from: index + 1, to: index + 1)
+            return true
+        }
         guard let index = gutterRow(at: point, offering: GD_ACTION_diff_gutter_contextMenu), let path else {
             return false
         }

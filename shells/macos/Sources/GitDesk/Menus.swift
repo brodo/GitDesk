@@ -107,6 +107,9 @@ enum Menus {
             }
             open.add(GD_TEXT_discard_hunk_ellipsis, id: "menu.discardHunk", action: GD_ACTION_diff_hunk_discard,
                      in: shown) { core.send(gd_send_diff_hunk_discard) }
+            // Over the diff of a commit, the commit its params name.
+            if shown.can(GD_ACTION_commit_copySha) || shown.can(GD_ACTION_commit_copyTag) { open.separate() }
+            copyCommitItems(open, shown: shown, core: core)
         } else if gd_model_CommittedFileContextMenu(top) != nil {
             fileItems(open, shown: shown, core: core)
         } else if let model = gd_model_CommitContextMenu(top)?.pointee {
@@ -271,6 +274,11 @@ enum Menus {
         open.add(GD_TEXT_cherry_pick_commit_ellipsis, id: "menu.cherryPick", action: GD_ACTION_commit_cherryPick,
                  in: shown) { core.send(gd_send_commit_cherryPick) }
         open.separate()
+        copyCommitItems(open, shown: shown, core: core)
+    }
+
+    /// The items that copy the sha and the tag of the commit a menu names.
+    private static func copyCommitItems(_ open: Open, shown: Shown, core: Core) {
         open.add(GD_TEXT_copy_sha, id: "menu.copySha", action: GD_ACTION_commit_copySha, in: shown) {
             core.send(gd_send_commit_copySha)
         }

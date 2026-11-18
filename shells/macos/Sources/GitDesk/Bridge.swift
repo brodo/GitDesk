@@ -396,6 +396,16 @@ final class Core {
         }
     }
 
+    /// `commitDiff.gutter.contextMenu`: the rows `from` to `to` of the diff of the file at `path` of
+    /// the commit `sha`, as `send(lines:)` names them.
+    func gutterMenu(commit sha: String, path: String, from: Int, to: Int) {
+        guard let revision else { return }
+        CText.lend { text in
+            var payload = gd_CommitLines(sha: text(sha), path: text(path), from: UInt32(from), to: UInt32(to))
+            gd_send_commitDiff_gutter_contextMenu(core, revision, &payload)
+        }
+    }
+
     /// `diff.hunk.toggleInclude`: the hunk `hunk` of the diff of the file at `path`.
     func toggleInclude(hunk: UInt32, path: String) {
         guard let revision else { return }

@@ -39,7 +39,8 @@
 # fetched, before and after a fetch, a branch's menu,
 # rebasing a published branch from the Branch menu, a commit of the history with its details,
 # author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
-# from a commit's menu, the stash made, shown and restored from the menu bar, and a file in a
+# from a commit's menu, the commit's sha and tag copied from the menu of its diff's gutter (onto
+# the user's clipboard), the stash made, shown and restored from the menu bar, and a file in a
 # folder, its folder and its name apart; then a last one with two repositories more: the filter
 # with a selected file, the box that includes all and a commit of a file it hides, an option
 # ticked with its popover open, and switching between the repositories from their list, which the
@@ -1054,6 +1055,13 @@ menu 6
 item menu.copyRelativePath
 item menu.openInEditor
 closemenu
+# The menu of the gutter of the commit's diff copies the commit's sha (onto the user's clipboard).
+rightgutter diff.lines 1
+menu 1
+item menu.copySha Copy SHA
+pick menu.copySha
+sleep 300
+run test "\$(pbpaste)" = $main
 # A commit's menu: a tag of the commit, which its menu then deletes.
 rightclick commit:$main
 pick menu.createTag
@@ -1065,6 +1073,15 @@ wait tag:v1
 rightclick commit:$main
 item menu.deleteTag
 closemenu
+# The menu of the gutter of the commit's diff copies its tag too.
+click commitFile:moved.txt
+rows diff.lines 2
+rightgutter diff.lines 1
+menu 2
+item menu.copyTag Copy Tag
+pick menu.copyTag
+sleep 300
+run test "\$(pbpaste)" = v1
 # Branch › Stash All Changes, View › Show Stashed Changes by its shortcut, and restoring them.
 run echo more >> $tmp/repo/moved.txt
 activate

@@ -288,10 +288,10 @@ below them.
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only.
 - [ ] **The gutter of a commit's diff.** The history offers `commitDiff.gutter.contextMenu`
-  over the diff of a commit's file, a menu that copies the commit's sha and tag
+  over the diff of the selected commits' file while several are selected, and its payload names
+  one commit: `HistoryModel.commit` is null then, and the shell, which sends the sha it names,
+  asks for no menu
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
-  The shell asks for no menu in that gutter, whose rows toggle nothing, and its menu of the
-  gutter has no item that copies.
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. `ReorderMode` shows its notice and a button back to the history, and
   no commits: its model has none, so nothing sends `reorder.drag`, and its toolbar is empty;
@@ -307,7 +307,8 @@ below them.
   copy something, and so the effects behind them, were never clicked: the UI script can't
   drive a panel another process draws, and the effects reach outside the app. Nor were a
   branch's menu opened with a real right click in the list of branches (the UI script asks
-  for it as the click does), the items that copy a sha, a tag or a branch's name, the items
+  for it as the click does), the items of a commit's menu that copy its sha and its tag (those
+  of the menu of its diff's gutter are picked), the item that copies a branch's name, the items
   of a committed file's menu, which the smoke test lists and never picks, a drag of commits
   in the history, which the UI script can't make, a drag and a right click in the diff's
   gutter with a real mouse, the combo boxes of a worktree's branch and of a comparison with a
@@ -355,7 +356,7 @@ below them.
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 54, and
-  of its 146 actions a control sends 129, `about.checkForUpdates` among them, whose button shows
+  of its 146 actions a control sends 130, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
