@@ -525,6 +525,11 @@ messages. GitDesk's part of it:
   another commit there, and takes the tags of its commits along; a fetch brings the remote's
   branches, tags and HEAD
   ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
+  `git init` makes a repository on a branch without a commit. A conflicted file was changed by
+  both sides or deleted by one, whose side is not taken. A change from outside now and then edits
+  a file of a name with a space, quotes or a line end, not in UTF-8, long, or differing from
+  another by case, or a binary, an empty file, one whose mode changed, a link or a submodule,
+  whose diffs have no lines, one or two.
   A change holds which of its lines changed, by number, which its diff shows in one hunk, each
   saying its number, and a patch names its lines: added to the index, committed, or discarded,
   and refused where the file lacks one or the index already holds it
@@ -560,7 +565,8 @@ messages. GitDesk's part of it:
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
   a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick or revert that waits with a
   conflicted file, or a conflicted file a stash pop left, with the stash kept; the repository
-  has a name and email of its own config, or a `.gitignore`; and the saved state names a
+  has a name and email of its own config, or a `.gitignore`, a tag `feature-x` beside the
+  branch, or a branch `Feature-X` beside `feature-x`; and the saved state names a
   linked worktree open in it, or one whose folder is gone, and holds settings that turned one
   prompt off, or each of them, with the way a branch switch treats changes.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a

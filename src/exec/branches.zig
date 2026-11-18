@@ -12,6 +12,14 @@ const changes = @import("changes.zig");
 const Work = executors.Work;
 const t = executors.t;
 
+/// The name git reads as the branch `branch`: its own, or its full name where a tag has the same
+/// name, which git would take first.
+pub fn refOf(work: *Work, branch: []const u8) ![]const u8 {
+    const tag = try work.arena.print("refs/tags/{s}", .{branch});
+    if (!try work.run.succeeds(&.{ "show-ref", "--verify", "--quiet", tag })) return branch;
+    return work.arena.print("refs/heads/{s}", .{branch});
+}
+
 /// Makes the branch `request.name` at `request.from`, or at the current commit.
 /// It is not checked out.
 pub fn create(work: *Work, request: t.CreateBranchRequest) !void {
@@ -88,7 +96,8 @@ pub fn compare(work: *Work, branch: []const u8) !t.Compared {
     // `%m` marks a commit of the left side only, HEAD, with `<`, and one of the right side only with
     // `>`; without `--left-right`, every commit with `>`.
     const unborn = !try changes.hasHead(r);
-    const range = if (unborn) branch else try a.print("HEAD...{s}", .{branch});
+    const full = try refOf(work, branch);
+    const range = if (unborn) full else try a.print("HEAD...{s}", .{full});
     const text = try r.out(&.{
         "log",              "-z",              "--left-right", "--format=%m" ++ status.History.fields_format,
         "--date=raw",       "--decorate=full", "--no-color",   "--no-show-signature",

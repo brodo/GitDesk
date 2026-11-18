@@ -182,6 +182,9 @@ pub const Repo = struct {
     /// without one are those a command left that is over, which the status names.
     operation: ?t.Operation = null,
     conflicts: std.ArrayList([]const u8) = .empty,
+    /// Which side deleted a conflicted file, where one did, as git names the conflict: deleted by
+    /// us or by them. A file not named here was changed by both, or added by both.
+    deleted_by: std.ArrayList(DeletedBy) = .empty,
     /// The conflicted files that were resolved, which undoing brings back: git keeps what it needs
     /// for that until the index is set back.
     resolved: std.ArrayList([]const u8) = .empty,
@@ -227,6 +230,46 @@ pub const Repo = struct {
 
 const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
 
+/// Files of names git and a shell must take as they are: with a space, quotes or a line end, not
+/// in UTF-8, long, or differing from another by case only; and of kinds whose diff has no lines
+/// of text the fake counts (`Special`). A change from outside edits one now and then.
+const odd_files = [_][]const u8{
+    "docs/read me.md",
+    "say \"hi\".txt",
+    "line\nend.txt",
+    "latin-\xe9.txt",
+    "a-name-long-enough-to-wrap-in-any-list-of-changes-and-then-some-more-of-it-" ++
+        "until-it-is-far-longer-than-a-row-of-the-app-could-show.txt",
+    "readme.md",
+    "logo.png",
+    "empty.txt",
+    "run.sh",
+    "link",
+    "vendor/lib",
+};
+
+/// What a file of `odd_files` is beside text: a binary, whose diff says so and has no lines; an
+/// empty one, and one whose mode changed, whose diff has no lines; a symbolic link, whose diff has
+/// the one line of its target; a submodule, whose diff has the line of the commit it was at and
+/// the one it is at.
+const Special = enum { binary, empty, mode, link, submodule };
+
+fn specialOf(path: []const u8) ?Special {
+    const named = [_]struct { []const u8, Special }{
+        .{ "logo.png", .binary },
+        .{ "empty.txt", .empty },
+        .{ "run.sh", .mode },
+        .{ "link", .link },
+        .{ "vendor/lib", .submodule },
+    };
+    for (named) |n| if (eql(n[0], path)) return n[1];
+    return null;
+}
+
+/// The files of `odd_files` the first commit of the ordinary state's first repository holds
+/// beside `committed_at_start`: a change of each is a modification.
+const tracked_odd = [_][]const u8{ "logo.png", "run.sh", "vendor/lib" };
+
 /// The files the first commit of the ordinary state's repositories adds: all of `files` but
 /// `notes.txt`, which is new.
 const committed_at_start = [_][]const u8{ "app.js", "README.md", "src/main.zig" };
@@ -250,6 +293,12 @@ const demo_url = "https://example.com/ada/demo.git";
 /// The file a command that stops at a conflict leaves conflicted, but for a stash pop, which
 /// leaves those of the stash conflicted that it merges with other changes.
 const conflicted = "app.js";
+
+/// A conflicted file one side deleted, which has no version of that side.
+const DeletedBy = struct {
+    path: []const u8,
+    side: enum { us, them },
+};
 
 /// What a command that stopped halfway left in a folder that holds no repository: nothing, or some
 /// files, which a clone into it refuses.
@@ -395,14 +444,18 @@ pub const World = struct {
         const a = world.w();
         var start: std.ArrayList(Entry) = .empty;
         for (committed_at_start) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
+        const plain = try a.dupe(Entry, start.items);
+        std.mem.sort(Entry, plain, {}, entryByPath);
+        for (tracked_odd) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
         if (ignoring) try start.append(a, .{ .path = ".gitignore", .blob = try world.text("*.log\n") });
         std.mem.sort(Entry, start.items, {}, entryByPath);
         const first = try world.add("/r/gitdesk-ux-test", start.items);
         if (ignoring) first.ignored = "*.log\n";
         for (0..70) |n| {
             const summary = try a.print("Commit {d}", .{n + 1});
-            // Each changed one of the files the first commit added.
-            const path = committed_at_start[n % committed_at_start.len];
+            // Each changed one of the files the first commit added; the newest leave `app.js`, which
+            // the working tree changes, so a commit among them is checked out with the change.
+            const path = if (n < 60) committed_at_start[n % committed_at_start.len] else committed_at_start[1 + n % 2];
             const made = try world.commitOn(first, summary, &.{path}, if (n % 3 == 1) other_author else author);
             // A release a few commits back.
             if (n == 66) try setRef(a, &first.git.tags, "v1.0", made.sha);
@@ -420,7 +473,7 @@ pub const World = struct {
         try origin.tags.appendSlice(a, first.git.tags.items);
         // It was last fetched when Grace wrote her commits.
         first.fetched = other_author.time;
-        const other = try world.add("/work/other", start.items[0..committed_at_start.len]);
+        const other = try world.add("/work/other", plain);
         try world.published(other, "origin", "https://example.com/ada/other.git", "main");
         try world.known.appendSlice(a, &.{ first.path, other.path });
         world.current = first.path;
@@ -529,6 +582,10 @@ pub const World = struct {
             else => {},
         }
         if (one(r, 2)) try setRef(a, &repo.git.branches, outside_branch, tipOf(repo).?);
+        // A tag of a branch's name, on another commit, and a branch whose name differs from
+        // another's by case only.
+        if (one(r, 6)) try setRef(a, &repo.git.tags, "feature-x", world.back(repo, 3));
+        if (one(r, 6)) try setRef(a, &repo.git.branches, "Feature-X", world.back(repo, 1));
         for (0..r.uintLessThan(u8, 4)) |n| {
             const summary = try a.print("Local commit {d}", .{n + 1});
             _ = try world.commitOn(repo, summary, &.{"src/main.zig"}, world.madeBy(repo));
@@ -762,14 +819,9 @@ pub const World = struct {
 
     /// A repository at `path` on `main`, whose first commit holds `tree`, with no remote.
     fn add(world: *World, path: []const u8, tree: []const Entry) !*Repo {
-        const a = world.w();
-        const git = try a.create(GitDir);
-        git.* = .{};
-        const repo = try a.create(Repo);
-        repo.* = .{ .path = try world.keep(path), .git = git };
+        const repo = try world.addEmpty(path);
         const first = try world.makeCommit(.{ .tree = tree, .summary = "Initial commit", .author = world.at(author) });
-        try setRef(a, &git.branches, "main", first.sha);
-        try world.repos.append(a, repo);
+        try setRef(world.w(), &repo.git.branches, "main", first.sha);
         return repo;
     }
 
@@ -808,8 +860,19 @@ pub const World = struct {
         if (source != null and world.leftAt(path) == .half)
             return world.fail("fatal: destination path '{s}' already exists and is not an empty directory.", .{path});
         world.forgetLeftover(path);
-        const url = source orelse return world.add(path, &.{});
+        const url = source orelse return world.addEmpty(path);
         return world.cloneOf(path, url);
+    }
+
+    /// A repository at `path` as `git init` makes it: on `main`, which has no commit yet.
+    fn addEmpty(world: *World, path: []const u8) !*Repo {
+        const a = world.w();
+        const git = try a.create(GitDir);
+        git.* = .{};
+        const repo = try a.create(Repo);
+        repo.* = .{ .path = try world.keep(path), .git = git };
+        try world.repos.append(a, repo);
+        return repo;
     }
 
     /// A clone of the remote at `url` in `path`: it has the remote's branches as `origin`'s and
@@ -880,13 +943,27 @@ pub const World = struct {
         repo.squashing = false;
         repo.merge_head = null;
         repo.conflicts.clearRetainingCapacity();
+        repo.deleted_by.clearRetainingCapacity();
         repo.resolved.clearRetainingCapacity();
         repo.applied.clearRetainingCapacity();
         try repo.conflicts.append(a, conflicted);
+        // Each way git names a conflict, by the seed: changed by both, or deleted by one side.
+        switch (world.chance(repo, .@"Git.Status", @tagName(operation)) / 7 % 4) {
+            0 => try repo.deleted_by.append(a, .{ .path = conflicted, .side = .us }),
+            1 => try repo.deleted_by.append(a, .{ .path = conflicted, .side = .them }),
+            else => {},
+        }
+        // The status names a conflicted file as modified, whichever side deleted it.
         if (!changed(repo, conflicted)) {
-            try repo.changes.append(a, .{ .path = conflicted, .kind = world.written(repo, conflicted) });
+            try repo.changes.append(a, .{ .path = conflicted, .kind = .modified });
             try repo.applied.append(a, conflicted);
         }
+    }
+
+    /// The side of the conflicted file `path` of `repo` that was deleted, if one was.
+    fn deletedBy(repo: *const Repo, path: []const u8) ?@FieldType(DeletedBy, "side") {
+        for (repo.deleted_by.items) |d| if (eql(d.path, path)) return d.side;
+        return null;
     }
 
     /// Does a pop of `stash` stop at a conflict in `file` of it? One time in three where the
@@ -1611,7 +1688,19 @@ pub const World = struct {
     fn changing(world: *World, effect: M.Effect, subject: ?M.Subject) void {
         if (keepsStatus(effect)) return;
         const path = (subject orelse return).repository orelse return;
-        if (world.find(path)) |repo| repo.read_at = null;
+        if (world.find(path)) |repo| world.sharersChanged(repo, false);
+    }
+
+    /// What the worktrees of the repository of `repo` share may have changed: the status read
+    /// of each since is no longer its. Where `outside` says a change from outside made it, `repo`
+    /// reports its status, and the others are told by their file watchers, which watch the git
+    /// folders they share.
+    fn sharersChanged(world: *World, repo: *Repo, outside: bool) void {
+        for (world.repos.items) |other| if (other.git == repo.git) {
+            if (outside and other == repo) continue;
+            other.read_at = null;
+            if (outside) other.changed_outside = true;
+        };
     }
 
     pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
@@ -2009,9 +2098,14 @@ pub const World = struct {
                     },
                     .commits, .commit, .stash => &.{},
                 };
+                const binary = switch (request.of()) {
+                    .working => |file| specialOf(file.path) == .binary and changed(repo, file.path),
+                    .commits, .commit, .stash => false,
+                };
                 return .{
                     .path = request.of().path(),
                     .canExpand = request != .wholeFile,
+                    .content = if (binary) .binary else .text,
                     .files = touched,
                     .hunks = hunks,
                 };
@@ -2541,6 +2635,13 @@ pub const World = struct {
                 // A file that is neither conflicted nor resolved is not one the app core names.
                 if (!has(repo.conflicts.items, request.path) and !has(repo.resolved.items, request.path))
                     return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
+                // A side that deleted the file has no version of it to take.
+                if (has(repo.conflicts.items, request.path)) if (deletedBy(repo, request.path)) |side| {
+                    if (side == .us and request.choice == .ours)
+                        return world.fail("error: path '{s}' does not have our version", .{request.path});
+                    if (side == .them and request.choice == .theirs)
+                        return world.fail("error: path '{s}' does not have their version", .{request.path});
+                };
                 switch (request.choice) {
                     .ours, .theirs => if (indexOf(repo.conflicts.items, request.path)) |i| {
                         const path = repo.conflicts.orderedRemove(i);
@@ -2728,6 +2829,7 @@ pub const World = struct {
                     if (world.popConflicts(repo, since, file)) break true;
                 } else false;
                 if (stops) {
+                    repo.deleted_by.clearRetainingCapacity();
                     repo.resolved.clearRetainingCapacity();
                     repo.applied.clearRetainingCapacity();
                 }
@@ -3015,6 +3117,7 @@ pub const World = struct {
             // A file the index holds as it is differs from it again: by a line more, which the
             // index doesn't hold.
             const all = linesOf(repo, path);
+            if (all.len == 0 and ownLines(path).len == 0) return;
             if (all.len == 0) return setLines(world.w(), &repo.edited, change.path, &.{1});
             if (stagedLines(repo, path).len != all.len) return;
             const more = all[all.len - 1] + 1;
@@ -3142,7 +3245,7 @@ pub const World = struct {
 
     /// A repository at `path` with a first commit and no remote.
     pub fn addRepository(world: *World, path: []const u8) !*Repo {
-        return world.addNew(path, null);
+        return world.add(path, &.{});
     }
 
     /// The commit `back` commits before HEAD of `repo`, along the first parents.
@@ -3254,7 +3357,10 @@ pub const World = struct {
         switch (random.uintLessThan(u8, 17)) {
             // A file is edited, or an edit taken back.
             0, 1 => if (resting) {
-                const path = files[random.uintLessThan(usize, files.len)];
+                const path = if (random.uintLessThan(u8, 16) == 0)
+                    odd_files[random.uintLessThan(usize, odd_files.len)]
+                else
+                    files[random.uintLessThan(usize, files.len)];
                 if (!changed(repo, path)) forget(&repo.edited, path);
                 try world.writeFile(repo, path);
             },
@@ -3287,7 +3393,7 @@ pub const World = struct {
             5 => if (tipOf(repo)) |tip| if (refIn(repo.git.branches.items, outside_branch) == null) {
                 try setRef(w_, &repo.git.branches, outside_branch, tip);
             },
-            6 => if (resting) {
+            6 => if (resting and repo.git.branches.items.len != 0) {
                 const branches = repo.git.branches.items;
                 const branch = branches[random.uintLessThan(usize, branches.len)].name;
                 world.switchTo(a, repo, branch) catch |e| switch (e) {
@@ -3358,6 +3464,7 @@ pub const World = struct {
         }
         repo.changed_outside = true;
         try world.settle(repo);
+        world.sharersChanged(repo, true);
         return .{ .status = try world.status(a, repo) };
     }
 
@@ -3786,9 +3893,16 @@ fn remove(list: *std.ArrayList([]const u8), item: []const u8) void {
     if (indexOf(list.items, item)) |i| _ = list.orderedRemove(i);
 }
 
-/// Which lines of a file a change has when nothing left others: the first two to four, by its path.
+/// Which lines of a file a change has when nothing left others: the first two to four, by its path;
+/// none of a binary, an empty file or one whose mode changed, the one of a link, and two of a
+/// submodule.
 fn ownLines(path: []const u8) []const u32 {
     const first = [_]u32{ 1, 2, 3, 4 };
+    if (specialOf(path)) |special| return switch (special) {
+        .binary, .empty, .mode => &.{},
+        .link => first[0..1],
+        .submodule => first[0..2],
+    };
     return first[0 .. 2 + @as(usize, @intCast(std.hash.Wyhash.hash(0, path) % 3))];
 }
 

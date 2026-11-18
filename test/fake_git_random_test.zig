@@ -72,7 +72,7 @@ const drawn = [_]struct { M.Effect, u8 }{
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
-const files = [_][]const u8{ "a.txt", "b.txt", "c.txt", "x.log" };
+const files = [_][]const u8{ "a.txt", "b.txt", "c.txt", "x.log", "a b \"c\".txt" };
 const branch_names = [_][]const u8{ "topic", "side", "main", "fix/one" };
 const tag_names = [_][]const u8{ "v1", "v2", "v1" };
 /// What a sequence names that the repository doesn't hold, now and then.

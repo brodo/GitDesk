@@ -85,7 +85,9 @@ The world has states in which the effects they touch fail, each time, until the 
   changed, deleted by one, added by both).
 - Names with spaces, quotes, a newline, not in UTF-8, long, and differing by case only.
 - A sparse or a shallow repository, and one with a submodule, as far as the status names them:
-  the fake has them where the executors read them.
+  the fake has them where the executors read them. The executors read nothing of a sparse or a
+  shallow repository beside what any has, so the fake has a submodule alone, a file whose diff
+  names the commit it was at and the one it is at.
 
 ## 7. More states a session starts in, and more that changes outside
 

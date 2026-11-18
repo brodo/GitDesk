@@ -67,11 +67,11 @@ below them.
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
 - [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, runs 4000 rounds of 80
-  messages. Beside the points no round can reach, the test accepts seven it reached or missed
+  messages. Beside the points no round can reach, the test accepts eight it reached or missed
   by turns (`unreached` in `test/simulation_test.zig`): viewing the conflicts and copying a tag
   from the menu of the diff's gutter, `Form.Invalid` of a commit under its confirmation, the
-  three points of `Git.Apply`, and removing a worktree without its confirmation. The rounds of
-  seed 2 reach all of them but the two of the gutter's menu.
+  three points of `Git.Apply`, removing a worktree without its confirmation, and a revert that
+  stops at a conflict, which the fake leaves in a file the ordinary state changed.
   Which of them a round reaches changes with any change to the app core,
   the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.
@@ -99,8 +99,9 @@ below them.
 - [ ] **The fake git is held against git** (decided, built in part). It is held
   against git by random sequences (`test/fake_git_random_test.zig`), refuses what git refuses,
   leaves what a failure did, fails for causes that last, and keeps git's graph, which its
-  worktrees share, with any number of remotes, each of which changes by itself; it is still to
-  be in more states and be a folder: steps 6 to 8 of
+  worktrees share, with any number of remotes, each of which changes by itself, and is in more
+  states a repository is in; it is still to start in more states, change in more ways outside
+  and be a folder: steps 7 and 8 of
   [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`). The random test names
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the

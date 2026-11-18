@@ -28,7 +28,7 @@ const t = executors.t;
 pub fn merge(work: *Work, request: t.MergeRequest) !void {
     try work.inSubject();
     const r = &work.run;
-    const branch = request.branch;
+    const branch = try branches.refOf(work, request.branch);
     switch (request.strategy) {
         .merge => _ = try r.out(&.{ "merge", "--no-edit", "--end-of-options", branch }),
         .squash => {
@@ -41,7 +41,7 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
             }
             _ = try r.out(&.{ "commit", "--quiet", "--no-edit" });
         },
-        .rebase => try rebase(work, branch),
+        .rebase => try rebase(work, request.branch),
     }
 }
 
@@ -49,7 +49,7 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
 /// of it. Changes of the working tree make git refuse, and nothing changes.
 pub fn rebase(work: *Work, branch: []const u8) !void {
     try work.inSubject();
-    _ = try work.run.out(&.{ "rebase", "--end-of-options", branch });
+    _ = try work.run.out(&.{ "rebase", "--end-of-options", try branches.refOf(work, branch) });
 }
 
 /// Checks out the branch `request.branch` if it is not the current one, and

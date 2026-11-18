@@ -8,6 +8,7 @@
 const std = @import("std");
 const Io = std.Io;
 const executors = @import("executors.zig");
+const branches = @import("branches.zig");
 const Work = executors.Work;
 const t = executors.t;
 
@@ -176,7 +177,7 @@ pub fn push(work: *Work, request: t.PushRequest) !void {
         .force => try args.append(work.arena, "--force-with-lease"),
         .publish => try args.append(work.arena, "--set-upstream"),
     }
-    try args.appendSlice(work.arena, &.{ remote, request.branch });
+    try args.appendSlice(work.arena, &.{ remote, try branches.refOf(work, request.branch) });
     const output = try r.exec(args.items);
     if (output.code == 0) return;
     const failure = r.failed(args.items, output);

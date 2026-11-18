@@ -653,6 +653,47 @@ test "a branch pushed by force elsewhere refuses a push, by force too, until a f
     for ([_]t.Status{ try s.status(repo), try f.status() }) |st| try expectEqual(0, st.behind);
 }
 
+test "a comparison, a merge and a push of a branch take the branch where a tag has its name" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "tag", "--annotate", "--message=", "side" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "side" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.call(.@"Git.Tag", .{ .name = "side", .sha = f.head(0) });
+    try f.world.makeBranch(f.repo, "side");
+    try f.call(.@"Git.Switch", .{ .branch = "side" });
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    try f.call(.@"Git.Switch", .{ .branch = "main" });
+    try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+
+    const real_compared = try s.call(.@"Git.Compare", repo, .{ .branch = "side" });
+    const fake_compared = try f.call(.@"Git.Compare", .{ .branch = "side" });
+    for ([_]t.Compared{ real_compared, fake_compared }) |compared| {
+        try expectEqual(1, compared.ahead.len);
+        try std.testing.expectEqualStrings("Add b", compared.behind[0].summary);
+    }
+    try s.call(.@"Git.Push", repo, .{ .branch = "side", .kind = .publish });
+    try f.call(.@"Git.Push", .{ .branch = "side", .kind = .publish });
+    try s.call(.@"Git.Merge", repo, .{ .branch = "side", .strategy = .merge });
+    try f.call(.@"Git.Merge", .{ .branch = "side", .strategy = .merge });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        // git names the branch by its full name in its message.
+        try expect(std.mem.endsWith(u8, st.commits[0].summary, "side'"));
+        try expect(st.commits[0].merge);
+        try std.testing.expectEqualStrings("side", st.published[0]);
+    }
+}
+
 test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes none" {
     const s = try Sandbox.create();
     defer s.destroy();
