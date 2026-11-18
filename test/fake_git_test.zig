@@ -807,6 +807,130 @@ fn conflictedFile(a: Allocator, st: t.Status) ![]const u8 {
     return a.print("{s} conflicted:{} resolved:{} {?t}", .{ change, st.conflicted("f.txt"), resolved, st.operation });
 }
 
+/// What a series of patches does after its first, which conflicted, was resolved to its side and
+/// continued: the next patch doesn't apply, conflicts, or applies and ends the series.
+const NextPatch = enum { not_applied, conflicts, applies };
+
+/// A series of patches: a `git am --3way`, or a `git rebase --apply`, which falls back to a
+/// three-way merge too.
+const Series = enum { am, rebase };
+
+/// A repository whose `series` of two patches stopped at its first, which conflicts in `a.txt`:
+/// the branch `topic` changes `a.txt`, then `o.txt` as `next` says, and main changes `a.txt`,
+/// and `o.txt` so that the second patch doesn't apply (a change of the mode alone of a file main
+/// deleted, `test/rebase_apply_stop_test.zig`) or conflicts.
+fn stopAtFirstPatch(s: *Sandbox, series: Series, next: NextPatch) ![]const u8 {
+    const repo = try s.init("work");
+    try s.write("work/a.txt", "base\n");
+    try s.write("work/o.txt", "base\n");
+    _ = try s.git("work", &.{ "add", "." });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Base" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a");
+    switch (next) {
+        .not_applied => {
+            _ = try s.git("work", &.{ "update-index", "--chmod=+x", "--", "o.txt" });
+            _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Make o executable" });
+            _ = try s.git("work", &.{ "checkout", "--quiet", "--", "o.txt" });
+        },
+        .conflicts => try s.commitFile("work", "o.txt", "theirs\n", "Change o"),
+        .applies => try s.commitFile("work", "e.txt", "e\n", "Add e"),
+    }
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.write("work/a.txt", "ours\n");
+    switch (next) {
+        .not_applied => _ = try s.git("work", &.{ "rm", "--quiet", "--", "o.txt" }),
+        .conflicts => try s.write("work/o.txt", "ours\n"),
+        .applies => {},
+    }
+    _ = try s.git("work", &.{ "commit", "--quiet", "--all", "-m", "Ours" });
+    switch (series) {
+        .am => {
+            const out = try s.git("work", &.{ "format-patch", "-o", "../patches", "main..topic" });
+            var args: std.ArrayList([]const u8) = .empty;
+            try args.appendSlice(s.arena(), &.{ "am", "--quiet", "--3way" });
+            var names = std.mem.tokenizeScalar(u8, out, '\n');
+            while (names.next()) |name| try args.append(s.arena(), name);
+            try s.gitFails("work", args.items);
+        },
+        .rebase => {
+            _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+            try s.gitFails("work", &.{ "rebase", "--quiet", "--apply", "main" });
+        },
+    }
+    return repo;
+}
+
+/// What the status says of a series: what waits, whether its patch is not applied, how many files
+/// are conflicted, and how many resolved.
+fn seriesState(a: Allocator, st: t.Status) ![]const u8 {
+    return a.print("{?t} not-applied:{} conflicts:{d} resolved:{d}", .{
+        st.operation,
+        st.patchNotApplied,
+        st.conflicts.len,
+        st.resolved.len,
+    });
+}
+
+test "a series continued past a conflict resolved keeps it resolved where the next patch is not applied" {
+    // Surprising: git keeps the conflict of the file resolved past the commit of its patch, and
+    // the status names it at the next patch where that one is not applied, as git writes no index
+    // there; a next patch that conflicts forgets it, as each stop at a conflict does
+    // (`test/resolve_undo_test.zig`).
+    const expected = [_]struct { Series, NextPatch, []const u8, []const u8 }{
+        .{ .am, .not_applied, "am not-applied:true conflicts:0 resolved:1", "a.txt" },
+        .{ .am, .conflicts, "am not-applied:false conflicts:1 resolved:0", "-" },
+        .{ .am, .applies, "null not-applied:false conflicts:0 resolved:0", "a.txt" },
+        .{ .rebase, .not_applied, "rebase not-applied:true conflicts:0 resolved:1", "a.txt" },
+        .{ .rebase, .conflicts, "rebase not-applied:false conflicts:1 resolved:0", "-" },
+        .{ .rebase, .applies, "null not-applied:false conflicts:0 resolved:0", "a.txt" },
+    };
+    for (expected) |case| {
+        const series, const next, const state, const held = case;
+        errdefer std.debug.print("{t} {t}\n", .{ series, next });
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try stopAtFirstPatch(s, series, next);
+        try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+        if (next == .applies) {
+            try s.call(.@"Git.Continue", repo, {});
+        } else {
+            _ = try s.expectFailure(.@"Git.Continue", repo, {});
+        }
+        const real = try seriesState(s.arena(), try s.status(repo));
+        try std.testing.expectEqualStrings(state, real);
+        // What git holds, whether the status names it or not.
+        const undo = try s.git("work", &.{ "ls-files", "--resolve-undo" });
+        try std.testing.expectEqualStrings(held, if (std.mem.find(u8, undo, "\ta.txt\n") != null) "a.txt" else "-");
+
+        // The fake, stopped the same way: at a first patch it skipped, then at the one that
+        // conflicts.
+        const f = try Fake.create();
+        defer f.destroy();
+        try f.commit("Base", &.{.{ .path = "app.js", .kind = .new }});
+        const left = [_]fake.Patch{
+            .{ .subject = "Change a", .does = .conflicts },
+            switch (next) {
+                .not_applied => .{ .subject = "Make o executable", .does = .notApplied, .path = "o.txt" },
+                .conflicts => .{ .subject = "Change o", .does = .conflicts },
+                .applies => .{ .subject = "Add e", .does = .adds, .path = "e.txt" },
+            },
+        };
+        try f.world.stopNotApplied(f.repo, if (series == .am) .am else .rebase, "Skipped", &left);
+        try f.fails(.@"Git.Skip", {});
+        const conflict = f.repo.conflicts.items[0].path;
+        f.repo.conflicts.items[0].ours = .modified;
+        f.repo.conflicts.items[0].theirs = .modified;
+        try f.call(.@"Git.ResolveFile", .{ .path = conflict, .choice = .theirs });
+        if (next == .applies) {
+            try f.call(.@"Git.Continue", {});
+        } else {
+            try f.fails(.@"Git.Continue", {});
+        }
+        try std.testing.expectEqualStrings(real, try seriesState(f.arena(), try f.status()));
+    }
+}
+
 test "a conflicted file added, or set to the last commit, is resolved as git does, and committed so" {
     const resolve_undo = @import("resolve_undo_test.zig");
     for (std.enums.values(resolve_undo.Kind)) |kind| for (std.enums.values(resolve_undo.Indexing)) |how| {

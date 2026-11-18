@@ -169,7 +169,10 @@ pub fn stopNotApplied(
 /// The `git am` or the rebase that applies patches of `repo` goes on past the patch it stopped at,
 /// committed or skipped: each patch left comes in turn and is applied, until one stops, which
 /// fails as git does, or none is left and the operation is over. A patch that adds a file HEAD or
-/// the working tree has doesn't apply.
+/// the working tree has doesn't apply. The files resolved at the patch before are kept where the
+/// next stops not applied, as git keeps them, and forgotten where it stops at a conflict or none is
+/// left, where the status names none
+/// (`test/fake_git_test.zig`, "a series continued past a conflict resolved").
 fn nextPatches(world: *World, repo: *Repo) Error!void {
     const operation = repo.operation.?;
     while (repo.pending != 0) {
@@ -192,6 +195,7 @@ fn nextPatches(world: *World, repo: *Repo) Error!void {
     }
     repo.operation = null;
     repo.applies_patches = false;
+    repo.resolved.clearRetainingCapacity();
 }
 
 /// Does a pop of `stash` stop at a conflict in `file` of it? One time in three where the
@@ -1395,9 +1399,11 @@ pub fn run(
             repo.staged.clearRetainingCapacity();
             repo.partly.clearRetainingCapacity();
             // git keeps the conflicts of the files resolved past a continue, and forgets them at
-            // the next stop: continued, the operation stops again or nothing waits, and the status
-            // names none.
-            repo.resolved.clearRetainingCapacity();
+            // the next stop at a conflict: continued, the operation stops again at one or nothing
+            // waits, and the status names none. A series of patches can stop next at a patch it
+            // doesn't apply, which writes no index: git keeps them there, and the status names
+            // them (`nextPatches`).
+            if (!patches) repo.resolved.clearRetainingCapacity();
             repo.applied.clearRetainingCapacity();
             if (merging or committed.items.len != 0) {
                 // A patch is committed with its own message.

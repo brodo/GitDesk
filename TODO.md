@@ -165,9 +165,9 @@ below them.
   - the conflicts dialog of a rebase's commit not applied names "the base", not the branch
     rebased onto: the status of a rebase names no branch, as HEAD is detached, and
     `rebase-apply` keeps the base by its commit only
-  - the fake git forgets the files resolved when a `git am` is continued, also where the next
-    patch doesn't apply; git keeps them then (`test/patch_not_applied_test.zig`). The random
-    test runs no `git am` with `--3way`, so nothing holds the fake to git there
+  - the random test runs no `git am` with `--3way`, so only `test/fake_git_test.zig` holds the
+    fake to git there: the files resolved kept past a continue where the next patch is not
+    applied
   - the words of the reason `patchNotApplied` are shown nowhere in the macOS shell: the
     conflicts dialog draws no continue button while the patch is not applied, so nothing carries
     them as its help
