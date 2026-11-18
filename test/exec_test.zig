@@ -1081,6 +1081,19 @@ test "a squash merge makes one commit of the changes of a branch, none when they
     try expectEqual(null, unchanged.operation);
     try expect(!try s.exists("work/.git/SQUASH_MSG"));
 
+    // A branch the current one has, with a change in the index: nothing is committed, and the
+    // change stays in the index.
+    _ = try s.git("work", &.{ "branch", "behind", "HEAD~1" });
+    try s.write("work/f.txt", "f\n");
+    _ = try s.git("work", &.{ "add", "f.txt" });
+    try s.call(.@"Git.Merge", repo, .{ .branch = "behind", .strategy = .squash });
+    const staged = try s.status(repo);
+    try expectEqual(3, staged.totalCommits);
+    try expectEqual(1, staged.changes.len);
+    try expectEqualStrings("f.txt", staged.changes[0].path);
+    _ = try s.git("work", &.{ "rm", "--quiet", "--cached", "f.txt" });
+    try s.remove("work/f.txt");
+
     // A squash that conflicts waits for its commit as a merge, and is given up.
     try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
     try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic");

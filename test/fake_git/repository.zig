@@ -907,13 +907,8 @@ pub fn mergeIn(
     summary: []const u8,
 ) Error!void {
     const ours = tipOf(repo) orelse return world.moveTo(a, repo, merging, "merge");
-    if (try world.isAncestor(a, merging, ours)) {
-        // Already up to date. A squash merge then commits what the index holds, as the
-        // executor does, with no message git wrote, which git refuses.
-        if (squash and (repo.staged.items.len != 0 or repo.partly.items.len != 0))
-            return world.fail("Aborting commit due to empty commit message.", .{});
-        return;
-    }
+    // Already up to date: nothing changes, and what the index holds stays.
+    if (try world.isAncestor(a, merging, ours)) return;
     if (!squash and try world.isAncestor(a, ours, merging)) return world.moveTo(a, repo, merging, "merge");
     // A squash that conflicts waits as a merge, for a commit of one parent. Neither
     // overwrites a change of the working tree: git refuses first.

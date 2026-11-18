@@ -20,7 +20,8 @@ const t = executors.t;
 ///   own, else a merge commit with git's message;
 /// - `squash`: one new commit with the changes of the branch's commits, and
 ///   git's message that lists them; nothing is committed when it brings no
-///   change, and git's message is removed. A squash that conflicts waits for
+///   change, and git's message is removed. A branch the current one has leaves
+///   the index as it is. A squash that conflicts waits for
 ///   its commit as a merge, with git's message kept for it
 ///   (docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md);
 /// - `rebase`: the commits of the current branch are written again on top
@@ -33,6 +34,9 @@ pub fn merge(work: *Work, request: t.MergeRequest) !void {
         .merge => _ = try r.out(&.{ "merge", "--no-edit", "--end-of-options", branch }),
         .squash => {
             _ = try r.out(&.{ "merge", "--squash", "--end-of-options", branch });
+            // A branch the current one has brings nothing, and git writes no message for it: what
+            // the index holds then is the user's, and stays.
+            if (try r.succeeds(&.{ "merge-base", "--is-ancestor", branch, "HEAD" })) return;
             // The index holds the squashed changes, and `SQUASH_MSG` the message git wrote for them.
             if (try r.succeeds(&.{ "diff-index", "--cached", "--quiet", "HEAD", "--" })) {
                 // Nothing to commit: a reset of the index, which equals the last commit, removes the message.

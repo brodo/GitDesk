@@ -95,10 +95,6 @@ below them.
 - [ ] **The fake git and real git differ** (`test/fake_git/`). The random test names
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the
   diff of a change has lines of the fake's own.
-- [ ] **A squash merge of a branch the current one has** commits what the index holds with no
-  message, which git refuses (`Git.Merge`, `src/exec/integrate.zig`): `git merge --squash`
-  writes no `SQUASH_MSG` when there is nothing to merge, and the executor commits whenever the
-  index differs from the last commit.
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
   stash of a branch needs a decision, and a stash message that names the branch.
