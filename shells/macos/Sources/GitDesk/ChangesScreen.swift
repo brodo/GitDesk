@@ -37,6 +37,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let summary: FormField
     private let details: FormTextView
     private let formError = errorLabel(identifier: "commit.error")
+    /// The hints of the form's fields, such as a summary longer than git's habit.
+    private let formHint = label(size: NSFont.smallSystemFontSize)
     private let commit: ActionButton
     private let lastCommit = NSTextField(labelWithString: "")
     private let undo: ActionButton
@@ -118,6 +120,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         undo.bezelStyle = .glass
         undo.controlSize = .small
         conflicts.controlSize = .small
+        formHint.textColor = .secondaryLabelColor
+        formHint.setAccessibilityIdentifier("commit.hint")
+        formHint.isHidden = true
 
         // The banner: a tinted box under the header, with what waits and the button to the conflicts.
         let bannerFill = Fill(NSColor.systemOrange.withAlphaComponent(0.14), radius: Metrics.radius)
@@ -136,7 +141,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let filterBar = row([filter, filterOptions], spacing: 6)
         filterBar.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         filter.setContentHuggingPriority(.init(1), for: .horizontal)
-        let formBox = column([summary.field, details.view, formError, commit, lastRow], spacing: 8)
+        let formBox = column([summary.field, details.view, formError, formHint, commit, lastRow], spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
         }
@@ -234,6 +239,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             let descriptionError = text(gd_CommitMessageForm_error(shown.c.form, GD_CommitMessageForm_description))
             formError.stringValue = [summaryError, descriptionError].filter { !$0.isEmpty }.joined(separator: "\n")
             formError.isHidden = formError.stringValue.isEmpty
+            let hints = [GD_CommitMessageForm_summary, GD_CommitMessageForm_description]
+                .map { text(gd_CommitMessageForm_hint(shown.c.form, $0)) }
+            formHint.stringValue = hints.filter { !$0.isEmpty }.joined(separator: "\n")
+            formHint.isHidden = formHint.stringValue.isEmpty
         }
         commit.title = text(model.commitButton)
         commit.enable(shown)

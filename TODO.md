@@ -185,12 +185,12 @@ below them.
 ## macOS shell (`shells/macos`)
 
 - [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
-  `ChangesView`, `HistoryView`, `StashView`, every dialog with a `ConfirmModel`, a
+  `ChangesView`, `HistoryView`, `StashView`, `ReorderMode`, every dialog with a `ConfirmModel`, a
   `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
   and a branch, `RemoteActionMenu`, `BranchListFoldout` and `RepositoryListFoldout` as menus,
   `DiffSettingsPopover` and `ChangesFilterPopover`. Any other view is a sheet that can only be
-  closed, and a main view among them a screen with nothing to click. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
+  closed. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
   names the branch, and the remote's button has one line. ⌘N and ⌘T were not pressed on a real
   keyboard.
 - [ ] **The repository button.** It draws a book for every repository: GitDesk has no symbol of a
@@ -206,7 +206,8 @@ below them.
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only.
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
-  `rewritable` rows only. `ReorderMode` is not drawn (see "Drawn, and something is dropped");
+  `rewritable` rows only. `ReorderMode` shows its notice and a button back to the history, and
+  no commits: its model has none, so nothing sends `reorder.drag`, and its toolbar is empty;
   nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
   row has no target (`DropTarget.commitList` names the commit that becomes the parent).
@@ -264,39 +265,57 @@ below them.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 
-- [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 52, and
-  of its 144 actions a control sends 112. Nothing sends:
+- [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 53, and
+  of its 144 actions a control sends 115. Nothing sends:
   - `amend.stop`: amend mode ends only with the amend commit, and `ChangesModel` has no word
     for the mode or for leaving it
-  - `repository.clone.open`: `CloneRepositoryDialog` is drawn and no item opens it; the core
-    has no text for the item
+  - `repository.clone.open`: `CloneRepositoryDialog` is drawn and nothing opens it, neither the
+    menu bar nor the blank slate, which offers it: the core has no text for the item or the button
   - `commitOptions.open` and `commitOptions.toggle`: `CommitOptionsMenu` is not drawn and its
-    model says nothing of what is on, so no commit bypasses hooks, signs off or is empty
-  - `diff.text.contextMenu` and `diff.copy`: `DiffTextContextMenu` is not drawn, and the rows
-    of a diff can't be selected, so nothing of a diff is copied and no whole file is expanded
+    model says nothing of what is on, so no commit bypasses hooks, signs off or is empty.
+    Decided, not built: the menu's model and what the commit form says of it
+    ([ADR 0171](docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md))
+  - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
+    drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
+    selects can't reach the core and the copy is always empty; the core has no text for the
+    menu's items (copying, expanding the whole file), and the rows of a diff can't be selected
   - `repository.openInEditor`, `showInFinder`, `openInTerminal`, `openWith`, `copyName` and
     `copyPath`; `openWith` needs the `chooser` of `External.Open`, which the shell fails
-  - `repository.alias.create`: only `RepositoryContextMenu` has it, which is not drawn
-  - `conflict.undo`, `conflict.openDefault` and `conflict.reveal`; a file whose side was taken
-    has no row left in `ConflictsModel` to undo from
-  - `help.open`, `app.cli.install`, `notifications.grantPermission` and `git.config.edit`,
-    whose effects the shell fails as `Shell.Unsupported`
-  - `reorder.drag` and `reorder.cancel`
+  - `repository.alias.create`: only `RepositoryContextMenu` has it, which is not drawn.
+    Decided, not built: items of the Repository menu that edit and remove the alias
+    ([ADR 0172](docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md))
+  - `conflict.undo`: a file whose side was taken has no row left in `ConflictsModel` to undo
+    from. Decided, not built: the dialog lists the files resolved
+    ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md))
+  - `help.open` and `git.config.edit`: the shell opens no URL and not git's config
+  - `app.cli.install` and `notifications.grantPermission`, whose effects the shell fails as
+    `Shell.Unsupported`. Decided, not built: a shell says what it can do, and the core offers
+    nothing it can't
+    ([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md))
+  - `reorder.drag`: the model of `ReorderMode` is a `ViewModel` and holds no commits to drag
 - [ ] **Drawn, and something is dropped.**
-  - `ReorderMode` is a main view the shell has no screen for: "Reorder Commit" leads to a
-    placeholder without a way to close it, under a toolbar with nothing in it; ⌘1 and ⌘2 leave
+  - `ReorderMode`'s button back to the history is worded "History" (`GD_TEXT_history`): the
+    core has no text for leaving the mode
   - `about.checkForUpdates` is offered and always ends in `ErrorDialog`: the shell fails
-    `Updates.Check`
-  - the hints of `CommitMessageForm` are not read, so a long summary shows no hint
-  - `NoRepositoriesView` draws one of its six actions, and `AddLocalRepositoryDialog` and
-    `CherryPickDialog` each leave out a button they are offered
+    `Updates.Check` (ADR 0175, not built)
+  - `NoRepositoriesView` draws five of its six actions: cloning has no text
   - a notice is not shown by the menus, the popovers, `WelcomeConfigureGit`,
     `NoRepositoriesView`, `StartErrorView`, `ErrorDialog` and `AboutDialog`
-  - `BranchItem.isDefault` and `published` are not shown in the list of branches
+  - `BranchItem.isDefault` and `published` are not shown in the list of branches: a menu item
+    can carry a badge or a subtitle, as the worktrees' do, and the core has no text for either
+    mark
+  - the buttons of a conflicted file that open it with the default program and reveal it in the
+    Finder were not clicked: their effects reach outside the app
 - [ ] **Rules the shell holds.** Quitting ends the app without `app.quit`, and whether that
-  cuts a push or a clone short is not checked. The field of a comparison accepts a typed branch
+  cuts a push or a clone short is not checked; decided, not built: a shell quits through the
+  core
+  ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
+  The field of a comparison accepts a typed branch
   only if the list has it. The editor is the default program for plain text and the terminal
-  Terminal.app, by the shell's choice. The word "Close" is the shell's.
+  Terminal.app, by the shell's choice. The word "Close" is the shell's. The blank slate's
+  "Settings…" and a conflicted file's "Reveal in Finder" and "Open with Default Program" are the
+  platform's words, as the menus have them
+  ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
 
 ## UI machine library (`uim/`)
 

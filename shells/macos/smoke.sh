@@ -1,8 +1,10 @@
 #!/bin/sh
-# Runs GitDesk through its first session without a person: the onboarding, adding a
+# Runs GitDesk through its first session without a person: the onboarding, the blank slate's
+# buttons, adding a
 # repository, including all files and none, the filter of the changed files by a text and by an
 # option, the diff of a changed file with a line wider than
-# the view, and a commit with a description of two lines; then a session that picks lines of a
+# the view, the hint of a long summary, and a commit with a description of two lines; then a
+# session that picks lines of a
 # file in the diff's gutter by a click, a hunk's header and a drag, and commits them, and one
 # that discards a line from the gutter's menu; then a session that shows a
 # diff side by side, as the saved state says; then a third in the history: its pages, a merge
@@ -18,7 +20,8 @@
 # in the Trash of the user per run); then one with the repository settings: publishing without a
 # remote, the URL of the remote, the ignored files and a local identity, read-only while the global
 # config is picked; then one that deletes one
-# of a commit's two tags from its menu, and finds the Branch menu's Update from main; then a
+# of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
+# the cherry-pick dialog offers, and reordering commits and leaving it; then a
 # session with the menu bar's shortcuts,
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
@@ -66,9 +69,15 @@ wait welcome.finish
 snapshot $tmp/1-welcome.png
 click welcome.finish
 wait blank.addLocal
+expect blank.create New Repository
+wait blank.settings
+wait blank.about
+wait blank.quit
+snapshot $tmp/1a-blank.png
 click blank.addLocal
 wait field:path
 expect dialog.title Add Local Repository
+expect dialog.createRepository New Repository
 type field:path $tmp/repo
 wait dialog.submit
 snapshot $tmp/2-add
@@ -122,7 +131,11 @@ sleep 300
 snapshot $tmp/4-long-diff.png
 click include:new.txt
 state changes.includeAll mixed
+type commit.summary This summary is a good deal longer than git would like it
+expect commit.hint Summary is longer than 50 characters
+snapshot $tmp/4a-hint.png
 type commit.summary Spell a number
+gone commit.hint
 type commit.description Two hundred is words now.\nIt was a number.
 expect commit.description It was a number.
 expect commit.submit Commit 1 file to main
@@ -596,7 +609,10 @@ git config --local --unset user.email
 git remote remove origin
 
 # ---- a commit with two tags ----
-# Its menu deletes one of them; the Branch menu words the update from the default branch.
+# Its menu deletes one of them; the Branch menu words the update from the default branch. The
+# cherry-pick dialog offers a new branch, and reordering leads back to the history.
+# HEAD is the merge of the comparison: a commit over it can be reordered.
+git commit -q --allow-empty -m "Over the merge"
 git tag v0.1
 git tag v0.2
 head="$(git rev-parse HEAD)"
@@ -617,6 +633,21 @@ gone dialog.title
 rightclick commit:$head
 item menu.deleteTag Delete Tag v0.1
 closemenu
+# Cherry-picking offers a new branch; reordering shows its mode, which leads back to the history.
+rightclick commit:$head
+pick menu.cherryPick
+wait dialog.newBranch
+expect dialog.newBranch New Branch
+snapshot $tmp/14h-cherry-pick
+click dialog.cancel
+gone dialog.title
+rightclick commit:$head
+pick menu.reorder
+wait reorder.cancel
+expect reorder.cancel History
+snapshot $tmp/14i-reorder.png
+click reorder.cancel
+wait history.count
 click tab.changes
 wait changes.filesLabel
 quit
@@ -668,6 +699,8 @@ snapshot $tmp/10-merge
 click dialog.submit
 expect dialog.title Resolve conflicts before Merge
 wait conflict:numbers.txt
+wait conflict.openDefault:numbers.txt
+wait conflict.reveal:numbers.txt
 snapshot $tmp/11-conflicts
 click dialog.cancel
 expect changes.banner Resolve 1 conflicted file to continue the merge

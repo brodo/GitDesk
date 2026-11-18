@@ -258,11 +258,29 @@ final class ConfirmSheet: DialogFrame {
     }
 }
 
+/// A button beside Cancel that opens another dialog, there while the event offers its action.
+private func offeredButton(_ title: String, identifier: String, action: gd_action_id, core: Core,
+                           send: @escaping Send) -> ActionButton {
+    let button = ActionButton(title, identifier: identifier) { core.send(send) }
+    button.stands = action
+    button.controlSize = .large
+    button.isHidden = true
+    return button
+}
+
+/// Shows `button` while `shown` offers its action.
+private func offer(_ button: ActionButton, in shown: Shown) {
+    button.isHidden = !(button.stands.map(shown.can) ?? false)
+    button.enable(shown)
+}
+
 /// A dialog with a form, `FormDialogModel`: a row per field of the form, with its label, its
-/// error and its hint, and the explanation beside them.
+/// error and its hint, and the explanation beside them. Adding a local repository offers to
+/// create one instead.
 final class FormSheet: DialogFrame {
     private let fields: [FormFields.Row]
     private let explanation: NSTextField
+    private let create: ActionButton
 
     init(core: Core, fields: [FormFields.Row]) {
         self.fields = fields
@@ -271,7 +289,10 @@ final class FormSheet: DialogFrame {
         explanation.textColor = .secondaryLabelColor
         explanation.setAccessibilityIdentifier("dialog.explanation")
         self.explanation = explanation
-        super.init(core: core, body: fields.map(\.view) + [explanation])
+        create = offeredButton(GD_TEXT_new_repository_ellipsis, identifier: "dialog.createRepository",
+                               action: GD_ACTION_repository_create_open, core: core,
+                               send: gd_send_repository_create_open)
+        super.init(core: core, body: fields.map(\.view) + [explanation], buttons: [create])
         for field in fields { field.attach(to: window) }
     }
 
@@ -279,6 +300,7 @@ final class FormSheet: DialogFrame {
         guard let model = gd_shown_as_FormDialogModel(shown.event.c)?.pointee else { return }
         let current = shown.form.map(core.includesEdits) ?? true
         for field in fields { field.render(shown, current: current) }
+        offer(create, in: shown)
         let said = optional(model.has_explanation, model.explanation)
         explanation.stringValue = said ?? ""
         explanation.isHidden = said == nil
@@ -289,9 +311,10 @@ final class FormSheet: DialogFrame {
 
 /// A dialog that picks a branch, `BranchPickModel`: the branches to pick from, which set the
 /// branch of the form, and what a submit does with the one picked. The merge dialog also picks
-/// whether it merges or squashes.
+/// whether it merges or squashes. Cherry-picking offers to create a branch instead.
 final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDelegate {
     private let form: gd_form_id
+    private let newBranch: ActionButton
     private let table: NSTableView
     private let status: NSTextField
     private let strategy: NSPopUpButton
@@ -330,7 +353,10 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         let strategyLabel = NSTextField(labelWithString: "")
         (self.table, self.status, self.strategy, self.strategyLabel) = (table, status, strategy, strategyLabel)
         let merges = form == GD_FORM_MergeDialog
-        super.init(core: core, body: merges ? [list, row([strategyLabel, strategy]), status] : [list, status])
+        newBranch = offeredButton(GD_TEXT_new_branch_ellipsis, identifier: "dialog.newBranch",
+                                  action: GD_ACTION_branch_new_open, core: core, send: gd_send_branch_new_open)
+        super.init(core: core, body: merges ? [list, row([strategyLabel, strategy]), status] : [list, status],
+                   buttons: [newBranch])
         table.dataSource = self
         table.delegate = self
         strategy.addItems(withTitles: BranchPickSheet.strategies.map { text(gd_MergeOrSquash_text($0)) })
@@ -370,6 +396,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
         if let fields = gd_form_MergeDialog(shown.event.c)?.pointee, fields.has_mergeOrSquash != 0 {
             strategy.selectItem(at: BranchPickSheet.strategies.firstIndex(of: fields.mergeOrSquash) ?? 0)
         }
+        offer(newBranch, in: shown)
         let said = optional(model.has_status, model.status)
         status.stringValue = [said ?? "", fieldError].filter { !$0.isEmpty }.joined(separator: "\n")
         show(shown, title: text(model.title), message: nil, notice: optional(model.has_notice, model.notice),
@@ -409,8 +436,8 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     }
 }
 
-/// `ConflictsDialog`: the conflicted files, each with the side to take, and the buttons that
-/// give up or continue the operation.
+/// `ConflictsDialog`: the conflicted files, each with the side to take and the programs that open
+/// it, and the buttons that give up or continue the operation.
 final class ConflictsSheet: DialogFrame {
     private let files: NSStackView
     private let commandLine: ActionButton
@@ -483,9 +510,19 @@ final class ConflictsSheet: DialogFrame {
             core.send(path: path, gd_send_conflict_openInEditor)
         }
         editor.stands = GD_ACTION_conflict_openInEditor
-        for button in [ours, theirs, editor] { button.controlSize = .small }
+        // The platform's words for the default program and Finder (ADR 0098).
+        let program = ActionButton("Open with Default Program", identifier: "conflict.openDefault:\(path)") {
+            core.send(path: path, gd_send_conflict_openDefault)
+        }
+        program.stands = GD_ACTION_conflict_openDefault
+        let reveal = ActionButton("Reveal in Finder", identifier: "conflict.reveal:\(path)") {
+            core.send(path: path, gd_send_conflict_reveal)
+        }
+        reveal.stands = GD_ACTION_conflict_reveal
+        for button in [ours, theirs, editor, program, reveal] { button.controlSize = .small }
         let title = row([symbol("exclamationmark.triangle.fill", size: 12, color: .systemOrange), name], spacing: 6)
-        let file = column([title, row([ours, theirs, editor], spacing: 6)], spacing: 8, insets: 12)
+        let file = column([title, row([ours, theirs], spacing: 6), row([editor, program, reveal], spacing: 6)],
+                          spacing: 8, insets: 12)
         return file
     }
 }

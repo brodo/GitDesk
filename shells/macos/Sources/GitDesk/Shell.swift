@@ -167,6 +167,7 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
         case GD_VIEW_HistoryView: return HistoryScreen(core: core)
         case GD_VIEW_StashView: return StashScreen(core: core)
         case GD_VIEW_StartErrorView: return StartErrorScreen(core: core)
+        case GD_VIEW_ReorderMode: return ReorderScreen(core: core)
         default: return UnbuiltScreen(view: view)
         }
     }

@@ -145,7 +145,9 @@ further along than the shell.
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
   the onboarding, the blank slate, the changes view with the filter and its options and the file
   list, the diff as a
-  virtualized list whose gutter includes and discards lines and hunks, and the commit form, the history with its commits, the details, files and
+  virtualized list whose gutter includes and discards lines and hunks, and the commit form with
+  its hints, the history with its commits, reordering commits as a mode with the way back to the
+  history, the details, files and
   diff of a commit and the menus of a commit and of its files, the stashed changes, the worktrees
   with switching, adding and removing, a comparison of branches with a merge from it, the settings, a
   confirmation's box that turns its prompt off, the settings of a repository, a file
@@ -162,9 +164,9 @@ further along than the shell.
 
 Not there yet:
 
-- **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed, or,
-  where it is a main view, a screen with nothing to click; some actions have no control. The
-  Windows and the Linux shell don't exist.
+- **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed; some
+  actions have no control, and reordering commits shows no commits to drag. The Windows and the
+  Linux shell don't exist.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
 

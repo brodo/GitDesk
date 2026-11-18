@@ -1,5 +1,5 @@
 // The main views beside the changes view: the onboarding, the blank slate, the view of a
-// start that failed, and a placeholder for a view this shell doesn't draw yet.
+// start that failed, reordering commits, and a placeholder for a view this shell doesn't draw.
 
 import AppKit
 import CGitDesk
@@ -106,28 +106,49 @@ final class WelcomeScreen: Screen {
     }
 }
 
-/// `NoRepositoriesView`: the blank slate.
+/// `NoRepositoriesView`: the blank slate. Adding a repository from the disk and creating one, and
+/// under them the settings, the about dialog and quitting, each enabled while offered. The
+/// settings are named as the platform names them (ADR 0098). Cloning has no word of the core.
 final class NoRepositoriesScreen: Screen {
     let view: NSView
-    private let add: ActionButton
+    private let buttons: [ActionButton]
 
     init(core: Core) {
-        add = ActionButton(GD_TEXT_add_local_repository_ellipsis, identifier: "blank.addLocal") {
+        let add = ActionButton(GD_TEXT_add_local_repository_ellipsis, identifier: "blank.addLocal") {
             core.send(gd_send_repository_addLocal_open)
         }
-        add.controlSize = .large
+        add.stands = GD_ACTION_repository_addLocal_open
         add.tintProminence = .primary
+        let create = ActionButton(GD_TEXT_new_repository_ellipsis, identifier: "blank.create") {
+            core.send(gd_send_repository_create_open)
+        }
+        create.stands = GD_ACTION_repository_create_open
+        for button in [create, add] { button.controlSize = .large }
+        let settings = ActionButton("Settings…", identifier: "blank.settings") {
+            core.send(gd_send_app_settings_open)
+        }
+        settings.stands = GD_ACTION_app_settings_open
+        let about = ActionButton(GD_TEXT_about_title, identifier: "blank.about") { core.send(gd_send_app_about_open) }
+        about.stands = GD_ACTION_app_about_open
+        let quit = ActionButton(GD_TEXT_quit, identifier: "blank.quit") { core.send(gd_send_app_quit) }
+        quit.stands = GD_ACTION_app_quit
+        for button in [settings, about, quit] {
+            button.bezelStyle = .accessoryBarAction
+            button.controlSize = .small
+        }
+        buttons = [add, create, settings, about, quit]
         let stack = column([
             intro(symbol: "folder.badge.plus", title: GD_TEXT_no_repositories_title,
                   explanation: GD_TEXT_no_repositories_explanation),
-            add,
+            row([create, add]),
+            row([settings, about, quit], spacing: 4),
         ], spacing: 24)
         stack.alignment = .centerX
         view = centered(stack, width: 400)
     }
 
     func render(_ shown: Shown) {
-        add.isEnabled = shown.can(GD_ACTION_repository_addLocal_open)
+        for button in buttons { button.enable(shown) }
     }
 }
 
@@ -163,7 +184,41 @@ final class StartErrorScreen: Screen {
     }
 }
 
-/// A main view this shell doesn't draw yet.
+/// `ReorderMode`: its notice, and the way back to the history. Its model holds no commits, so
+/// nothing here is dragged; the core has no word for leaving the mode, and the button names
+/// where it leads.
+final class ReorderScreen: Screen {
+    let view: NSView
+    private let notice = label()
+    private let back: ActionButton
+
+    init(core: Core) {
+        back = ActionButton(GD_TEXT_history, identifier: "reorder.cancel") { core.send(gd_send_reorder_cancel) }
+        back.stands = GD_ACTION_reorder_cancel
+        back.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: nil)
+        back.imagePosition = .imageLeading
+        back.controlSize = .large
+        back.keyEquivalent = "\u{1b}"
+        notice.textColor = .systemRed
+        notice.alignment = .center
+        notice.preferredMaxLayoutWidth = 400
+        notice.setAccessibilityIdentifier("reorder.notice")
+        let title = intro(symbol: "arrow.up.arrow.down", title: GD_TEXT_reorder_commit, explanation: nil)
+        title.setAccessibilityIdentifier("reorder.title")
+        let stack = column([title, notice, back], spacing: 20)
+        stack.alignment = .centerX
+        view = centered(stack, width: 400)
+    }
+
+    func render(_ shown: Shown) {
+        let model = gd_shown_ReorderMode(shown.event.c)?.pointee
+        notice.stringValue = model.flatMap { optional($0.has_notice, $0.notice) }.map { text($0.text) } ?? ""
+        notice.isHidden = notice.stringValue.isEmpty
+        back.enable(shown)
+    }
+}
+
+/// A main view this shell doesn't draw.
 final class UnbuiltScreen: Screen {
     let view: NSView
 
