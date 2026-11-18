@@ -337,7 +337,7 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     try std.testing.expectEqual(.@"Op.LoadAppState", first.call.op);
     try std.testing.expectEqual(.@"State.Read", first.waitsFor().?);
     const loaded = EmptyApp.zeroCase(g.Result, first.waitsFor().?);
-    const shown = (rt.resolve(first.call.id, .{ .result = loaded })).shown;
+    const shown = (rt.resolve(first.call.id, first.step, .{ .result = loaded })).shown;
     try std.testing.expectEqual(shown.view, rt.top().?.view);
     try std.testing.expect(shown.actions.len != 0);
     for (rt.availableActions()) |action| try std.testing.expect(rt.isAvailable(action));

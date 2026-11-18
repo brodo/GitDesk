@@ -14,7 +14,9 @@ of a field in a form's errors. The library takes them over. Two costs stay.
   What is not counted no event shows: an edit sent before `<p>_start` is dropped where it is
   sent, one after the session finished or failed comes when no form is shown any more, and one
   with an id of no form names none. This replaces "a refused edit is not counted" of ADR 0046.
-- **The header fails and resolves every effect.** `<p>_fail(core, id, error, cause)` fails a
+- **The header fails and resolves every effect.** `<p>_fail(core, id, step, error, cause)`,
+  under the step of the effect
+  ([ADR 0161](0161-an-effect-asked-for-has-its-number-in-its-call.md)), fails a
   request with an error that carries no data. It is exported, like `<p>_resolve`, and takes no
   operation id; an error with data, an unknown error id and a cause that is not UTF-8 fail the
   request as `Internal`. `<p>_resolve_<Op>` exists for an operation without a result type too,

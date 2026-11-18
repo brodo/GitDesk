@@ -86,7 +86,11 @@ further along than the shell.
   ([ADR 0067](docs/adr/0067-the-call-of-a-step-has-its-request-and-reads-as-the-call-of-the-other-hooks.md)).
   The calls of one subject run one at a time, but for those of an operation that only reads
   it, which run beside the others
-  ([ADR 0081](docs/adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)). `send` in Zig takes the payload of its action
+  ([ADR 0081](docs/adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)). Each effect
+  a call asks for has its number in the call, which a result, a failure and a progress report
+  name with the call's id: one of a step the call has left is refused as stale and dropped by the
+  host, and the simulator sends such reports and counts each effect so reported as a point
+  ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). `send` in Zig takes the payload of its action
   ([ADR 0047](docs/adr/0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)),
   which has one payload type in the whole machine and reaches the app core in the case of its
   action ([ADR 0050](docs/adr/0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md)).

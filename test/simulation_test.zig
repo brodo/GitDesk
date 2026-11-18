@@ -59,6 +59,20 @@ const unreached = [_]Point{
     // and the ordinary state changed it; the other conflicts git refuses as overwriting it
     // (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
     .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
+    // A report is late for a step its call has left only while the call is at a later step
+    // (docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md). These effects are the last
+    // step of every call that asks for them: the one effect of their operation, the saved state
+    // naming what a call opens, which only the reads after its status could follow and none of
+    // those operations reads one, and what ends the welcome and the settings.
+    .{ .stale = .@"State.Welcomed" },
+    .{ .stale = .@"State.Open" },
+    .{ .stale = .@"State.Settings" },
+    .{ .stale = .@"Notifications.RequestPermission" },
+    .{ .stale = .@"Updates.Check" },
+    .{ .stale = .@"CLI.Install" },
+    .{ .stale = .@"External.Open" },
+    .{ .stale = .@"Clipboard.Copy" },
+    .{ .stale = .@"Git.RepositorySettings" },
 };
 
 fn isAccepted(p: Point) bool {

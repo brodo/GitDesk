@@ -40,8 +40,10 @@ was read or passed, and the library owns the envelope of a form.
   - `<p>_edit_<Form>_<field>(core, revision, value)`: an edit of one field, which builds the
     struct of the form's fields with that one field present. It takes no view: an edit names
     its form, which the runtime looks for among the open views;
-  - `<p>_resolve_<Op>(core, request_id[, result])`, with no result argument for an operation
-    without a result type (ADR 0053), and `<p>_notify_<kind>(core, data)`;
+  - `<p>_resolve_<Op>(core, request_id, step[, result])`, under the step of the effect
+    ([ADR 0161](0161-an-effect-asked-for-has-its-number-in-its-call.md)), with no result
+    argument for an operation without a result type (ADR 0053), and
+    `<p>_notify_<kind>(core, data)`;
   - `<p>_<kind>_name(id)` in place of the arrays of names.
 
   A character of a name that C can't take is `_`, and two functions that need one C name don't

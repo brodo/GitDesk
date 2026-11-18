@@ -79,6 +79,9 @@ pub const Journey = struct {
     ev: Rt.Event = .waiting,
     /// The effects asked for since `expectSteps` read them last.
     asked: std.ArrayList(Asked) = .empty,
+    /// The step of the last effect each call asked for, by the id of the call: what an executor
+    /// reports under.
+    handed: std.AutoHashMapUnmanaged(u64, u32) = .empty,
     /// Counts the status snapshots, as an executor does.
     version: u64 = 0,
 
@@ -106,6 +109,7 @@ pub const Journey = struct {
         j.rt.destroy();
         j.app.destroy();
         j.asked.deinit(j.gpa);
+        j.handed.deinit(j.gpa);
         j.arena.deinit();
         j.gpa.destroy(j);
     }
@@ -186,9 +190,14 @@ pub const Journey = struct {
         return null;
     }
 
-    /// An executor reports progress for the effect the call `id` waits for.
+    /// An executor reports progress for the last effect the call `id` asked for, under its step.
     pub fn progress(j: *Journey, id: u64, data: M.Progress) void {
-        j.ev = j.rt.progress(id, data);
+        j.ev = j.rt.progress(id, j.stepOf(id), data);
+    }
+
+    /// The step of the last effect the call `id` asked for; 1 for a call that asked for none.
+    pub fn stepOf(j: *const Journey, id: u64) u32 {
+        return j.handed.get(id) orelse 1;
     }
 
     /// The user asks to cancel the call `id`.
@@ -202,8 +211,10 @@ pub const Journey = struct {
     }
 
     fn collect(j: *Journey) void {
-        for (j.rt.takeStarted()) |r|
+        for (j.rt.takeStarted()) |r| {
             must(j.asked.append(j.gpa, .{ .id = r.call.id, .op = r.call.op, .effect = r.waitsFor().? }));
+            must(j.handed.put(j.gpa, r.call.id, r.step));
+        }
         // The runs of the sources are read from the runtime, when a journey asks for one.
         _ = j.rt.takeSources();
     }
@@ -269,9 +280,15 @@ pub const Journey = struct {
         return j.rt.calls(j.arena.allocator()).len;
     }
 
-    /// Resolves the effect the call `id` waits for the way an executor reports its outcome.
+    /// Resolves the last effect the call `id` asked for the way an executor reports its outcome,
+    /// under its step.
     pub fn resolve(j: *Journey, id: u64, outcome: Rt.Outcome) void {
-        j.ev = j.rt.resolve(id, outcome);
+        j.resolveAt(id, j.stepOf(id), outcome);
+    }
+
+    /// Resolves the effect at `at`, a step of the call `id`: one of a step the call has left comes late.
+    pub fn resolveAt(j: *Journey, id: u64, at: u32, outcome: Rt.Outcome) void {
+        j.ev = j.rt.resolve(id, at, outcome);
         j.collect();
     }
 

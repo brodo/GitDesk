@@ -268,13 +268,11 @@ below them.
 - [ ] **A replay stops at a line it can't read** (open). `Replay.next` returns the error of a
   line that is no message of the machine, and `gitdesk-replay` reports the error, not where the
   replay had come to before it.
-- [ ] **The C ABI's `progress` and `resolve` don't name their `not_available` refusal.** The
-  doc comments in `uim/src/abi.zig` list the other refusals of the two.
-- [ ] **An executor's progress from an older job of a call** is not held against the call's
-  current job; the runtime refuses only progress of another effect's case (`wrong_payload`).
-  Decided, not built: an effect asked for has its number in its call, which a result and a
-  progress report name
-  ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)).
+- [ ] **A report late for a step is a point of every effect**
+  ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). An effect
+  that is the last step of every call that asks for it, as the one effect of an operation is,
+  has a point no round can reach: a step is late only while its call is at a later one.
+  GitDesk's simulation test accepts nine such points as not reached.
 - [ ] **Compile-time work that grows faster than the machine**
   ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
   the lookups by name, the lists of names built again and the checks in pairs of

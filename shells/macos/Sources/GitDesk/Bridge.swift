@@ -430,15 +430,17 @@ final class Core {
     }
 
     /// Reports that an effect is done with `resolve`, the typed function of the effect, which
-    /// has no result; or that it failed with `failure`.
-    func finish(_ effect: Effect, failure: Failure?, _ resolve: (OpaquePointer?, UInt64) -> Void) {
-        guard let failure else { return resolve(core, effect.c.pointee.request_id) }
+    /// has no result; or that it failed with `failure`. Each names the call and the step of it
+    /// the effect was handed as.
+    func finish(_ effect: Effect, failure: Failure?, _ resolve: (OpaquePointer?, UInt64, UInt32) -> Void) {
+        guard let failure else { return resolve(core, effect.c.pointee.request_id, effect.c.pointee.step) }
         fail(effect, failure)
     }
 
     /// Reports that an effect failed with the error of `failure`, and what the platform said.
     func fail(_ effect: Effect, _ failure: Failure) {
-        CText.lend { text in gd_fail(core, effect.c.pointee.request_id, failure.error, text(failure.said)) }
+        let call = effect.c.pointee
+        CText.lend { text in gd_fail(core, call.request_id, call.step, failure.error, text(failure.said)) }
     }
 
     // ---- queries ----

@@ -11,9 +11,11 @@ on the second.
   after it. The event that hands the effect out carries it, beside the id of the call.
 - **A result, a failure and a progress report name the step**, with the id of the call. The
   runtime takes one of the step the call waits at.
-- **One of a step the call has left is refused as `stale`**, a reason of its own. It is the
-  race of a message for a call that has ended, and the host drops it as that one, without an
-  event. A step the call has not reached is an `unknown_request`.
+- **One of a step the call has left is refused as `stale`**, the reason of an action or an
+  edit sent for a revision that has passed: each is of what the core has moved on from. It is
+  the race of a message for a call that has ended, and the host drops a result or a progress
+  report so refused as that one, without an event. A step the call has not reached is an
+  `unknown_request`.
 - **A job carries its step.** What an executor returns and reports through its job is handed
   to the runtime under it, so an executor names no number.
 - **The C ABI has it where it has the id of the call**: in the effect handed to the shell, and
@@ -36,6 +38,8 @@ on the second.
   it can't avoid, as it is not told of a result for a call that ended.
 - **The call takes the result and remembers that it did**, refusing a second for that effect.
   The second result of a shell that resolves twice may come after the next asking.
+- **A reason of its own for a step that was left.** A driver would tell two reasons apart that
+  it answers alike, by dropping what it sent.
 
 ## Consequences
 
@@ -44,5 +48,7 @@ on the second.
 - `uim/docs/architecture.md` says so in the sections on the messages, the wrong calls, the
   host's jobs and the C ABI, and the header's `<p>_effect` has `step`.
 - A log without steps is refused.
-- The runtime has the reason `stale`, which the header numbers.
+- The reason `stale` covers a step that was left, under the number the header has for it.
+- A point of an exploration's coverage is each effect reported late. An effect that is the
+  last of every call that asks for it has a point no round reaches.
 - In GitDesk the macOS shell hands back the step of the effect it was handed.

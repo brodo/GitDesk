@@ -40,7 +40,9 @@ a host.
   and an operation listed twice don't compile. `Executor.typed(op, impl)` takes a `run`
   without `op`, for a single operation
   ([ADR 0051](0051-a-core-reads-nothing-of-its-process-and-the-host-says-its-rules-in-types.md)).
-- **A job holds no host.** A `Job` is the request (id, operation, payload, subject), its arena
+- **A job holds no host.** A `Job` is the request (id, step
+  ([ADR 0161](0161-an-effect-asked-for-has-its-number-in-its-call.md)), operation, payload,
+  subject), its arena
   and `Io`, the flag that says it is cancelled, and a `Reporter`, the interface that takes its
   progress. The host implements it, and keeps what only it needs beside the job. `Executor.run`
   runs an executor on a job. `Host(M).TestJob(op)` is a job of `op` for a test: it records the

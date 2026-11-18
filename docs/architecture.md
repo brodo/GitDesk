@@ -407,8 +407,9 @@ The levels are the library's. GitDesk's tests at each level:
 - App core
   - What: Journeys through GitDesk's machine, with the steps of each call: "committing asks for
     `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"
-  - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host and answers each effect;
-    the journeys are in `test/journey_*.zig`, one file per part of the app
+  - Uses: `test/journey.zig`, which drives `uim.Runtime(M)` with no host and answers each effect
+    under the step it was handed; the journeys are in `test/journey_*.zig`, one file per part of
+    the app
 - Executors
   - What: The executor of each effect against real git in temporary repositories: what it
     reads, what it leaves in the repository and in the app's state, and how it fails. The reads
@@ -497,8 +498,12 @@ state, and holds there for no value of the flag
 ([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)). The test lists the
 points of the machine it accepts as not reached, as values of `Point`, each group with why:
 those no round can reach, `Form.Invalid` of a merge and of a cherry-pick, whose forms are
-checked in the message that submits them, and those no round of this budget reached, none at
-present. It fails on a violation, with the shortest steps that still violate, on any other point not
+checked in the message that submits them, and those no round of this budget reached, among
+them a report late for a step of an effect that is the last step of every call that asks for it:
+a step is late only while its call is at a later one
+([ADR 0161](adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). The simulator sends a
+result, a failure or progress of a step a call has left now and then, which must be refused as
+stale and change nothing. It fails on a violation, with the shortest steps that still violate, on any other point not
 reached, and on a point a round reached that the test says none can; one that only the budget
 leaves out may be reached. It runs the exploration on an allocator that checks for leaks
 without recording a stack trace with every allocation, which would cost more than the
@@ -917,7 +922,10 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   is one: a field that is empty and untouched is quiet, and has none (ADR 0101).
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
   Finder, the default program, the editor for plain text or Terminal (`External.Open`), and
-  resolves each with `gd_resolve_<Effect>`. It fails one with `gd_fail` and `Path.Missing` where
+  resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the
+  effect it was handed
+  ([ADR 0161](adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). It fails one with
+  `gd_fail`, under both too, and `Path.Missing` where
   the path is not there, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
   failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
   fails every other effect, and a case of `External.Open` it doesn't run, at once with
