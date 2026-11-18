@@ -14,8 +14,8 @@ below them.
     the others "Never fetched" or older, and a clone is "Never fetched" until its first fetch
   - a fetch outside GitDesk that changes no ref shows at the next status read: the watcher
     takes a write of `FETCH_HEAD` alone for noise (`src/exec/watcher.zig`)
-  - the macOS shell shows "Last fetched …" as a small label beside the button's title, which
-    no one has looked at in the app, and `shells/macos/smoke.sh` reads nothing of it
+  - the macOS shell shows "Last fetched …" as a small label beside the button's title, of
+    which `shells/macos/smoke.sh` reads nothing
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
@@ -174,12 +174,8 @@ below them.
   and a branch, `RemoteActionMenu`, `BranchListFoldout` as a menu and `DiffSettingsPopover`.
   Any other view is a sheet that can only be closed. It draws neither
   `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar names the branch, and a
-  toolbar button has one line. ⇧⌘N and ⌘N were not pressed on a real keyboard: the UI script's
-  ⇧⌘N opens the dialog of ⌘N.
-- [ ] **The layout.** Panes are split views the user resizes, and the dividers stay where a drag
-  left them ([ADR 0154](docs/adr/0154-a-shell-remembers-where-the-user-left-its-dividers.md)):
-  no drag with a real mouse was made, so that was never seen. Menu items have no
-  symbols: none drew on the system they were tried on.
+  toolbar button has one line. ⌘N was not pressed on a real keyboard.
+- [ ] **The layout.** Menu items have no symbols: none drew on the system they were tried on.
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only.
@@ -213,8 +209,8 @@ below them.
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
   they show the shapes of the glass views, not their material, and a hidden one as a faint
   shape. Each view, dialog and menu was captured from the screen by hand once, in light and
-  in dark mode (the UI script's `appearance` sets the app's); hover states, tooltips,
-  dragging a divider and the popups of the forms were not looked at.
+  in dark mode (the UI script's `appearance` sets the app's); hover states, tooltips
+  and the popups of the forms were not looked at.
 - [ ] **The app.** `GitDesk.app` has an icon drawn as one flat image
   (`shells/macos/Icon.svg`, made into `GitDesk.icns` by `shells/macos/icon.sh`), not in the
   layers macOS 26 draws as glass. It is not signed, and is built for the system it is
