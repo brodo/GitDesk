@@ -109,10 +109,17 @@ below them.
   ([ADR 0100](docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)), so the
   words say merge; a case `Operation.squash` would need its wording, the machine's conditions
   and the shells.
-- [ ] **The oldest git the executors run with is not known.** The files of a commit and of the
-  stash are read with `--diff-merges`, which git has since 2.31, and the status lists the
-  worktrees with `git worktree list --porcelain -z`, which git has since 2.36: an older git
-  fails the whole status. The tests ran with 2.54.
+- [ ] **GitDesk needs git 2.36 and checks for it nowhere.** Decided, not built: the start
+  asks for git's version
+  ([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
+  The status lists the worktrees with `git worktree list --porcelain -z` (2.36), so with an
+  older git no repository opens. The stash shows from 2.35 (`# stash` of `--porcelain=v2`);
+  the files of a commit and of the stash (`--diff-merges`) and the watcher
+  (`rev-parse --path-format`) need 2.31; the diff of several commits 2.30
+  (`rev-parse --end-of-options`), below which it is taken against the empty tree; the paths of
+  `git add` 2.25 (`--pathspec-from-file`). The worktrees read without `-z` and the stash from
+  `refs/stash` would bring the whole app to 2.31; Ubuntu 22.04 has 2.34. The tests ran with
+  2.54, and their sandbox needs 2.28 (`init.defaultBranch`).
 - [ ] **A `git am` that stops shows as a rebase**: `Operation` has no case for it, and the
   words say rebase. The executors continue it and give it up with `git am`.
 - [ ] **Continuing at an `edit` stop of a rebase with a change not added** fails with git's
@@ -133,9 +140,6 @@ below them.
   - the patch of the copy of nightwatch
     ([ADR 0155](docs/adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)) is not
     in nightwatch itself
-  - hexops' `xcode-frameworks`, which nightwatch fetches to build on macOS, holds Apple's SDK
-    headers and link stubs under the Xcode and Apple SDKs Agreement, as its `LICENSE` says: none
-    of its code is in the app, and whether its terms bind the build is not checked
   - an ignored file that changes costs a status read
 - [ ] **Picked lines**
   ([ADR 0113](docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)):
