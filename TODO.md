@@ -60,7 +60,9 @@ below them.
   - through a symlink, the main worktree's path as git names it can differ from the path of
     the list, so picking it from a linked worktree opens it as another worktree
   - `Selection.worktree`, set when the worktree's menu opens, is never cleared, as
-    `Selection.commit` is not
+    `Selection.commit` is not. Decided, not built: what a menu was opened on is in its params
+    alone, and the selection has neither
+    ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md))
 - [ ] **The branches to compare with carry no counts** of commits ahead and behind
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
@@ -92,12 +94,12 @@ below them.
 - [ ] **Reordering, squashing and a cancelled clone are not run on Windows.** The steps of the
   rebase reach git through a shell function as its sequence editor
   ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
-- [ ] **A failure of a cause that lasts is worded as git's** (open). Git that is not there, a
-  remote that can't be reached or refuses, a lock of the index, a folder that is gone and a full
-  disk each end an effect with `Git.Failed` and git's words, as any git that failed: nothing
-  tells the user what to do about one, or that trying again won't help until it ends. A case
-  needs an error of the machine and its wording
-  ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
+- [ ] **A failure of a cause that lasts is worded as git's.** Git that is not there, a remote
+  that can't be reached or refuses, a lock of the index, a folder that is gone and a full disk
+  each end an effect with `Git.Failed` and git's words, as any git that failed. Decided, not
+  built: the errors `Git.Missing`, `Repository.Locked`, `Repository.Missing` and
+  `Remote.Failed`, which an executor finds by looking and the core words
+  ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
 - [ ] **The fake git and real git differ** (`test/fake_git/`). The random test names
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the
   diff of a change has lines of the fake's own.
@@ -121,8 +123,10 @@ below them.
   sandbox needs 2.28 (`init.defaultBranch`).
 - [ ] **A `git am` that stops shows as a rebase**: `Operation` has no case for it, and the
   words say rebase. The executors continue it and give it up with `git am`.
-- [ ] **Continuing at an `edit` stop of a rebase with a change not added** fails with git's
-  words about merge conflicts, though none is there.
+  **Continuing at an `edit` stop of a rebase with a change not added** fails with git's words
+  about merge conflicts, though none is there. Decided, not built: `Operation.am` and
+  `Status.editing`
+  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
@@ -130,8 +134,10 @@ below them.
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are: in a rebase, ours is
   the branch rebased onto, not the one rebased. Taking the side that deleted a file removes it,
   as `git rm` does; the status names no side that deleted a file, so the conflicts dialog offers
-  that side as "Use the modified file from …" all the same. The conflict of such a file can't be
-  made again: git lacks that side, and undoing fails.
+  that side as "Use the modified file from …" all the same. Decided, not built: the status says
+  what each side did to a conflicted file, and the dialog words a side by it
+  ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)). The
+  conflict of such a file can't be made again: git lacks that side, and undoing fails.
 - [ ] **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in
   the index before the pop is lost, and a file the stash had untracked stays
   ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). GitDesk leaves
@@ -184,7 +190,7 @@ below them.
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
   and a branch, `RemoteActionMenu`, `BranchListFoldout` and `RepositoryListFoldout` as menus,
   `DiffSettingsPopover` and `ChangesFilterPopover`. Any other view is a sheet that can only be
-  closed. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
+  closed, and a main view among them a screen with nothing to click. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
   names the branch, and the remote's button has one line. ⌘N and ⌘T were not pressed on a real
   keyboard.
 - [ ] **The repository button.** It draws a book for every repository: GitDesk has no symbol of a
@@ -200,7 +206,8 @@ below them.
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only.
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
-  `rewritable` rows only. `ReorderMode` is a sheet that can only be closed; nothing drops on
+  `rewritable` rows only. `ReorderMode` is not drawn (see "Drawn, and something is dropped");
+  nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
   row has no target (`DropTarget.commitList` names the commit that becomes the parent).
 - [ ] **The changes view.**
@@ -377,17 +384,22 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log
   holds the minute, then for a query, before it reads on (`sandbox.awaitMinute`); a minute
   after it, in a session that lasts a minute, would come between two of its events again.
-- [ ] **A popover's event carries no model of the view under it** (open). A `shown` event has the
+- [ ] **A popover's event carries no model of the view under it**
+  ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md), not built).
+  A `shown` event has the
   model of the top view alone, so a shell keeps drawing the main view under a popover as its last
   event of it had it: the changes listed under `ChangesFilterPopover` stay as they were while an
   option is toggled there, until the popover closes. The popover's model carries whether an option
   is on for the button under it (ADR 0153), and nothing more of the view.
-- [ ] **A world answers `fail` for an error no effect ends with** (open). A machine with
+- [ ] **A world answers `fail` for an error no effect ends with**
+  ([ADR 0170](docs/adr/0170-an-exploration-records-every-change-from-outside-and-asks-a-world-only-for-what-it-uses.md),
+  not built). A machine with
   `error_data` needs the hook `fail` in every world of the simulator, also where each error that
   carries data is a core error the simulator never fails an effect with: GitDesk's worlds
   (`test/gitdesk_world.zig`, `test/gitdesk_machine_test.zig`) return null for `Git.TooOld`
   ([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
-- [ ] **A change from outside without a notification is not a step** (open). The simulator
+- [ ] **A change from outside without a notification is not a step** (ADR 0170, not built). The
+  simulator
   records `disturb` only when it returns a notification, and a change it made that returned null
   is not made again on a replay, which then parts from the session. Git updated while no working
   tree is shown has no notification of its own: the fake notifies the status of the first

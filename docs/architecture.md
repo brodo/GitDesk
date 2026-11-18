@@ -879,9 +879,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `gd_Progress`, naming none
   ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md),
   [ADR 0068](adr/0068-the-header-reads-the-progress-of-a-call-by-its-type-too.md)).
-  It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
-  `ChangesView`, `AddLocalRepositoryDialog` and `ErrorDialog`. Any other view is a sheet that
-  can only be closed.
+  A view it doesn't draw is a sheet that can only be closed, or, where it is a main view, a
+  screen with nothing to click; [TODO.md](../TODO.md) lists what it draws.
 - **The changes view** lists the files the model lists with a checkbox each, under the filter's
   field and the button of its options, the diff of the selected file and the commit form. The
   field sends `changes.filter` with each keystroke and shows the text of the model while it is

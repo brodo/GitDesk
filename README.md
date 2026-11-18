@@ -162,7 +162,9 @@ further along than the shell.
 
 Not there yet:
 
-- **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed. The Windows and the Linux shell don't exist.
+- **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed, or,
+  where it is a main view, a screen with nothing to click; some actions have no control. The
+  Windows and the Linux shell don't exist.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
 
