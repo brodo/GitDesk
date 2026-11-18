@@ -22,7 +22,8 @@
 # the settings, the about dialog, the repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
 # new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
-# while it runs; then a fifth with the remote's button, its help and its menu, a branch's menu,
+# while it runs; then a fifth with the remote's button, its help, its menu and when it last
+# fetched, before and after a fetch, a branch's menu,
 # rebasing a published branch from the Branch menu, a commit of the history with its details,
 # author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
 # from a commit's menu, the stash made, shown and restored from the menu bar, and a file in a
@@ -728,14 +729,16 @@ git checkout -q feature
 main="$(git rev-parse main)"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 0
-# The remote's button, and its menu.
+# The remote's button, its menu, and the label of the last fetch: the repository has none yet.
 expect toolbar.remote Fetch
+expect toolbar.remote.fetched Never fetched
 help toolbar.remote Fetch the latest changes from origin
 help toolbar.remoteMenu More actions of the remote
 snapshot $tmp/20-remote.png
 click toolbar.remoteMenu
 menu 1
 pick menu.fetch
+expect toolbar.remote.fetched Last fetched just now
 # A branch's own menu, where the branches are listed.
 click toolbar.branch
 rightpick branch:main

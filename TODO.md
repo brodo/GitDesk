@@ -14,8 +14,6 @@ below them.
     the others "Never fetched" or older, and a clone is "Never fetched" until its first fetch
   - a fetch outside GitDesk that changes no ref shows at the next status read: the watcher
     takes a write of `FETCH_HEAD` alone for noise (`src/exec/watcher.zig`)
-  - the macOS shell shows "Last fetched …" as a small label beside the button's title, of
-    which `shells/macos/smoke.sh` reads nothing
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
@@ -24,8 +22,9 @@ below them.
   - the setting `discardingChangesPermanently` has no confirmation it turns off, and
     `AmendRequiresForcePushDialog` has no setting, so no box
     ([ADR 0119](docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
-    The box of a confirmation is read when its call starts, which is not tested for a call
-    that waits for its subject
+    The box of a confirmation is one value of the core, read when its call starts: no path
+    opens another confirmation while a confirmed call waits, since such a call blocks and a
+    force push needs the remote idle
   - `CreateRepositoryDialog` offers three licenses (MIT, ISC, BSD 2-Clause) and five
     `.gitignore` templates, compiled into the core
     ([ADR 0120](docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md)):
@@ -106,9 +105,10 @@ below them.
   stash are read with `--diff-merges`, which git has since 2.31, and the status lists the
   worktrees with `git worktree list --porcelain -z`, which git has since 2.36: an older git
   fails the whole status. The tests ran with 2.54.
-- [ ] **What waits is not tested in every form**: an `edit` stop of a rebase, the
-  `rebase-apply` of `git am`, a `SQUASH_MSG` left from outside with nothing to commit, and a
-  hard reset during a pick of several commits, after which git keeps its sequencer.
+- [ ] **A `git am` that stops shows as a rebase**: `Operation` has no case for it, and the
+  words say rebase. The executors continue it and give it up with `git am`.
+- [ ] **Continuing at an `edit` stop of a rebase with a change not added** fails with git's
+  words about merge conflicts, though none is there.
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
