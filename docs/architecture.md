@@ -834,7 +834,10 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 
 - **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
   `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
-  builds both and wraps the app as `shells/macos/.build/GitDesk.app`; `zig build run` runs it.
+  builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
+  `THIRD_PARTY_NOTICES.md` among its resources, which names nightwatch with its license
+  ([ADR 0155](adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)); `zig build
+  run` runs it.
 - **Bridge.** `Bridge.swift` owns the `gd_core`. It fills `gd_settings` from
   `ProcessInfo.processInfo.environment`: the folder `GITDESK_STATE_DIR` names, if that is set,
   else `GitDesk` in the user's Application Support folder; the first executable `git` in an

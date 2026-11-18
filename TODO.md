@@ -133,8 +133,9 @@ below them.
   - the patch of the copy of nightwatch
     ([ADR 0155](docs/adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)) is not
     in nightwatch itself
-  - the license of hexops' `xcode-frameworks`, which nightwatch fetches to build on macOS, is
-    not checked
+  - hexops' `xcode-frameworks`, which nightwatch fetches to build on macOS, holds Apple's SDK
+    headers and link stubs under the Xcode and Apple SDKs Agreement, as its `LICENSE` says: none
+    of its code is in the app, and whether its terms bind the build is not checked
   - an ignored file that changes costs a status read
 - [ ] **Picked lines**
   ([ADR 0113](docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)):
@@ -222,9 +223,13 @@ below them.
   (`shells/macos/Icon.svg`, made into `GitDesk.icns` by `shells/macos/icon.sh`), not in the
   layers macOS 26 draws as glass. It is not signed, and is built for the system it is
   built on, which is macOS 26 at least. The UI script is part of the app in every build.
-  The executors use nightwatch (MIT), which no notice of the app names. An app that ships git ships
-  GPL-2.0 code: it needs git's license text and an offer of its source, and the About
-  dialog a place for them.
+  `THIRD_PARTY_NOTICES.md` names nightwatch (MIT), which the executors use, with its copyright
+  and license as `third_party/nightwatch/LICENSE` has them, and `shells/macos/build.sh` copies it
+  into `GitDesk.app/Contents/Resources/`; no view of the app shows it: the About dialog needs a
+  model and a decision for that. It names nothing else that `libgitdesk.a` holds: the Zig
+  standard library and Zig's compiler-rt, which the build bundles, are not looked at. An app
+  that ships git ships GPL-2.0 code: it needs git's license text and an offer of its source, and
+  the About dialog a place for them.
 - [ ] **The smoke test** is the step `zig build smoke`
   ([ADR 0140](docs/adr/0140-the-smoke-test-is-a-build-step-apart-from-the-tests.md)), not part of
   `zig build test`. It

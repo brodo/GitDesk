@@ -29,4 +29,5 @@ crashes, and the executor ends one whenever another working tree opens.
 - An update of nightwatch is a new copy, on which the patch is made again unless it has it.
 - `stop_stream` must not be called from a callback: it would wait for itself. The executor
   ends a watcher from its own thread.
-- The app's third-party notices are to name nightwatch from the copy's `LICENSE`.
+- The app's third-party notices, `THIRD_PARTY_NOTICES.md`, name nightwatch from the copy's
+  `LICENSE`, and the macOS app carries them among its resources.

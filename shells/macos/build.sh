@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds the macOS shell on the core `zig build` wrote, and wraps it as .build/GitDesk.app.
+# Builds the macOS shell on the core `zig build` wrote, and wraps it as .build/GitDesk.app with
+# its icon and THIRD_PARTY_NOTICES.md of the repository among its resources.
 # `zig build shell` and `zig build run` call it once the core is built. The app needs the system
 # it is built on, as the package's deployment target says (ADR 0087).
 set -e
@@ -9,5 +10,7 @@ app=.build/GitDesk.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
 cp GitDesk.icns "$app/Contents/Resources/GitDesk.icns"
+# The notices that the licenses of the software the core links ask for.
+cp ../../THIRD_PARTY_NOTICES.md "$app/Contents/Resources/THIRD_PARTY_NOTICES.md"
 plutil -replace LSMinimumSystemVersion -string "$(sw_vers -productVersion | cut -d. -f1).0" "$app/Contents/Info.plist"
 cp "$(swift build --show-bin-path)/GitDesk" "$app/Contents/MacOS/GitDesk"
