@@ -59,10 +59,6 @@ below them.
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
   through `uim.Host` with the fake git on threads yet.
-- [ ] **The rules of `src/app/check.zig` in a union.** A case is checked by the name of the
-  field that holds the union, not by the name of the case, so a string case called `path`
-  isn't held to the rule of `path`. The cases of `OpenRequest` hold a string; those of
-  `DropTarget` hold a struct, whose fields are checked under their own names.
 - [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).

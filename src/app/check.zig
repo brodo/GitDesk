@@ -4,8 +4,8 @@
 //! comes in: a payload, the params of a call, a result, a notification
 //! (docs/adr/0038-the-app-core-checks-what-a-type-cant-say.md).
 //!
-//! The rules go by the name of a field, which means the same wherever the
-//! machine's types use it.
+//! The rules go by the name of a field or of a union's case, which means the
+//! same wherever the machine's types use it.
 
 const std = @import("std");
 
@@ -62,7 +62,7 @@ fn walk(comptime name: []const u8, value: anytype) ?[]const u8 {
             return null;
         },
         .@"union" => switch (value) {
-            inline else => |case| return walk(name, case),
+            inline else => |case, tag| return walk(@tagName(tag), case),
         },
         else => return null,
     }
@@ -102,4 +102,10 @@ test "a value is checked by the names of its fields" {
     const nested: Either = .{ .picked = .{ .shas = &.{"a1"}, .ranges = &.{.{ .path = "", .from = 1 }} } };
     try expectEqualStrings("path must not be empty", problem(nested).?);
     try expectEqual(null, problem(@as(Either, .none)));
+    // A case of a union is held to the rule of its own name, whatever the field that holds it is called.
+    const Target = union(enum) { path: []const u8, note: []const u8 };
+    const Holder = struct { note: Target };
+    try expectEqualStrings("path must not be empty", problem(@as(Holder, .{ .note = .{ .path = "" } })).?);
+    try expectEqual(null, problem(@as(Holder, .{ .note = .{ .note = "" } })));
+    try expectEqual(null, problem(@as(Holder, .{ .note = .{ .path = "a" } })));
 }
