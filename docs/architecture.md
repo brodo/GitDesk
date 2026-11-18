@@ -351,7 +351,8 @@ How an executor works:
   `git update-index --unresolve`, whatever the kind of conflict, and where both sides have the
   file writes it again with its markers with `git checkout -m`; where a side deleted it, the file
   stays as the resolution left it. A git older than 2.43 can't make the conflict of a removed
-  file again, and fails with its words
+  file again, and fails with its words. Of a file git holds no conflict of, git succeeds and says
+  nothing: the undo reads the stages after it, and fails with words of its own
   ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
   `Git.Continue` and
   `Git.Abort` find the operation git keeps, as the status does, and run its command with

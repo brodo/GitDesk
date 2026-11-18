@@ -52,6 +52,9 @@ pub fn resolveFile(work: *Work, request: t.ResolveConflictRequest) !void {
         // where both sides have the file, it is written again with its markers. Where a side
         // deleted it, the file stays as the resolution left it
         // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+        // Of a file git holds no conflict of, `--unresolve` succeeds, says nothing and changes
+        // nothing; the stages read after it say so, and the undo fails with these words, as git
+        // has none (`test/resolve_undo_test.zig`).
         .undo => {
             _ = try r.out(&.{ literal, "update-index", "--unresolve", "--", path });
             const stages = try stagesOf(r, path);

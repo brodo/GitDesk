@@ -1319,11 +1319,16 @@ pub fn run(
             // git takes a side only of a file that is conflicted, and makes the conflict again
             // only of one it keeps what it needs for; undoing one that is conflicted changes
             // nothing git tracks. A file that is neither conflicted nor resolved is not one the
-            // app core names.
-            const sides = if (conflictAt(repo.conflicts.items, request.path)) |i|
+            // app core names. Its undo changes nothing, and git says nothing; the executor fails
+            // with its own words (`test/resolve_undo_test.zig`).
+            const held = conflictAt(repo.conflicts.items, request.path);
+            const kept = if (request.choice == .undo) conflictAt(repo.resolved.items, request.path) else null;
+            const sides = if (held) |i|
                 repo.conflicts.items[i]
-            else if (request.choice == .undo and conflictAt(repo.resolved.items, request.path) != null)
-                repo.resolved.items[conflictAt(repo.resolved.items, request.path).?]
+            else if (kept) |i|
+                repo.resolved.items[i]
+            else if (request.choice == .undo)
+                return world.fail("git holds no conflict of {s} to make again", .{request.path})
             else
                 return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
             const removes = switch (request.choice) {

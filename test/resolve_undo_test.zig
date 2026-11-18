@@ -572,3 +572,82 @@ test "git resolves a conflicted file added, or set to the last commit, and keeps
     }
     try expectEqual(0, mismatches);
 }
+
+/// A file of `noUndo` that git holds no conflict of.
+const NotHeld = enum {
+    /// `other.txt`, which git tracks and the operation didn't touch.
+    untouched,
+    /// `missing.txt`, which git doesn't track.
+    untracked,
+    /// `f.txt`, still conflicted.
+    conflicted,
+};
+
+/// What `git update-index --unresolve` and GitDesk's undo do with a file git holds no conflict
+/// of, while `operation` waits at the conflict of `f.txt`: `<exit code> "<what git said>" <the
+/// file's status after>`, and GitDesk's `ok` or `fails:<error>:<why>`.
+fn noUndo(operation: Operation, file: NotHeld) ![]const u8 {
+    const path = switch (file) {
+        .untouched => "other.txt",
+        .untracked => "missing.txt",
+        .conflicted => "f.txt",
+    };
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try makeConflict(s, operation, .both_modified);
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = try s.path(repo_name),
+        .env = &s.harness_env,
+    };
+    const output = try run.exec(&.{ "update-index", "--unresolve", "--", path });
+    const said = std.mem.trimEnd(u8, try s.arena().print("{s}{s}", .{ output.stdout, output.stderr }), "\n");
+    const after = try s.git(repo_name, &.{ "status", "--porcelain=v1", "--", path });
+
+    const g = try Sandbox.create();
+    defer g.destroy();
+    const repo = try makeConflict(g, operation, .both_modified);
+    const gitdesk: []const u8 = if (g.call(.@"Git.ResolveFile", repo, .{ .path = path, .choice = .undo })) |_|
+        "ok"
+    else |e| switch (e) {
+        error.OpFailed => try g.arena().print("fails:{t}:{s}", .{ g.failure.?.name, g.failure.?.cause }),
+        else => return e,
+    };
+    return std.testing.allocator.dupe(u8, try s.arena().print("{d} \"{s}\" {s} gitdesk:{s}", .{
+        output.code,
+        said,
+        dash(if (after.len >= 2) after[0..2] else ""),
+        gitdesk,
+    }));
+}
+
+test "git makes no conflict again of a file it holds none of, and says nothing" {
+    // Surprising: `update-index --unresolve` of a file git holds no conflict of succeeds, says
+    // nothing and changes nothing, in a merge too, where MERGE_HEAD is there: git has no words
+    // for it. GitDesk's undo reads the stages after it, and fails with its own words where there
+    // are none; of a file still conflicted, it changes nothing either.
+    const none = "0 \"\" - gitdesk:fails:Git.Failed:git holds no conflict of ";
+    const expected = [_]struct { Operation, NotHeld, []const u8 }{
+        .{ .merge, .untouched, none ++ "other.txt to make again" },
+        .{ .merge, .untracked, none ++ "missing.txt to make again" },
+        .{ .merge, .conflicted, "0 \"\" UU gitdesk:ok" },
+        .{ .rebase, .untouched, none ++ "other.txt to make again" },
+        .{ .rebase, .untracked, none ++ "missing.txt to make again" },
+        .{ .rebase, .conflicted, "0 \"\" UU gitdesk:ok" },
+        .{ .cherry_pick, .untouched, none ++ "other.txt to make again" },
+        .{ .stash_pop, .untouched, none ++ "other.txt to make again" },
+    };
+    var mismatches: usize = 0;
+    for (expected) |case| {
+        const operation, const file, const want = case;
+        const got = try noUndo(operation, file);
+        defer std.testing.allocator.free(got);
+        if (!std.mem.eql(u8, want, got)) {
+            mismatches += 1;
+            std.debug.print("{t} {t}: expected \"{s}\", got \"{s}\"\n", .{ operation, file, want, got });
+        }
+    }
+    try expectEqual(0, mismatches);
+}

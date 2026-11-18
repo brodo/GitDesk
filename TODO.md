@@ -201,7 +201,6 @@ below them.
     resolved at a patch before it, whose undo would make that older conflict again; the dialog
     of a patch that is not applied has no rows (ADR 0177), so nothing offers it there, nor the
     undo of a conflict of that patch resolved to the branch's side by mistake
-  - undoing a file git holds no conflict of fails with the executor's words, not git's
   - the simulation's changes from outside resolve no file: a file resolved outside GitDesk is
     held only against git
 - [ ] **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in
