@@ -7,7 +7,11 @@ status was older than the first read since the repository last changed.
 
 - **The status is read once more.** A status read that fails after a command of the call
   happened, one that ended or failed, is asked for again. Loading the app's state, a diff, and
-  waiting for a change from outside run no command; a cancelled call has nothing to read.
+  waiting for a change from outside run no command. A command that was cancelled may have done
+  part of its work
+  ([ADR 0159](0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)): the user stopped
+  the call, so its status is not asked for again, and a read that fails after it is said
+  ([ADR 0179](0179-a-cancelled-command-may-have-done-part-of-its-work.md)).
 - **A second failure is said.** The call fails with the error of its command, if one failed, and
   else with `Git.Failed` and the words "It was done, but the changes couldn't be read after it:"
   and git's. Where the read was of the working tree shown, the model says its status is unread

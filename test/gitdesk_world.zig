@@ -58,6 +58,7 @@ pub const Core = struct {
         errdefer app.destroy();
         core.* = .{ .gpa = gpa, .app = app, .git = try .init(gpa, app), .runtime = undefined, .world = .of(core) };
         core.runtime = Rt.create(gpa, .of(app));
+        core.git.runtime = core.runtime;
         return core;
     }
 

@@ -447,8 +447,11 @@ fn stepFailed(
         // After a command that happened, the status is read once more, and then the call says it
         // is not read: what is shown is from before the command
         // (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+        // A command that was cancelled may have done part of its work; the user stopped the call,
+        // so it is not read again.
         if (commandHappened(op, kept)) {
-            if (!kept.status_retried) {
+            const cancelled = if (kept.failure) |failure| failure.name == .Cancelled else false;
+            if (!kept.status_retried and !cancelled) {
                 kept.status_retried = true;
                 if (status(op, call)) |again| return again;
             }
@@ -517,16 +520,13 @@ fn shownRemote(
     return .{ .name = s.remoteName orelse return null };
 }
 
-/// Whether a command of a call of `op` happened before the status it reads: one ended, or failed.
-/// Loading the app's state and a diff run no command.
-/// A call that was cancelled has nothing to read again.
+/// Whether a command of a call of `op` happened before the status it reads: one ended, or failed,
+/// or was cancelled, which may have left part of its work. Loading the app's state and a diff run
+/// no command.
 fn commandHappened(comptime op: M.Operation, kept: *const Kept) bool {
     switch (op) {
         .@"Op.LoadAppState", .@"Op.LoadDiff" => return false,
-        else => {
-            if (kept.failure) |failure| return failure.name != .Cancelled;
-            return kept.taken != 0;
-        },
+        else => return kept.failure != null or kept.taken != 0,
     }
 }
 

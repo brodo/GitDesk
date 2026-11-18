@@ -242,14 +242,15 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
         } else if (repo.conflicts.items.len != 0) {
             giveUp(repo);
         } else try world.stopSomewhere(repo, random),
-        // A worktree is added, or the newest removed, unless it is the one the app has open.
+        // A worktree is added, or the newest removed, unless it is the one the app has open or is
+        // opening.
         11 => {
             const main = mainOf(repo);
             const linked = main.worktrees.items;
             if (linked.len < 2) {
                 world.made_outside += 1;
                 _ = try world.addWorktree(main, try w_.print("/r/wt-{d}", .{world.made_outside + 2}), detached);
-            } else if (!eql(linked[linked.len - 1], repo.path)) {
+            } else if (!eql(linked[linked.len - 1], repo.path) and !world.opening(a, linked[linked.len - 1])) {
                 world.dropWorktree(main, linked[linked.len - 1]);
             }
         },

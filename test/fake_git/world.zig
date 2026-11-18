@@ -114,6 +114,9 @@ pub const World = struct {
     /// An effect the simulator asked for runs: something outside may change between its stages
     /// (`midway`).
     in_flight: bool = false,
+    /// The runtime that runs the app core, whose calls in flight say what working tree the app is
+    /// opening (`opening`); null where no runtime runs, as in a test that holds the fake to git.
+    runtime: ?*const Rt = null,
 
     pub const Failed = error{ Failed, Rejected };
     pub const Error = Failed || Allocator.Error;
@@ -243,9 +246,16 @@ pub const World = struct {
     pub fn begin(world: *World, seed: u64) !void {
         var arena = world.arena;
         const app = world.app;
+        const runtime = world.runtime;
         _ = arena.reset(.free_all);
         // The commits of the state it starts in were made when Ada wrote hers.
-        world.* = .{ .arena = arena, .app = app, .seed = seed, .now = author.time * std.time.ms_per_s };
+        world.* = .{
+            .arena = arena,
+            .app = app,
+            .runtime = runtime,
+            .seed = seed,
+            .now = author.time * std.time.ms_per_s,
+        };
         // One session in three starts in the ordinary state.
         var prng: std.Random.DefaultPrng = .init(seed);
         const r = prng.random();
@@ -549,6 +559,20 @@ pub const World = struct {
     /// user picks from, and what the file watcher watches.
     pub fn shownRepo(world: *World) ?*Repo {
         return world.find(world.app.workTree() orelse return null);
+    }
+
+    /// Whether a call in flight opens the working tree at `path`: a switch whose status was read
+    /// and whose saved state doesn't name it yet. A change from outside spares it as it spares the
+    /// one the app has open.
+    pub fn opening(world: *const World, a: Allocator, path: []const u8) bool {
+        const runtime = world.runtime orelse return false;
+        for (runtime.calls(a)) |in_turn| switch (in_turn.request.request) {
+            .@"Op.SwitchWorktree", .@"Op.SwitchRepository" => |open| if (open.worktree) |worktree| {
+                if (eql(worktree, path)) return true;
+            },
+            else => {},
+        };
+        return false;
     }
 
     // ---- what a test that holds the fake to real git asks ----

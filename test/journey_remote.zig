@@ -283,6 +283,26 @@ test "a cancelled fetch is silent" {
     try j.expectRunning(&.{});
 }
 
+test "a status that can't be read after a cancelled pull is said, and not read again" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .behind = 1 }) });
+    j.send(.@"remote.pull", {});
+    const id = try j.idOf(.@"Op.Pull");
+    j.cancel(id);
+    // The pull may have fetched or merged before it stopped: what it left is read.
+    try j.fail(.@"Op.Pull", .{ .name = .Cancelled, .cause = "Op.Pull was cancelled" });
+    j.cancel(id);
+    try j.fail(.@"Op.Pull", .{ .name = .Cancelled, .cause = "Op.Pull was cancelled" });
+    // The user stopped it: the status isn't read again, and what is shown is from before the pull,
+    // which the core says.
+    try j.expectSteps(&.{ .@"Git.Pull", .@"Git.Status" });
+    try j.expectRunning(&.{});
+    try j.expectStack(&.{.ChangesView});
+    try expect(j.state().repo.statusUnread);
+    try expectEqualStrings("Couldn't read the changes: Op.Pull was cancelled", j.app.notice.get().?.text);
+}
+
 test "a cancelled clone leaves the dialog open with its input" {
     const j = try Journey.start(.{});
     defer j.destroy();

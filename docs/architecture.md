@@ -793,7 +793,7 @@ messages. GitDesk's part of it:
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
   merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop leaves one or
   a rebase stops at an `edit` step, or what waits is given up, a worktree is added or one
-  removed that the app doesn't have open, the remote is set or the branch published. The remote changes by itself: a branch of it is pushed
+  removed that the app doesn't have open or a switch in flight open, the remote is set or the branch published. The remote changes by itself: a branch of it is pushed
   by force, deleted or made, which a fetch sees, and a push by force refuses until one did.
   Seldom, a branch is deleted or renamed, the one checked out too, HEAD is set to no branch, a
   remote is removed, renamed or set to another URL, `.gitignore`, git's identity or the

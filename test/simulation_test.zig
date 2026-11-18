@@ -77,6 +77,9 @@ const unreached = [_]Point{
     // The saved name of a renamed repository fails only where a round draws a failure for it,
     // among the errors an exploration tries on each effect.
     .{ .failed = .@"State.Rename" },
+    // An amend ends only where a round begins one from the menu of the last commit, edits a
+    // message that is valid and commits it before anything else replaces the form.
+    .{ .ended = .@"Op.AmendCommit" },
 };
 
 fn isAccepted(p: Point) bool {
@@ -93,6 +96,40 @@ test "the accepted points are points of the machine, each once" {
         try std.testing.expect(known);
         for (accepted[0..i]) |b| try std.testing.expect(!std.meta.eql(a, b));
     }
+}
+
+test "a change from outside spares the worktree a switch is opening" {
+    const journey = @import("journey.zig");
+    const j = try journey.Journey.start(.{});
+    defer j.destroy();
+    var git: world.World = try .init(std.testing.allocator, j.app);
+    defer git.deinit();
+    git.runtime = j.rt;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // The ordinary state has the worktrees /r/wt-1 and /r/wt-2; the app opens the newest. Its
+    // status is read, and the saved state doesn't name it yet.
+    const listed = [_]journey.t.WorktreeInfo{
+        .{ .path = journey.demo, .branch = "main", .head = "b2", .main = true },
+        .{ .path = "/r/wt-2", .head = "b2" },
+    };
+    j.notify(.{ .status = j.status(.{ .worktrees = &listed }) });
+    j.send(.@"worktreeList.toggle", {});
+    j.send(.@"worktree.select", .{ .worktree = "/r/wt-2" });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
+    try std.testing.expect(git.opening(a, "/r/wt-2"));
+    // A terminal adds a worktree while there are fewer than two, and else removes the newest.
+    var removes: u64 = 0;
+    while (true) : (removes += 1) {
+        var drawn: std.Random.DefaultPrng = .init(removes);
+        if (drawn.random().uintLessThan(u8, 18) == 11) break;
+    }
+    var prng: std.Random.DefaultPrng = .init(removes);
+    try git.changeOutside(a, git.find("/r/gitdesk-ux-test").?, prng.random());
+    try std.testing.expect(git.find("/r/wt-2") != null);
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    try std.testing.expectEqualStrings("/r/wt-2", j.app.workTree().?);
 }
 
 test "an exploration keeps GitDesk's invariants and reaches every point but the accepted ones" {

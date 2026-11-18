@@ -21,7 +21,7 @@ runs every effect there.
 - **The ordinary state has two linked worktrees** at the newest commit without a branch, which
   the seed may remove, and the saved state may name one of them or one whose folder is gone as
   open in the first repository. A change from outside adds a worktree or removes the newest, but
-  not the one the app has open.
+  not the one the app has open, nor one a switch in flight opens.
 
 ## Considered options
 
