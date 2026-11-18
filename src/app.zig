@@ -382,7 +382,8 @@ pub const App = struct {
         return app.knownWorktrees().removable(path);
     }
 
-    /// Whether the commits loaded and those of each side of the comparison are found where they are.
+    /// Whether the commits loaded and those of each side of the comparison are found where they are,
+    /// and each list counts its commits before the first merge as they are.
     pub fn commitListsAgree(app: *const App) bool {
         const h = &app.history;
         return h.commits.agrees() and h.ahead.agrees() and h.behind.agrees();
@@ -398,9 +399,7 @@ pub const App = struct {
     /// newer than the newest merge
     /// (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
     pub fn rewritableCount(app: *const App) usize {
-        const loaded = app.loadedCommits();
-        for (loaded, 0..) |commit, i| if (commit.merge) return i;
-        return loaded.len;
+        return app.history.commits.before_merge;
     }
 
     /// The hunks of the diff that is shown.

@@ -1,6 +1,6 @@
-//! `CommitList`: a list of commits the model holds, and the place of each in it by its sha, for
-//! lookups in constant time. The list is set and cleared only with its places, so they never
-//! differ; `agrees` says that they don't.
+//! `CommitList`: a list of commits the model holds, the place of each in it by its sha, for
+//! lookups in constant time, and how many come before the first merge. The list is set and cleared
+//! only with what it keeps of it, so they never differ; `agrees` says that they don't.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -13,6 +13,9 @@ pub const CommitList = struct {
     /// The place in `commits` of each sha it holds: the first, for a sha it holds twice. The keys
     /// point into `commits`.
     places: std.StringHashMapUnmanaged(u32) = .empty,
+    /// How many of `commits`, from the first, come before the first merge: all of them where none
+    /// is a merge, and none where the list holds none.
+    before_merge: u32 = 0,
 
     pub fn deinit(list: *CommitList, gpa: Allocator) void {
         list.commits.clear();
@@ -31,15 +34,18 @@ pub const CommitList = struct {
         list.commits.set(gpa, commits);
         const held = list.commits.get().?;
         must(list.places.ensureTotalCapacity(gpa, @intCast(held.len)));
+        list.before_merge = @intCast(held.len);
         for (held, 0..) |commit, i| {
             const place = list.places.getOrPutAssumeCapacity(commit.sha);
             if (!place.found_existing) place.value_ptr.* = @intCast(i);
+            if (commit.merge and i < list.before_merge) list.before_merge = @intCast(i);
         }
     }
 
     /// Holds no commits, and keeps the memory of the places for the next ones.
     pub fn clear(list: *CommitList) void {
         list.places.clearRetainingCapacity();
+        list.before_merge = 0;
         list.commits.clear();
     }
 
@@ -54,10 +60,16 @@ pub const CommitList = struct {
         return list.get().?[place];
     }
 
-    /// Whether the places are those of the commits: each sha the list holds, at the first place it
-    /// holds it, and no other.
+    /// Whether what the list keeps is of its commits: the place of each sha it holds, the first it
+    /// holds it at, and no other; and how many come before the first merge.
     pub fn agrees(list: *const CommitList) bool {
         const commits = list.get() orelse &.{};
+        var before_merge = commits.len;
+        for (commits, 0..) |commit, i| if (commit.merge) {
+            before_merge = i;
+            break;
+        };
+        if (list.before_merge != before_merge) return false;
         var firsts: usize = 0;
         for (commits, 0..) |commit, i| {
             const place = list.placeOf(commit.sha) orelse return false;
@@ -92,6 +104,49 @@ test "a list finds each commit by its sha, at the first place it holds it" {
     try std.testing.expect(list.agrees());
     try std.testing.expectEqual(null, list.get());
     try std.testing.expectEqual(null, list.of("b"));
+}
+
+fn merge(sha: []const u8) t.CommitInfo {
+    var commit = named(sha);
+    commit.merge = true;
+    return commit;
+}
+
+test "a list counts its commits before the first merge" {
+    const gpa = std.testing.allocator;
+    var list: CommitList = .{};
+    defer list.deinit(gpa);
+    try std.testing.expectEqual(0, list.before_merge);
+    list.set(gpa, &.{ named("a"), named("b"), named("c") });
+    try std.testing.expectEqual(3, list.before_merge);
+    try std.testing.expect(list.agrees());
+    list.set(gpa, &.{ named("a"), merge("m"), named("b"), merge("n") });
+    try std.testing.expectEqual(1, list.before_merge);
+    try std.testing.expect(list.agrees());
+    list.set(gpa, &.{ merge("m"), named("a") });
+    try std.testing.expectEqual(0, list.before_merge);
+    // Set from what it holds: the count is that of the copy.
+    list.set(gpa, list.get().?[1..]);
+    try std.testing.expectEqual(1, list.before_merge);
+    try std.testing.expect(list.agrees());
+    list.set(gpa, &.{});
+    try std.testing.expectEqual(0, list.before_merge);
+    list.set(gpa, &.{named("a")});
+    list.clear();
+    try std.testing.expectEqual(0, list.before_merge);
+    try std.testing.expect(list.agrees());
+}
+
+test "a count before the first merge that differs from the commits doesn't agree" {
+    const gpa = std.testing.allocator;
+    var list: CommitList = .{};
+    defer list.deinit(gpa);
+    list.set(gpa, &.{ named("a"), merge("m") });
+    list.before_merge = 2;
+    try std.testing.expect(!list.agrees());
+    list.clear();
+    list.before_merge = 1;
+    try std.testing.expect(!list.agrees());
 }
 
 test "places that differ from the commits don't agree" {

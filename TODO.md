@@ -86,10 +86,10 @@ below them.
   runtime adds 0.1 to 2 µs around the hooks (`cd uim; zig build bench`). The changes view lists
   every changed file with no window: 1.8 ms in a release build and 31 ms in Debug for 100 000
   files, the C conversion not included. The history's model carries the sha of every commit of
-  the comparison (`Compare.ahead`, `Compare.behind`): 0.37 ms in a release build and 1.2 ms in
-  Debug with 50 000 behind. What is left of the history is a scan to the newest merge
-  (`rewritableCount`), each event, through every commit loaded where none is a merge, and the
-  check of a tag's name against the tags of every commit loaded (`forms.hasTag`). The conditions
+  the comparison (`Compare.ahead`, `Compare.behind`): 0.09 ms in a release build and 0.6 ms in
+  Debug with 50 000 behind; the history alone takes 4 µs and 0.1 ms however many commits are
+  loaded. What is left of the history is the check of a tag's name against the tags of every
+  commit loaded (`forms.hasTag`). The conditions
   of a commit's menu look its sha up in the live state's `KnownCommits` one commit at a time.
 
 ### Open questions
@@ -516,6 +516,11 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again.
+- [ ] **The check by type has a branch quota the app core is at the edge of** (open).
+  `uim.layers` walks the types at compile time with a quota of 1 000 000 backwards branches, and
+  the list of types it has seen is searched for each type: a public function of a new type in
+  the app core, such as a `CommitList.beforeMerge`, makes `test/layers_test.zig` exceed it, so
+  `CommitList.before_merge` is a field the app core reads.
 - [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
   nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
   working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
