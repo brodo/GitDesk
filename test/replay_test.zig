@@ -84,7 +84,11 @@ const Shell = struct {
     }
 };
 
-/// The settings of the sandbox as a shell passes them to `gd_create`.
+/// What the recording shell can do: two of the cases, so a replay that made its app core without
+/// them would offer other actions, and its checks would differ.
+const can = [_]h.gd_ShellCan{ h.GD_ShellCan_installCLI, h.GD_ShellCan_chooseProgram };
+
+/// The settings of the sandbox as a shell passes them to `gd_create`, with what it can do.
 fn settingsOf(s: *Sandbox) !h.gd_settings {
     const a = s.arena();
     const given = s.git_environment;
@@ -99,6 +103,8 @@ fn settingsOf(s: *Sandbox) !h.gd_settings {
         .stateDir = try a.dupeSentinel(u8, s.state_dir, 0),
         .git = try a.dupeSentinel(u8, s.git_program, 0),
         .gitEnvironment = environment,
+        .can = &can,
+        .can_len = can.len,
     };
 }
 
@@ -166,8 +172,12 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expectEqualStrings(s.state_dir, settings.stateDir);
     try expectEqualStrings(s.git_program, settings.git);
     try expect(uim.typed.eql(s.git_environment, settings.gitEnvironment));
+    const ShellCan = @import("gitdesk_machine").types.ShellCan;
+    try std.testing.expectEqualSlices(ShellCan, &.{ .installCLI, .chooseProgram }, settings.can);
     const replay = try replay_tool.Replay.run(gpa, &reader);
     defer replay.destroy();
+    // The app core of the replay can do what the recording shell could, and offers what it offered.
+    try expect(replay.app.can.contains(.chooseProgram) and !replay.app.can.contains(.notify));
 
     // Every message replayed, every check holding, the stale one refused again, and nothing broke.
     try expectEqual(std.mem.count(u8, text, "\n") - 1, replay.messages);
@@ -195,6 +205,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     defer out.deinit();
     try replay.report(&out.writer);
     try expect(std.mem.find(u8, out.written(), "recorded with: state ") != null);
+    try expect(std.mem.find(u8, out.written(), "\nthe shell could: installCLI chooseProgram\n") != null);
     try expect(std.mem.find(u8, out.written(), "1 refused\n") != null);
     try expect(std.mem.find(u8, out.written(), "differs") == null);
     try expect(std.mem.find(u8, out.written(), "\nviews: ChangesView\n") != null);

@@ -283,7 +283,27 @@ pub const CoreSettings = struct {
     git: []const u8,
     /// What git and the programs it starts run with.
     gitEnvironment: GitEnvironment,
+    /// What the shell can do of what a shell may lack. A case it doesn't name is one it can't, and
+    /// the core offers no action that needs it; a case named twice is named once
+    /// (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+    can: []const ShellCan = &.{},
 };
+
+/// Something a shell may lack, which an effect of the shell's needs: a case of `CoreSettings.can`.
+/// Opening a web page or a file, git's config among them, is no case: every shell can.
+pub const ShellCan = enum {
+    /// `Updates.Check`: a feed of GitDesk's releases to check for a newer one against.
+    checkForUpdates,
+    /// `CLI.Install`: a command-line tool to install.
+    installCLI,
+    /// `Notifications.RequestPermission`: the system's notifications.
+    notify,
+    /// The `chooser` of `External.Open`: a chooser of the program a folder opens with.
+    chooseProgram,
+};
+
+/// Whether the shell can, for each case of `ShellCan`: what the live state says of them.
+pub const ShellCans = std.enums.EnumFieldStruct(ShellCan, bool, false);
 
 /// The variables git and the programs it starts get, each from a variable of
 /// the shell's environment. A field that is null leaves its variable out. A
@@ -704,6 +724,8 @@ pub const App = struct {
     hasRepositories: bool,
     /// A working tree is open: the current repository's, or a worktree of it.
     repositoryOpen: bool = false,
+    /// What the shell can do, as the settings the app core was created with say (ADR 0175).
+    can: ShellCans = .{},
 };
 
 /// The folder of a working tree: the request of a run of `Folder.Watch`, which watches it
@@ -1673,6 +1695,36 @@ pub const FormDialogModel = struct {
     /// read-only. Null for a dialog without them
     /// (docs/adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md).
     identityEditable: ?bool = null,
+    /// The sections of the app's settings, in their order; null for another dialog. A section of
+    /// what the shell can't do is not among them
+    /// (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+    sections: ?[]const SettingsSection = null,
+};
+
+/// A section of the app's settings, with its title.
+pub const SettingsSection = enum {
+    /// The identity of git's global config, and the button that opens the file.
+    git,
+    /// The button that asks the system to show notifications, while the shell can notify.
+    notifications,
+    /// The confirmations, and what a branch switch does with the changes.
+    prompts,
+
+    pub fn text(section: SettingsSection) []const u8 {
+        return switch (section) {
+            .git => "Git",
+            .notifications => "Notifications",
+            .prompts => "Prompts",
+        };
+    }
+};
+
+/// The view model of `AboutDialog`. Its title and the core's version are texts of the machine.
+pub const AboutModel = struct {
+    notice: ?Notice = null,
+    /// The words of the button that checks for updates, "Check for Updates"; null while the shell
+    /// can't check (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+    checkForUpdates: ?[]const u8 = null,
 };
 
 /// The view model of a dialog that picks a branch: to merge into the current

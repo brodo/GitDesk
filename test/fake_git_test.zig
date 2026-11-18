@@ -32,7 +32,7 @@ const Fake = struct {
         const gpa = std.testing.allocator;
         const f = try gpa.create(Fake);
         errdefer gpa.destroy(f);
-        f.app = gitdesk_app.App.create(gpa);
+        f.app = gitdesk_app.App.create(gpa, .every);
         errdefer f.app.destroy();
         f.world = try .init(gpa, f.app);
         errdefer f.world.deinit();

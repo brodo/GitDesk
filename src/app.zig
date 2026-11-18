@@ -168,6 +168,10 @@ pub const FetchedRemote = struct {
 
 pub const App = struct {
     gpa: Allocator,
+    /// What the shell can do, as the settings the app core was created with say. It doesn't change
+    /// while the app core lives
+    /// (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+    can: std.EnumSet(t.ShellCan),
 
     welcome_completed: bool = false,
     /// The paths of the repositories GitDesk knows.
@@ -244,9 +248,27 @@ pub const App = struct {
     /// (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
     touched: std.EnumArray(M.Form, Touched) = .initFill(.empty),
 
-    pub fn create(gpa: Allocator) *App {
+    /// What the app core is created with: what it uses of the settings a shell creates the core
+    /// with. The core's project hands it to `create`, made from those settings by `of`, and so does
+    /// a replay from the settings of a log's first line
+    /// (docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md).
+    pub const Given = struct {
+        /// What the shell can do (ADR 0175).
+        can: std.EnumSet(t.ShellCan),
+
+        /// What the app core uses of `settings`. It keeps nothing of them that it doesn't copy.
+        pub fn of(settings: t.CoreSettings) Given {
+            return .{ .can = .initMany(settings.can) };
+        }
+
+        /// A shell that can do every case: the one the simulation explores, so it reaches every
+        /// action, and the one of the tests that don't look at what a shell can do.
+        pub const every: Given = .{ .can = .full };
+    };
+
+    pub fn create(gpa: Allocator, given: Given) *App {
         const app = must(gpa.create(App));
-        app.* = .{ .gpa = gpa, .forms = .init(gpa) };
+        app.* = .{ .gpa = gpa, .can = given.can, .forms = .init(gpa) };
         app.forms.open(.CommitMessageForm);
         return app;
     }
@@ -640,6 +662,7 @@ pub const App = struct {
                 .welcomeCompleted = app.welcome_completed,
                 .hasRepositories = app.repositoryList().len != 0,
                 .repositoryOpen = app.workTree() != null,
+                .can = shellCans(app.can),
             },
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
@@ -1188,6 +1211,23 @@ fn isCheckout(op: M.Operation) bool {
 
 pub fn eql(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
+}
+
+/// Whether the shell can, case by case, as the live state says it.
+fn shellCans(can: std.EnumSet(t.ShellCan)) t.ShellCans {
+    var cans: t.ShellCans = .{};
+    inline for (comptime std.enums.values(t.ShellCan)) |case| @field(cans, @tagName(case)) = can.contains(case);
+    return cans;
+}
+
+test "a shell that names a case can, and one that names none can't" {
+    const twice: []const t.ShellCan = &.{ .notify, .notify };
+    const named = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{}, .can = twice });
+    const cans = shellCans(named.can);
+    try std.testing.expect(cans.notify);
+    try std.testing.expect(!cans.checkForUpdates and !cans.installCLI and !cans.chooseProgram);
+    const none = App.Given.of(.{ .stateDir = "/s", .git = "/g", .gitEnvironment = .{} });
+    try std.testing.expectEqual(0, none.can.count());
 }
 
 test {

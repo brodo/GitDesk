@@ -53,7 +53,8 @@ pub const Core = struct {
     pub fn create(gpa: Allocator) !*Core {
         const core = try gpa.create(Core);
         errdefer gpa.destroy(core);
-        const app = App.create(gpa);
+        // A shell that can do every case, so every action is explored (ADR 0175).
+        const app = App.create(gpa, .every);
         errdefer app.destroy();
         core.* = .{ .gpa = gpa, .app = app, .git = try .init(gpa, app), .runtime = undefined, .world = .of(core) };
         core.runtime = Rt.create(gpa, .of(app));

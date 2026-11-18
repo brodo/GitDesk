@@ -548,6 +548,61 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expectEqualStrings("Discard All Changes", asked.title);
 }
 
+/// A session whose shell can do `can` and nothing else of what a shell may lack.
+fn startCan(can: []const t.ShellCan) !*Journey {
+    return Journey.start(.{ .given = .{ .can = .initMany(can) } });
+}
+
+test "checking for updates is offered, and the about dialog has a line about them, while the shell can" {
+    for ([_]bool{ false, true }) |can| {
+        const j = try startCan(if (can) &.{.checkForUpdates} else &.{});
+        defer j.destroy();
+        j.send(.@"app.about.open", {});
+        try j.expectStack(&.{ .ChangesView, .AboutDialog });
+        try expectEqual(can, try j.can(.@"about.checkForUpdates"));
+        try expectEqual(null, try j.withheld(.@"about.checkForUpdates")); // absent, not withheld
+        const line = (try j.shown()).top().view_model.AboutDialog.checkForUpdates;
+        if (can) try expectEqualStrings("Check for Updates", line.?) else try expectEqual(null, line);
+    }
+}
+
+test "installing the command-line tool is offered while the shell can" {
+    for ([_]bool{ false, true }) |can| {
+        const j = try startCan(if (can) &.{.installCLI} else &.{});
+        defer j.destroy();
+        try expectEqual(can, try j.can(.@"app.cli.install"));
+        try expectEqual(null, try j.withheld(.@"app.cli.install"));
+    }
+}
+
+test "the settings have a section of notifications, and ask for their permission, while the shell can notify" {
+    for ([_]bool{ false, true }) |can| {
+        const j = try startCan(if (can) &.{.notify} else &.{});
+        defer j.destroy();
+        j.send(.@"app.settings.open", {});
+        try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
+        try expectEqual(can, try j.can(.@"notifications.grantPermission"));
+        try expectEqual(null, try j.withheld(.@"notifications.grantPermission"));
+        const sections = (try j.shown()).top().view_model.AppSettingsDialog.sections.?;
+        const all: []const t.SettingsSection = &.{ .git, .notifications, .prompts };
+        try std.testing.expectEqualSlices(t.SettingsSection, if (can) all else &.{ .git, .prompts }, sections);
+    }
+    try expectEqualStrings("Notifications", t.SettingsSection.notifications.text());
+}
+
+test "a folder is opened with a program the user chooses while the shell has a chooser" {
+    for ([_]bool{ false, true }) |can| {
+        const j = try startCan(if (can) &.{.chooseProgram} else &.{});
+        defer j.destroy();
+        try expectEqual(can, try j.can(.@"repository.openWith"));
+        try expectEqual(null, try j.withheld(.@"repository.openWith"));
+        // The menu of a repository offers it as the main view does.
+        j.send(.@"repositoryList.toggle", {});
+        j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
+        try expectEqual(can, try j.can(.@"repository.openWith"));
+    }
+}
+
 /// The request of the last action, which opens something outside GitDesk.
 fn opened(j: *Journey) !t.OpenRequest {
     const request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
@@ -631,9 +686,10 @@ test "a shell fails an effect of the platform with an error, and the core words 
         "Couldn't open /r/demo/notes.txt: the system didn't do it. The application can't be opened.",
     );
 
+    // A shell that named the chooser and fails it.
     j.send(.@"repository.openWith", {});
     try j.fail(.@"Op.OpenExternal", .{ .name = .@"Shell.Unsupported" });
-    const unsupported = "Couldn't open /r/demo with another program: GitDesk can't do this here.";
+    const unsupported = "Couldn't open /r/demo with another program: this version of GitDesk can't do it.";
     try expectFailure(j, .@"Shell.Unsupported", unsupported);
 
     j.send(.@"repository.copyPath", {});
@@ -642,7 +698,7 @@ test "a shell fails an effect of the platform with an error, and the core words 
 
     j.send(.@"repository.copyName", {});
     try j.fail(.@"Op.CopyToClipboard", .{ .name = .@"Shell.Unsupported", .cause = "No pasteboard." });
-    const no_pasteboard = "Couldn't copy to the clipboard: GitDesk can't do this here. No pasteboard.";
+    const no_pasteboard = "Couldn't copy to the clipboard: this version of GitDesk can't do it. No pasteboard.";
     try expectFailure(j, .@"Shell.Unsupported", no_pasteboard);
 
     j.send(.@"repository.openInEditor", {});
@@ -667,7 +723,7 @@ test "a command of git the shell doesn't run reads the status after it, and is n
     );
     const shown = (try j.shown()).@"error".?;
     try expectEqual(.@"Shell.Unsupported", shown.name);
-    try expectEqualStrings("Couldn't do this: GitDesk can't do this here.", shown.cause);
+    try expectEqualStrings("Couldn't do this: this version of GitDesk can't do it.", shown.cause);
     try j.expectStack(&.{ .ChangesView, .MergeDialog, .ErrorDialog });
 }
 

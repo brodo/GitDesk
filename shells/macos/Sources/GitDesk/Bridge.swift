@@ -136,6 +136,9 @@ final class Core {
     /// - git is the first executable `git` in a folder of the shell's `PATH`, else `/usr/bin/git`.
     /// - git runs with the shell's `PATH`, `HOME`, `USER`, `TMPDIR`, `SSH_AUTH_SOCK` and
     ///   `XDG_CONFIG_HOME`, each left out if the shell has none.
+    /// - The shell names no case of `gd_ShellCan`: it checks for no updates, installs no
+    ///   command-line tool, shows no notifications and has no chooser of a program, and the core
+    ///   offers none of them.
     private static func create(_ environment: [String: String]) -> OpaquePointer? {
         guard let stateDir = environment["GITDESK_STATE_DIR"] ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
@@ -151,7 +154,8 @@ final class Core {
             (git.has_sshAgentSocket, git.sshAgentSocket) = variable("SSH_AUTH_SOCK")
             (git.has_xdgConfigHome, git.xdgConfigHome) = variable("XDG_CONFIG_HOME")
             var settings = gd_settings(
-                stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])), gitEnvironment: git)
+                stateDir: text(stateDir), git: text(program(searchPath: environment["PATH"])), gitEnvironment: git,
+                can: nil, can_len: 0)
             return gd_create(&settings)
         }
     }

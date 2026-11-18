@@ -4,8 +4,9 @@
 //! `zig-out/lib/libgitdesk.a`, with its header `zig-out/include/gitdesk.h`.
 //!
 //! A shell creates it with `gd_settings`: the folder of the app's state,
-//! the git program and what git runs with. The core reads nothing of the
-//! process it runs in.
+//! the git program and what git runs with, which the executors are created
+//! with, and what the shell can do, which the app core is created with. The
+//! core reads nothing of the process it runs in.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -46,7 +47,7 @@ pub const Project = struct {
         });
         project.* = .{
             .gpa = gpa,
-            .app_core = gitdesk_app.App.create(gpa),
+            .app_core = gitdesk_app.App.create(gpa, .of(settings)),
             .executors = executors,
             .source_routes = .{
                 Host.sourceRoute(.@"Fetch.Due", uim.host.every),

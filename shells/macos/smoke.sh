@@ -27,7 +27,8 @@
 # the cherry-pick dialog offers, reordering commits and leaving it, and amend mode entered and
 # left; then a
 # session with the menu bar's shortcuts,
-# the settings, the about dialog with the toolbar under it following a branch git switches to, the
+# the settings, the about dialog without a button that checks for updates, with the toolbar under
+# it following a branch git switches to, the
 # repository settings, a merge that stops on a conflict with
 # its dialog and banner, a side taken and undone from the row of the file resolved, giving it up,
 # undoing a commit, the menu of a file, the diff settings, a
@@ -759,7 +760,9 @@ snapshot $tmp/9-settings
 click dialog.cancel
 gone dialog.title
 send app.about.open
-wait about.check
+expect dialog.title About GitDesk
+# The shell can't check for updates: the dialog has no button for it.
+gone about.check
 # The toolbar under the dialog follows the repository: a branch git switches to while the dialog
 # is open shows in it, and so does the one it switches back to.
 run git -C $tmp/repo checkout -q -b aside
@@ -767,9 +770,9 @@ expect toolbar.branch aside
 snapshot $tmp/9-toolbar-under-dialog.png
 run git -C $tmp/repo checkout -q main && git -C $tmp/repo branch -q -D aside
 expect toolbar.branch main
-wait about.check
+expect dialog.title About GitDesk
 click dialog.cancel
-gone about.check
+gone dialog.title
 # Without a remote, the remote's button asks for one, and has no menu.
 help tab.history Show the history
 help toolbar.remote Add the URL of a remote

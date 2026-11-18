@@ -595,18 +595,23 @@ final class ErrorSheet: DialogFrame {
     }
 }
 
-/// `AboutDialog`: the version of the core, and checking for updates.
+/// `AboutDialog`: the version of the core, and the button that checks for updates where the model
+/// words it, which it does while the shell can check.
 final class AboutSheet: DialogFrame {
     private let check: ActionButton
 
     init(core: Core) {
-        check = ActionButton(GD_TEXT_check_for_updates, identifier: "about.check") {
+        check = ActionButton("", identifier: "about.check") {
             core.send(gd_send_about_checkForUpdates)
         }
         super.init(core: core, body: [], buttons: [check], cancelTitle: "Close")
     }
 
     override func render(_ shown: Shown) {
+        let model = gd_model_AboutDialog(shown.top)?.pointee
+        let words = model.flatMap { optional($0.has_checkForUpdates, $0.checkForUpdates) }
+        check.isHidden = words == nil
+        check.title = words ?? ""
         check.isEnabled = shown.can(GD_ACTION_about_checkForUpdates)
         show(shown, title: GD_TEXT_about_title, message: GD_TEXT_about_version, notice: nil, primary: nil,
              canSubmit: false)

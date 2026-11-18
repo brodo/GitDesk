@@ -164,13 +164,10 @@ pub const about_title = "About GitDesk";
 pub const about_version = "Version 0.1";
 pub const check_for_updates = "Check for Updates";
 
-// The settings, and the titles of their sections: the identity of git's global config, and the
-// confirmations with what a branch switch does with the changes, the boxes under a heading of
-// their own.
+// The settings, whose sections are titled by `SettingsSection.text`: the button of notifications,
+// the one that opens git's global config, and the heading of the confirmations' boxes.
 pub const grant_permission = "Grant permission";
 pub const edit_git_config = "Edit your global Git config file";
-pub const settings_git = "Git";
-pub const settings_prompts = "Prompts";
 pub const show_confirmation_before = "Show a confirmation dialog before";
 
 // The menu of a changed file. The item that ignores its extension is the view model's.

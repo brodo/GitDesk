@@ -723,7 +723,7 @@ test "the fake and git agree on random sequences of effects, but where a differe
         try env.put("GIT_AUTHOR_DATE", "1794920580 +0100");
         try env.put("GIT_COMMITTER_DATE", "1794920580 +0100");
     }
-    const app = gitdesk_app.App.create(std.testing.allocator);
+    const app = gitdesk_app.App.create(std.testing.allocator, .every);
     defer app.destroy();
 
     var prng: std.Random.DefaultPrng = .init(seed);

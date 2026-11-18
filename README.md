@@ -300,6 +300,11 @@ folder of the app's state and the git program, both absolute paths, and in `gitE
 what git runs with, field by field: the search path, the home folder and the others, each from
 a variable of the shell's environment (docs/architecture.md, section 6, has the table). The
 core reads nothing of the process itself, and git gets only those variables and the ones
-GitDesk sets. The macOS shell names the folder `GITDESK_STATE_DIR` names, if it is set, else
+GitDesk sets. In `can` a shell names what it can do of what a shell may lack, cases of
+`gd_ShellCan`: checking for updates, installing the command-line tool, the system's
+notifications and a chooser of the program a folder opens with. The core offers no action that
+needs a case the shell doesn't name
+([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)),
+and the macOS shell names none. It names the folder `GITDESK_STATE_DIR` names, if it is set, else
 `~/Library/Application Support/GitDesk`, and the first `git` on its `PATH`, else
 `/usr/bin/git`. The callbacks come with `gd_start`; a message sent before it is dropped.

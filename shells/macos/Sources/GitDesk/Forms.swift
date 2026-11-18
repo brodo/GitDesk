@@ -349,10 +349,11 @@ enum FormFields {
                        has: \.has_committingHiddenChanges, value: \.committingHiddenChanges,
                        edit: gd_edit_AppSettingsDialog_committingHiddenChanges),
             ]
-            // Two sections with the core's titles: Git, and Prompts with the confirmations under a
-            // heading of their own and what a branch switch does.
+            // Two sections of the model's, with the core's titles: Git, and Prompts with the
+            // confirmations under a heading of their own and what a branch switch does. The shell
+            // can't notify, so the model has no section of notifications.
             return [
-                heading(GD_TEXT_settings_git, identifier: "section:git"),
+                heading(text(gd_SettingsSection_text(GD_SettingsSection_git)), identifier: "section:git"),
                 group([
                     f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,
                            edit: gd_edit_AppSettingsDialog_name),
@@ -362,7 +363,7 @@ enum FormFields {
                            action: GD_ACTION_git_config_edit) { core.send(gd_send_git_config_edit) },
                 ], spacing: 12),
                 divider(),
-                heading(GD_TEXT_settings_prompts, identifier: "section:prompts"),
+                heading(text(gd_SettingsSection_text(GD_SettingsSection_prompts)), identifier: "section:prompts"),
                 group([heading(GD_TEXT_show_confirmation_before, identifier: "section:confirmations", small: true)]
                     + prompts),
                 f.choice("branchSwitchBehavior", GD_AppSettingsDialog_branchSwitchBehavior,

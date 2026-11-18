@@ -138,7 +138,7 @@ const Core = struct {
         const gpa = std.testing.allocator;
         const c = try gpa.create(Core);
         errdefer gpa.destroy(c);
-        const app = App.create(gpa);
+        const app = App.create(gpa, .every);
         errdefer app.destroy();
         c.* = .{
             .s = s,

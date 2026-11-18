@@ -5,8 +5,8 @@ below them.
 
 ## GitDesk app core
 
-- [ ] **Model what the views still show nothing of.** The About dialog has a view model
-  with a `notice` only, and `Op.CheckForUpdates` returns nothing.
+- [ ] **Model what the views still show nothing of.** The About dialog's model words its
+  button that checks for updates and nothing else, and `Op.CheckForUpdates` returns nothing.
 - [ ] **What the worded times leave out**
   ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)):
   - the date of a fetch seven days old or more is in UTC, the only zone a file's time has
@@ -345,13 +345,13 @@ below them.
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 54, and
-  of its 144 actions a control sends 126. Nothing sends:
+  of its 144 actions a control sends 126, `about.checkForUpdates` among them, whose button shows
+  only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
+  nor:
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the
     menu's items (copying, expanding the whole file), and the rows of a diff can't be selected
-  - `repository.openWith`: it needs the `chooser` of `External.Open`, which the shell fails
-    (ADR 0175, not built)
   - `repository.alias.create`: only `RepositoryContextMenu` has it, which is not drawn.
     Decided, not built: items of the Repository menu that edit and remove the alias
     ([ADR 0172](docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md))
@@ -360,14 +360,23 @@ below them.
     an item of the Help menu. The shell fails the request as `Shell.Unsupported`. Decided, not
     built: the settings say where the help is, and the core turns a topic into a place
     ([ADR 0176](docs/adr/0176-the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md))
-  - `app.cli.install` and `notifications.grantPermission`, whose effects the shell fails as
-    `Shell.Unsupported`. Decided, not built: a shell says what it can do, and the core offers
-    nothing it can't
-    ([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md))
   - `reorder.drag`: the model of `ReorderMode` is a `ViewModel` and holds no commits to drag
+- [ ] **What the macOS shell can't do, so the core doesn't offer it.** The shell names no case
+  of `can`
+  ([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
+  Each case needs its effect run, and then its name in the settings of `Bridge.swift`:
+  - `checkForUpdates`, for `about.checkForUpdates`: a feed of GitDesk's releases and a signed
+    release to check against, and `Updates.Check` run on them. The About dialog draws its button
+    where the model words it; `Op.CheckForUpdates` returns nothing to say what was found
+  - `installCLI`, for `app.cli.install`: a command-line tool of GitDesk's, which doesn't exist,
+    and `CLI.Install` to put it on the user's search path; nothing in the menu bar sends it
+  - `notify`, for `notifications.grantPermission`: `Notifications.RequestPermission` run with
+    the system's notifications, and the section of notifications drawn in the settings, from
+    `FormDialogModel.sections`; the settings sheet draws its two sections without reading them.
+    GitDesk shows no notification yet
+  - `chooseProgram`, for `repository.openWith`: the `chooser` of `External.Open`, a panel to
+    pick the program a folder opens with, and an item that sends it
 - [ ] **Drawn, and something is dropped.**
-  - `about.checkForUpdates` is offered and always ends in `ErrorDialog`: the shell fails
-    `Updates.Check` (ADR 0175, not built)
   - a notice is not shown by the menus, the popovers, `WelcomeConfigureGit`,
     `NoRepositoriesView`, `StartErrorView`, `ErrorDialog` and `AboutDialog`
   - `BranchItem.isDefault` and `published` are not shown in the list of branches: a menu item

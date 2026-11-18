@@ -83,10 +83,10 @@ pub const Replay = struct {
         line: []const u8,
     };
 
-    /// The app core of the session: made from its settings, of which
-    /// GitDesk's takes none.
-    fn appOf(gpa: Allocator, _: M.Settings) *App {
-        return App.create(gpa);
+    /// The app core of the session: made from its settings, as the core's
+    /// project makes it, so it can do what the recording shell could.
+    fn appOf(gpa: Allocator, settings: M.Settings) *App {
+        return App.create(gpa, .of(settings));
     }
 
     /// Replays the log `reader` reads once through, on a fresh runtime on a
@@ -156,6 +156,10 @@ pub const Replay = struct {
     /// Writes where the replay ended.
     pub fn report(replay: *Replay, w: *std.Io.Writer) std.Io.Writer.Error!void {
         try w.print("recorded with: state {s}, git {s}\n", .{ replay.settings.stateDir, replay.settings.git });
+        try w.writeAll("the shell could:");
+        if (replay.settings.can.len == 0) try w.writeAll(" none of what a shell may lack");
+        for (replay.settings.can) |case| try w.print(" {t}", .{case});
+        try w.writeAll("\n");
         try w.print("replayed {d} messages, {d} refused\n", .{ replay.messages, replay.refused });
         if (replay.first_refused) |r| {
             try w.print("first refused: message {d}, {t}", .{ r.index, r.rejected.reason });

@@ -127,6 +127,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{ .state(.@"repo.hasRemote"), .state(.@"repo.remoteStatus") } },
         .{ .name = .repositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
         .{ .name = .statusUnread, .reads = &.{.state(.@"repo.statusUnread")} },
+        // What the shell can do, as the settings it created the core with say
+        // (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+        .{ .name = .shellChecksForUpdates, .reads = &.{.state(.@"app.can.checkForUpdates")} },
+        .{ .name = .shellInstallsCLI, .reads = &.{.state(.@"app.can.installCLI")} },
+        .{ .name = .shellNotifies, .reads = &.{.state(.@"app.can.notify")} },
+        .{ .name = .shellChoosesProgram, .reads = &.{.state(.@"app.can.chooseProgram")} },
     },
     .holds = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
@@ -159,7 +165,7 @@ pub const machine: uim.Machine = .{
     .global = &.{
         .{ .name = .@"app.settings.open", .do = .to(.AppSettingsDialog) },
         .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
-        .{ .name = .@"app.cli.install", .do = .to(.@"Op.InstallCLI") },
+        .{ .name = .@"app.cli.install", .do = .to(.@"Op.InstallCLI"), .when = .shellInstallsCLI },
         .{ .name = .@"app.quit", .do = .quit },
         // The app became active again: the working tree may have changed behind its back.
         .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus") },
@@ -214,7 +220,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"repository.openInEditor", .do = .to(.@"Op.OpenExternal") },
         .{ .name = .@"repository.showInFinder", .do = .to(.@"Op.OpenExternal") },
         .{ .name = .@"repository.openInTerminal", .do = .to(.@"Op.OpenExternal") },
-        .{ .name = .@"repository.openWith", .do = .to(.@"Op.OpenExternal") },
+        .{ .name = .@"repository.openWith", .do = .to(.@"Op.OpenExternal"), .when = .shellChoosesProgram },
         .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
@@ -920,7 +926,11 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SaveAppSettings"), .valid_form = true },
                 .{ .name = .@"dialog.cancel", .do = .back },
-                .{ .name = .@"notifications.grantPermission", .do = .to(.@"Op.RequestNotificationPermission") },
+                .{
+                    .name = .@"notifications.grantPermission",
+                    .do = .to(.@"Op.RequestNotificationPermission"),
+                    .when = .shellNotifies,
+                },
                 .{ .name = .@"git.config.edit", .do = .to(.@"Op.OpenExternal"), .then = .stay },
             },
         },
@@ -928,9 +938,13 @@ pub const machine: uim.Machine = .{
         .{
             .name = .AboutDialog,
             .kind = .dialog,
-            .view_model = t.ViewModel,
+            .view_model = t.AboutModel,
             .actions = &.{
-                .{ .name = .@"about.checkForUpdates", .do = .to(.@"Op.CheckForUpdates") },
+                .{
+                    .name = .@"about.checkForUpdates",
+                    .do = .to(.@"Op.CheckForUpdates"),
+                    .when = .shellChecksForUpdates,
+                },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -2258,6 +2272,25 @@ pub const conditions = struct {
 
     pub fn statusUnread(unread: bool) bool {
         return unread;
+    }
+
+    // What the shell can do (ADR 0175). An action whose effect needs a case the shell can't is
+    // absent, with no reason: it is not withheld, and no model shows it.
+
+    pub fn shellChecksForUpdates(can: bool) bool {
+        return can;
+    }
+
+    pub fn shellInstallsCLI(can: bool) bool {
+        return can;
+    }
+
+    pub fn shellNotifies(can: bool) bool {
+        return can;
+    }
+
+    pub fn shellChoosesProgram(can: bool) bool {
+        return can;
     }
 };
 

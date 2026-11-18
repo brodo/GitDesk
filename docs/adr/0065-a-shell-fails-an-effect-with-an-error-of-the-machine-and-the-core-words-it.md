@@ -9,7 +9,10 @@ only draws views and reports what the user does, and nothing of git failed.
 
 - **GitDesk's machine names what a platform can fail with,** among its errors, each without
   data:
-  - `Shell.Unsupported`: the shell doesn't run this effect;
+  - `Shell.Unsupported`: the shell doesn't run this effect, one it said it can and fails, or
+    one that needs nothing a shell may lack. An action whose effect needs what the shell
+    didn't say it can is not offered
+    ([ADR 0175](0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md));
   - `Path.Missing`: what the effect is to open or show is not there;
   - `Shell.Refused`: the platform was asked and didn't do it.
 - **A shell passes the error's id** to `gd_fail`

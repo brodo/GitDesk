@@ -192,6 +192,12 @@ pub fn formDialog(
             };
             break :free .{ .title = title, .primary = primary, .branches = free.items };
         },
+        // A shell that can't notify has no section of notifications (ADR 0175).
+        .AppSettingsDialog => .{
+            .title = title,
+            .primary = primary,
+            .sections = if (app.can.contains(.notify)) &.{ .git, .notifications, .prompts } else &.{ .git, .prompts },
+        },
         else => .{ .title = title, .primary = primary },
     };
 }

@@ -984,7 +984,9 @@ pub fn byPlatform(err: M.Error) bool {
 /// platform said, if `said` is not empty. The text is allocated in `a`.
 pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, said: []const u8) []const u8 {
     const why = switch (err) {
-        .@"Shell.Unsupported" => "GitDesk can't do this here.",
+        // The shell named the case and fails it, or the effect needs no case and this shell
+        // doesn't run it yet (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+        .@"Shell.Unsupported" => "this version of GitDesk can't do it.",
         .@"Path.Missing" => "it is not there any more.",
         .@"Shell.Refused" => "the system didn't do it.",
         else => unreachable,
@@ -1161,7 +1163,7 @@ test "a failure of the platform says what couldn't be done, why, and what the pl
     );
     const help: M.Request = .{ .@"External.Open" = .{ .help = .logs } };
     try expectEqualStrings(
-        "Couldn't open the help: GitDesk can't do this here.",
+        "Couldn't open the help: this version of GitDesk can't do it.",
         shellFailure(a, .@"Shell.Unsupported", help, ""),
     );
 }

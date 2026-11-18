@@ -44,6 +44,9 @@ pub const Options = struct {
     aliases: []const t.RepositoryAlias = &.{},
     /// The repositories the saved state says have another of their worktrees open.
     worktrees: []const t.RepositoryWorktree = &.{},
+    /// What the app core is created with: a shell that can do every case, unless a journey of what
+    /// a shell can do says otherwise (ADR 0175).
+    given: App.Given = .every,
 };
 
 /// A status snapshot without its version: `demo` with two changed files and two pushed commits.
@@ -98,7 +101,7 @@ pub const Journey = struct {
 
     /// A session that has loaded its state: in `ChangesView` of `demo`, unless `options` say otherwise.
     pub fn start(options: Options) !*Journey {
-        const j = try begin();
+        const j = try beginWith(options.given);
         errdefer j.destroy();
         try j.load(options);
         j.asked.clearRetainingCapacity();
@@ -107,9 +110,13 @@ pub const Journey = struct {
 
     /// A session whose first call, which loads the app's state, asks for its first step.
     pub fn begin() !*Journey {
+        return beginWith(.every);
+    }
+
+    fn beginWith(given: App.Given) !*Journey {
         const gpa = std.testing.allocator;
         const j = try gpa.create(Journey);
-        j.* = .{ .gpa = gpa, .arena = .init(gpa), .app = App.create(gpa), .rt = undefined };
+        j.* = .{ .gpa = gpa, .arena = .init(gpa), .app = App.create(gpa, given), .rt = undefined };
         j.rt = Rt.create(gpa, .of(j.app));
         j.ev = j.rt.start();
         j.collect();

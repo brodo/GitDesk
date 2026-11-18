@@ -839,10 +839,13 @@ section 7.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
 `BranchSwitchBehavior.text`), and opens with what the core keeps. Save writes the identity to
 git's global config and the settings to the core's saved state (`State.Settings`)
 ([ADR 0119](../adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
-Its sections are titled by texts of the machine: `GD_TEXT_settings_git` ("Git") over the name and
-the email, `GD_TEXT_settings_prompts` ("Prompts") over the boxes, which
-`GD_TEXT_show_confirmation_before` heads, and the branch switch. The other tabs hold nothing of the
-core yet.
+Its model lists its sections, `FormDialogModel.sections`, each titled by `SettingsSection.text`:
+"Git" over the name and the email, "Notifications" over *Grant permission*
+(`notifications.grantPermission`) where the shell can notify, and "Prompts" over the boxes, which
+`GD_TEXT_show_confirmation_before` heads, and the branch switch. A shell that can't notify has no
+section of notifications
+([ADR 0175](../adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)). The
+other tabs hold nothing of the core yet.
 - Advanced: Background updates: ☑ Show status icons in the repository list. Usage: ☑ Help GitHub
   Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager
 - Accessibility: ☑ Underline links, ☑ Show check marks in the diff
@@ -851,8 +854,10 @@ core yet.
 
 `WelcomeConfigureGit` (the onboarding on the first run: the name and email of the Git author, with
 *Finish* and *Quit*), `NoRepositoriesView` (blank slate: Create / Clone / Add buttons),
-`AboutDialog` (version, *Check for Updates*, release notes; the title, the version and the
-button are texts of the machine, and the version is the core's), `InstallCLIResultDialog`,
+`AboutDialog` (version, *Check for Updates*, release notes; the title and the version are texts
+of the machine, and the version is the core's; its model, `AboutModel`, words the button where
+the shell can check for updates, and has no line about them where it can't),
+`InstallCLIResultDialog`,
 `ErrorDialog` (title "Error", message, optional *Open in Terminal* / *Retry*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*, after a push or a publish the remote rejected; for a
 publish it offers to rename the branch too

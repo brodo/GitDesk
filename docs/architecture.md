@@ -163,6 +163,27 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
   - A request to open something names its target: a path, a help topic or the global git config.
     It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
   - An effect without an executor is the shell's: that is the host's rule.
+  - What a shell can do of what a shell may lack is `can` in `gd_settings`, a set of
+    `ShellCan`, and the core offers an action whose effect needs a case only while the shell
+    named it
+    ([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
+    The cases, each with its effect and the action a condition of the machine guards:
+
+    | Case              | Effect                            | Action                          | Condition               |
+    | ----------------- | --------------------------------- | ------------------------------- | ----------------------- |
+    | `checkForUpdates` | `Updates.Check`                   | `about.checkForUpdates`         | `shellChecksForUpdates` |
+    | `installCLI`      | `CLI.Install`                     | `app.cli.install`               | `shellInstallsCLI`      |
+    | `notify`          | `Notifications.RequestPermission` | `notifications.grantPermission` | `shellNotifies`         |
+    | `chooseProgram`   | `External.Open`, `chooser`        | `repository.openWith`           | `shellChoosesProgram`   |
+
+    Without `checkForUpdates` the about dialog's model, `AboutModel`, has no `checkForUpdates`,
+    the words of its button; without `notify` the settings' sections,
+    `FormDialogModel.sections`, have no `notifications`.
+
+    A case the settings don't name is one the shell can't: the action is absent, with no
+    reason, and no model shows it. Opening a web page or a file, git's config among them, is no
+    case: every shell can. The app core is created with what it uses of the settings,
+    `App.Given`, which `App.Given.of` makes from them (§6).
 - none
   - Operations: include or exclude a file, a hunk or lines, the filter of the changed files,
     commit options, merge strategy, entering or leaving amend mode, clearing a comparison
@@ -279,8 +300,9 @@ How an executor works:
   `step` fails the operation with the same error, and words the cause from the error, the
   effect and its request (`shellFailure` in `src/app/texts.zig`), with what the platform said
   after it:
-  - `Shell.Unsupported`, the shell doesn't run the effect: "Couldn't open /r/demo with another
-    program: GitDesk can't do this here."
+  - `Shell.Unsupported`, the shell doesn't run the effect, one of a case it named or one that
+    needs no case (§3): "Couldn't open /r/demo with another program: this version of GitDesk
+    can't do it."
   - `Path.Missing`, what the effect is to open or show is not there: "Couldn't show
     /r/demo/notes.txt: it is not there any more."
   - `Shell.Refused`, the platform was asked and didn't do it: "Couldn't copy to the clipboard:
@@ -550,7 +572,7 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/replay_test.zig`, through `tools/replay.zig`, the tool
     `zig build replay -- <log file>` runs on the log of a report. The log holds the outcome of
     every effect, so the replay runs none and needs no git and no state; it makes the app
-    core from the log's settings, of which GitDesk's takes none
+    core from the log's settings as the core does, so it can do what the recording shell could
     ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md),
     [ADR 0160](adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
     It replays the log once through, and hears from the library how each message ended
@@ -583,7 +605,10 @@ The simulator is the library's (`uim/src/sim.zig`). What it needs to know about 
 from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
 its repositories (`repository.zig`), its commands (`commands.zig`), what changes outside
 (`outside.zig`), the causes that last (`causes.zig`) and the world that holds them
-(`world.zig`). `zig build test` explores GitDesk with one
+(`world.zig`). Its app core is that of a shell that can do every case of `ShellCan`
+(`App.Given.every`), so every action is explored
+([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
+`zig build test` explores GitDesk with one
 seed in 4000 rounds of 80 messages (`test/simulation_test.zig`): each round replays a prefix,
 the steps that first reached a point, first made an action available that was never sent
 there, or first ended with values of what a condition reads that no message ended with, such
@@ -934,7 +959,12 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **C ABI.** GitDesk exports the library's functions under the prefix `gd`: `gd_create`,
   which takes a `gd_settings` (the machine's `CoreSettings`) and nothing else, `gd_start`,
   which takes the callbacks and before which every message is dropped, `gd_send`,
-  `gd_slice`, `gd_release_event` and so on. `zig build` writes the core as
+  `gd_slice`, `gd_release_event` and so on. The project's `create` (`src/core.zig`) creates the
+  executors with the paths and what git runs with, and the app core with `App.Given.of`, what it
+  uses of the settings: `can`, the set of `ShellCan`, which crosses as `const gd_ShellCan *can`
+  and `can_len`, as a list of an enum does, and which the app core keeps as an enum set. A
+  replay makes its app core from the settings of the log's first line the same way, and a test
+  with `App.Given` as it needs it. `zig build` writes the core as
   `zig-out/lib/libgitdesk.a` and as a dynamic library, and their C header, with the event
   structs, an id type per kind (`gd_view_id` with the `GD_VIEW_*` constants, `gd_effect_id`, …), a
   struct for each type a value of the ABI has and the typed inline functions for GitDesk's
@@ -963,7 +993,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `ProcessInfo.processInfo.environment`: the folder `GITDESK_STATE_DIR` names, if that is set,
   else `GitDesk` in the user's Application Support folder; the first executable `git` in an
   absolute folder of its `PATH`, else `/usr/bin/git`; and `PATH`, `HOME`, `USER`, `TMPDIR`,
-  `SSH_AUTH_SOCK` and `XDG_CONFIG_HOME` for git, each left out if it is not set. It passes
+  `SSH_AUTH_SOCK` and `XDG_CONFIG_HOME` for git, each left out if it is not set. It names no
+  case of `can`: the core offers neither checking for updates, nor installing the command-line
+  tool, nor notifications, nor opening a folder with another program. It passes
   itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`. Each callback puts its event or effect into an
   object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
   the main thread; of the `shown` events that wait, the newest is kept. The views read the C
@@ -1020,10 +1052,10 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   (`GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_merge_into_current_branch_ellipsis`,
   `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, the
   buttons that leave amend mode and reordering, and the items of a commit's menu
-  ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)), the titles of the sections of the
-  settings, the help of the mark of a merge commit, and that of the button that ends a
-  comparison. A case of an enum or a union has its text
-  (`DiffArea.text`, `Layout.text`), and the text of an `Inclusion` is the help of a mark of the
+  ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)), the help of the mark of a merge commit,
+  and that of the button that ends a comparison. A case of an enum or a union has its text
+  (`DiffArea.text`, `Layout.text`, `SettingsSection.text`, the title of a section of the
+  settings), and the text of an `Inclusion` is the help of a mark of the
   diff's gutter: what it says and what a click on it does
   ([ADR 0141](adr/0141-the-gutter-words-its-menu-and-its-marks.md)). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
@@ -1086,7 +1118,11 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   items that take one side and the buttons, by the operation and the branch, and says what a
   row of a file resolved is, "Resolved", whose undo is `undo`
   ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)). The version the
-  about dialog shows is the core's text `about_version`.
+  about dialog shows is the core's text `about_version`; its button that checks for updates is
+  drawn where its `AboutModel` words it, which it doesn't for this shell, and the settings have
+  the two sections their `FormDialogModel` lists for it, Git and Prompts, titled by
+  `gd_SettingsSection_text`
+  ([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
   The shell keeps the words of its platform: the
   app, File, Edit, View, Window and Help menus by their names and their standard items (the
   Window menu's Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its
