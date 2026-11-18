@@ -50,9 +50,10 @@ In GitDesk:
   merge, a rebase, a cherry-pick, a revert, a reset, a commit, a stash, a checkout, the
   rewrites of the history, and the merge or rebase of a pull are shielded from the cancel and
   run to their end. A command that only reads is killed.
-- **A pull stops being cancelled where its fetch ends.** The cancel of a pull, by its button
-  or by a quit, kills the fetch; once git merges or rebases, the pull runs to its end, and the
-  call reports what it did.
+- **A pull stops being cancelled where its merge or rebase starts.** The cancel of a pull, by
+  its button or by a quit, kills the fetch, and between the fetch and the merge it leaves what
+  a fetch leaves; once git merges or rebases, the pull runs to its end, and the call reports
+  what it did.
 - **The system's deadline holds.** Where the system ends an app that takes too long, it does.
 
 ## Considered options
@@ -98,11 +99,20 @@ In GitDesk:
 - The macOS shell's Quit item, `applicationShouldTerminate` and the window's close send
   `app.quit`; it draws `quitting` as the overlay of a blocking call without its Cancel, and
   ends the app at `finished`. The smoke test quits through the menu while a dialog is open.
-- A hook that never ends holds the app open until the system ends it.
+- A hook that never ends holds the app open until the system ends it. Where the system ends
+  the app, a command that writes is killed with the lock it holds, which stays.
+- A command that is killed is sent a signal git ends on, removing its locks; a hook it runs is
+  not sent it, so a push killed in its `pre-push` hook leaves the hook running after the app
+  is gone.
 - ADR 0174 links here for what it decided otherwise; TODO.md's entries on what a probe found
   and on the event after `quit` go.
 
-Unproven, and tried first, each by a test that stays: that an executor shielded with
-`Io.swapCancelProtection` runs its git to the end while `destroy` waits; that a read of the
-status killed halfway leaves no `index.lock`; and what a pull killed between its fetch and its
-merge leaves.
+What it relies on is held by [`test/stop_git_test.zig`](../../../test/stop_git_test.zig), with
+git 2.54: an executor shielded with `Io.swapCancelProtection` runs its commit or its rebase to
+the end while `destroy` waits, and one that is not is killed, the rebase left in progress; a
+read of the status takes no lock, as every command runs with `GIT_OPTIONAL_LOCKS=0`, and git
+killed while it holds `index.lock` removes it; a pull killed in its fetch has fetched nothing,
+one killed between the fetch and the merge is as after a fetch, one killed in its merge leaves
+the remote's files in the index with no merge to continue, and one killed in its rebase leaves
+the rebase in progress. Not tried: a kill in the middle of a read of the status, a push or a
+clone killed in a hook, and whether a task a shielded executor starts is shielded with it.
