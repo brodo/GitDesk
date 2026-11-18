@@ -192,6 +192,14 @@ pub fn formDialog(
             };
             break :free .{ .title = title, .primary = primary, .branches = free.items };
         },
+        // The repository of a row's menu, or the one open, that has an alias edits it; one without
+        // creates it (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+        .CreateAliasDialog => worded: {
+            const creates: t.FormDialogModel = .{ .title = title, .primary = primary };
+            const repository = params.repository orelse app.current.get() orelse break :worded creates;
+            if (app.aliasOf(repository) == null) break :worded creates;
+            break :worded .{ .title = texts.edit_alias, .primary = texts.save_alias };
+        },
         // A shell that can't notify has no section of notifications (ADR 0175).
         .AppSettingsDialog => .{
             .title = title,

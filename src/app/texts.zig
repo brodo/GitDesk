@@ -438,6 +438,11 @@ pub fn noRemoteToPublish(a: Allocator, branch: []const u8) []const u8 {
 /// The primary button of the repository settings that publish the branch once they are saved.
 pub const save_and_publish = "Save and Publish Branch";
 
+/// The title and the primary button of the alias dialog, for a repository that has an alias
+/// (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+pub const edit_alias = "Edit Alias";
+pub const save_alias = "Save";
+
 /// The box of a confirmation that a setting can turn off.
 pub const dont_show_again = "Do not show this message again";
 

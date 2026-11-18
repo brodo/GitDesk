@@ -447,6 +447,11 @@ pub const World = struct {
         if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
         // Now and then a cause that lasts is on from the start.
         if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
+        // The repository was given an alias in a session before, as one in four users have: the
+        // saved state holds it while GitDesk knows the repository, which forgetting it removes
+        // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+        if (one(r, 4) and has(world.known.items, repo.path))
+            try world.aliases.append(a, .{ .repository = repo.path, .alias = "Demo app" });
         // Now and then hundreds of branches or of changed files, or a repository without a commit
         // that is current.
         switch (r.uintLessThan(u8, 24)) {

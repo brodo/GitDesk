@@ -11,6 +11,9 @@ alias, once given, can be changed and not removed.
   menu bar's Repository menu has it, worded by a text of the core, "Edit Alias…".
 - **The dialog starts with the alias the repository has,** and with an empty field where it
   has none.
+- **The dialog is worded by whether the repository has an alias:** for one that has, its title
+  is "Edit Alias" and its submit button "Save"; for one without, both are "Create Alias". The
+  model of the dialog words it, for the row's repository or the open one.
 - **An alias is removed by its own action:** `repository.alias.remove`, global, offered while
   the open repository has an alias, a condition of the machine. The Repository menu has it,
   "Remove Alias". The repository is named by the last part of its path again.

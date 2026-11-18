@@ -952,7 +952,9 @@ where no toolbar is, as while commits are reordered
 ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
 Repository › Edit Alias…, `GD_TEXT_edit_alias_ellipsis`, offered while a repository is open,
 opens the alias dialog for it, its field starting with the alias the repository has, empty where
-it has none; Repository › Remove Alias, `GD_TEXT_remove_alias`, offered while the repository open
+it has none. The dialog's model words it: "Edit Alias" with the button "Save" for a repository
+that has an alias, "Create Alias" with the button "Create Alias" for one without. Repository ›
+Remove Alias, `GD_TEXT_remove_alias`, offered while the repository open
 has an alias, names it by the last part of its path again
 ([ADR 0172](../adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md)).
 The app menu, File, Edit, View, Window and Help are named

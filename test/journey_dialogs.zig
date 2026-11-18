@@ -75,6 +75,14 @@ fn toolbarName(j: *Journey) ![]const u8 {
     return (try j.modelOf(.ChangesView)).repository.?;
 }
 
+/// The alias dialog shown has the title `title` and the primary button `primary`: "Create Alias"
+/// for a repository without an alias, "Edit Alias" and "Save" for one that has one (ADR 0172).
+fn expectAliasWords(j: *Journey, title: []const u8, primary: []const u8) !void {
+    const model = try j.modelOf(.CreateAliasDialog);
+    try expectEqualStrings(title, model.title);
+    try expectEqualStrings(primary, model.primary);
+}
+
 test "the Repository menu gives the repository open an alias, and removes it" {
     // docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md
     const j = try Journey.start(.{});
@@ -85,6 +93,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     j.send(.@"repository.alias.edit", {});
     try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
     try expectEqualStrings("", (try j.form(.CreateAliasDialog)).fields.alias.?);
+    try expectAliasWords(j, "Create Alias", "Create Alias");
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateAliasDialog = .{ .alias = "Demo app" } });
     j.send(.@"dialog.submit", {});
@@ -102,6 +111,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     try expect(try j.can(.@"repository.alias.remove"));
     j.send(.@"repository.alias.edit", {});
     try expectEqualStrings("Demo app", (try j.form(.CreateAliasDialog)).fields.alias.?);
+    try expectAliasWords(j, "Edit Alias", "Save");
     j.send(.@"dialog.cancel", {});
     try expectEqualStrings("Demo app", try toolbarName(j));
 
@@ -124,6 +134,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     j.send(.@"repository.alias.edit", {});
     try j.expectStack(&.{ .HistoryView, .CreateAliasDialog });
     try expectEqualStrings("", (try j.form(.CreateAliasDialog)).fields.alias.?);
+    try expectAliasWords(j, "Create Alias", "Create Alias");
 }
 
 test "the menu of a row gives its own repository an alias, and removes it" {
@@ -138,14 +149,20 @@ test "the menu of a row gives its own repository an alias, and removes it" {
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
     try expect(!try j.can(.@"repository.alias.remove"));
-    j.send(.dismiss, {});
+    // The row of the one without an alias creates one.
+    j.send(.@"repository.alias.edit", {});
+    try expectAliasWords(j, "Create Alias", "Create Alias");
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
     try expect(try j.can(.@"repository.alias.remove"));
 
-    // Its dialog starts with the other's alias, and renames the other.
+    // Its dialog starts with the other's alias and edits it, though the one open has none, and
+    // renames the other.
     j.send(.@"repository.alias.edit", {});
     try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
     try expectEqualStrings("Other app", (try j.form(.CreateAliasDialog)).fields.alias.?);
+    try expectAliasWords(j, "Edit Alias", "Save");
     j.edit(.{ .CreateAliasDialog = .{ .alias = "Second" } });
     j.send(.@"dialog.submit", {});
     try expectEqualStrings("/r/other", (try j.step(.@"Op.SetRepositoryAlias", .@"State.Rename")).repository);

@@ -1186,11 +1186,12 @@ rows changes.files 1
 gone changes.filterHidesAll
 expect changes.filesLabel 1 changed file
 # The Repository menu gives the repository open an alias, which the toolbar names it by, starts
-# its dialog with it, and removes it: the toolbar names the folder again.
+# its dialog with it, then worded to edit it, and removes it: the toolbar names the folder again.
 menubartitle menubar.repository.alias.edit Edit Alias
 menubartitle menubar.repository.alias.remove Remove Alias
 menubar menubar.repository.alias.edit
 expect dialog.title Create Alias
+expect dialog.submit Create Alias
 type field:alias First app
 wait dialog.submit
 click dialog.submit
@@ -1198,6 +1199,8 @@ gone dialog.title
 expect toolbar.repository.name First app
 run grep -q '"First app"' $tmp/state/state.json
 menubar menubar.repository.alias.edit
+expect dialog.title Edit Alias
+expect dialog.submit Save
 expect field:alias First app
 click dialog.cancel
 gone dialog.title

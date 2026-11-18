@@ -1077,7 +1077,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   Repository List
   ([ADR 0164](adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md));
   Repository › Edit Alias… opens the alias dialog for the repository open, its field starting
-  with the alias the repository has, and Repository › Remove Alias, offered while it has one,
+  with the alias the repository has, its `FormDialogModel` titled "Edit Alias" with the button
+  "Save" for a repository that has one and "Create Alias" for one without, and Repository ›
+  Remove Alias, offered while it has one,
   names it by the last part of its path again; the menu of a row of the list has both for the
   row's repository
   ([ADR 0172](adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md)),
