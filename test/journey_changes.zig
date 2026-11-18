@@ -1032,6 +1032,61 @@ test "a git am stopped at a patch that is not applied says so, withholds continu
     try expectEqual(null, (try j.top()).view_model.ChangesView.banner);
 }
 
+test "a rebase that applies patches stopped at a commit not applied names the commit, and skips it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // A rebase waits with HEAD detached, on the base.
+    const not_applied: journey.Over = .{
+        .branch = "HEAD",
+        .operation = .rebase,
+        .patchNotApplied = true,
+        .patch = "Make a executable",
+        .changes = &.{},
+    };
+    j.notify(.{ .status = j.status(not_applied) });
+    const banner = (try j.top()).view_model.ChangesView.banner.?;
+    try expectEqual(.rebase, banner.operation);
+    try expectEqualStrings(
+        "The commit \u{201c}Make a executable\u{201d} is not applied: skip it, or abort the rebase",
+        banner.text,
+    );
+    j.send(.@"conflicts.view", {});
+    const model = (try j.top()).view_model.ConflictsDialog;
+    try expectEqualStrings("Commit not applied", model.title);
+    try expectEqualStrings(
+        "None of the changes of \u{201c}Make a executable\u{201d} are in the base: they don't apply to its " ++
+            "files, or each conflict was resolved to the base's side.",
+        model.summary,
+    );
+    try expectEqual(0, model.conflicts.?.len);
+    try expectEqualStrings("Skip Commit", model.skipButton.?);
+    try expectEqualStrings("Abort Rebase", model.abortButton);
+    try expectEqual(null, model.continueButton);
+    try expect(try j.can(.@"operation.skip"));
+    try expect(!try j.can(.@"operation.continue"));
+    const held = (try j.withheld(.@"operation.continue")).?;
+    try expectEqual(journey.M.reasonOf(.canContinue, .patchNotApplied), held.reason);
+    try expectEqualStrings("None of the commit's changes are applied: skip it instead", held.why);
+    j.send(.@"operation.continue", {});
+    try j.expectRejected(.not_available);
+
+    // Skipped, the next commit is applied and the rebase is over.
+    j.send(.@"operation.skip", {});
+    try expectEqualStrings("Skipping the commit\u{2026}", (try j.shown()).running[0].doing);
+    try j.finishWith(.@"Op.SkipPatch", j.status(.{ .changes = &.{} }));
+    try j.expectSteps(&.{ .@"Git.Skip", .@"Git.Status" });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, j.state().repo.operation);
+    try expectEqual(null, (try j.top()).view_model.ChangesView.banner);
+
+    // Without a subject, it is the current commit.
+    j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .patchNotApplied = true }) });
+    try expectEqualStrings(
+        "The current commit is not applied: skip it, or abort the rebase",
+        (try j.top()).view_model.ChangesView.banner.?.text,
+    );
+}
+
 test "a patch not applied whose subject can't be read is the current patch, and a conflict offers no skip" {
     const j = try Journey.start(.{});
     defer j.destroy();

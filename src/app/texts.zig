@@ -65,17 +65,29 @@ pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32, editing: boo
 pub const edit_stop = "The rebase stopped so that you can change a commit. " ++
     "Commit or discard your changes, then continue.";
 
-/// The banner of a `git am` stopped at a patch that is not applied, the patch named by its
-/// `subject` where it is known
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
-pub fn patchNotApplied(a: Allocator, subject: ?[]const u8) []const u8 {
-    const said = subject orelse return "The current patch is not applied: skip it, or abort applying patches";
-    return must(a.print("The patch \u{201c}{s}\u{201d} is not applied: skip it, or abort applying patches", .{said}));
+/// The banner of a `git am` or a rebase that applies patches, `operation`, stopped at a patch that
+/// is not applied, named by its `subject` where it is known: for a rebase, the commit picked
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+pub fn patchNotApplied(a: Allocator, operation: ?t.Operation, subject: ?[]const u8) []const u8 {
+    const rebase = operation == .rebase;
+    const what = if (rebase) "commit" else "patch";
+    const or_abort = if (rebase) "abort the rebase" else "abort applying patches";
+    const said = subject orelse return must(a.print("The current {s} is not applied: skip it, or {s}", .{
+        what, or_abort,
+    }));
+    return must(a.print("The {s} \u{201c}{s}\u{201d} is not applied: skip it, or {s}", .{ what, said, or_abort }));
 }
 
-/// Why continuing is not offered, for `reason`, with the number of files still `conflicted`
+/// Why continuing is not offered, for `reason`, with the number of files still `conflicted`; at a
+/// patch not applied, a rebase's is a commit, as `operation` says
 /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
-pub fn continueWithheld(a: Allocator, reason: t.ContinueWithheld, conflicted: u32) []const u8 {
+pub fn continueWithheld(
+    a: Allocator,
+    reason: t.ContinueWithheld,
+    operation: ?t.Operation,
+    conflicted: u32,
+) []const u8 {
     return switch (reason) {
         .nothingWaits => "Nothing waits to be continued",
         .conflictsLeft => "Nothing waits to be continued: resolving the last conflicted file ends this",
@@ -83,7 +95,10 @@ pub fn continueWithheld(a: Allocator, reason: t.ContinueWithheld, conflicted: u3
             conflicted, plural(conflicted, "file", "files"),
         })),
         .changesAtEditStop => "Commit or discard your changes to continue the rebase",
-        .patchNotApplied => "None of the patch's changes are applied: skip it instead",
+        .patchNotApplied => if (operation == .rebase)
+            "None of the commit's changes are applied: skip it instead"
+        else
+            "None of the patch's changes are applied: skip it instead",
     };
 }
 
@@ -516,15 +531,24 @@ pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []
 const SideName = struct { where: []const u8, name: []const u8 };
 
 /// The model of the conflicts dialog of the status `s`: the operation that waits on its branch,
-/// the files still conflicted and those resolved, and its words. At a patch a `git am` stopped
-/// at that is not applied, it says so, has no rows, and skips in place of continuing
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+/// the files still conflicted and those resolved, and its words. At a patch a `git am` or a
+/// rebase that applies patches stopped at that is not applied, it says so, has no rows, and skips
+/// in place of continuing; a rebase's patch is a commit, applied to the base
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
 pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
-    if (s.patchNotApplied) return .{
+    if (s.patchNotApplied) return if (s.operation == .rebase) .{
+        .operation = s.operation,
+        .conflicts = &.{},
+        .title = "Commit not applied",
+        .summary = notAppliedSummary(a, s.patch, "commit", "the base"),
+        .abortButton = "Abort Rebase",
+        .skipButton = "Skip Commit",
+    } else .{
         .operation = s.operation,
         .conflicts = &.{},
         .title = "Patch not applied",
-        .summary = notAppliedSummary(a, s.patch, s.branch),
+        .summary = notAppliedSummary(a, s.patch, "patch", s.branch),
         .abortButton = "Abort Applying Patches",
         .skipButton = "Skip Patch",
     };
@@ -617,10 +641,13 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     };
 }
 
-/// What the conflicts dialog says of a patch that is not applied, named by its `subject` where it
-/// is known, on `branch`.
-fn notAppliedSummary(a: Allocator, subject: ?[]const u8, branch: []const u8) []const u8 {
-    const patch = if (subject) |said| must(a.print("\u{201c}{s}\u{201d}", .{said})) else "the current patch";
+/// What the conflicts dialog says of a patch that is not applied, `what` it is, named by its
+/// `subject` where it is known, on `branch`.
+fn notAppliedSummary(a: Allocator, subject: ?[]const u8, what: []const u8, branch: []const u8) []const u8 {
+    const patch = if (subject) |said|
+        must(a.print("\u{201c}{s}\u{201d}", .{said}))
+    else
+        must(a.print("the current {s}", .{what}));
     return must(a.print(
         "None of the changes of {s} are in {s}: they don't apply to its files, " ++
             "or each conflict was resolved to {s}'s side.",
@@ -1107,8 +1134,10 @@ fn remoteName(a: Allocator, remote: ?Lasting.Remote) []const u8 {
 
 /// What a call of `op` is doing while it waits for `effect`, null while it
 /// waits for a call of its subject: the `doing` of its entry in the event's
-/// `running`, which a shell shows while the machine waits for it.
-pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
+/// `running`, which a shell shows while the machine waits for it. `waiting` is the operation that
+/// waits, whose patch a skip leaves out: a rebase's is a commit
+/// (docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const u8 {
     const waits_for = effect orelse return "Waiting for another operation\u{2026}";
     // The status read after the commands of an operation that changes the repository.
     if (waits_for == .@"Git.Status") switch (op) {
@@ -1147,7 +1176,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect) []const u8 {
         .@"Op.Merge" => "Merging\u{2026}",
         .@"Op.Rebase" => "Rebasing\u{2026}",
         .@"Op.CherryPick" => "Cherry-picking\u{2026}",
-        .@"Op.SkipPatch" => "Skipping the patch\u{2026}",
+        .@"Op.SkipPatch" => if (waiting == .rebase) "Skipping the commit\u{2026}" else "Skipping the patch\u{2026}",
         .@"Op.StashAll" => "Stashing the changes\u{2026}",
         .@"Op.DiscardChanges" => "Discarding the changes\u{2026}",
         .@"Op.RemoveRepository" => "Removing the repository\u{2026}",
@@ -1215,10 +1244,12 @@ test "a git too old is named by its path and version, beside the version GitDesk
 
 test "what a call is doing is its operation's, its status read's, or the wait for its subject" {
     const expectEqualStrings = std.testing.expectEqualStrings;
-    try expectEqualStrings("Committing\u{2026}", doing(.@"Op.Commit", .@"Git.Add"));
-    try expectEqualStrings("Reading the changes\u{2026}", doing(.@"Op.Commit", .@"Git.Status"));
-    try expectEqualStrings("Starting\u{2026}", doing(.@"Op.LoadAppState", .@"Git.Status"));
-    try expectEqualStrings("Waiting for another operation\u{2026}", doing(.@"Op.Fetch", null));
+    try expectEqualStrings("Committing\u{2026}", doing(.@"Op.Commit", .@"Git.Add", null));
+    try expectEqualStrings("Reading the changes\u{2026}", doing(.@"Op.Commit", .@"Git.Status", null));
+    try expectEqualStrings("Starting\u{2026}", doing(.@"Op.LoadAppState", .@"Git.Status", null));
+    try expectEqualStrings("Waiting for another operation\u{2026}", doing(.@"Op.Fetch", null, null));
+    try expectEqualStrings("Skipping the patch\u{2026}", doing(.@"Op.SkipPatch", .@"Git.Skip", .am));
+    try expectEqualStrings("Skipping the commit\u{2026}", doing(.@"Op.SkipPatch", .@"Git.Skip", .rebase));
 }
 
 test "the labels of the changes view" {
@@ -1385,11 +1416,19 @@ test "a banner names what waits and counts the conflicted files" {
     );
     try expectEqualStrings(
         "The patch \u{201c}Change a on topic\u{201d} is not applied: skip it, or abort applying patches",
-        patchNotApplied(a, "Change a on topic"),
+        patchNotApplied(a, .am, "Change a on topic"),
     );
     try expectEqualStrings(
         "The current patch is not applied: skip it, or abort applying patches",
-        patchNotApplied(a, null),
+        patchNotApplied(a, .am, null),
+    );
+    try expectEqualStrings(
+        "The commit \u{201c}Make a executable\u{201d} is not applied: skip it, or abort the rebase",
+        patchNotApplied(a, .rebase, "Make a executable"),
+    );
+    try expectEqualStrings(
+        "The current commit is not applied: skip it, or abort the rebase",
+        patchNotApplied(a, .rebase, null),
     );
 }
 
@@ -1444,24 +1483,71 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     try std.testing.expectEqual(null, conflicted.skipButton);
 }
 
+test "the conflicts dialog of a rebase stopped at a commit not applied names the commit and the base" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    var s: t.Status = .{
+        .version = 1,
+        .branch = "HEAD",
+        .defaultBranch = "main",
+        .branches = &.{ "main", "topic" },
+        .published = &.{},
+        .remote = false,
+        .ahead = 0,
+        .behind = 0,
+        .unpushedTags = 0,
+        .changes = &.{},
+        .stash = false,
+        .operation = .rebase,
+        .patchNotApplied = true,
+        .patch = "Make a executable",
+        .conflicts = &.{},
+        .commits = &.{},
+        .totalCommits = 0,
+    };
+    const model = conflictsDialog(a, s);
+    try expectEqualStrings("Commit not applied", model.title);
+    try expectEqualStrings(
+        "None of the changes of \u{201c}Make a executable\u{201d} are in the base: they don't apply to its " ++
+            "files, or each conflict was resolved to the base's side.",
+        model.summary,
+    );
+    try std.testing.expectEqual(0, model.conflicts.?.len);
+    try expectEqualStrings("Skip Commit", model.skipButton.?);
+    try expectEqualStrings("Abort Rebase", model.abortButton);
+    try std.testing.expectEqual(null, model.continueButton);
+    s.patch = null;
+    try expectEqualStrings(
+        "None of the changes of the current commit are in the base: they don't apply to its files, " ++
+            "or each conflict was resolved to the base's side.",
+        conflictsDialog(a, s).summary,
+    );
+}
+
 test "why continuing is not offered is worded for each reason, with the files still conflicted" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
-    try expectEqualStrings("Nothing waits to be continued", continueWithheld(a, .nothingWaits, 0));
+    try expectEqualStrings("Nothing waits to be continued", continueWithheld(a, .nothingWaits, null, 0));
     try expectEqualStrings(
         "Nothing waits to be continued: resolving the last conflicted file ends this",
-        continueWithheld(a, .conflictsLeft, 1),
+        continueWithheld(a, .conflictsLeft, .conflictsLeft, 1),
     );
-    try expectEqualStrings("Resolve 1 conflicted file first", continueWithheld(a, .conflicted, 1));
-    try expectEqualStrings("Resolve 3 conflicted files first", continueWithheld(a, .conflicted, 3));
+    try expectEqualStrings("Resolve 1 conflicted file first", continueWithheld(a, .conflicted, .merge, 1));
+    try expectEqualStrings("Resolve 3 conflicted files first", continueWithheld(a, .conflicted, .merge, 3));
     try expectEqualStrings(
         "Commit or discard your changes to continue the rebase",
-        continueWithheld(a, .changesAtEditStop, 0),
+        continueWithheld(a, .changesAtEditStop, .rebase, 0),
     );
     try expectEqualStrings(
         "None of the patch's changes are applied: skip it instead",
-        continueWithheld(a, .patchNotApplied, 0),
+        continueWithheld(a, .patchNotApplied, .am, 0),
+    );
+    try expectEqualStrings(
+        "None of the commit's changes are applied: skip it instead",
+        continueWithheld(a, .patchNotApplied, .rebase, 0),
     );
 }

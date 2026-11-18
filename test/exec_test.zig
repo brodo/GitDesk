@@ -1485,7 +1485,7 @@ test "a pick of several commits waits while commits are left, also after the one
     try expect(!try s.exists("work/f.txt"));
 }
 
-test "continuing a rebase whose commit was resolved to nothing drops that commit, with either backend" {
+test "a rebase whose commit was resolved to nothing drops it on continue, or on skip where it applies patches" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -1505,7 +1505,21 @@ test "continuing a rebase whose commit was resolved to nothing drops that commit
         try expect(try s.exists(folder));
         // In a rebase, ours is the branch rebased onto: its line is kept, and the commit brings nothing.
         try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
-        try s.call(.@"Git.Continue", repo, {});
+        // A rebase by the sequencer drops the commit on continue. One that applies patches says
+        // the commit is not applied, is not continued, and skips it by its own action
+        // (docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+        const applies = std.mem.eql(u8, backend, "apply");
+        const resolved = try s.status(repo);
+        try expectEqual(applies, resolved.patchNotApplied);
+        try expectEqualStrings(if (applies) "Change a on topic" else "-", resolved.patch orelse "-");
+        if (applies) {
+            _ = try s.expectFailure(.@"Git.Continue", repo, {});
+            try expectEqual(.rebase, (try s.status(repo)).operation.?);
+            try s.call(.@"Git.Skip", repo, {});
+        } else {
+            _ = try s.expectFailure(.@"Git.Skip", repo, {});
+            try s.call(.@"Git.Continue", repo, {});
+        }
         const rebased = try s.status(repo);
         try expectEqual(null, rebased.operation);
         try expectEqual(0, rebased.changes.len);
@@ -1928,7 +1942,7 @@ test "a patch skipped whose next one doesn't apply either stops there, and the s
     try expectEqual(null, (try s.status(repo)).operation);
 }
 
-test "continuing a rebase that applies patches still skips a commit that brings nothing" {
+test "a rebase that applies patches skips a commit that brings nothing by its own action, not by continuing" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try patchesOfTopic(s);
@@ -1940,8 +1954,10 @@ test "continuing a rebase that applies patches still skips a commit that brings 
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
-    try expect(!stopped.patchNotApplied);
-    try s.call(.@"Git.Continue", repo, {});
+    try expect(stopped.patchNotApplied);
+    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    try expectEqual(.rebase, (try s.status(repo)).operation.?);
+    try s.call(.@"Git.Skip", repo, {});
     try expectEqual(null, (try s.status(repo)).operation);
     try expectEqualStrings("Add e on topic\nChange a on main\nAdd o\nAdd a\n", try summaries(s, "work"));
 }

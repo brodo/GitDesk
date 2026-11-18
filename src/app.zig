@@ -1103,8 +1103,8 @@ pub const App = struct {
 
     /// What a call in flight is doing, in the app's words: the `doing` of
     /// its entry in the event's `running`. `call.effect` is the effect it waits for.
-    pub fn doing(_: *const App, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
-        return texts.doing(op, call.effect);
+    pub fn doing(app: *const App, _: Allocator, comptime op: M.Operation, call: Rt.Call(op)) []const u8 {
+        return texts.doing(op, call.effect, app.st().operation);
     }
 
     /// Why `action` is withheld for `reason` of `condition`, in the app's words: the `why` of its
@@ -1118,7 +1118,7 @@ pub const App = struct {
         _: M.Action,
     ) []const u8 {
         return switch (condition) {
-            .canContinue => texts.continueWithheld(a, reason, @intCast(app.st().conflicts.len)),
+            .canContinue => texts.continueWithheld(a, reason, app.st().operation, @intCast(app.st().conflicts.len)),
             // Asked only for a condition that names its reasons.
             else => comptime unreachable,
         };

@@ -180,10 +180,15 @@ pub const Repo = struct {
     /// The rebase in progress stopped at an `edit` step, with no conflicted file: it waits for
     /// the commit to be changed, and refuses to go on while a change git tracks is not added.
     editing: bool = false,
-    /// The subject of the patch the `git am` in progress stopped at, as `final-commit` holds it.
+    /// The rebase in progress applies patches (`rebase-apply`), as `git am` does: it stops at a
+    /// patch it didn't apply, and continuing doesn't skip it
+    /// (docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+    applies_patches: bool = false,
+    /// The subject of the patch the `git am` or the rebase that applies patches in progress stopped
+    /// at, as `final-commit` holds it: for a rebase, the subject of the commit picked.
     patch: []const u8 = "",
-    /// What the patches the `git am` in progress has left do, the first `pending` of them in turn;
-    /// one past those it names conflicts
+    /// What the patches the `git am` or the rebase that applies patches in progress has left do,
+    /// the first `pending` of them in turn; one past those it names conflicts
     /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
     patches: std.ArrayList(Patch) = .empty,
     /// The merge in progress is that of a pull.
@@ -236,6 +241,9 @@ pub const Patch = struct {
 
 /// The subject of a patch whose subject the fake has no other for.
 pub const mailbox_patch = "Change from the mailbox";
+
+/// The subject of a commit a rebase that applies patches picks, where the fake has no other for it.
+pub const rebased_commit = "Change of the rebased branch";
 
 pub const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" };
 
@@ -518,7 +526,7 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         .operation = operationOf(repo),
         .editing = repo.editing and repo.operation == .rebase,
         .patchNotApplied = patchNotApplied(repo),
-        .patch = if (repo.operation == .am) repo.patch else null,
+        .patch = if (patchesWait(repo)) repo.patch else null,
         .conflicts = try a.dupe(t.Conflict, repo.conflicts.items),
         .resolved = try resolvedOf(a, repo),
         .commits = commits,
@@ -527,10 +535,16 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
     };
 }
 
-/// A `git am` of `repo` waits, no file is conflicted, and the index holds what HEAD has: none of
-/// the patch it stopped at is applied.
+/// A `git am` of `repo` waits, or a rebase that applies patches: each stops at a patch, and goes on
+/// with the patches it has left.
+pub fn patchesWait(repo: *const Repo) bool {
+    return repo.operation == .am or (repo.operation == .rebase and repo.applies_patches);
+}
+
+/// A `git am` or a rebase that applies patches of `repo` waits, no file is conflicted, and the
+/// index holds what HEAD has: none of the patch it stopped at is applied.
 pub fn patchNotApplied(repo: *const Repo) bool {
-    return repo.operation == .am and repo.conflicts.items.len == 0 and indexIsHead(repo);
+    return patchesWait(repo) and repo.conflicts.items.len == 0 and indexIsHead(repo);
 }
 
 /// The index of `repo` holds what HEAD has: nothing is added to it.

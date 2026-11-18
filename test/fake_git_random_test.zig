@@ -646,7 +646,7 @@ const Pair = struct {
             else => |other| return other,
         };
         const left: []const fake.Patch = if (second) |patch| try a.dupe(fake.Patch, &.{patch}) else &.{};
-        try pair.world.stopNotApplied(repo, first, left);
+        try pair.world.stopNotApplied(repo, .am, first, left);
         return true;
     }
 

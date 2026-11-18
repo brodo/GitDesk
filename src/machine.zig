@@ -918,7 +918,8 @@ pub const machine: uim.Machine = .{
                     .when = .operationInProgress,
                 },
                 .{ .name = .@"operation.continue", .do = .to(.@"Op.ContinueOperation"), .when = .canContinue },
-                // A patch a `git am` stopped at that is not applied is left out (ADR 0177).
+                // A patch a `git am` or a rebase that applies patches stopped at that is not
+                // applied is left out (ADR 0177, ADR 0181).
                 .{ .name = .@"operation.skip", .do = .to(.@"Op.SkipPatch"), .when = .patchNotApplied },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
@@ -1602,9 +1603,10 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Leave out the patch a `git am` stopped at, which is not applied: the next one is applied,
-        // or stops, or the `git am` is over
-        // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+        // Leave out the patch a `git am` or a rebase that applies patches stopped at, which is not
+        // applied: the next one is applied, or stops, or the operation is over
+        // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+        // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
         .{
             .name = .@"Op.SkipPatch",
             .effects = &.{ .@"Git.Skip", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
@@ -2172,8 +2174,9 @@ pub const conditions = struct {
     /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted; a rebase
     /// stopped at an `edit` step, once the working tree has no change
     /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md);
-    /// a `git am`, once the patch it stopped at is applied
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    /// a `git am` or a rebase that applies patches, once the patch it stopped at is applied
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+    /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
     /// Each way it fails is a reason, which the app core words
     /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
     pub fn canContinue(
@@ -2191,7 +2194,8 @@ pub const conditions = struct {
         return .yes;
     }
 
-    /// A `git am` waits at a patch that is not applied: skipping it is offered.
+    /// A `git am` or a rebase that applies patches waits at a patch that is not applied: skipping
+    /// it is offered.
     pub fn patchNotApplied(notApplied: bool) bool {
         return notApplied;
     }

@@ -4,8 +4,9 @@
 //! numbered by the executors. The commands that don't need each other's
 //! output run at the same time: six, then the count and the first page of
 //! the history, the files of the stash if there is one, the files resolved
-//! while an operation waits or conflicts are left, and while a `git am` waits
-//! with no file conflicted whether its patch is applied, then the one that says
+//! while an operation waits or conflicts are left, and while a `git am` or a
+//! rebase that applies patches waits with no file conflicted whether its patch
+//! is applied, then the one that says
 //! which commits of the page are pushed.
 
 const std = @import("std");
@@ -91,11 +92,12 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     // what it holds past the end of the operation, so it is read only while one waits.
     var stash_read = if (tree.stashes != 0) io.async(Run.outAlone, .{ r.*, &stash_files_args }) else null;
     var resolved_read = if (in_progress != null) io.async(Run.outAlone, .{ r.*, &resolve_undo_args }) else null;
-    // While a `git am` waits with no file conflicted, whether the index holds what HEAD has: if it
-    // does, the patch it stopped at is not applied
-    // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
-    const am_waits = kept == .am;
-    const asks_index = am_waits and tree.conflicts.len == 0;
+    // While a `git am` or a rebase that applies patches waits with no file conflicted, whether the
+    // index holds what HEAD has: if it does, the patch it stopped at is not applied
+    // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+    // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+    const patches_wait = kept == .am or kept == .rebase_apply;
+    const asks_index = patches_wait and tree.conflicts.len == 0;
     var index_read = if (asks_index) io.async(succeedsAlone, .{ r.*, &index_is_head_args }) else null;
     const history_read = History.read(r, if (tree.unborn) null else "HEAD", refs.has_remote_refs, 0, first_page);
     const stash_out: ?Run.Alone = if (stash_read) |*f| f.await(io) else null;
@@ -103,7 +105,7 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     const index_out: ?Answer = if (index_read) |*f| f.await(io) else null;
     const history = try history_read;
     const not_applied = if (index_out) |answer| try answer.take(r) else false;
-    const patch = if (am_waits) try patchSubject(r, paths) else null;
+    const patch = if (patches_wait) try patchSubject(r, paths) else null;
     const stash_files = if (stash_out) |out| try parseStashFiles(a, try out.take(r)) else &.{};
     const resolved = if (resolved_out) |out| try parseResolved(a, try out.take(r), tree.conflicts) else &.{};
     const remote_name = remoteNameOf(branch_remotes, if (is_detached) null else branch, remotes);
@@ -226,7 +228,7 @@ fn configAlone(r: Run, args: []const []const u8) Run.Alone {
     return .{ .result = output.stdout, .cause = "" };
 }
 
-// ---- a patch a `git am` stopped at ----
+// ---- a patch a `git am` or a rebase that applies patches stopped at ----
 
 /// Whether the index holds what HEAD has: no file conflicted, and nothing added to commit. git
 /// answers with its exit code.
@@ -255,7 +257,8 @@ fn succeedsAlone(r: Run, args: []const []const u8) Answer {
     return .{ .result = result, .cause = own.cause, .git_failed = own.git_failed };
 }
 
-/// The subject of the patch a `git am` stopped at, the one git would commit it with: the first line
+/// The subject of the patch a `git am` or a rebase that applies patches stopped at, the one git
+/// would commit it with, which for a rebase is the subject of the commit picked: the first line
 /// of `final-commit` in `rebase-apply`, whose path is the second of `paths`, what `operation_args`
 /// printed. Null where it can't be read, or is empty.
 fn patchSubject(r: *Run, paths: []const u8) Allocator.Error!?[]const u8 {
@@ -506,8 +509,8 @@ pub const Waiting = enum {
     /// it to be changed. An `edit` whose pick stopped at a conflict has no `amend`; a reword or
     /// a squash whose message failed has one at a step that is no `edit`.
     rebase_edit,
-    /// `rebase-apply`: a rebase that applies patches, which stops at one that
-    /// brings nothing.
+    /// `rebase-apply`: a rebase that applies patches, which stops at one it
+    /// didn't apply as a `git am` does.
     rebase_apply,
     /// `rebase-apply` that holds `applying`: a `git am` that applies patches
     /// of a mailbox, which only `git am` continues or gives up.

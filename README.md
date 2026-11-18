@@ -153,7 +153,9 @@ further along than the shell.
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
   A patch a `git am` stopped at that is not applied is said to be so, by its subject, and is
   skipped by an action of its own, not by continuing
-  ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)).
+  ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)), and
+  so is a commit a rebase that applies patches stopped at
+  ([ADR 0181](docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
   While continuing is not offered, its button's help says why, by a reason of its condition
   that the app core words
   ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).

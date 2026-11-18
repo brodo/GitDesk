@@ -114,13 +114,16 @@ pub fn upstreamRemote(world: *World, repo: *Repo) ?UpstreamRemote {
 
 /// `repo` stops at a conflict of a merge, rebase, cherry-pick, revert or `git am`, or one a
 /// stash pop left, which keeps the stash; a rebase stops at an `edit` step, with no conflict; or
-/// a `git am` stops at a patch that doesn't apply, with nothing changed
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+/// a `git am` or a rebase that applies patches stops at a patch that doesn't apply, with nothing
+/// changed
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
 pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
     const operations = [_]t.Operation{ .merge, .rebase, .cherryPick, .revert, .am, .conflictsLeft };
     // The first draw past the operations stops a rebase to edit, the second a `git am` at a patch
-    // that doesn't apply, before one that is applied, one that doesn't apply either, or none.
-    const drawn = r.uintLessThan(usize, operations.len + 2);
+    // that doesn't apply, and the third a rebase that applies patches at a commit it didn't apply,
+    // each before one that is applied, one that doesn't apply either, or none.
+    const drawn = r.uintLessThan(usize, operations.len + 3);
     if (drawn == operations.len) return stopToEdit(repo, r.uintLessThan(u32, 2));
     if (drawn == operations.len + 1) {
         // git applies no patch to an index that holds a change.
@@ -130,7 +133,17 @@ pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
             1 => &.{.{ .subject = "Change the README by mail", .does = .notApplied, .path = "README.md" }},
             else => &.{},
         };
-        return world.stopNotApplied(repo, "Change app.js by mail", left);
+        return world.stopNotApplied(repo, .am, "Change app.js by mail", left);
+    }
+    if (drawn == operations.len + 2) {
+        // A rebase starts with no change added, and applies no patch to an index that holds one.
+        if (!repo_file.indexIsHead(repo)) return;
+        const left: []const Patch = switch (r.uintLessThan(u8, 3)) {
+            0 => &.{.{ .subject = "Add the rebased file", .does = .adds, .path = "rebased.txt" }},
+            1 => &.{.{ .subject = "Change the README with a space", .does = .notApplied, .path = "README.md" }},
+            else => &.{},
+        };
+        return world.stopNotApplied(repo, .rebase, "Make app.js executable", left);
     }
     const operation = operations[drawn];
     const pending: u32 = switch (operation) {

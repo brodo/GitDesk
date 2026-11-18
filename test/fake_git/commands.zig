@@ -59,7 +59,9 @@ const hasChange = repo_file.hasChange;
 const remove = repo_file.remove;
 const Patch = repo_file.Patch;
 const mailbox_patch = repo_file.mailbox_patch;
+const rebased_commit = repo_file.rebased_commit;
 const indexIsHead = repo_file.indexIsHead;
+const patchesWait = repo_file.patchesWait;
 const patchNotApplied = repo_file.patchNotApplied;
 const numbersOf = repo_file.numbersOf;
 const hasNumber = repo_file.hasNumber;
@@ -86,9 +88,11 @@ pub fn conflicts(world: *const World, repo: *const Repo, effect: M.Effect, named
 
 /// A command stopped at a conflict: `repo` is in the middle of
 /// `operation`, which has `pending` more commits to apply. For
-/// `conflictsLeft` the command is over, and git keeps nothing of it.
+/// `conflictsLeft` the command is over, and git keeps nothing of it. A rebase that applies patches
+/// and waits stops as one still.
 pub fn stopAt(world: *World, repo: *Repo, operation: t.Operation, pending: u32) !void {
     const a = world.w();
+    repo.applies_patches = repo.applies_patches and operation == .rebase and repo.operation == .rebase;
     repo.operation = if (operation == .conflictsLeft) null else operation;
     repo.pending = pending;
     repo.editing = false;
@@ -119,6 +123,7 @@ pub fn stopAt(world: *World, repo: *Repo, operation: t.Operation, pending: u32) 
 /// with no conflicted file for the commit to be changed. The changes of the working tree stay.
 pub fn stopToEdit(repo: *Repo, pending: u32) void {
     repo.operation = .rebase;
+    repo.applies_patches = false;
     repo.pending = pending;
     repo.editing = true;
     repo.squashing = false;
@@ -129,12 +134,22 @@ pub fn stopToEdit(repo: *Repo, pending: u32) void {
     repo.applied.clearRetainingCapacity();
 }
 
-/// A `git am` of `repo` run in a terminal stops at the patch of `subject`, which doesn't apply:
-/// it changes nothing, and waits with no file conflicted and the index as HEAD has it. `left` are
-/// the patches of the mailbox after it
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
-pub fn stopNotApplied(world: *World, repo: *Repo, subject: []const u8, left: []const Patch) !void {
-    repo.operation = .am;
+/// A `git am` of `repo` run in a terminal, or a rebase that applies patches, `operation`, stops at
+/// the patch of `subject`, which doesn't apply: it changes nothing, and waits with no file
+/// conflicted and the index as HEAD has it. `left` are the patches of the mailbox after it, or the
+/// commits the rebase has left to pick
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+pub fn stopNotApplied(
+    world: *World,
+    repo: *Repo,
+    operation: t.Operation,
+    subject: []const u8,
+    left: []const Patch,
+) !void {
+    std.debug.assert(operation == .am or operation == .rebase);
+    repo.operation = operation;
+    repo.applies_patches = operation == .rebase;
     repo.pending = @intCast(left.len);
     repo.editing = false;
     repo.squashing = false;
@@ -151,19 +166,21 @@ pub fn stopNotApplied(world: *World, repo: *Repo, subject: []const u8, left: []c
     });
 }
 
-/// The `git am` of `repo` goes on past the patch it stopped at, committed or skipped: each patch
-/// left comes in turn and is applied, until one stops, which fails as git does, or none is left
-/// and the `git am` is over. A patch that adds a file HEAD or the working tree has doesn't apply.
+/// The `git am` or the rebase that applies patches of `repo` goes on past the patch it stopped at,
+/// committed or skipped: each patch left comes in turn and is applied, until one stops, which
+/// fails as git does, or none is left and the operation is over. A patch that adds a file HEAD or
+/// the working tree has doesn't apply.
 fn nextPatches(world: *World, repo: *Repo) Error!void {
+    const operation = repo.operation.?;
     while (repo.pending != 0) {
         const next: Patch = if (repo.patches.items.len != 0)
             repo.patches.orderedRemove(0)
         else
-            .{ .subject = mailbox_patch, .does = .conflicts };
+            .{ .subject = if (operation == .rebase) rebased_commit else mailbox_patch, .does = .conflicts };
         repo.pending -= 1;
         repo.patch = next.subject;
         const applies = switch (next.does) {
-            .conflicts => return world.stop(repo, .am, repo.pending),
+            .conflicts => return world.stop(repo, operation, repo.pending),
             .notApplied => false,
             .adds => !changed(repo, next.path) and !world.inHead(repo, next.path),
         };
@@ -174,6 +191,7 @@ fn nextPatches(world: *World, repo: *Repo) Error!void {
         _ = try world.commitOn(repo, next.subject, &.{next.path}, world.madeBy(repo));
     }
     repo.operation = null;
+    repo.applies_patches = false;
 }
 
 /// Does a pop of `stash` stop at a conflict in `file` of it? One time in three where the
@@ -258,8 +276,9 @@ pub fn noTrackedChanges(world: *World, repo: *const Repo, command: []const u8) F
 /// Fails while a rebase of `repo` waits or a file is conflicted: git starts no other rebase
 /// then. A cherry-pick or a revert that waits with nothing conflicted is no hindrance.
 pub fn noRebase(world: *World, repo: *const Repo) Failed!void {
-    if (repo.operation == .rebase)
-        return world.fail("fatal: It seems that there is already a rebase-merge directory", .{});
+    if (repo.operation == .rebase) return world.fail("fatal: It seems that there is already a {s} directory", .{
+        if (repo.applies_patches) "rebase-apply" else "rebase-merge",
+    });
     if (repo.operation == .am)
         return world.fail("fatal: It looks like 'git am' is in progress. Cannot rebase.", .{});
     try world.merged(repo);
@@ -530,6 +549,7 @@ pub fn leaveWork(
             };
             if (rebases and r.operation == null and r.conflicts.items.len == 0) {
                 r.operation = .rebase;
+                r.applies_patches = false;
                 r.pending = 0;
             }
         },
@@ -1335,16 +1355,20 @@ pub fn run(
             }
         },
         // The index is committed. A merge makes its commit whatever it brings; a cherry-pick,
-        // a revert or a rebase skips a commit that brings nothing, a squash merge that brings
-        // nothing ends without one, and a `git am` whose patch is not applied is refused.
+        // a revert or a rebase by the sequencer skips a commit that brings nothing, a squash merge
+        // that brings nothing ends without one, and a `git am` or a rebase that applies patches
+        // whose patch is not applied is refused.
         .@"Git.Continue" => {
             const repo = try world.subjectRepo(subject);
             const operation = repo.operation orelse return world.refuse("nothing waits to be continued", .{});
-            // A `git am` is not skipped by continuing: the executor asks first, and runs nothing
-            // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+            const patches = patchesWait(repo);
+            // A `git am` and a rebase that applies patches are not skipped by continuing: the
+            // executor asks first, and runs nothing
+            // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+            // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
             if (patchNotApplied(repo)) return world.refuse(
-                "the patch git am stopped at is not applied: there is nothing to continue with",
-                .{},
+                "the patch {s} stopped at is not applied: there is nothing to continue with",
+                .{if (operation == .am) "git am" else "the rebase"},
             );
             try world.indexFree(a, repo);
             try world.merged(repo);
@@ -1377,29 +1401,32 @@ pub fn run(
             repo.applied.clearRetainingCapacity();
             if (merging or committed.items.len != 0) {
                 // A patch is committed with its own message.
-                const summary = if (operation == .am) repo.patch else try a.print("Continued {t}", .{operation});
+                const summary = if (patches) repo.patch else try a.print("Continued {t}", .{operation});
                 _ = try world.record(a, repo, summary, "", committed.items, if (merging) repo.merge_head else null);
             }
-            // The next patches of a `git am` are applied until one stops; the next commit of a rebase
-            // or a cherry-pick stops at a conflict of its own.
-            if (operation == .am) return nextPatches(world, repo);
+            // The next patches of a `git am` or a rebase that applies patches are applied until one
+            // stops; the next commit of a rebase or a cherry-pick stops at a conflict of its own.
+            if (patches) return nextPatches(world, repo);
             if (repo.pending != 0) return world.stop(repo, operation, repo.pending - 1);
             repo.operation = null;
             repo.pulling = false;
             repo.squashing = false;
             repo.merge_head = null;
         },
-        // The patch a `git am` stopped at is left out, as `git am --skip` does, once the executor
-        // asked whether the index holds what HEAD has: the index and the files it holds are set
-        // back to HEAD, which leaves the working tree as it is, and git forgets the files resolved.
-        // The next patches come as after a continue
-        // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+        // The patch a `git am` or a rebase that applies patches stopped at is left out, as
+        // `git am --skip` and `git rebase --skip` do, once the executor asked whether the index
+        // holds what HEAD has: the index and the files it holds are set back to HEAD, which leaves
+        // the working tree as it is, and git forgets the files resolved. The next patches come as
+        // after a continue
+        // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+        // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
         .@"Git.Skip" => {
             const repo = try world.subjectRepo(subject);
-            if (repo.operation != .am) return world.refuse("no git am waits at a patch to skip", .{});
+            if (!patchesWait(repo))
+                return world.refuse("no git am or rebase that applies patches waits at a patch to skip", .{});
             if (repo.conflicts.items.len != 0 or !indexIsHead(repo)) return world.refuse(
-                "the patch git am stopped at is applied, or a change was added: a skip would drop it",
-                .{},
+                "the patch {s} stopped at is applied, or a change was added: a skip would drop it",
+                .{if (repo.operation == .am) "git am" else "the rebase"},
             );
             try world.indexFree(a, repo);
             repo.resolved.clearRetainingCapacity();
@@ -1720,6 +1747,7 @@ pub fn resetIndex(repo: *Repo) void {
     } else false;
     if (keeps) return;
     repo.operation = null;
+    repo.applies_patches = false;
     repo.pending = 0;
     repo.patches.clearRetainingCapacity();
     repo.editing = false;
@@ -1764,6 +1792,7 @@ fn resolveAsIs(world: *World, repo: *Repo, i: usize, added: bool) !void {
 /// added stay.
 pub fn over(repo: *Repo) void {
     repo.operation = null;
+    repo.applies_patches = false;
     repo.pending = 0;
     repo.patches.clearRetainingCapacity();
     repo.editing = false;

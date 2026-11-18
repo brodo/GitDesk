@@ -737,6 +737,12 @@ the model section 7.4 names.
     rows, *Skip Patch* (`operation.skip`) in place of continuing, which is withheld with "None of
     the patch's changes are applied: skip it instead", and *Abort Applying Patches*
     ([ADR 0177](../adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md))
+  - A rebase that applies patches stopped there, at a commit of the branch: title "Commit not
+    applied", the summary "None of the changes of “Make a executable” are in the base: they don't
+    apply to its files, or each conflict was resolved to the base's side." ("of the current
+    commit" without a subject), *Skip Commit*, continuing withheld with "None of the commit's
+    changes are applied: skip it instead", and *Abort Rebase*
+    ([ADR 0181](../adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md))
   - Each row says what each side did to the file, "Modified on main, deleted on the merged
     branch", and words the choice of a side by it: "Use the modified file from {side}", "Use the
     added file from {side}", "Delete the file, as {side} did". A side is named by the operation:
@@ -906,7 +912,9 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
     stash pop; "The rebase stopped so that you can change a commit. Commit or discard your
     changes, then continue." for a rebase stopped at an `edit` step; "The patch “Change a on
     topic” is not applied: skip it, or abort applying patches" for a `git am` stopped at a patch
-    that is not applied, "The current patch is not applied: …" where its subject can't be read
+    that is not applied, "The current patch is not applied: …" where its subject can't be read;
+    "The commit “Make a executable” is not applied: skip it, or abort the rebase" for a rebase
+    that applies patches stopped there, "The current commit is not applied: …" without a subject
   - Actions: `conflicts.view`
 - `SuccessBanner`
   - Text: "✓ Successfully merged **main** into **feature-x**", plus a close ✕. Variants for rebase,

@@ -90,9 +90,10 @@ patch is dropped, and nothing told the user that continuing meant that.
 - ADR 0092 and [ADR 0071](0071-the-status-names-why-files-are-conflicted.md) say that a
   `git am` is not skipped by continuing, and link here; `docs/architecture.md` says so where it
   lists what continuing runs.
-- A rebase that applies patches, `rebase-apply` without `applying`, keeps ADR 0092: whether it
-  can stop at a patch that doesn't apply, as a `git am` without `--3way` does, is an entry of
-  TODO.md.
+- A rebase that applies patches, `rebase-apply` without `applying`, stops at a patch it didn't
+  apply as a `git am` does, and is not skipped by continuing either: its commit is skipped by the
+  same action
+  ([ADR 0181](0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
 - `test/patch_not_applied_test.zig` holds git to what this relies on, as git 2.54 does it:
   what each way of stopping leaves in `rebase-apply`, the index and the resolve-undo, what
   `final-commit` holds, and what continuing, skipping and giving up do to changes made after

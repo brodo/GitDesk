@@ -34,8 +34,10 @@ user's branch is left out of it, and nothing said so. It is what
   ADR 0092 keeps the cherry-pick and the revert.
 - **The words name a commit,** since a rebase picks the user's commits: "The commit “Make a
   executable” is not applied: skip it, or abort the rebase", and the dialog's summary "None of
-  the changes of “Make a executable” are in main: they don't apply to its files, or each
-  conflict was resolved to main's side."
+  the changes of “Make a executable” are in the base: they don't apply to its files, or each
+  conflict was resolved to the base's side." The base is named as the dialog names a rebase's
+  side: while a rebase waits HEAD is detached, so the status names no branch, and
+  `rebase-apply` keeps the base by its commit only.
 
 ## Considered options
 

@@ -157,14 +157,14 @@ below them.
   - the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step
     of `done`, as git 2.54 writes them; no older git was tried
 - [ ] **A patch that is not applied**
-  ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)):
-  - a rebase that applies patches (`rebase-apply` without `applying`) keeps ADR 0092, and stops
-    at a patch it didn't apply, with no file conflicted: a change of the mode alone of a file the
-    new base deleted, a patch refused by `--whitespace=error` or `apply.whitespace = error`, and a
-    file added where an untracked one is (`test/rebase_apply_stop_test.zig`). GitDesk's own
-    rebase stops so where `rebase.backend = apply`. The status says every conflict is resolved,
-    and continuing runs `git rebase --skip`: the commit is dropped. Decided, not built:
-    [ADR 0181](docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)
+  ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
+  [ADR 0181](docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)):
+  - the random test runs no rebase that applies patches, so nothing holds the fake's to git: the
+    fake keeps the branch named while it waits, where git detaches HEAD, and the fake's own
+    rebase, `Git.Rebase`, never runs the apply backend, as `rebase.backend = apply` makes git's
+  - the conflicts dialog of a rebase's commit not applied names "the base", not the branch
+    rebased onto: the status of a rebase names no branch, as HEAD is detached, and
+    `rebase-apply` keeps the base by its commit only
   - the fake git forgets the files resolved when a `git am` is continued, also where the next
     patch doesn't apply; git keeps them then (`test/patch_not_applied_test.zig`). The random
     test runs no `git am` with `--3way`, so nothing holds the fake to git there
@@ -173,7 +173,8 @@ below them.
     them as its help
   - the macOS shell's conflicts dialog says "Resolve the files with your tool of choice, or close
     this dialog to resolve them later" (`GD_TEXT_resolve_elsewhere`, drawn always) at a patch that
-    is not applied and at an `edit` stop, where no file is to be resolved- [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
+    is not applied and at an `edit` stop, where no file is to be resolved
+- [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
   leave the repository between two states.
@@ -511,6 +512,10 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`KnownWorktrees`)
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
   The simulator takes such a condition as able to hold, and keeps no prefix by its values.
+- [ ] **The check by type has a fixed budget at compile time** (open).
+  `typeViolationsKnowing` sets a quota of 1 000 000 branches, and its walk looks each type up in
+  a list of those seen, which grows with every type: the app core's namespaces in one walk
+  outgrew it as ADR 0181's functions were added, so `test/layers_test.zig` walks them in two.
 - [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
   declarations only, so the private files of the app core are checked by type through an
   import of their copy beside the test

@@ -317,7 +317,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
             .operation = operation,
             .conflicts = @intCast(s.conflicts.len),
             .text = if (s.patchNotApplied)
-                texts.patchNotApplied(a, s.patch)
+                texts.patchNotApplied(a, operation, s.patch)
             else
                 texts.banner(a, operation, @intCast(s.conflicts.len), s.editing),
         } else null,

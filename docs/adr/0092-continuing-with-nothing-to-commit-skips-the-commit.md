@@ -8,8 +8,8 @@ sequencer (`rebase-merge`) drops such a commit on `--continue`; a rebase that ap
 (`rebase-apply`, `rebase.backend = apply`) stops as a cherry-pick does. `Operation` has no case
 for a commit that brings nothing, and the conflicts dialog offers continuing and giving up only.
 
-- **`Git.Continue` skips a commit that brings nothing.** While a cherry-pick (`CHERRY_PICK_HEAD`),
-  a revert (`REVERT_HEAD`) or a rebase that applies patches waits, the executor asks whether the
+- **`Git.Continue` skips a commit that brings nothing.** While a cherry-pick (`CHERRY_PICK_HEAD`)
+  or a revert (`REVERT_HEAD`) waits, the executor asks whether the
   index holds what HEAD has (`git diff-index --cached --quiet HEAD`). If it does, it runs the
   operation's command with `--skip`: the commit is left out, and what is left of the operation
   goes on, or it is over. Otherwise it runs `--continue`, which fails with git's words while a
@@ -17,6 +17,9 @@ for a commit that brings nothing, and the conflicts dialog offers continuing and
 - **A `git am` is not skipped by continuing.** Where the patch it stopped at is not applied,
   `Git.Continue` fails and runs nothing, and the patch is skipped by an action of its own
   ([ADR 0177](0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)).
+- **A rebase that applies patches is not skipped by continuing** either: it stops at a commit
+  it didn't apply as a `git am` does, and the commit is skipped by the same action
+  ([ADR 0181](0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
 - **A rebase by the sequencer, a merge, and commits left after one committed by hand are
   continued** with `--continue` as they are. The rebase drops the commit itself; a merge commit
   may bring no change; and nothing has stopped when only the sequencer's list is left

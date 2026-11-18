@@ -160,9 +160,10 @@ pub const ContinueWithheld = enum {
     /// refuse to continue with
     /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
     changesAtEditStop,
-    /// A `git am` stopped at a patch that is not applied: there is nothing to commit, and the
-    /// patch is skipped by its own action
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    /// A `git am` or a rebase that applies patches stopped at a patch that is not applied: there
+    /// is nothing to commit, and the patch is skipped by its own action
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+    /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
     patchNotApplied,
 };
 
@@ -202,13 +203,15 @@ pub const Status = struct {
     /// changed, and is continued and given up as a rebase
     /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
     editing: bool = false,
-    /// A `git am` waits, no file is conflicted, and the index holds what HEAD has: none of the
-    /// changes of the patch it stopped at are applied, whether it didn't apply or each conflict
-    /// was resolved to the branch's side
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    /// A `git am` or a rebase that applies patches waits, no file is conflicted, and the index
+    /// holds what HEAD has: none of the changes of the patch it stopped at are applied, whether it
+    /// didn't apply or each conflict was resolved to the branch's side
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+    /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
     patchNotApplied: bool = false,
-    /// The subject of the patch a `git am` stopped at, the one git would commit it with: the first
-    /// line of `rebase-apply/final-commit`. Null while no `git am` waits, and where it can't be read.
+    /// The subject of the patch a `git am` or a rebase that applies patches stopped at, the one git
+    /// would commit it with, for a rebase the subject of the commit picked: the first line of
+    /// `rebase-apply/final-commit`. Null while neither waits, and where it can't be read.
     patch: ?[]const u8 = null,
     /// The conflicted files, each with what each side did to it.
     conflicts: []const Conflict,
@@ -843,7 +846,8 @@ pub const Repo = struct {
     operation: ?Operation = null,
     /// A rebase waits at an `edit` step (`Status.editing`).
     editing: bool = false,
-    /// A `git am` waits at a patch that is not applied (`Status.patchNotApplied`).
+    /// A `git am` or a rebase that applies patches waits at a patch that is not applied
+    /// (`Status.patchNotApplied`).
     patchNotApplied: bool = false,
     conflictedFiles: u32,
     /// The status after a command couldn't be read: what is shown is from before it
@@ -1899,9 +1903,11 @@ pub const ConflictsModel = struct {
     /// The button that continues: "Continue Merge"; null where nothing waits
     /// to be continued, and while the patch a `git am` stopped at is not applied.
     continueButton: ?[]const u8 = null,
-    /// The button that skips the patch a `git am` stopped at (`operation.skip`): "Skip Patch",
-    /// while it is not applied; null otherwise
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    /// The button that skips the patch a `git am` or a rebase that applies patches stopped at
+    /// (`operation.skip`): "Skip Patch", or "Skip Commit" for a rebase, while it is not applied;
+    /// null otherwise
+    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+    /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
     skipButton: ?[]const u8 = null,
 };
 

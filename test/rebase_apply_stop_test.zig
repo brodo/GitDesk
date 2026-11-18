@@ -1,9 +1,8 @@
-//! A spike against real git for the open question of
-//! docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md: whether a rebase that
-//! applies patches (`rebase-apply` without `applying`) can stop at a patch that doesn't apply, with
-//! no file conflicted and the index as HEAD has it, as a `git am` without `--3way` does; and what
-//! continuing and skipping then do. What git does is compared with tables of what it was seen to
-//! do, by git 2.54.0 (Apple Git-157).
+//! What a rebase that applies patches (`rebase-apply` without `applying`) does where it stops at a
+//! patch that doesn't apply, with no file conflicted and the index as HEAD has it, as a `git am`
+//! without `--3way` does; and what continuing and skipping then do, in a terminal and in GitDesk
+//! (docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+//! What git does is compared with tables of what it was seen to do, by git 2.54.0 (Apple Git-157).
 //!
 //! A rebase that applies patches runs `git am --rebasing`, which always falls back to a three-way
 //! merge (`rebase-apply/threeway` is `t`, whatever `am.threeWay` says): a patch whose content
@@ -11,11 +10,14 @@
 //! can't run: a patch with no blobs to merge (a change of the mode alone, of a file the new base
 //! deleted), a patch `git apply` refuses (`--whitespace=error`, or `apply.whitespace = error`), and
 //! a merge that would overwrite an untracked file. GitDesk's own rebase, `git rebase <branch>`,
-//! runs the apply backend where `rebase.backend = apply`, and so stops so too.
+//! runs the apply backend where `rebase.backend = apply`, and so stops so too. GitDesk's status
+//! says the patch is not applied, `Git.Continue` fails and runs nothing, and `Git.Skip` drops the
+//! commit as `git rebase --skip` does.
 
 const std = @import("std");
 const sandbox = @import("sandbox.zig");
 const Sandbox = sandbox.Sandbox;
+const M = sandbox.M;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -194,8 +196,17 @@ fn terminal(s: *Sandbox, command: []const u8) ![]const u8 {
     return s.arena().print("{s} {s}", .{ why, try after(s) });
 }
 
+/// What `effect` of GitDesk did: `ok` or `fails`, and `after`.
+fn gitdesk(s: *Sandbox, comptime effect: M.Effect, repo: []const u8) ![]const u8 {
+    const ended: []const u8 = if (s.call(effect, repo, {})) |_| "ok" else |e| switch (e) {
+        error.OpFailed => "fails",
+        else => |other| return other,
+    };
+    return s.arena().print("{s} {s}", .{ ended, try after(s) });
+}
+
 /// One stop: what it leaves, then in a sandbox each, what `git rebase --continue`, `git rebase
-/// --skip` and GitDesk's continuing do.
+/// --skip`, GitDesk's continuing and GitDesk's skipping do.
 fn observe(stop: Stop) ![]const u8 {
     const gpa = std.testing.allocator;
     var result: std.ArrayList(u8) = .empty;
@@ -217,49 +228,62 @@ fn observe(stop: Stop) ![]const u8 {
         const s = try Sandbox.create();
         defer s.destroy();
         const repo = try makeStop(s, stop);
-        try s.call(.@"Git.Continue", repo, {});
-        try result.print(gpa, "\n  Git.Continue: {s}", .{try after(s)});
+        try result.print(gpa, "\n  Git.Continue: {s}", .{try gitdesk(s, .@"Git.Continue", repo)});
+    }
+    {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try makeStop(s, stop);
+        try result.print(gpa, "\n  Git.Skip: {s}", .{try gitdesk(s, .@"Git.Skip", repo)});
     }
     return result.toOwnedSlice(gpa);
 }
 
 /// What git was seen to do, at each stop.
 const seen = [_]struct { Stop, []const u8 }{
-    // Nothing conflicted, the index is HEAD's, and git built no merge. GitDesk calls it a rebase
-    // whose conflicts are all resolved. `git rebase --continue` is refused and changes nothing;
-    // skipping drops the commit and applies the next; and so does GitDesk's continuing, which
-    // runs `git rebase --skip` where the index is HEAD's (ADR 0092).
+    // Nothing conflicted, the index is HEAD's, and git built no merge. GitDesk's status says the
+    // patch is not applied and names the commit. `git rebase --continue` is refused and changes
+    // nothing, and so is GitDesk's continuing; skipping drops the commit and applies the next, in a
+    // terminal and in GitDesk.
     .{ .mode_of_deleted, "unmerged:0 index:same threeway:t merge-index:n rebasing:y at:1/2" ++
-        " subject:Make a executable status:rebase conflicts:0 not-applied:n patch:-" ++
+        " subject:Make a executable status:rebase conflicts:0 not-applied:y patch:Make a executable" ++
         "\n  continue: fails:no-changes waits log:Delete a,Add a" ++
         "\n  skip: ok over log:Add e,Delete a,Add a" ++
-        "\n  Git.Continue: over log:Add e,Delete a,Add a" },
+        "\n  Git.Continue: fails waits log:Delete a,Add a" ++
+        "\n  Git.Skip: ok over log:Add e,Delete a,Add a" },
     // Surprising: git built the merge's index, and still applied nothing.
     .{ .whitespace_config, "unmerged:0 index:same threeway:t merge-index:y rebasing:y at:1/1" ++
-        " subject:Change a with a trailing space status:rebase conflicts:0 not-applied:n patch:-" ++
+        " subject:Change a with a trailing space status:rebase conflicts:0 not-applied:y" ++
+        " patch:Change a with a trailing space" ++
         "\n  continue: fails:no-changes waits log:Add z,Add a" ++
         "\n  skip: ok over log:Add z,Add a" ++
-        "\n  Git.Continue: over log:Add z,Add a" },
+        "\n  Git.Continue: fails waits log:Add z,Add a" ++
+        "\n  Git.Skip: ok over log:Add z,Add a" },
     .{ .whitespace_option, "unmerged:0 index:same threeway:t merge-index:y rebasing:y at:1/1" ++
-        " subject:Change a with a trailing space status:rebase conflicts:0 not-applied:n patch:-" ++
+        " subject:Change a with a trailing space status:rebase conflicts:0 not-applied:y" ++
+        " patch:Change a with a trailing space" ++
         "\n  continue: fails:no-changes waits log:Add z,Add a" ++
         "\n  skip: ok over log:Add z,Add a" ++
-        "\n  Git.Continue: over log:Add z,Add a" },
-    // The untracked file is kept by all three; the commit that added the file is dropped.
+        "\n  Git.Continue: fails waits log:Add z,Add a" ++
+        "\n  Git.Skip: ok over log:Add z,Add a" },
+    // The untracked file is kept by each skip; the commit that added the file is dropped.
     .{ .untracked_in_way, "unmerged:0 index:same threeway:t merge-index:y rebasing:y at:2/2" ++
-        " subject:Add x status:rebase conflicts:0 not-applied:n patch:-" ++
+        " subject:Add x status:rebase conflicts:0 not-applied:y patch:Add x" ++
         "\n  continue: fails:no-changes waits log:Change a on topic,Change a on main,Add a" ++
         "\n  skip: ok over log:Change a on topic,Change a on main,Add a" ++
-        "\n  Git.Continue: over log:Change a on topic,Change a on main,Add a" },
-    // As each stop above, to everything read here.
+        "\n  Git.Continue: fails waits log:Change a on topic,Change a on main,Add a" ++
+        "\n  Git.Skip: ok over log:Change a on topic,Change a on main,Add a" },
+    // As each stop above, to everything read here: the commit resolved to the base's side is
+    // skipped by its own action too.
     .{ .resolved_ours, "unmerged:0 index:same threeway:t merge-index:y rebasing:y at:1/1" ++
-        " subject:Change a on topic status:rebase conflicts:0 not-applied:n patch:-" ++
+        " subject:Change a on topic status:rebase conflicts:0 not-applied:y patch:Change a on topic" ++
         "\n  continue: fails:no-changes waits log:Change a on main,Add a" ++
         "\n  skip: ok over log:Change a on main,Add a" ++
-        "\n  Git.Continue: over log:Change a on main,Add a" },
+        "\n  Git.Continue: fails waits log:Change a on main,Add a" ++
+        "\n  Git.Skip: ok over log:Change a on main,Add a" },
 };
 
-test "a rebase that applies patches stops at a patch it didn't apply, and continuing skips it" {
+test "a rebase that applies patches stops at a patch it didn't apply, which skipping drops and continuing doesn't" {
     var mismatches: usize = 0;
     for (seen) |case| {
         const stop, const expected = case;
@@ -277,9 +301,24 @@ test "the untracked file in the way is kept, and the commit that adds it is drop
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try makeStop(s, .untracked_in_way);
-    try s.call(.@"Git.Continue", repo, {});
+    try s.call(.@"Git.Skip", repo, {});
     try expectEqualStrings("mine\n", try s.read(repo_name ++ "/x.txt"));
     try expectEqualStrings("?? x.txt\n", try s.git(repo_name, &.{ "status", "--porcelain" }));
+}
+
+test "skipping a commit not applied fails where a change was added, and continuing commits it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try makeStop(s, .whitespace_config);
+    // The commit's change, applied by hand and added: the index differs from HEAD, and a skip would
+    // drop it.
+    try s.write(repo_name ++ "/a.txt", linesWith("trailing"));
+    _ = try s.git(repo_name, &.{ "add", "--", "a.txt" });
+    try expect(!(try s.status(repo)).patchNotApplied);
+    _ = try s.expectFailure(.@"Git.Skip", repo, {});
+    try expectEqualStrings("waits log:Add z,Add a", try after(s));
+    try s.call(.@"Git.Continue", repo, {});
+    try expectEqualStrings("over log:Change a with a trailing space,Add z,Add a", try after(s));
 }
 
 /// A way a patch of a rebase that applies patches meets the branch rebased onto, which git merges.

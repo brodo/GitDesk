@@ -886,17 +886,18 @@ pub const World = struct {
     }
 };
 
-/// While the repository, whose status is `status`, is a `git am` stopped at a patch that is not
-/// applied, and only then: the banner says so, the conflicts dialog offers to skip the patch, by
-/// the button its model words, and has no button to continue, and continuing is withheld for that
-/// reason, in the app core's words
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+/// While the repository, whose status is `status`, is a `git am` or a rebase that applies patches
+/// stopped at a patch that is not applied, and only then: the banner says so, the conflicts dialog
+/// offers to skip the patch, by the button its model words, and has no button to continue, and
+/// continuing is withheld for that reason, in the app core's words
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
+/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
 fn checkPatchNotApplied(shown: *const Rt.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
     const not_applied = status.patchNotApplied;
     const not = if (not_applied) "not " else "";
     const a = problems.arena;
     for (shown.stack) |*open| if (open.modelOf(.ChangesView)) |changes| if (changes.banner) |banner| {
-        const says = eql(banner.text, gitdesk_app.texts.patchNotApplied(a, status.patch));
+        const says = eql(banner.text, gitdesk_app.texts.patchNotApplied(a, status.operation, status.patch));
         if (says != not_applied)
             try problems.add("the patch is {s}applied, and the banner says {s}", .{ not, banner.text });
     };
@@ -916,7 +917,7 @@ fn checkPatchNotApplied(shown: *const Rt.Shown, status: t.Status, problems: *uim
     const for_patch = if (held) |entry| uim.typed.eql(entry.reason, patch_reason) else false;
     if (for_patch != not_applied)
         try problems.add("the patch is {s}applied, and continuing is withheld for it: {}", .{ not, for_patch });
-    const words = gitdesk_app.texts.continueWithheld(a, .patchNotApplied, 0);
+    const words = gitdesk_app.texts.continueWithheld(a, .patchNotApplied, status.operation, 0);
     if (for_patch and !eql(held.?.why, words))
         try problems.add("continuing is withheld for the patch not applied, and says {s}", .{held.?.why});
 }
@@ -940,7 +941,7 @@ fn checkContinueAtEdit(shown: *const Rt.Shown, status: t.Status, problems: *uim.
         M.reason_names[M.reasonId(held.reason)],
         if (at_edit) "stopped to edit with a change" else "has no change at an edit stop",
     });
-    const words = gitdesk_app.texts.continueWithheld(problems.arena, .changesAtEditStop, 0);
+    const words = gitdesk_app.texts.continueWithheld(problems.arena, .changesAtEditStop, status.operation, 0);
     if (for_changes and !eql(held.why, words))
         try problems.add("continuing is withheld for the changes at an edit stop, and says {s}", .{held.why});
 }
