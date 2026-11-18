@@ -35,16 +35,22 @@ only for an action whose view has a model. A global action of the menu bar has n
   disabled control, and compares the id with nothing.
 - **A reason is known at compile time where the condition is:** a condition that reads few
   values is tried with each, as `canHold` tries it now, and the reasons it gives in a view are
-  its reasons there. A reason it gives for no value in any view where it stands is a compile
-  error, as a condition that can't hold is no point of the simulation.
+  its reasons there. A view where the condition can't hold gives none: the action is absent
+  there. A reason it gives for no value in any view where an action's `when` names it is a
+  compile error, as a condition that can't hold is no point of the simulation, and so is a
+  condition with reasons that no action names.
+- **A condition with reasons is handed every param it reads.** It gives a reason only where
+  it is asked, so one that takes a param which its action's view holds as optional doesn't
+  compile.
 - **The rest of the machine reads a condition with reasons as one that holds or not:** a
   `requires`, a case of a route, a task and a source take `.no` as false.
 - **A rejected action names its reason:** an action sent while withheld is rejected as
   `not_available`, and the rejection's detail names the condition and the reason.
 - **The simulator holds the list:** a generic invariant checks that `withheld` is exactly the
-  actions of the top view whose condition gives `.no`, with that reason, and that none of them
-  is offered. A project's `check` gets the event, and holds a reason to its world. A reason in
-  a view is a point of the coverage, so an exploration seeks each.
+  actions of the top view whose condition gives `.no`, with that reason, apart from those a
+  call in flight keeps out, and that none of them is offered. A project's `check` gets the event, and holds a reason to its world. A reason in
+  a view is a point of the coverage, one for the view and the reason whatever the action, so
+  an exploration seeks each.
 - **The entries of a shown event and the log stay as they are**
   ([ADR 0169](0169-a-shown-event-carries-the-model-of-every-open-view.md)): `withheld` is the
   top view's, as `actions` and the form are, and the check of a log's line hashes it with the
