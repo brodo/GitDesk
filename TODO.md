@@ -63,7 +63,10 @@ below them.
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
-  through `uim.Host` with the fake git on threads yet.
+  through `uim.Host` with the fake git on threads yet. What such a session promises, how its
+  failure is reproduced and what a world's `execute` may read are proposed in
+  [docs/adr/proposed](docs/adr/proposed/a-random-session-runs-through-the-host-with-the-world-on-its-threads.md),
+  which waits for the user.
 - [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
@@ -495,6 +498,15 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log
   holds the minute, then for a query, before it reads on (`sandbox.awaitMinute`); a minute
   after it, in a session that lasts a minute, would come between two of its events again.
+- [ ] **The simulator can't drive a host** (open). It chooses messages, makes payloads and
+  edits, and checks its generic invariants on a runtime it drives itself, all privately, so a
+  test that runs random sessions through `uim.Host` would write them again. Its world's
+  `execute` takes the runtime's request of the call, where a host's job carries only the
+  effect's request and subject; and GitDesk's fake git reads the runtime in `execute` (`midway`
+  through `opening`) and the app core in `disturb`, `candidates` and `check`, which no thread
+  but the host's core thread may. A session through a host doesn't replay from its seed, and
+  its log replays no world
+  ([proposal](docs/adr/proposed/a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)).
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
