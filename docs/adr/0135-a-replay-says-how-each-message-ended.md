@@ -1,30 +1,35 @@
 # A replay says how each message ended
 
-`MessageLog(M).replay` hands every message of a log to a runtime and returns the event of the
-last one ([ADR 0072](0072-the-runtime-tells-a-recorder-each-message-and-a-log-replays-them.md)).
+A replay is a reader's, refuses a log of another machine and stops at the first message whose
+check differs, which `Replayed` names
+([ADR 0160](0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)). The
+rest stands.
+
+A replay of a whole log returns the end of its last message
+([ADR 0072](0072-the-runtime-tells-a-recorder-each-message-and-a-log-replays-them.md)).
 A report most often points to another message: the first one refused, or the one that broke
 the machine. A tool that wanted it replayed a log of one message at a time, copying each into a
 log of its own, and named what a `failed` event holds by the field of the event, since the
 runtime gave it no name.
 
-- **`log.replaying(rt)` is a replay a message at a time.** It returns a
+- **`reader.replaying(rt)` is a replay a message at a time.** It returns a
   `MessageLog(M).Replay`, whose `next()` hands the next message to the runtime, through the
-  function that received it, takes the effects it asked for and runs none, as `replay` does,
-  and returns a `Replayed`: the message's `index` in the log, the `input` as the log holds it
-  and the `event` it led to; null after the last. The event is valid as the runtime's events
-  are, until the next message, so the caller copies what it keeps. Between two messages the
-  caller may read the runtime.
+  function that received it, takes the effects it asked for and runs none, and returns a
+  `Replayed`: the message's `index` in the log, the `input` as the log holds it, its line, the
+  `event` it led to and the part of its check that differs, if one does; null after the last.
+  The event is valid as the runtime's events are, until the next message, so the caller copies
+  what it keeps. Between two messages the caller may read the runtime.
 
   ```zig
-  var replay = log.replaying(rt);
-  while (replay.next()) |replayed| switch (replayed.event) {
+  var replay = try reader.replaying(rt);
+  while (try replay.next()) |replayed| switch (replayed.event) {
       .rejected => |rejected| std.debug.print("{d}: {t}\n", .{ replayed.index, rejected.reason }),
       else => {},
   };
   ```
 
-- **`log.replay(rt)` stays**, a replay of the whole log on `replaying`, which returns the event
-  of the last message, or null for an empty log.
+- **`reader.replay(rt)` stays**, a replay of the whole log on `replaying`, which returns the
+  last message it replayed, or null for a log without messages.
 - **The types a caller needs have names.** `Runtime(M).Failed` is what a `failed` event holds,
   `uim.runtime.Failed`, beside `Runtime(M).Rejected`; `MessageLog(M)` names `Event`,
   `Rejected`, `Failed`, `Replay` and `Replayed`.
@@ -41,9 +46,9 @@ runtime gave it no name.
   what it keeps.
 - **`replay` returns the counts a report gives** (messages, refused, the first refused). It
   decides for every caller what a report says, and changes what `replay` returns for the
-  callers that want the last event.
-- **Record the events in the log** was refused in ADR 0072: they are a function of the
-  messages.
+  callers that want the last message.
+- **Record the events in the log** in full was refused in ADR 0072: a check of a hash of them
+  says as much.
 
 ## Consequences
 

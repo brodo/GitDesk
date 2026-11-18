@@ -34,17 +34,51 @@ pub fn findGit(arena: Allocator, io: Io, search_path: []const u8) !?[]const u8 {
     return null;
 }
 
-/// Waits until the core `gd`, through the C functions of the header `h`, recording since before
-/// `gd_start`, handled the time the run of `Clock.Minute` posts at once as a working tree opens,
-/// and sent its event: a shell's next event comes after it
+/// The log a shell that records keeps, as `gd_record` hands it the lines: each one and a
+/// newline, as a shell appends them to its file. The core thread appends, and a test reads,
+/// under `mutex`.
+pub const Recording = struct {
+    gpa: Allocator,
+    io: Io,
+    mutex: Io.Mutex = .init,
+    text: std.ArrayList(u8) = .empty,
+
+    pub fn deinit(r: *Recording) void {
+        r.text.deinit(r.gpa);
+        r.* = undefined;
+    }
+
+    /// The `gd_line_fn` of the shell.
+    pub fn onLine(ctx: ?*anyopaque, line: [*c]const u8, len: usize) callconv(.c) void {
+        const r: *Recording = @ptrCast(@alignCast(ctx.?));
+        r.mutex.lockUncancelable(r.io);
+        defer r.mutex.unlock(r.io);
+        r.text.appendSlice(r.gpa, line[0..len]) catch @panic("out of memory");
+        r.text.append(r.gpa, '\n') catch @panic("out of memory");
+    }
+
+    /// The log so far, in `gpa`.
+    pub fn copy(r: *Recording) ![]u8 {
+        r.mutex.lockUncancelable(r.io);
+        defer r.mutex.unlock(r.io);
+        return r.gpa.dupe(u8, r.text.items);
+    }
+
+    /// Does the log so far hold `part`?
+    pub fn holds(r: *Recording, part: []const u8) bool {
+        r.mutex.lockUncancelable(r.io);
+        defer r.mutex.unlock(r.io);
+        return std.mem.find(u8, r.text.items, part) != null;
+    }
+};
+
+/// Waits until the core `gd`, through the C functions of the header `h`, recording to
+/// `recording` since before `gd_start`, handled the time the run of `Clock.Minute` posts at once
+/// as a working tree opens, and sent its event: a shell's next event comes after it
 /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
-pub fn awaitMinute(comptime h: type, gd: anytype, io: Io) !void {
+pub fn awaitMinute(comptime h: type, gd: anytype, recording: *Recording, io: Io) !void {
     var tries: usize = 0;
-    while (true) : (tries += 1) {
-        const recorded = h.gd_recorded(gd) orelse return error.NoLog;
-        const posted = std.mem.find(u8, recorded.*.text[0..recorded.*.text_len], "\"minute\"") != null;
-        h.gd_release_log(recorded);
-        if (posted) break;
+    while (!recording.holds("\"minute\"")) : (tries += 1) {
         if (tries == 2000) return error.TestNoMinute;
         try io.sleep(.fromMilliseconds(10), .awake);
     }

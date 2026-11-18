@@ -1,32 +1,34 @@
 # A shell turns recording on before start, and fetches the log as text
 
+The shell is handed the log a line at a time, as each message is done, through a function it
+names with `<p>_record`
+([ADR 0160](0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)). The
+rest stands.
+
 A bug report from an app a shell drives needs the log of its session
 ([ADR 0072](0072-the-runtime-tells-a-recorder-each-message-and-a-log-replays-them.md)). The C ABI
 makes the runtime inside `<p>_create`, so only the C ABI can set its recorder, and the shell
 has to say whether to record and get the text out. The runtime tells its recorder on the core
-thread, while a shell asks from its UI thread, and the moment it most wants the log is when it
-handles a `failed` event, inside the event callback.
+thread, and the moment a shell most wants the log is when the core crashed, or when it handles
+a `failed` event, inside the event callback.
 
-- **`<p>_record(core)` turns recording on, before `<p>_start`.** The core then keeps a
-  `uim.MessageLog(M)` of every message its runtime receives from there on. After `<p>_start` it
-  is ignored: a log replays a session from its start. A core the shell doesn't ask keeps none,
-  and its messages cost one atomic load each.
-- **The C ABI is the runtime's recorder from `<p>_create` on.** It sets the recorder before the
-  host's core thread starts, so no thread ever sees the field change; the recorder adds to the
-  log only once `<p>_record` set an atomic flag. A message a timer starts before `<p>_start` is
-  recorded or not as it comes before or after `<p>_record`; the runtime refuses it either way,
-  and a replay refuses it too.
-- **`<p>_recorded(core)` hands the shell the text.** It returns a `<p>_log`, `{text, text_len}`,
-  the JSON of `MessageLog(M).format`, which `MessageLog(M).read` reads, zero-terminated, or
-  `NULL` without `<p>_record`. It holds the messages the runtime received so far: inside an
-  event callback, the one of that event too; a message still queued is not in it.
-- **A mutex guards the log, not the core thread.** The recorder adds to the log under it on the
-  core thread, and `<p>_recorded` writes the text under it on the caller's thread. So it may be
-  called from any thread, also from inside a callback, and waits at most for one message to be
-  added or one text to be written.
-- **The shell owns the text,** as it owns an event: one allocation, given back with
-  `<p>_release_log` from any thread, also after `<p>_destroy`. Where it goes, a file, a report
-  or the clipboard, is the shell's choice.
+- **`<p>_record(core, on_line, ctx)` turns recording on, before `<p>_start`.** It is called
+  from the thread that calls `<p>_start`. The core then writes a `uim.MessageLog(M)` of every
+  message its runtime receives from there on. After `<p>_start`, and a second time, it is
+  ignored: a log replays a session from its start. A core the shell doesn't ask has no
+  recorder, and its messages cost what they cost without one.
+- **The C ABI sets the runtime's recorder in `<p>_record`.** No message reaches the runtime
+  before `<p>_start`: a message function returns at once before it, and `<p>_start` queues the
+  first message, through the core thread's mailbox, after the recorder is set. So the core
+  thread sees the recorder it set.
+- **`on_line` hands the shell each line, on the core thread.** The first line, which names the
+  machine and holds the settings, comes with the message of `start`, and each one after as its
+  message is done, before the event it led to: inside an event callback, the line of that
+  event's message has come. A line is `len` bytes of JSON without its newline, and a zero byte
+  after them.
+- **The line is the core's, for the call.** It lasts until `on_line` returns, and the shell
+  copies what it keeps. Where it goes, a file, a report or the clipboard, is the shell's
+  choice.
 
 ## Considered options
 
@@ -41,9 +43,8 @@ handles a `failed` event, inside the event callback.
   waits for every message queued before it, and from inside a callback it would wait for
   itself, so a shell couldn't fetch the log where it handles `failed`.
 - **Set the recorder on the core thread through a message of the host.** The host would carry
-  a message that only the C ABI uses, and still need a lock for the reading.
-- **Always record.** The log grows for as long as the app runs, in every app that never files a
-  report.
+  a message that only the C ABI uses.
+- **Always record.** A shell that keeps no log would be called for each message.
 - **Turn recording on in the middle of a session.** The log would lack `start` and the messages
   that made the state, and a replay could not reach it.
 - **Write the log to a file the core names.** The core reads nothing of the process and does
@@ -51,15 +52,16 @@ handles a `failed` event, inside the event callback.
 
 ## Consequences
 
-- `uim/src/abi.zig`: `Log`, `record`, `recorded` and `release_log`, in `function_names`; the
-  `Core` holds the log, its mutex and the flag, and frees the log in `destroy`.
-- `uim/src/header.zig`: `<p>_log`, `<p>_record`, `<p>_recorded` and `<p>_release_log`.
+- `uim/src/abi.zig`: `LineFn` and `record`, in `function_names`; the `Core` keeps a copy of the
+  settings for the first line, and the recording: the shell's function, its context and the
+  memory the log writes a line into before it is handed out.
+- `uim/src/header.zig`: `<p>_line_fn` and `<p>_record`.
 - The C ABI's layer imports the message log's (`uim/test/layers_test.zig`).
 - `uim/test/host_test.zig` records a session through the C functions, with an executor's
-  effect, shell effects, a notification and a refused message, fetches the log while it runs
-  and from inside the callback of `finished`, reads it with `MessageLog(M).read`, replays it on
-  a fresh runtime, which records the same text, and compares what the app core was handed and
-  the revision. `<p>_record` after `<p>_start` records nothing. The shells in C and C++ of
-  `uim/test/header/` call the three functions.
-- A project exports the functions with the others and needs no setting: the shell decides
+  effect, shell effects, a notification and a refused message, keeps the lines as a shell
+  appends them, reads them with `MessageLog(M).Reader`, replays them on a fresh runtime, which
+  writes the same text, and compares what the app core was handed and the revision.
+  `<p>_record` after `<p>_start` records nothing. The shells in C and C++ of
+  `uim/test/header/` call it with a function of their own.
+- A project exports the function with the others and needs no setting: the shell decides
   whether to record, for example from a debug option of its own.

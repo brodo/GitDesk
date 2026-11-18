@@ -160,8 +160,8 @@ const Shell = struct {
     /// Once the run of `Clock.Minute` posted the time it posts at once as a working tree opens,
     /// and its event came: the last view shown with nothing in flight, past which `next` reads on
     /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
-    fn afterMinute(shell: *Shell, gd: anytype) !Seen {
-        try sandbox.awaitMinute(h, gd, shell.io);
+    fn afterMinute(shell: *Shell, gd: anytype, recording: *sandbox.Recording) !Seen {
+        try sandbox.awaitMinute(h, gd, recording, shell.io);
         shell.mutex.lockUncancelable(shell.io);
         defer shell.mutex.unlock(shell.io);
         shell.cursor = shell.seen.items.len;
@@ -220,6 +220,8 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     var shell: Shell = .{ .gpa = std.testing.allocator, .io = s.io, .arena = .init(std.testing.allocator) };
     defer shell.arena.deinit();
+    var recording: sandbox.Recording = .{ .gpa = std.testing.allocator, .io = s.io };
+    defer recording.deinit();
     // The core copies the settings when it is created.
     const settings = try settingsOf(s);
     const gd = h.gd_create(&settings) orelse return error.NoCore;
@@ -227,7 +229,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
 
     // The first start: the onboarding, whose form the shell fills. The session is recorded, so
     // the test sees when the minute's time came.
-    h.gd_record(gd);
+    h.gd_record(gd, sandbox.Recording.onLine, &recording);
     h.gd_start(gd, Shell.onEvent, null, null, &shell);
     var seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
@@ -256,7 +258,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     // The changes of the repository, as git has them, once the minute posted the time.
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
-    seen = try shell.afterMinute(gd);
+    seen = try shell.afterMinute(gd, &recording);
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
     try expectEqual(null, seen.failed);
     try expectEqualStrings("main", seen.branch.?);

@@ -1,10 +1,13 @@
 //! A session recorded through the C ABI, as a shell records one, against a
 //! real repository, and replayed by `gitdesk-replay` on the app core alone:
-//! the replay ends where the session did, with no git and no executor.
+//! the replay ends where the session did, with no git and no executor, every
+//! check of the log holding; it refuses a log of another machine, and says
+//! where a log takes another course.
 
 const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
+const uim = @import("uim");
 const core = @import("gitdesk_core");
 const h = @import("gitdesk_h");
 const replay_tool = @import("gitdesk_replay");
@@ -65,8 +68,8 @@ const Shell = struct {
     /// Once the run of `Clock.Minute` posted the time it posts at once as a working tree opens,
     /// and its event came: the last view shown with nothing in flight, past which `next` reads on
     /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
-    fn afterMinute(shell: *Shell, gd: anytype) !Seen {
-        try sandbox.awaitMinute(h, gd, shell.io);
+    fn afterMinute(shell: *Shell, gd: anytype, recording: *sandbox.Recording) !Seen {
+        try sandbox.awaitMinute(h, gd, recording, shell.io);
         shell.mutex.lockUncancelable(shell.io);
         defer shell.mutex.unlock(shell.io);
         shell.cursor = shell.count;
@@ -99,22 +102,27 @@ fn settingsOf(s: *Sandbox) !h.gd_settings {
     };
 }
 
-test "a session a shell recorded replays on the app core to the view it ended on" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
-    const s = try Sandbox.create();
-    defer s.destroy();
+/// The log of a session a shell recorded against a real repository: the onboarding, a
+/// repository, a message for a view that is gone, and a diff; and the revision it ended at.
+const Recorded = struct {
+    text: []u8,
+    revision: u64,
+};
+
+fn record(s: *Sandbox) !Recorded {
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
     try s.write("work/a.txt", "1\ntwo\n3\n");
 
     var shell: Shell = .{ .io = s.io };
+    var recording: sandbox.Recording = .{ .gpa = gpa, .io = s.io };
+    defer recording.deinit();
     const settings = try settingsOf(s);
     const gd = h.gd_create(&settings) orelse return error.NoCore;
     defer h.gd_destroy(gd);
-    h.gd_record(gd);
+    h.gd_record(gd, sandbox.Recording.onLine, &recording);
     h.gd_start(gd, Shell.onEvent, null, null, &shell);
 
-    // The onboarding, a repository, a message for a view that is gone, and a diff.
     var seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
     h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace");
@@ -132,32 +140,46 @@ test "a session a shell recorded replays on the app core to the view it ended on
     h.gd_send_dialog_submit(gd, seen.revision);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
-    seen = try shell.afterMinute(gd);
+    seen = try shell.afterMinute(gd, &recording);
     h.gd_send_dialog_submit(gd, welcome); // stale: refused
     try shell.refusals(1);
     const file: h.gd_Path = .{ .path = "a.txt" };
     h.gd_send_changes_file_select(gd, seen.revision, &file);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
+    // Each line came before the event of its message.
+    return .{ .text = try recording.copy(), .revision = seen.revision };
+}
 
-    const recorded = h.gd_recorded(gd) orelse return error.NoLog;
-    defer h.gd_release_log(recorded);
-    const text = recorded.*.text[0..recorded.*.text_len];
+test "a session a shell recorded replays on the app core to the view it ended on" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const recorded = try record(s);
+    defer gpa.free(recorded.text);
+    const text = recorded.text;
 
-    var log = try replay_tool.Log.read(gpa, text);
-    defer log.deinit();
-    const replay = replay_tool.Replay.run(gpa, &log);
+    var reader = try replay_tool.Log.Reader.init(gpa, text);
+    defer reader.deinit();
+    // The settings of the session read back from the first line, as the shell created the core with them.
+    const settings = reader.settings.?;
+    try expectEqualStrings(s.state_dir, settings.stateDir);
+    try expectEqualStrings(s.git_program, settings.git);
+    try expect(uim.typed.eql(s.git_environment, settings.gitEnvironment));
+    const replay = try replay_tool.Replay.run(gpa, &reader);
     defer replay.destroy();
 
-    // Every message replayed, the stale one refused again, and nothing broke.
-    try expectEqual(log.inputs.items.len, replay.messages);
+    // Every message replayed, every check holding, the stale one refused again, and nothing broke.
+    try expectEqual(std.mem.count(u8, text, "\n") - 1, replay.messages);
+    try expectEqual(null, replay.differed);
+    try expectEqualStrings("", replay.cut_off);
     try expectEqual(1, replay.refused);
     try expectEqual(.stale, replay.first_refused.?.rejected.reason);
     try expectEqual(null, replay.failed);
     try expectEqual(.shown, replay.last.?);
 
     // The same view at the same revision, with the diff of the file the session selected.
-    try expectEqual(seen.revision, replay.rt.revision);
+    try expectEqual(recorded.revision, replay.rt.revision);
     try expectEqual(1, replay.rt.depth());
     try expectEqual(.ChangesView, replay.rt.top().?.view);
     try expectEqual(null, replay.rt.waiting());
@@ -172,8 +194,73 @@ test "a session a shell recorded replays on the app core to the view it ended on
     var out: Io.Writer.Allocating = .init(gpa);
     defer out.deinit();
     try replay.report(&out.writer);
+    try expect(std.mem.find(u8, out.written(), "recorded with: state ") != null);
     try expect(std.mem.find(u8, out.written(), "1 refused\n") != null);
+    try expect(std.mem.find(u8, out.written(), "differs") == null);
     try expect(std.mem.find(u8, out.written(), "\nviews: ChangesView\n") != null);
+}
+
+test "a log cut off, of another machine, or whose replay takes another course, says so" {
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const recorded = try record(s);
+    defer gpa.free(recorded.text);
+    const text = recorded.text;
+    const messages = std.mem.count(u8, text, "\n") - 1;
+
+    // Cut off in its last line, as a crash leaves a log: the messages before it replay.
+    {
+        var reader = try replay_tool.Log.Reader.init(gpa, text[0 .. text.len - 10]);
+        defer reader.deinit();
+        const replay = try replay_tool.Replay.run(gpa, &reader);
+        defer replay.destroy();
+        try expectEqual(messages - 1, replay.messages);
+        try expectEqual(null, replay.differed);
+        var out: Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        try replay.report(&out.writer);
+        try expect(std.mem.find(u8, out.written(), "cut off") != null);
+    }
+
+    // Recorded on another machine: refused before any message, with both digests.
+    {
+        const other = try gpa.dupe(u8, text);
+        defer gpa.free(other);
+        const digest = "{\"machine\":\"".len;
+        other[digest] = if (other[digest] == '0') '1' else '0';
+        var reader = try replay_tool.Log.Reader.init(gpa, other);
+        defer reader.deinit();
+        try std.testing.expectError(error.OtherMachine, replay_tool.Replay.run(gpa, &reader));
+        var out: Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        try replay_tool.reportOtherMachine(&out.writer, "other.log", &reader);
+        const mine = try std.fmt.allocPrint(gpa, "this machine's {x:0>16}\n", .{replay_tool.M.digest});
+        defer gpa.free(mine);
+        try expect(std.mem.find(u8, out.written(), other[digest .. digest + 16]) != null);
+        try expect(std.mem.find(u8, out.written(), mine) != null);
+    }
+
+    // The effects of the third message other than the log says: the replay stops there.
+    {
+        const changed = try gpa.dupe(u8, text);
+        defer gpa.free(changed);
+        var at: usize = 0;
+        for (0..3) |_| at = std.mem.findScalarPos(u8, changed, at, '\n').? + 1;
+        const hash = std.mem.findPos(u8, changed, at, "\"effects\":\"").? + "\"effects\":\"".len;
+        changed[hash] = if (changed[hash] == '0') '1' else '0';
+        var reader = try replay_tool.Log.Reader.init(gpa, changed);
+        defer reader.deinit();
+        const replay = try replay_tool.Replay.run(gpa, &reader);
+        defer replay.destroy();
+        try expectEqual(3, replay.messages);
+        try expectEqual(2, replay.differed.?.index);
+        try expectEqual(.effects, replay.differed.?.part);
+        var out: Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        try replay.report(&out.writer);
+        try expect(std.mem.find(u8, out.written(), "differs: message 2, in the effects it asked for") != null);
+    }
 }
 
 test "a change from outside a session recorded replays without its watcher" {
@@ -184,10 +271,12 @@ test "a change from outside a session recorded replays without its watcher" {
     try s.commitFile("work", "a.txt", "a\n", "Add a");
 
     var shell: Shell = .{ .io = s.io };
+    var recording: sandbox.Recording = .{ .gpa = gpa, .io = s.io };
+    defer recording.deinit();
     const settings = try settingsOf(s);
     const gd = h.gd_create(&settings) orelse return error.NoCore;
     defer h.gd_destroy(gd);
-    h.gd_record(gd);
+    h.gd_record(gd, sandbox.Recording.onLine, &recording);
     h.gd_start(gd, Shell.onEvent, null, null, &shell);
 
     var seen = try shell.next();
@@ -204,26 +293,27 @@ test "a change from outside a session recorded replays without its watcher" {
     h.gd_send_dialog_submit(gd, seen.revision);
     seen = try shell.next();
     try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
-    seen = try shell.afterMinute(gd);
+    seen = try shell.afterMinute(gd, &recording);
 
     // A file written in an editor: the run of `Folder.Watch` starts `ReadChanges`, which the
     // session records. The file is written again until it does, the watch being on by then.
     var written: usize = 0;
-    while (!try recordedRead(gd)) : (written += 1) {
+    while (!recording.holds("ReadChanges")) : (written += 1) {
         if (written == 40) return error.TestNothingRecorded;
         try s.write("work/b.txt", "b\n");
         try s.io.sleep(.fromMilliseconds(250), .awake);
     }
     // The read ends with nothing in flight.
     seen = try shell.next();
-    const recorded = h.gd_recorded(gd) orelse return error.NoLog;
-    defer h.gd_release_log(recorded);
+    const text = try recording.copy();
+    defer gpa.free(text);
 
-    var log = try replay_tool.Log.read(gpa, recorded.*.text[0..recorded.*.text_len]);
-    defer log.deinit();
-    const replay = replay_tool.Replay.run(gpa, &log);
+    var reader = try replay_tool.Log.Reader.init(gpa, text);
+    defer reader.deinit();
+    const replay = try replay_tool.Replay.run(gpa, &reader);
     defer replay.destroy();
-    try expectEqual(log.inputs.items.len, replay.messages);
+    try expectEqual(std.mem.count(u8, text, "\n") - 1, replay.messages);
+    try expectEqual(null, replay.differed);
     try expectEqual(null, replay.failed);
     // What is refused again is what the session refused: a start of the read while one runs.
     if (replay.first_refused) |refused| {
@@ -238,13 +328,7 @@ test "a change from outside a session recorded replays without its watcher" {
     try expect(listed);
 }
 
-/// Whether the session `gd` recorded a start of `ReadChanges` by a run.
-fn recordedRead(gd: anytype) !bool {
-    const recorded = h.gd_recorded(gd) orelse return error.NoLog;
-    defer h.gd_release_log(recorded);
-    return std.mem.find(u8, recorded.*.text[0..recorded.*.text_len], "ReadChanges") != null;
-}
-
 test "the text of no log is refused" {
-    try std.testing.expectError(error.UnknownField, replay_tool.Log.read(gpa, "{\"messages\":[]}"));
+    try std.testing.expectError(error.UnknownField, replay_tool.Log.Reader.init(gpa, "{\"messages\":[]}\n"));
+    try std.testing.expectError(error.NoFirstLine, replay_tool.Log.Reader.init(gpa, ""));
 }

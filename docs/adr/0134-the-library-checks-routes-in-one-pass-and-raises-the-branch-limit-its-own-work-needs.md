@@ -12,7 +12,7 @@ to raise it.
   `<Effect> is listed twice`.
 - **A function of the library whose compile-time work grows with the machine raises the
   limit itself**, to what that work needs: `routesOf` and `compile.tagNames` by the length of
-  the list they go through, and the reading of a log (`MessageLog(M).read`), which unrolls a
+  the list they go through, and the reading of a log (`message_log.valueOf`), which unrolls a
   case per view, effect or action, as the runtime's `step` does. The tables, the checks, the
   header and the simulator already raise it where they are built. A project raises it for its
   own code only.

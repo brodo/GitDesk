@@ -440,12 +440,16 @@ The levels are the library's. GitDesk's tests at each level:
 - Replay
   - What: A session recorded through the `gd_` functions against a real repository replays on
     the app core alone to the view it ended on, at the same revision, its refused message
-    refused again; and one with a change from outside replays the `ReadChanges` its watcher
-    started, with no watcher
+    refused again and every check of its log holding, with the settings it was recorded with
+    read back; one with a change from outside replays the `ReadChanges` its watcher started,
+    with no watcher; a log cut off in a line replays up to it, one of another machine is
+    refused with both digests, and one whose check differs stops at that message
   - Uses: `test/replay_test.zig`, through `tools/replay.zig`, the tool
     `zig build replay -- <log file>` runs on the log of a report. The log holds the outcome of
-    every effect, so the replay runs none and needs no git, no state and no settings
-    ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
+    every effect, so the replay runs none and needs no git and no state; it makes the app
+    core from the log's settings, of which GitDesk's takes none
+    ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md),
+    [ADR 0160](adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
     It replays the log once through, and hears from the library how each message ended
     ([ADR 0135](adr/0135-a-replay-says-how-each-message-ended.md))
 - The order of calls
@@ -922,10 +926,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   event lists the action.
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
 - **Recording** ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
-  When `GITDESK_RECORD` names a file, the bridge calls `gd_record` before `gd_start`, and when
-  the app quits it writes the text `gd_recorded` hands it to that file and gives it back with
-  `gd_release_log`, before `gd_destroy`. `zig build replay -- <log file>` replays the log on
-  the app core and says where it ended (section 5).
+  When `GITDESK_RECORD` names a file, the bridge makes it and calls `gd_record` before
+  `gd_start`, with a function that appends each line the core hands it, and a newline, to the
+  file, on the core thread; it closes the file after `gd_destroy`. A session that crashes
+  leaves every line but that of the message it crashed in
+  ([ADR 0160](adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
+  `zig build replay -- <log file>` replays the log on the app core and says where it ended
+  (section 5).
 
 ## 7. Calls beside the user, cancelling, typed steps and long lists
 

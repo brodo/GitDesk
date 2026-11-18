@@ -213,9 +213,13 @@ the menus, the dialogs, a merge with a conflict, branches and a push that is can
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
 menu, and the stash, with a PNG of each step. It needs the display awake.
 
-When `GITDESK_RECORD` names a file, GitDesk records the session and writes its log there when
-it quits ([ADR 0080](docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
-The log replays on the app core alone, without git, and the replay says where it ended:
+When `GITDESK_RECORD` names a file, GitDesk records the session there, a line as each message
+is done, so a session that crashes leaves every message but the last
+([ADR 0080](docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md),
+[ADR 0160](docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
+The log replays on the app core alone, without git, and the replay says where it ended, and
+at which message it took another course than the session, if it did. A log recorded on
+another build of the machine is refused:
 
 ```bash
 zig build replay -- session.log

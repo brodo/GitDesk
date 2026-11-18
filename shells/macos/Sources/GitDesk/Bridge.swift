@@ -16,6 +16,49 @@ enum Delivery {
     case effect(Effect)
 }
 
+/// The file the log of a recorded session is appended to: each line the core hands over, and a
+/// newline, as it is handed over, on the core thread. A session that ends without quitting, such
+/// as one that crashes, leaves every line but that of the message it ended in. A file that can't
+/// be made or written is reported on the standard error once, and the app runs on without it.
+final class LogFile {
+    private let path: String
+    private var handle: FileHandle?
+
+    init?(path: String) {
+        self.path = path
+        guard FileManager.default.createFile(atPath: path, contents: nil),
+            let handle = FileHandle(forWritingAtPath: path)
+        else {
+            LogFile.report("the log can't be written to \(path)")
+            return nil
+        }
+        self.handle = handle
+    }
+
+    /// On the core thread: `length` bytes of a line of the log.
+    func append(_ line: UnsafePointer<CChar>, _ length: Int) {
+        guard let handle else { return }
+        var data = Data(bytes: line, count: length)
+        data.append(0x0A)
+        do {
+            try handle.write(contentsOf: data)
+        } catch {
+            LogFile.report("the log can't be written to \(path): \(error)")
+            self.handle = nil
+        }
+    }
+
+    /// Once the core is destroyed, and hands over no more lines.
+    func close() {
+        try? handle?.close()
+        handle = nil
+    }
+
+    private static func report(_ what: String) {
+        FileHandle.standardError.write(Data("GitDesk: \(what)\n".utf8))
+    }
+}
+
 /// The C copies of Swift strings for the length of one call to the core: `lend` hands its body a
 /// `CText`, each string the body passes to it is copied, and every copy is freed when the body
 /// returns. A pointer it hands out is valid only inside that body.
@@ -62,19 +105,29 @@ final class Core {
     /// a form, those it refuses too. Main thread only.
     private var edits: [UInt32: UInt64] = [:]
 
-    /// The file the log of the session goes to when the core is destroyed, if the session is
-    /// recorded.
-    private let recordTo: String?
+    /// The file the log of the session goes to, if the session is recorded.
+    private let logFile: LogFile?
 
     /// Nil if the core can't be created. The core reads nothing of the process: the bridge fills
     /// its settings from the environment of the shell (`Core.create`). When `GITDESK_RECORD`
-    /// names a file, the core records the session, and `destroy` writes its log there.
+    /// names a file, the core records the session, and each line of its log is appended to the
+    /// file as the core hands it over, on the core thread.
     init?() {
         let environment = ProcessInfo.processInfo.environment
         guard let core = Core.create(environment) else { return nil }
         self.core = core
-        recordTo = environment["GITDESK_RECORD"].flatMap { $0.isEmpty ? nil : $0 }
-        if recordTo != nil { gd_record(core) }
+        logFile = environment["GITDESK_RECORD"].flatMap { $0.isEmpty ? nil : LogFile(path: $0) }
+        if let logFile {
+            gd_record(
+                core,
+                { context, line, length in
+                    guard let context, let line else { return }
+                    Unmanaged<LogFile>.fromOpaque(context).takeUnretainedValue().append(line, length)
+                },
+                // The bridge holds the file for longer than the core, which `destroy` stops.
+                Unmanaged.passUnretained(logFile).toOpaque()
+            )
+        }
     }
 
     /// A core, with settings filled from `environment`, the shell's:
@@ -137,28 +190,15 @@ final class Core {
         )
     }
 
-    /// Stops the core, after it wrote the log of a recorded session. No callback runs after it
+    /// Stops the core, then closes the log of a recorded session. No callback runs after it
     /// returns. Not from inside a callback.
     func destroy() {
         guard !destroyed else { return }
         destroyed = true
-        if let recordTo { writeLog(to: recordTo) }
         gd_destroy(core)
+        logFile?.close()
         retained?.release()
         retained = nil
-    }
-
-    /// Writes the log of the messages the core received so far to the file at `path`. A file that
-    /// can't be written is reported on the standard error, and the app quits all the same.
-    private func writeLog(to path: String) {
-        guard let log = gd_recorded(core) else { return }
-        defer { gd_release_log(log) }
-        let text = Data(bytes: log.pointee.text, count: log.pointee.text_len)
-        do {
-            try text.write(to: URL(fileURLWithPath: path))
-        } catch {
-            FileHandle.standardError.write(Data("GitDesk: the log can't be written to \(path): \(error)\n".utf8))
-        }
     }
 
     // ---- from the core thread to the main thread ----

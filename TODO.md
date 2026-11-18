@@ -257,18 +257,17 @@ below them.
   sends an action again while a case of the route it leads to was never taken
   ([ADR 0095](docs/adr/0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md));
   nothing tells it that a case can't be taken.
-- [ ] **A session that doesn't quit leaves no log.** The macOS shell writes the log of a
-  recorded session when the app quits
-  ([ADR 0080](docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)):
-  a crash, or a UI script that fails, writes none, and a message still queued at the quit
-  is not in it.
-- [ ] **A replay that takes another course.** A log holds messages, not events, the settings or
-  the app core's model before `start`: a replay on a core made otherwise, or of an app core
-  that isn't deterministic, differs without a word. A float that is NaN or infinite has no
-  JSON, and no test writes one. Decided for this entry and the one above, not built: a log is
-  handed out line by line, names its machine and holds its settings, and a replay stops at
-  the first message that led elsewhere
-  ([ADR 0160](docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
+- [ ] **The digest names the machine, not the code that runs on it** (open). `M.digest` hashes
+  the machine's names, types and tables
+  ([ADR 0160](docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)),
+  not the functions of its conditions, the app core or the library's runtime: a log recorded
+  before a change to one of them is not refused, and its replay stops at the first message
+  whose check differs. The check of an event hashes a `rejected` event's `detail` too, which
+  the runtime words for logs, so a change to that wording alone stops a replay at the first
+  refused message.
+- [ ] **A replay stops at a line it can't read** (open). `Replay.next` returns the error of a
+  line that is no message of the machine, and `gitdesk-replay` reports the error, not where the
+  replay had come to before it.
 - [ ] **The C ABI's `progress` and `resolve` don't name their `not_available` refusal.** The
   doc comments in `uim/src/abi.zig` list the other refusals of the two.
 - [ ] **An executor's progress from an older job of a call** is not held against the call's
