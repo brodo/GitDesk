@@ -159,8 +159,10 @@ test "every effect has the types of its executor, every operation lists effects,
     );
     try std.testing.expectEqual(types.CommitMessage, @FieldType(g.Next(.@"Op.Commit"), "Git.Commit"));
     try std.testing.expectEqual(types.Status, @FieldType(@FieldType(g.Last(.@"Op.Commit"), "Git.Status"), "result"));
-    // No error carries data: the app core reads the status a failed step left.
-    try std.testing.expectEqual(0, @typeInfo(g.DataError).@"enum".field_names.len);
+    // One error carries data, the git too old the start found (ADR 0162); of a failed step, the app
+    // core reads the status it left.
+    try std.testing.expectEqual(1, @typeInfo(g.DataError).@"enum".field_names.len);
+    try std.testing.expectEqual(types.GitVersion, g.DataOf(.@"Git.TooOld"));
     inline for (@typeInfo(types).@"struct".decl_names) |name| {
         if (@TypeOf(@field(types, name)) == type) _ = @sizeOf(@field(types, name));
     }
@@ -256,6 +258,11 @@ const World = struct {
         return uim.typed.blank(g.ResultOf(effect));
     }
 
+    /// No effect fails with data: the one error that carries some is the app core's alone.
+    pub fn fail(_: *World, _: std.mem.Allocator, comptime err: g.DataError, _: anytype) !?g.DataOf(err) {
+        return null;
+    }
+
     pub fn check(
         w: *World,
         _: *const uim.sim.Simulation(g).Simulator,
@@ -335,7 +342,7 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     try std.testing.expect(rt.start() == .waiting);
     const first = (rt.takeStarted())[0];
     try std.testing.expectEqual(.@"Op.LoadAppState", first.call.op);
-    try std.testing.expectEqual(.@"State.Read", first.waitsFor().?);
+    try std.testing.expectEqual(.@"Git.Version", first.waitsFor().?);
     const loaded = EmptyApp.zeroCase(g.Result, first.waitsFor().?);
     const shown = (rt.resolve(first.call.id, first.step, .{ .result = loaded })).shown;
     try std.testing.expectEqual(shown.view, rt.top().?.view);
@@ -405,7 +412,7 @@ const FirstEffect = struct {
     }
 };
 
-test "the C ABI runs the machine: the shell is asked to read the saved state" {
+test "the C ABI runs the machine: the shell is asked for git's version" {
     @setEvalBranchQuota(100_000);
     const C = uim.abi.Abi(Project);
     // Every function of the ABI compiles on the machine's types.
@@ -420,7 +427,7 @@ test "the C ABI runs the machine: the shell is asked to read the saved state" {
     C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, null, &first);
     try first.seen.waitTimeout(first.io, .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } });
     // Without routes, every effect is the shell's: the first is the first step of loading the app's state.
-    try std.testing.expectEqual(@backingInt(g.Effect.@"State.Read"), first.effect_id.load(.acquire));
+    try std.testing.expectEqual(@backingInt(g.Effect.@"Git.Version"), first.effect_id.load(.acquire));
 }
 
 test "the simulator makes values of every type of the machine" {

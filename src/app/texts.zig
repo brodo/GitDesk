@@ -832,6 +832,16 @@ pub fn statusUnread(a: Allocator, cause: []const u8) []const u8 {
     return must(a.print("It was done, but the changes couldn't be read after it: {s}", .{cause}));
 }
 
+/// Why the start ended with `Git.TooOld`: which git was found, where, and which version GitDesk
+/// needs (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md). The
+/// text is allocated in `a`.
+pub fn gitTooOld(a: Allocator, found: t.GitVersion, needed: t.Version) []const u8 {
+    return must(a.print(
+        "The git at {s} is version {f}, and GitDesk needs git {f} or newer. Update git, then try again.",
+        .{ found.program, found.version, needed },
+    ));
+}
+
 /// What a notice says: that a request of `op` failed, and why if `cause`
 /// says it. The text is allocated in `a`.
 pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
@@ -981,6 +991,17 @@ test "a failure of the platform says what couldn't be done, why, and what the pl
     try expectEqualStrings(
         "Couldn't open the help: GitDesk can't do this here.",
         shellFailure(a, .@"Shell.Unsupported", help, ""),
+    );
+}
+
+test "a git too old is named by its path and version, beside the version GitDesk needs" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const found: t.GitVersion = .{ .program = "/usr/bin/git", .version = .{ .major = 2, .minor = 34, .patch = 1 } };
+    try std.testing.expectEqualStrings(
+        "The git at /usr/bin/git is version 2.34.1, and GitDesk needs git 2.36.0 or newer. " ++
+            "Update git, then try again.",
+        gitTooOld(arena.allocator(), found, core.oldest_git),
     );
 }
 

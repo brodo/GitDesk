@@ -71,6 +71,12 @@ pub const Core = struct {
         return core.git.execute(a, effect, job);
     }
 
+    /// No effect fails with data: the one error that carries some, `Git.TooOld`, is the app
+    /// core's alone, which the simulator fails no effect with.
+    pub fn fail(_: *Core, _: Allocator, comptime err: M.DataError, _: anytype) !?M.DataOf(err) {
+        return null;
+    }
+
     pub fn begin(core: *Core, seed: u64) !void {
         return core.git.begin(seed);
     }

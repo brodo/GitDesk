@@ -109,17 +109,16 @@ below them.
   ([ADR 0100](docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)), so the
   words say merge; a case `Operation.squash` would need its wording, the machine's conditions
   and the shells.
-- [ ] **GitDesk needs git 2.36 and checks for it nowhere.** Decided, not built: the start
-  asks for git's version
-  ([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
-  The status lists the worktrees with `git worktree list --porcelain -z` (2.36), so with an
-  older git no repository opens. The stash shows from 2.35 (`# stash` of `--porcelain=v2`);
-  the files of a commit and of the stash (`--diff-merges`) and the watcher
-  (`rev-parse --path-format`) need 2.31; the diff of several commits 2.30
-  (`rev-parse --end-of-options`), below which it is taken against the empty tree; the paths of
-  `git add` 2.25 (`--pathspec-from-file`). The worktrees read without `-z` and the stash from
-  `refs/stash` would bring the whole app to 2.31; Ubuntu 22.04 has 2.34. The tests ran with
-  2.54, and their sandbox needs 2.28 (`init.defaultBranch`).
+- [ ] **What needs which git.** GitDesk runs with git 2.36, and the start ends on an older one
+  ([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)):
+  the status lists the worktrees with `git worktree list --porcelain -z` (2.36). The stash
+  shows from 2.35 (`# stash` of `--porcelain=v2`); the files of a commit and of the stash
+  (`--diff-merges`) and the watcher (`rev-parse --path-format`) need 2.31; the diff of several
+  commits 2.30 (`rev-parse --end-of-options`), below which it is taken against the empty tree;
+  the paths of `git add` 2.25 (`--pathspec-from-file`). The worktrees read without `-z` and the
+  stash counted from `refs/stash` would bring the whole app to 2.31, for a shell on a system
+  whose git is older than 2.36; Ubuntu 22.04 has 2.34. The tests ran with 2.54, and their
+  sandbox needs 2.28 (`init.defaultBranch`).
 - [ ] **A `git am` that stops shows as a rebase**: `Operation` has no case for it, and the
   words say rebase. The executors continue it and give it up with `git am`.
 - [ ] **Continuing at an `edit` stop of a rebase with a change not added** fails with git's
@@ -338,6 +337,17 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   event of it had it: the changes listed under `ChangesFilterPopover` stay as they were while an
   option is toggled there, until the popover closes. The popover's model carries whether an option
   is on for the button under it (ADR 0153), and nothing more of the view.
+- [ ] **A world answers `fail` for an error no effect ends with** (open). A machine with
+  `error_data` needs the hook `fail` in every world of the simulator, also where each error that
+  carries data is a core error the simulator never fails an effect with: GitDesk's worlds
+  (`test/gitdesk_world.zig`, `test/gitdesk_machine_test.zig`) return null for `Git.TooOld`
+  ([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
+- [ ] **A change from outside without a notification is not a step** (open). The simulator
+  records `disturb` only when it returns a notification, and a change it made that returned null
+  is not made again on a replay, which then parts from the session. Git updated while no working
+  tree is shown has no notification of its own: the fake notifies the status of the first
+  repository on disk, which the core, with none open, leaves (`gitUpdated` in
+  `test/fake_git/outside.zig`).
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).

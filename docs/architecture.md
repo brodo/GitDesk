@@ -76,7 +76,17 @@ The cycle is the library's. What GitDesk adds:
   it left is read, and then the operation fails with the command's error. Where the status has
   conflicts and the operation can stop at them (a pull, a merge, a rebase, a cherry-pick, a
   revert, restoring the stash, continuing), the error is `Git.MergeConflict`, which only the app
-  core raises. No error carries data: the status is the model's already.
+  core raises. Such an error carries no data: the status is the model's already.
+- **The start checks git's version first.** `Op.LoadAppState` asks for `Git.Version` before any
+  other effect of git: the path of the program the settings name and the three numbers of
+  `git --version`. The oldest git GitDesk runs with, 2.36, is the constant `oldest_git` of the app
+  core; an older one ends the start with `Git.TooOld`, which only the app core raises and whose
+  data are the program and its version. `StartErrorView` says which git was found, at which path,
+  and which version GitDesk needs: "The git at /usr/bin/git is version 2.34.1, and GitDesk needs
+  git 2.36.0 or newer. Update git, then try again." Trying again asks for the version again. A
+  git that is not there, or whose version can't be read, fails the start with `Git.Failed` and
+  its words, on the same view. Nothing after the start asks for the version
+  ([ADR 0162](adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
 - **A status that can't be read after a command** is read once more. If that fails too, the call
   fails with the command's error, or with "It was done, but the changes couldn't be read after
   it:" and git's words; the model says its status is unread, a notice says so, and
@@ -117,6 +127,8 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     - the app's saved state: `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
       `State.Rename`, `State.ShowDiffs`, and the settings, `State.Settings` and
       `State.PromptOff`
+    - git itself: `Git.Version`, which runs `git --version` and reads its first three numbers
+      (ADR 0162)
     - git's global config: `Git.Identity`, `Git.SetGlobalConfig`
     - reads: `Git.Status`, `Git.TopLevel`, `Git.Diff`, `Git.Log`, `Git.Compare`
     - making a repository: `Git.Init`, `Git.Clone`
@@ -588,7 +600,8 @@ messages. GitDesk's part of it:
   starts. One session in three starts in the ordinary state: two repositories, both known, each
   with a remote of its own, the first on `main` with `feature-x` a commit ahead of it, both
   published, two changed files, two linked worktrees without a branch and a history of two
-  pages with a tag `v1.0`, the welcome finished and an identity in git's config. The others change
+  pages with a tag `v1.0`, the welcome finished, an identity in git's config, and git 2.54.0 at
+  `/usr/bin/git`. The others change
   it by the seed: the welcome is pending, git knows no identity, GitDesk knows no repository or
   has none current, or knows one whose folder is gone, which may be the current one,
   the repository has no remote, one not called `origin`, or a second, `upstream`, that it was
@@ -646,10 +659,15 @@ messages. GitDesk's part of it:
   the remote fail; another git holds the index of the repository shown, and what writes the
   index fails on `index.lock` while a status reads on; the repository's folder is gone, or is no
   repository, and every command in it fails; the disk is full, and what writes fails and leaves
-  what it did, as a failure the simulator draws does, by the seed; git is not there, or is too
-  old, and every git effect fails. One varied session in eight starts in one, and a change from
-  outside begins one where none is on and ends the one that is. A status read that fails for
-  one counts as one the core couldn't make.
+  what it did, as a failure the simulator draws does, by the seed; git is not there, and every
+  git effect fails; git is too old, and `Git.Version` answers 2.34.1, which ends the start on
+  `StartErrorView`, while every other git effect fails (ADR 0162). One varied session in eight
+  starts in one, and a change from outside begins one where none is on and ends the one that is.
+  With no working tree shown, as after a start that failed, a change from outside installs or
+  updates git, and a start tried again opens: the simulator keeps a change only with the
+  notification it brings, so it notifies the status of the first repository on disk, which the
+  core, with none open, leaves. A status read that fails for one counts as one the core couldn't
+  make.
 - **Changes from outside**, by the seed of their step, the way a terminal `git` would make
   them: a file is edited or an edit taken back, someone
   pushes a commit to the remote's branch, the last commit is written again, a branch is made or
@@ -772,7 +790,8 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
   …), to a temporary file that is synced to the disk and then takes its place. It lives in the
   folder the shell names in
-  `gd_settings`, which must be absolute. At the start the app core reads it, then the identity,
+  `gd_settings`, which must be absolute. At the start the app core asks for git's version, and
+  ends the start on a git older than 2.36 (§2), then reads it, then the identity,
   then the status of the repository that was current, then of each other one until one opens: a
   repository whose folder is gone stays in the list. A repository with a worktree open is read
   in that worktree first, and in its own folder if the worktree's is gone

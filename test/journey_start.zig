@@ -2,6 +2,7 @@
 //! onboarding, the blank slate or the changes of the last repository.
 
 const std = @import("std");
+const gitdesk_app = @import("gitdesk_app");
 const journey = @import("journey.zig");
 const Journey = journey.Journey;
 const t = journey.t;
@@ -65,11 +66,11 @@ test "a form that is not valid can't be submitted, and says why" {
     try expectEqual(null, j.app.forms.get(.WelcomeConfigureGit)); // a closed form is forgotten
 }
 
-test "starting reads the saved state, the identity, and the status of the last repository" {
+test "starting reads git's version, the saved state, the identity, and the status of the last repository" {
     const j = try Journey.begin();
     defer j.destroy();
     try j.load(.{});
-    try j.expectSteps(&.{ .@"State.Read", .@"Git.Identity", .@"Git.Status" });
+    try j.expectSteps(&.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status" });
     try j.expectView(.ChangesView);
     const state = j.state();
     try expect(state.app.hasRepositories and state.repo.hasChanges and state.repo.hasIncludedChanges);
@@ -86,6 +87,7 @@ test "a repository that is gone stays in the list, and the next one that opens i
     var saved = j.saved(.{});
     saved.repositories = &.{ "/r/gone", demo };
     saved.current = "/r/gone";
+    try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try expectEqualStrings("/r/gone", (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
@@ -118,6 +120,7 @@ test "the first call acts on git's global config, and waits without a view" {
 test "a failed start shows the error and can be tried again" {
     const j = try Journey.begin();
     defer j.destroy();
+    try j.gitFound(journey.new_git);
     try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = "the settings can't be read" });
     try j.expectView(.StartErrorView);
     const shown = try j.shown();
@@ -132,11 +135,68 @@ test "a failed start shows the error and can be tried again" {
     try j.expectView(.ChangesView);
 }
 
+test "a git older than GitDesk runs with ends the start, which says so, and starts once git is updated" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try j.gitFound(.{ .major = 2, .minor = 35, .patch = 9 });
+    // Nothing else is asked of git.
+    try j.expectSteps(&.{.@"Git.Version"});
+    try expectEqual(0, j.unresolved());
+    try j.expectView(.StartErrorView);
+    const shown = try j.shown();
+    try expectEqual(.@"Git.TooOld", shown.@"error".?.name);
+    try expectEqualStrings(
+        "The git at /usr/bin/git is version 2.35.9, and GitDesk needs git 2.36.0 or newer. " ++
+            "Update git, then try again.",
+        shown.@"error".?.cause,
+    );
+    try expect(!j.state().app.hasRepositories);
+    try expect(try j.can(.@"start.retry"));
+
+    // Trying again asks for the version again, and takes the git updated since.
+    j.send(.@"start.retry", {});
+    try j.load(.{});
+    try j.expectSteps(&.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status" });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings(demo, j.app.current.get().?);
+}
+
+test "git 2.36.0, the oldest GitDesk runs with, starts" {
+    const oldest: t.Version = .{ .major = 2, .minor = 36, .patch = 0 };
+    try expectEqual(oldest, gitdesk_app.oldest_git);
+    const j = try Journey.begin();
+    defer j.destroy();
+    try j.load(.{ .git = oldest });
+    try j.expectView(.ChangesView);
+    // A newer minor version with a lower patch, and a newer major one, are newer.
+    const minor: t.Version = .{ .major = 2, .minor = 37, .patch = 0 };
+    const major: t.Version = .{ .major = 3, .minor = 0, .patch = 0 };
+    try expectEqual(.gt, minor.order(.{ .major = 2, .minor = 36, .patch = 5 }));
+    try expectEqual(.gt, major.order(oldest));
+    try expectEqual(.lt, oldest.order(.{ .major = 2, .minor = 36, .patch = 1 }));
+}
+
+test "a git that is not there fails the start as git that failed, on the same view" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Git.Failed", .cause = "git was not found at /usr/bin/git" });
+    try j.expectSteps(&.{.@"Git.Version"});
+    try expectEqual(0, j.unresolved());
+    try j.expectView(.StartErrorView);
+    const shown = try j.shown();
+    try expectEqual(.@"Git.Failed", shown.@"error".?.name);
+    try expectEqualStrings("git was not found at /usr/bin/git", shown.@"error".?.cause);
+    j.send(.@"start.retry", {});
+    try j.load(.{});
+    try j.expectView(.ChangesView);
+}
+
 test "a result that holds what its type can't rule out is refused, and goes the way of a failure" {
     const j = try Journey.begin();
     defer j.destroy();
     var saved = j.saved(.{});
     saved.repositories = &.{""};
+    try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try expect(!j.state().app.hasRepositories);
     try j.expectView(.StartErrorView);
@@ -376,6 +436,7 @@ test "removing the current repository skips one whose folder is gone" {
     defer j.destroy();
     var saved = j.saved(.{});
     saved.repositories = &.{ demo, "/r/gone", "/r/other" };
+    try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });
@@ -403,6 +464,7 @@ test "a removal after which no repository opens saves none as current" {
     defer j.destroy();
     var saved = j.saved(.{});
     saved.repositories = &.{ demo, "/r/gone" };
+    try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{}) });

@@ -62,6 +62,11 @@ pub const auto_fetch_every: uim.Every = .minutes(5);
 /// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
 pub const minute: uim.Every = uim.Every.minutes(1).atOnce();
 
+/// The oldest git GitDesk runs with: the status lists the worktrees with
+/// `git worktree list --porcelain -z`. The start ends with `Git.TooOld` on an older one
+/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+pub const oldest_git: t.Version = .{ .major = 2, .minor = 36, .patch = 0 };
+
 /// What the model holds of a repository before its first status arrives.
 pub const empty_status: t.Status = .{
     .version = 0,

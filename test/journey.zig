@@ -16,6 +16,10 @@ const must = uim.must;
 /// The repository the journeys start in.
 pub const demo = "/r/demo";
 
+/// The git the journeys run, and a version of it new enough.
+pub const git_program = "/usr/bin/git";
+pub const new_git: t.Version = .{ .major = 2, .minor = 54, .patch = 0 };
+
 /// The diff the changes view shows with its rows: the case `lines` of its diff area.
 pub fn linesOf(model: t.ChangesModel) !t.DiffView {
     return switch (model.diff) {
@@ -25,6 +29,8 @@ pub fn linesOf(model: t.ChangesModel) !t.DiffView {
 }
 
 pub const Options = struct {
+    /// The version of `git_program`.
+    git: t.Version = new_git,
     welcome_completed: bool = true,
     /// Start without a repository.
     blank: bool = false,
@@ -116,12 +122,18 @@ pub const Journey = struct {
 
     /// The steps of Op.LoadAppState, answered as the executors do with the state `options` say.
     pub fn load(j: *Journey, options: Options) !void {
+        try j.gitFound(options.git);
         try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = j.saved(options) });
         const identity: t.Identity = .{ .name = "Ada", .email = "ada@example.com" };
         try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{ .identity = identity } });
         if (!options.blank) {
             try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = options.status orelse j.status(.{}) });
         }
+    }
+
+    /// The first step of Op.LoadAppState, git's version, answered as `version` of `git_program`.
+    pub fn gitFound(j: *Journey, version: t.Version) !void {
+        try j.answer(.@"Op.LoadAppState", .{ .@"Git.Version" = .{ .program = git_program, .version = version } });
     }
 
     /// What `State.Read` reads at start.

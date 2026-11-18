@@ -4,8 +4,8 @@
 //! from translating what it prints, and its output is read whole.
 //!
 //! Only output git makes for programs is parsed: porcelain formats, `-z`,
-//! and formats the caller spells out. What git prints for people is passed
-//! on as the cause of a failure and never read.
+//! formats the caller spells out, and the numbers of `git --version`. What
+//! git prints for people is passed on as the cause of a failure and never read.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -13,6 +13,7 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const Environ = std.process.Environ;
 pub const GitEnvironment = @import("gitdesk_machine").types.GitEnvironment;
+const Version = @import("gitdesk_machine").types.Version;
 
 /// The git program and what its commands get. git is started by the path
 /// the shell named, and no path is searched for it.
@@ -388,6 +389,52 @@ pub fn parseProgress(text: []const u8) ?Progress {
     const percent = std.fmt.parseInt(u8, number, 10) catch return null;
     if (percent > 100 or colon == 0) return null;
     return .{ .phase = rest[0..colon], .percent = @floatFromInt(percent) };
+}
+
+/// The version `git --version` prints: `git version ` and its numbers, the first word after it.
+/// The first three numbers are read, and what follows them is left out, as the build of Apple's
+/// git in `2.54.0 (Apple Git-157)` and that of Git for Windows in `2.56.1.windows.1`. A version of
+/// two numbers, `2.36`, has a patch of 0, and so has one whose third part is no number. Null for a
+/// text that names no version of at least two numbers
+/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+pub fn parseVersion(text: []const u8) ?Version {
+    const prefix = "git version ";
+    const said = std.mem.trim(u8, text, " \t\r\n");
+    if (!std.mem.startsWith(u8, said, prefix)) return null;
+    const rest = said[prefix.len..];
+    const word = rest[0 .. std.mem.findAny(u8, rest, " \t") orelse rest.len];
+    var parts = std.mem.splitScalar(u8, word, '.');
+    const major = decimal(parts.next() orelse return null) orelse return null;
+    const minor = decimal(parts.next() orelse return null) orelse return null;
+    const patch = if (parts.next()) |part| decimal(part) orelse 0 else 0;
+    return .{ .major = major, .minor = minor, .patch = patch };
+}
+
+/// `text` as a number of decimal digits alone; null for anything else.
+fn decimal(text: []const u8) ?u32 {
+    if (text.len == 0) return null;
+    for (text) |c| if (!std.ascii.isDigit(c)) return null;
+    return std.fmt.parseInt(u32, text, 10) catch null;
+}
+
+test "the version of git is its first three numbers, whatever follows them" {
+    const expectEqual = std.testing.expectEqual;
+    const v = struct {
+        fn of(major: u32, minor: u32, patch: u32) ?Version {
+            return .{ .major = major, .minor = minor, .patch = patch };
+        }
+    }.of;
+    try expectEqual(v(2, 54, 0), parseVersion("git version 2.54.0\n"));
+    try expectEqual(v(2, 54, 0), parseVersion("git version 2.54.0 (Apple Git-157)\n"));
+    try expectEqual(v(2, 56, 1), parseVersion("git version 2.56.1.windows.1\r\n"));
+    try expectEqual(v(2, 36, 0), parseVersion("git version 2.36"));
+    try expectEqual(v(2, 45, 0), parseVersion("git version 2.45.rc1"));
+    try expectEqual(null, parseVersion("git version 2"));
+    try expectEqual(null, parseVersion("git version two.36.0"));
+    try expectEqual(null, parseVersion("git version 2.+36.0"));
+    try expectEqual(null, parseVersion("git version 99999999999.0.0"));
+    try expectEqual(null, parseVersion("hub version 2.14.2"));
+    try expectEqual(null, parseVersion(""));
 }
 
 test "a progress line of git has a phase and a percentage" {

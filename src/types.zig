@@ -1687,6 +1687,37 @@ pub const SavedState = struct {
     settings: StateSettings = .{},
 };
 
+/// The three numbers of a version of git: `2.54.0`.
+pub const Version = struct {
+    major: u32,
+    minor: u32,
+    patch: u32,
+
+    /// How `a` is ordered against `b`: by the major number, then the minor one, then the patch.
+    pub fn order(a: Version, b: Version) std.math.Order {
+        const pairs = [_][2]u32{ .{ a.major, b.major }, .{ a.minor, b.minor }, .{ a.patch, b.patch } };
+        for (pairs) |pair| switch (std.math.order(pair[0], pair[1])) {
+            .eq => {},
+            else => |o| return o,
+        };
+        return .eq;
+    }
+
+    /// The three numbers, with dots between them.
+    pub fn format(v: Version, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        try w.print("{d}.{d}.{d}", .{ v.major, v.minor, v.patch });
+    }
+};
+
+/// The git the executors run: the path of the program the settings name, and its version as
+/// `git --version` prints it, without what follows the numbers
+/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md). The
+/// result of `Git.Version`, and the data of `Git.TooOld`.
+pub const GitVersion = struct {
+    program: []const u8,
+    version: Version,
+};
+
 /// The name and email of git's global config, if it has either.
 pub const MaybeIdentity = struct {
     identity: ?Identity = null,

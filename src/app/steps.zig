@@ -243,6 +243,8 @@ fn succeeded(
     }
     // The saved state names what the call opens: the model takes the status held for it (ADR 0138).
     if (kept.held) |held| return taken(app, op, call, held);
+    // A git older than the oldest GitDesk runs with ends the start (ADR 0162).
+    if (comptime effect == .@"Git.Version") if (tooOld(op, call, result)) |err| return .{ .fail = err };
     if (effect == .@"Git.Status") {
         // What a call opens, the saved state names first, unless it does already.
         if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
@@ -280,6 +282,16 @@ fn taken(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), result: t.S
     if (!app.dropped(op, call.subject)) takeStatus(app, op, call, result);
     if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result);
     return readAfter(app, op, call, .@"Git.Status");
+}
+
+/// The error a call of `op` fails with once git's version is `found`: `Git.TooOld`, with the git
+/// found, where it is older than the oldest GitDesk runs with; null where it is not
+/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+fn tooOld(comptime op: M.Operation, call: Rt.StepCall(op), found: t.GitVersion) ?OpError {
+    if (found.version.order(core.oldest_git) != .lt) return null;
+    const kept = uim.typed.clone(call.keep, found);
+    const failure: M.Failure = .{ .@"Git.TooOld" = kept };
+    return .of(failure, texts.gitTooOld(call.keep, kept, core.oldest_git));
 }
 
 /// The working tree a call of `op` opens once `read`, the status of it, was read: the repository
@@ -508,7 +520,8 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
     else
         null;
     const steps: []const ?N = switch (op) {
-        .@"Op.LoadAppState" => &.{ .@"State.Read", .@"Git.Identity" },
+        // git's version first: an older git than GitDesk runs with ends the start (ADR 0162).
+        .@"Op.LoadAppState" => &.{ .@"Git.Version", .@"State.Read", .@"Git.Identity" },
         .@"Op.CompleteWelcome" => &.{
             if (r.name.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userName, .value = r.name } } else null,
             if (r.email.len != 0) .{ .@"Git.SetGlobalConfig" = .{ .key = .userEmail, .value = r.email } } else null,

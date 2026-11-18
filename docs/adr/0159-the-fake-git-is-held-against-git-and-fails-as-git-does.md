@@ -57,7 +57,9 @@ The world has states in which the effects they touch fail, each time, until the 
 - **Another git holds the index**: what writes the index fails on `index.lock`.
 - **The folder is gone**, or is no repository any more; and it comes back.
 - **The disk is full**: what writes fails, and what it leaves is as in step 3.
-- **Git is not there**, or is one that is too old: every git effect fails.
+- **Git is not there**: every git effect fails. **Git is too old**: `Git.Version` answers its
+  version, which ends the start, and every other git effect fails
+  ([ADR 0162](0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
 
 ## 5. The history is a graph
 

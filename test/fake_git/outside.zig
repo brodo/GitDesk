@@ -126,12 +126,25 @@ pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
 /// Changes the world the way a terminal `git` or the settings of another
 /// window would, and returns what the file watcher reports.
 pub fn disturb(world: *World, a: Allocator, random: std.Random) !?M.Notification {
-    const repo = world.shownRepo() orelse return null;
+    const repo = world.shownRepo() orelse return world.gitUpdated(a);
     try world.changeOutside(a, repo, random);
     repo.changed_outside = true;
     try world.settle(repo);
     world.sharersChanged(repo, true);
     return .{ .status = try world.status(a, repo) };
+}
+
+/// With no working tree shown, as after a start that failed, a git that is not there or too old is
+/// installed or updated, and a start tried again finds it
+/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md). The
+/// simulator keeps a change from outside only with what it notifies the core with, and no watcher
+/// runs: the status of the first repository on disk stands for it, which the core, with no working
+/// tree open, leaves. Nothing changes while git is fine.
+pub fn gitUpdated(world: *World, a: Allocator) !?M.Notification {
+    if (world.git_trouble == null) return null;
+    const any = if (world.repos.items.len != 0) world.repos.items[0] else return null;
+    world.git_trouble = null;
+    return .{ .status = try world.status(a, any) };
 }
 
 /// While an effect that changes things is in flight, between its stages, something outside

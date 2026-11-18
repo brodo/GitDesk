@@ -46,7 +46,7 @@ branches, merging, rebasing and their conflicts, the stash, and fetch, pull and 
 further along than the shell.
 
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 64 operations,
-  62 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
+  63 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` for a change from outside; and
   `Clock.Minute`, which posts `minute` with the time as a working tree opens and each minute
@@ -198,7 +198,10 @@ cd uim; zig build test
 
 ### Running the app on macOS
 
-It needs macOS 26 or later and Xcode's Swift toolchain with the SDK of macOS 27. One command builds the core and the shell and runs GitDesk:
+It needs macOS 26 or later and Xcode's Swift toolchain with the SDK of macOS 27. GitDesk runs
+with git 2.36 or newer, and its start says so where the git it finds is older
+([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
+One command builds the core and the shell and runs GitDesk:
 
 ```bash
 zig build run

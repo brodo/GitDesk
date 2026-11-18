@@ -1,11 +1,13 @@
 //! The executors of the app's state and its repositories: the saved state
-//! (store.zig), the identity in git's global config, the status of a
-//! repository, where the top of a working tree is, and a new repository.
+//! (store.zig), git's version, the identity in git's global config, the
+//! status of a repository, where the top of a working tree is, and a new
+//! repository.
 
 const std = @import("std");
 const Io = std.Io;
 const executors = @import("executors.zig");
 const status_of = @import("status.zig");
+const git = @import("git.zig");
 const Work = executors.Work;
 const t = executors.t;
 
@@ -21,6 +23,18 @@ pub fn readState(work: *Work) !t.SavedState {
         .worktrees = saved.worktrees,
         .settings = saved.settings,
     };
+}
+
+/// The git the settings name, and its version as `git --version` prints it. It decides nothing
+/// of it: whether it is new enough is the app core's
+/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+pub fn readVersion(work: *Work) !t.GitVersion {
+    try work.inGlobalConfig();
+    const said = try work.run.line(&.{"--version"});
+    const program = work.x.git.program;
+    const version = git.parseVersion(said) orelse
+        return work.run.fail("the version of the git at {s} can't be read: it says \"{s}\"", .{ program, said });
+    return .{ .program = try work.arena.dupe(u8, program), .version = version };
 }
 
 /// The name and the email of git's global config; none if it has neither.

@@ -1,12 +1,15 @@
 //! The causes that make the fake git's effects fail each time they touch them, until a change
 //! from outside ends them (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
 //! a remote that can't be reached or refuses, another git's lock of the index, a folder that is
-//! gone or no repository, a full disk, and a git that is not there or too old.
+//! gone or no repository, a full disk, and a git that is not there or too old. A git too old says
+//! its version, which ends the start
+//! (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
+const t = gitdesk_app.t;
 const world_file = @import("world.zig");
 const World = world_file.World;
 const S = world_file.S;
@@ -22,13 +25,25 @@ pub const RemoteTrouble = enum {
     refuses,
 };
 
-/// Why every git command fails, while it does.
+/// What is wrong with git, while it is.
 pub const GitTrouble = enum {
-    /// There is no git where the app runs it.
+    /// There is no git where the app runs it: every git command fails.
     missing,
-    /// The git there is too old for what the executors ask of it.
+    /// The git there is older than the oldest GitDesk runs with: it says so of its version, and
+    /// every other git command fails.
     too_old,
 };
+
+/// The git the fake is: where it is, and its version, new enough or too old.
+pub const git_program = "/usr/bin/git";
+pub const git_version: t.Version = .{ .major = 2, .minor = 54, .patch = 0 };
+pub const old_git_version: t.Version = .{ .major = 2, .minor = 34, .patch = 1 };
+
+/// What `Git.Version` answers while git is there.
+pub fn version(world: *const World) t.GitVersion {
+    const old = world.git_trouble == .too_old;
+    return .{ .program = git_program, .version = if (old) old_git_version else git_version };
+}
 
 /// Why every command in a repository's folder fails, while it does.
 pub const Away = enum {
@@ -80,9 +95,10 @@ pub fn lasting(
     const repo: ?*Repo = if (subject) |s| if (s.repository) |path| world.find(path) else null else null;
     const name = @tagName(effect);
     const of_git = comptime std.mem.startsWith(u8, name, "Git.");
-    if (of_git) if (world.git_trouble) |trouble| return switch (trouble) {
-        .missing => "git was not found at /usr/bin/git",
-        .too_old => "error: unknown option `end-of-options'",
+    if (of_git) if (world.git_trouble) |trouble| switch (trouble) {
+        .missing => return "git was not found at " ++ git_program,
+        // An old git tells its version, and knows no option of a newer one.
+        .too_old => if (effect != .@"Git.Version") return "error: unknown option `end-of-options'",
     };
     // The repository the effect runs in: the subject's, or the one a status reads.
     const in: ?*Repo = if (effect == .@"Git.Status") world.find(request.repository) else repo;
@@ -120,7 +136,7 @@ pub fn lasting(
     if (writes_index) if (repo) |r| if (r.locked)
         return try a.print("fatal: Unable to create '{s}/.git/index.lock': File exists.", .{r.path});
     const writes = switch (effect) {
-        .@"State.Read", .@"Git.Identity", .@"Git.RepositorySettings" => false,
+        .@"State.Read", .@"Git.Version", .@"Git.Identity", .@"Git.RepositorySettings" => false,
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => false,
         .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash" => false,
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => false,

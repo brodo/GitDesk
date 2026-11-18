@@ -21,8 +21,18 @@ pub const machine: uim.Machine = .{
     .other_errors = &.{ .@"Git.Failed", .@"Shell.Unsupported", .@"Path.Missing", .@"Shell.Refused" },
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
-    // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts.
-    .core_errors = &.{ .@"Form.Invalid", .@"Input.Invalid", .@"Result.Invalid", .@"Git.MergeConflict" },
+    // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts;
+    // `Git.TooOld`: the git the settings name is older than the oldest GitDesk runs with
+    // (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+    .core_errors = &.{
+        .@"Form.Invalid",
+        .@"Input.Invalid",
+        .@"Result.Invalid",
+        .@"Git.MergeConflict",
+        .@"Git.TooOld",
+    },
+    // `Git.TooOld` comes with the git found: its program and its version.
+    .error_data = &.{.{ .name = .@"Git.TooOld", .type = t.GitVersion }},
     .conditions = &.{
         .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
         .{ .name = .notInChangesView, .reads = &.{.view} },
@@ -1122,17 +1132,23 @@ pub const machine: uim.Machine = .{
     // One that can change the working tree, the index, HEAD or the stash lists `Git.Diff` after its
     // `Git.Status`: it reads the diff that is shown again once its commands are done.
     .operations = &.{
-        // Load repositories, settings and the last selected repository.
+        // Check git's version, then load repositories, settings and the last selected repository.
         .{
             .name = .@"Op.LoadAppState",
             .then = .to(.@"App.Route"),
-            .errors = &.{.{ .name = .any, .do = .to(.StartErrorView) }},
+            // A git too old, and any other failure, end on the view of a start that failed.
+            .errors = &.{
+                .{ .name = .@"Git.TooOld", .do = .to(.StartErrorView) },
+                .{ .name = .any, .do = .to(.StartErrorView) },
+            },
             .keeps = Kept,
             .subject = true,
             .reads = true,
             // The saved state names the working tree that opened, where it named another
-            // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
-            .effects = &.{ .@"State.Read", .@"Git.Identity", .@"Git.Status", .@"State.Open" },
+            // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md). git's version
+            // comes before any other effect of git
+            // (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+            .effects = &.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status", .@"State.Open" },
         },
         // Write git user.name/user.email and mark onboarding complete.
         .{
@@ -1773,6 +1789,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings },
         .{ .name = .@"State.Settings", .request = t.StateSettings },
         .{ .name = .@"State.PromptOff", .request = t.PromptOff },
+        // ---- git itself: the program the settings name, and its version (ADR 0162) ----
+        .{ .name = .@"Git.Version", .result = t.GitVersion },
         // ---- git's global config ----
         .{ .name = .@"Git.Identity", .result = t.MaybeIdentity },
         .{ .name = .@"Git.SetGlobalConfig", .request = t.ConfigValue },

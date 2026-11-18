@@ -814,8 +814,10 @@ publish it offers to rename the branch too
 ([ADR 0109](../adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md))), and
 `UpdateAvailableBanner`.
 
-`StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, it shows the
-error with *Try Again* (`start.retry`) and *Quit* (`app.quit`).
+`StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, or the git it
+finds is older than 2.36, it shows the error with *Try Again* (`start.retry`) and *Quit*
+(`app.quit`)
+([ADR 0162](../adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
 
 ### 7.7 Dialog-specific actions
 
@@ -936,8 +938,11 @@ conventions on top of it:
     place of the merge, rebase or cherry-pick dialog that caused it
   * `Git.PushRejected` → `PushRejectedDialog`, of a push and of a publish
   * `Form.Invalid` → `.stay`
-* **Error data.** `Git.MergeConflict` and `Git.PushRejected` carry the repository status they left
-  behind, a `StatusResult`, declared in `error_data`.
+  * `Git.TooOld` → `StartErrorView`, of `Op.LoadAppState`, beside its `.any` → `StartErrorView`
+* **Error data.** `Git.TooOld` carries the git the start found, a `GitVersion`: its program and
+  its version, declared in `error_data`
+  ([ADR 0162](../adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
+  No other error carries data.
 * **Prompts.** The `Prompt.*` routes read `settings.prompts.<key>` of the state and either show
   the `Confirm…Dialog` or run the operation straight away. Each such dialog has
   `prompt.dontShowAgain.toggle`, and the operation it submits lists `State.PromptOff` first.

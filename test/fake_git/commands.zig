@@ -287,7 +287,7 @@ pub fn rewriteHistory(
 pub fn keepsStatus(effect: M.Effect) bool {
     return switch (effect) {
         .@"Git.Status", .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => true,
-        .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
+        .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"Git.SetGlobalConfig" => true,
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => true,
@@ -358,7 +358,7 @@ pub fn leaveWork(
     switch (effect) {
         .@"Git.Status" => try world.unread(request.repository),
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
-        .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
+        .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => {},
         .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash" => {},
         // The saved state takes the place of the old one only once it is written whole, as
@@ -562,6 +562,7 @@ pub fn run(
             .settings = world.settings,
         },
         .@"State.Welcomed" => world.welcome_completed = true,
+        .@"Git.Version" => return world.gitVersion(),
         .@"State.Open" => {
             const repo = world.find(request.repository) orelse
                 return world.fail("{s} is not a repository", .{request.repository});

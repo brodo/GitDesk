@@ -154,6 +154,7 @@ test "a read of the worktree left behind is dropped" {
 test "the next start opens the worktree the repository had open, or its own folder if it is gone" {
     const kept = try Journey.begin();
     defer kept.destroy();
+    try kept.gitFound(journey.new_git);
     try kept.answer(.@"Op.LoadAppState", .{ .@"State.Read" = kept.saved(.{
         .worktrees = &.{.{ .repository = journey.demo, .worktree = review }},
     }) });
@@ -165,6 +166,7 @@ test "the next start opens the worktree the repository had open, or its own fold
 
     const gone = try Journey.begin();
     defer gone.destroy();
+    try gone.gitFound(journey.new_git);
     try gone.answer(.@"Op.LoadAppState", .{ .@"State.Read" = gone.saved(.{
         .worktrees = &.{.{ .repository = journey.demo, .worktree = "/r/gone" }},
     }) });

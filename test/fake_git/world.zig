@@ -207,6 +207,7 @@ pub const World = struct {
     // ---- the causes that last (causes.zig) ----
     pub const toggleCause = causes_file.toggleCause;
     pub const lasting = causes_file.lasting;
+    pub const gitVersion = causes_file.version;
 
     // ---- what changes outside (outside.zig) ----
     pub const pushedElsewhere = outside_file.pushedElsewhere;
@@ -216,6 +217,7 @@ pub const World = struct {
     pub const upstreamRemote = outside_file.upstreamRemote;
     pub const stopSomewhere = outside_file.stopSomewhere;
     pub const disturb = outside_file.disturb;
+    pub const gitUpdated = outside_file.gitUpdated;
     pub const midway = outside_file.midway;
     pub const changeOutside = outside_file.changeOutside;
     pub const post = outside_file.post;
@@ -328,7 +330,7 @@ pub const World = struct {
             2 => world.current = world.repos.items[1].path,
             else => {},
         }
-        if (one(r, 4)) {
+        if (one(r, 3)) {
             try world.known.insert(a, r.uintAtMost(usize, world.known.items.len), gone);
             if (one(r, 2)) world.current = gone;
         }

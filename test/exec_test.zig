@@ -1725,7 +1725,21 @@ test "a reset sets the branch back to a commit, and what the commits after it ch
     try expectEqualStrings("2\n", try s.read("work/a.txt"));
 }
 
-// ---- the app's state and git's global config ----
+// ---- git's version, the app's state and git's global config ----
+
+test "git's version is the program the settings name and its three numbers; a git that is not there fails" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const found = try s.call(.@"Git.Version", null, {});
+    try expectEqualStrings(s.git_program, found.program);
+    // The sandbox needs 2.28, for `init.defaultBranch`.
+    try expect(found.version.order(.{ .major = 2, .minor = 28, .patch = 0 }) != .lt);
+
+    s.git_program = try s.path("nowhere/git");
+    try s.restart();
+    const cause = try s.expectFailure(.@"Git.Version", null, {});
+    try expectEqualStrings(try s.arena().print("git was not found at {s}", .{s.git_program}), cause);
+}
 
 test "the first start has no state; the identity is written to git's global config" {
     const s = try Sandbox.create();
