@@ -159,9 +159,14 @@ below them.
     of `done`, as git 2.54 writes them; no older git was tried
 - [ ] **A patch that is not applied**
   ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)):
-  - a rebase that applies patches (`rebase-apply` without `applying`) keeps ADR 0092: whether it
-    can stop at a patch that doesn't apply, as a `git am` without `--3way` does, and whose
-    continue would then skip it, is not known
+  - a rebase that applies patches (`rebase-apply` without `applying`) keeps ADR 0092, and stops
+    at a patch it didn't apply, with no file conflicted: a change of the mode alone of a file the
+    new base deleted, a patch refused by `--whitespace=error` or `apply.whitespace = error`, and a
+    file added where an untracked one is (`test/rebase_apply_stop_test.zig`). GitDesk's own
+    rebase stops so where `rebase.backend = apply`. The status says every conflict is resolved,
+    and continuing runs `git rebase --skip`: the commit is dropped. The proposal
+    [a rebase that applies patches skips a patch not applied by its own action](docs/adr/proposed/a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)
+    waits for the user
   - the fake git forgets the files resolved when a `git am` is continued, also where the next
     patch doesn't apply; git keeps them then (`test/patch_not_applied_test.zig`). The random
     test runs no `git am` with `--3way`, so nothing holds the fake to git there
