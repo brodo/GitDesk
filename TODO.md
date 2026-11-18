@@ -183,9 +183,10 @@ below them.
   `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
   and a branch, `RemoteActionMenu`, `BranchListFoldout` and `RepositoryListFoldout` as menus,
-  `DiffSettingsPopover` and `ChangesFilterPopover`. No control opens `RepositoryListFoldout`:
-  the menu bar's View › Show Repository List needs a word of the core, and the toolbar has no
-  button of the repository; the smoke test sends `repositoryList.open`.
+  `DiffSettingsPopover` and `ChangesFilterPopover`. No control opens `RepositoryListFoldout`,
+  and nothing names the open repository; the smoke test sends `repositoryList.open`. Decided,
+  not built: a button of the toolbar and an item of the View menu
+  ([ADR 0164](docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
   Any other view is a sheet that can only be closed. It draws neither
   `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar names the branch, and a
   toolbar button has one line. ⌘N was not pressed on a real keyboard.
