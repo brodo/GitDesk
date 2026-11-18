@@ -1,4 +1,4 @@
-//! The fake git of the simulation (gitdesk_world.zig) held against real git by random sequences
+//! The fake git of the simulation (fake_git/) held against real git by random sequences
 //! (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md): a sequence of
 //! effects is drawn from a seed, as a session could ask for them, and a repository of the fake and
 //! one of git in a sandbox (sandbox.zig) are taken through each. After every effect both must have

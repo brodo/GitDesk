@@ -3,7 +3,7 @@
 The app core opens a worktree in place of its repository's folder
 ([ADR 0115](0115-a-worktree-is-the-working-tree-a-repository-has-open.md)) and the status lists
 the worktrees ([ADR 0117](0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)),
-so the fake git of the simulation (`test/gitdesk_world.zig`) reads the status of a worktree and
+so the fake git of the simulation (`test/fake_git/`) reads the status of a worktree and
 runs every effect there.
 
 - **A linked worktree is a repository of the world** whose `main` is the repository it belongs

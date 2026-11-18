@@ -1,4 +1,4 @@
-//! The fake git of the simulation (gitdesk_world.zig) against real git: each
+//! The fake git of the simulation (fake_git/) against real git: each
 //! test takes a repository of each through the same effects, as the app core
 //! asks for them, and expects the same outcome of both, where the fake models
 //! it. Real git runs in a sandbox (sandbox.zig).

@@ -473,7 +473,10 @@ Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md),
 [ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md).
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
-from GitDesk's `World` (`test/gitdesk_world.zig`). `zig build test` explores GitDesk with one
+from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
+its repositories (`repository.zig`), its commands (`commands.zig`), what changes outside
+(`outside.zig`), the causes that last (`causes.zig`) and the world that holds them
+(`world.zig`). `zig build test` explores GitDesk with one
 seed in 4000 rounds of 80 messages (`test/simulation_test.zig`): each round replays a prefix,
 the steps that first reached a point, first made an action available that was never sent
 there, or first ended with values of what a condition reads that no message ended with, such

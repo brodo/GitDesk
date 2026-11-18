@@ -1,0 +1,400 @@
+//! What changes the fake git's repositories from outside the app: a terminal `git`, the settings
+//! of another window, someone who pushes to a remote, and the time
+//! (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md). A change comes
+//! between two steps, and now and then while an effect is in flight.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const gitdesk_app = @import("gitdesk_app");
+const M = gitdesk_app.M;
+const t = gitdesk_app.t;
+const eql = gitdesk_app.eql;
+const world_file = @import("world.zig");
+const World = world_file.World;
+const S = world_file.S;
+const repo_file = @import("repository.zig");
+const Repo = repo_file.Repo;
+const Remote = repo_file.Remote;
+const author = repo_file.author;
+const other_author = repo_file.other_author;
+const files = repo_file.files;
+const odd_files = repo_file.odd_files;
+const outside_branch = repo_file.outside_branch;
+const detached = repo_file.detached;
+const demo_url = repo_file.demo_url;
+const conflicted = repo_file.conflicted;
+const mainOf = repo_file.mainOf;
+const changed = repo_file.changed;
+const unchange = repo_file.unchange;
+const tipOf = repo_file.tipOf;
+const refIn = repo_file.refIn;
+const refName = repo_file.refName;
+const setRef = repo_file.setRef;
+const dropRef = repo_file.dropRef;
+const tagOf = repo_file.tagOf;
+const linkNamed = repo_file.linkNamed;
+const upstreamIn = repo_file.upstreamIn;
+const dropUpstream = repo_file.dropUpstream;
+const trackingOf = repo_file.trackingOf;
+const edited = repo_file.edited;
+const forget = repo_file.forget;
+const commands_file = @import("commands.zig");
+const over = commands_file.over;
+const giveUp = commands_file.giveUp;
+const causes_file = @import("causes.zig");
+const causes = causes_file.causes;
+
+/// Someone pushed a commit to the branch of `remote` that the upstream names: by Grace, of a
+/// file drawn from `r`.
+pub fn pushedElsewhere(world: *World, remote: UpstreamRemote, summary: []const u8, r: std.Random) !void {
+    const tip = refIn(remote.remote.branches.items, remote.branch) orelse return;
+    const path = files[r.uintLessThan(usize, files.len)];
+    const base = world.commitOf(tip).?;
+    const tree = try edited(world.w(), base.tree, &.{.{ .path = path, .blob = world.blob() }});
+    const made = try world.makeCommit(.{
+        .parents = &.{base.sha},
+        .tree = tree,
+        .summary = summary,
+        .author = world.at(other_author),
+    });
+    try setRef(world.w(), &remote.remote.branches, remote.branch, made.sha);
+}
+
+/// Someone pushed a commit by force to the branch `branch` of `remote`, in place of its newest:
+/// on that one's parents, by Grace.
+pub fn forcedElsewhere(world: *World, remote: *Remote, branch: []const u8) !void {
+    const tip = world.commitOf(refIn(remote.branches.items, branch) orelse return).?;
+    const tree = try edited(world.w(), tip.tree, &.{.{ .path = "README.md", .blob = world.blob() }});
+    const made = try world.makeCommit(.{
+        .parents = tip.parents,
+        .tree = tree,
+        .summary = "Rewritten elsewhere",
+        .author = world.at(other_author),
+    });
+    try setRef(world.w(), &remote.branches, refName(remote.branches.items, branch).?, made.sha);
+}
+
+/// The remote changes by itself: a branch of it is pushed by force, deleted, or made, by the
+/// generator `r`. Its HEAD stays.
+pub fn remoteChanges(world: *World, remote: *Remote, r: std.Random) !void {
+    const branches = remote.branches.items;
+    switch (r.uintLessThan(u8, 3)) {
+        0 => if (branches.len != 0) {
+            try world.forcedElsewhere(remote, branches[r.uintLessThan(usize, branches.len)].name);
+        },
+        1 => if (branches.len != 0) {
+            const gone_branch = branches[r.uintLessThan(usize, branches.len)].name;
+            if (!eql(gone_branch, remote.head)) dropRef(&remote.branches, gone_branch);
+        },
+        else => if (refIn(branches, remote.head)) |tip| {
+            world.made_outside += 1;
+            const name = try world.w().print("elsewhere-{d}", .{world.made_outside});
+            try setRef(world.w(), &remote.branches, name, tip);
+        },
+    }
+}
+
+/// Someone pushed the branch `branch` of the remote at `url` by force, as `forcedElsewhere`.
+pub fn forcePushedElsewhere(world: *World, url: []const u8, branch: []const u8) !void {
+    try world.forcedElsewhere(world.remoteAt(url).?, branch);
+}
+
+/// A remote and one of its branches.
+pub const UpstreamRemote = struct { remote: *Remote, branch: []const u8 };
+
+/// The remote of the upstream of the current branch of `repo`, and its branch there.
+pub fn upstreamRemote(world: *World, repo: *Repo) ?UpstreamRemote {
+    const up = upstreamIn(repo.git, repo.branch) orelse return null;
+    const link = linkNamed(repo.git, up.remote) orelse return null;
+    return .{ .remote = world.remoteAt(link.url) orelse return null, .branch = up.merge };
+}
+
+/// `repo` stops at a conflict of a merge, rebase, cherry-pick or revert, or one a stash pop
+/// left, which keeps the stash.
+pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
+    const operations = [_]t.Operation{ .merge, .rebase, .cherryPick, .revert, .conflictsLeft };
+    const operation = operations[r.uintLessThan(usize, operations.len)];
+    const pending: u32 = switch (operation) {
+        .rebase, .cherryPick => r.uintLessThan(u32, 2),
+        else => 0,
+    };
+    try world.stopAt(repo, operation, pending);
+    if (operation == .conflictsLeft and repo.git.stashes.items.len == 0)
+        try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }});
+}
+
+/// Changes the world the way a terminal `git` or the settings of another
+/// window would, and returns what the file watcher reports.
+pub fn disturb(world: *World, a: Allocator, random: std.Random) !?M.Notification {
+    const repo = world.shownRepo() orelse return null;
+    try world.changeOutside(a, repo, random);
+    repo.changed_outside = true;
+    try world.settle(repo);
+    world.sharersChanged(repo, true);
+    return .{ .status = try world.status(a, repo) };
+}
+
+/// While an effect that changes things is in flight, between its stages, something outside
+/// changes the repository now and then, as `disturb` does: one time in sixteen, by the seed,
+/// the stage `stage` and how far the session went. The file watcher reports it.
+pub fn midway(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, stage: u8) !void {
+    if (!world.in_flight) return;
+    var hasher: std.hash.Wyhash = .init(world.seed);
+    hasher.update(@tagName(effect));
+    hasher.update(&.{stage});
+    hasher.update(std.mem.asBytes(&world.version));
+    hasher.update(std.mem.asBytes(&world.next_sha));
+    const drawn = hasher.final();
+    if (drawn % 16 != 0) return;
+    var prng: std.Random.DefaultPrng = .init(drawn);
+    try world.changeOutside(a, repo, prng.random());
+    repo.changed_outside = true;
+    world.sharersChanged(repo, true);
+}
+
+/// A change of `repo` from outside the app, drawn from `random`.
+pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Random) !void {
+    const w_ = world.w();
+    const resting = repo.operation == null and repo.conflicts.items.len == 0;
+    // The last draw stands for the rarer changes, each as often as the others share.
+    const drawn = random.uintLessThan(u8, 18);
+    switch (if (drawn == 17) 17 + random.uintLessThan(u8, 7) else drawn) {
+        // A file is edited, or an edit taken back.
+        0, 1 => if (resting) {
+            const path = if (random.uintLessThan(u8, 16) == 0)
+                odd_files[random.uintLessThan(usize, odd_files.len)]
+            else
+                files[random.uintLessThan(usize, files.len)];
+            if (!changed(repo, path)) forget(&repo.edited, path);
+            try world.writeFile(repo, path);
+        },
+        2 => if (resting and repo.changes.items.len != 0) {
+            const taken_back = repo.changes.items[random.uintLessThan(usize, repo.changes.items.len)];
+            unchange(repo, taken_back.path);
+        },
+        // Someone pushes to the remote's branch of the current one, and a fetch in a terminal
+        // sees it.
+        3 => if (world.remoteOf(repo.git, repo.branch)) |link| {
+            if (world.upstreamRemote(repo)) |remote|
+                try world.pushedElsewhere(remote, "Commit from elsewhere", random);
+            if (random.boolean()) try world.fetchNow(repo, link);
+        },
+        // The last commit is written again, though the remote has it.
+        4 => if (resting) if (world.headCommit(repo)) |head| {
+            const pushed = try world.reach(a, try world.trackingTips(a, repo.git));
+            if (pushed.has(head)) {
+                const made = try world.makeCommit(.{
+                    .parents = head.parents,
+                    .tree = head.tree,
+                    .summary = head.summary,
+                    .description = head.description,
+                    .author = head.author,
+                });
+                try world.setTip(repo, made.sha);
+            }
+        },
+        // A branch is made, and checked out or left.
+        5 => if (tipOf(repo)) |tip| if (refIn(repo.git.branches.items, outside_branch) == null) {
+            try setRef(w_, &repo.git.branches, outside_branch, tip);
+        },
+        6 => if (resting and repo.git.branches.items.len != 0) {
+            const branches = repo.git.branches.items;
+            const branch = branches[random.uintLessThan(usize, branches.len)].name;
+            world.switchTo(a, repo, branch) catch |e| switch (e) {
+                error.Failed, error.Rejected => {},
+                else => |other| return other,
+            };
+        },
+        // The changes are stashed, or the newest stash is dropped.
+        7 => if (repo.git.stashes.items.len != 0 and random.boolean()) {
+            world.dropStash(repo) catch unreachable;
+        } else if (repo.conflicts.items.len == 0 and tipOf(repo) != null) {
+            try world.stashChanges(repo);
+        },
+        // A commit is made, or the newest ones get the tags of a release.
+        8 => if (resting) {
+            if (changed(repo, "notes.txt")) unchange(repo, "notes.txt");
+            _ = try world.commitOn(repo, "Commit from a terminal", &.{"notes.txt"}, world.at(other_author));
+        },
+        9 => for (try world.walk(a, if (tipOf(repo)) |tip| &.{tip} else &.{}, 0, 8)) |c| {
+            if (tagOf(repo.git, c.sha) != null or random.boolean()) continue;
+            world.made_outside += 1;
+            try setRef(w_, &repo.git.tags, try w_.print("v2.{d}", .{world.made_outside}), c.sha);
+        },
+        // A merge, rebase, cherry-pick or revert stops at a conflict, or a stash pop leaves
+        // one; or what waits is given up.
+        10 => if (repo.operation != null) {
+            over(repo);
+        } else if (repo.conflicts.items.len != 0) {
+            giveUp(repo);
+        } else try world.stopSomewhere(repo, random),
+        // A worktree is added, or the newest removed, unless it is the one the app has open.
+        11 => {
+            const main = mainOf(repo);
+            const linked = main.worktrees.items;
+            if (linked.len < 2) {
+                world.made_outside += 1;
+                _ = try world.addWorktree(main, try w_.print("/r/wt-{d}", .{world.made_outside + 2}), detached);
+            } else if (!eql(linked[linked.len - 1], repo.path)) {
+                world.dropWorktree(main, linked[linked.len - 1]);
+            }
+        },
+        // The remote is set, or the branch published.
+        12 => if (repo.git.remotes.items.len == 0) {
+            _ = try world.remoteOrNew(demo_url);
+            _ = try world.linkFor(repo, "origin", demo_url);
+        } else if (tipOf(repo) != null and !eql(repo.branch, detached) and
+            trackingOf(repo.git, repo.branch) == null)
+        {
+            const link = world.remoteOf(repo.git, repo.branch).?;
+            world.push(a, repo, link, repo.branch, .publish) catch |e| switch (e) {
+                error.Failed, error.Rejected => {},
+                else => |other| return other,
+            };
+        },
+        // The remote of the branch changes by itself, which a fetch sees.
+        13 => if (world.remoteOf(repo.git, repo.branch)) |link| if (world.remoteAt(link.url)) |remote| {
+            try world.remoteChanges(remote, random);
+        },
+        // A branch of its own, which the remote doesn't have yet.
+        14 => if (repo.conflicts.items.len == 0) if (tipOf(repo)) |tip| {
+            world.made_outside += 1;
+            const name = try w_.print("topic-{d}", .{world.made_outside});
+            try setRef(w_, &repo.git.branches, name, tip);
+            repo.branch = name;
+        },
+        // A branch is deleted, the one checked out too, which leaves HEAD on a branch without
+        // a commit.
+        17 => if (repo.git.branches.items.len != 0) {
+            const branches = repo.git.branches.items;
+            const branch = branches[random.uintLessThan(usize, branches.len)].name;
+            dropRef(&repo.git.branches, branch);
+            dropUpstream(repo.git, branch);
+        },
+        // A branch is renamed, the one checked out too, which HEAD follows; its upstream stays.
+        18 => if (repo.git.branches.items.len != 0) {
+            const branches = repo.git.branches.items;
+            const ref = &branches[random.uintLessThan(usize, branches.len)];
+            world.made_outside += 1;
+            const was = ref.name;
+            const name = try w_.print("renamed-{d}", .{world.made_outside});
+            ref.name = name;
+            for (repo.git.upstreams.items) |*up| if (eql(up.branch, was)) {
+                up.branch = name;
+            };
+            const main = mainOf(repo);
+            if (eql(main.branch, was)) main.branch = name;
+            for (main.worktrees.items) |path| if (world.find(path)) |linked| {
+                if (eql(linked.branch, was)) linked.branch = name;
+            };
+        },
+        // HEAD is set to no branch, at the commit it names.
+        19 => if (tipOf(repo)) |tip| {
+            repo.detached_at = tip;
+            repo.branch = detached;
+        },
+        // The remote is removed, renamed or set to another URL.
+        20 => if (repo.git.remotes.items.len != 0) {
+            const at_ = random.uintLessThan(usize, repo.git.remotes.items.len);
+            const link = &repo.git.remotes.items[at_];
+            switch (random.uintLessThan(u8, 3)) {
+                0 => {
+                    const name = link.name;
+                    var i: usize = 0;
+                    while (i < repo.git.upstreams.items.len) {
+                        if (eql(repo.git.upstreams.items[i].remote, name))
+                            _ = repo.git.upstreams.orderedRemove(i)
+                        else
+                            i += 1;
+                    }
+                    _ = repo.git.remotes.orderedRemove(at_);
+                },
+                1 => {
+                    world.made_outside += 1;
+                    const was = link.name;
+                    link.name = try w_.print("remote-{d}", .{world.made_outside});
+                    for (repo.git.upstreams.items) |*up| if (eql(up.remote, was)) {
+                        up.remote = link.name;
+                    };
+                },
+                else => {
+                    const url = if (eql(link.url, demo_url)) "https://example.com/ada/moved.git" else demo_url;
+                    _ = try world.remoteOrNew(url);
+                    link.url = url;
+                },
+            }
+        },
+        // `.gitignore` is edited, or git's identity or the repository's set or taken away.
+        21 => switch (random.uintLessThan(u8, 3)) {
+            0 => if (resting) {
+                try world.writeFile(repo, ".gitignore");
+                const text_ = if (eql(repo.ignored, "*.log\n")) "*.log\n*.txt\n" else "*.log\n";
+                try world.ignore(repo, text_);
+                world.sameAsHead(repo, ".gitignore");
+            },
+            1 => world.identity = if (world.identity == null)
+                .{ .name = author.name, .email = author.email }
+            else
+                null,
+            else => mainOf(repo).local_identity = if (mainOf(repo).local_identity == null)
+                .{ .name = other_author.name, .email = other_author.email }
+            else
+                null,
+        },
+        // A tag is deleted.
+        22 => if (repo.git.tags.items.len != 0) {
+            _ = repo.git.tags.orderedRemove(random.uintLessThan(usize, repo.git.tags.items.len));
+        },
+        // A stash below the newest is dropped.
+        23 => if (repo.git.stashes.items.len > 1) {
+            _ = repo.git.stashes.orderedRemove(random.uintLessThan(usize, repo.git.stashes.items.len - 1));
+        },
+        // A cause that lasts begins, or the one there is ends.
+        else => world.toggleCause(repo, random.uintLessThan(u8, causes)),
+    }
+}
+
+/// What a run of a source the world runs posts: `Folder.Watch` starts `ReadChanges` once
+/// `disturb` changed its working tree since a run on it last started it, as a watcher that saw
+/// the change does (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). `Clock.Minute`
+/// posts the world's time, which moves first by a drawn amount, mostly forward and now and
+/// then back, as a wall clock that is set jumps
+/// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md). `Fetch.Due` posts
+/// by itself.
+pub fn post(
+    world: *World,
+    _: Allocator,
+    comptime source: M.Source,
+    request: M.SourceRequestOf(source),
+    random: std.Random,
+) !?S.Posted {
+    switch (source) {
+        .@"Folder.Watch" => {
+            const repo = world.find(request.path) orelse return null;
+            if (!repo.changed_outside) return null;
+            repo.changed_outside = false;
+            return .{ .task = .ReadChanges };
+        },
+        .@"Clock.Minute" => {
+            world.tick(random);
+            return .{ .notification = .{ .minute = .{ .milliseconds = world.now } } };
+        },
+        .@"Fetch.Due" => return error.AskedForAnInterval,
+    }
+}
+
+/// Between two times the world gives, its time moves by up to one of these, in milliseconds:
+/// a second, a minute, an hour, a day, 30 days or 365 days…
+const time_steps = [_]i64{ 1_000, 60_000, 3_600_000, 86_400_000, 2_592_000_000, 31_536_000_000 };
+/// … each chosen as often as these say.
+const time_step_weights = [_]u8{ 8, 8, 6, 4, 2, 1 };
+/// One move in this many goes back.
+const time_back = 12;
+
+/// The world's time moves on, by a drawn amount of up to one of `time_steps`, and back in
+/// one move of `time_back`.
+pub fn tick(world: *World, random: std.Random) void {
+    world.told = true;
+    const by = random.intRangeAtMost(i64, 0, time_steps[random.weightedIndex(u8, &time_step_weights)]);
+    world.now = if (random.uintLessThan(u8, time_back) == 0) world.now - by else world.now + by;
+}

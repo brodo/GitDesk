@@ -1,0 +1,798 @@
+//! The fake git's world (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
+//! its repositories and remotes, the saved state and git's global config, the state a session
+//! starts in by its seed, the values a user could pick, and the invariants that need the world.
+//! The commands, what changes outside, the causes that last and the repositories themselves are
+//! files of their own; the world names their functions as its own.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const uim = @import("uim");
+const gitdesk_app = @import("gitdesk_app");
+const invariants = @import("../gitdesk_invariants.zig");
+const App = gitdesk_app.App;
+const M = gitdesk_app.M;
+const t = gitdesk_app.t;
+const Rt = gitdesk_app.Rt;
+const eql = gitdesk_app.eql;
+pub const S = uim.sim.Simulation(M);
+const repo_file = @import("repository.zig");
+const Blob = repo_file.Blob;
+const Entry = repo_file.Entry;
+const Commit = repo_file.Commit;
+const Remote = repo_file.Remote;
+const Repo = repo_file.Repo;
+const LeftFolder = repo_file.LeftFolder;
+const author = repo_file.author;
+const other_author = repo_file.other_author;
+const committed_at_start = repo_file.committed_at_start;
+const tracked_odd = repo_file.tracked_odd;
+const folders = repo_file.folders;
+const outside_branch = repo_file.outside_branch;
+const detached = repo_file.detached;
+const gone = repo_file.gone;
+const demo_url = repo_file.demo_url;
+const mainOf = repo_file.mainOf;
+const changed = repo_file.changed;
+const tipOf = repo_file.tipOf;
+const refIn = repo_file.refIn;
+const refNames = repo_file.refNames;
+const refShas = repo_file.refShas;
+const setRef = repo_file.setRef;
+const dropRef = repo_file.dropRef;
+const tagOf = repo_file.tagOf;
+const linkNamed = repo_file.linkNamed;
+const entryByPath = repo_file.entryByPath;
+const has = repo_file.has;
+const commands_file = @import("commands.zig");
+const causes_file = @import("causes.zig");
+const RemoteTrouble = causes_file.RemoteTrouble;
+const GitTrouble = causes_file.GitTrouble;
+const causes = causes_file.causes;
+const outside_file = @import("outside.zig");
+
+/// The fake git, with the app core it is checked against.
+pub const World = struct {
+    /// Holds the repositories; freed with the world.
+    arena: std.heap.ArenaAllocator,
+    app: *App,
+    /// The session's seed: what the fake does at random, it works out from it.
+    seed: u64 = 0,
+    /// The repositories on disk.
+    repos: std.ArrayList(*Repo) = .empty,
+    /// Every commit made, by its sha, and in the order they were made.
+    commits: std.StringHashMapUnmanaged(*Commit) = .empty,
+    made: std.ArrayList(*Commit) = .empty,
+    /// The repositories elsewhere, by their URLs.
+    remotes: std.ArrayList(*Remote) = .empty,
+    /// What the `.gitignore` of a content holds.
+    texts: std.AutoHashMapUnmanaged(Blob, []const u8) = .empty,
+    /// The number of the next content a file is given.
+    next_blob: Blob = 1,
+    /// The folders a clone, a new repository or a worktree that failed left.
+    leftovers: std.ArrayList(LeftFolder) = .empty,
+    /// The working trees whose last status read failed: the core can't tell them from one whose
+    /// folder is gone.
+    unreadable: std.ArrayList([]const u8) = .empty,
+    /// The causes that make the effects they touch fail each time, until `disturb` ends them
+    /// (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md); those of one
+    /// repository it holds itself.
+    remote_trouble: ?RemoteTrouble = null,
+    git_trouble: ?GitTrouble = null,
+    /// The disk is full: what writes fails, and leaves what it did.
+    disk_full: bool = false,
+    /// The saved state: the repositories GitDesk knows, the current one, the names it shows
+    /// some under and how it shows a diff.
+    known: std.ArrayList([]const u8) = .empty,
+    current: ?[]const u8 = null,
+    aliases: std.ArrayList(t.RepositoryAlias) = .empty,
+    diff: t.DiffSettings = .{ .layout = .unified, .hideWhitespace = false },
+    /// The repositories that have another of their worktrees open, as the saved state keeps them.
+    open_worktrees: std.ArrayList(t.RepositoryWorktree) = .empty,
+    /// The app's settings, as the saved state keeps them.
+    settings: t.StateSettings = .{},
+    welcome_completed: bool = true,
+    /// The name and email of git's global config, if it has them.
+    identity: ?t.Identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" },
+    next_sha: u32 = 0x4e99f16,
+    /// The number of the last tag or worktree made outside the app.
+    made_outside: u32 = 0,
+    /// The number of the last status snapshot.
+    version: u64 = 0,
+    /// Why the effect that runs failed.
+    cause: []const u8 = "",
+    /// The world's time, in milliseconds since 1970-01-01 00:00 UTC: when a fetch or a commit
+    /// made now is made. It starts at the time Ada wrote her commits, and moves as a wall clock
+    /// does each time a run of `Clock.Minute` asks for it, which posts it (`post`)
+    /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+    now: i64,
+    /// Whether a run of `Clock.Minute` was given the time yet.
+    told: bool = false,
+    /// An effect the simulator asked for runs: something outside may change between its stages
+    /// (`midway`).
+    in_flight: bool = false,
+
+    pub const Failed = error{ Failed, Rejected };
+    pub const Error = Failed || Allocator.Error;
+
+    // ---- the repositories (repository.zig) ----
+    pub const linkFor = repo_file.linkFor;
+    pub const addWorktree = repo_file.addWorktree;
+    pub const dropWorktree = repo_file.dropWorktree;
+    pub const checkedOutAt = repo_file.checkedOutAt;
+    pub const add = repo_file.add;
+    pub const makeRemote = repo_file.makeRemote;
+    pub const remoteAt = repo_file.remoteAt;
+    pub const remoteOrNew = repo_file.remoteOrNew;
+    pub const find = repo_file.find;
+    pub const addNew = repo_file.addNew;
+    pub const addEmpty = repo_file.addEmpty;
+    pub const cloneOf = repo_file.cloneOf;
+    pub const status = repo_file.status;
+    pub const defaultOf = repo_file.defaultOf;
+    pub const unpushedTags = repo_file.unpushedTags;
+    pub const worktreesOf = repo_file.worktreesOf;
+    pub const commitOf = repo_file.commitOf;
+    pub const headCommit = repo_file.headCommit;
+    pub const headTree = repo_file.headTree;
+    pub const setTip = repo_file.setTip;
+    pub const makeCommit = repo_file.makeCommit;
+    pub const madeBy = repo_file.madeBy;
+    pub const at = repo_file.at;
+    pub const commitOn = repo_file.commitOn;
+    pub const committedTree = repo_file.committedTree;
+    pub const record = repo_file.record;
+    pub const reach = repo_file.reach;
+    pub const holds = repo_file.holds;
+    pub const walk = repo_file.walk;
+    pub const firstParents = repo_file.firstParents;
+    pub const isAncestor = repo_file.isAncestor;
+    pub const mergeBase = repo_file.mergeBase;
+    pub const trackingTips = repo_file.trackingTips;
+    pub const remoteOf = repo_file.remoteOf;
+    pub const setUpstream = repo_file.setUpstream;
+    pub const moveTo = repo_file.moveTo;
+    pub const checkout = repo_file.checkout;
+    pub const dropHidden = repo_file.dropHidden;
+    pub const keepWorkingTree = repo_file.keepWorkingTree;
+    pub const mergeIn = repo_file.mergeIn;
+    pub const dropStash = repo_file.dropStash;
+    pub const putAway = repo_file.putAway;
+    pub const inHead = repo_file.inHead;
+    pub const headIgnored = repo_file.headIgnored;
+    pub const written = repo_file.written;
+    pub const writeFile = repo_file.writeFile;
+    pub const sameAsHead = repo_file.sameAsHead;
+    pub const ignore = repo_file.ignore;
+    pub const settle = repo_file.settle;
+    pub const inIndex = repo_file.inIndex;
+
+    // ---- the commands (commands.zig) ----
+    pub const chance = commands_file.chance;
+    pub const conflicts = commands_file.conflicts;
+    pub const stopAt = commands_file.stopAt;
+    pub const popConflicts = commands_file.popConflicts;
+    pub const stop = commands_file.stop;
+    pub const rebaseOnto = commands_file.rebaseOnto;
+    pub const noTrackedChanges = commands_file.noTrackedChanges;
+    pub const noRebase = commands_file.noRebase;
+    pub const atRest = commands_file.atRest;
+    pub const identified = commands_file.identified;
+    pub const untouched = commands_file.untouched;
+    pub const merged = commands_file.merged;
+    pub const rewritable = commands_file.rewritable;
+    pub const rewriteHistory = commands_file.rewriteHistory;
+    pub const changing = commands_file.changing;
+    pub const sharersChanged = commands_file.sharersChanged;
+    pub const execute = commands_file.execute;
+    pub const leaveWork = commands_file.leaveWork;
+    pub const allOf = commands_file.allOf;
+    pub const unread = commands_file.unread;
+    pub const leave = commands_file.leave;
+    pub const leftAt = commands_file.leftAt;
+    pub const forgetLeftover = commands_file.forgetLeftover;
+    pub const settleSubject = commands_file.settleSubject;
+    pub const forgetOpenWorktree = commands_file.forgetOpenWorktree;
+    pub const subjectRepo = commands_file.subjectRepo;
+    pub const branchFor = commands_file.branchFor;
+    pub const run = commands_file.run;
+    pub const switchTo = commands_file.switchTo;
+    pub const fetchNow = commands_file.fetchNow;
+    pub const fetchFrom = commands_file.fetchFrom;
+    pub const sendTags = commands_file.sendTags;
+    pub const push = commands_file.push;
+    pub const seconds = commands_file.seconds;
+    pub const stashChanges = commands_file.stashChanges;
+    pub const filesBetween = commands_file.filesBetween;
+
+    // ---- the causes that last (causes.zig) ----
+    pub const toggleCause = causes_file.toggleCause;
+    pub const lasting = causes_file.lasting;
+
+    // ---- what changes outside (outside.zig) ----
+    pub const pushedElsewhere = outside_file.pushedElsewhere;
+    pub const forcedElsewhere = outside_file.forcedElsewhere;
+    pub const remoteChanges = outside_file.remoteChanges;
+    pub const forcePushedElsewhere = outside_file.forcePushedElsewhere;
+    pub const upstreamRemote = outside_file.upstreamRemote;
+    pub const stopSomewhere = outside_file.stopSomewhere;
+    pub const disturb = outside_file.disturb;
+    pub const midway = outside_file.midway;
+    pub const changeOutside = outside_file.changeOutside;
+    pub const post = outside_file.post;
+    pub const tick = outside_file.tick;
+
+    /// The ordinary state: two repositories, both known, the first with a
+    /// history long enough to page. `begin` replaces it with the state of a seed.
+    pub fn init(gpa: Allocator, app: *App) !World {
+        var world: World = .{ .arena = .init(gpa), .app = app, .now = author.time * std.time.ms_per_s };
+        errdefer world.arena.deinit();
+        _ = try world.ordinary(false, 70);
+        return world;
+    }
+
+    /// The session starts: the world is in the state `seed` gives it, and
+    /// works out what it does at random from that seed.
+    pub fn begin(world: *World, seed: u64) !void {
+        var arena = world.arena;
+        const app = world.app;
+        _ = arena.reset(.free_all);
+        // The commits of the state it starts in were made when Ada wrote hers.
+        world.* = .{ .arena = arena, .app = app, .seed = seed, .now = author.time * std.time.ms_per_s };
+        // One session in three starts in the ordinary state.
+        var prng: std.Random.DefaultPrng = .init(seed);
+        const r = prng.random();
+        const varied = r.uintLessThan(u8, 3) != 0;
+        // A repository that ignores files has its `.gitignore` from its first commit on.
+        const ignoring = varied and one(r, 3);
+        // Now and then a history of thousands of commits.
+        const commits: usize = if (varied and one(r, 24)) 3000 else 70;
+        const first = try world.ordinary(ignoring, commits);
+        if (varied) try world.vary(first, r);
+    }
+
+    /// Builds the ordinary state, and returns its first repository: on `main`, which its remote
+    /// has, with `feature-x` a commit ahead of it, published too, and `count` commits after the
+    /// first.
+    fn ordinary(world: *World, ignoring: bool, count: usize) !*Repo {
+        const a = world.w();
+        var start: std.ArrayList(Entry) = .empty;
+        for (committed_at_start) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
+        const plain = try a.dupe(Entry, start.items);
+        std.mem.sort(Entry, plain, {}, entryByPath);
+        for (tracked_odd) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
+        if (ignoring) try start.append(a, .{ .path = ".gitignore", .blob = try world.text("*.log\n") });
+        std.mem.sort(Entry, start.items, {}, entryByPath);
+        const first = try world.add("/r/gitdesk-ux-test", start.items);
+        if (ignoring) first.ignored = "*.log\n";
+        for (0..count) |n| {
+            const summary = try a.print("Commit {d}", .{n + 1});
+            // Each changed one of the files the first commit added; the newest leave `app.js`, which
+            // the working tree changes, so a commit among them is checked out with the change.
+            const path = if (n + 10 < count)
+                committed_at_start[n % committed_at_start.len]
+            else
+                committed_at_start[1 + n % 2];
+            const made = try world.commitOn(first, summary, &.{path}, if (n % 3 == 1) other_author else author);
+            // A release a few commits back.
+            if (n + 4 == count) try setRef(a, &first.git.tags, "v1.0", made.sha);
+        }
+        const tip = tipOf(first).?;
+        try setRef(a, &first.git.branches, "feature-x", tip);
+        first.branch = "feature-x";
+        _ = try world.commitOn(first, "Commit 1 of feature-x", &.{"README.md"}, other_author);
+        first.branch = "main";
+        try first.changes.append(a, .{ .path = "app.js", .kind = .modified });
+        try first.changes.append(a, .{ .path = "notes.txt", .kind = .new });
+        const origin = try world.makeRemote(demo_url);
+        origin.declines = true;
+        for ([_][]const u8{ "main", "feature-x" }) |branch| try world.published(first, "origin", demo_url, branch);
+        try origin.tags.appendSlice(a, first.git.tags.items);
+        // It was last fetched when Grace wrote her commits.
+        first.fetched = other_author.time;
+        const other = try world.add("/work/other", plain);
+        try world.published(other, "origin", "https://example.com/ada/other.git", "main");
+        try world.known.appendSlice(a, &.{ first.path, other.path });
+        world.current = first.path;
+        // Two linked worktrees, each at the newest commit without a branch.
+        for ([_][]const u8{ "/r/wt-1", "/r/wt-2" }) |path| _ = try world.addWorktree(first, path, detached);
+        return first;
+    }
+
+    /// `repo` has the remote `name` at `url`, whose branch `branch` is that of `repo`, and is its
+    /// upstream, as after a clone or a push that published it.
+    fn published(world: *World, repo: *Repo, name: []const u8, url: []const u8, branch: []const u8) !void {
+        const a = world.w();
+        const link = try world.linkFor(repo, name, url);
+        const remote = try world.remoteOrNew(link.url);
+        const sha = refIn(repo.git.branches.items, branch).?;
+        try setRef(a, &remote.branches, branch, sha);
+        try setRef(a, &link.tracking, branch, sha);
+        if (link.head == null) link.head = remote.head;
+        try world.setUpstream(repo, branch, name, branch);
+    }
+
+    /// Changes the ordinary state by the seed: the welcome and the identity,
+    /// which repositories GitDesk knows, and what `repo`, the first of them,
+    /// is in the middle of.
+    fn vary(world: *World, repo: *Repo, r: std.Random) !void {
+        const a = world.w();
+        if (one(r, 3)) world.welcome_completed = false;
+        // Without an identity, git makes no commit: one session in six has none.
+        if (one(r, 6)) world.identity = null;
+        switch (r.uintLessThan(u8, 8)) {
+            0 => {
+                world.known.clearRetainingCapacity();
+                world.current = null;
+            },
+            1 => world.current = null,
+            2 => world.current = world.repos.items[1].path,
+            else => {},
+        }
+        if (one(r, 4)) {
+            try world.known.insert(a, r.uintAtMost(usize, world.known.items.len), gone);
+            if (one(r, 2)) world.current = gone;
+        }
+
+        if (one(r, 5)) {
+            repo.git.remotes.clearRetainingCapacity();
+            repo.git.upstreams.clearRetainingCapacity();
+        }
+        switch (r.uintLessThan(u8, 6)) {
+            0, 1 => repo.branch = "feature-x",
+            2 => {
+                try setRef(a, &repo.git.branches, "topic", tipOf(repo).?);
+                repo.branch = "topic";
+            },
+            3 => {
+                repo.detached_at = tipOf(repo).?;
+                repo.branch = detached;
+            },
+            else => {},
+        }
+        if (one(r, 2)) try setRef(a, &repo.git.branches, outside_branch, tipOf(repo).?);
+        // A tag of a branch's name, on another commit, and a branch whose name differs from
+        // another's by case only.
+        if (one(r, 6)) try setRef(a, &repo.git.tags, "feature-x", world.back(repo, 3));
+        if (one(r, 6)) try setRef(a, &repo.git.branches, "Feature-X", world.back(repo, 1));
+        for (0..r.uintLessThan(u8, 4)) |n| {
+            const summary = try a.print("Local commit {d}", .{n + 1});
+            _ = try world.commitOn(repo, summary, &.{"src/main.zig"}, world.madeBy(repo));
+        }
+        // The remote's branch has commits the branch lacks, which a fetch saw, or one it didn't.
+        if (world.upstreamRemote(repo)) |remote| switch (r.uintLessThan(u8, 4)) {
+            0, 1 => {
+                for (0..2) |n| try world.pushedElsewhere(remote, try a.print("Remote commit {d}", .{n + 1}), r);
+                try world.fetchFrom(repo, world.remoteOf(repo.git, repo.branch).?);
+            },
+            2 => try world.pushedElsewhere(remote, "Remote commit", r),
+            else => {},
+        };
+        // Releases: tags on some of the newest commits, which the remote has, but the newest now and
+        // then.
+        if (!one(r, 3)) {
+            const newest = try world.walk(a, &.{tipOf(repo).?}, 0, 8);
+            for (newest, 0..) |c, n| {
+                if (one(r, 2)) try setRef(a, &repo.git.tags, try a.print("v1.{d}", .{8 - n}), c.sha);
+            }
+            if (world.remoteOf(repo.git, repo.branch)) |link| if (world.remoteAt(link.url)) |remote| {
+                const tips = try refShas(a, remote.branches.items);
+                const there = try world.reach(a, tips);
+                for (repo.git.tags.items) |tag| {
+                    if (world.holds(there, tag.sha)) try setRef(a, &remote.tags, tag.name, tag.sha);
+                }
+                if (one(r, 2)) for (newest) |c| {
+                    const tag = tagOf(repo.git, c.sha) orelse continue;
+                    dropRef(&remote.tags, tag);
+                    break;
+                };
+            };
+        }
+        if (one(r, 2)) {
+            // Now and then an older stash lies below it.
+            if (one(r, 3)) try world.putAway(repo, &.{.{ .path = "notes.txt", .kind = .modified }});
+            try world.putAway(repo, &.{.{ .path = "README.md", .kind = .modified }});
+            // A commit since the stash changed the file the stash holds.
+            if (one(r, 2)) _ = try world.commitOn(repo, "Edit the README", &.{"README.md"}, world.madeBy(repo));
+        }
+        if (one(r, 3)) while (repo.worktrees.items.len != 0) world.dropWorktree(repo, repo.worktrees.items[0]);
+        switch (r.uintLessThan(u8, 6)) {
+            0 => repo.changes.clearRetainingCapacity(),
+            1 => try world.stopSomewhere(repo, r),
+            else => {},
+        }
+        // A remote that is not called `origin`, or a second one: `upstream`, the repository it was
+        // forked from, whose `main` has a commit `origin`'s lacks, and which `main` now and then
+        // tracks.
+        if (one(r, 4)) {
+            if (linkNamed(repo.git, "origin")) |link| {
+                link.name = "upstream";
+                for (repo.git.upstreams.items) |*up| if (eql(up.remote, "origin")) {
+                    up.remote = "upstream";
+                };
+            }
+        } else if (repo.git.remotes.items.len != 0 and one(r, 4)) {
+            const url = "https://example.com/grace/demo.git";
+            const forked = try world.makeRemote(url);
+            try setRef(a, &forked.branches, "main", refIn(repo.git.branches.items, "main").?);
+            try world.pushedElsewhere(.{ .remote = forked, .branch = "main" }, "Commit upstream", r);
+            try world.fetchFrom(repo, try world.linkFor(repo, "upstream", url));
+            if (one(r, 2)) try world.setUpstream(repo, "main", "upstream", "main");
+        }
+        // The repository was left with a linked worktree open, which may be gone since.
+        switch (r.uintLessThan(u8, 6)) {
+            0 => if (repo.worktrees.items.len != 0)
+                try world.open_worktrees.append(a, .{ .repository = repo.path, .worktree = repo.worktrees.items[0] }),
+            1 => try world.open_worktrees.append(a, .{ .repository = repo.path, .worktree = "/r/wt-gone" }),
+            else => {},
+        }
+        // The settings of the last session: one prompt turned off, or each of them, and how a branch
+        // switch treats the changes.
+        if (one(r, 2)) {
+            const names = @typeInfo(t.StatePrompts).@"struct".field_names;
+            const which = r.uintLessThan(usize, 2 * names.len);
+            inline for (names, 0..) |name, i| {
+                if (which == i or which >= names.len) @field(world.settings.prompts, name) = false;
+            }
+            world.settings.branchSwitchBehavior = @fromBackingInt(@intCast(r.uintLessThan(u8, 3)));
+        }
+        // The repository's own name and email.
+        if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
+        // Now and then a cause that lasts is on from the start.
+        if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
+        // Now and then hundreds of branches or of changed files, or a repository without a commit
+        // that is current.
+        switch (r.uintLessThan(u8, 24)) {
+            0 => {
+                const newest = try world.walk(a, &.{tipOf(repo) orelse return}, 0, 60);
+                for (0..300) |n| {
+                    const name = try a.print("branch-{d}", .{n + 1});
+                    try setRef(a, &repo.git.branches, name, newest[n % newest.len].sha);
+                }
+            },
+            1 => for (0..300) |n| {
+                const path = try a.print("generated/file-{d}.txt", .{n + 1});
+                if (!changed(repo, path)) try repo.changes.append(a, .{ .path = path, .kind = .new });
+            },
+            2 => {
+                const empty = try world.addEmpty("/r/empty");
+                try world.known.append(a, empty.path);
+                world.current = empty.path;
+            },
+            else => {},
+        }
+    }
+
+    /// True one time in `n`.
+    fn one(r: std.Random, n: u8) bool {
+        return r.uintLessThan(u8, n) == 0;
+    }
+
+    pub fn deinit(world: *World) void {
+        world.arena.deinit();
+        world.* = undefined;
+    }
+
+    pub fn w(world: *World) Allocator {
+        return world.arena.allocator();
+    }
+
+    pub fn newSha(world: *World) ![]const u8 {
+        defer world.next_sha += 1;
+        return world.w().print("{x:0>7}", .{world.next_sha});
+    }
+
+    /// A content no file had.
+    pub fn blob(world: *World) Blob {
+        defer world.next_blob += 1;
+        return world.next_blob;
+    }
+
+    /// The content of a `.gitignore` that holds `text`.
+    pub fn text(world: *World, ignored: []const u8) !Blob {
+        const made = world.blob();
+        try world.texts.put(world.w(), made, try world.keep(ignored));
+        return made;
+    }
+
+    /// `text`, for as long as the world lives.
+    pub fn keep(world: *World, kept: []const u8) ![]const u8 {
+        return world.w().dupe(u8, kept);
+    }
+
+    pub fn fail(world: *World, comptime fmt: []const u8, args: anytype) Failed {
+        world.cause = world.w().print(fmt, args) catch "out of memory";
+        return error.Failed;
+    }
+
+    /// The working tree the app shows, the current repository's or a worktree open in it: what a
+    /// user picks from, and what the file watcher watches.
+    pub fn shownRepo(world: *World) ?*Repo {
+        return world.find(world.app.workTree() orelse return null);
+    }
+
+    // ---- what a test that holds the fake to real git asks ----
+
+    /// A repository at `path` with a first commit and no remote.
+    pub fn addRepository(world: *World, path: []const u8) !*Repo {
+        return world.add(path, &.{});
+    }
+
+    /// The commit `back` commits before HEAD of `repo`, along the first parents.
+    pub fn back(world: *World, repo: *Repo, steps: usize) []const u8 {
+        var c = world.headCommit(repo).?;
+        for (0..steps) |_| c = world.commitOf(c.parents[0]).?;
+        return c.sha;
+    }
+
+    /// `repo` has the remote `name` at `url`, where the world holds an empty repository, and
+    /// publishes `branch` there, as `git remote add` and `git push --set-upstream` do.
+    pub fn publishTo(world: *World, repo: *Repo, name: []const u8, url: []const u8, branch: []const u8) !void {
+        try world.published(repo, name, url, branch);
+        // A push keeps no HEAD of the remote.
+        linkNamed(repo.git, name).?.head = null;
+    }
+
+    /// A branch `name` of `repo` at HEAD.
+    pub fn makeBranch(world: *World, repo: *Repo, name: []const u8) !void {
+        try setRef(world.w(), &repo.git.branches, try world.keep(name), tipOf(repo).?);
+    }
+
+    /// Runs `effect` with `request` in the repository at `path`, the way its executor does.
+    pub fn perform(
+        world: *World,
+        a: Allocator,
+        comptime effect: M.Effect,
+        path: []const u8,
+        request: M.RequestOf(effect),
+    ) Error!M.ResultOf(effect) {
+        if (try world.lasting(a, effect, request, .{ .repository = path }, null)) |cause| {
+            world.cause = cause;
+            return error.Failed;
+        }
+        const ran = world.run(a, effect, request, .{ .repository = path });
+        try world.settleSubject(.{ .repository = path });
+        return ran;
+    }
+
+    // ---- what the simulator asks ----
+
+    /// The values a user could pick for the field `field` at `place`.
+    pub fn candidates(world: *World, a: Allocator, place: S.Place, field: []const u8) !?uim.sim.Candidates {
+        // The `path` of a form is a folder, where a repository is made or found; that of a
+        // payload is a file of the repository.
+        if (place == .form and eql(field, "path")) return .{ .bytes = &folders };
+        // Who the user is, in the forms that ask.
+        if (place == .form and eql(field, "name")) switch (place.form) {
+            .WelcomeConfigureGit, .AppSettingsDialog => return .{ .bytes = &.{ "Ada Lovelace", "" } },
+            else => {},
+        };
+        const repo = world.shownRepo() orelse {
+            // Without a repository there is nothing of one to pick.
+            for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
+            for ([_][]const u8{ "path", "sha", "shas", "onto", "branch", "worktree", "repository", "tag" }) |n| {
+                if (eql(n, field)) return .{ .bytes = &.{} };
+            }
+            return null;
+        };
+        if (eql(field, "path")) {
+            var paths: std.ArrayList([]const u8) = .empty;
+            for (repo.changes.items) |change| try paths.append(a, change.path);
+            for (repo.conflicts.items) |path| {
+                if (!has(paths.items, path)) try paths.append(a, path);
+            }
+            return .{ .bytes = paths.items };
+        }
+        const tips: []const []const u8 = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{};
+        if (eql(field, "sha") or eql(field, "shas") or eql(field, "onto")) {
+            const newest = try world.walk(a, tips, 0, 8);
+            const shas = try a.alloc([]const u8, newest.len);
+            for (shas, newest) |*s, c| s.* = c.sha;
+            return .{ .bytes = shas };
+        }
+        if (eql(field, "branch")) return .{ .bytes = try refNames(a, repo.git.branches.items) };
+        if (eql(field, "repository")) return .{ .bytes = try a.dupe([]const u8, world.known.items) };
+        // The worktrees of the repository, the main one first, the one that is open among them.
+        if (eql(field, "worktree")) {
+            const main = mainOf(repo);
+            const all = try a.alloc([]const u8, main.worktrees.items.len + 1);
+            all[0] = main.path;
+            @memcpy(all[1..], main.worktrees.items);
+            return .{ .bytes = all };
+        }
+        if (eql(field, "from")) return .{ .int = &.{ 1, 2 } };
+        if (eql(field, "to")) return .{ .int = &.{ 3, 4 } };
+        if (eql(field, "remoteUrl")) return .{ .bytes = &.{ demo_url, "" } };
+        if (eql(field, "ignored")) return .{ .bytes = &.{ "*.txt\n", "" } };
+        if (eql(field, "year")) return .{ .bytes = &.{ "2026", "", "soon" } };
+        // The tags of the newest commits, and one no commit has.
+        if (eql(field, "tag")) {
+            var tags: std.ArrayList([]const u8) = .empty;
+            for (try world.walk(a, tips, 0, 8)) |c| {
+                for (repo.git.tags.items) |tag| if (eql(tag.sha, c.sha)) try tags.append(a, tag.name);
+            }
+            try tags.append(a, "v0.0");
+            return .{ .bytes = tags.items };
+        }
+        if (eql(field, "email")) return .{ .bytes = &.{ "ada@example.com", "not an email", "" } };
+        return null;
+    }
+
+    /// GitDesk's invariants: those about the live state, and those that need the world.
+    /// The saved state names the working tree the core shows, with nothing in flight: the current
+    /// repository and the worktree open in it. While the core shows none, it names none, or one
+    /// whose folder is gone, which the next start tries again
+    /// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    fn checkSaved(world: *World, problems: *uim.sim.Problems) !void {
+        const app = world.app;
+        const current = app.current.get() orelse {
+            const named = world.current orelse return;
+            if (world.find(named) != null and !has(world.unreadable.items, named))
+                try problems.add("the saved state names {s} as current, and the core shows none", .{named});
+            return;
+        };
+        if (!gitdesk_app.optionalEql(world.current, current))
+            return problems.add("the saved state names {?s} as current, and the core shows {s}", .{
+                world.current, current,
+            });
+        const saved_worktree = for (world.open_worktrees.items) |open| {
+            if (eql(open.repository, current)) break open.worktree;
+        } else null;
+        if (!gitdesk_app.optionalEql(saved_worktree, app.worktree.get()))
+            try problems.add("the saved state names {?s} open in {s}, and the core shows {?s}", .{
+                saved_worktree, current, app.worktree.get(),
+            });
+    }
+
+    pub fn check(world: *World, quiet: bool, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
+        const app = world.app;
+        try invariants.check(app.state(problems.arena, shown.calls(problems.arena)), shown.view, problems);
+
+        const shown_status = app.status.get();
+        if (shown_status) |s| {
+            const of = s.repository orelse "";
+            const current = app.workTree() orelse "no repository";
+            if (!eql(of, current)) try problems.add("the status of {s} is shown for {s}", .{ of, current });
+        }
+
+        if (app.notice.get()) |failure| {
+            if (failure.err.name == .Internal or failure.err.name == .@"Result.Invalid")
+                try problems.add("a notice reports {t} of {t}: {s}", .{
+                    failure.err.name, failure.op, failure.err.cause,
+                });
+        }
+        if (shown.@"error") |err| if (err.name == .Internal or err.name == .@"Result.Invalid")
+            try problems.add("{t} is shown: {s}", .{ err.name, err.cause });
+        // A file the next commit includes in part is a change whose lines can be picked, is not left
+        // out, and has some lines picked and some not.
+        for (app.partialFiles()) |file| {
+            if (!app.linesOfFileCanBePicked(file.path) or app.isExcluded(file.path))
+                try problems.add("{s} is included in part, and its lines can't be picked", .{file.path});
+            const all = gitdesk_app.lines.inclusionOfAll(problems.arena, file.hunks, file.picks);
+            if (all != .some)
+                try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
+        }
+        // A shell's busy overlay says what the event says a call is doing.
+        for (shown.running) |call| if (call.doing.len == 0)
+            try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
+        // The model's time is the one the world gave last, set by `minute` and by nothing else.
+        const given: ?i64 = if (world.told) world.now else null;
+        if (!uim.typed.eql(app.now, given))
+            try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, given });
+        try checkTimes(shown, app.st(), app.now, problems);
+
+        // Until the app's state has loaded, the core knows no repository.
+        if (!quiet or shown.stack[0] == .StartErrorView) return;
+        try world.checkSaved(problems);
+        const mine_path = app.workTree() orelse return;
+        // The repository the core shows is one on disk, and its status is that of the repository.
+        const theirs = world.find(mine_path) orelse
+            return problems.add("nothing is in flight, but {s} is current and not a repository", .{mine_path});
+        const mine = shown_status orelse return;
+        // The core holds a status from before the repository last changed only where the status
+        // after a command couldn't be read, which it says
+        // (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+        if (mine.version < theirs.read_at orelse return) {
+            if (!app.status_unread) try problems.add(
+                "the status of {s} is from before it changed, and the core doesn't say so",
+                .{mine_path},
+            );
+            return;
+        }
+        const fresh = try world.status(problems.arena, theirs);
+        const converged = .{
+            "branch",    "branches", "changes", "stash",       "stashFiles", "operation",
+            "conflicts", "ahead",    "behind",  "lastFetched",
+        };
+        inline for (converged) |field| {
+            if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(
+                "nothing is in flight, but the core's status differs from the repository in " ++ field,
+                .{},
+            );
+        }
+    }
+};
+
+/// A time is worded by how long before the model's time it was
+/// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md,
+/// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md): each row of the history
+/// shown says how long ago its commit was written, and the remote's button when `status` was last
+/// fetched, as of `now`, in milliseconds, and by a date while the model has no time.
+fn checkTimes(shown: *const Rt.Shown, status: t.Status, now: ?i64, problems: *uim.sim.Problems) !void {
+    switch (shown.view_model) {
+        inline else => |model| {
+            const Model = @TypeOf(model);
+            if (comptime @typeInfo(Model) != .@"struct") return;
+            if (comptime @hasField(Model, "remote") and @FieldType(Model, "remote") == t.RemoteButton) {
+                const said = model.remote.fetched;
+                if (said == null and status.remote)
+                    try problems.add("the remote's button doesn't say when the repository was fetched", .{});
+                if (said != null and !status.remote)
+                    try problems.add("the remote's button says {s}, without a remote", .{said.?});
+                if (said) |words| if (!fetchedAgrees(words, status.lastFetched, now))
+                    try problems.add("the remote's button says {s}, fetched at {?d} s, at {?d} ms", .{
+                        words, status.lastFetched, now,
+                    });
+            }
+            if (comptime Model == t.HistoryModel) {
+                const list = model.commits orelse return;
+                for (list.items) |commit| {
+                    const who = commit.author orelse continue;
+                    const byline = commit.byline orelse
+                        return problems.add("{s} has an author and no byline", .{commit.sha});
+                    const prefix = try problems.arena.print("{s} \u{00b7} ", .{who.name});
+                    if (!std.mem.startsWith(u8, byline, prefix) or !agesAgree(byline[prefix.len..], who.time, now))
+                        try problems.add("{s} says {s}, written at {d} s, at {?d} ms", .{
+                            commit.sha, byline, who.time, now,
+                        });
+                }
+            }
+        },
+    }
+}
+
+/// Whether the words of the remote's button say what `fetched` is as of `now`.
+fn fetchedAgrees(words: []const u8, fetched: ?i64, now: ?i64) bool {
+    const at = fetched orelse return eql(words, "Never fetched");
+    const lead = "Last fetched ";
+    if (!std.mem.startsWith(u8, words, lead)) return false;
+    const rest = words[lead.len..];
+    // From seven days on, the date in UTC.
+    if (std.mem.endsWith(u8, rest, " UTC")) {
+        const date = rest[0 .. rest.len - " UTC".len];
+        return isDate(date) and agesAgree(date, at, now);
+    }
+    return !isDate(rest) and agesAgree(rest, at, now);
+}
+
+/// Whether `words` say how long before `now` (milliseconds) the time `at` (seconds) was: "just now"
+/// under a minute and for a time after `now`, whole minutes, hours or days counted down below
+/// seven days, and a date from then on, or for `now` null.
+fn agesAgree(words: []const u8, at: i64, now_or_none: ?i64) bool {
+    const now = now_or_none orelse return isDate(words);
+    const past = now -| at *| std.time.ms_per_s;
+    if (eql(words, "just now")) return past < std.time.ms_per_min;
+    if (isDate(words)) return past >= std.time.ms_per_week;
+    var parts = std.mem.splitScalar(u8, words, ' ');
+    const count = std.fmt.parseInt(u32, parts.next() orelse return false, 10) catch return false;
+    const unit = parts.next() orelse return false;
+    if (!eql(parts.next() orelse return false, "ago") or parts.next() != null) return false;
+    const units = [_]struct { []const u8, []const u8, i64, u32 }{
+        .{ "minute", "minutes", std.time.ms_per_min, 59 },
+        .{ "hour", "hours", std.time.ms_per_hour, 23 },
+        .{ "day", "days", std.time.ms_per_day, 6 },
+    };
+    for (units) |u| {
+        const one, const more, const length, const most = u;
+        if (!eql(unit, if (count == 1) one else more)) continue;
+        const n: i64 = count;
+        return count >= 1 and count <= most and past >= n * length and past < (n + 1) * length;
+    }
+    return false;
+}
+
+/// Whether `words` are a date as a row says it: "2026-11-17 14:03".
+fn isDate(words: []const u8) bool {
+    if (words.len < 16) return false;
+    const shape = words[words.len - 16 ..];
+    return shape[4] == '-' and shape[7] == '-' and shape[10] == ' ' and shape[13] == ':';
+}
