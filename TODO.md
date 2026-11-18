@@ -79,14 +79,16 @@ below them.
   changes with any change to the app core, the machine, the simulator or the fake git; a point
   every seed misses fails the test, to be looked into and added to `unreached` with what a round
   needs to reach it.
-- [ ] **A comparison and a long list of changes cost each event what grows with them.** A view
-  under a menu costs what it costs on top, and the runtime adds 0.1 to 2 µs around the hooks
-  (`cd uim; zig build bench`), so the history, a window of `page_size` rows, is built in 4 µs in
-  a release build. What costs is the app core's, measured once with a program outside the
-  repository: while comparing, `listed` looks up each row's place among the loaded commits one
-  by one, 0.6 ms in a release build and 59 ms in Debug with 5 000 loaded; `commitOf` and
-  `allListed` search them too; and the changes view lists every changed file with no window,
-  4 ms in a release build and 55 ms in Debug for 100 000 files, the C conversion included.
+- [ ] **A long list of changes, and a long comparison, cost each event what grows with them.**
+  `zig build bench` (`-Doptimize=ReleaseFast` for a release build) times the view models; the
+  runtime adds 0.1 to 2 µs around the hooks (`cd uim; zig build bench`). The changes view lists
+  every changed file with no window: 1.8 ms in a release build and 31 ms in Debug for 100 000
+  files, the C conversion not included. The history's model carries the sha of every commit of
+  the comparison (`Compare.ahead`, `Compare.behind`): 0.37 ms in a release build and 1.2 ms in
+  Debug with 50 000 behind. What is left of the history is a scan to the newest merge
+  (`rewritableCount`), each event, through every commit loaded where none is a merge, and the
+  check of a tag's name against the tags of every commit loaded (`forms.hasTag`). The conditions
+  of a commit's menu look its sha up in the live state's `KnownCommits` one commit at a time.
 
 ### Open questions
 

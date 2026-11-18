@@ -141,6 +141,7 @@ test "the types of the machine and the app core hold no IO" {
     try check.expectTypesKnowing(rules.app, &library, &.{
         gitdesk_app,
         @import("src/app/check.zig"),
+        @import("src/app/commit_list.zig"),
         @import("src/app/dialogs.zig"),
         @import("src/app/diffs.zig"),
         @import("src/app/forms.zig"),

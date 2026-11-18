@@ -1009,10 +1009,7 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
     defer more.deinit(app.gpa);
     must(more.appendSlice(app.gpa, loaded));
     for (page.commits) |commit| {
-        const known = for (loaded) |old| {
-            if (eql(old.sha, commit.sha)) break true;
-        } else false;
-        if (!known) must(more.append(app.gpa, commit));
+        if (app.commitIndex(commit.sha) == null) must(more.append(app.gpa, commit));
     }
     app.history.commits.set(app.gpa, more.items);
     app.history.total = page.total;
@@ -1209,4 +1206,39 @@ fn repositoryRemoved(app: *App, removed: []const u8) void {
     }
     app.repositories.set(app.gpa, rest.items);
     keepsOpen(app, removed, null);
+}
+
+test "a page of the history adds the commits it continues with, each at its place" {
+    const c = core.testCommit;
+    const app = core.testApp(&.{ c("c3"), c("c2") }, 5);
+    defer app.destroy();
+    historyLoaded(app, .{ .from = "c3", .offset = 2, .limit = t.page_size }, .{
+        .commits = &.{ c("c2"), c("c1"), c("c0") },
+        .total = 5,
+    });
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(4, app.loadedCommits().len);
+    try std.testing.expectEqual(1, app.commitIndex("c2"));
+    try std.testing.expectEqual(3, app.commitIndex("c0"));
+    // A page that continues no history loaded now adds nothing.
+    historyLoaded(app, .{ .from = "x", .offset = 4, .limit = t.page_size }, .{ .commits = &.{c("y")}, .total = 6 });
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(null, app.commitIndex("y"));
+}
+
+test "a comparison that arrives sets each side and the places of its commits" {
+    const c = core.testCommit;
+    const app = core.testApp(&.{c("c1")}, 1);
+    defer app.destroy();
+    app.history.compare_asked.set(app.gpa, "other");
+    compared(app, "other", .{ .ahead = &.{c("c1")}, .behind = &.{ c("b2"), c("b1") } });
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(1, app.history.behind.placeOf("b1"));
+    try std.testing.expectEqual(0, app.history.ahead.placeOf("c1"));
+    // Read again, it replaces both sides.
+    compared(app, "other", .{ .ahead = &.{}, .behind = &.{c("b3")} });
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(null, app.history.ahead.placeOf("c1"));
+    try std.testing.expectEqual(null, app.commitOf("b1"));
+    try std.testing.expectEqual(0, app.history.behind.placeOf("b3"));
 }

@@ -829,6 +829,8 @@ pub const World = struct {
         }
         try checkFilter(app, problems);
         try checkCommitOptions(app, shown, calls, problems);
+        // The commits loaded and those of each side of the comparison are found where they are.
+        if (!app.commitListsAgree()) try problems.add("a commit of the history is not found where it is", .{});
         // A shell's busy overlay says what the event says a call is doing.
         for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});

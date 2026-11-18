@@ -331,7 +331,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
     // The selection shows while the list shows every commit of it: not one of a tab of the
     // comparison that isn't shown, nor one a merge from the comparison took out of its tab
     // (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md).
-    const shows_picked = picked.len != 0 and allListed(shown, picked);
+    const shows_picked = picked.len != 0 and allListed(app.listedList(), picked);
     const files = if (shows_picked) app.selection.commit_files.get() else null;
     // While a comparison is shown, the list holds the commits of its tab, all of them.
     const total = if (h.comparing) shown.len else h.total;
@@ -361,12 +361,8 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
 }
 
 /// Whether `commits` holds every commit of `picked`.
-fn allListed(commits: []const t.CommitInfo, picked: []const []const u8) bool {
-    for (picked) |sha| {
-        for (commits) |commit| {
-            if (core.eql(commit.sha, sha)) break;
-        } else return false;
-    }
+fn allListed(commits: *const core.CommitList, picked: []const []const u8) bool {
+    for (picked) |sha| if (commits.placeOf(sha) == null) return false;
     return true;
 }
 

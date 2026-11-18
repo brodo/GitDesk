@@ -1411,6 +1411,12 @@ none crosses as JSON text.
   A page is added when it arrives if it continues the commits loaded then: the commit it names
   is the newest loaded, and it skips as many commits as are loaded. Otherwise it is dropped: the
   history started over to another commit, or another page was added meanwhile.
+- **Finding a commit by its sha.** The app core holds the commits loaded, and those of each
+  side of a comparison, each as a `CommitList` (`src/app/commit_list.zig`): the list, and the
+  place of each commit in it by its sha, set and cleared with the list. A row of the comparison
+  finds its place in the history, a view the commit it names, and the selection whether the
+  list shows it, in constant time, however many commits are loaded. The simulation checks after
+  each message that every place is the commit's (`App.commitListsAgree`).
 - **A page is followed by a status.** If that status starts the history over, the page
   continues a history that is gone, and loading starts over from the first page. A page that
   continues no history loaded when its call fails fails quietly: no notice says so

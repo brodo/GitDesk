@@ -96,6 +96,23 @@ pub fn build(b: *std.Build) void {
     });
     test_step.dependOn(&b.addRunArtifact(app_tests).step);
 
+    // What the view models cost with a long history or many changed files. It runs only when
+    // asked for, in the mode `-Doptimize` names.
+    const bench = b.addExecutable(.{
+        .name = "view_models_bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/view_models_bench.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "uim", .module = uim },
+                .{ .name = "gitdesk_app", .module = app },
+            },
+        }),
+    });
+    b.step("bench", "Measure what the view models cost with a long history or many changed files")
+        .dependOn(&b.addRunArtifact(bench).step);
+
     // The core as the shells link it: the machine, the app core, the executors and the C ABI.
     const core = b.createModule(.{
         .root_source_file = b.path("src/core.zig"),

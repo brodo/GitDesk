@@ -41,6 +41,7 @@ pub const diffs = @import("app/diffs.zig");
 pub const lines = @import("app/lines.zig");
 pub const Held = @import("app/held.zig").Held;
 const PathIndex = @import("app/path_index.zig").PathIndex;
+pub const CommitList = @import("app/commit_list.zig").CommitList;
 const requests = @import("app/requests.zig");
 const steps = @import("app/steps.zig");
 const view_models = @import("app/view_models.zig");
@@ -131,8 +132,9 @@ pub const Filter = struct {
 };
 
 pub const HistoryModel = struct {
-    /// The commits loaded so far, newest first.
-    commits: Held([]const t.CommitInfo) = .{},
+    /// The commits loaded so far, newest first. They, and those of each side of the comparison,
+    /// are found by their sha in constant time.
+    commits: CommitList = .{},
     total: u32 = 0,
     comparing: bool = false,
     /// The branch the comparison shown is of.
@@ -141,8 +143,8 @@ pub const HistoryModel = struct {
     /// repository is current: a comparison that arrives is shown if it is of this branch.
     compare_asked: Held([]const u8) = .{},
     tab: t.CompareTab = .behind,
-    ahead: Held([]const t.CommitInfo) = .{},
-    behind: Held([]const t.CommitInfo) = .{},
+    ahead: CommitList = .{},
+    behind: CommitList = .{},
 };
 
 /// A call that failed with no dialog to say so: what a notice shows.
@@ -292,11 +294,11 @@ pub const App = struct {
         app.selection.commits.clear();
         app.selection.commit_files.clear();
         app.filter.text.clear();
-        app.history.commits.clear();
+        app.history.commits.deinit(app.gpa);
         app.history.compare_branch.clear();
         app.history.compare_asked.clear();
-        app.history.ahead.clear();
-        app.history.behind.clear();
+        app.history.ahead.deinit(app.gpa);
+        app.history.behind.deinit(app.gpa);
         app.created_branch.clear();
         app.menu_branch.clear();
         app.notice.clear();
@@ -324,18 +326,24 @@ pub const App = struct {
     /// The commits the history lists: those of the tab shown while a comparison is, else those
     /// loaded (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
     pub fn listedCommits(app: *const App) []const t.CommitInfo {
+        return app.listedList().get() orelse &.{};
+    }
+
+    /// The list of `listedCommits`, which finds them by their sha.
+    pub fn listedList(app: *const App) *const CommitList {
         const h = &app.history;
-        if (!h.comparing) return app.loadedCommits();
-        const tab = switch (h.tab) {
-            .ahead => h.ahead,
-            .behind => h.behind,
+        if (!h.comparing) return &h.commits;
+        return switch (h.tab) {
+            .ahead => &h.ahead,
+            .behind => &h.behind,
         };
-        return tab.get() orelse &.{};
     }
 
     /// The commit `sha`, of the history loaded or of the comparison shown; null if neither has it.
+    /// It is the one `KnownCommits.of` finds: the history's first, then each side's.
     pub fn commitOf(app: *const App, sha: []const u8) ?t.CommitInfo {
-        return app.knownCommits().of(sha);
+        const h = &app.history;
+        return h.commits.of(sha) orelse h.ahead.of(sha) orelse h.behind.of(sha);
     }
 
     /// The commits the history has loaded and those of the comparison shown, which a view names
@@ -374,11 +382,16 @@ pub const App = struct {
         return app.knownWorktrees().removable(path);
     }
 
+    /// Whether the commits loaded and those of each side of the comparison are found where they are.
+    pub fn commitListsAgree(app: *const App) bool {
+        const h = &app.history;
+        return h.commits.agrees() and h.ahead.agrees() and h.behind.agrees();
+    }
+
     /// The place of the commit `sha` among the loaded commits, HEAD's being 0; null if it is not
     /// loaded.
     pub fn commitIndex(app: *const App, sha: []const u8) ?usize {
-        for (app.loadedCommits(), 0..) |commit, i| if (eql(commit.sha, sha)) return i;
-        return null;
+        return app.history.commits.placeOf(sha);
     }
 
     /// How many of the loaded commits, from HEAD, a reorder or a squash can write again: those
@@ -1242,12 +1255,95 @@ test "a shell that names a case can, and one that names none can't" {
     try std.testing.expectEqual(0, none.can.count());
 }
 
+/// A commit of the tests, named `sha`.
+pub fn testCommit(sha: []const u8) t.CommitInfo {
+    return .{ .sha = sha, .summary = sha, .pushed = false, .tags = &.{} };
+}
+
+/// An app core of the tests with the repository `/r` open, and a status listing `commits` of
+/// `total`.
+pub fn testApp(commits: []const t.CommitInfo, total: u32) *App {
+    const app = App.create(std.testing.allocator, .every);
+    app.setCurrent("/r", null);
+    app.takeStatus(testStatus(1, commits, total));
+    return app;
+}
+
+/// The status of `/r`, numbered `version`, with `commits` as its first page of `total`.
+pub fn testStatus(version: u64, commits: []const t.CommitInfo, total: u32) t.Status {
+    var status = empty_status;
+    status.version = version;
+    status.repository = "/r";
+    status.commits = commits;
+    status.totalCommits = total;
+    return status;
+}
+
+test "a status sets the commits loaded and their places, and keeps the pages after an unchanged first one" {
+    const app = testApp(&.{ testCommit("c2"), testCommit("c1") }, 4);
+    defer app.destroy();
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(1, app.commitIndex("c1"));
+    app.history.commits.set(app.gpa, &.{ testCommit("c2"), testCommit("c1"), testCommit("c0") });
+    // The same first page: the commit loaded after it stays, at its place.
+    app.takeStatus(testStatus(2, &.{ testCommit("c2"), testCommit("c1") }, 4));
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(2, app.commitIndex("c0"));
+    // Another first page: the history starts over.
+    app.takeStatus(testStatus(3, &.{ testCommit("d3"), testCommit("c2") }, 5));
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(0, app.commitIndex("d3"));
+    try std.testing.expectEqual(1, app.commitIndex("c2"));
+    try std.testing.expectEqual(null, app.commitIndex("c0"));
+}
+
+test "a comparison cleared and another repository opened leave no commit to find" {
+    const app = testApp(&.{testCommit("c1")}, 1);
+    defer app.destroy();
+    app.history.comparing = true;
+    app.history.ahead.set(app.gpa, &.{testCommit("a1")});
+    app.history.behind.set(app.gpa, &.{ testCommit("b2"), testCommit("b1") });
+    try std.testing.expectEqualStrings("b1", app.commitOf("b1").?.sha);
+    try std.testing.expect(app.commitListsAgree());
+    app.clearComparison();
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(null, app.commitOf("a1"));
+    try std.testing.expectEqual(null, app.commitOf("b1"));
+    try std.testing.expectEqualStrings("c1", app.commitOf("c1").?.sha);
+    app.setCurrent("/other", null);
+    try std.testing.expect(app.commitListsAgree());
+    try std.testing.expectEqual(null, app.commitOf("c1"));
+    try std.testing.expectEqual(null, app.commitIndex("c1"));
+}
+
+test "a commit is found among those loaded first, then those ahead, then those behind" {
+    var loaded = testCommit("x");
+    loaded.summary = "loaded";
+    var ahead = testCommit("x");
+    ahead.summary = "ahead";
+    var behind = testCommit("y");
+    behind.summary = "behind";
+    const app = testApp(&.{loaded}, 1);
+    defer app.destroy();
+    app.history.comparing = true;
+    app.history.ahead.set(app.gpa, &.{ ahead, testCommit("y") });
+    app.history.behind.set(app.gpa, &.{behind});
+    const known = app.knownCommits();
+    for ([_][]const u8{ "x", "y", "z" }) |sha| {
+        try std.testing.expectEqual(known.of(sha) == null, app.commitOf(sha) == null);
+        if (known.of(sha)) |commit| try std.testing.expectEqualStrings(commit.summary, app.commitOf(sha).?.summary);
+    }
+    try std.testing.expectEqualStrings("loaded", app.commitOf("x").?.summary);
+    try std.testing.expectEqualStrings("y", app.commitOf("y").?.summary);
+}
+
 test {
     _ = check;
     _ = forms;
     _ = diffs;
     _ = @import("app/held.zig");
     _ = @import("app/path_index.zig");
+    _ = @import("app/commit_list.zig");
     _ = steps;
     _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");

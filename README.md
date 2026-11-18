@@ -287,6 +287,9 @@ Other build steps:
   library beside it (`libgitdesk.dylib`, `libgitdesk.so` or `gitdesk.dll`) and
   `zig-out/include/gitdesk.h`
 - `zig build header`: Writes `zig-out/include/gitdesk.h` alone
+- `zig build bench`: Measures what the view models of the history, a commit's menu and the
+  changes view cost with a long history or many changed files (`bench/view_models_bench.zig`);
+  `-Doptimize=ReleaseFast` measures a release build
 
 ### Linking the core
 
