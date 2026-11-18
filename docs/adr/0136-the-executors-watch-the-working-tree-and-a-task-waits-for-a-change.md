@@ -14,7 +14,9 @@ watcher reaches the core is in
   of the repository share, where those are outside the working tree. Another working tree opened
   is watched in its place (ADR 0157). In a git folder, what git
   writes beside a change that matters is no change: `objects/`, `logs/` but the stash's log,
-  every `*.lock`, `FETCH_HEAD`, and `GITDESK_PATCH` of `Git.Apply`.
+  every `*.lock`, the `FETCH_HEAD` of another working tree
+  ([ADR 0182](0182-a-write-of-fetch-head-is-a-change-of-the-working-tree-open.md)), and
+  `GITDESK_PATCH` of `Git.Apply`.
 - **A change a status read began after is in that status.** The watcher counts the status reads
   of its working tree, and an event remembers the count it was seen at. GitDesk's own commands
   are followed by the status read of their call, so their events are not reported; one that

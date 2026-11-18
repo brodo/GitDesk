@@ -578,7 +578,8 @@ The levels are the library's. GitDesk's tests at each level:
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
     `ReadChanges` once it settled, a status read that began after it covers it, a change no read
-    covers starts it again each second, git's noise starts nothing, a run turned off for another
+    covers starts it again each second, git's noise starts nothing, a fetch with nothing new
+    starts it in its own working tree and nothing in another, a run turned off for another
     working tree starts nothing more, the branches a linked worktree shares, and a folder that is
     no working tree ends the run
   - Uses: `test/watch_test.zig`
@@ -906,7 +907,11 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   working tree opened turns the run of the one left off, and what it posts late is refused. Its
   runner is the executors' (`src/exec/watcher.zig`, with nightwatch, on macOS with FSEvents): a
   run watches the working tree and the git folders of it outside it, from on to off, and leaves
-  out what git writes beside a change. Once a change settled, unless a status read began after
+  out what git writes beside a change: objects, logs but the stash's, lock files, `GITDESK_PATCH`,
+  and the `FETCH_HEAD` of another working tree. A write of the working tree's own `FETCH_HEAD`
+  is a change: a fetch from outside that brings nothing new starts a read of the status, and
+  with it of the time of the last fetch ([ADR 0182](adr/0182-a-write-of-fetch-head-is-a-change-of-the-working-tree-open.md)). Once a
+  change settled, unless a status read began after
   it, which GitDesk's own calls do after their commands, the run starts `ReadChanges`; while the
   change stays uncovered a second later, because the task couldn't start or its read began
   before the change, it starts it again each second. It looks every 50 ms. Between changes no

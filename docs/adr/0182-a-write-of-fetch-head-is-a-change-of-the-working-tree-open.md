@@ -29,7 +29,9 @@ written").
 - **A test against git** in `test/watch_test.zig`: a `git fetch` from outside that changes no
   reference starts `ReadChanges`, and the status read then has a newer `lastFetched`; one in a
   linked worktree starts nothing for the main one. This also tries that git writes
-  `FETCH_HEAD` on a fetch with nothing new.
+  `FETCH_HEAD` on a fetch with nothing new, in the main worktree and in a linked one
+  ([`test/watch_test.zig`](../../test/watch_test.zig), "a fetch that brings nothing new writes
+  FETCH_HEAD, in the main worktree and in a linked one").
 
 ## Considered options
 

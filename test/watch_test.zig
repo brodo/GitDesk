@@ -119,6 +119,95 @@ fn message(summary: []const u8) sandbox.t.CommitMessage {
     return .{ .summary = summary, .description = "", .amend = false, .allowEmpty = false, .options = &.{} };
 }
 
+/// A time long before a test runs, in seconds.
+const long_ago = 1_700_000_000;
+
+/// A clone `work` of a remote it pushed its commit to and fetched from, and a linked worktree
+/// `side` of it that fetched too: a fetch then brings nothing new. Their `FETCH_HEAD`s are dated
+/// `long_ago`.
+fn fetched(s: *Sandbox) !void {
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    _ = try s.git("", &.{ "clone", "--quiet", try s.path("origin.git"), "work" });
+    try s.identify("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "push", "--quiet", "origin", "main" });
+    _ = try s.git("work", &.{ "worktree", "add", "--quiet", "-b", "side", try s.path("side") });
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+    _ = try s.git("side", &.{ "fetch", "--quiet", "origin" });
+    const then: Io.Timestamp = .fromNanoseconds(long_ago * std.time.ns_per_s);
+    for ([_][]const u8{ "work/.git/FETCH_HEAD", "work/.git/worktrees/side/FETCH_HEAD" }) |file| {
+        try Io.Dir.cwd().setTimestamps(s.io, try s.path(file), .{ .modify_timestamp = .{ .new = then } });
+    }
+}
+
+/// The format of `git for-each-ref` that names each reference and its commit.
+const every_ref = "--format=%(refname) %(objectname)";
+
+fn lastFetched(s: *Sandbox, tree: []const u8) !i64 {
+    return (try s.status(try s.path(tree))).lastFetched.?;
+}
+
+test "a fetch that brings nothing new writes FETCH_HEAD, in the main worktree and in a linked one" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try fetched(s);
+    try expectEqual(long_ago, try lastFetched(s, "work"));
+    try expectEqual(long_ago, try lastFetched(s, "side"));
+    const refs = try s.git("work", &.{ "for-each-ref", every_ref });
+
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+    try expect(try lastFetched(s, "work") > long_ago);
+    try expectEqual(long_ago, try lastFetched(s, "side"));
+    _ = try s.git("side", &.{ "fetch", "--quiet", "origin" });
+    try expect(try lastFetched(s, "side") > long_ago);
+    // Neither changed a reference.
+    try std.testing.expectEqualStrings(refs, try s.git("work", &.{ "for-each-ref", every_ref }));
+}
+
+test "a fetch from outside that brings nothing new starts the task, and the status has its time" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try fetched(s);
+    const repo = try s.path("work");
+    const w = try Watching.start(s, repo);
+    defer w.destroy();
+    try w.watches(repo, "work/a.txt");
+    try expectEqual(long_ago, try lastFetched(s, "work"));
+
+    const before = w.starts.load(.seq_cst);
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+    try expect(try w.startedBy(before + 1, at_most));
+    try expect(try lastFetched(s, "work") > long_ago);
+    try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+}
+
+test "a fetch in another worktree starts nothing, and one in a linked worktree starts the task for it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    try fetched(s);
+    {
+        // The main worktree is open: the linked one's FETCH_HEAD is in its git folder.
+        const repo = try s.path("work");
+        const w = try Watching.start(s, repo);
+        defer w.destroy();
+        try w.watches(repo, "work/a.txt");
+        _ = try s.git("side", &.{ "fetch", "--quiet", "origin" });
+        try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+    }
+    {
+        // The linked one is open: its FETCH_HEAD is in the git folder the worktrees share.
+        const side = try s.path("side");
+        const w = try Watching.start(s, side);
+        defer w.destroy();
+        try w.watches(side, "side/a.txt");
+        const before = w.starts.load(.seq_cst);
+        _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+        try expect(!try w.startedBy(before + 1, a_while));
+        _ = try s.git("side", &.{ "fetch", "--quiet", "origin" });
+        try expect(try w.startedBy(before + 1, at_most));
+    }
+}
+
 test "a change from outside starts the task once it settled, and a status read covers it" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -167,12 +256,11 @@ test "what git writes beside a change starts nothing, and GitDesk's commands rea
     defer w.destroy();
     try w.watches(repo, "watched/notes.txt");
 
-    // A lock git takes and gives back, an object it writes, and what a fetch noted.
+    // A lock git takes and gives back, and an object it writes.
     const before = w.starts.load(.seq_cst);
     try s.write("watched/.git/index.lock", "");
     try s.remove("watched/.git/index.lock");
     try s.write("watched/.git/objects/ff/0000000000000000000000000000000000000", "");
-    try s.write("watched/.git/FETCH_HEAD", "");
     try expect(!try w.startedBy(before + 1, a_while));
 
     // A commit as GitDesk makes it: its commands, then the status read after them. What reached

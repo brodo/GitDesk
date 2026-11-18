@@ -11,8 +11,11 @@
 //! while after the task was started, because it couldn't start or its read
 //! began before the change, the run starts it again. In a git folder, what git
 //! writes beside a change that matters is no change: its objects, its logs,
-//! its lock files and `FETCH_HEAD`. A run whose folder can't be watched ends
-//! with the error, and is on again once its folder is opened again.
+//! its lock files and the `FETCH_HEAD` of another working tree; that of the
+//! working tree watched is the time of its last fetch, and a change
+//! (docs/adr/0182-a-write-of-fetch-head-is-a-change-of-the-working-tree-open.md).
+//! A run whose folder can't be watched ends with the error, and is on again
+//! once its folder is opened again.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -207,9 +210,12 @@ const Watch = struct {
     }
 
     /// Whether an event of `path` is a change: in a git folder, one that is not noise; else in
-    /// the working tree.
+    /// the working tree. A linked worktree's own git folder is inside the shared one, and is
+    /// looked at first.
     fn matters(watch: *const Watch, path: []const u8) bool {
-        for (watch.git_dirs) |dir| if (under(path, dir)) |inside| return !noise(inside);
+        for (watch.git_dirs, [_]GitFolder{ .own, .shared }) |dir, folder| {
+            if (under(path, dir)) |inside| return !noise(folder, inside);
+        }
         return under(path, watch.real_tree) != null;
     }
 };
@@ -222,15 +228,36 @@ fn under(path: []const u8, dir: []const u8) ?[]const u8 {
     return if (path[dir.len] == sep) path[dir.len + 1 ..] else null;
 }
 
-/// Whether what git writes at `inside`, a path in a git folder, is noise: the objects and the
-/// logs it writes beside a change of a reference, a lock file it writes beside the file it
-/// changes, the remote's branches a fetch noted and a patch of GitDesk's own (`Git.Apply`). The
-/// log of the stash is the stash's list, and no noise.
-pub fn noise(inside: []const u8) bool {
+/// Which git folder of the working tree watched a path is in.
+pub const GitFolder = enum {
+    /// The working tree's own: a linked worktree's, or the one the worktrees share for the main
+    /// working tree.
+    own,
+    /// The one the worktrees share, where it is not the working tree's own.
+    shared,
+};
+
+/// Whether what git writes at `inside`, a path in the git folder `folder`, is noise: the objects
+/// and the logs it writes beside a change of a reference, a lock file it writes beside the file
+/// it changes, the remote's branches a fetch in another working tree noted, in its `FETCH_HEAD`,
+/// and a patch of GitDesk's own (`Git.Apply`). The log of the stash is the stash's list, and the
+/// `FETCH_HEAD` of the working tree watched the time of its last fetch: no noise.
+pub fn noise(folder: GitFolder, inside: []const u8) bool {
     if (inside.len == 0 or std.mem.endsWith(u8, inside, ".lock")) return true;
-    if (std.mem.eql(u8, inside, "FETCH_HEAD") or std.mem.eql(u8, inside, "GITDESK_PATCH")) return true;
-    if (within(inside, "objects")) return true;
+    if (std.mem.eql(u8, inside, "GITDESK_PATCH")) return true;
+    if (std.mem.eql(u8, inside, "FETCH_HEAD")) return folder == .shared;
+    if (fetchHeadOfWorktree(inside) or within(inside, "objects")) return true;
     return within(inside, "logs") and !within(inside, "logs" ++ [_]u8{sep} ++ "refs" ++ [_]u8{sep} ++ "stash");
+}
+
+/// Whether `inside` is `worktrees/<name>/FETCH_HEAD`: that of a linked worktree, in the git folder
+/// the worktrees share.
+fn fetchHeadOfWorktree(inside: []const u8) bool {
+    const top = "worktrees" ++ [_]u8{sep};
+    if (!std.mem.startsWith(u8, inside, top)) return false;
+    const rest = inside[top.len..];
+    const end = std.mem.findScalar(u8, rest, sep) orelse return false;
+    return end > 0 and std.mem.eql(u8, rest[end + 1 ..], "FETCH_HEAD");
 }
 
 /// Whether `inside` is the path `top` or one in it.
@@ -248,15 +275,29 @@ fn real(arena: Allocator, io: Io, path: []const u8) ![]const u8 {
 test "what git writes beside a change is noise, and the change is not" {
     if (sep != '/') return error.SkipZigTest;
     const noisy = [_][]const u8{
-        "",           "objects/ab/cdef", "objects",   "index.lock",           "refs/heads/main.lock",
-        "FETCH_HEAD", "GITDESK_PATCH",   "logs/HEAD", "logs/refs/heads/main",
+        "",              "objects/ab/cdef", "objects",              "index.lock", "refs/heads/main.lock",
+        "GITDESK_PATCH", "logs/HEAD",       "logs/refs/heads/main",
     };
-    for (noisy) |inside| try std.testing.expect(noise(inside));
     const changes = [_][]const u8{
         "index",      "HEAD",              "refs/heads/main",       "packed-refs", "logs/refs/stash",
         "MERGE_HEAD", "rebase-merge/done", "worktrees/review/HEAD", "objectsfile", "logsbook",
     };
-    for (changes) |inside| try std.testing.expect(!noise(inside));
+    for ([_]GitFolder{ .own, .shared }) |folder| {
+        for (noisy) |inside| try std.testing.expect(noise(folder, inside));
+        for (changes) |inside| try std.testing.expect(!noise(folder, inside));
+    }
+}
+
+test "the FETCH_HEAD of the working tree watched is a change, and another's noise" {
+    if (sep != '/') return error.SkipZigTest;
+    try std.testing.expect(!noise(.own, "FETCH_HEAD"));
+    try std.testing.expect(noise(.shared, "FETCH_HEAD"));
+    for ([_]GitFolder{ .own, .shared }) |folder| {
+        try std.testing.expect(noise(folder, "worktrees/review/FETCH_HEAD"));
+        try std.testing.expect(!noise(folder, "worktrees/FETCH_HEAD"));
+        try std.testing.expect(!noise(folder, "worktrees//FETCH_HEAD"));
+        try std.testing.expect(!noise(folder, "worktrees/review/FETCH_HEAD/x"));
+    }
 }
 
 test "a path is inside a folder only below a separator" {
