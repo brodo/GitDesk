@@ -750,7 +750,9 @@ messages. GitDesk's part of it:
   reordering and squashing write commits again, which then differ from the remote's; a commit
   is checked out detached; tags are made and deleted; worktrees are added, opened and removed,
   and fail for one that is not there; an alias, the way diffs are shown and the settings are
-  saved and read back with the app's state, and a prompt turned off by a confirmation's box;
+  saved and read back with the app's state, an alias also removed, after which the toolbar names
+  the repository open by the last part of its path, as the saved state holds no alias of it, and
+  a prompt turned off by a confirmation's box;
   the remote is removed, and the repository settings read back the URL, the `.gitignore` and
   the name and email of the repository's own config, which its commits then have. A folder
   moved to the trash is the platform's: nothing the fake holds changes.
@@ -1073,7 +1075,12 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   which the list of repositories gives each repository beside its path, the open one marked
   `current`; the button opens and closes the list, which opens under it, and so does View › Show
   Repository List
-  ([ADR 0164](adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)),
+  ([ADR 0164](adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md));
+  Repository › Edit Alias… opens the alias dialog for the repository open, its field starting
+  with the alias the repository has, and Repository › Remove Alias, offered while it has one,
+  names it by the last part of its path again; the menu of a row of the list has both for the
+  row's repository
+  ([ADR 0172](adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md)),
   the help of the remote's button
   ([ADR 0104](adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)) and when the
   repository was last fetched ("Last fetched 5 minutes ago", §7.5), who wrote a commit and how

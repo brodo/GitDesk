@@ -31,7 +31,7 @@ test "a repository is shown under its alias" {
     try expectEqualStrings(journey.demo, list.current.?);
 
     j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
-    j.send(.@"repository.alias.create", {});
+    j.send(.@"repository.alias.edit", {});
     try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
     try expect(!try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateAliasDialog = .{ .alias = " Demo app " } });
@@ -57,7 +57,10 @@ test "a repository is shown under its alias" {
     // Renamed, the repository has the new name in the toolbar too.
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
-    j.send(.@"repository.alias.create", {});
+    j.send(.@"repository.alias.edit", {});
+    // The field starts with the alias the repository has (ADR 0172).
+    try expectEqualStrings("Demo app", (try j.form(.CreateAliasDialog)).fields.alias.?);
+    try expect(try j.can(.@"dialog.submit"));
     j.edit(.{ .CreateAliasDialog = .{ .alias = "Renamed" } });
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
@@ -65,6 +68,104 @@ test "a repository is shown under its alias" {
     try expectEqualStrings("Renamed", (try j.shown()).top().view_model.ChangesView.repository.?);
     j.send(.@"repositoryList.toggle", {});
     try expectEqualStrings("Renamed", (try j.shown()).top().view_model.RepositoryListFoldout.repositories.?[0].name);
+}
+
+/// The name the toolbar gives the repository open.
+fn toolbarName(j: *Journey) ![]const u8 {
+    return (try j.modelOf(.ChangesView)).repository.?;
+}
+
+test "the Repository menu gives the repository open an alias, and removes it" {
+    // docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // Without an alias, the menu bar edits one and removes none.
+    try expect(try j.can(.@"repository.alias.edit"));
+    try expect(!try j.can(.@"repository.alias.remove"));
+    j.send(.@"repository.alias.edit", {});
+    try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
+    try expectEqualStrings("", (try j.form(.CreateAliasDialog)).fields.alias.?);
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .CreateAliasDialog = .{ .alias = "Demo app" } });
+    j.send(.@"dialog.submit", {});
+    const set = (try j.request(.@"Op.SetRepositoryAlias")).request.@"Op.SetRepositoryAlias";
+    try expectEqualStrings(journey.demo, set.repository);
+    const saved = try j.step(.@"Op.SetRepositoryAlias", .@"State.Rename");
+    try expectEqualStrings(journey.demo, saved.repository);
+    try expectEqualStrings("Demo app", saved.alias.?);
+    try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
+    try j.expectStack(&.{.ChangesView});
+    // The toolbar names it by its alias (ADR 0164).
+    try expectEqualStrings("Demo app", try toolbarName(j));
+
+    // Opened again, the dialog starts with the alias; cancelled, nothing changes.
+    try expect(try j.can(.@"repository.alias.remove"));
+    j.send(.@"repository.alias.edit", {});
+    try expectEqualStrings("Demo app", (try j.form(.CreateAliasDialog)).fields.alias.?);
+    j.send(.@"dialog.cancel", {});
+    try expectEqualStrings("Demo app", try toolbarName(j));
+
+    // Removed, the repository is named by the last part of its path, and the saved state holds no
+    // alias of it.
+    j.send(.@"view.history", {});
+    j.send(.@"repository.alias.remove", {});
+    try expectEqualStrings(journey.demo, (try j.request(.@"Op.RemoveAlias")).request.@"Op.RemoveAlias".repository);
+    const removed = try j.step(.@"Op.RemoveAlias", .@"State.Rename");
+    try expectEqualStrings(journey.demo, removed.repository);
+    try expectEqual(null, removed.alias);
+    try j.finishWith(.@"Op.RemoveAlias", j.status(.{}));
+    try j.expectStack(&.{.HistoryView});
+    try expectEqualStrings("demo", (try j.modelOf(.HistoryView)).repository.?);
+    try expectEqual(0, j.app.aliases.get().?.len);
+    try expect(!try j.can(.@"repository.alias.remove"));
+    j.send(.@"repositoryList.toggle", {});
+    try expectEqualStrings("demo", (try j.modelOf(.RepositoryListFoldout)).repositories.?[0].name);
+    // The dialog starts empty again.
+    j.send(.@"repository.alias.edit", {});
+    try j.expectStack(&.{ .HistoryView, .CreateAliasDialog });
+    try expectEqualStrings("", (try j.form(.CreateAliasDialog)).fields.alias.?);
+}
+
+test "the menu of a row gives its own repository an alias, and removes it" {
+    // docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md
+    const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/other", .alias = "Other app" }} });
+    defer j.destroy();
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
+    try j.switchTo(journey.demo, j.status(.{}));
+    try expectEqualStrings("demo", try toolbarName(j));
+    // The repository open has none: the menu bar offers no removal, the menu of the other's row does.
+    try expect(!try j.can(.@"repository.alias.remove"));
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
+    try expect(!try j.can(.@"repository.alias.remove"));
+    j.send(.dismiss, {});
+    j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
+    try expect(try j.can(.@"repository.alias.remove"));
+
+    // Its dialog starts with the other's alias, and renames the other.
+    j.send(.@"repository.alias.edit", {});
+    try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
+    try expectEqualStrings("Other app", (try j.form(.CreateAliasDialog)).fields.alias.?);
+    j.edit(.{ .CreateAliasDialog = .{ .alias = "Second" } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.SetRepositoryAlias", .@"State.Rename")).repository);
+    try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
+    try expectEqualStrings("demo", try toolbarName(j));
+    try expectEqualStrings("Second", j.app.repositoryName("/r/other"));
+
+    // Removed from its row's menu, the other is named by its folder; the one open is untouched.
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
+    j.send(.@"repository.alias.remove", {});
+    const removed = try j.step(.@"Op.RemoveAlias", .@"State.Rename");
+    try expectEqualStrings("/r/other", removed.repository);
+    try expectEqual(null, removed.alias);
+    try j.finishWith(.@"Op.RemoveAlias", j.status(.{}));
+    try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
+    for ((try j.modelOf(.RepositoryListFoldout)).repositories.?) |item| if (std.mem.eql(u8, item.path, "/r/other"))
+        try expectEqualStrings("other", item.name);
+    try expectEqualStrings("demo", try toolbarName(j));
+    try expectEqual(0, j.app.aliases.get().?.len);
 }
 
 test "the toolbar names the repository open, after a switch by its alias" {

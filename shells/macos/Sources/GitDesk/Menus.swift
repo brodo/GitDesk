@@ -378,6 +378,12 @@ enum MainMenu {
         repository.addItem(item(GD_TEXT_copy_repository_path, GD_ACTION_repository_copyPath,
                                 gd_send_repository_copyPath))
         repository.addItem(.separator())
+        // The alias it is shown under: given or changed in its dialog, and removed (ADR 0172).
+        repository.addItem(item(GD_TEXT_edit_alias_ellipsis, GD_ACTION_repository_alias_edit,
+                                gd_send_repository_alias_edit))
+        repository.addItem(item(GD_TEXT_remove_alias, GD_ACTION_repository_alias_remove,
+                                gd_send_repository_alias_remove))
+        repository.addItem(.separator())
         repository.addItem(item(GD_TEXT_open_in_terminal, GD_ACTION_repository_openInTerminal,
                                 gd_send_repository_openInTerminal, key: "`", modifiers: .control))
         repository.addItem(item("Show in Finder", GD_ACTION_repository_showInFinder,

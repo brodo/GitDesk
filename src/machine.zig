@@ -126,6 +126,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{ .state(.@"repo.hasRemote"), .state(.@"repo.remoteStatus") } },
         .{ .name = .repositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
+        // The open repository, or the one its view names, has an alias (ADR 0172).
+        .{ .name = .openRepositoryHasAlias, .reads = &.{.state(.@"app.aliases")} },
+        .{ .name = .repositoryHasAlias, .reads = &.{ .param(.repository), .state(.@"app.aliases") } },
         .{ .name = .statusUnread, .reads = &.{.state(.@"repo.statusUnread")} },
         // What the shell can do, as the settings it created the core with say
         // (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
@@ -175,6 +178,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"repository.remove.open", .do = .to(.@"Prompt.RemoveRepository") },
         // The settings start with what the repository has, which is read first (ADR 0121).
         .{ .name = .@"repository.settings.open", .do = .to(.@"Op.LoadRepositorySettings") },
+        // Repository › Edit Alias… and Remove Alias, for the repository open; the menu of a row has
+        // its own, for the row's
+        // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+        .{ .name = .@"repository.alias.edit", .do = .to(.CreateAliasDialog), .when = .repositoryOpen },
+        .{ .name = .@"repository.alias.remove", .do = .to(.@"Op.RemoveAlias"), .when = .openRepositoryHasAlias },
         .{ .name = .@"view.changes", .do = .to(.ChangesView), .when = .notInChangesView },
         .{ .name = .@"view.history", .do = .to(.HistoryView), .when = .notInHistoryView },
         .{ .name = .@"branch.compare", .do = .to(.HistoryView) },
@@ -472,7 +480,8 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Right-click on a RepositoryRow (params: repository).
+        // Right-click on a RepositoryRow (params: repository). Its items of the alias act on the row's
+        // repository, in place of the global ones for the repository open (ADR 0172).
         .{
             .name = .RepositoryContextMenu,
             .kind = .menu,
@@ -480,7 +489,8 @@ pub const machine: uim.Machine = .{
             .params = t.Repository,
             .view_model = t.ViewModel,
             .actions = &.{
-                .{ .name = .@"repository.alias.create", .do = .to(.CreateAliasDialog) },
+                .{ .name = .@"repository.alias.edit", .do = .to(.CreateAliasDialog) },
+                .{ .name = .@"repository.alias.remove", .do = .to(.@"Op.RemoveAlias"), .when = .repositoryHasAlias },
                 .{ .name = .@"worktreeList.open", .do = .to(.WorktreeListFoldout) },
                 .{ .name = .dismiss, .do = .back },
             },
@@ -730,12 +740,13 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // † Give a repository a display alias in the list.
+        // † Give a repository a display alias in the list: the one its params name, else the one
+        // open. The field starts with the alias it has (ADR 0172).
         .{
             .name = .CreateAliasDialog,
             .kind = .dialog,
             .form = .CreateAliasDialog,
-            .params = t.Repository,
+            .params = t.MaybeRepository,
             .view_model = t.FormDialogModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetRepositoryAlias"), .valid_form = true },
@@ -1342,8 +1353,18 @@ pub const machine: uim.Machine = .{
             .name = .@"Op.SetRepositoryAlias",
             .effects = &.{ .@"State.Rename", .@"Git.Status" },
             .then = .back,
-            .params = t.Repository,
+            .params = t.MaybeRepository,
             .request = t.RepositoryAlias,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Forget a display alias: the repository is named by the last part of its path (ADR 0172).
+        .{
+            .name = .@"Op.RemoveAlias",
+            .effects = &.{ .@"State.Rename", .@"Git.Status" },
+            .then = .back,
+            .params = t.MaybeRepository,
+            .request = t.Repository,
             .keeps = Kept,
             .subject = true,
         },
@@ -1832,7 +1853,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"State.Welcomed" },
         .{ .name = .@"State.Open", .request = t.OpenRepository },
         .{ .name = .@"State.Forget", .request = t.ForgetRepository },
-        .{ .name = .@"State.Rename", .request = t.RepositoryAlias },
+        .{ .name = .@"State.Rename", .request = t.RepositoryRename },
         .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings },
         .{ .name = .@"State.Settings", .request = t.StateSettings },
         .{ .name = .@"State.PromptOff", .request = t.PromptOff },
@@ -2268,6 +2289,15 @@ pub const conditions = struct {
 
     pub fn repositoryOpen(open: bool) bool {
         return open;
+    }
+
+    pub fn openRepositoryHasAlias(aliases: t.KnownAliases) bool {
+        return aliases.openHasOne();
+    }
+
+    /// The repository the menu of a row names has an alias.
+    pub fn repositoryHasAlias(repository: []const u8, aliases: t.KnownAliases) bool {
+        return aliases.has(repository);
     }
 
     pub fn statusUnread(unread: bool) bool {

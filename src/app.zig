@@ -591,8 +591,13 @@ pub const App = struct {
 
     /// What a repository is called in the UI: its alias, or the last part of its path.
     pub fn repositoryName(app: *const App, path: []const u8) []const u8 {
+        return app.aliasOf(path) orelse forms.lastPart(path);
+    }
+
+    /// The alias of the repository at `path`; null where it has none.
+    pub fn aliasOf(app: *const App, path: []const u8) ?[]const u8 {
         for (app.aliases.get() orelse &.{}) |alias| if (eql(alias.repository, path)) return alias.alias;
-        return forms.lastPart(path);
+        return null;
     }
 
     pub fn remoteStatus(app: *const App, running: []const Running) t.RemoteStatus {
@@ -663,6 +668,7 @@ pub const App = struct {
                 .hasRepositories = app.repositoryList().len != 0,
                 .repositoryOpen = app.workTree() != null,
                 .can = shellCans(app.can),
+                .aliases = .{ .open = app.current.get(), .held = app.aliases.get() orelse &.{} },
             },
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
@@ -802,6 +808,11 @@ pub const App = struct {
                     .name = if (local) |who| who.name else if (app.identity.get()) |who| who.name else "",
                     .email = if (local) |who| who.email else if (app.identity.get()) |who| who.email else "",
                 });
+            },
+            // The alias the repository has, of a row's menu or the one open; else the field stays
+            // empty (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+            .CreateAliasDialog => if (params.repository orelse app.current.get()) |repository| {
+                app.forms.edit(.CreateAliasDialog, .{ .alias = app.aliasOf(repository) });
             },
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
             else => {},

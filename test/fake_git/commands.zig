@@ -621,16 +621,17 @@ pub fn run(
                 });
             }
         },
+        // Without an alias, the state holds none of the repository.
         .@"State.Rename" => {
-            const alias: t.RepositoryAlias = .{
+            for (world.aliases.items, 0..) |known, i| if (eql(known.repository, request.repository)) {
+                _ = world.aliases.orderedRemove(i);
+                break;
+            };
+            const alias = request.alias orelse return;
+            try world.aliases.append(world.w(), .{
                 .repository = try world.keep(request.repository),
-                .alias = try world.keep(request.alias),
-            };
-            for (world.aliases.items) |*known| if (eql(known.repository, alias.repository)) {
-                known.* = alias;
-                return;
-            };
-            try world.aliases.append(world.w(), alias);
+                .alias = try world.keep(alias),
+            });
         },
         .@"State.ShowDiffs" => world.diff = request,
         .@"State.Settings" => world.settings = request,

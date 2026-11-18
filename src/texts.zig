@@ -96,6 +96,10 @@ pub const rebase_current_branch_ellipsis = "Rebase Current Branch\u{2026}";
 pub const remove_ellipsis = "Remove\u{2026}";
 pub const new_worktree_ellipsis = "New Worktree\u{2026}";
 pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
+// Repository › … for the repository open (`repository.alias.edit`, `repository.alias.remove`)
+// (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+pub const edit_alias_ellipsis = "Edit Alias\u{2026}";
+pub const remove_alias = "Remove Alias";
 // The menu of a branch (`branch.checkoutInWorktree`).
 pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
 

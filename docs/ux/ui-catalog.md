@@ -205,7 +205,9 @@ indicators; adding a repository is the File menu's, and what is done to the open
 Repository menu's. *Show Repository List* of the View menu opens it too
 ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
 
-`RepositoryContextMenu`: *Create Alias* (`repository.alias.create`†), *Show Worktrees*
+`RepositoryContextMenu`: *Edit Alias…* (`repository.alias.edit`), *Remove Alias*
+(`repository.alias.remove`, offered for a repository that has an alias), both for the row's
+repository, *Show Worktrees*
 (`worktreeList.open`), *New Worktree…* (`worktree.new.open`), *Copy Repo Name*
 (`repository.copyName`), *Copy Repo Path* (`repository.copyPath`), *Open in Terminal* (`repository.openInTerminal`), *Reveal in Finder*
 (`repository.showInFinder`), *Open in {Editor}* (`repository.openInEditor`), *Remove…*
@@ -923,7 +925,8 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable
   (`view.resize`), Toggle Developer Tools
 - Repository: Push ⌘P (`remote.push`), Pull ⌘⇧P (`remote.pull`), Fetch (`remote.fetch`), Remove…
-  (`repository.remove.open`), Open in Terminal, Show in Finder ⌘⇧F, Open in {Editor} ⌘⇧A, Open
+  (`repository.remove.open`), Edit Alias… (`repository.alias.edit`), Remove Alias
+  (`repository.alias.remove`), Open in Terminal, Show in Finder ⌘⇧F, Open in {Editor} ⌘⇧A, Open
   With… (`repository.openWith`), New Worktree… (`worktree.new.open`), Repository Settings…
   (`repository.settings.open`)
 - Branch: New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Delete…
@@ -947,6 +950,11 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_show_repository_list`, which is there while the event offers `repositoryList.open`, also
 where no toolbar is, as while commits are reordered
 ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
+Repository › Edit Alias…, `GD_TEXT_edit_alias_ellipsis`, offered while a repository is open,
+opens the alias dialog for it, its field starting with the alias the repository has, empty where
+it has none; Repository › Remove Alias, `GD_TEXT_remove_alias`, offered while the repository open
+has an alias, names it by the last part of its path again
+([ADR 0172](../adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md)).
 The app menu, File, Edit, View, Window and Help are named
 by the platform ([ADR 0098](../adr/0098-the-app-names-its-own-menus.md)). *Update from
 {default}* names a branch: the main views' models carry it as `updateFromDefault`, "Update from

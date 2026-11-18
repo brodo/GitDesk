@@ -726,6 +726,29 @@ pub const App = struct {
     repositoryOpen: bool = false,
     /// What the shell can do, as the settings the app core was created with say (ADR 0175).
     can: ShellCans = .{},
+    /// The repositories that have an alias, which the conditions of removing one look a repository
+    /// up in.
+    aliases: KnownAliases = .{},
+};
+
+/// The repositories shown under an alias, by their path, and the one open, as the conditions of
+/// removing an alias read them
+/// (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+pub const KnownAliases = struct {
+    /// The current repository; null while none is open.
+    open: ?[]const u8 = null,
+    held: []const RepositoryAlias = &.{},
+
+    /// Whether the repository at `path` has an alias.
+    pub fn has(known: KnownAliases, path: []const u8) bool {
+        for (known.held) |alias| if (std.mem.eql(u8, alias.repository, path)) return true;
+        return false;
+    }
+
+    /// Whether a repository is open and has an alias.
+    pub fn openHasOne(known: KnownAliases) bool {
+        return known.has(known.open orelse return false);
+    }
 };
 
 /// The folder of a working tree: the request of a run of `Folder.Watch`, which watches it
@@ -1988,6 +2011,15 @@ pub const RepositoryAlias = struct {
     /// The path of the repository.
     repository: []const u8,
     alias: []const u8,
+};
+
+/// What `State.Rename` saves of a repository: the alias it is shown under, or none, which names it
+/// by the last part of its path
+/// (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+pub const RepositoryRename = struct {
+    /// The path of the repository.
+    repository: []const u8,
+    alias: ?[]const u8 = null,
 };
 
 pub const Identity = struct {

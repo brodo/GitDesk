@@ -178,13 +178,14 @@ pub fn forget(saved: *Saved, arena: Allocator, forgotten: t.ForgetRepository) Al
     saved.worktrees = worktrees.items;
 }
 
-/// `alias.repository` is shown as `alias.alias`; an empty alias shows its folder again.
-pub fn rename(saved: *Saved, arena: Allocator, alias: t.RepositoryAlias) Allocator.Error!void {
+/// `renamed.repository` is shown as `renamed.alias`, or by the last part of its path where that is
+/// null: the state holds no alias of it.
+pub fn rename(saved: *Saved, arena: Allocator, renamed: t.RepositoryRename) Allocator.Error!void {
     var aliases: std.ArrayList(t.RepositoryAlias) = .empty;
     for (saved.aliases) |held| {
-        if (!std.mem.eql(u8, held.repository, alias.repository)) try aliases.append(arena, held);
+        if (!std.mem.eql(u8, held.repository, renamed.repository)) try aliases.append(arena, held);
     }
-    if (alias.alias.len != 0) try aliases.append(arena, alias);
+    if (renamed.alias) |alias| try aliases.append(arena, .{ .repository = renamed.repository, .alias = alias });
     saved.aliases = aliases.items;
 }
 
@@ -234,6 +235,9 @@ test "the changes to the state keep the list of repositories and their aliases" 
     try rename(&saved, arena, .{ .repository = "/r/two", .alias = "other" });
     try expectEqual(1, saved.aliases.len);
     try expectEqualStrings("other", saved.aliases[0].alias);
+    // Without an alias, the state holds none of it.
+    try rename(&saved, arena, .{ .repository = "/r/two" });
+    try expectEqual(0, saved.aliases.len);
     try rename(&saved, arena, .{ .repository = "/r/two", .alias = "third" });
 
     try forget(&saved, arena, .{ .repository = "/r/two", .current = "/r/one" });

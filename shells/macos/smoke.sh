@@ -41,7 +41,8 @@
 # folder, its folder and its name apart; then a last one with two repositories more: the filter
 # with a selected file, the box that includes all and a commit of a file it hides, an option
 # ticked with its popover open, and switching between the repositories from their list, which the
-# toolbar's repository button, naming the one open, and the View menu open. It runs
+# toolbar's repository button, naming the one open, and the View menu open, and an alias the
+# Repository menu gives the one open and removes, which the toolbar names it by. It runs
 # in a temporary folder with a state and a
 # home of its own: git, the app's and that of this script, finds its global config there. It
 # drives the app with its UI script (Sources/GitDesk/UIScript.swift) and leaves PNGs of each
@@ -1184,6 +1185,25 @@ expect toolbar.branch main
 rows changes.files 1
 gone changes.filterHidesAll
 expect changes.filesLabel 1 changed file
+# The Repository menu gives the repository open an alias, which the toolbar names it by, starts
+# its dialog with it, and removes it: the toolbar names the folder again.
+menubartitle menubar.repository.alias.edit Edit Alias
+menubartitle menubar.repository.alias.remove Remove Alias
+menubar menubar.repository.alias.edit
+expect dialog.title Create Alias
+type field:alias First app
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+expect toolbar.repository.name First app
+run grep -q '"First app"' $tmp/state/state.json
+menubar menubar.repository.alias.edit
+expect field:alias First app
+click dialog.cancel
+gone dialog.title
+menubar menubar.repository.alias.remove
+expect toolbar.repository.name one
+run ! grep -q '"First app"' $tmp/state/state.json
 click toolbar.repository
 checked repository:$tmp/one
 closemenu

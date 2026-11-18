@@ -703,6 +703,23 @@ pub const World = struct {
             });
     }
 
+    /// Once nothing is in flight, the toolbar names the repository open by the alias the saved state
+    /// holds of it, and by the last part of its path where it holds none, as after the alias was
+    /// removed (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+    fn checkSavedName(world: *World, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
+        const said = switch (main.view_model) {
+            inline .ChangesView, .HistoryView, .StashView => |model| model.repository,
+            else => return,
+        };
+        const open = world.app.current.get() orelse return;
+        const named = said orelse return;
+        const saved = for (world.aliases.items) |alias| {
+            if (eql(alias.repository, open)) break alias.alias;
+        } else gitdesk_app.forms.lastPart(open);
+        if (!eql(named, saved))
+            try problems.add("the toolbar names {s} {s}, and the saved state names it {s}", .{ open, named, saved });
+    }
+
     /// The filter of the changed files (docs/adr/0153-the-app-core-filters-the-changed-files.md): a
     /// conflicted file shows; any other shows where it passes each kind of options, none of whose
     /// options is on or one of those that are holds for it, and its path holds the text, whatever
@@ -800,6 +817,7 @@ pub const World = struct {
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0].view == .StartErrorView) return;
         try world.checkSaved(problems);
+        try world.checkSavedName(&shown.stack[0], problems);
         const mine_path = app.workTree() orelse return;
         // The repository the core shows is one on disk, and its status is that of the repository.
         const theirs = world.find(mine_path) orelse

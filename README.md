@@ -182,8 +182,8 @@ further along than the shell.
   repository open, which opens the list of repositories, the branches, the remote's button with
   when the repository was last fetched and its menu, and the diff settings, a menu bar with the
   menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, with
-  the Repository menu's items that copy the name and path of the repository open and open it in
-  an editor, a terminal or the Finder, the
+  the Repository menu's items that copy the name and path of the repository open, open it in
+  an editor, a terminal or the Finder, and give it an alias or remove its alias, the
   state of a blocking operation with its progress, and the calls that run beside the user, which can be cancelled. One file
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells

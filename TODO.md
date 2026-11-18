@@ -345,16 +345,13 @@ below them.
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 54, and
-  of its 144 actions a control sends 126, `about.checkForUpdates` among them, whose button shows
+  of its 145 actions a control sends 128, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the
     menu's items (copying, expanding the whole file), and the rows of a diff can't be selected
-  - `repository.alias.create`: only `RepositoryContextMenu` has it, which is not drawn.
-    Decided, not built: items of the Repository menu that edit and remove the alias
-    ([ADR 0172](docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md))
   - `help.open`: its request names a `HelpTopic` and no place (ADR 0040), and no place of
     GitDesk's help is decided: no page, no URL, no folder of the logs; nor has a topic a text for
     an item of the Help menu. The shell fails the request as `Shell.Unsupported`. Decided, not

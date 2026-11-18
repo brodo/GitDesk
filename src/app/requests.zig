@@ -70,9 +70,13 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                 .current = if (currentWithout(app, repository)) |next| dupe(a, next) else null,
             };
         },
+        // The repository of a row's menu, else the one open (ADR 0172).
         .@"Op.SetRepositoryAlias" => .{
-            .repository = dupe(a, p.repository),
+            .repository = dupe(a, p.repository orelse app.current.get() orelse return invalid(op, no_repository)),
             .alias = dupe(a, std.mem.trim(u8, formValues(.CreateAliasDialog, app).alias orelse "", " ")),
+        },
+        .@"Op.RemoveAlias" => .{
+            .repository = dupe(a, p.repository orelse app.current.get() orelse return invalid(op, no_repository)),
         },
         // A repository opens with the worktree it had open
         // (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
@@ -216,6 +220,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
     };
     return .{ .request = request };
 }
+
+/// The cause of a call that names no repository while none is open.
+const no_repository = "no repository is open";
 
 /// The call can't be made into a request: what it names is not there.
 fn invalid(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {

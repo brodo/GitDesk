@@ -616,7 +616,9 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
                 .worktree = open.worktree,
             } } else null,
         },
-        .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = r }},
+        .@"Op.SetRepositoryAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository, .alias = r.alias } }},
+        // Saved with no alias, the repository is named by the last part of its path (ADR 0172).
+        .@"Op.RemoveAlias" => &.{.{ .@"State.Rename" = .{ .repository = r.repository } }},
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
         .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
         // What changed, then the branch published to the remote just set
@@ -790,8 +792,9 @@ fn fold(
         },
         .@"Git.Identity" => app.identity.setMaybe(app.gpa, result.identity),
         .@"Git.TopLevel", .@"Git.Init" => kept.top = keep(op, call, result.path),
-        .@"State.Rename" => if (op == .@"Op.SetRepositoryAlias") {
-            setAlias(app, call.request.repository, call.request.alias);
+        .@"State.Rename" => {
+            const renamed = call.step.?.@"State.Rename";
+            setAlias(app, renamed.repository, renamed.alias);
         },
         .@"State.ShowDiffs" => if (op == .@"Op.SaveDiffSettings") {
             app.layout = call.request.layout;
@@ -1025,14 +1028,15 @@ fn compared(app: *App, branch: []const u8, result: t.Compared) void {
     history.behind.set(app.gpa, result.behind);
 }
 
-/// `repository` is shown as `alias` from now on.
-fn setAlias(app: *App, repository: []const u8, alias: []const u8) void {
+/// `repository` is shown as `alias` from now on, or by the last part of its path where `alias` is
+/// null.
+fn setAlias(app: *App, repository: []const u8, alias: ?[]const u8) void {
     var others: std.ArrayList(t.RepositoryAlias) = .empty;
     defer others.deinit(app.gpa);
     for (app.aliases.get() orelse &.{}) |held| {
         if (!eql(held.repository, repository)) must(others.append(app.gpa, held));
     }
-    must(others.append(app.gpa, .{ .repository = repository, .alias = alias }));
+    if (alias) |name| must(others.append(app.gpa, .{ .repository = repository, .alias = name }));
     app.aliases.set(app.gpa, others.items);
 }
 
