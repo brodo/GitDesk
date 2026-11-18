@@ -25,9 +25,10 @@
 # config is picked; then one that deletes one
 # of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
 # the cherry-pick dialog offers, reordering commits and leaving it, and amend mode entered and
-# left; then one with a `git am` stopped at a patch that is not applied, which it skips, and one
-# with a rebase stopped at an `edit` step, where the help of continuing says why it is withheld;
-# then a
+# left; then one with a `git am` stopped at a patch that is not applied, which it skips, and at
+# the next, which it skips too, one with a rebase stopped at an `edit` step, where the help of
+# continuing says why it is withheld, and one with a rebase that applies patches stopped at a
+# commit not applied, which it skips; then a
 # session with the menu bar's shortcuts,
 # the settings, the about dialog without a button that checks for updates, with the toolbar under
 # it following a branch git switches to, the
@@ -743,20 +744,22 @@ test "$(git tag -l)" = "v0.1"
 git tag -d v0.1 > /dev/null
 
 # ---- a patch that is not applied, and an edit stop ----
-# Two patches made from commits of a branch, the first of which main's change of the same line
-# keeps from applying: `git am` stops at it with nothing applied. The banner and the conflicts
-# dialog say so, the dialog offers no continue, and skipping it applies the second patch, which
-# ends the `git am`.
+# Three patches made from commits of a branch, the first two of which main's changes of the same
+# lines keep from applying: `git am` stops at the first with nothing applied. The banner and the
+# conflicts dialog say so, the dialog offers no continue, and skipping it stops at the second,
+# which they then name; skipping that applies the third, which ends the `git am`.
 before="$(git rev-parse HEAD)"
 git checkout -q -b patched
 sed -i '' 's/^3$/three/' numbers.txt
 git commit -qam "Spell three"
+sed -i '' 's/^100$/one hundred/' numbers.txt
+git commit -qam "Spell one hundred"
 sed -i '' 's/^300$/three hundred/' numbers.txt
 git commit -qam "Spell three hundred"
-git format-patch -q -2 -o "$tmp/patches"
+git format-patch -q -3 -o "$tmp/patches"
 git checkout -q main
 git branch -q -D patched
-sed -i '' 's/^3$/tres/' numbers.txt
+sed -i '' 's/^3$/tres/; s/^100$/cien/' numbers.txt
 git commit -qam "Tres"
 git am -q "$tmp/patches"/*.patch > /dev/null 2>&1 || true
 test -f .git/rebase-apply/applying
@@ -770,6 +773,14 @@ expect conflicts.abort Abort Applying Patches
 expect conflicts.skip Skip Patch
 gone dialog.submit
 snapshot $tmp/14k-patch-not-applied
+click conflicts.skip
+# The next patch doesn't apply either: the dialog stays, and it and the banner name that patch.
+expect dialog.message None of the changes of “Spell one hundred” are in main
+expect dialog.title Patch not applied
+expect changes.banner The patch “Spell one hundred” is not applied: skip it, or abort applying patches
+gone dialog.submit
+snapshot $tmp/14k-next-patch-not-applied
+run test "\$(cat $tmp/repo/.git/rebase-apply/next)" = 2
 click conflicts.skip
 gone changes.banner
 gone dialog.title
@@ -800,6 +811,49 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 git checkout -q -- numbers.txt
 git rebase --abort
+git reset -q --hard "$before"
+test "$(git status --porcelain)" = "?? new.txt"
+# A rebase that applies patches, stopped at a commit it can't apply with no file conflicted: the
+# commit makes numbers.txt executable, and main deleted it. The banner and the dialog name the
+# commit, the dialog offers no continue, and skipping it applies the next commit, which ends the
+# rebase as `git rebase --skip` does.
+git checkout -q -b executable
+git update-index --chmod=+x -- numbers.txt
+git commit -qm "Make numbers executable"
+git checkout -q -- numbers.txt
+echo e > e.txt
+git add e.txt
+git commit -qm "Add e"
+git checkout -q main
+git rm -q numbers.txt
+git commit -qm "Delete numbers"
+git checkout -q executable
+git rebase -q --apply main > /dev/null 2>&1 || true
+test -d .git/rebase-apply
+test ! -f .git/rebase-apply/applying
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+expect changes.banner The commit “Make numbers executable” is not applied: skip it, or abort the rebase
+click banner.conflicts
+expect dialog.title Commit not applied
+expect dialog.message None of the changes of “Make numbers executable” are in the base
+expect conflicts.abort Abort Rebase
+expect conflicts.skip Skip Commit
+gone dialog.submit
+snapshot $tmp/14m-commit-not-applied
+click conflicts.skip
+gone changes.banner
+gone dialog.title
+run test ! -e $tmp/repo/.git/rebase-apply
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git branch --show-current)" = "executable"
+test "$(git log --format=%s main..HEAD)" = "Add e"
+test "$(git rev-parse HEAD~1)" = "$(git rev-parse main)"
+test "$(git status --porcelain)" = "?? new.txt"
+git checkout -q main
+git branch -q -D executable
 git reset -q --hard "$before"
 test "$(git status --porcelain)" = "?? new.txt"
 
@@ -876,8 +930,6 @@ click resolved.undo:numbers.txt
 wait conflict.ours:numbers.txt
 expect conflict.sides:numbers.txt Modified on main and on the merged branch
 gone resolved:numbers.txt
-# The undo wrote the file: the watcher's read of it comes and goes before the next clicks.
-sleep 1500
 click dialog.cancel
 expect changes.banner Resolve 1 conflicted file to continue the merge
 snapshot $tmp/12-banner.png
@@ -908,7 +960,6 @@ wait resolved.undo:numbers.txt
 click resolved.undo:numbers.txt
 wait conflict.theirs:numbers.txt
 expect conflict.sides:numbers.txt Modified on main, deleted on the merged branch
-sleep 1500
 click conflicts.abort
 expect dialog.title Abort merge
 click dialog.submit

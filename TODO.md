@@ -174,6 +174,13 @@ below them.
   - the macOS shell's conflicts dialog says "Resolve the files with your tool of choice, or close
     this dialog to resolve them later" (`GD_TEXT_resolve_elsewhere`, drawn always) at a patch that
     is not applied and at an `edit` stop, where no file is to be resolved
+  - `shells/macos/smoke.sh` skips patches of a `git am`, one whose next patch doesn't apply
+    either, and a commit of a rebase that applies patches at the change of the mode of a file the
+    base deleted; it clicks neither abort, and makes neither the whitespace stops nor the
+    untracked file in the way
+  - after a skip that stops at the next patch, the conflicts dialog shows the output of
+    `git am --skip` as the failure's cause, git's hints with it, among them to run
+    `git am --continue`, which GitDesk does not offer there
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
@@ -261,8 +268,8 @@ below them.
   and draws it again (`Shell.render`); a `busy` or `not available` refusal would be logged, and
   the output of those runs was not kept. The same step failed twice more without the undo
   before it, and passed with the display kept awake (`caffeinate -u`), so the sleeping display
-  is the likely cause, as for the other sheets listed under the smoke test. The script still
-  waits 1.5 s after the undo; whether it needs to is not tried.
+  is the likely cause, as for the other sheets listed under the smoke test. The script waits for
+  nothing after the undo, and passes with the display awake.
 - [ ] **The help of a withheld action, beyond a button**
   ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
   An `ActionButton` that stands for an action, and a dialog's primary button whose `stands` is
