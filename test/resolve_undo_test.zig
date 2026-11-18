@@ -1,0 +1,394 @@
+//! A spike against real git for docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md:
+//! whether git keeps the conflict of a file after it was resolved, how
+//! `git ls-files --resolve-undo` lists it, which command makes the conflict
+//! again, and when git forgets it. Each operation GitDesk knows stops at each
+//! kind of conflict of `f.txt`; the file is resolved each way GitDesk's
+//! executor does and as a user in a terminal would, and what git does is
+//! compared with a table of what it was seen to do.
+
+const std = @import("std");
+const sandbox = @import("sandbox.zig");
+const Sandbox = sandbox.Sandbox;
+const t = sandbox.t;
+const expect = std.testing.expect;
+const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
+
+const Operation = enum { merge, rebase, cherry_pick, revert, stash_pop };
+
+/// The kind of conflict, by what each side did to `f.txt`; ours is the side the status calls
+/// ours (stage 2), in a rebase the branch rebased onto.
+const Kind = enum {
+    both_modified,
+    both_added,
+    deleted_by_us,
+    deleted_by_them,
+
+    /// What `f.txt` holds at the base and on each side, null where it doesn't exist.
+    fn sides(kind: Kind) struct { base: ?[]const u8, ours: ?[]const u8, theirs: ?[]const u8 } {
+        return switch (kind) {
+            .both_modified => .{ .base = "base\n", .ours = "ours\n", .theirs = "theirs\n" },
+            .both_added => .{ .base = null, .ours = "ours\n", .theirs = "theirs\n" },
+            .deleted_by_us => .{ .base = "base\n", .ours = null, .theirs = "theirs\n" },
+            .deleted_by_them => .{ .base = "base\n", .ours = "ours\n", .theirs = null },
+        };
+    }
+
+    /// What `git status --porcelain` says of the conflicted file.
+    fn code(kind: Kind) []const u8 {
+        return switch (kind) {
+            .both_modified => "UU",
+            .both_added => "AA",
+            .deleted_by_us => "DU",
+            .deleted_by_them => "UD",
+        };
+    }
+};
+
+/// How the conflict is resolved: a side taken by GitDesk's executor, or the file edited and
+/// added in a terminal.
+const Way = enum { ours, theirs, edit_add };
+
+/// The command that is tried to make the conflict again.
+const Remake = enum { checkout_merge, unresolve };
+
+const repo_name = "work";
+
+/// Sets `f.txt` of the working tree to `data`, or deletes it, and stages that.
+fn setFile(s: *Sandbox, data: ?[]const u8) !void {
+    if (data) |d| {
+        try s.write(repo_name ++ "/f.txt", d);
+        _ = try s.git(repo_name, &.{ "add", "--", "f.txt" });
+    } else {
+        _ = try s.git(repo_name, &.{ "rm", "--quiet", "--", "f.txt" });
+    }
+}
+
+fn commitAll(s: *Sandbox, summary: []const u8) !void {
+    _ = try s.git(repo_name, &.{ "commit", "--quiet", "--allow-empty", "-m", summary });
+}
+
+/// Runs `git <args>` in the repository: null if it succeeded, or what git said if it failed.
+fn tryGit(s: *Sandbox, args: []const []const u8) !?[]const u8 {
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = try s.path(repo_name),
+        .env = &s.harness_env,
+    };
+    _ = run.out(args) catch |e| switch (e) {
+        error.GitFailed => return run.cause,
+        else => return e,
+    };
+    return null;
+}
+
+/// A new repository whose `operation` stopped at a conflict of the kind `kind` in `f.txt`;
+/// `other.txt` is a file the operation doesn't touch. The repository's path.
+fn makeConflict(s: *Sandbox, operation: Operation, kind: Kind) ![]const u8 {
+    const repo = try s.init(repo_name);
+    const sides = kind.sides();
+    try s.commitFile(repo_name, "other.txt", "other\n", "Add other");
+    switch (operation) {
+        .merge, .cherry_pick, .rebase => {
+            if (sides.base) |base| try setFile(s, base);
+            try commitAll(s, "Base");
+            _ = try s.git(repo_name, &.{ "switch", "--quiet", "-c", "theirs" });
+            try setFile(s, sides.theirs);
+            try commitAll(s, "Theirs");
+            _ = try s.git(repo_name, &.{ "switch", "--quiet", "main" });
+            try setFile(s, sides.ours);
+            try commitAll(s, "Ours");
+            switch (operation) {
+                .merge => try s.gitFails(repo_name, &.{ "merge", "--no-edit", "theirs" }),
+                .cherry_pick => try s.gitFails(repo_name, &.{ "cherry-pick", "theirs" }),
+                .rebase => {
+                    // In a rebase, ours is the branch rebased onto.
+                    _ = try s.git(repo_name, &.{ "switch", "--quiet", "theirs" });
+                    try s.gitFails(repo_name, &.{ "rebase", "main" });
+                },
+                else => unreachable,
+            }
+        },
+        .revert => {
+            // Reverting a commit merges its parent (theirs) into the branch (ours), from it (the base).
+            if (sides.theirs) |theirs| try setFile(s, theirs);
+            try commitAll(s, "Theirs");
+            if (sides.base) |base| try setFile(s, base) else try setFile(s, null);
+            try commitAll(s, "Base");
+            const reverted = std.mem.trimEnd(u8, try s.git(repo_name, &.{ "rev-parse", "HEAD" }), "\n");
+            if (sides.ours) |ours| try setFile(s, ours) else try setFile(s, null);
+            try commitAll(s, "Ours");
+            try s.gitFails(repo_name, &.{ "revert", "--no-edit", reverted });
+        },
+        .stash_pop => {
+            // The stash is theirs, the commit it was made on the base.
+            if (sides.base) |base| try setFile(s, base);
+            try commitAll(s, "Base");
+            try setFile(s, sides.theirs);
+            _ = try s.git(repo_name, &.{ "stash", "--quiet" });
+            try setFile(s, sides.ours);
+            try commitAll(s, "Ours");
+            try s.gitFails(repo_name, &.{ "stash", "pop", "--quiet" });
+        },
+    }
+    try expectEqualStrings(kind.code(), try code(s));
+    return repo;
+}
+
+/// Resolves `f.txt` the way `way`, and checks that it is no longer conflicted.
+fn resolve(s: *Sandbox, repo: []const u8, way: Way) !void {
+    switch (way) {
+        .ours => try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .ours }),
+        .theirs => try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .theirs }),
+        .edit_add => {
+            try s.write(repo_name ++ "/f.txt", "edited\n");
+            _ = try s.git(repo_name, &.{ "add", "--", "f.txt" });
+        },
+    }
+    const after = try code(s);
+    try expect(after.len == 0 or after[0] != 'U' and after[1] != 'U' and !std.mem.eql(u8, after, "AA"));
+}
+
+/// What `git status --porcelain` says of `f.txt`: its two letters, or "" without a change.
+fn code(s: *Sandbox) ![]const u8 {
+    const out = try s.git(repo_name, &.{ "status", "--porcelain=v1", "--", "f.txt" });
+    return if (out.len < 2) "" else out[0..2];
+}
+
+/// What the working tree holds of `f.txt`: "absent", "markers" for a conflict, or its line.
+fn fileState(s: *Sandbox) ![]const u8 {
+    if (!try s.exists(repo_name ++ "/f.txt")) return "absent";
+    const data = try s.read(repo_name ++ "/f.txt");
+    if (std.mem.find(u8, data, "<<<<<<<") != null) return "markers";
+    return std.mem.trimEnd(u8, data, "\n");
+}
+
+/// The stages git holds the conflict of `f.txt` from, as `git ls-files --resolve-undo` lists
+/// them, e.g. "123", or "" if it lists nothing for it. Checks the format of each line,
+/// `<mode> <object> <stage>\t<path>`, and that `-z` prints the same with NUL ends; fails if
+/// another path is listed.
+fn resolveUndo(s: *Sandbox) ![]const u8 {
+    const lines = try s.git(repo_name, &.{ "ls-files", "--resolve-undo" });
+    const nul = try s.git(repo_name, &.{ "ls-files", "--resolve-undo", "-z" });
+    const same = try s.arena().dupe(u8, lines);
+    std.mem.replaceScalar(u8, same, '\n', 0);
+    try expectEqualStrings(same, nul);
+    var stages: std.ArrayList(u8) = .empty;
+    var entries = std.mem.splitScalar(u8, nul, 0);
+    while (entries.next()) |entry| {
+        if (entry.len == 0) continue;
+        const tab = std.mem.findScalar(u8, entry, '\t').?;
+        try expectEqualStrings("f.txt", entry[tab + 1 ..]);
+        var fields = std.mem.splitScalar(u8, entry[0..tab], ' ');
+        const mode = fields.next().?;
+        const object = fields.next().?;
+        const stage = fields.next().?;
+        try expectEqual(null, fields.next());
+        try expectEqualStrings("100644", mode);
+        try expectEqual(40, object.len);
+        for (object) |c| try expect(std.ascii.isHex(c));
+        try expectEqual(1, stage.len);
+        try expect(stage[0] >= '1' and stage[0] <= '3');
+        try stages.append(s.arena(), stage[0]);
+    }
+    return stages.items;
+}
+
+/// One case of the table: the operation stops at the conflict, it is resolved, and the command
+/// is tried. What was seen, as `<stages listed> <remake ok|fails> <status> <file>`.
+fn observe(operation: Operation, kind: Kind, way: Way, remake: Remake) ![]const u8 {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try makeConflict(s, operation, kind);
+    // Nothing is held before a resolution.
+    try expectEqualStrings("", try resolveUndo(s));
+    try resolve(s, repo, way);
+    const stages = try resolveUndo(s);
+    const ok = null == switch (remake) {
+        .checkout_merge => try tryGit(s, &.{ "checkout", "-m", "--", "f.txt" }),
+        .unresolve => try tryGit(s, &.{ "update-index", "--unresolve", "--", "f.txt" }),
+    };
+    const status = try code(s);
+    const left = try resolveUndo(s);
+    return std.testing.allocator.dupe(u8, try s.arena().print("{s} {s} {s} {s} {s}", .{
+        dash(stages),
+        if (ok) "ok" else "fails",
+        dash(status),
+        try fileState(s),
+        dash(left),
+    }));
+}
+
+fn dash(text: []const u8) []const u8 {
+    return if (text.len == 0) "-" else text;
+}
+
+const Case = struct { Kind, Way, Remake, []const u8 };
+
+/// What git was seen to do, as `<stages listed> <remake ok|fails> <status after> <file after>
+/// <stages listed after>`. It is the same for every operation: git keeps the conflict of a file
+/// resolved by any way, whatever made it, also a resolution that removed the file.
+const seen = [_]Case{
+    // Each way of resolving keeps the stages the conflict had, and both commands make it again.
+    // `checkout -m` writes the file with conflict markers again; `update-index --unresolve` puts
+    // the stages back into the index and leaves the file as the resolution wrote it.
+    .{ .both_modified, .ours, .checkout_merge, "123 ok UU markers -" },
+    .{ .both_modified, .ours, .unresolve, "123 ok UU ours -" },
+    .{ .both_modified, .theirs, .checkout_merge, "123 ok UU markers -" },
+    .{ .both_modified, .theirs, .unresolve, "123 ok UU theirs -" },
+    .{ .both_modified, .edit_add, .checkout_merge, "123 ok UU markers -" },
+    .{ .both_modified, .edit_add, .unresolve, "123 ok UU edited -" },
+    // No base: stages 2 and 3 only, and `checkout -m` merges from an empty one.
+    .{ .both_added, .ours, .checkout_merge, "23 ok AA markers -" },
+    .{ .both_added, .ours, .unresolve, "23 ok AA ours -" },
+    .{ .both_added, .theirs, .checkout_merge, "23 ok AA markers -" },
+    .{ .both_added, .theirs, .unresolve, "23 ok AA theirs -" },
+    .{ .both_added, .edit_add, .checkout_merge, "23 ok AA markers -" },
+    .{ .both_added, .edit_add, .unresolve, "23 ok AA edited -" },
+    // Deleted by us: stages 1 and 3. Surprising: git keeps the conflict, also after `git rm`,
+    // but `checkout -m` can't make it again (it has no stage 2 to merge) and fails, changing
+    // nothing; `update-index --unresolve` does, and leaves the file as it was.
+    .{ .deleted_by_us, .ours, .checkout_merge, "13 fails - absent 13" },
+    .{ .deleted_by_us, .ours, .unresolve, "13 ok DU absent -" },
+    .{ .deleted_by_us, .theirs, .checkout_merge, "13 fails A  theirs 13" },
+    .{ .deleted_by_us, .theirs, .unresolve, "13 ok DU theirs -" },
+    .{ .deleted_by_us, .edit_add, .checkout_merge, "13 fails A  edited 13" },
+    .{ .deleted_by_us, .edit_add, .unresolve, "13 ok DU edited -" },
+    // Deleted by them: stages 1 and 2; the same.
+    .{ .deleted_by_them, .ours, .checkout_merge, "12 fails - ours 12" },
+    .{ .deleted_by_them, .ours, .unresolve, "12 ok UD ours -" },
+    .{ .deleted_by_them, .theirs, .checkout_merge, "12 fails D  absent 12" },
+    .{ .deleted_by_them, .theirs, .unresolve, "12 ok UD absent -" },
+    .{ .deleted_by_them, .edit_add, .checkout_merge, "12 fails M  edited 12" },
+    .{ .deleted_by_them, .edit_add, .unresolve, "12 ok UD edited -" },
+};
+
+test "git keeps the conflict of a file resolved in each way, and makes it again" {
+    var mismatches: usize = 0;
+    for (std.enums.values(Operation)) |operation| for (seen) |case| {
+        const kind, const way, const remake, const expected = case;
+        const got = try observe(operation, kind, way, remake);
+        defer std.testing.allocator.free(got);
+        if (!std.mem.eql(u8, expected, got)) {
+            mismatches += 1;
+            std.debug.print("{t} {t} {t} {t}: expected \"{s}\", got \"{s}\"\n", .{
+                operation, kind, way, remake, expected, got,
+            });
+        }
+    };
+    try expectEqual(0, mismatches);
+}
+
+test "GitDesk's undo, `checkout -m`, fails where a side deleted the file, and says why" {
+    for ([_]Kind{ .deleted_by_us, .deleted_by_them }) |kind| {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try makeConflict(s, .merge, kind);
+        try resolve(s, repo, .ours);
+        const cause = try s.expectFailure(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .undo });
+        try expect(std.mem.find(u8, cause, "path 'f.txt' does not have all necessary versions") != null);
+        // What makes it again is `update-index --unresolve`.
+        try expectEqual(null, try tryGit(s, &.{ "update-index", "--unresolve", "--", "f.txt" }));
+        try expectEqualStrings(kind.code(), try code(s));
+    }
+}
+
+/// When git forgets the conflict of `f.txt`, resolved by taking theirs, in `operation`: after
+/// another file is added, after the operation is continued (a stash pop has nothing to continue:
+/// the resolution is committed), after it is given up, and after `git reset --merge`. For each,
+/// the stages still listed, and after the continue, whether `update-index --unresolve` still
+/// makes the conflict, and the status of `f.txt` then.
+fn forgetting(operation: Operation) ![]const u8 {
+    var result: std.ArrayList(u8) = .empty;
+    errdefer result.deinit(std.testing.allocator);
+    const gpa = std.testing.allocator;
+    {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try makeConflict(s, operation, .both_modified);
+        try resolve(s, repo, .theirs);
+        try s.write(repo_name ++ "/other.txt", "other, edited\n");
+        _ = try s.git(repo_name, &.{ "add", "--", "other.txt" });
+        try result.print(gpa, "add:{s}", .{dash(try resolveUndo(s))});
+        if (operation == .stash_pop) {
+            _ = try s.git(repo_name, &.{ "commit", "--quiet", "-m", "Resolved" });
+        } else {
+            try s.call(.@"Git.Continue", repo, {});
+        }
+        try expectEqual(null, (try s.status(repo)).operation);
+        try result.print(gpa, " continue:{s}", .{dash(try resolveUndo(s))});
+        const unresolved = null == try tryGit(s, &.{ "update-index", "--unresolve", "--", "f.txt" });
+        try result.print(gpa, " then-unresolve:{s}/{s}", .{ if (unresolved) "ok" else "fails", dash(try code(s)) });
+    }
+    {
+        // After the operation ended: what else makes git forget.
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try makeConflict(s, operation, .both_modified);
+        try resolve(s, repo, .theirs);
+        if (operation == .stash_pop) {
+            _ = try s.git(repo_name, &.{ "commit", "--quiet", "-m", "Resolved" });
+        } else {
+            try s.call(.@"Git.Continue", repo, {});
+        }
+        try s.commitFile(repo_name, "other.txt", "other, committed\n", "Change other");
+        try result.print(gpa, " commit:{s}", .{dash(try resolveUndo(s))});
+        _ = try s.git(repo_name, &.{ "switch", "--quiet", "-c", "elsewhere" });
+        try result.print(gpa, " switch:{s}", .{dash(try resolveUndo(s))});
+        _ = try s.git(repo_name, &.{ "reset", "--quiet" });
+        try result.print(gpa, " reset:{s}", .{dash(try resolveUndo(s))});
+        // A switch that changes the files: HEAD~1 has `other.txt` as it was.
+        _ = try s.git(repo_name, &.{ "switch", "--quiet", "--detach", "HEAD~1" });
+        try result.print(gpa, " detach:{s}", .{dash(try resolveUndo(s))});
+        _ = try s.git(repo_name, &.{ "reset", "--quiet", "--hard" });
+        try result.print(gpa, " hard:{s}", .{dash(try resolveUndo(s))});
+    }
+    for ([_][]const u8{ "abort", "reset-merge" }) |how| {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try makeConflict(s, operation, .both_modified);
+        try resolve(s, repo, .theirs);
+        if (std.mem.eql(u8, how, "abort")) {
+            if (operation == .stash_pop) {
+                // Once its last conflict is resolved, nothing of a stash pop waits to be given up.
+                _ = try s.expectFailure(.@"Git.Abort", repo, {});
+            } else {
+                try s.call(.@"Git.Abort", repo, {});
+            }
+        } else {
+            _ = try s.git(repo_name, &.{ "reset", "--quiet", "--merge" });
+        }
+        try result.print(gpa, " {s}:{s}", .{ how, dash(try resolveUndo(s)) });
+    }
+    return result.toOwnedSlice(gpa);
+}
+
+test "git forgets the conflicts it keeps when the operation ends" {
+    // Surprising: git doesn't forget when the operation ends. Continuing it, committing, switching
+    // to a new branch and a mixed reset all keep the conflict, and `update-index --unresolve`
+    // makes it again with no operation in progress. Only what resets the index from a tree
+    // forgets it: giving up the operation, `reset --merge`, a switch that changes files.
+    const after = "add:123 continue:123 then-unresolve:ok/UU commit:123 switch:123 reset:123 detach:- hard:-";
+    const expected = [_]struct { Operation, []const u8 }{
+        .{ .merge, after ++ " abort:- reset-merge:-" },
+        .{ .rebase, after ++ " abort:- reset-merge:-" },
+        .{ .cherry_pick, after ++ " abort:- reset-merge:-" },
+        .{ .revert, after ++ " abort:- reset-merge:-" },
+        // Once a stash pop's last conflict is resolved, nothing waits: there is nothing to give up,
+        // and git keeps the conflict.
+        .{ .stash_pop, after ++ " abort:123 reset-merge:-" },
+    };
+    var mismatches: usize = 0;
+    for (expected) |case| {
+        const operation, const want = case;
+        const got = try forgetting(operation);
+        defer std.testing.allocator.free(got);
+        if (!std.mem.eql(u8, want, got)) {
+            mismatches += 1;
+            std.debug.print("{t}: expected \"{s}\", got \"{s}\"\n", .{ operation, want, got });
+        }
+    }
+    try expectEqual(0, mismatches);
+}
