@@ -53,6 +53,9 @@ pub const Replay = struct {
     first_refused: ?Refusal = null,
     /// The message whose check differed, after which the replay stopped.
     differed: ?Difference = null,
+    /// The line that holds no message of the machine, where the replay stopped; the messages
+    /// before it are replayed.
+    unread: ?Unread = null,
     /// The line the log was cut off in, empty for a whole log.
     cut_off: []const u8 = "",
     /// The event the last message led to; null for a log without messages.
@@ -66,6 +69,12 @@ pub const Replay = struct {
         /// The line of the message.
         line: []const u8,
         rejected: Log.Rejected,
+    };
+
+    pub const Unread = struct {
+        /// Its place in the log, from 0.
+        index: usize,
+        why: uim.message_log.ReadError,
     };
 
     pub const Difference = struct {
@@ -100,7 +109,12 @@ pub const Replay = struct {
         replay.rt = Rt.create(gpa, .of(replay.app));
         errdefer replay.destroy();
         var messages = try reader.replaying(replay.rt);
-        while (try messages.next()) |message| {
+        while (true) {
+            const next = messages.next() catch |err| {
+                replay.unread = .{ .index = replay.messages, .why = err };
+                break;
+            };
+            const message = next orelse break;
             replay.messages += 1;
             replay.last = std.meta.activeTag(message.event);
             switch (message.event) {
@@ -121,7 +135,7 @@ pub const Replay = struct {
                 .line = must(a.dupe(u8, message.text)),
             };
         }
-        if (replay.differed == null) replay.cut_off = must(a.dupe(u8, reader.cutOff()));
+        if (replay.differed == null and replay.unread == null) replay.cut_off = must(a.dupe(u8, reader.cutOff()));
         return replay;
     }
 
@@ -155,6 +169,11 @@ pub const Replay = struct {
                 .sources => "the runs of sources it turned on and off",
             };
             try w.print("differs: message {d}, in {s}; the replay stopped there\n  {s}\n", .{ d.index, what, d.line });
+        }
+        if (replay.unread) |u| {
+            try w.print("unread: message {d} is no message of GitDesk ({t}); the replay stopped there\n", .{
+                u.index, u.why,
+            });
         }
         if (replay.cut_off.len != 0) try w.print("cut off: a line after the last message\n", .{});
         if (replay.last) |last| try w.print("last event: {t}\n", .{last});
@@ -206,5 +225,5 @@ pub fn main(init: std.process.Init) !u8 {
     defer replay.destroy();
     try replay.report(&out.interface);
     try out.interface.flush();
-    return 0;
+    return if (replay.unread == null) 0 else 1;
 }

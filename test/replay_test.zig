@@ -223,6 +223,27 @@ test "a log cut off, of another machine, or whose replay takes another course, s
         try expect(std.mem.find(u8, out.written(), "cut off") != null);
     }
 
+    // A third message that is none of the machine: the two before it replay, and the report
+    // says where it stopped.
+    {
+        var at: usize = 0;
+        for (0..3) |_| at = std.mem.findScalarPos(u8, text, at, '\n').? + 1;
+        const broken = try std.mem.concat(gpa, u8, &.{ text[0..at], "{\"message\":{\"nothing\":1}}\n", text[at..] });
+        defer gpa.free(broken);
+        var reader = try replay_tool.Log.Reader.init(gpa, broken);
+        defer reader.deinit();
+        const replay = try replay_tool.Replay.run(gpa, &reader);
+        defer replay.destroy();
+        try expectEqual(2, replay.messages);
+        try expectEqual(2, replay.unread.?.index);
+        var out: Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        try replay.report(&out.writer);
+        try expect(std.mem.find(u8, out.written(), "replayed 2 messages") != null);
+        try expect(std.mem.find(u8, out.written(), "unread: message 2 is no message of GitDesk") != null);
+        try expect(std.mem.find(u8, out.written(), "cut off") == null);
+    }
+
     // Recorded on another machine: refused before any message, with both digests.
     {
         const other = try gpa.dupe(u8, text);
