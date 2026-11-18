@@ -30,19 +30,41 @@ pub fn stashPop(work: *Work) !void {
 }
 
 /// Takes one side of the conflicted file `request.path` and adds it, or
-/// makes its conflict again.
+/// makes its conflict again. A side that deleted the file has no version of
+/// it: taking that side removes the file, as git's resolution of a file
+/// deleted by us or by them does.
 pub fn resolveFile(work: *Work, request: t.ResolveConflictRequest) !void {
     try work.inSubject();
     const r = &work.run;
     const path = request.path;
     switch (request.choice) {
         .ours, .theirs => {
-            const side = if (request.choice == .ours) "--ours" else "--theirs";
-            _ = try r.out(&.{ literal, "checkout", "--quiet", side, "--", path });
-            _ = try r.out(&.{ literal, "add", "--", path });
+            const ours = request.choice == .ours;
+            if (try sideDeleted(r, path, if (ours) '2' else '3')) {
+                _ = try r.out(&.{ literal, "rm", "--quiet", "--", path });
+            } else {
+                _ = try r.out(&.{ literal, "checkout", "--quiet", if (ours) "--ours" else "--theirs", "--", path });
+                _ = try r.out(&.{ literal, "add", "--", path });
+            }
         },
         .undo => _ = try r.out(&.{ literal, "checkout", "--quiet", "-m", "--", path }),
     }
+}
+
+/// Whether the file `path` is conflicted and its side `stage` deleted it: the index holds
+/// other sides of it and not that one, '2' ours, '3' theirs.
+fn sideDeleted(r: *git.Run, path: []const u8, stage: u8) !bool {
+    // `<mode> <object> <stage>\t<path>`, each ended by a NUL.
+    const unmerged = try r.out(&.{ literal, "ls-files", "--unmerged", "-z", "--", path });
+    var conflicted = false;
+    var entries = std.mem.splitScalar(u8, unmerged, 0);
+    while (entries.next()) |entry| {
+        const tab = std.mem.findScalar(u8, entry, '\t') orelse continue;
+        if (tab == 0 or !std.mem.eql(u8, entry[tab + 1 ..], path)) continue;
+        if (entry[tab - 1] == stage) return false;
+        conflicted = true;
+    }
+    return conflicted;
 }
 
 /// The command of git that continues or gives up what waits; a squash merge has none.

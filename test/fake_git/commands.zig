@@ -1179,7 +1179,7 @@ pub fn run(
         },
         // A side is taken and added, or the conflict made again from what git keeps of it, with
         // or without an operation that waits. The side of the last commit leaves the file as it
-        // has it.
+        // has it; a side that deleted the file removes it, as `git rm` does.
         .@"Git.ResolveFile" => {
             const repo = try world.subjectRepo(subject);
             // git takes a side only of a file that is conflicted, and makes the conflict again
@@ -1187,18 +1187,26 @@ pub fn run(
             // A file that is neither conflicted nor resolved is not one the app core names.
             if (!has(repo.conflicts.items, request.path) and !has(repo.resolved.items, request.path))
                 return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
-            // A side that deleted the file has no version of it to take.
-            if (has(repo.conflicts.items, request.path)) if (deletedBy(repo, request.path)) |side| {
-                if (side == .us and request.choice == .ours)
-                    return world.fail("error: path '{s}' does not have our version", .{request.path});
-                if (side == .them and request.choice == .theirs)
-                    return world.fail("error: path '{s}' does not have their version", .{request.path});
-            };
+            const deleted = deletedBy(repo, request.path);
+            // A conflict of a file one side deleted can't be made again: git lacks that side.
+            if (request.choice == .undo and deleted != null)
+                return world.fail("error: path '{s}' does not have all necessary versions", .{request.path});
+            const removes = if (deleted) |side|
+                (side == .us and request.choice == .ours) or (side == .them and request.choice == .theirs)
+            else
+                false;
             switch (request.choice) {
                 .ours, .theirs => if (indexOf(repo.conflicts.items, request.path)) |i| {
                     const path = repo.conflicts.orderedRemove(i);
                     try repo.resolved.append(world.w(), path);
-                    if (request.choice == .ours) {
+                    if (removes) {
+                        // The file goes: a deletion of the last commit's file, or nothing.
+                        unchange(repo, path);
+                        if (world.inHead(repo, path)) {
+                            try repo.changes.append(world.w(), .{ .path = path, .kind = .deleted });
+                            try repo.staged.append(world.w(), path);
+                        }
+                    } else if (request.choice == .ours) {
                         unchange(repo, path);
                     } else if (!has(repo.staged.items, path)) try repo.staged.append(world.w(), path);
                 },

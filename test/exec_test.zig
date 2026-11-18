@@ -1510,6 +1510,95 @@ test "continuing a rebase whose commit was resolved to nothing drops that commit
     }
 }
 
+/// Deletes `file` in a commit on `branch` of the repository `name`, and goes back to the branch that was current.
+fn deleteOn(s: *Sandbox, name: []const u8, branch: []const u8, file: []const u8, summary: []const u8) !void {
+    const current = std.mem.trimEnd(u8, try s.git(name, &.{ "branch", "--show-current" }), "\n");
+    _ = try s.git(name, &.{ "switch", "--quiet", branch });
+    _ = try s.git(name, &.{ "rm", "--quiet", "--", file });
+    _ = try s.git(name, &.{ "commit", "--quiet", "-m", summary });
+    _ = try s.git(name, &.{ "switch", "--quiet", current });
+}
+
+/// Takes `choice` of the conflicted `a.txt` of `repo`, which then has no conflict, and continues
+/// what waits, which then is over; `a.txt` then holds `kept`, or is gone for null.
+fn resolveAndContinue(s: *Sandbox, repo: []const u8, choice: t.ConflictChoice, kept: ?[]const u8) !void {
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = choice });
+    const resolved = try s.status(repo);
+    try expect(resolved.operation != null);
+    try expectEqual(0, resolved.conflicts.len);
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqual(0, continued.changes.len);
+    if (kept) |data| {
+        try expectEqualStrings(data, try s.read("work/a.txt"));
+        _ = try s.git("work", &.{ "cat-file", "-e", "HEAD:a.txt" });
+    } else {
+        try expect(!try s.exists("work/a.txt"));
+        try s.gitFails("work", &.{ "cat-file", "-e", "HEAD:a.txt" });
+    }
+}
+
+test "taking the side that deleted a conflicted file removes it, and the other side keeps it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "gone" });
+    _ = try s.git("work", &.{ "branch", "changed" });
+    try deleteOn(s, "work", "gone", "a.txt", "Delete a");
+    try commitOn(s, "work", "changed", "a.txt", "changed\n", "Change a");
+    const deleting = try revParse(s, "work", "gone");
+
+    // A merge: modified by us and deleted by them, then deleted by us and modified by them.
+    const cases = [_]struct { ours: []const u8, theirs: []const u8, kept: []const u8 }{
+        .{ .ours = "changed", .theirs = "gone", .kept = "changed\n" },
+        .{ .ours = "gone", .theirs = "changed", .kept = "changed\n" },
+    };
+    for (cases) |case| {
+        const deletes_ours = std.mem.eql(u8, case.ours, "gone");
+        for ([_]t.ConflictChoice{ .ours, .theirs }) |choice| {
+            _ = try s.git("work", &.{ "switch", "--quiet", "--force-create", "work", case.ours });
+            _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = case.theirs, .strategy = .merge });
+            const stopped = try s.status(repo);
+            try expectEqual(.merge, stopped.operation.?);
+            try expectEqualStrings("a.txt", stopped.conflicts[0]);
+            const removes = (choice == .ours) == deletes_ours;
+            try resolveAndContinue(s, repo, choice, if (removes) null else case.kept);
+        }
+    }
+
+    // A cherry-pick of the deletion onto the change: deleted by them.
+    for ([_]t.ConflictChoice{ .theirs, .ours }) |choice| {
+        _ = try s.git("work", &.{ "switch", "--quiet", "--force-create", "work", "changed" });
+        _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = &.{deleting}, .branch = "work" });
+        try expectEqual(.cherryPick, (try s.status(repo)).operation.?);
+        try resolveAndContinue(s, repo, choice, if (choice == .theirs) null else "changed\n");
+    }
+
+    // A rebase of the deletion onto the change: ours is the branch rebased onto, which changed
+    // the file, and theirs the commit that deletes it.
+    for ([_]t.ConflictChoice{ .theirs, .ours }) |choice| {
+        _ = try s.git("work", &.{ "switch", "--quiet", "--force-create", "work", "gone" });
+        _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "changed" });
+        try expectEqual(.rebase, (try s.status(repo)).operation.?);
+        try resolveAndContinue(s, repo, choice, if (choice == .theirs) null else "changed\n");
+    }
+
+    // A file added by both: either side is its version.
+    _ = try s.git("work", &.{ "switch", "--quiet", "--force-create", "work", "main" });
+    _ = try s.git("work", &.{ "branch", "--force", "added" });
+    try commitOn(s, "work", "added", "b.txt", "theirs\n", "Add b there");
+    try commitOn(s, "work", "work", "b.txt", "ours\n", "Add b here");
+    _ = try s.expectFailure(.@"Git.Merge", repo, .{ .branch = "added", .strategy = .merge });
+    try expectEqualStrings("b.txt", (try s.status(repo)).conflicts[0]);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "b.txt", .choice = .theirs });
+    try expectEqual(0, (try s.status(repo)).conflicts.len);
+    try s.call(.@"Git.Continue", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings("theirs\n", try s.read("work/b.txt"));
+}
+
 /// Runs an interactive rebase in the repository `name` over the commits after `upstream`, whose
 /// steps are `steps`, as a user's sequence editor would write them.
 fn rebaseWith(s: *Sandbox, name: []const u8, upstream: []const u8, steps: []const u8) !void {

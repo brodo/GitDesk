@@ -569,7 +569,8 @@ messages. GitDesk's part of it:
   branches, tags and HEAD
   ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
   `git init` makes a repository on a branch without a commit. A conflicted file was changed by
-  both sides or deleted by one, whose side is not taken. A change from outside now and then edits
+  both sides or deleted by one, whose side, taken, removes it, and whose conflict is not made
+  again. A change from outside now and then edits
   a file of a name with a space, quotes or a line end, not in UTF-8, long, or differing from
   another by case, or a binary, an empty file, one whose mode changed, a link or a submodule,
   whose diffs have no lines, one or two.
