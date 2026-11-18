@@ -1,9 +1,9 @@
 # A write of `FETCH_HEAD` is a change of the working tree open
 
 The watcher takes what git writes beside a change that matters for no change, and `FETCH_HEAD`
-is among it ([ADR 0136](../0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
+is among it ([ADR 0136](0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)).
 The status carries the time `FETCH_HEAD` was last written, and the remote's button words it
-([ADR 0152](../0152-a-time-is-worded-by-how-long-ago-it-was.md)), which says that a fetch made
+([ADR 0152](0152-a-time-is-worded-by-how-long-ago-it-was.md)), which says that a fetch made
 outside GitDesk counts. A `git fetch` in a terminal that brings nothing new writes `FETCH_HEAD`
 and no reference: the watcher starts nothing, and the button goes on saying the time of the
 fetch before until something else reads the status.
@@ -11,7 +11,7 @@ fetch before until something else reads the status.
 `FETCH_HEAD` is a working tree's own: the one of a linked worktree is in its git folder
 (`.git/worktrees/<name>/FETCH_HEAD`), which is inside the git folder the worktrees share, and
 the watcher sees it under both
-([`test/exec_test.zig`](../../../test/exec_test.zig), "the status says when FETCH_HEAD was last
+([`test/exec_test.zig`](../../test/exec_test.zig), "the status says when FETCH_HEAD was last
 written").
 
 - **A write of the `FETCH_HEAD` of the working tree open is a change.** In the git folder of
@@ -42,7 +42,7 @@ written").
   an operation and an effect of their own, for one `stat`. `Op.RefreshStatus` reads it with
   the rest, and a fetch from outside is rare.
 - **The minute's tick reads the time of the last fetch.** `Clock.Minute` posts the time and
-  starts no call ([ADR 0158](../0158-a-source-posts-the-time-and-a-message-carries-none.md)); a
+  starts no call ([ADR 0158](0158-a-source-posts-the-time-and-a-message-carries-none.md)); a
   read each minute is the polling ADR 0136 refused.
 
 ## Consequences

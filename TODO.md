@@ -13,7 +13,8 @@ below them.
   - `FETCH_HEAD` is a linked worktree's own, as git keeps it: a fetch in one worktree leaves
     the others "Never fetched" or older, and a clone is "Never fetched" until its first fetch
   - a fetch outside GitDesk that changes no ref shows at the next status read: the watcher
-    takes a write of `FETCH_HEAD` alone for noise (`src/exec/watcher.zig`)
+    takes a write of `FETCH_HEAD` alone for noise (`src/exec/watcher.zig`); decided, not built:
+    [ADR 0182](docs/adr/0182-a-write-of-fetch-head-is-a-change-of-the-working-tree-open.md)
 - [ ] **What the filter of the changed files leaves out**
   ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)):
   - the text matches whatever the case of letters of ASCII only: a letter beyond them matches in
