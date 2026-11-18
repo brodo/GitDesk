@@ -66,6 +66,7 @@ const unreached = [_]Point{
     .{ .asked = .@"Git.Apply" },
     .{ .result = .@"Git.Apply" },
     .{ .failed = .@"Git.Apply" },
+    .{ .stale = .@"Git.Apply" },
     // A worktree is removed without its confirmation only once a confirmation's box or the
     // settings turned that prompt off, and then from the menu of a worktree that can be removed.
     .{ .otherwise = .@"Prompt.RemoveWorktree" },

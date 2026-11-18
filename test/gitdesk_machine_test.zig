@@ -258,11 +258,6 @@ const World = struct {
         return uim.typed.blank(g.ResultOf(effect));
     }
 
-    /// No effect fails with data: the one error that carries some is the app core's alone.
-    pub fn fail(_: *World, _: std.mem.Allocator, comptime err: g.DataError, _: anytype) !?g.DataOf(err) {
-        return null;
-    }
-
     pub fn check(
         w: *World,
         _: *const uim.sim.Simulation(g).Simulator,
