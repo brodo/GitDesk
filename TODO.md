@@ -94,19 +94,21 @@ below them.
   rebase reach git through a shell function as its sequence editor
   ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
 - [ ] **The fake git fails without leaving anything** (decided, built in part). It is held
-  against git by random sequences (`test/fake_git_random_test.zig`); it is still to refuse what
-  git refuses, leave what a failure did, fail for causes that last, keep its history as a
-  graph, be in more states and be a folder: steps 2 to 8 of
-  [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
+  against git by random sequences (`test/fake_git_random_test.zig`) and refuses what git
+  refuses; it is still to leave what a failure did, fail for causes that last, keep its history
+  as a graph, be in more states and be a folder: steps 3 to 8 of
+  [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md). A switch
+  over changes it would overwrite is not refused: in one history, no switch changes a file.
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`). The random test names
-  what it finds: a commit with nothing staged is made; a command stops at a conflict by the
-  seed, not by what the files hold; a checkout of a branch or a commit keeps the one history;
-  the diff of a change has a number of lines of the fake's own. Beside them, giving up what
-  waits clears every change in the fake, where git keeps the ones that have nothing to do with
-  it; the fake never refuses a merge over local changes or a commit without an identity; a
-  pull adds no commit to the history; a repository has one remote; and every branch shares one
-  history
+  what it finds: a command stops at a conflict by the seed, not by what the files hold; a
+  checkout of a branch or a commit keeps the one history; a comparison draws what the other
+  branch has; the diff of a change has lines of the fake's own. Beside them, a pull adds no
+  commit to the history; a repository has one remote; and every branch shares one history
   ([ADR 0106](docs/adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
+- [ ] **A squash merge of a branch the current one has** commits what the index holds with no
+  message, which git refuses (`Git.Merge`, `src/exec/integrate.zig`): `git merge --squash`
+  writes no `SQUASH_MSG` when there is nothing to merge, and the executor commits whenever the
+  index differs from the last commit.
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
   stash of a branch needs a decision, and a stash message that names the branch.
@@ -152,7 +154,6 @@ below them.
   - a discard confirmed in its dialog names rows of the diff shown when it is confirmed
   - a new file whose patch fails keeps its intent-to-add entry until the commit's
     `Git.ResetIndex`
-  - the fake git can't tell two patches of the same lines apart; git refuses the second
   - the path of the patch file and the quoting of paths are not run on Windows
   - `FileChange.included` says what `inclusion` says, for a shell that reads no `inclusion`
 - [ ] **Discarding.** What is discarded is gone, not moved to the trash. A removed

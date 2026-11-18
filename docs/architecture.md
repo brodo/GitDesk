@@ -506,11 +506,17 @@ messages. GitDesk's part of it:
   raises: `Form.Invalid`, `Input.Invalid`, `Result.Invalid` and `Git.MergeConflict` are the
   machine's `core_errors`. It behaves as git does where a session can tell: a stack of stashes,
   refusals over tracked changes, a commit or a reset that ends what waits, a continue that
-  skips a commit that brings nothing. It keeps one history for a repository; what another
-  branch has comes from the seed
+  skips a commit that brings nothing. It refuses what git refuses: a merge, a pull, a
+  cherry-pick, a revert and a stash pop that would overwrite a change of the working tree, a
+  commit with nothing added that is not allowed to be empty, does not amend and ends no merge,
+  and a commit, a tag or a command that writes commits while neither the repository's config
+  nor git's global one names someone (one session in six starts without an identity). Giving
+  up what waits keeps the changes that were never added and have nothing to do with it. It
+  keeps one history for a repository; what another branch has comes from the seed
   ([ADR 0106](adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
-  A change has a number of changed lines, which its diff shows in one hunk, and a patch of
-  lines is counted against them: added to the index, committed, or discarded
+  A change holds which of its lines changed, by number, which its diff shows in one hunk, each
+  saying its number, and a patch names its lines: added to the index, committed, or discarded,
+  and refused where the file lacks one or the index already holds it
   ([ADR 0114](adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md)).
   A linked worktree is a repository of the fake that its main one lists, with a working tree,
   an index and a HEAD of its own, and copies of the main one's branches and commits, which it

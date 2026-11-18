@@ -369,6 +369,26 @@ test "a commit of some lines of a file leaves the others a change, and a new fil
     }
 }
 
+test "a patch of lines the index already holds is refused" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
+    try s.write("work/a.txt", "1\ntwo\n3\n");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.change(&.{.{ .path = "a.txt", .kind = .modified }});
+
+    const of: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    const real_patch = try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .stage);
+    const fake_patch = try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .stage);
+    try s.call(.@"Git.Apply", repo, real_patch);
+    try f.call(.@"Git.Apply", fake_patch);
+    _ = try s.expectFailure(.@"Git.Apply", repo, real_patch);
+    try f.fails(.@"Git.Apply", fake_patch);
+}
+
 test "a discard of some lines of a file leaves it a change, and of the last one none" {
     const s = try Sandbox.create();
     defer s.destroy();

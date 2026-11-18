@@ -43,10 +43,10 @@ const Commit = struct {
     author: t.Author = author,
 };
 
-/// A number of changed lines of a file.
+/// Which lines of a file changed, by number, in ascending order.
 const Lines = struct {
     path: []const u8,
-    count: u32,
+    numbers: []const u32,
 };
 
 /// The changes of the working tree put away by a stash push.
@@ -59,6 +59,8 @@ const Stash = struct {
     since: std.ArrayList([]const u8) = .empty,
     /// What `.gitignore` held, where the stash holds a change of it.
     ignored: []const u8 = "",
+    /// The new files the index held: a pop adds them to it again.
+    added: std.ArrayList([]const u8) = .empty,
 };
 
 /// Who wrote a commit of the fake, and when: 2026-11-17 14:03 +0100. Those made in the app have
@@ -93,11 +95,12 @@ pub const Repo = struct {
     changes: std.ArrayList(t.Change) = .empty,
     /// The changed paths in the index.
     staged: std.ArrayList([]const u8) = .empty,
-    /// How many changed lines a change of a file has, where a partial commit or discard left
-    /// other than its own number (`ownLines`)
-    /// (docs/adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md).
+    /// Which lines a change of a file has changed, where a partial commit or discard left other
+    /// than its own (`ownLines`)
+    /// (docs/adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md,
+    /// docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
     edited: std.ArrayList(Lines) = .empty,
-    /// How many changed lines of a file a patch added to the index, of a file not in `staged`.
+    /// Which changed lines of a file patches added to the index, of a file not in `staged`.
     partly: std.ArrayList(Lines) = .empty,
     /// The stashes, the newest last: git keeps them one above the other, and a pop or a drop
     /// takes the newest.
@@ -109,8 +112,8 @@ pub const Repo = struct {
     /// The conflicted files that were resolved, which undoing brings back: git keeps what it needs
     /// for that until the index is set back.
     resolved: std.ArrayList([]const u8) = .empty,
-    /// The files that a command which left conflicts and is over changed, and were unchanged
-    /// before it: giving up its conflicts sets them back.
+    /// The files that a command which stopped at a conflict changed, and were unchanged before it:
+    /// giving it up sets them back.
     applied: std.ArrayList([]const u8) = .empty,
     /// How many commits the rebase or cherry-pick in progress still has to apply: continuing it
     /// stops at each.
@@ -337,7 +340,8 @@ pub const World = struct {
     fn vary(world: *World, repo: *Repo, r: std.Random) !void {
         const a = world.w();
         if (one(r, 3)) world.welcome_completed = false;
-        if (one(r, 3)) world.identity = null;
+        // Without an identity, git makes no commit: one session in six has none.
+        if (one(r, 6)) world.identity = null;
         switch (r.uintLessThan(u8, 8)) {
             0 => {
                 world.known.clearRetainingCapacity();
@@ -531,8 +535,8 @@ pub const World = struct {
         repo.applied.clearRetainingCapacity();
         try repo.conflicts.append(a, conflicted);
         if (!changed(repo, conflicted)) {
-            try repo.changes.append(a, .{ .path = conflicted, .kind = .modified });
-            if (operation == .conflictsLeft) try repo.applied.append(a, conflicted);
+            try repo.changes.append(a, .{ .path = conflicted, .kind = written(repo, conflicted) });
+            try repo.applied.append(a, conflicted);
         }
     }
 
@@ -553,8 +557,10 @@ pub const World = struct {
     /// The current branch of `repo` is rebased onto `branch`, which may stop at a conflict, and
     /// once more at its next commit. Changes git tracks make it refuse, untracked files don't.
     fn rebaseOnto(world: *World, repo: *Repo, effect: M.Effect, branch: []const u8) Error!void {
+        try world.noRebase(repo);
         try world.noTrackedChanges(repo, "rebase");
         if (eql(branch, repo.branch)) return;
+        try world.identified(repo);
         const drawn = world.chance(repo, effect, branch);
         if (drawn % 3 == 0) return world.stop(repo, .rebase, @intCast(drawn / 3 % 2));
         repo.ahead += 1;
@@ -577,11 +583,40 @@ pub const World = struct {
         return .{ .path = path, .kind = if (inHead(repo, path)) .modified else .new };
     }
 
-    /// Fails unless `repo` is at rest: git starts no merge, rebase, cherry-pick or revert, and
-    /// rewrites no history, while one of them waits or a file is conflicted.
+    /// Fails while a rebase of `repo` waits or a file is conflicted: git starts no other rebase
+    /// then. A cherry-pick or a revert that waits with nothing conflicted is no hindrance.
+    fn noRebase(world: *World, repo: *const Repo) Failed!void {
+        if (repo.operation == .rebase)
+            return world.fail("fatal: It seems that there is already a rebase-merge directory", .{});
+        try world.merged(repo);
+    }
+
+    /// Fails unless `repo` is at rest: git starts no merge, cherry-pick or revert while one of
+    /// them, or a rebase, waits or a file is conflicted.
     fn atRest(world: *World, repo: *const Repo) Failed!void {
         if (repo.operation) |operation| return world.fail("a {t} is in progress", .{operation});
         try world.merged(repo);
+    }
+
+    /// Fails where git knows no one to write a commit of `repo` as: neither the repository's own
+    /// config nor git's global one names someone.
+    fn identified(world: *World, repo: *Repo) Failed!void {
+        const who = mainOf(repo).local_identity orelse world.identity;
+        if (who == null or who.?.name.len == 0)
+            return world.fail("Author identity unknown\n\n*** Please tell me who you are.", .{});
+    }
+
+    /// Fails where a command that changes the files `paths` of `repo` would overwrite a change of
+    /// one: git refuses, and changes nothing.
+    fn untouched(world: *World, repo: *const Repo, paths: []const []const u8) Failed!void {
+        for (paths) |path| if (changeOf(repo, path)) |change| {
+            const untracked = change.kind == .new and !inIndex(repo, path);
+            const which = if (untracked)
+                "The following untracked working tree files"
+            else
+                "Your local changes to the following files";
+            return world.fail("error: {s} would be overwritten by merge:\n\t{s}\nAborting", .{ which, path });
+        };
     }
 
     /// Why `repo` has conflicted files, as the status executor says it: the operation git keeps,
@@ -773,12 +808,13 @@ pub const World = struct {
     fn putAway(a: Allocator, repo: *Repo, changes: []const t.Change) !void {
         var stash: Stash = .{ .ignored = repo.ignored };
         for ([_]bool{ false, true }) |untracked_part| for (changes) |file| {
-            const untracked = file.kind == .new and !has(repo.staged.items, file.path);
+            const untracked = file.kind == .new and !inIndex(repo, file.path);
             if (untracked == untracked_part) try stash.files.append(a, file);
         };
         const tracked = for (stash.files.items, 0..) |file, i| {
-            if (file.kind == .new and !has(repo.staged.items, file.path)) break i;
+            if (file.kind == .new and !inIndex(repo, file.path)) break i;
         } else stash.files.items.len;
+        for (stash.files.items[0..tracked]) |file| if (file.kind == .new) try stash.added.append(a, file.path);
         std.mem.sort(t.Change, stash.files.items[0..tracked], {}, byPath);
         std.mem.sort(t.Change, stash.files.items[tracked..], {}, byPath);
         try repo.stashes.append(a, stash);
@@ -1051,39 +1087,39 @@ pub const World = struct {
                     repo.partly.clearRetainingCapacity();
                 }
             },
-            // The changed lines of a patch, counted: added to those the index holds of a file, or
+            // The changed lines of a patch, by number: added to those the index holds of a file, or
             // taken from those of the working tree. git applies all of it or nothing, and refuses
-            // lines a file doesn't have.
+            // lines a file doesn't have, and lines the index already holds.
             .@"Git.Apply" => {
                 const repo = try world.subjectRepo(subject);
                 if (request.files.len == 0) return world.fail("the patch names no file", .{});
-                for (request.files) |file| {
+                const taken = try a.alloc([]const u32, request.files.len);
+                for (request.files, taken) |file, *numbers| {
+                    const refused = world.fail("error: patch failed: {s}\nerror: {s}: patch does not apply", .{
+                        file.path, file.path,
+                    });
                     const change = changeOf(repo, file.path) orelse
                         return world.fail("error: {s}: does not match index", .{file.path});
-                    const staged_whole = has(repo.staged.items, file.path);
-                    const in_index = if (request.action == .discard)
-                        0
-                    else if (staged_whole)
-                        linesOf(repo, file.path)
-                    else
-                        countOf(repo.partly.items, file.path);
-                    if (change.kind == .deleted or has(repo.conflicts.items, file.path) or
-                        in_index + changedLines(file.hunks) > linesOf(repo, file.path))
-                        return world.fail("error: patch failed: {s}\nerror: {s}: patch does not apply", .{
-                            file.path, file.path,
-                        });
+                    if (change.kind == .deleted or has(repo.conflicts.items, file.path)) return refused;
+                    numbers.* = try numbersOf(a, file.hunks) orelse return refused;
+                    const in_index = if (request.action == .discard) &.{} else stagedLines(repo, file.path);
+                    for (numbers.*) |n| if (!hasNumber(linesOf(repo, file.path), n) or hasNumber(in_index, n))
+                        return refused;
                 }
-                for (request.files) |file| {
+                for (request.files, taken) |file, numbers| {
                     // As the world holds it, which outlives the request.
                     const path = changeOf(repo, file.path).?.path;
-                    const n = changedLines(file.hunks);
                     switch (request.action) {
-                        .stage => try setCount(world.w(), &repo.partly, path, countOf(repo.partly.items, path) + n),
+                        .stage => try setLines(world.w(), &repo.partly, path, try joined(
+                            a,
+                            stagedLines(repo, path),
+                            numbers,
+                        )),
                         .discard => {
-                            const left = linesOf(repo, path) - n;
-                            if (left == 0 and changeOf(repo, path).?.kind != .new) {
+                            const left = try without(a, linesOf(repo, path), numbers);
+                            if (left.len == 0 and changeOf(repo, path).?.kind != .new) {
                                 unchange(repo, path);
-                            } else try setCount(world.w(), &repo.edited, path, left);
+                            } else try setLines(world.w(), &repo.edited, path, left);
                         },
                     }
                 }
@@ -1104,6 +1140,16 @@ pub const World = struct {
                     return world.fail("there is no commit to amend", .{});
                 if (repo.conflicts.items.len != 0)
                     return world.fail("error: Committing is not possible because you have unmerged files.", .{});
+                try world.identified(repo);
+                // git commits the index: with nothing added it makes no commit, but where it is
+                // allowed to be empty, amends one, or ends a merge.
+                const staged_any = repo.staged.items.len != 0 or repo.partly.items.len != 0;
+                const merge_waits = repo.operation == .merge and !repo.squashing;
+                if (!staged_any and !request.amend and !request.allowEmpty and !merge_waits)
+                    return world.fail("no changes added to commit", .{});
+                // An amend that would leave the last commit empty is refused just the same.
+                if (!staged_any and request.amend and !request.allowEmpty and repo.commits.items[0].files.len == 0)
+                    return world.fail("You asked to amend the most recent commit, but it would be empty.", .{});
                 // The commit ends a merge, and a cherry-pick or a revert with no commit left; git's
                 // sequencer keeps one with commits left waiting, and a rebase waits as it did.
                 repo.resolved.clearRetainingCapacity();
@@ -1132,17 +1178,17 @@ pub const World = struct {
                     }
                     i += 1;
                     // Some of its lines: the others are a change of the file the commit has.
-                    const taken = countOf(repo.partly.items, change.path);
-                    if (taken == 0) continue;
+                    const taken = stagedLines(repo, change.path);
+                    if (taken.len == 0) continue;
                     try committed.append(a, change);
-                    const left = linesOf(repo, change.path) -| taken;
-                    if (left == 0) {
+                    const left = try without(a, linesOf(repo, change.path), taken);
+                    if (left.len == 0) {
                         i -= 1;
                         _ = repo.changes.orderedRemove(i);
                         forget(&repo.edited, change.path);
                     } else {
                         repo.changes.items[i - 1].kind = .modified;
-                        try setCount(world.w(), &repo.edited, change.path, left);
+                        try setLines(world.w(), &repo.edited, change.path, left);
                     }
                 }
                 repo.staged.clearRetainingCapacity();
@@ -1176,13 +1222,16 @@ pub const World = struct {
                     repo.commits.items[0].merge = merging;
                 }
             },
+            // Every file the index or the last commit has is as the last commit has it: a new file
+            // the index held is gone. The files git doesn't track stay.
             .@"Git.ResetHard" => {
                 const repo = try world.subjectRepo(subject);
-                resetIndex(repo);
                 var i: usize = 0;
                 while (i < repo.changes.items.len) {
-                    if (repo.changes.items[i].kind != .new) _ = repo.changes.orderedRemove(i) else i += 1;
+                    const change = repo.changes.items[i];
+                    if (change.kind != .new or inIndex(repo, change.path)) unchange(repo, change.path) else i += 1;
                 }
+                resetIndex(repo);
             },
             // The files git doesn't track go, but those the index holds, of a patch among them.
             .@"Git.Clean" => {
@@ -1235,13 +1284,18 @@ pub const World = struct {
                 );
                 try world.atRest(repo);
                 world.fetchNow(repo);
-                // What the remote has is merged, and the merge may stop at a conflict.
-                if (repo.behind != 0 and world.conflicts(repo, effect, request.branch)) {
+                if (repo.behind == 0) return;
+                // What the remote has is merged, and the merge may stop at a conflict. Neither
+                // overwrites a change of the working tree: git refuses first.
+                const theirs = world.brought(repo, effect, request.branch);
+                if (world.conflicts(repo, effect, request.branch)) {
+                    try world.untouched(repo, &.{conflicted});
                     repo.pulling = true;
                     return world.stop(repo, .merge, 0);
                 }
+                try world.untouched(repo, &.{theirs.path});
                 // The commits of the remote change files since the stashes.
-                if (repo.behind != 0) try sinceStash(world.w(), repo, &.{world.brought(repo, effect, request.branch)});
+                try sinceStash(world.w(), repo, &.{theirs});
                 repo.behind = 0;
             },
             .@"Git.Push" => {
@@ -1335,19 +1389,32 @@ pub const World = struct {
             // middle of its merge, rebase or cherry-pick.
             .@"Git.Merge" => {
                 const repo = try world.subjectRepo(subject);
+                if (request.strategy == .rebase) {
+                    if (!has(repo.branches.items, request.branch))
+                        return world.fail("there is no branch named {s}", .{request.branch});
+                    return world.rebaseOnto(repo, effect, request.branch);
+                }
                 try world.atRest(repo);
                 if (!has(repo.branches.items, request.branch))
                     return world.fail("there is no branch named {s}", .{request.branch});
-                if (request.strategy == .rebase) return world.rebaseOnto(repo, effect, request.branch);
-                // Already up to date.
-                if (eql(request.branch, repo.branch)) return;
-                // A squash that conflicts waits as a merge, for a commit of one parent.
+                // Already up to date. A squash merge then commits what the index holds, as the
+                // executor does, with no message git wrote, which git refuses.
+                if (eql(request.branch, repo.branch)) {
+                    if (request.strategy == .squash and (repo.staged.items.len != 0 or repo.partly.items.len != 0))
+                        return world.fail("Aborting commit due to empty commit message.", .{});
+                    return;
+                }
+                // A squash that conflicts waits as a merge, for a commit of one parent. Neither
+                // overwrites a change of the working tree: git refuses first.
                 if (world.conflicts(repo, effect, request.branch)) {
+                    try world.untouched(repo, &.{conflicted});
                     const stopped = world.stop(repo, .merge, 0);
                     repo.squashing = request.strategy == .squash;
                     return stopped;
                 }
                 const theirs: []const t.Change = &.{world.brought(repo, effect, request.branch)};
+                try world.untouched(repo, &.{theirs[0].path});
+                try world.identified(repo);
                 switch (request.strategy) {
                     .merge => {
                         const summary = try a.print("Merge branch '{s}' into {s}", .{ request.branch, repo.branch });
@@ -1360,7 +1427,6 @@ pub const World = struct {
             },
             .@"Git.Rebase" => {
                 const repo = try world.subjectRepo(subject);
-                try world.atRest(repo);
                 if (!has(repo.branches.items, request.branch))
                     return world.fail("there is no branch named {s}", .{request.branch});
                 try world.rebaseOnto(repo, effect, request.branch);
@@ -1398,8 +1464,13 @@ pub const World = struct {
                             .{},
                         );
                     }
-                    if (world.conflicts(repo, effect, picked)) return world.stop(repo, .cherryPick, @min(left, 1));
                     const commit = historyOf(repo, picked).?[0];
+                    if (world.conflicts(repo, effect, picked)) {
+                        try world.untouched(repo, &.{conflicted});
+                        return world.stop(repo, .cherryPick, @min(left, 1));
+                    }
+                    try world.untouched(repo, try pathsOf(a, commit.files));
+                    try world.identified(repo);
                     try world.record(repo, commit.summary, commit.files);
                 }
             },
@@ -1410,7 +1481,12 @@ pub const World = struct {
                     return world.fail("fatal: bad revision '{s}'", .{request.sha}))[0];
                 // Undoing a commit that changed nothing leaves nothing to commit, which git refuses.
                 if (reverted.files.len == 0) return world.fail("nothing to commit, working tree clean", .{});
-                if (world.conflicts(repo, effect, request.sha)) return world.stop(repo, .revert, 0);
+                if (world.conflicts(repo, effect, request.sha)) {
+                    try world.untouched(repo, &.{conflicted});
+                    return world.stop(repo, .revert, 0);
+                }
+                try world.untouched(repo, try pathsOf(a, reverted.files));
+                try world.identified(repo);
                 const undone = try a.alloc(t.Change, reverted.files.len);
                 for (undone, reverted.files) |*back, file| back.* = .{ .path = file.path, .kind = switch (file.kind) {
                     .new => .deleted,
@@ -1454,6 +1530,8 @@ pub const World = struct {
                 const operation = repo.operation orelse return world.fail("nothing waits to be continued", .{});
                 try world.merged(repo);
                 const merging = operation == .merge and !repo.squashing;
+                const staged_any = repo.staged.items.len != 0 or repo.partly.items.len != 0;
+                if (merging or staged_any) try world.identified(repo);
                 var committed: std.ArrayList(t.Change) = .empty;
                 var i: usize = 0;
                 while (i < repo.changes.items.len) {
@@ -1519,7 +1597,6 @@ pub const World = struct {
                 @memcpy(named[0..request.shas.len], request.shas);
                 if (request.onto) |onto| named[named.len - 1] = onto;
                 _ = try world.rewritable(repo, named, request.onto);
-                try world.atRest(repo);
                 try world.noTrackedChanges(repo, "rebase");
                 var at_moved: std.ArrayList(usize) = .empty;
                 for (request.shas) |wanted| {
@@ -1528,20 +1605,28 @@ pub const World = struct {
                 }
                 std.mem.sort(usize, at_moved.items, {}, std.sort.asc(usize));
                 const before = try a.dupe(Commit, repo.commits.items);
+                var after: std.ArrayList(Commit) = .empty;
+                try after.appendSlice(a, before);
                 var moved: std.ArrayList(Commit) = .empty;
-                for (at_moved.items) |i| try moved.append(a, repo.commits.items[i]);
+                for (at_moved.items) |i| try moved.append(a, before[i]);
                 var n = at_moved.items.len;
                 while (n > 0) {
                     n -= 1;
-                    _ = repo.commits.orderedRemove(at_moved.items[n]);
+                    _ = after.orderedRemove(at_moved.items[n]);
                 }
-                const at = if (request.onto) |onto| indexOfCommit(repo, onto).? else 0;
-                try repo.commits.insertSlice(world.w(), at, moved.items);
-                // Commits that keep their order are not written again, and conflict with nothing.
-                const same = for (before, repo.commits.items) |x, y| {
+                const at = if (request.onto) |onto| for (after.items, 0..) |c, i| {
+                    if (eql(c.sha, onto)) break i;
+                } else unreachable else 0;
+                try after.insertSlice(a, at, moved.items);
+                // Commits that keep their order are not written again: git has nothing to do.
+                const same = for (before, after.items) |x, y| {
                     if (!eql(x.sha, y.sha)) break false;
                 } else true;
                 if (same) return;
+                try world.noRebase(repo);
+                try world.identified(repo);
+                repo.commits.clearRetainingCapacity();
+                try repo.commits.appendSlice(world.w(), after.items);
                 try world.writtenAgain(repo, before);
                 if (world.conflicts(repo, effect, request.shas[0])) return world.stop(repo, .rebase, 0);
             },
@@ -1557,8 +1642,9 @@ pub const World = struct {
                     if (!eql(wanted, request.onto)) break true;
                 } else false;
                 if (!others) return world.fail("no commit to squash into {s} is named", .{request.onto});
-                try world.atRest(repo);
+                try world.noRebase(repo);
                 try world.noTrackedChanges(repo, "rebase");
+                try world.identified(repo);
                 const before = try a.dupe(Commit, repo.commits.items);
                 var taken: std.ArrayList(t.Change) = .empty;
                 try taken.appendSlice(world.w(), commitOf(repo, request.onto).?.files);
@@ -1621,6 +1707,8 @@ pub const World = struct {
                     if (stops and file.kind != .new and (!changed(repo, file.path) or conflicting) and
                         !has(repo.applied.items, file.path)) try repo.applied.append(world.w(), file.path);
                     if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
+                    if (has(stash.added.items, file.path) and !has(repo.staged.items, file.path))
+                        try repo.staged.append(world.w(), file.path);
                     if (eql(file.path, ".gitignore")) try world.ignore(repo, stash.ignored);
                 }
                 if (overwritten == null and in_way == null and !stops) return world.dropStash(repo);
@@ -1643,6 +1731,8 @@ pub const World = struct {
                     return world.fail("there is no commit {s}", .{request.sha});
                 for (repo.commits.items) |c| if (has(c.tags.items, request.name))
                     return world.fail("a tag named {s} already exists", .{request.name});
+                // A tag with a message, which names who made it.
+                try world.identified(repo);
                 try target.tags.append(world.w(), try world.keep(request.name));
                 repo.unpushed_tags += 1;
             },
@@ -1725,16 +1815,21 @@ pub const World = struct {
     }
 
     /// The merge, rebase, cherry-pick or revert of `repo` is over.
+    /// It is given up as git's `--abort` does: the files it changed, conflicted or resolved, are as
+    /// the last commit has them, and so are those the index held whole; the changes that were never
+    /// added stay.
     fn over(repo: *Repo) void {
         repo.operation = null;
         repo.pending = 0;
         repo.pulling = false;
         repo.squashing = false;
+        for ([_][]const []const u8{ repo.conflicts.items, repo.resolved.items, repo.applied.items }) |paths| {
+            for (paths) |path| unchange(repo, path);
+        }
+        while (repo.staged.items.len != 0) unchange(repo, repo.staged.items[0]);
         repo.resolved.clearRetainingCapacity();
         repo.conflicts.clearRetainingCapacity();
         repo.applied.clearRetainingCapacity();
-        repo.changes.clearRetainingCapacity();
-        repo.staged.clearRetainingCapacity();
         repo.partly.clearRetainingCapacity();
     }
 
@@ -1852,7 +1947,19 @@ pub const World = struct {
     /// The file at `path` of the working tree of `repo` is written: a change, or a file `.gitignore`
     /// leaves out that git doesn't track.
     fn writeFile(world: *World, repo: *Repo, path: []const u8) !void {
-        if (changed(repo, path) or hasChange(repo.hidden.items, path)) return;
+        if (changeOf(repo, path)) |change| {
+            // A file the index holds as it is differs from it again: by a line more, which the
+            // index doesn't hold.
+            const all = linesOf(repo, path);
+            if (all.len == 0) return setLines(world.w(), &repo.edited, change.path, &.{1});
+            if (stagedLines(repo, path).len != all.len) return;
+            const more = all[all.len - 1] + 1;
+            try setLines(world.w(), &repo.partly, change.path, all);
+            remove(&repo.staged, path);
+            try setLines(world.w(), &repo.edited, change.path, try joined(world.w(), all, &.{more}));
+            return;
+        }
+        if (hasChange(repo.hidden.items, path)) return;
         const change: t.Change = .{ .path = try world.keep(path), .kind = written(repo, path) };
         try (if (change.kind == .new and ignoredBy(repo.ignored, path)) &repo.hidden else &repo.changes)
             .append(world.w(), change);
@@ -1889,7 +1996,7 @@ pub const World = struct {
     /// Whether the index of `repo` holds the file at `path`: the last commit has it, or it was added,
     /// whole or some of its lines.
     fn inIndex(repo: *const Repo, path: []const u8) bool {
-        return inHead(repo, path) or has(repo.staged.items, path) or countOf(repo.partly.items, path) != 0;
+        return inHead(repo, path) or has(repo.staged.items, path) or linesIn(repo.partly.items, path) != null;
     }
 
     fn changeOf(repo: *const Repo, path: []const u8) ?t.Change {
@@ -1898,33 +2005,40 @@ pub const World = struct {
     }
 
     /// How many changed lines the change of the file at `path` has.
-    fn linesOf(repo: *const Repo, path: []const u8) u32 {
-        return for (repo.edited.items) |lines| {
-            if (eql(lines.path, path)) break lines.count;
-        } else ownLines(path);
+    fn linesOf(repo: *const Repo, path: []const u8) []const u32 {
+        return linesIn(repo.edited.items, path) orelse ownLines(path);
     }
 
-    /// The hunk of a change of `kind` with `count` changed lines, as git reads it: the lines of a
-    /// new file, or of a deleted one, or removed and added lines one after the other between a
-    /// first and a last line of context.
-    fn hunksOf(a: Allocator, kind: t.ChangeKind, count: u32) ![]const t.DiffHunk {
-        if (count == 0) return &.{};
-        const lines = try a.alloc(t.DiffLine, if (kind == .modified) count + 2 else count);
+    /// Which changed lines of the file at `path` the index of `repo` holds: all of them where the
+    /// file was added whole.
+    fn stagedLines(repo: *const Repo, path: []const u8) []const u32 {
+        if (has(repo.staged.items, path)) return linesOf(repo, path);
+        return linesIn(repo.partly.items, path) orelse &.{};
+    }
+
+    /// The hunk of a change of `kind` with the changed lines `numbers`, as git reads it: the lines
+    /// of a new file, or of a deleted one, or removed and added lines, an odd number removed and an
+    /// even one added, between a first and a last line of context. A changed line says its number,
+    /// which a patch of it names (`numbersOf`).
+    fn hunksOf(a: Allocator, kind: t.ChangeKind, numbers: []const u32) ![]const t.DiffHunk {
+        if (numbers.len == 0) return &.{};
+        const lines = try a.alloc(t.DiffLine, if (kind == .modified) numbers.len + 2 else numbers.len);
         var old: u32 = 1;
         var new: u32 = 1;
         for (lines, 0..) |*line, i| {
             const edge = kind == .modified and (i == 0 or i == lines.len - 1);
+            const number = if (edge) 0 else numbers[if (kind == .modified) i - 1 else i];
             const added = switch (kind) {
                 .new => true,
                 .deleted => false,
-                .modified => i % 2 == 0,
+                .modified => number % 2 == 0,
             };
             line.* = if (edge)
                 .{ .kind = .context, .oldLine = old, .newLine = new, .text = if (i == 0) "first" else "last" }
             else if (added)
-                .{ .kind = .added, .newLine = new, .text = try a.print("new {d}", .{i}) }
+                .{ .kind = .added, .newLine = new, .text = try a.print("new {d}", .{number}) }
             else
-                .{ .kind = .removed, .oldLine = old, .text = try a.print("old {d}", .{i}) };
+                .{ .kind = .removed, .oldLine = old, .text = try a.print("old {d}", .{number}) };
             if (line.oldLine != null) old += 1;
             if (line.newLine != null) new += 1;
         }
@@ -2377,6 +2491,12 @@ fn byPath(_: void, x: t.Change, y: t.Change) bool {
     return std.mem.lessThan(u8, x.path, y.path);
 }
 
+fn pathsOf(a: Allocator, changes: []const t.Change) ![]const []const u8 {
+    const paths = try a.alloc([]const u8, changes.len);
+    for (paths, changes) |*path, change| path.* = change.path;
+    return paths;
+}
+
 fn hasChange(list: []const t.Change, path: []const u8) bool {
     for (list) |c| if (eql(c.path, path)) return true;
     return false;
@@ -2391,33 +2511,61 @@ fn remove(list: *std.ArrayList([]const u8), item: []const u8) void {
     if (indexOf(list.items, item)) |i| _ = list.orderedRemove(i);
 }
 
-/// How many changed lines a file has when nothing left another number: two to four, by its path.
-fn ownLines(path: []const u8) u32 {
-    return 2 + @as(u32, @intCast(std.hash.Wyhash.hash(0, path) % 3));
+/// Which lines of a file a change has when nothing left others: the first two to four, by its path.
+fn ownLines(path: []const u8) []const u32 {
+    const first = [_]u32{ 1, 2, 3, 4 };
+    return first[0 .. 2 + @as(usize, @intCast(std.hash.Wyhash.hash(0, path) % 3))];
 }
 
-/// How many added and removed lines `hunks` hold.
-fn changedLines(hunks: []const t.DiffHunk) u32 {
-    var n: u32 = 0;
+/// The numbers of the changed lines `hunks` hold, as the fake's diff names them ("new 2", "old
+/// 3"), in ascending order; null where a changed line is not one of the fake's.
+fn numbersOf(a: Allocator, hunks: []const t.DiffHunk) !?[]const u32 {
+    var numbers: std.ArrayList(u32) = .empty;
     for (hunks) |hunk| for (hunk.lines) |line| {
-        n += @intFromBool(line.kind != .context);
+        if (line.kind == .context) continue;
+        const prefix = if (line.kind == .added) "new " else "old ";
+        if (!std.mem.startsWith(u8, line.text, prefix)) return null;
+        const n = std.fmt.parseInt(u32, line.text[prefix.len..], 10) catch return null;
+        if (!hasNumber(numbers.items, n)) try numbers.append(a, n);
     };
-    return n;
+    std.mem.sort(u32, numbers.items, {}, std.sort.asc(u32));
+    return numbers.items;
 }
 
-/// The number `list` holds of the file at `path`, 0 for none.
-fn countOf(list: []const Lines, path: []const u8) u32 {
-    for (list) |lines| if (eql(lines.path, path)) return lines.count;
-    return 0;
+fn hasNumber(numbers: []const u32, n: u32) bool {
+    return std.mem.findScalar(u32, numbers, n) != null;
 }
 
-/// `list` holds `count` of the file at `path`, which lives as long as the list.
-fn setCount(a: Allocator, list: *std.ArrayList(Lines), path: []const u8, count: u32) !void {
+/// The numbers of `x` and of `y`, in ascending order.
+fn joined(a: Allocator, x: []const u32, y: []const u32) ![]const u32 {
+    var all: std.ArrayList(u32) = .empty;
+    try all.appendSlice(a, x);
+    for (y) |n| if (!hasNumber(x, n)) try all.append(a, n);
+    std.mem.sort(u32, all.items, {}, std.sort.asc(u32));
+    return all.items;
+}
+
+/// The numbers of `x` that `y` doesn't hold.
+fn without(a: Allocator, x: []const u32, y: []const u32) ![]const u32 {
+    var left: std.ArrayList(u32) = .empty;
+    for (x) |n| if (!hasNumber(y, n)) try left.append(a, n);
+    return left.items;
+}
+
+/// The lines `list` holds of the file at `path`, if it holds any.
+fn linesIn(list: []const Lines, path: []const u8) ?[]const u32 {
+    for (list) |lines| if (eql(lines.path, path)) return lines.numbers;
+    return null;
+}
+
+/// `list` holds `numbers` of the file at `path`; both live as long as the list, in `a`.
+fn setLines(a: Allocator, list: *std.ArrayList(Lines), path: []const u8, numbers: []const u32) !void {
+    const kept = try a.dupe(u32, numbers);
     for (list.items) |*lines| if (eql(lines.path, path)) {
-        lines.count = count;
+        lines.numbers = kept;
         return;
     };
-    try list.append(a, .{ .path = path, .count = count });
+    try list.append(a, .{ .path = path, .numbers = kept });
 }
 
 /// `list` holds nothing of the file at `path`.

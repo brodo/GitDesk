@@ -68,6 +68,7 @@ const drawn = [_]struct { M.Effect, u8 }{
     .{ .@"Git.Fetch", 1 },
     .{ .@"Git.Pull", 1 },
     .{ .@"Git.Push", 2 },
+    .{ .@"Git.SetLocalConfig", 1 },
 };
 
 /// The files a sequence writes, and the names it gives branches and tags.
@@ -218,6 +219,10 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
                 view.status.worktrees[s.a % view.status.worktrees.len].path,
         },
         .@"Git.SetRemote" => .{ .remoteUrl = view.url },
+        // The repository's own identity, or none, which leaves it none at all.
+        .@"Git.SetLocalConfig" => .{
+            .identity = if (s.a % 3 == 0) null else .{ .name = "Ada at work", .email = "ada@work.example.com" },
+        },
         .@"Git.Fetch", .@"Git.Pull" => .{ .branch = view.status.branch },
         .@"Git.Push" => .{ .branch = view.status.branch, .kind = @as(t.PushKind, @fromBackingInt(@intCast(s.a % 3))) },
         .@"Git.ResetHard",
@@ -373,14 +378,6 @@ const Named = struct {
 /// The differences the fake keeps from git, each with why. One ends its sequence.
 const named = [_]Named{
     .{
-        .why = "a commit with nothing staged: the fake makes one, git refuses",
-        .holds = struct {
-            fn holds(p: *const Parted) bool {
-                return p.step.effect == .@"Git.Commit" and p.fake.ended == .result and p.real.ended == .failed;
-            }
-        }.holds,
-    },
-    .{
         .why = "a command stops at a conflict by the seed in the fake, and by what the files hold in git",
         .holds = struct {
             fn holds(p: *const Parted) bool {
@@ -402,6 +399,14 @@ const named = [_]Named{
                     .@"Git.CheckoutDetached", .@"Git.Switch" => p.fake.ended == .result and p.real.ended == .result,
                     else => false,
                 };
+            }
+        }.holds,
+    },
+    .{
+        .why = "a comparison of two branches: the fake keeps one history, and draws what the other branch has",
+        .holds = struct {
+            fn holds(p: *const Parted) bool {
+                return p.step.effect == .@"Git.Compare";
             }
         }.holds,
     },
@@ -448,9 +453,14 @@ const Pair = struct {
             .real_url = undefined,
         };
         errdefer pair.world.deinit();
-        _ = try pair.world.addRepository(pair.fake_path);
+        // Each repository has an identity of its own, and git's global config has none. git
+        // takes one only from its config, as the fake does: it would guess one from the system.
+        pair.world.identity = null;
+        const repo = try pair.world.addRepository(pair.fake_path);
+        repo.local_identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" };
         const name = try a.print("seq-{d}", .{number});
         pair.real_path = try s.init(name);
+        _ = try s.git(name, &.{ "config", "user.useConfigOnly", "true" });
         _ = try s.git(name, &.{ "commit", "--quiet", "--allow-empty", "-m", "Initial commit" });
         const remote = try a.print("seq-{d}.git", .{number});
         _ = try s.git("", &.{ "init", "--quiet", "--bare", remote });
