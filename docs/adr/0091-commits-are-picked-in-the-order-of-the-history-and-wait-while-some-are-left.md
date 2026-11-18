@@ -48,4 +48,4 @@ commit that stopped at a conflict is committed by hand, git removes `CHERRY_PICK
   has commits left, and the conflicts dialog and the banner offer continuing and giving up.
 - The fake git (`test/gitdesk_world.zig`) picks oldest first, and keeps a pick or a revert of
   several commits waiting while commits are left
-  ([ADR 0106](0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
+  ([ADR 0159](0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).

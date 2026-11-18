@@ -99,18 +99,15 @@ below them.
   tells the user what to do about one, or that trying again won't help until it ends. A case
   needs an error of the machine and its wording
   ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
-- [ ] **The fake git keeps one history** (decided, built in part). It is held
+- [ ] **The fake git is held against git** (decided, built in part). It is held
   against git by random sequences (`test/fake_git_random_test.zig`), refuses what git refuses,
-  leaves what a failure did, and fails for causes that last; it is still to keep its history as
-  a graph, be in more states and be a folder: steps 5 to 8 of
-  [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md). A switch
-  over changes it would overwrite is not refused: in one history, no switch changes a file.
+  leaves what a failure did, fails for causes that last, and keeps git's graph; it is still to
+  share the commits of its worktrees, have any number of remotes and a remote that changes by
+  itself, be in more states and be a folder: steps 5 to 8 of
+  [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`). The random test names
-  what it finds: a command stops at a conflict by the seed, not by what the files hold; a
-  checkout of a branch or a commit keeps the one history; a comparison draws what the other
-  branch has; the diff of a change has lines of the fake's own. Beside them, a pull adds no
-  commit to the history; a repository has one remote; and every branch shares one history
-  ([ADR 0106](docs/adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
+  what it finds: a command stops at a conflict by the seed, not by what the files hold; the
+  diff of a change has lines of the fake's own. Beside them, a repository has one remote.
 - [ ] **A squash merge of a branch the current one has** commits what the index holds with no
   message, which git refuses (`Git.Merge`, `src/exec/integrate.zig`): `git merge --squash`
   writes no `SQUASH_MSG` when there is nothing to merge, and the executor commits whenever the

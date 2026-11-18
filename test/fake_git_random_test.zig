@@ -303,9 +303,20 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
 }
 
 fn describeCommit(w: *std.Io.Writer, a: Allocator, c: t.CommitInfo) !void {
-    try w.print("  {s}{s}{s}", .{ c.summary, if (c.merge) " (merge)" else "", if (c.pushed) " (pushed)" else "" });
+    const summary = try withoutUrl(a, c.summary);
+    try w.print("  {s}{s}{s}", .{ summary, if (c.merge) " (merge)" else "", if (c.pushed) " (pushed)" else "" });
     for (try sorted(a, c.tags)) |tag| try w.print(" [{s}]", .{tag});
     try w.writeByte('\n');
+}
+
+/// `summary` with the URL a pull's merge message names said as `<remote>`: each side's remote is
+/// somewhere else.
+fn withoutUrl(a: Allocator, summary: []const u8) ![]const u8 {
+    if (!std.mem.startsWith(u8, summary, "Merge branch '")) return summary;
+    const of = std.mem.find(u8, summary, "' of ") orelse return summary;
+    const start = of + "' of ".len;
+    const end = std.mem.find(u8, summary[start..], " into ") orelse summary.len - start;
+    return std.mem.concat(a, u8, &.{ summary[0..start], "<remote>", summary[start + end ..] });
 }
 
 /// The result of `effect` in words, as far as the fake models it.
@@ -388,25 +399,6 @@ const named = [_]Named{
                 };
                 const fake_waits = lineOf(p.fake.status, "operation");
                 return stops and !std.mem.eql(u8, fake_waits, lineOf(p.real.status, "operation"));
-            }
-        }.holds,
-    },
-    .{
-        .why = "a branch or a commit checked out: the fake keeps one history, whatever HEAD is",
-        .holds = struct {
-            fn holds(p: *const Parted) bool {
-                return switch (p.step.effect) {
-                    .@"Git.CheckoutDetached", .@"Git.Switch" => p.fake.ended == .result and p.real.ended == .result,
-                    else => false,
-                };
-            }
-        }.holds,
-    },
-    .{
-        .why = "a comparison of two branches: the fake keeps one history, and draws what the other branch has",
-        .holds = struct {
-            fn holds(p: *const Parted) bool {
-                return p.step.effect == .@"Git.Compare";
             }
         }.holds,
     },
@@ -596,6 +588,12 @@ fn printEnded(ended: Ended) void {
 test "the fake and git agree on random sequences of effects, but where a difference is named" {
     const s = try Sandbox.create();
     defer s.destroy();
+    // git's log shows the newest commits first, and of those written at one time, the one it
+    // reached first, as the fake's does: the commits of both sides are written at one time.
+    for ([_]*std.process.Environ.Map{ &s.executors.git.env, &s.harness_env }) |env| {
+        try env.put("GIT_AUTHOR_DATE", "1794920580 +0100");
+        try env.put("GIT_COMMITTER_DATE", "1794920580 +0100");
+    }
     const app = gitdesk_app.App.create(std.testing.allocator);
     defer app.destroy();
 

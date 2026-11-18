@@ -26,9 +26,7 @@ so the fake must read the status of a worktree and run every effect there.
 
 - **One history, one list of branches and one stash for all the worktrees of a repository,**
   with only the working tree, the index and HEAD apart. Every effect would split what it changes
-  between the two, a second model of git's refs as
-  [ADR 0106](0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)
-  refuses one for branches.
+  between the two.
 - **The status of a worktree read from its main one,** with its branch alone changed. A session
   that opens a worktree would see the main one's changes and conflicts.
 - **A change from outside that removes the worktree the app has open.** git refuses to remove the

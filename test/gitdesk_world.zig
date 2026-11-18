@@ -11,6 +11,12 @@
 //! payload, and decides nothing that follows: which step comes next is the
 //! app core's.
 //!
+//! It keeps git's graph (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
+//! a commit names its parents and holds a tree of files, each with a number for its content; a
+//! branch, a tag and a branch of a remote as the last fetch saw it name a commit; a remote is a
+//! repository elsewhere with branches of its own. What git shows of a history, how far a branch is
+//! ahead of its upstream and which commits a remote has are read from the graph.
+//!
 //! What the fake does at random comes from the seed the simulator starts the
 //! session with (`begin`): the state it starts in, and whether a command
 //! stops at a conflict, which it works out from the seed and what the command
@@ -29,18 +35,96 @@ const Rt = gitdesk_app.Rt;
 pub const S = uim.sim.Simulation(M);
 const eql = gitdesk_app.eql;
 
-const Commit = struct {
+/// Which content a file has, by a number: two files of one number hold the same content. The fake
+/// holds the text of a `.gitignore` alone (`World.texts`).
+const Blob = u32;
+
+/// A file a commit holds.
+const Entry = struct {
+    path: []const u8,
+    blob: Blob,
+};
+
+/// A file of a tree set to a content, or taken out where `blob` is null.
+const Edit = struct {
+    path: []const u8,
+    blob: ?Blob,
+};
+
+/// A commit, as git keeps it: it doesn't change once it is made, and git keeps it after every
+/// branch left it, so its history is read by its sha.
+pub const Commit = struct {
     sha: []const u8,
+    /// Its place among the commits of the world, in the order they were made.
+    id: u32 = 0,
+    /// The places of its parents.
+    parent_ids: []const u32 = &.{},
     summary: []const u8,
-    pushed: bool,
-    tags: std.ArrayList([]const u8) = .empty,
-    /// The changes it committed, which undoing it brings back.
-    files: []const t.Change = &.{},
     /// The message after the summary.
     description: []const u8 = "",
-    /// It has two parents: a rebase that writes it again would leave it out.
-    merge: bool = false,
     author: t.Author = author,
+    /// When it was written, which a rewrite makes later than its author wrote it. git's log shows
+    /// the newest first, and of those of one time, the one it reached first.
+    time: i64 = author.time,
+    /// The commits it was made on, the one it continues first; none for a first commit.
+    parents: []const []const u8 = &.{},
+    /// The files it holds, by path.
+    tree: []const Entry = &.{},
+    /// What it changed against its first parent, by path: what undoing it sets back, and what
+    /// picking it brings.
+    files: []const t.Change = &.{},
+
+    fn merge(c: *const Commit) bool {
+        return c.parents.len > 1;
+    }
+};
+
+/// A name of a commit: a branch, a tag, or a branch of a remote as the last fetch saw it.
+const Ref = struct {
+    name: []const u8,
+    sha: []const u8,
+};
+
+/// The upstream of a branch: the branch `merge` of the remote `remote`.
+const Upstream = struct {
+    branch: []const u8,
+    remote: []const u8,
+    merge: []const u8,
+};
+
+/// A remote as the config of a repository names it, with what the last fetch saw of its branches.
+const Link = struct {
+    name: []const u8,
+    url: []const u8,
+    /// Its branches as the last fetch or push saw them: `refs/remotes/<name>/*`.
+    tracking: std.ArrayList(Ref) = .empty,
+    /// The branch `refs/remotes/<name>/HEAD` names, which a clone and a fetch set: the default
+    /// branch.
+    head: ?[]const u8 = null,
+};
+
+/// A repository elsewhere, at a URL, that repositories fetch from and push to.
+pub const Remote = struct {
+    url: []const u8,
+    branches: std.ArrayList(Ref) = .empty,
+    tags: std.ArrayList(Ref) = .empty,
+    /// Its HEAD: the branch a clone checks out.
+    head: []const u8 = "main",
+    /// A hook of it declines the deletion of a branch one time in three, by the seed.
+    declines: bool = false,
+};
+
+/// What git keeps of a repository in its folder `.git` but HEAD, the index and what waits: its
+/// branches, tags, stashes and remotes.
+const GitDir = struct {
+    /// In the order they were made.
+    branches: std.ArrayList(Ref) = .empty,
+    tags: std.ArrayList(Ref) = .empty,
+    /// The stashes, the newest last: git keeps them one above the other, and a pop or a drop
+    /// takes the newest.
+    stashes: std.ArrayList(Stash) = .empty,
+    remotes: std.ArrayList(Link) = .empty,
+    upstreams: std.ArrayList(Upstream) = .empty,
 };
 
 /// Which lines of a file changed, by number, in ascending order.
@@ -53,10 +137,9 @@ const Lines = struct {
 const Stash = struct {
     /// As git lists them: the tracked files by path, then the untracked ones by path.
     files: std.ArrayList(t.Change) = .empty,
-    /// The files in which the last commit differs from the one the stash was made on: those the
-    /// commits made since changed, and those of the commits dropped since. A pop merges the
-    /// stash's changes of them with these.
-    since: std.ArrayList([]const u8) = .empty,
+    /// The commit it was made on. A pop merges the stash's changes of the files the last commit
+    /// changed since with those.
+    base: []const u8,
     /// What `.gitignore` held, where the stash holds a change of it.
     ignored: []const u8 = "",
     /// The new files the index held: a pop adds them to it again.
@@ -78,20 +161,13 @@ const other_author: t.Author = .{
 pub const Repo = struct {
     /// Where it is on disk: this identifies it.
     path: []const u8,
-    remote: bool,
+    /// Its branches, tags, stashes and remotes. A linked worktree has a copy of its main one's
+    /// (docs/adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md).
+    git: *GitDir,
+    /// The branch HEAD names, which may have no commit yet; `detached` while HEAD names a commit.
     branch: []const u8 = "main",
-    default: []const u8 = "main",
-    branches: std.ArrayList([]const u8) = .empty,
-    /// The branches with an upstream on the remote, which the remote has.
-    published: std.ArrayList([]const u8) = .empty,
-    /// The branches the remote has: those published, and those it keeps of a branch deleted or
-    /// renamed here.
-    remote_branches: std.ArrayList([]const u8) = .empty,
-    ahead: u32 = 0,
-    behind: u32 = 0,
-    /// Commits on the remote that a fetch has not seen yet.
-    remote_ahead: u32 = 0,
-    unpushed_tags: u32 = 0,
+    /// The commit HEAD names while it names no branch.
+    detached_at: []const u8 = "",
     changes: std.ArrayList(t.Change) = .empty,
     /// The changed paths in the index.
     staged: std.ArrayList([]const u8) = .empty,
@@ -102,9 +178,6 @@ pub const Repo = struct {
     edited: std.ArrayList(Lines) = .empty,
     /// Which changed lines of a file patches added to the index, of a file not in `staged`.
     partly: std.ArrayList(Lines) = .empty,
-    /// The stashes, the newest last: git keeps them one above the other, and a pop or a drop
-    /// takes the newest.
-    stashes: std.ArrayList(Stash) = .empty,
     /// The merge, rebase, cherry-pick or revert that waits, as git keeps it. Conflicted files
     /// without one are those a command left that is over, which the status names.
     operation: ?t.Operation = null,
@@ -118,34 +191,23 @@ pub const Repo = struct {
     /// How many commits the rebase or cherry-pick in progress still has to apply: continuing it
     /// stops at each.
     pending: u32 = 0,
-    /// The merge in progress is that of a pull: once it is over, nothing of the remote is missing.
+    /// The merge in progress is that of a pull.
     pulling: bool = false,
     /// The merge in progress is a squash merge, which makes a commit of one parent.
     squashing: bool = false,
-    /// The name of the remote, while it has one.
-    remote_name: []const u8 = "origin",
-    /// The URL of the remote, while it has one.
-    url: []const u8 = "https://example.com/ada/demo.git",
-    /// What `.gitignore` at the top of its working tree holds, and what that of the last commit
-    /// holds where it has one.
+    /// The commit the merge in progress brings, which its commit has as its second parent.
+    merge_head: ?[]const u8 = null,
+    /// What `.gitignore` at the top of its working tree holds.
     ignored: []const u8 = "",
-    head_ignored: []const u8 = "",
     /// The files git doesn't track that `.gitignore` leaves out: no changes while it does.
     hidden: std.ArrayList(t.Change) = .empty,
     /// The name and email of its own git config, which its commits have; null for git's global one.
     local_identity: ?t.Identity = null,
-    /// Newest first.
-    commits: std.ArrayList(Commit) = .empty,
-    /// The commits as they were before a command dropped or wrote again some of them, the latest
-    /// last: git keeps a commit that left the branch, and reads its history by its sha.
-    former: std.ArrayList([]const Commit) = .empty,
     /// The linked worktrees, by their paths: of a main worktree, each a repository of the world
     /// whose `main` is this one; empty for a linked one.
     worktrees: std.ArrayList([]const u8) = .empty,
     /// The main worktree a linked one belongs to; null for a main one. A linked worktree has a
-    /// working tree, an index, a HEAD and what waits of its own, and starts with copies of the
-    /// main one's branches and commits, which it keeps apart from then on
-    /// (docs/adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md).
+    /// working tree, an index, a HEAD and what waits of its own.
     main: ?*Repo = null,
     /// The version of the first status read of it since an effect last changed it, null until
     /// one is read. A core whose status is older has not seen the change: the read failed, or
@@ -167,13 +229,7 @@ const files = [_][]const u8{ "app.js", "notes.txt", "README.md", "src/main.zig" 
 
 /// The files the first commit of the ordinary state's repositories adds: all of `files` but
 /// `notes.txt`, which is new.
-const committed_at_start = [_]t.Change{
-    .{ .path = "app.js", .kind = .new },
-    .{ .path = "README.md", .kind = .new },
-    .{ .path = "src/main.zig", .kind = .new },
-};
-/// Those of a repository that starts with a `.gitignore`.
-const committed_ignoring = committed_at_start ++ [_]t.Change{.{ .path = ".gitignore", .kind = .new }};
+const committed_at_start = [_][]const u8{ "app.js", "README.md", "src/main.zig" };
 
 /// Where a user could make or find a repository: one the world holds, a new one, and none.
 const folders = [_][]const u8{ "/r/gitdesk-ux-test", "/work/new", "" };
@@ -186,6 +242,10 @@ const detached = "HEAD";
 
 /// A repository GitDesk knows whose folder is gone.
 const gone = "/r/gone";
+
+/// The URL of the remote of the ordinary state's first repository, which a remote set from
+/// outside has too.
+const demo_url = "https://example.com/ada/demo.git";
 
 /// The file a command that stops at a conflict leaves conflicted, but for a stash pop, which
 /// leaves those of the stash conflicted that it merges with other changes.
@@ -225,6 +285,22 @@ const Away = enum {
     not_repository,
 };
 
+/// A commit about to be made: on `parents`, with `tree`.
+const Made = struct {
+    parents: []const []const u8 = &.{},
+    tree: []const Entry,
+    summary: []const u8,
+    description: []const u8 = "",
+    author: t.Author,
+};
+
+/// One commit of a history written again: `commit`, with the changes of `also`, oldest first,
+/// taken into it.
+const Rewrite = struct {
+    commit: *const Commit,
+    also: []const *const Commit = &.{},
+};
+
 /// The fake git, with the app core it is checked against.
 pub const World = struct {
     /// Holds the repositories; freed with the world.
@@ -234,6 +310,15 @@ pub const World = struct {
     seed: u64 = 0,
     /// The repositories on disk.
     repos: std.ArrayList(*Repo) = .empty,
+    /// Every commit made, by its sha, and in the order they were made.
+    commits: std.StringHashMapUnmanaged(*Commit) = .empty,
+    made: std.ArrayList(*Commit) = .empty,
+    /// The repositories elsewhere, by their URLs.
+    remotes: std.ArrayList(*Remote) = .empty,
+    /// What the `.gitignore` of a content holds.
+    texts: std.AutoHashMapUnmanaged(Blob, []const u8) = .empty,
+    /// The number of the next content a file is given.
+    next_blob: Blob = 1,
     /// The folders a clone, a new repository or a worktree that failed left.
     leftovers: std.ArrayList(LeftFolder) = .empty,
     /// The working trees whose last status read failed: the core can't tell them from one whose
@@ -282,7 +367,7 @@ pub const World = struct {
     pub fn init(gpa: Allocator, app: *App) !World {
         var world: World = .{ .arena = .init(gpa), .app = app, .now = author.time * std.time.ms_per_s };
         errdefer world.arena.deinit();
-        _ = try world.ordinary();
+        _ = try world.ordinary(false);
         return world;
     }
 
@@ -294,68 +379,100 @@ pub const World = struct {
         _ = arena.reset(.free_all);
         // The commits of the state it starts in were made when Ada wrote hers.
         world.* = .{ .arena = arena, .app = app, .seed = seed, .now = author.time * std.time.ms_per_s };
-        const first = try world.ordinary();
         // One session in three starts in the ordinary state.
         var prng: std.Random.DefaultPrng = .init(seed);
-        if (prng.random().uintLessThan(u8, 3) != 0) try world.vary(first, prng.random());
+        const r = prng.random();
+        const varied = r.uintLessThan(u8, 3) != 0;
+        // A repository that ignores files has its `.gitignore` from its first commit on.
+        const ignoring = varied and one(r, 3);
+        const first = try world.ordinary(ignoring);
+        if (varied) try world.vary(first, r);
     }
 
-    /// Builds the ordinary state, and returns its first repository.
-    fn ordinary(world: *World) !*Repo {
-        const first = try world.add("/r/gitdesk-ux-test", true);
-        first.commits.items[0].files = &committed_at_start;
-        try first.branches.append(world.w(), "feature-x");
-        try first.published.append(world.w(), "feature-x");
-        try first.remote_branches.append(world.w(), "feature-x");
-        try first.changes.append(world.w(), .{ .path = "app.js", .kind = .modified });
-        try first.changes.append(world.w(), .{ .path = "notes.txt", .kind = .new });
+    /// Builds the ordinary state, and returns its first repository: on `main`, which its remote
+    /// has, with `feature-x` a commit ahead of it, published too.
+    fn ordinary(world: *World, ignoring: bool) !*Repo {
+        const a = world.w();
+        var start: std.ArrayList(Entry) = .empty;
+        for (committed_at_start) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
+        if (ignoring) try start.append(a, .{ .path = ".gitignore", .blob = try world.text("*.log\n") });
+        std.mem.sort(Entry, start.items, {}, entryByPath);
+        const first = try world.add("/r/gitdesk-ux-test", start.items);
+        if (ignoring) first.ignored = "*.log\n";
         for (0..70) |n| {
-            const summary = try world.w().print("Commit {d}", .{n + 1});
+            const summary = try a.print("Commit {d}", .{n + 1});
             // Each changed one of the files the first commit added.
-            try first.commits.insert(world.w(), 0, .{
-                .sha = try world.sha(),
-                .summary = summary,
-                .pushed = true,
-                .files = try world.w().dupe(t.Change, &.{.{
-                    .path = committed_at_start[n % committed_at_start.len].path,
-                    .kind = .modified,
-                }}),
-                .author = if (n % 3 == 1) other_author else author,
-            });
+            const path = committed_at_start[n % committed_at_start.len];
+            const made = try world.commitOn(first, summary, &.{path}, if (n % 3 == 1) other_author else author);
+            // A release a few commits back.
+            if (n == 66) try setRef(a, &first.git.tags, "v1.0", made.sha);
         }
+        const tip = tipOf(first).?;
+        try setRef(a, &first.git.branches, "feature-x", tip);
+        first.branch = "feature-x";
+        _ = try world.commitOn(first, "Commit 1 of feature-x", &.{"README.md"}, other_author);
+        first.branch = "main";
+        try first.changes.append(a, .{ .path = "app.js", .kind = .modified });
+        try first.changes.append(a, .{ .path = "notes.txt", .kind = .new });
+        const origin = try world.makeRemote(demo_url);
+        origin.declines = true;
+        for ([_][]const u8{ "main", "feature-x" }) |branch| try world.published(first, "origin", demo_url, branch);
+        try origin.tags.appendSlice(a, first.git.tags.items);
         // It was last fetched when Grace wrote her commits.
         first.fetched = other_author.time;
-        const other = try world.add("/work/other", true);
-        other.commits.items[0].files = &committed_at_start;
-        try world.known.appendSlice(world.w(), &.{ first.path, other.path });
+        const other = try world.add("/work/other", start.items[0..committed_at_start.len]);
+        try world.published(other, "origin", "https://example.com/ada/other.git", "main");
+        try world.known.appendSlice(a, &.{ first.path, other.path });
         world.current = first.path;
         // Two linked worktrees, each at the newest commit without a branch.
         for ([_][]const u8{ "/r/wt-1", "/r/wt-2" }) |path| _ = try world.addWorktree(first, path, detached);
         return first;
     }
 
+    /// `repo` has the remote `name` at `url`, whose branch `branch` is that of `repo`, and is its
+    /// upstream, as after a clone or a push that published it.
+    fn published(world: *World, repo: *Repo, name: []const u8, url: []const u8, branch: []const u8) !void {
+        const a = world.w();
+        const link = try world.linkFor(repo, name, url);
+        const remote = try world.remoteOrNew(link.url);
+        const sha = refIn(repo.git.branches.items, branch).?;
+        try setRef(a, &remote.branches, branch, sha);
+        try setRef(a, &link.tracking, branch, sha);
+        if (link.head == null) link.head = remote.head;
+        try world.setUpstream(repo, branch, name, branch);
+    }
+
+    /// The remote `name` of `repo`, which it has at `url` where it had none of that name.
+    fn linkFor(world: *World, repo: *Repo, name: []const u8, url: []const u8) !*Link {
+        if (linkNamed(repo.git, name)) |link| return link;
+        try repo.git.remotes.append(world.w(), .{ .name = try world.keep(name), .url = try world.keep(url) });
+        return &repo.git.remotes.items[repo.git.remotes.items.len - 1];
+    }
+
     /// A linked worktree of `main` at `path`, with `branch` checked out, or the newest commit of
-    /// `main` without one for `detached`.
+    /// `main` without one for `detached`. It has copies of the main one's branches, tags and
+    /// remotes, and no stash.
     fn addWorktree(world: *World, main: *Repo, path: []const u8, branch: []const u8) !*Repo {
         const a = world.w();
+        const git = try a.create(GitDir);
+        git.* = .{};
+        try git.branches.appendSlice(a, main.git.branches.items);
+        try git.tags.appendSlice(a, main.git.tags.items);
+        try git.upstreams.appendSlice(a, main.git.upstreams.items);
+        for (main.git.remotes.items) |link| {
+            var copy = link;
+            copy.tracking = .empty;
+            try copy.tracking.appendSlice(a, link.tracking.items);
+            try git.remotes.append(a, copy);
+        }
         const linked = try a.create(Repo);
         linked.* = .{
             .path = try world.keep(path),
-            .remote = main.remote,
+            .git = git,
             .branch = try world.keep(branch),
-            .default = main.default,
-            .remote_name = main.remote_name,
+            .detached_at = if (eql(branch, detached)) tipOf(main) orelse "" else "",
             .main = main,
         };
-        try linked.branches.appendSlice(a, main.branches.items);
-        try linked.published.appendSlice(a, main.published.items);
-        try linked.remote_branches.appendSlice(a, main.remote_branches.items);
-        for (main.commits.items) |c| {
-            var copy = c;
-            copy.tags = .empty;
-            try copy.tags.appendSlice(a, c.tags.items);
-            try linked.commits.append(a, copy);
-        }
         try main.worktrees.append(a, linked.path);
         try world.repos.append(a, linked);
         return linked;
@@ -407,52 +524,75 @@ pub const World = struct {
         }
 
         if (one(r, 5)) {
-            repo.remote = false;
-            repo.published.clearRetainingCapacity();
-            repo.remote_branches.clearRetainingCapacity();
-            for (repo.commits.items) |*c| c.pushed = false;
+            repo.git.remotes.clearRetainingCapacity();
+            repo.git.upstreams.clearRetainingCapacity();
         }
         switch (r.uintLessThan(u8, 6)) {
             0, 1 => repo.branch = "feature-x",
             2 => {
-                try repo.branches.append(a, "topic");
+                try setRef(a, &repo.git.branches, "topic", tipOf(repo).?);
                 repo.branch = "topic";
             },
-            3 => repo.branch = detached,
+            3 => {
+                repo.detached_at = tipOf(repo).?;
+                repo.branch = detached;
+            },
             else => {},
         }
-        if (one(r, 2)) try repo.branches.append(a, outside_branch);
+        if (one(r, 2)) try setRef(a, &repo.git.branches, outside_branch, tipOf(repo).?);
         for (0..r.uintLessThan(u8, 4)) |n| {
             const summary = try a.print("Local commit {d}", .{n + 1});
-            try world.record(repo, summary, &.{.{ .path = "src/main.zig", .kind = .modified }});
+            _ = try world.commitOn(repo, summary, &.{"src/main.zig"}, world.madeBy(repo));
         }
-        if (repo.remote) switch (r.uintLessThan(u8, 4)) {
-            0, 1 => repo.behind = 2,
-            2 => repo.remote_ahead = 1,
+        // The remote's branch has commits the branch lacks, which a fetch saw, or one it didn't.
+        if (world.upstreamRemote(repo)) |remote| switch (r.uintLessThan(u8, 4)) {
+            0, 1 => {
+                for (0..2) |n| try world.pushedElsewhere(remote, try a.print("Remote commit {d}", .{n + 1}), r);
+                try world.fetchFrom(repo, world.remoteOf(repo.git, repo.branch).?);
+            },
+            2 => try world.pushedElsewhere(remote, "Remote commit", r),
             else => {},
         };
-        // Releases: tags on some of the newest commits.
+        // Releases: tags on some of the newest commits, which the remote has, but the newest now and
+        // then.
         if (!one(r, 3)) {
-            for (repo.commits.items[0..8], 0..) |*c, n| {
-                if (one(r, 2)) try c.tags.append(a, try a.print("v1.{d}", .{8 - n}));
+            const newest = try world.walk(a, &.{tipOf(repo).?}, 0, 8);
+            for (newest, 0..) |c, n| {
+                if (one(r, 2)) try setRef(a, &repo.git.tags, try a.print("v1.{d}", .{8 - n}), c.sha);
             }
-            if (repo.remote and one(r, 2)) repo.unpushed_tags = 1;
+            if (world.remoteOf(repo.git, repo.branch)) |link| if (world.remoteAt(link.url)) |remote| {
+                const tips = try refShas(a, remote.branches.items);
+                const there = try world.reach(a, tips);
+                for (repo.git.tags.items) |tag| {
+                    if (world.holds(there, tag.sha)) try setRef(a, &remote.tags, tag.name, tag.sha);
+                }
+                if (one(r, 2)) for (newest) |c| {
+                    const tag = tagOf(repo.git, c.sha) orelse continue;
+                    dropRef(&remote.tags, tag);
+                    break;
+                };
+            };
         }
         if (one(r, 2)) {
             // Now and then an older stash lies below it.
-            if (one(r, 3)) try putAway(a, repo, &.{.{ .path = "notes.txt", .kind = .modified }});
-            try putAway(a, repo, &.{.{ .path = "README.md", .kind = .modified }});
+            if (one(r, 3)) try world.putAway(repo, &.{.{ .path = "notes.txt", .kind = .modified }});
+            try world.putAway(repo, &.{.{ .path = "README.md", .kind = .modified }});
             // A commit since the stash changed the file the stash holds.
-            if (one(r, 2)) try world.record(repo, "Edit the README", &.{.{ .path = "README.md", .kind = .modified }});
+            if (one(r, 2)) _ = try world.commitOn(repo, "Edit the README", &.{"README.md"}, world.madeBy(repo));
         }
         if (one(r, 3)) while (repo.worktrees.items.len != 0) world.dropWorktree(repo, repo.worktrees.items[0]);
         switch (r.uintLessThan(u8, 6)) {
             0 => repo.changes.clearRetainingCapacity(),
-            1 => try stopSomewhere(a, repo, r),
+            1 => try world.stopSomewhere(repo, r),
             else => {},
         }
         // A remote that is not called `origin`.
-        if (repo.remote and one(r, 4)) repo.remote_name = "upstream";
+        if (one(r, 4)) if (linkNamed(repo.git, "origin")) |link| {
+            link.name = "upstream";
+            for (repo.git.upstreams.items) |*up| if (eql(up.remote, "origin")) {
+                up.remote = "upstream";
+            };
+        };
         // The repository was left with a linked worktree open, which may be gone since.
         switch (r.uintLessThan(u8, 6)) {
             0 => if (repo.worktrees.items.len != 0)
@@ -470,15 +610,36 @@ pub const World = struct {
             }
             world.settings.branchSwitchBehavior = @fromBackingInt(@intCast(r.uintLessThan(u8, 3)));
         }
-        // The repository's own name and email, and what it ignores.
+        // The repository's own name and email.
         if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
         // Now and then a cause that lasts is on from the start.
         if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
-        if (one(r, 3)) {
-            repo.ignored = "*.log\n";
-            repo.head_ignored = repo.ignored;
-            repo.commits.items[repo.commits.items.len - 1].files = &committed_ignoring;
-        }
+    }
+
+    /// Someone pushed a commit to the branch of `remote` that the upstream names: by Grace, of a
+    /// file drawn from `r`.
+    fn pushedElsewhere(world: *World, remote: UpstreamRemote, summary: []const u8, r: std.Random) !void {
+        const tip = refIn(remote.remote.branches.items, remote.branch) orelse return;
+        const path = files[r.uintLessThan(usize, files.len)];
+        const base = world.commitOf(tip).?;
+        const tree = try edited(world.w(), base.tree, &.{.{ .path = path, .blob = world.blob() }});
+        const made = try world.makeCommit(.{
+            .parents = &.{base.sha},
+            .tree = tree,
+            .summary = summary,
+            .author = world.at(other_author),
+        });
+        try setRef(world.w(), &remote.remote.branches, remote.branch, made.sha);
+    }
+
+    /// A remote and one of its branches.
+    const UpstreamRemote = struct { remote: *Remote, branch: []const u8 };
+
+    /// The remote of the upstream of the current branch of `repo`, and its branch there.
+    fn upstreamRemote(world: *World, repo: *Repo) ?UpstreamRemote {
+        const up = upstreamIn(repo.git, repo.branch) orelse return null;
+        const link = linkNamed(repo.git, up.remote) orelse return null;
+        return .{ .remote = world.remoteAt(link.url) orelse return null, .branch = up.merge };
     }
 
     /// How many causes that last there are, which `toggleCause` numbers.
@@ -511,16 +672,16 @@ pub const World = struct {
 
     /// `repo` stops at a conflict of a merge, rebase, cherry-pick or revert, or one a stash pop
     /// left, which keeps the stash.
-    fn stopSomewhere(a: Allocator, repo: *Repo, r: std.Random) !void {
+    fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
         const operations = [_]t.Operation{ .merge, .rebase, .cherryPick, .revert, .conflictsLeft };
         const operation = operations[r.uintLessThan(usize, operations.len)];
         const pending: u32 = switch (operation) {
             .rebase, .cherryPick => r.uintLessThan(u32, 2),
             else => 0,
         };
-        try stopAt(a, repo, operation, pending);
-        if (operation == .conflictsLeft and repo.stashes.items.len == 0)
-            try putAway(a, repo, &.{.{ .path = conflicted, .kind = .modified }});
+        try world.stopAt(repo, operation, pending);
+        if (operation == .conflictsLeft and repo.git.stashes.items.len == 0)
+            try world.putAway(repo, &.{.{ .path = conflicted, .kind = .modified }});
     }
 
     /// True one time in `n`.
@@ -537,27 +698,58 @@ pub const World = struct {
         return world.arena.allocator();
     }
 
-    fn sha(world: *World) ![]const u8 {
+    fn newSha(world: *World) ![]const u8 {
         defer world.next_sha += 1;
         return world.w().print("{x:0>7}", .{world.next_sha});
     }
 
-    /// `text`, for as long as the world lives.
-    fn keep(world: *World, text: []const u8) ![]const u8 {
-        return world.w().dupe(u8, text);
+    /// A content no file had.
+    fn blob(world: *World) Blob {
+        defer world.next_blob += 1;
+        return world.next_blob;
     }
 
-    fn add(world: *World, path: []const u8, remote: bool) !*Repo {
-        const repo = try world.w().create(Repo);
-        repo.* = .{ .path = try world.keep(path), .remote = remote };
-        try repo.branches.append(world.w(), "main");
-        if (remote) {
-            try repo.published.append(world.w(), "main");
-            try repo.remote_branches.append(world.w(), "main");
-        }
-        try repo.commits.append(world.w(), .{ .sha = try world.sha(), .summary = "Initial commit", .pushed = remote });
-        try world.repos.append(world.w(), repo);
+    /// The content of a `.gitignore` that holds `text`.
+    fn text(world: *World, ignored: []const u8) !Blob {
+        const made = world.blob();
+        try world.texts.put(world.w(), made, try world.keep(ignored));
+        return made;
+    }
+
+    /// `text`, for as long as the world lives.
+    fn keep(world: *World, kept: []const u8) ![]const u8 {
+        return world.w().dupe(u8, kept);
+    }
+
+    /// A repository at `path` on `main`, whose first commit holds `tree`, with no remote.
+    fn add(world: *World, path: []const u8, tree: []const Entry) !*Repo {
+        const a = world.w();
+        const git = try a.create(GitDir);
+        git.* = .{};
+        const repo = try a.create(Repo);
+        repo.* = .{ .path = try world.keep(path), .git = git };
+        const first = try world.makeCommit(.{ .tree = tree, .summary = "Initial commit", .author = world.at(author) });
+        try setRef(a, &git.branches, "main", first.sha);
+        try world.repos.append(a, repo);
         return repo;
+    }
+
+    /// The repository elsewhere at `url`, with nothing on it.
+    fn makeRemote(world: *World, url: []const u8) !*Remote {
+        const remote = try world.w().create(Remote);
+        remote.* = .{ .url = try world.keep(url) };
+        try world.remotes.append(world.w(), remote);
+        return remote;
+    }
+
+    fn remoteAt(world: *const World, url: []const u8) ?*Remote {
+        for (world.remotes.items) |remote| if (eql(remote.url, url)) return remote;
+        return null;
+    }
+
+    /// The repository elsewhere at `url`, which is made, with nothing on it, where there was none.
+    fn remoteOrNew(world: *World, url: []const u8) !*Remote {
+        return world.remoteAt(url) orelse world.makeRemote(url);
     }
 
     fn find(world: *World, path: []const u8) ?*Repo {
@@ -565,18 +757,51 @@ pub const World = struct {
         return null;
     }
 
-    /// A new repository at `path`, where there must be none yet.
-    fn addNew(world: *World, path: []const u8, remote: bool) !*Repo {
+    /// A new repository at `path`, where there must be none yet: a clone of `source`, or one with
+    /// a first commit.
+    fn addNew(world: *World, path: []const u8, source: ?[]const u8) !*Repo {
         if (path.len == 0) return world.fail("no folder is named", .{});
         if (world.find(path) != null) return world.fail("{s} already holds a repository", .{path});
         // A linked worktree's folder holds its files, and a `.git` file that names the repository.
         for (world.repos.items) |repo| if (has(repo.worktrees.items, path))
             return world.fail("fatal: destination path '{s}' already exists and is not an empty directory.", .{path});
         // A clone refuses a folder a command left files in; `git init` makes a repository of any.
-        if (remote and world.leftAt(path) == .half)
+        if (source != null and world.leftAt(path) == .half)
             return world.fail("fatal: destination path '{s}' already exists and is not an empty directory.", .{path});
         world.forgetLeftover(path);
-        return world.add(path, remote);
+        const url = source orelse return world.add(path, &.{});
+        return world.cloneOf(path, url);
+    }
+
+    /// A clone of the remote at `url` in `path`: it has the remote's branches as `origin`'s and
+    /// its tags, and the branch of the remote's HEAD checked out, with its upstream there. A URL
+    /// the world holds no remote at is one with a first commit.
+    fn cloneOf(world: *World, path: []const u8, url: []const u8) !*Repo {
+        const a = world.w();
+        const remote = world.remoteAt(url) orelse made: {
+            const remote = try world.makeRemote(url);
+            const first = try world.makeCommit(.{
+                .tree = &.{},
+                .summary = "Initial commit",
+                .author = world.at(author),
+            });
+            try setRef(a, &remote.branches, "main", first.sha);
+            break :made remote;
+        };
+        const git = try a.create(GitDir);
+        git.* = .{};
+        const repo = try a.create(Repo);
+        repo.* = .{ .path = try world.keep(path), .git = git, .branch = remote.head };
+        try git.tags.appendSlice(a, remote.tags.items);
+        const link = try world.linkFor(repo, "origin", url);
+        try link.tracking.appendSlice(a, remote.branches.items);
+        if (refIn(remote.branches.items, remote.head)) |tip| {
+            link.head = remote.head;
+            try setRef(a, &git.branches, remote.head, tip);
+            try world.setUpstream(repo, remote.head, "origin", remote.head);
+        }
+        try world.repos.append(a, repo);
+        return repo;
     }
 
     fn fail(world: *World, comptime fmt: []const u8, args: anytype) Failed {
@@ -591,14 +816,13 @@ pub const World = struct {
     }
 
     /// A number for the command `effect` that names `named` in `repo`, by the
-    /// session's seed and how many commits the repository has: what such a
-    /// command does at random it does again until the history changes, in
-    /// whatever order the effects of a session end.
+    /// session's seed and the commit HEAD names: what such a command does at random it does again
+    /// until the history changes, in whatever order the effects of a session end.
     fn chance(world: *const World, repo: *const Repo, effect: M.Effect, named: []const u8) u64 {
         var hasher: std.hash.Wyhash = .init(world.seed);
         hasher.update(@tagName(effect));
         hasher.update(named);
-        hasher.update(std.mem.asBytes(&@as(u64, repo.commits.items.len)));
+        hasher.update(tipOf(repo) orelse "");
         return hasher.final();
     }
 
@@ -610,44 +834,72 @@ pub const World = struct {
     /// A command stopped at a conflict: `repo` is in the middle of
     /// `operation`, which has `pending` more commits to apply. For
     /// `conflictsLeft` the command is over, and git keeps nothing of it.
-    fn stopAt(a: Allocator, repo: *Repo, operation: t.Operation, pending: u32) !void {
+    fn stopAt(world: *World, repo: *Repo, operation: t.Operation, pending: u32) !void {
+        const a = world.w();
         repo.operation = if (operation == .conflictsLeft) null else operation;
         repo.pending = pending;
         repo.squashing = false;
+        repo.merge_head = null;
         repo.conflicts.clearRetainingCapacity();
         repo.resolved.clearRetainingCapacity();
         repo.applied.clearRetainingCapacity();
         try repo.conflicts.append(a, conflicted);
         if (!changed(repo, conflicted)) {
-            try repo.changes.append(a, .{ .path = conflicted, .kind = written(repo, conflicted) });
+            try repo.changes.append(a, .{ .path = conflicted, .kind = world.written(repo, conflicted) });
             try repo.applied.append(a, conflicted);
         }
     }
 
     /// Does a pop of `stash` stop at a conflict in `file` of it? One time in three where the
-    /// index or the commits since the stash changed the file too, if git tracks it.
-    fn popConflicts(world: *const World, repo: *const Repo, stash: *const Stash, file: t.Change) bool {
+    /// index or the commits since the stash, which changed `since`, changed the file too, if git
+    /// tracks it.
+    fn popConflicts(world: *const World, repo: *const Repo, since: []const t.Change, file: t.Change) bool {
         if (file.kind == .new) return false;
-        if (!has(repo.staged.items, file.path) and !has(stash.since.items, file.path)) return false;
+        if (!has(repo.staged.items, file.path) and !hasChange(since, file.path)) return false;
         return world.conflicts(repo, .@"Git.StashPop", file.path);
     }
 
     /// The command that runs stops at a conflict, as `stopAt` leaves it, and fails.
     fn stop(world: *World, repo: *Repo, operation: t.Operation, pending: u32) Error {
-        stopAt(world.w(), repo, operation, pending) catch |e| return e;
+        world.stopAt(repo, operation, pending) catch |e| return e;
         return world.fail("CONFLICT (content): Merge conflict in {s}", .{conflicted});
     }
 
     /// The current branch of `repo` is rebased onto `branch`, which may stop at a conflict, and
-    /// once more at its next commit. Changes git tracks make it refuse, untracked files don't.
-    fn rebaseOnto(world: *World, repo: *Repo, effect: M.Effect, branch: []const u8) Error!void {
+    /// once more at its next commit. Changes git tracks make it refuse, untracked files don't. The
+    /// commits the branch has that `branch` lacks are written again on top of it, oldest first,
+    /// but those whose changes it has; a branch that has none is set to `branch`.
+    fn rebaseOnto(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, branch: []const u8) Error!void {
         try world.noRebase(repo);
         try world.noTrackedChanges(repo, "rebase");
-        if (eql(branch, repo.branch)) return;
+        const onto = refIn(repo.git.branches.items, branch) orelse
+            return world.fail("there is no branch named {s}", .{branch});
+        const ours = tipOf(repo) orelse return world.fail("fatal: invalid upstream '{s}'", .{branch});
+        if (try world.isAncestor(a, onto, ours)) return;
+        if (try world.isAncestor(a, ours, onto)) return world.moveTo(a, repo, onto, "rebase");
         try world.identified(repo);
         const drawn = world.chance(repo, effect, branch);
         if (drawn % 3 == 0) return world.stop(repo, .rebase, @intCast(drawn / 3 % 2));
-        repo.ahead += 1;
+        const theirs = try world.reach(a, &.{onto});
+        const mine = try world.walk(a, &.{ours}, 0, std.math.maxInt(usize));
+        var parent = onto;
+        var i = mine.len;
+        while (i > 0) {
+            i -= 1;
+            const c = mine[i];
+            if (theirs.has(c) or c.merge()) continue;
+            const base = world.commitOf(parent).?;
+            const tree = try replayed(a, base.tree, &.{c});
+            if (sameTree(tree, base.tree)) continue;
+            parent = (try world.makeCommit(.{
+                .parents = &.{base.sha},
+                .tree = tree,
+                .summary = c.summary,
+                .description = c.description,
+                .author = c.author,
+            })).sha;
+        }
+        try world.moveTo(a, repo, parent, "rebase");
     }
 
     /// Fails while `repo` has changes of files git tracks, in the index or beyond it, as a rebase
@@ -658,13 +910,6 @@ pub const World = struct {
                 command,
             });
         };
-    }
-
-    /// The change that a merge of `named` brings, by the seed: what the commits of the branch
-    /// changed.
-    fn brought(world: *const World, repo: *const Repo, effect: M.Effect, named: []const u8) t.Change {
-        const path = files[world.chance(repo, effect, named) / 3 % files.len];
-        return .{ .path = path, .kind = if (inHead(repo, path)) .modified else .new };
     }
 
     /// Fails while a rebase of `repo` waits or a file is conflicted: git starts no other rebase
@@ -691,15 +936,15 @@ pub const World = struct {
     }
 
     /// Fails where a command that changes the files `paths` of `repo` would overwrite a change of
-    /// one: git refuses, and changes nothing.
-    fn untouched(world: *World, repo: *const Repo, paths: []const []const u8) Failed!void {
+    /// one: git refuses, and changes nothing. `command` is the word git says it with.
+    fn untouched(world: *World, repo: *const Repo, paths: []const []const u8, command: []const u8) Failed!void {
         for (paths) |path| if (changeOf(repo, path)) |change| {
-            const untracked = change.kind == .new and !inIndex(repo, path);
+            const untracked = change.kind == .new and !world.inIndex(repo, path);
             const which = if (untracked)
                 "The following untracked working tree files"
             else
                 "Your local changes to the following files";
-            return world.fail("error: {s} would be overwritten by merge:\n\t{s}\nAborting", .{ which, path });
+            return world.fail("error: {s} would be overwritten by {s}:\n\t{s}\nAborting", .{ which, command, path });
         };
     }
 
@@ -714,69 +959,61 @@ pub const World = struct {
         if (repo.conflicts.items.len != 0) return world.fail("{s} needs merge", .{repo.conflicts.items[0]});
     }
 
-    /// The commits of `repo` from the newest down to the one at `last` were written again:
-    /// each is a new commit that is not pushed, and the remote keeps the old ones.
-    fn rewritten(world: *World, repo: *Repo, last: usize) !void {
-        for (repo.commits.items[0 .. last + 1]) |*c| {
-            if (c.pushed) {
-                repo.behind += 1;
-                repo.ahead += 1;
-            }
-            c.pushed = false;
-            c.sha = try world.sha();
-        }
-    }
-
-    /// The place of the oldest of the commits `named`, which a reorder or a squash writes again
-    /// from: each must be a commit of the current branch, and no commit from it on a merge. When
-    /// the oldest is `kept`, the commit a reorder moves commits just after, it keeps its sha, and
-    /// only those after it are written again.
-    fn rewritable(world: *World, repo: *const Repo, named: []const []const u8, kept: ?[]const u8) Failed!usize {
+    /// The place in `chain`, the commits HEAD continues newest first, of the oldest of the commits
+    /// `named`, which a reorder or a squash writes again from: each must be a commit of it, and no
+    /// commit from it on a merge. When the oldest is `kept`, the commit a reorder moves commits
+    /// just after, it keeps its sha, and only those after it are written again.
+    fn rewritable(
+        world: *World,
+        chain: []const *const Commit,
+        named: []const []const u8,
+        kept: ?[]const u8,
+    ) Failed!usize {
         var oldest: usize = 0;
-        for (named) |one_named| oldest = @max(oldest, indexOfCommit(repo, one_named) orelse return world.fail(
+        for (named) |one_named| oldest = @max(oldest, placeIn(chain, one_named) orelse return world.fail(
             "{s} is not a commit of the current branch that can be written again",
             .{one_named},
         ));
-        const keeps = if (kept) |onto| eql(repo.commits.items[oldest].sha, onto) else false;
-        for (repo.commits.items[0 .. oldest + @intFromBool(!keeps)]) |c| if (c.merge)
+        const keeps = if (kept) |onto| eql(chain[oldest].sha, onto) else false;
+        for (chain[0 .. oldest + @intFromBool(!keeps)]) |c| if (c.merge())
             return world.fail("the commit {s} is a merge, and is not written again", .{c.sha});
         return oldest;
     }
 
-    /// The commits of `repo` were reordered or squashed from `before`, the history as it was,
-    /// which is kept. Counted from the oldest, those that keep their place and their parent keep
-    /// their sha, as git's rebase leaves them; the rest are written again.
-    fn writtenAgain(world: *World, repo: *Repo, before: []const Commit) !void {
-        try repo.former.append(world.w(), try world.w().dupe(Commit, before));
-        const now = repo.commits.items;
+    /// The history of `repo` that was `before`, newest first down to its first commit, is
+    /// written again as `after`, which ends at the same first commit. Counted from the oldest,
+    /// the commits that keep their place and their parent and take in nothing keep their sha, as
+    /// git's rebase leaves them; the rest are written again, each with its own changes, and the
+    /// branch names the newest.
+    fn rewriteHistory(
+        world: *World,
+        a: Allocator,
+        repo: *Repo,
+        before: []const *const Commit,
+        after: []const Rewrite,
+    ) !void {
         var kept: usize = 0;
-        while (kept < @min(now.len, before.len) and
-            eql(now[now.len - 1 - kept].sha, before[before.len - 1 - kept].sha)) kept += 1;
-        if (kept < now.len) try world.rewritten(repo, now.len - 1 - kept);
-    }
-
-    /// The `count` commits of its own of `branch`, newest first, which left the history of the
-    /// current branch of `repo` at its `fork`-th commit. git keeps them, so their history is read
-    /// as that of any commit.
-    fn branchCommits(world: *World, repo: *Repo, branch: []const u8, fork: usize, count: usize) ![]const Commit {
-        var hasher: std.hash.Wyhash = .init(world.seed);
-        hasher.update(branch);
-        hasher.update(repo.commits.items[fork].sha);
-        const base: u32 = 0xc000000 | @as(u32, @truncate(hasher.final() & 0xfffff0));
-        if (count == 0) return &.{};
-        const newest = try world.w().print("{x:0>7}", .{base + count - 1});
-        if (historyOf(repo, newest)) |known| return known[0..count];
-        const history = try world.w().alloc(Commit, count + repo.commits.items.len - fork);
-        for (history[0..count], 0..) |*c, i| c.* = .{
-            .sha = try world.w().print("{x:0>7}", .{base + count - 1 - i}),
-            .summary = try world.w().print("Commit {d} of {s}", .{ count - i, branch }),
-            .pushed = false,
-            .files = try world.w().dupe(t.Change, &.{world.brought(repo, .@"Git.Compare", branch)}),
-            .author = other_author,
-        };
-        @memcpy(history[count..], repo.commits.items[fork..]);
-        try repo.former.append(world.w(), history);
-        return history[0..count];
+        while (kept < @min(before.len, after.len) and after[after.len - 1 - kept].also.len == 0 and
+            before[before.len - 1 - kept] == after[after.len - 1 - kept].commit) kept += 1;
+        var parent: ?[]const u8 = if (kept != 0) before[before.len - kept].sha else null;
+        var i = after.len - kept;
+        while (i > 0) {
+            i -= 1;
+            const step = after[i];
+            const base: []const Entry = if (parent) |p| world.commitOf(p).?.tree else &.{};
+            const taken = try a.alloc(*const Commit, step.also.len + 1);
+            taken[0] = step.commit;
+            @memcpy(taken[1..], step.also);
+            const parents: []const []const u8 = if (parent) |p| try a.dupe([]const u8, &.{p}) else &.{};
+            parent = (try world.makeCommit(.{
+                .parents = parents,
+                .tree = try replayed(a, base, taken),
+                .summary = step.commit.summary,
+                .description = step.commit.description,
+                .author = step.commit.author,
+            })).sha;
+        }
+        if (parent) |tip| try world.setTip(repo, tip);
     }
 
     /// A fresh status snapshot of `repo`, in `a`.
@@ -788,33 +1025,89 @@ pub const World = struct {
         while (i < repo.edited.items.len) {
             if (changed(repo, repo.edited.items[i].path)) i += 1 else _ = repo.edited.orderedRemove(i);
         }
-        const first_page = repo.commits.items[0..@min(repo.commits.items.len, t.page_size)];
-        const commits = try a.alloc(t.CommitInfo, first_page.len);
-        for (commits, first_page) |*info, commit| info.* = try infoOf(a, commit);
-        const upstream = repo.remote and has(repo.published.items, repo.branch);
+        const tip = tipOf(repo);
+        const tips: []const []const u8 = if (tip) |s| try a.dupe([]const u8, &.{s}) else &.{};
+        const page = try world.walk(a, tips, 0, t.page_size);
+        const pushed = try world.reach(a, try world.trackingTips(a, repo.git));
+        const commits = try a.alloc(t.CommitInfo, page.len);
+        for (commits, page) |*info, commit| info.* = try infoOf(a, repo.git, commit, pushed.has(commit));
+        const on_branch = !eql(repo.branch, detached);
+        const link = world.remoteOf(repo.git, if (on_branch) repo.branch else null);
+        const mine = try world.reach(a, tips);
+        // Counted against the upstream of the branch: without one, there is none to count.
+        var ahead: u32 = 0;
+        var behind: u32 = 0;
+        if (tip != null and on_branch) if (trackingOf(repo.git, repo.branch)) |upstream| {
+            const theirs = try world.reach(a, &.{upstream});
+            ahead = countNotIn(mine, theirs);
+            behind = countNotIn(theirs, mine);
+        };
         return .{
             .version = world.version,
             .repository = repo.path,
             .branch = repo.branch,
-            .defaultBranch = repo.default,
-            .branches = try a.dupe([]const u8, repo.branches.items),
-            .published = try a.dupe([]const u8, repo.published.items),
-            .remote = repo.remote,
-            .remoteName = if (repo.remote) repo.remote_name else null,
-            // Counted against the upstream of the branch: without one, there is none to count.
-            .ahead = if (upstream) repo.ahead else 0,
-            .behind = if (upstream) repo.behind else 0,
-            .unpushedTags = repo.unpushed_tags,
+            .defaultBranch = try world.defaultOf(a, repo),
+            .branches = try branchNames(a, repo),
+            .published = try publishedOf(a, repo.git),
+            .remote = link != null,
+            .remoteName = if (link) |l| l.name else null,
+            .ahead = ahead,
+            .behind = behind,
+            .unpushedTags = world.unpushedTags(repo, link, mine),
             .lastFetched = repo.fetched,
             .changes = try a.dupe(t.Change, repo.changes.items),
-            .stash = repo.stashes.items.len != 0,
+            .stash = repo.git.stashes.items.len != 0,
             .stashFiles = if (newestStash(repo)) |s| try a.dupe(t.Change, s.files.items) else &.{},
             .operation = operationOf(repo),
             .conflicts = try a.dupe([]const u8, repo.conflicts.items),
             .commits = commits,
-            .totalCommits = @intCast(repo.commits.items.len),
+            .totalCommits = mine.count(),
             .worktrees = try world.worktreesOf(a, repo),
         };
+    }
+
+    /// The branches of `repo`, as the status names them: a branch HEAD names without a commit
+    /// first, then those git keeps.
+    fn branchNames(a: Allocator, repo: *const Repo) ![]const []const u8 {
+        var names: std.ArrayList([]const u8) = .empty;
+        if (!eql(repo.branch, detached) and refIn(repo.git.branches.items, repo.branch) == null)
+            try names.append(a, repo.branch);
+        for (repo.git.branches.items) |ref| try names.append(a, ref.name);
+        return names.items;
+    }
+
+    /// The branches whose upstream the last fetch saw on its remote.
+    fn publishedOf(a: Allocator, git: *const GitDir) ![]const []const u8 {
+        var names: std.ArrayList([]const u8) = .empty;
+        for (git.branches.items) |ref| if (trackingOf(git, ref.name) != null) try names.append(a, ref.name);
+        return names.items;
+    }
+
+    /// The default branch of `repo`: the one the HEAD of a remote names, `origin`'s first, which
+    /// a clone and a fetch keep; else `main` or `master` if there is one, else the current branch,
+    /// else the first there is.
+    fn defaultOf(world: *const World, a: Allocator, repo: *const Repo) ![]const u8 {
+        _ = world;
+        var found: ?[]const u8 = null;
+        for (repo.git.remotes.items) |link| if (link.head) |head| if (refIn(link.tracking.items, head) != null) {
+            if (found == null or eql(link.name, "origin")) found = head;
+        };
+        if (found) |head| return head;
+        const names = try branchNames(a, repo);
+        for ([_][]const u8{ "main", "master" }) |usual| if (has(names, usual)) return usual;
+        if (!eql(repo.branch, detached)) return repo.branch;
+        return if (names.len != 0) names[0] else "main";
+    }
+
+    /// How many tags of the commits HEAD has the remote `link` lacks, by name: a push of the
+    /// branch takes them along.
+    fn unpushedTags(world: *World, repo: *const Repo, link: ?*Link, mine: Reached) u32 {
+        const remote = world.remoteAt((link orelse return 0).url) orelse return 0;
+        var count: u32 = 0;
+        for (repo.git.tags.items) |tag| {
+            if (world.holds(mine, tag.sha) and refIn(remote.tags.items, tag.name) == null) count += 1;
+        }
+        return count;
     }
 
     /// The worktrees of the repository of `repo`, as `git worktree list` lists them: the main one,
@@ -831,77 +1124,430 @@ pub const World = struct {
         return .{
             .path = repo.path,
             .branch = if (eql(repo.branch, detached)) null else repo.branch,
-            .head = if (repo.commits.items.len != 0) repo.commits.items[0].sha else null,
+            .head = tipOf(repo),
             .main = repo.main == null,
         };
     }
 
-    fn infoOf(a: Allocator, commit: Commit) !t.CommitInfo {
+    fn infoOf(a: Allocator, git: *const GitDir, commit: *const Commit, pushed: bool) !t.CommitInfo {
+        var tags: std.ArrayList([]const u8) = .empty;
+        for (git.tags.items) |tag| if (eql(tag.sha, commit.sha)) try tags.append(a, tag.name);
+        std.mem.sort([]const u8, tags.items, {}, lessThan);
         return .{
             .sha = commit.sha,
             .summary = commit.summary,
-            .pushed = commit.pushed,
-            .tags = try a.dupe([]const u8, commit.tags.items),
+            .pushed = pushed,
+            .tags = tags.items,
             .author = commit.author,
             .description = if (commit.description.len != 0) commit.description else null,
-            .merge = commit.merge,
+            .merge = commit.merge(),
         };
     }
 
-    fn record(world: *World, repo: *Repo, summary: []const u8, committed: []const t.Change) !void {
+    // ---- the graph ----
+
+    fn commitOf(world: *const World, wanted: []const u8) ?*Commit {
+        return world.commits.get(wanted);
+    }
+
+    /// The commit HEAD of `repo` names, if it names one.
+    fn headCommit(world: *const World, repo: *const Repo) ?*Commit {
+        return world.commitOf(tipOf(repo) orelse return null);
+    }
+
+    /// The files the commit HEAD of `repo` names holds: none on a branch without a commit.
+    fn headTree(world: *const World, repo: *const Repo) []const Entry {
+        return (world.headCommit(repo) orelse return &.{}).tree;
+    }
+
+    /// HEAD of `repo` names `tip`: its branch is set to it, or, without one, HEAD itself.
+    fn setTip(world: *World, repo: *Repo, tip: []const u8) !void {
+        if (eql(repo.branch, detached)) {
+            repo.detached_at = tip;
+        } else try setRef(world.w(), &repo.git.branches, repo.branch, tip);
+    }
+
+    /// The commit made of `made`, now, which the world keeps.
+    fn makeCommit(world: *World, made: Made) !*Commit {
+        const a = world.w();
+        const parent_tree: []const Entry = if (made.parents.len != 0) world.commitOf(made.parents[0]).?.tree else &.{};
+        const commit = try a.create(Commit);
+        const parent_ids = try a.alloc(u32, made.parents.len);
+        for (parent_ids, made.parents) |*id, p| id.* = world.commitOf(p).?.id;
+        commit.* = .{
+            .sha = try world.newSha(),
+            .id = @intCast(world.made.items.len),
+            .parent_ids = parent_ids,
+            .summary = try world.keep(made.summary),
+            .description = try world.keep(made.description),
+            .author = made.author,
+            .time = world.seconds(),
+            .parents = try a.dupe([]const u8, made.parents),
+            .tree = try a.dupe(Entry, made.tree),
+            .files = try diffTrees(a, parent_tree, made.tree),
+        };
+        try world.commits.put(a, commit.sha, commit);
+        try world.made.append(a, commit);
+        return commit;
+    }
+
+    /// Who writes a commit of `repo` now: the identity of its config or git's, if there is one.
+    fn madeBy(world: *const World, repo: *Repo) t.Author {
         const who = mainOf(repo).local_identity orelse world.identity;
-        const made: Commit = .{
-            .sha = try world.sha(),
-            .summary = try world.w().dupe(u8, summary),
-            .pushed = false,
-            .files = try world.w().dupe(t.Change, committed),
-            .author = .{
-                .name = if (who) |identity| identity.name else author.name,
-                .email = if (who) |identity| identity.email else author.email,
-                .time = world.seconds(),
-                .offset = author.offset,
-            },
+        return .{
+            .name = if (who) |identity| identity.name else author.name,
+            .email = if (who) |identity| identity.email else author.email,
+            .time = world.seconds(),
+            .offset = author.offset,
         };
-        try repo.commits.insert(world.w(), 0, made);
-        repo.ahead += 1;
-        try sinceStash(world.w(), repo, committed);
-        if (hasChange(committed, ".gitignore")) repo.head_ignored = repo.ignored;
     }
 
-    /// A commit that changed `moved` was made or dropped: the last commit differs in them from the
-    /// one each stash was made on.
-    fn sinceStash(a: Allocator, repo: *Repo, moved: []const t.Change) !void {
-        for (repo.stashes.items) |*stash| for (moved) |file| {
-            if (!has(stash.since.items, file.path)) try stash.since.append(a, file.path);
+    /// `who`, writing now.
+    fn at(world: *const World, who: t.Author) t.Author {
+        var now = who;
+        now.time = world.seconds();
+        return now;
+    }
+
+    /// A commit of `repo` on HEAD, by `who`, that changes the files `paths`: each gets a new
+    /// content, and one HEAD lacks is new. HEAD names it.
+    fn commitOn(world: *World, repo: *Repo, summary: []const u8, paths: []const []const u8, who: t.Author) !*Commit {
+        const a = world.w();
+        const edits = try a.alloc(Edit, paths.len);
+        for (edits, paths) |*e, path| e.* = .{ .path = path, .blob = world.blob() };
+        const parents: []const []const u8 = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{};
+        const made = try world.makeCommit(.{
+            .parents = parents,
+            .tree = try edited(a, world.headTree(repo), edits),
+            .summary = summary,
+            .author = who,
+        });
+        try world.setTip(repo, made.sha);
+        return made;
+    }
+
+    /// What a commit of `repo` holds whose changes are `committed`: the last commit's files, with
+    /// each changed one taken out or given a new content.
+    fn committedTree(world: *World, a: Allocator, repo: *Repo, committed: []const t.Change) ![]const Entry {
+        const edits = try a.alloc(Edit, committed.len);
+        for (edits, committed) |*e, change| e.* = .{ .path = change.path, .blob = switch (change.kind) {
+            .deleted => null,
+            .new, .modified => if (eql(change.path, ".gitignore")) try world.text(repo.ignored) else world.blob(),
+        } };
+        return edited(a, world.headTree(repo), edits);
+    }
+
+    /// A commit of `repo` of the changes `committed`, on HEAD and on `merged` where it ends a merge,
+    /// which HEAD names.
+    fn record(
+        world: *World,
+        a: Allocator,
+        repo: *Repo,
+        summary: []const u8,
+        description: []const u8,
+        committed: []const t.Change,
+        merged_from: ?[]const u8,
+    ) !*Commit {
+        var parents: std.ArrayList([]const u8) = .empty;
+        if (tipOf(repo)) |tip| try parents.append(a, tip);
+        if (merged_from) |other| try parents.append(a, other);
+        const made = try world.makeCommit(.{
+            .parents = parents.items,
+            .tree = try world.committedTree(a, repo, committed),
+            .summary = summary,
+            .description = description,
+            .author = world.madeBy(repo),
+        });
+        try world.setTip(repo, made.sha);
+        return made;
+    }
+
+    /// The commits reachable from `tips`.
+    fn reach(world: *const World, a: Allocator, tips: []const []const u8) !Reached {
+        var seen: std.DynamicBitSetUnmanaged = try .initEmpty(a, world.made.items.len);
+        var stack: std.ArrayList(u32) = .empty;
+        for (tips) |tip| if (world.commitOf(tip)) |c| try stack.append(a, c.id);
+        while (stack.pop()) |next| {
+            if (seen.isSet(next)) continue;
+            seen.set(next);
+            for (world.made.items[next].parent_ids) |p| if (!seen.isSet(p)) try stack.append(a, p);
+        }
+        return .{ .bits = seen };
+    }
+
+    /// The commits reachable from some tips.
+    const Reached = struct {
+        bits: std.DynamicBitSetUnmanaged,
+
+        fn has(r: Reached, c: *const Commit) bool {
+            return c.id < r.bits.bit_length and r.bits.isSet(c.id);
+        }
+
+        fn count(r: Reached) u32 {
+            return @intCast(r.bits.count());
+        }
+    };
+
+    /// Whether `reached` holds the commit `wanted`.
+    fn holds(world: *const World, reached: Reached, wanted: []const u8) bool {
+        return reached.has(world.commitOf(wanted) orelse return false);
+    }
+
+    /// The commits reachable from `tips` in the order git's log shows them, after the first `skip`
+    /// and at most `limit` of them: the newest first, and of those of one time, the one the walk
+    /// reached first, a commit's first parent before its others.
+    fn walk(world: *const World, a: Allocator, tips: []const []const u8, skip: usize, limit: usize) ![]const *Commit {
+        var seen: std.DynamicBitSetUnmanaged = try .initEmpty(a, world.made.items.len);
+        var queue: std.ArrayList(*Commit) = .empty;
+        var out: std.ArrayList(*Commit) = .empty;
+        for (tips) |tip| if (world.commitOf(tip)) |c| if (!seen.isSet(c.id)) {
+            seen.set(c.id);
+            try byTime(a, &queue, c);
         };
+        const wanted = skip +| limit;
+        while (queue.items.len != 0 and out.items.len < wanted) {
+            const c = queue.orderedRemove(0);
+            try out.append(a, c);
+            for (c.parent_ids) |p| if (!seen.isSet(p)) {
+                seen.set(p);
+                try byTime(a, &queue, world.made.items[p]);
+            };
+        }
+        return out.items[@min(skip, out.items.len)..];
+    }
+
+    /// `c` joins `queue`, newest first, after those of its time.
+    fn byTime(a: Allocator, queue: *std.ArrayList(*Commit), c: *Commit) !void {
+        const at_ = for (queue.items, 0..) |q, i| {
+            if (q.time < c.time) break i;
+        } else queue.items.len;
+        try queue.insert(a, at_, c);
+    }
+
+    /// The commits HEAD continues, newest first: the first parent of each, down to a first commit.
+    fn firstParents(world: *const World, a: Allocator, tip: ?[]const u8) ![]const *const Commit {
+        var chain: std.ArrayList(*const Commit) = .empty;
+        var next = tip;
+        while (next) |sha_| {
+            const c = world.commitOf(sha_) orelse break;
+            try chain.append(a, c);
+            next = if (c.parents.len != 0) c.parents[0] else null;
+        }
+        return chain.items;
+    }
+
+    /// Whether the commit `x` is `y` or one `y` descends from.
+    fn isAncestor(world: *const World, a: Allocator, x: []const u8, y: []const u8) !bool {
+        if (eql(x, y)) return true;
+        return world.holds(try world.reach(a, &.{y}), x);
+    }
+
+    /// How many commits `mine` holds that `theirs` doesn't.
+    fn countNotIn(mine: Reached, theirs: Reached) u32 {
+        var count: u32 = 0;
+        var it = mine.bits.iterator(.{});
+        while (it.next()) |id| {
+            if (id >= theirs.bits.bit_length or !theirs.bits.isSet(id)) count += 1;
+        }
+        return count;
+    }
+
+    /// The newest commit `x` and `y` both descend from, if there is one.
+    fn mergeBase(world: *const World, a: Allocator, x: []const u8, y: []const u8) !?*Commit {
+        const of_x = try world.reach(a, &.{x});
+        for (try world.walk(a, &.{y}, 0, std.math.maxInt(usize))) |c| if (of_x.has(c)) return c;
+        return null;
+    }
+
+    /// The commits the branches of the remotes of `git` name, as the last fetch saw them.
+    fn trackingTips(world: *const World, a: Allocator, git: *const GitDir) ![]const []const u8 {
+        _ = world;
+        var tips: std.ArrayList([]const u8) = .empty;
+        for (git.remotes.items) |link| for (link.tracking.items) |ref| try tips.append(a, ref.sha);
+        return tips.items;
+    }
+
+    /// The remote fetch, pull and push of `branch` use: the one its upstream is on, else
+    /// `origin`, else the first there is.
+    fn remoteOf(world: *const World, git: *GitDir, branch: ?[]const u8) ?*Link {
+        _ = world;
+        if (branch) |b| if (upstreamIn(git, b)) |up| if (linkNamed(git, up.remote)) |link| return link;
+        if (linkNamed(git, "origin")) |link| return link;
+        return if (git.remotes.items.len != 0) &git.remotes.items[0] else null;
+    }
+
+    /// The upstream of `branch` is the branch `merge` of the remote `remote`.
+    fn setUpstream(world: *World, repo: *Repo, branch: []const u8, remote: []const u8, merge: []const u8) !void {
+        dropUpstream(repo.git, branch);
+        try repo.git.upstreams.append(world.w(), .{
+            .branch = try world.keep(branch),
+            .remote = try world.keep(remote),
+            .merge = try world.keep(merge),
+        });
+    }
+
+    /// HEAD of `repo`, and its branch if it names one, moves to the commit `target`, with the
+    /// working tree, as a fast-forward does: it fails, and nothing changes, where a file that
+    /// differs between the two has a change, git says by `command`.
+    fn moveTo(world: *World, a: Allocator, repo: *Repo, target: []const u8, command: []const u8) Error!void {
+        const to = world.commitOf(target).?;
+        const differing = try diffTrees(a, world.headTree(repo), to.tree);
+        try world.untouched(repo, try pathsOf(a, differing), command);
+        world.dropHidden(repo, to.tree);
+        try world.setTip(repo, to.sha);
+    }
+
+    /// Checks out `target` in `repo`, as `git switch` does: on the branch `branch`, or without one
+    /// for null. A change of a file that differs between the two commits makes it fail, and
+    /// nothing changes; the other changes come along. A file `.gitignore` leaves out is
+    /// overwritten.
+    fn checkout(world: *World, a: Allocator, repo: *Repo, target: []const u8, branch: ?[]const u8) Error!void {
+        const to = world.commitOf(target).?;
+        const differing = try diffTrees(a, world.headTree(repo), to.tree);
+        for (differing) |file| if (changeOf(repo, file.path)) |change| {
+            const untracked = change.kind == .new and !world.inIndex(repo, file.path);
+            if (untracked) return world.fail(
+                "error: The following untracked working tree files would be overwritten by checkout:\n\t{s}\n" ++
+                    "Please move or remove them before you switch branches.\nAborting",
+                .{file.path},
+            );
+            return world.fail(
+                "error: Your local changes to the following files would be overwritten by checkout:\n\t{s}\n" ++
+                    "Please commit your changes or stash them before you switch branches.\nAborting",
+                .{file.path},
+            );
+        };
+        world.dropHidden(repo, to.tree);
+        if (branch) |name| {
+            repo.branch = name;
+            repo.detached_at = "";
+        } else {
+            repo.branch = detached;
+            repo.detached_at = to.sha;
+        }
+    }
+
+    /// The files of `tree` take the place of the files of `repo` that `.gitignore` leaves out.
+    fn dropHidden(world: *World, repo: *Repo, tree: []const Entry) void {
+        _ = world;
+        var i: usize = 0;
+        while (i < repo.hidden.items.len) {
+            if (blobIn(tree, repo.hidden.items[i].path) != null) _ = repo.hidden.orderedRemove(i) else i += 1;
+        }
+    }
+
+    /// HEAD of `repo` moved from a commit of `from` to one of `to` and the working tree stayed:
+    /// each file that differs between them is a change against `to` as the working tree has it.
+    fn keepWorkingTree(world: *World, repo: *Repo, from: []const Entry, to: []const Entry) !void {
+        const a = world.w();
+        var differing: std.ArrayList([]const u8) = .empty;
+        for (from) |entry| if (blobIn(to, entry.path) != entry.blob) try differing.append(a, entry.path);
+        for (to) |entry| if (blobIn(from, entry.path) == null) try differing.append(a, entry.path);
+        for (differing.items) |path| {
+            const present = if (changeOf(repo, path)) |change| change.kind != .deleted else blobIn(from, path) != null;
+            const tracked = blobIn(to, path) != null;
+            const kind: ?t.ChangeKind = if (present and tracked)
+                .modified
+            else if (present)
+                .new
+            else if (tracked)
+                .deleted
+            else
+                null;
+            const kept_path = for (repo.changes.items) |*change| {
+                if (!eql(change.path, path)) continue;
+                if (kind) |k| change.kind = k else unchange(repo, path);
+                break true;
+            } else false;
+            if (!kept_path) if (kind) |k| try repo.changes.append(a, .{ .path = path, .kind = k });
+        }
+    }
+
+    /// Takes the commit `merging` into HEAD of `repo` as `git merge` does: nothing where HEAD has
+    /// it, a fast-forward where HEAD has no commit of its own, else a merge, which may stop at a
+    /// conflict. A merge commit has `summary`; a squash commits the changes alone, as
+    /// "Squashed commit of the following:".
+    fn mergeIn(
+        world: *World,
+        a: Allocator,
+        repo: *Repo,
+        effect: M.Effect,
+        merging: []const u8,
+        named: []const u8,
+        squash: bool,
+        summary: []const u8,
+    ) Error!void {
+        const ours = tipOf(repo) orelse return world.moveTo(a, repo, merging, "merge");
+        if (try world.isAncestor(a, merging, ours)) {
+            // Already up to date. A squash merge then commits what the index holds, as the
+            // executor does, with no message git wrote, which git refuses.
+            if (squash and (repo.staged.items.len != 0 or repo.partly.items.len != 0))
+                return world.fail("Aborting commit due to empty commit message.", .{});
+            return;
+        }
+        if (!squash and try world.isAncestor(a, ours, merging)) return world.moveTo(a, repo, merging, "merge");
+        // A squash that conflicts waits as a merge, for a commit of one parent. Neither
+        // overwrites a change of the working tree: git refuses first.
+        if (world.conflicts(repo, effect, named)) {
+            try world.untouched(repo, &.{conflicted}, "merge");
+            const stopped = world.stop(repo, .merge, 0);
+            repo.squashing = squash;
+            if (!squash) repo.merge_head = world.commitOf(merging).?.sha;
+            return stopped;
+        }
+        const base = try world.mergeBase(a, ours, merging);
+        const head = world.commitOf(ours).?;
+        const tree = try mergedTree(a, if (base) |b| b.tree else &.{}, head.tree, world.commitOf(merging).?.tree);
+        try world.untouched(repo, try pathsOf(a, try diffTrees(a, head.tree, tree)), "merge");
+        try world.identified(repo);
+        var parents: std.ArrayList([]const u8) = .empty;
+        try parents.append(a, head.sha);
+        if (!squash) try parents.append(a, world.commitOf(merging).?.sha);
+        const made = try world.makeCommit(.{
+            .parents = parents.items,
+            .tree = tree,
+            .summary = if (squash) "Squashed commit of the following:" else summary,
+            .author = world.madeBy(repo),
+        });
+        world.dropHidden(repo, tree);
+        try world.setTip(repo, made.sha);
+    }
+
+    /// What a merge message calls the current branch of `repo`: nothing for `main` or `master`,
+    /// as git leaves them out, else " into" it.
+    fn into(a: Allocator, repo: *const Repo) ![]const u8 {
+        if (eql(repo.branch, "main") or eql(repo.branch, "master")) return "";
+        return a.print(" into {s}", .{repo.branch});
     }
 
     /// The newest stash of `repo`, which a pop or a drop takes.
     fn newestStash(repo: *Repo) ?*Stash {
-        if (repo.stashes.items.len == 0) return null;
-        return &repo.stashes.items[repo.stashes.items.len - 1];
+        const stashes = repo.git.stashes.items;
+        if (stashes.len == 0) return null;
+        return &stashes[stashes.len - 1];
     }
 
     /// The newest stash of `repo` is popped or dropped; the one below it, if any, is the newest.
     fn dropStash(world: *World, repo: *Repo) Failed!void {
-        if (repo.stashes.pop() == null) return world.fail("No stash entries found.", .{});
+        if (repo.git.stashes.pop() == null) return world.fail("No stash entries found.", .{});
     }
 
     /// `changes` are put away on a new stash of `repo`, as git lists them: those git tracks by
     /// path, then the untracked ones by path.
-    fn putAway(a: Allocator, repo: *Repo, changes: []const t.Change) !void {
-        var stash: Stash = .{ .ignored = repo.ignored };
+    fn putAway(world: *World, repo: *Repo, changes: []const t.Change) !void {
+        const a = world.w();
+        var stash: Stash = .{ .ignored = repo.ignored, .base = tipOf(repo) orelse "" };
         for ([_]bool{ false, true }) |untracked_part| for (changes) |file| {
-            const untracked = file.kind == .new and !inIndex(repo, file.path);
+            const untracked = file.kind == .new and !world.inIndex(repo, file.path);
             if (untracked == untracked_part) try stash.files.append(a, file);
         };
         const tracked = for (stash.files.items, 0..) |file, i| {
-            if (file.kind == .new and !inIndex(repo, file.path)) break i;
+            if (file.kind == .new and !world.inIndex(repo, file.path)) break i;
         } else stash.files.items.len;
         for (stash.files.items[0..tracked]) |file| if (file.kind == .new) try stash.added.append(a, file.path);
         std.mem.sort(t.Change, stash.files.items[0..tracked], {}, byPath);
         std.mem.sort(t.Change, stash.files.items[tracked..], {}, byPath);
-        try repo.stashes.append(a, stash);
+        try repo.git.stashes.append(a, stash);
     }
 
     // ---- the executor ----
@@ -973,11 +1619,13 @@ pub const World = struct {
         const reaches_remote = switch (effect) {
             .@"Git.Fetch", .@"Git.Pull", .@"Git.Push", .@"Git.Clone" => true,
             .@"Git.BranchDelete" => request.deleteRemote and repo != null and
-                has(repo.?.published.items, request.branch),
+                trackingOf(repo.?.git, request.branch) != null,
             else => false,
         };
         if (reaches_remote) if (world.remote_trouble) |trouble| {
-            const url = if (effect == .@"Git.Clone") request.source else if (repo) |r| r.url else "";
+            const url = if (effect == .@"Git.Clone")
+                request.source
+            else if (repo) |r| if (world.remoteOf(r.git, null)) |link| link.url else "" else "";
             return switch (trouble) {
                 .unreachable_host => try a.print("fatal: unable to access '{s}/': Could not resolve host", .{url}),
                 .refuses => try a.print(
@@ -1063,17 +1711,21 @@ pub const World = struct {
             // A worktree whose folder is there, which git doesn't list.
             .@"Git.WorktreeAdd" => if (random.boolean()) try world.leave(request.path, .half),
             // A fetch that got the remote's commits, and a pull that fetched and merged nothing.
-            .@"Git.Fetch", .@"Git.Pull" => if (repo) |r| if (r.remote and random.boolean()) world.fetchNow(r),
+            .@"Git.Fetch", .@"Git.Pull" => if (repo) |r| if (world.remoteOf(r.git, request.branch)) |link| {
+                if (random.boolean()) try world.fetchNow(r, link);
+            },
             // A push that sent the tags and not the branch.
-            .@"Git.Push" => if (repo) |r| if (random.boolean()) {
-                r.unpushed_tags = 0;
+            .@"Git.Push" => if (repo) |r| if (world.remoteOf(r.git, request.branch)) |link| if (random.boolean()) {
+                if (world.remoteAt(link.url)) |remote| if (refIn(r.git.branches.items, request.branch)) |tip| {
+                    _ = try world.sendTags(a, r, remote, tip);
+                };
             },
             // A discard that reached some of its files: the index is that of the last commit.
             .@"Git.ResetHard", .@"Git.Clean" => if (repo) |r| {
                 var i: usize = 0;
                 while (i < r.changes.items.len) {
                     const change = r.changes.items[i];
-                    const untracked = change.kind == .new and !inIndex(r, change.path);
+                    const untracked = change.kind == .new and !world.inIndex(r, change.path);
                     const named = if (effect == .@"Git.Clean")
                         untracked and (request.path == null or eql(request.path.?, change.path))
                     else
@@ -1090,8 +1742,8 @@ pub const World = struct {
                 }
             },
             // A stash made, with the changes still in the working tree.
-            .@"Git.StashPush" => if (repo) |r| if (random.boolean() and r.changes.items.len != 0) {
-                try putAway(world.w(), r, r.changes.items);
+            .@"Git.StashPush" => if (repo) |r| if (random.boolean() and r.changes.items.len != 0 and tipOf(r) != null) {
+                try world.putAway(r, r.changes.items);
             },
             // A cherry-pick that picked the first commit and waits with the rest.
             .@"Git.CherryPick" => if (repo) |r| if (random.boolean() and request.shas.len > 1) {
@@ -1123,8 +1775,12 @@ pub const World = struct {
             // The remote's branch deleted, and the local one kept.
             .@"Git.BranchDelete" => if (repo) |r| switch (random.uintLessThan(u8, 3)) {
                 0 => {},
-                1 => if (request.deleteRemote and has(r.published.items, request.branch))
-                    remove(&r.remote_branches, request.branch),
+                1 => if (request.deleteRemote) if (upstreamIn(r.git, request.branch)) |up| {
+                    if (linkNamed(r.git, up.remote)) |link| if (world.remoteAt(link.url)) |remote| {
+                        dropRef(&remote.branches, up.merge);
+                        dropRef(&link.tracking, up.merge);
+                    };
+                },
                 else => try world.allOf(a, effect, request, subject),
             },
             // Done whole, or not at all: the saved state is written whole or not at all.
@@ -1194,6 +1850,22 @@ pub const World = struct {
         const path = (subject orelse return world.fail("no repository is open", .{})).repository orelse
             return world.fail("no repository is open", .{});
         return world.find(path) orelse world.fail("{s} is no longer there", .{path});
+    }
+
+    /// The branch `name` of `repo`, as the world keeps its name; one only a remote has is made
+    /// here, with its upstream there, as git's switch does for one remote that has it.
+    fn branchFor(world: *World, repo: *Repo, name: []const u8) !?[]const u8 {
+        if (refName(repo.git.branches.items, name)) |kept| return kept;
+        var found: ?struct { *Link, []const u8 } = null;
+        for (repo.git.remotes.items) |*link| if (refIn(link.tracking.items, name)) |tip| {
+            if (found != null) return null;
+            found = .{ link, tip };
+        };
+        const link, const tip = found orelse return null;
+        const kept = try world.keep(name);
+        try setRef(world.w(), &repo.git.branches, kept, tip);
+        try world.setUpstream(repo, kept, link.name, kept);
+        return kept;
     }
 
     fn run(
@@ -1279,14 +1951,14 @@ pub const World = struct {
                 if (world.leftAt(request.path) == .half)
                     return world.fail("fatal: not a git repository: {s}", .{request.path});
                 world.forgetLeftover(request.path);
-                const repo = world.find(request.path) orelse try world.add(request.path, false);
+                const repo = world.find(request.path) orelse try world.add(request.path, &.{});
                 return .{ .path = repo.path };
             },
             .@"Git.Diff" => {
                 const repo = try world.subjectRepo(subject);
                 // The diff of commits without a file names the files they changed, by path.
                 const touched: []const t.Change = switch (request.of()) {
-                    .commits => |picked| try world.filesBetween(a, repo, picked.shas),
+                    .commits => |picked| try world.filesBetween(a, picked.shas),
                     .working, .commit, .stash => &.{},
                 };
                 // A change of the working tree has its changed lines; a conflicted file has none.
@@ -1306,62 +1978,68 @@ pub const World = struct {
                 };
             },
             .@"Git.Log" => {
-                const all = historyOf(try world.subjectRepo(subject), request.from) orelse
+                const git = (try world.subjectRepo(subject)).git;
+                const from = world.commitOf(request.from) orelse
                     return world.fail("fatal: bad revision '{s}'", .{request.from});
-                const from = @min(request.offset, all.len);
-                const to = @min(all.len, from + request.limit);
-                const commits = try a.alloc(t.CommitInfo, to - from);
-                for (commits, all[from..to]) |*info, c| info.* = try infoOf(a, c);
-                return .{ .commits = commits, .total = @intCast(all.len) };
+                const page = try world.walk(a, &.{from.sha}, request.offset, request.limit);
+                const commits = try a.alloc(t.CommitInfo, page.len);
+                const pushed = try world.reach(a, try world.trackingTips(a, git));
+                for (commits, page) |*info, c| info.* = try infoOf(a, git, c, pushed.has(c));
+                return .{ .commits = commits, .total = (try world.reach(a, &.{from.sha})).count() };
             },
-            // The commits each branch has that the other hasn't, newest first. The fake keeps one
-            // history: another branch left it, by the seed, a few commits back, and has a few of
-            // its own, which git keeps as any commit.
+            // The commits each branch has that the other hasn't, each newest first, as one log of
+            // both shows them.
             .@"Git.Compare" => {
                 const repo = try world.subjectRepo(subject);
-                if (!has(repo.branches.items, request.branch))
+                const theirs = refIn(repo.git.branches.items, request.branch) orelse
                     return world.fail("fatal: bad revision 'HEAD...{s}'", .{request.branch});
-                if (eql(request.branch, repo.branch)) return .{ .ahead = &.{}, .behind = &.{} };
-                const drawn = world.chance(repo, effect, request.branch);
-                const fork = @min(drawn % 4, repo.commits.items.len - 1);
-                const ahead = try a.alloc(t.CommitInfo, fork);
-                for (ahead, repo.commits.items[0..fork]) |*info, c| info.* = try infoOf(a, c);
-                const own = try world.branchCommits(repo, request.branch, fork, @intCast(drawn / 4 % 3));
-                const behind = try a.alloc(t.CommitInfo, own.len);
-                for (behind, own) |*info, c| info.* = try infoOf(a, c);
-                return .{ .ahead = ahead, .behind = behind };
+                const ours = tipOf(repo);
+                const of_ours = try world.reach(a, if (ours) |s| try a.dupe([]const u8, &.{s}) else &.{});
+                const of_theirs = try world.reach(a, &.{theirs});
+                const tips: []const []const u8 = if (ours) |s| try a.dupe([]const u8, &.{ s, theirs }) else &.{theirs};
+                const pushed = try world.reach(a, try world.trackingTips(a, repo.git));
+                var ahead: std.ArrayList(t.CommitInfo) = .empty;
+                var behind: std.ArrayList(t.CommitInfo) = .empty;
+                for (try world.walk(a, tips, 0, std.math.maxInt(usize))) |c| {
+                    const mine = of_ours.has(c);
+                    if (mine == of_theirs.has(c)) continue;
+                    try (if (mine) &ahead else &behind).append(a, try infoOf(a, repo.git, c, pushed.has(c)));
+                }
+                return .{ .ahead = ahead.items, .behind = behind.items };
             },
 
             // ---- repositories ----
-            .@"Git.Init" => return .{ .path = (try world.addNew(request.path, false)).path },
-            .@"Git.Clone" => _ = try world.addNew(request.path, true),
-            // A URL gives the repository its remote, `origin` if it had none; no branch is published
-            // to it yet.
+            .@"Git.Init" => return .{ .path = (try world.addNew(request.path, null)).path },
+            .@"Git.Clone" => _ = try world.addNew(request.path, request.source),
+            // A URL gives the repository the remote `origin` there, or sets the URL of the one it
+            // has; no branch is published to it yet.
             .@"Git.SetRemote" => if (request.remoteUrl) |url| {
                 const repo = try world.subjectRepo(subject);
-                if (!repo.remote) repo.remote_name = "origin";
-                repo.remote = true;
-                if (eql(repo.remote_name, "origin")) repo.url = try world.keep(url);
+                _ = try world.remoteOrNew(url);
+                if (linkNamed(repo.git, "origin")) |link| {
+                    link.url = try world.keep(url);
+                } else _ = try world.linkFor(repo, "origin", url);
             },
-            // origin goes, with what git knew of its branches: nothing is pushed or published.
+            // origin goes, with what git knew of its branches and the upstreams on it.
             .@"Git.RemoveRemote" => {
                 const repo = try world.subjectRepo(subject);
-                if (!repo.remote or !eql(repo.remote_name, "origin"))
-                    return world.fail("error: No such remote: 'origin'", .{});
-                repo.remote = false;
-                repo.published.clearRetainingCapacity();
-                repo.remote_branches.clearRetainingCapacity();
-                repo.ahead = 0;
-                repo.behind = 0;
-                repo.remote_ahead = 0;
-                repo.unpushed_tags = 0;
-                for (repo.commits.items) |*c| c.pushed = false;
+                for (repo.git.remotes.items, 0..) |link, i| if (eql(link.name, "origin")) {
+                    _ = repo.git.remotes.orderedRemove(i);
+                    var j: usize = 0;
+                    while (j < repo.git.upstreams.items.len) {
+                        if (eql(repo.git.upstreams.items[j].remote, "origin"))
+                            _ = repo.git.upstreams.orderedRemove(j)
+                        else
+                            j += 1;
+                    }
+                    return;
+                };
+                return world.fail("error: No such remote: 'origin'", .{});
             },
             .@"Git.RepositorySettings" => {
                 const repo = try world.subjectRepo(subject);
-                const origin = repo.remote and eql(repo.remote_name, "origin");
                 return .{
-                    .remoteUrl = if (origin) repo.url else null,
+                    .remoteUrl = if (linkNamed(repo.git, "origin")) |link| link.url else null,
                     .ignored = repo.ignored,
                     // The worktrees of a repository share its config.
                     .identity = mainOf(repo).local_identity,
@@ -1382,11 +2060,11 @@ pub const World = struct {
                     world.leftAt(request.path) == .half)
                     return world.fail("fatal: '{s}' already exists", .{request.path});
                 world.forgetLeftover(request.path);
-                if (!has(main.branches.items, request.branch))
+                const branch = try world.branchFor(main, request.branch) orelse
                     return world.fail("fatal: invalid reference: {s}", .{request.branch});
-                if (world.checkedOutAt(main, request.branch)) |at|
-                    return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ request.branch, at });
-                _ = try world.addWorktree(main, request.path, request.branch);
+                if (world.checkedOutAt(main, branch)) |at_|
+                    return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at_ });
+                _ = try world.addWorktree(main, request.path, branch);
             },
             // Neither the worktree the call is in nor the main one is removed.
             .@"Git.WorktreeRemove" => {
@@ -1406,12 +2084,14 @@ pub const World = struct {
                 const repo = try world.subjectRepo(subject);
                 try world.writeFile(repo, request.path);
                 if (eql(request.path, ".gitignore")) try world.ignore(repo, try world.keep(request.text));
+                world.sameAsHead(repo, request.path);
             },
             .@"File.AppendLine" => {
                 const repo = try world.subjectRepo(subject);
                 try world.writeFile(repo, request.path);
                 if (eql(request.path, ".gitignore"))
                     try world.ignore(repo, try world.w().print("{s}{s}\n", .{ repo.ignored, request.line }));
+                world.sameAsHead(repo, request.path);
             },
             .@"Git.ResetIndex" => {
                 const repo = try world.subjectRepo(subject);
@@ -1463,7 +2143,7 @@ pub const World = struct {
             // A path git neither tracks nor finds in the working tree is refused, and nothing is added.
             .@"Git.Add" => {
                 const repo = try world.subjectRepo(subject);
-                for (request.paths) |path| if (!changed(repo, path) and !inHead(repo, path))
+                for (request.paths) |path| if (!changed(repo, path) and !world.inHead(repo, path))
                     return world.fail("fatal: pathspec '{s}' did not match any files", .{path});
                 for (request.paths) |path| {
                     if (changed(repo, path) and !has(repo.staged.items, path))
@@ -1472,7 +2152,8 @@ pub const World = struct {
             },
             .@"Git.Commit" => {
                 const repo = try world.subjectRepo(subject);
-                if (request.amend and repo.commits.items.len == 0)
+                const head = world.headCommit(repo);
+                if (request.amend and head == null)
                     return world.fail("there is no commit to amend", .{});
                 if (repo.conflicts.items.len != 0)
                     return world.fail("error: Committing is not possible because you have unmerged files.", .{});
@@ -1484,19 +2165,19 @@ pub const World = struct {
                 if (!staged_any and !request.amend and !request.allowEmpty and !merge_waits)
                     return world.fail("no changes added to commit", .{});
                 // An amend that would leave the last commit empty is refused just the same.
-                if (!staged_any and request.amend and !request.allowEmpty and repo.commits.items[0].files.len == 0)
+                if (!staged_any and request.amend and !request.allowEmpty and head.?.files.len == 0)
                     return world.fail("You asked to amend the most recent commit, but it would be empty.", .{});
                 // The commit ends a merge, and a cherry-pick or a revert with no commit left; git's
                 // sequencer keeps one with commits left waiting, and a rebase waits as it did.
                 repo.resolved.clearRetainingCapacity();
                 repo.applied.clearRetainingCapacity();
-                const merging = repo.operation == .merge and !repo.squashing;
+                const merging_from = if (merge_waits) repo.merge_head else null;
                 if (repo.operation) |operation| switch (operation) {
                     .merge => {
-                        if (repo.pulling) repo.behind = 0;
                         repo.operation = null;
                         repo.pulling = false;
                         repo.squashing = false;
+                        repo.merge_head = null;
                     },
                     // Continuing goes on with the commits left.
                     .cherryPick, .revert => if (repo.pending == 0) {
@@ -1530,32 +2211,18 @@ pub const World = struct {
                 repo.staged.clearRetainingCapacity();
                 repo.partly.clearRetainingCapacity();
                 if (request.amend) {
-                    // A new commit replaces the last one, which keeps its tags and its sha.
-                    try world.retire(repo);
-                    const old = repo.commits.items[0];
-                    var all: std.ArrayList(t.Change) = .empty;
-                    try all.appendSlice(world.w(), old.files);
-                    for (committed.items) |file| if (!hasChange(all.items, file.path))
-                        try all.append(world.w(), file);
-                    repo.commits.items[0] = .{
-                        .sha = try world.sha(),
-                        .summary = try world.keep(request.summary),
-                        .pushed = false,
-                        .files = all.items,
-                        .description = try world.keep(request.description),
-                        .merge = old.merge or merging,
+                    // A new commit takes the place of the last one, on its parents, by its author.
+                    const old = head.?;
+                    const made = try world.makeCommit(.{
+                        .parents = old.parents,
+                        .tree = try world.committedTree(a, repo, committed.items),
+                        .summary = request.summary,
+                        .description = request.description,
                         .author = old.author,
-                    };
-                    if (old.pushed) {
-                        repo.ahead = 1;
-                        repo.behind = 1;
-                    }
-                    try sinceStash(world.w(), repo, committed.items);
-                    if (hasChange(committed.items, ".gitignore")) repo.head_ignored = repo.ignored;
+                    });
+                    try world.setTip(repo, made.sha);
                 } else {
-                    try world.record(repo, request.summary, committed.items);
-                    repo.commits.items[0].description = try world.keep(request.description);
-                    repo.commits.items[0].merge = merging;
+                    _ = try world.record(a, repo, request.summary, request.description, committed.items, merging_from);
                 }
             },
             // Every file the index or the last commit has is as the last commit has it: a new file
@@ -1565,7 +2232,9 @@ pub const World = struct {
                 var i: usize = 0;
                 while (i < repo.changes.items.len) {
                     const change = repo.changes.items[i];
-                    if (change.kind != .new or inIndex(repo, change.path)) unchange(repo, change.path) else i += 1;
+                    if (change.kind != .new or world.inIndex(repo, change.path)) {
+                        unchange(repo, change.path);
+                    } else i += 1;
                 }
                 resetIndex(repo);
             },
@@ -1576,7 +2245,7 @@ pub const World = struct {
                 while (i < repo.changes.items.len) {
                     const change = repo.changes.items[i];
                     const named = if (request.path) |path| eql(path, change.path) else true;
-                    if (named and change.kind == .new and !inIndex(repo, change.path)) {
+                    if (named and change.kind == .new and !world.inIndex(repo, change.path)) {
                         unchange(repo, change.path);
                     } else i += 1;
                 }
@@ -1584,215 +2253,176 @@ pub const World = struct {
             // The file as the last commit has it: one it doesn't have is refused.
             .@"Git.RestoreFile" => {
                 const repo = try world.subjectRepo(subject);
-                if (!inHead(repo, request.path))
+                if (!world.inHead(repo, request.path))
                     return world.fail("error: pathspec '{s}' did not match any file(s) known to git", .{request.path});
                 unchange(repo, request.path);
             },
+            // HEAD goes back to the first parent, and the changes of the commit are those of the
+            // index again.
             .@"Git.ResetSoft" => {
                 const repo = try world.subjectRepo(subject);
-                if (repo.commits.items.len < 2) return world.fail("there is no commit before HEAD", .{});
-                try world.retire(repo);
-                // Its changes are those of the index again.
-                const head = repo.commits.orderedRemove(0);
-                for (head.files) |file| {
-                    if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
-                    if (!has(repo.staged.items, file.path)) try repo.staged.append(world.w(), file.path);
-                }
-                try sinceStash(world.w(), repo, head.files);
-                repo.ahead -|= 1;
+                const head = world.headCommit(repo) orelse return world.fail("there is no commit before HEAD", .{});
+                if (head.parents.len == 0) return world.fail("there is no commit before HEAD", .{});
+                const parent = world.commitOf(head.parents[0]).?;
+                try world.keepWorkingTree(repo, head.tree, parent.tree);
+                for (head.files) |file| if (changed(repo, file.path) and !has(repo.staged.items, file.path))
+                    try repo.staged.append(world.w(), changeOf(repo, file.path).?.path);
+                try world.setTip(repo, parent.sha);
             },
 
             // ---- the remote ----
             .@"Git.Fetch" => {
                 const repo = try world.subjectRepo(subject);
-                if (!repo.remote) return world.fail("the repository has no remote", .{});
-                world.fetchNow(repo);
+                const link = world.remoteOf(repo.git, request.branch) orelse
+                    return world.fail("the repository has no remote", .{});
+                try world.fetchNow(repo, link);
             },
             // git pulls the upstream of the current branch, and refuses without one, once it
-            // fetched.
+            // fetched; then it merges what the remote has, which may stop at a conflict.
             .@"Git.Pull" => {
                 const repo = try world.subjectRepo(subject);
-                if (!repo.remote) return world.fail("the repository has no remote", .{});
-                if (!has(repo.published.items, repo.branch)) world.fetchNow(repo);
-                if (!has(repo.published.items, repo.branch)) return world.fail(
-                    "You asked to pull from the remote '{s}', but did not specify\na branch.",
-                    .{repo.remote_name},
-                );
-                try world.atRest(repo);
-                world.fetchNow(repo);
-                if (repo.behind == 0) return;
-                // What the remote has is merged, and the merge may stop at a conflict. Neither
-                // overwrites a change of the working tree: git refuses first.
-                const theirs = world.brought(repo, effect, request.branch);
-                if (world.conflicts(repo, effect, request.branch)) {
-                    try world.untouched(repo, &.{conflicted});
-                    repo.pulling = true;
-                    return world.stop(repo, .merge, 0);
+                const link = world.remoteOf(repo.git, request.branch) orelse
+                    return world.fail("the repository has no remote", .{});
+                const upstream = if (eql(repo.branch, detached)) null else upstreamIn(repo.git, repo.branch);
+                const on_link = if (upstream) |up| eql(up.remote, link.name) else false;
+                if (!on_link) {
+                    try world.fetchNow(repo, link);
+                    if (eql(repo.branch, detached)) return world.fail("You are not currently on a branch.", .{});
+                    return world.fail(
+                        "You asked to pull from the remote '{s}', but did not specify\na branch.",
+                        .{link.name},
+                    );
                 }
-                try world.untouched(repo, &.{theirs.path});
-                // The commits of the remote change files since the stashes.
-                try sinceStash(world.w(), repo, &.{theirs});
-                repo.behind = 0;
+                try world.atRest(repo);
+                try world.fetchNow(repo, link);
+                const theirs = refIn(link.tracking.items, upstream.?.merge) orelse return world.fail(
+                    "Your configuration specifies to merge with the ref 'refs/heads/{s}'\n" ++
+                        "from the remote, but no such ref was fetched.",
+                    .{upstream.?.merge},
+                );
+                const summary = try a.print("Merge branch '{s}' of {s}{s}", .{
+                    upstream.?.merge, link.url, try into(a, repo),
+                });
+                world.mergeIn(a, repo, effect, theirs, upstream.?.merge, false, summary) catch |e| {
+                    if (repo.operation == .merge) repo.pulling = true;
+                    return e;
+                };
             },
             .@"Git.Push" => {
                 const repo = try world.subjectRepo(subject);
-                if (!repo.remote) return world.fail("{s} has no remote", .{repo.path});
-                switch (request.kind) {
-                    .plain => {
-                        fetch(repo);
-                        if (repo.behind != 0) return error.Rejected;
-                    },
-                    .force => {
-                        repo.remote_ahead = 0;
-                        repo.behind = 0;
-                    },
-                    .publish => {
-                        if (!repo.remote) return world.fail("{s} has no remote", .{repo.path});
-                        if (!has(repo.branches.items, request.branch))
-                            return world.fail("no branch {s}", .{request.branch});
-                        // The remote kept its branch of the name when it was deleted here: one time
-                        // in two it has commits the branch lacks, and refuses.
-                        const kept = has(repo.remote_branches.items, request.branch) and
-                            !has(repo.published.items, request.branch);
-                        if (kept and world.chance(repo, effect, request.branch) % 2 == 0) return error.Rejected;
-                        try publish(world.w(), repo, held(repo.branches.items, request.branch).?);
-                        return;
-                    },
-                }
-                pushed(repo);
+                const link = world.remoteOf(repo.git, request.branch) orelse
+                    return world.fail("{s} has no remote", .{repo.path});
+                try world.push(a, repo, link, request.branch, request.kind);
             },
 
             // ---- branches ----
             .@"Git.Branch" => {
                 const repo = try world.subjectRepo(subject);
-                if (has(repo.branches.items, request.name))
+                if (refIn(repo.git.branches.items, request.name) != null)
                     return world.fail("a branch named {s} already exists", .{request.name});
-                if (request.from) |from| if (historyOf(repo, from) == null)
-                    return world.fail("fatal: not a valid object name: '{s}'", .{from});
-                try repo.branches.append(world.w(), try world.keep(request.name));
+                const at_ = if (request.from) |from| (world.commitOf(from) orelse
+                    return world.fail("fatal: not a valid object name: '{s}'", .{from})).sha else tipOf(repo) orelse return world.fail("fatal: not a valid object name: '{s}'", .{repo.branch});
+                try setRef(world.w(), &repo.git.branches, try world.keep(request.name), at_);
             },
             // `git switch` refuses while a file is conflicted or an operation waits.
             .@"Git.Switch" => {
                 const repo = try world.subjectRepo(subject);
                 try world.atRest(repo);
-                const branch = held(repo.branches.items, request.branch) orelse
-                    return world.fail("there is no branch named {s}", .{request.branch});
-                if (world.checkedOutAt(mainOf(repo), branch)) |at| if (!eql(at, repo.path))
-                    return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at });
-                repo.branch = branch;
+                try world.switchTo(a, repo, request.branch);
             },
             .@"Git.BranchRename" => {
                 const repo = try world.subjectRepo(subject);
                 const from = request.branch;
-                const index = indexOf(repo.branches.items, from) orelse
+                const tip = refIn(repo.git.branches.items, from) orelse
                     return world.fail("there is no branch named {s}", .{from});
                 // A branch renamed to its own name keeps it, and leaves its upstream as any does.
-                if (eql(from, request.name)) return remove(&repo.published, from);
-                if (has(repo.branches.items, request.name))
+                if (eql(from, request.name)) return dropUpstream(repo.git, from);
+                if (refIn(repo.git.branches.items, request.name) != null)
                     return world.fail("a branch named {s} already exists", .{request.name});
                 const to = try world.keep(request.name);
+                for (repo.git.branches.items) |*ref| if (eql(ref.name, from)) {
+                    ref.* = .{ .name = to, .sha = tip };
+                };
                 if (eql(repo.branch, from)) repo.branch = to;
-                if (eql(repo.default, from)) repo.default = to;
-                repo.branches.items[index] = to;
-                remove(&repo.published, from);
+                dropUpstream(repo.git, from);
             },
             // As the executor does: the current branch is left for the default branch first. With
             // `deleteRemote` the remote's branch goes next, if the branch has one, and a remote
-            // that refuses, one time in three, keeps it and the local branch. Without it the
+            // whose hook declines, one time in three, keeps it and the local branch. Without it the
             // remote keeps its branch.
             .@"Git.BranchDelete" => {
                 const repo = try world.subjectRepo(subject);
                 const branch = request.branch;
-                if (eql(branch, repo.default))
+                const default = try world.defaultOf(a, repo);
+                if (eql(branch, default))
                     return world.fail("{s} is the default branch, and is not deleted", .{branch});
-                if (!has(repo.branches.items, branch)) return world.fail("error: branch '{s}' not found", .{branch});
+                if (refIn(repo.git.branches.items, branch) == null)
+                    return world.fail("error: branch '{s}' not found", .{branch});
                 if (eql(repo.branch, branch)) {
                     try world.atRest(repo);
-                    repo.branch = repo.default;
+                    try world.switchTo(a, repo, default);
                 }
-                if (request.deleteRemote and has(repo.published.items, branch)) {
-                    if (world.chance(repo, effect, branch) % 3 == 0) return world.fail(
-                        " ! [remote rejected] {s} (pre-receive hook declined)\n" ++
-                            "error: failed to push some refs to 'origin'",
-                        .{branch},
-                    );
-                    remove(&repo.remote_branches, branch);
-                }
-                remove(&repo.branches, branch);
-                remove(&repo.published, branch);
+                if (request.deleteRemote) if (upstreamIn(repo.git, branch)) |up| {
+                    if (linkNamed(repo.git, up.remote)) |link| if (refIn(link.tracking.items, up.merge) != null) {
+                        const remote = world.remoteAt(link.url);
+                        if (remote != null and remote.?.declines and world.chance(repo, effect, branch) % 3 == 0)
+                            return world.fail(
+                                " ! [remote rejected] {s} (pre-receive hook declined)\n" ++
+                                    "error: failed to push some refs to '{s}'",
+                                .{ branch, link.name },
+                            );
+                        if (remote) |r| dropRef(&r.branches, up.merge);
+                        dropRef(&link.tracking, up.merge);
+                    };
+                };
+                dropRef(&repo.git.branches, branch);
+                dropUpstream(repo.git, branch);
             },
             // Each of these stops at a conflict now and then, and leaves the repository in the
             // middle of its merge, rebase or cherry-pick.
             .@"Git.Merge" => {
                 const repo = try world.subjectRepo(subject);
-                if (request.strategy == .rebase) {
-                    if (!has(repo.branches.items, request.branch))
-                        return world.fail("there is no branch named {s}", .{request.branch});
-                    return world.rebaseOnto(repo, effect, request.branch);
-                }
+                if (request.strategy == .rebase) return world.rebaseOnto(a, repo, effect, request.branch);
                 try world.atRest(repo);
-                if (!has(repo.branches.items, request.branch))
+                const theirs = refIn(repo.git.branches.items, request.branch) orelse
                     return world.fail("there is no branch named {s}", .{request.branch});
-                // Already up to date. A squash merge then commits what the index holds, as the
-                // executor does, with no message git wrote, which git refuses.
-                if (eql(request.branch, repo.branch)) {
-                    if (request.strategy == .squash and (repo.staged.items.len != 0 or repo.partly.items.len != 0))
-                        return world.fail("Aborting commit due to empty commit message.", .{});
-                    return;
-                }
-                // A squash that conflicts waits as a merge, for a commit of one parent. Neither
-                // overwrites a change of the working tree: git refuses first.
-                if (world.conflicts(repo, effect, request.branch)) {
-                    try world.untouched(repo, &.{conflicted});
-                    const stopped = world.stop(repo, .merge, 0);
-                    repo.squashing = request.strategy == .squash;
-                    return stopped;
-                }
-                const theirs: []const t.Change = &.{world.brought(repo, effect, request.branch)};
-                try world.untouched(repo, &.{theirs[0].path});
-                try world.identified(repo);
-                switch (request.strategy) {
-                    .merge => {
-                        const summary = try a.print("Merge branch '{s}' into {s}", .{ request.branch, repo.branch });
-                        try world.record(repo, summary, theirs);
-                        repo.commits.items[0].merge = true;
-                    },
-                    .squash => try world.record(repo, "Squashed commit of the following:", theirs),
-                    .rebase => unreachable,
-                }
+                const summary = try a.print("Merge branch '{s}'{s}", .{ request.branch, try into(a, repo) });
+                try world.mergeIn(a, repo, effect, theirs, request.branch, request.strategy == .squash, summary);
             },
             .@"Git.Rebase" => {
                 const repo = try world.subjectRepo(subject);
-                if (!has(repo.branches.items, request.branch))
-                    return world.fail("there is no branch named {s}", .{request.branch});
-                try world.rebaseOnto(repo, effect, request.branch);
+                try world.rebaseOnto(a, repo, effect, request.branch);
             },
             // As the executor does: the commits are picked oldest first, each once, onto the branch
             // the request names, which is checked out first.
             .@"Git.CherryPick" => {
                 const repo = try world.subjectRepo(subject);
                 if (request.shas.len == 0) return world.fail("no commit to pick is named", .{});
-                var picks: std.ArrayList([]const u8) = .empty;
+                var picks: std.ArrayList(*const Commit) = .empty;
                 for (request.shas) |named| {
-                    if (historyOf(repo, named) == null) return world.fail("fatal: bad revision '{s}'", .{named});
-                    if (!has(picks.items, named)) try picks.append(a, named);
+                    const c = world.commitOf(named) orelse return world.fail("fatal: bad revision '{s}'", .{named});
+                    for (picks.items) |p| {
+                        if (p == c) break;
+                    } else try picks.append(a, c);
                 }
-                std.mem.sort([]const u8, picks.items, @as(*const Repo, repo), olderFirst);
-                // The fake keeps one history for every branch: a commit of it is on the current
-                // branch, and not on another.
-                const onto_current = eql(request.branch, repo.branch);
+                const depths = try a.alloc(usize, picks.items.len);
+                for (depths, picks.items) |*d, c| d.* = (try world.reach(a, &.{c.sha})).count();
+                std.mem.sort(*const Commit, picks.items, Depths{ .picks = picks.items, .depths = depths }, Depths.less);
                 try world.atRest(repo);
-                if (!onto_current) {
-                    const branch = held(repo.branches.items, request.branch) orelse
-                        return world.fail("fatal: invalid reference: {s}", .{request.branch});
-                    if (world.checkedOutAt(mainOf(repo), branch)) |at|
-                        return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at });
-                    repo.branch = branch;
-                }
+                if (!eql(request.branch, repo.branch)) try world.switchTo(a, repo, request.branch);
                 for (picks.items, 0..) |picked, i| {
                     const left: u32 = @intCast(picks.items.len - i - 1);
-                    // A commit the branch has brings nothing: git stops at it, with nothing to commit.
-                    if (onto_current and indexOfCommit(repo, picked) != null) {
+                    if (picked.merge()) return world.fail(
+                        "error: commit {s} is a merge but no -m option was given.\nfatal: cherry-pick failed",
+                        .{picked.sha},
+                    );
+                    const head = world.headCommit(repo);
+                    const head_tree: []const Entry = if (head) |h| h.tree else &.{};
+                    const tree = try replayed(a, head_tree, &.{picked});
+                    // A commit whose changes the branch has brings nothing: git stops at it, with
+                    // nothing to commit.
+                    const has_it = if (head) |h| try world.isAncestor(a, picked.sha, h.sha) else false;
+                    if (has_it or sameTree(tree, head_tree)) {
                         repo.operation = .cherryPick;
                         repo.pending = @min(left, 1);
                         return world.fail(
@@ -1800,36 +2430,59 @@ pub const World = struct {
                             .{},
                         );
                     }
-                    const commit = historyOf(repo, picked).?[0];
-                    if (world.conflicts(repo, effect, picked)) {
-                        try world.untouched(repo, &.{conflicted});
+                    if (world.conflicts(repo, effect, picked.sha)) {
+                        try world.untouched(repo, &.{conflicted}, "merge");
                         return world.stop(repo, .cherryPick, @min(left, 1));
                     }
-                    try world.untouched(repo, try pathsOf(a, commit.files));
+                    try world.untouched(repo, try pathsOf(a, try diffTrees(a, head_tree, tree)), "merge");
                     try world.identified(repo);
-                    try world.record(repo, commit.summary, commit.files);
+                    const parents: []const []const u8 = if (head) |h| try a.dupe([]const u8, &.{h.sha}) else &.{};
+                    const made = try world.makeCommit(.{
+                        .parents = parents,
+                        .tree = tree,
+                        .summary = picked.summary,
+                        .description = picked.description,
+                        .author = picked.author,
+                    });
+                    world.dropHidden(repo, tree);
+                    try world.setTip(repo, made.sha);
                 }
             },
             .@"Git.Revert" => {
                 const repo = try world.subjectRepo(subject);
                 try world.atRest(repo);
-                const reverted = (historyOf(repo, request.sha) orelse
-                    return world.fail("fatal: bad revision '{s}'", .{request.sha}))[0];
-                // Undoing a commit that changed nothing leaves nothing to commit, which git refuses.
-                if (reverted.files.len == 0) return world.fail("nothing to commit, working tree clean", .{});
+                const reverted = world.commitOf(request.sha) orelse
+                    return world.fail("fatal: bad revision '{s}'", .{request.sha});
+                if (reverted.merge()) return world.fail(
+                    "error: commit {s} is a merge but no -m option was given.\nfatal: revert failed",
+                    .{reverted.sha},
+                );
+                const before: []const Entry = if (reverted.parents.len != 0)
+                    world.commitOf(reverted.parents[0]).?.tree
+                else
+                    &.{};
+                const edits = try a.alloc(Edit, reverted.files.len);
+                for (edits, reverted.files) |*e, file| e.* = .{ .path = file.path, .blob = blobIn(before, file.path) };
+                const head_tree = world.headTree(repo);
+                const tree = try edited(a, head_tree, edits);
+                // Undoing a commit whose changes the branch no longer has leaves nothing to commit,
+                // which git refuses.
+                if (sameTree(tree, head_tree)) return world.fail("nothing to commit, working tree clean", .{});
                 if (world.conflicts(repo, effect, request.sha)) {
-                    try world.untouched(repo, &.{conflicted});
+                    try world.untouched(repo, &.{conflicted}, "merge");
                     return world.stop(repo, .revert, 0);
                 }
-                try world.untouched(repo, try pathsOf(a, reverted.files));
+                try world.untouched(repo, try pathsOf(a, try diffTrees(a, head_tree, tree)), "merge");
                 try world.identified(repo);
-                const undone = try a.alloc(t.Change, reverted.files.len);
-                for (undone, reverted.files) |*back, file| back.* = .{ .path = file.path, .kind = switch (file.kind) {
-                    .new => .deleted,
-                    .deleted => .new,
-                    .modified => .modified,
-                } };
-                try world.record(repo, try a.print("Revert \"{s}\"", .{reverted.summary}), undone);
+                const parents: []const []const u8 = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{};
+                const made = try world.makeCommit(.{
+                    .parents = parents,
+                    .tree = tree,
+                    .summary = try a.print("Revert \"{s}\"", .{reverted.summary}),
+                    .author = world.madeBy(repo),
+                });
+                world.dropHidden(repo, tree);
+                try world.setTip(repo, made.sha);
             },
             // A side is taken and added, or the conflict made again from what git keeps of it, with
             // or without an operation that waits. The side of the last commit leaves the file as it
@@ -1880,15 +2533,15 @@ pub const World = struct {
                 repo.resolved.clearRetainingCapacity();
                 repo.applied.clearRetainingCapacity();
                 if (merging or committed.items.len != 0) {
-                    try world.record(repo, try a.print("Continued {t}", .{operation}), committed.items);
-                    repo.commits.items[0].merge = merging;
+                    const summary = try a.print("Continued {t}", .{operation});
+                    _ = try world.record(a, repo, summary, "", committed.items, if (merging) repo.merge_head else null);
                 }
                 // The next commit of a rebase or a cherry-pick stops at a conflict of its own.
                 if (repo.pending != 0) return world.stop(repo, operation, repo.pending - 1);
-                if (repo.pulling) repo.behind = 0;
                 repo.operation = null;
                 repo.pulling = false;
                 repo.squashing = false;
+                repo.merge_head = null;
             },
             // Without an operation that waits, the conflicts a command left are given up.
             .@"Git.Abort" => {
@@ -1897,29 +2550,24 @@ pub const World = struct {
                 if (repo.conflicts.items.len == 0) return world.fail("nothing is in progress", .{});
                 giveUp(repo);
             },
-            // The branch goes back to the commit, and what the commits after it changed is in the
-            // working tree again. The index is reset, so what waits ends as on any reset.
+            // The branch goes to the commit, and what differs between it and the last commit is in
+            // the working tree, as changes not added. The index is reset, so what waits ends as on
+            // any reset.
             .@"Git.ResetMixed" => {
                 const repo = try world.subjectRepo(subject);
-                const target = indexOfCommit(repo, request.sha) orelse
+                const target = world.commitOf(request.sha) orelse
                     return world.fail("there is no commit {s}", .{request.sha});
-                if (target != 0) try world.retire(repo);
-                for (0..target) |_| {
-                    const dropped = repo.commits.orderedRemove(0);
-                    if (dropped.pushed) repo.behind += 1 else repo.ahead -|= 1;
-                    for (dropped.files) |file| {
-                        if (!changed(repo, file.path)) try repo.changes.append(world.w(), file);
-                    }
-                    try sinceStash(world.w(), repo, dropped.files);
-                }
+                try world.keepWorkingTree(repo, world.headTree(repo), target.tree);
+                try world.setTip(repo, target.sha);
                 resetIndex(repo);
             },
             // `git switch` refuses while an operation waits, as for a branch.
             .@"Git.CheckoutDetached" => {
                 const repo = try world.subjectRepo(subject);
                 try world.atRest(repo);
-                if (commitOf(repo, request.sha) == null) return world.fail("there is no commit {s}", .{request.sha});
-                repo.branch = detached;
+                const target = world.commitOf(request.sha) orelse
+                    return world.fail("there is no commit {s}", .{request.sha});
+                try world.checkout(a, repo, target.sha, null);
             },
             // As the executor does: the commits move, in the order they have in the history, to just
             // after `onto`, or to the newest end without one. The commits from the oldest named on
@@ -1932,38 +2580,38 @@ pub const World = struct {
                 const named = try a.alloc([]const u8, request.shas.len + @intFromBool(request.onto != null));
                 @memcpy(named[0..request.shas.len], request.shas);
                 if (request.onto) |onto| named[named.len - 1] = onto;
-                _ = try world.rewritable(repo, named, request.onto);
+                const chain = try world.firstParents(a, tipOf(repo));
+                _ = try world.rewritable(chain, named, request.onto);
                 try world.noTrackedChanges(repo, "rebase");
                 var at_moved: std.ArrayList(usize) = .empty;
                 for (request.shas) |wanted| {
-                    const i = indexOfCommit(repo, wanted).?;
+                    const i = placeIn(chain, wanted).?;
                     if (std.mem.findScalar(usize, at_moved.items, i) == null) try at_moved.append(a, i);
                 }
                 std.mem.sort(usize, at_moved.items, {}, std.sort.asc(usize));
-                const before = try a.dupe(Commit, repo.commits.items);
-                var after: std.ArrayList(Commit) = .empty;
-                try after.appendSlice(a, before);
-                var moved: std.ArrayList(Commit) = .empty;
-                for (at_moved.items) |i| try moved.append(a, before[i]);
+                var after: std.ArrayList(*const Commit) = .empty;
+                try after.appendSlice(a, chain);
+                var moved: std.ArrayList(*const Commit) = .empty;
+                for (at_moved.items) |i| try moved.append(a, chain[i]);
                 var n = at_moved.items.len;
                 while (n > 0) {
                     n -= 1;
                     _ = after.orderedRemove(at_moved.items[n]);
                 }
-                const at = if (request.onto) |onto| for (after.items, 0..) |c, i| {
+                const at_ = if (request.onto) |onto| for (after.items, 0..) |c, i| {
                     if (eql(c.sha, onto)) break i;
                 } else unreachable else 0;
-                try after.insertSlice(a, at, moved.items);
+                try after.insertSlice(a, at_, moved.items);
                 // Commits that keep their order are not written again: git has nothing to do.
-                const same = for (before, after.items) |x, y| {
-                    if (!eql(x.sha, y.sha)) break false;
+                const same = for (chain, after.items) |x, y| {
+                    if (x != y) break false;
                 } else true;
                 if (same) return;
                 try world.noRebase(repo);
                 try world.identified(repo);
-                repo.commits.clearRetainingCapacity();
-                try repo.commits.appendSlice(world.w(), after.items);
-                try world.writtenAgain(repo, before);
+                const steps = try a.alloc(Rewrite, after.items.len);
+                for (steps, after.items) |*step, c| step.* = .{ .commit = c };
+                try world.rewriteHistory(a, repo, chain, steps);
                 if (world.conflicts(repo, effect, request.shas[0])) return world.stop(repo, .rebase, 0);
             },
             // As the executor does: the commits become part of `onto`, which keeps its place and
@@ -1973,7 +2621,8 @@ pub const World = struct {
                 const named = try a.alloc([]const u8, request.shas.len + 1);
                 @memcpy(named[0..request.shas.len], request.shas);
                 named[named.len - 1] = request.onto;
-                _ = try world.rewritable(repo, named, null);
+                const chain = try world.firstParents(a, tipOf(repo));
+                _ = try world.rewritable(chain, named, null);
                 const others = for (request.shas) |wanted| {
                     if (!eql(wanted, request.onto)) break true;
                 } else false;
@@ -1981,23 +2630,23 @@ pub const World = struct {
                 try world.noRebase(repo);
                 try world.noTrackedChanges(repo, "rebase");
                 try world.identified(repo);
-                const before = try a.dupe(Commit, repo.commits.items);
-                var taken: std.ArrayList(t.Change) = .empty;
-                try taken.appendSlice(world.w(), commitOf(repo, request.onto).?.files);
-                for (request.shas) |wanted| {
-                    if (eql(wanted, request.onto)) continue;
-                    const i = indexOfCommit(repo, wanted) orelse continue;
-                    const squashed = repo.commits.orderedRemove(i);
-                    for (squashed.files) |file| {
-                        if (!hasChange(taken.items, file.path)) try taken.append(world.w(), file);
-                    }
-                    if (squashed.pushed) repo.behind += 1 else repo.ahead -|= 1;
+                var squashed: std.ArrayList(*const Commit) = .empty;
+                var steps: std.ArrayList(Rewrite) = .empty;
+                var i = chain.len;
+                // From the oldest: the squashed commits are taken into `onto` in their order.
+                while (i > 0) {
+                    i -= 1;
+                    if (has(request.shas, chain[i].sha) and !eql(chain[i].sha, request.onto))
+                        try squashed.append(a, chain[i]);
                 }
-                const into = commitOf(repo, request.onto).?;
-                into.files = taken.items;
-                // Its content is new, though its place and its parent are the same.
-                into.sha = "";
-                try world.writtenAgain(repo, before);
+                for (chain) |c| {
+                    if (has(request.shas, c.sha) and !eql(c.sha, request.onto)) continue;
+                    try steps.append(a, .{
+                        .commit = c,
+                        .also = if (eql(c.sha, request.onto)) squashed.items else &.{},
+                    });
+                }
+                try world.rewriteHistory(a, repo, chain, steps.items);
                 if (world.conflicts(repo, effect, request.onto)) return world.stop(repo, .rebase, 0);
             },
 
@@ -2005,7 +2654,7 @@ pub const World = struct {
             .@"Git.StashPush" => {
                 const repo = try world.subjectRepo(subject);
                 try world.merged(repo);
-                try stashChanges(world.w(), repo);
+                try world.stashChanges(repo);
             },
             // As in git, the stash's changes of tracked files are merged, and its untracked files
             // restored, each on its own. The merge is refused where the working tree changed a
@@ -2018,6 +2667,8 @@ pub const World = struct {
                 const repo = try world.subjectRepo(subject);
                 try world.merged(repo);
                 const stash = newestStash(repo) orelse return world.fail("No stash entries found.", .{});
+                const base: []const Entry = if (world.commitOf(stash.base)) |c| c.tree else &.{};
+                const since = try diffTrees(a, base, world.headTree(repo));
                 const in_way = for (stash.files.items) |file| {
                     if (file.kind == .new and (changed(repo, file.path) or hasChange(repo.hidden.items, file.path)))
                         break file.path;
@@ -2027,7 +2678,7 @@ pub const World = struct {
                         break file.path;
                 } else null;
                 const stops = overwritten == null and for (stash.files.items) |file| {
-                    if (world.popConflicts(repo, stash, file)) break true;
+                    if (world.popConflicts(repo, since, file)) break true;
                 } else false;
                 if (stops) {
                     repo.resolved.clearRetainingCapacity();
@@ -2035,7 +2686,7 @@ pub const World = struct {
                 }
                 for (stash.files.items) |file| {
                     if (if (file.kind == .new) in_way != null else overwritten != null) continue;
-                    const conflicting = world.popConflicts(repo, stash, file);
+                    const conflicting = world.popConflicts(repo, since, file);
                     if (conflicting and !has(repo.conflicts.items, file.path))
                         try repo.conflicts.append(world.w(), file.path);
                     // Giving the conflicts up sets back what the merge changed, a change in the
@@ -2063,25 +2714,21 @@ pub const World = struct {
             .@"Git.StashDrop" => try world.dropStash(try world.subjectRepo(subject)),
             .@"Git.Tag" => {
                 const repo = try world.subjectRepo(subject);
-                const target = commitOf(repo, request.sha) orelse
+                const target = world.commitOf(request.sha) orelse
                     return world.fail("there is no commit {s}", .{request.sha});
-                for (repo.commits.items) |c| if (has(c.tags.items, request.name))
-                    return world.fail("a tag named {s} already exists", .{request.name});
+                if (refIn(repo.git.tags.items, request.name) != null)
+                    return world.fail("fatal: tag '{s}' already exists", .{request.name});
                 // A tag with a message, which names who made it.
                 try world.identified(repo);
-                try target.tags.append(world.w(), try world.keep(request.name));
-                repo.unpushed_tags += 1;
+                try setRef(world.w(), &repo.git.tags, try world.keep(request.name), target.sha);
             },
             .@"Git.TagDelete" => {
                 const repo = try world.subjectRepo(subject);
                 // A tag that is not there makes it fail, once the others are deleted.
                 var missing: ?[]const u8 = null;
                 for (request.tags) |tag| {
-                    for (repo.commits.items) |*c| {
-                        if (!has(c.tags.items, tag)) continue;
-                        remove(&c.tags, tag);
-                        repo.unpushed_tags -|= 1;
-                        break;
+                    if (refIn(repo.git.tags.items, tag) != null) {
+                        dropRef(&repo.git.tags, tag);
                     } else missing = missing orelse tag;
                 }
                 if (missing) |tag| return world.fail("error: tag '{s}' not found.", .{tag});
@@ -2099,33 +2746,90 @@ pub const World = struct {
         }
     }
 
-    fn fetch(repo: *Repo) void {
-        repo.behind += repo.remote_ahead;
-        repo.remote_ahead = 0;
+    /// Picks are ordered by how many commits lead to each: one a commit descends from first.
+    const Depths = struct {
+        picks: []const *const Commit,
+        depths: []const usize,
+
+        fn of(d: Depths, c: *const Commit) usize {
+            for (d.picks, d.depths) |p, depth| if (p == c) return depth;
+            return 0;
+        }
+
+        fn less(d: Depths, x: *const Commit, y: *const Commit) bool {
+            return d.of(x) < d.of(y);
+        }
+    };
+
+    /// `git switch` to the branch `name` of `repo`, or to one only a remote has, which is made.
+    fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Error!void {
+        const branch = try world.branchFor(repo, name) orelse
+            return world.fail("fatal: invalid reference: {s}", .{name});
+        if (world.checkedOutAt(mainOf(repo), branch)) |at_| if (!eql(at_, repo.path))
+            return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at_ });
+        try world.checkout(a, repo, refIn(repo.git.branches.items, branch).?, branch);
     }
 
-    /// `repo` fetches from its remote now, which writes its `FETCH_HEAD`.
-    fn fetchNow(world: *const World, repo: *Repo) void {
-        fetch(repo);
-        if (repo.remote) repo.fetched = world.seconds();
+    /// `repo` fetches from the remote `link` now: what git knows of its branches is what it has,
+    /// its tags come along, and `FETCH_HEAD` is written.
+    fn fetchNow(world: *World, repo: *Repo, link: *Link) !void {
+        try world.fetchFrom(repo, link);
+        repo.fetched = world.seconds();
+    }
+
+    /// `repo` fetches from the remote `link`, as `git fetch --prune` does: what it knows of the
+    /// remote's branches is what the remote has, the tags it lacks come along, and the remote's
+    /// HEAD is kept where it kept none.
+    fn fetchFrom(world: *World, repo: *Repo, link: *Link) !void {
+        const remote = world.remoteAt(link.url) orelse return;
+        const a = world.w();
+        link.tracking.clearRetainingCapacity();
+        try link.tracking.appendSlice(a, remote.branches.items);
+        for (remote.tags.items) |tag| {
+            if (refIn(repo.git.tags.items, tag.name) == null) try repo.git.tags.append(a, tag);
+        }
+        if (link.head == null and refIn(remote.branches.items, remote.head) != null) link.head = remote.head;
+    }
+
+    /// The tags of `repo` on the commits of `tip` that `remote` lacks go there, as a push with
+    /// `--follow-tags` takes them. Whether the remote has one of a name on another commit, which
+    /// it refuses.
+    fn sendTags(world: *World, a: Allocator, repo: *Repo, remote: *Remote, tip: []const u8) !bool {
+        const sent = try world.reach(a, &.{tip});
+        var refused = false;
+        for (repo.git.tags.items) |tag| if (world.holds(sent, tag.sha)) {
+            if (refIn(remote.tags.items, tag.name)) |theirs| {
+                if (!eql(theirs, tag.sha)) refused = true;
+            } else try remote.tags.append(world.w(), tag);
+        };
+        return refused;
+    }
+
+    /// `branch` of `repo` is pushed to the remote of `link`, with the tags of its commits, as the
+    /// executor pushes it: plainly, which the remote refuses where its branch has commits this one
+    /// lacks; by force, which it refuses where its branch is not what the last fetch saw; or to
+    /// publish it, which sets its upstream there.
+    fn push(world: *World, a: Allocator, repo: *Repo, link: *Link, branch: []const u8, kind: t.PushKind) Error!void {
+        const tip = refIn(repo.git.branches.items, branch) orelse
+            return world.fail("error: src refspec {s} does not match any", .{branch});
+        const remote = world.remoteAt(link.url) orelse
+            return world.fail("fatal: '{s}' does not appear to be a git repository", .{link.url});
+        if (refIn(remote.branches.items, branch)) |theirs| switch (kind) {
+            .plain, .publish => if (!try world.isAncestor(a, theirs, tip)) return error.Rejected,
+            .force => if (refIn(link.tracking.items, branch)) |seen| {
+                if (!eql(seen, theirs)) return error.Rejected;
+            } else return error.Rejected,
+        };
+        const kept = refName(repo.git.branches.items, branch).?;
+        try setRef(world.w(), &remote.branches, kept, tip);
+        try setRef(world.w(), &link.tracking, kept, tip);
+        if (kind == .publish) try world.setUpstream(repo, kept, link.name, kept);
+        if (try world.sendTags(a, repo, remote, tip)) return error.Rejected;
     }
 
     /// The world's time, in seconds since 1970-01-01 00:00 UTC, as git keeps a time.
     fn seconds(world: *const World) i64 {
         return @divFloor(world.now, std.time.ms_per_s);
-    }
-
-    /// The branch `branch` of `repo`, which lives as long as the world, is pushed to the remote
-    /// and has its upstream there.
-    fn publish(a: Allocator, repo: *Repo, branch: []const u8) !void {
-        if (!has(repo.published.items, branch)) try repo.published.append(a, branch);
-        if (!has(repo.remote_branches.items, branch)) try repo.remote_branches.append(a, branch);
-    }
-
-    fn pushed(repo: *Repo) void {
-        repo.ahead = 0;
-        repo.unpushed_tags = 0;
-        for (repo.commits.items) |*c| c.pushed = true;
     }
 
     /// The index of `repo` is set back to a commit, as `git reset` does: no file is conflicted,
@@ -2148,6 +2852,7 @@ pub const World = struct {
         repo.pending = 0;
         repo.pulling = false;
         repo.squashing = false;
+        repo.merge_head = null;
     }
 
     /// The merge, rebase, cherry-pick or revert of `repo` is over.
@@ -2159,6 +2864,7 @@ pub const World = struct {
         repo.pending = 0;
         repo.pulling = false;
         repo.squashing = false;
+        repo.merge_head = null;
         for ([_][]const []const u8{ repo.conflicts.items, repo.resolved.items, repo.applied.items }) |paths| {
             for (paths) |path| unchange(repo, path);
         }
@@ -2171,10 +2877,11 @@ pub const World = struct {
 
     /// The changes of `repo` go to the stash, and the index and the working tree are those of the
     /// last commit again, as after a hard reset, which ends what waits as `resetIndex` does.
-    fn stashChanges(a: Allocator, repo: *Repo) !void {
+    fn stashChanges(world: *World, repo: *Repo) !void {
         // Without a change there is nothing to put away, no stash is made and nothing is reset.
         if (repo.changes.items.len == 0) return;
-        try putAway(a, repo, repo.changes.items);
+        if (tipOf(repo) == null) return world.fail("You do not have the initial commit yet", .{});
+        try world.putAway(repo, repo.changes.items);
         repo.changes.clearRetainingCapacity();
         resetIndex(repo);
     }
@@ -2194,17 +2901,17 @@ pub const World = struct {
     /// The files the commits `shas`, newest first, change, as git lists them: from before the
     /// oldest to the newest, by path, so a file added and deleted between them is absent. Commits
     /// of different lines of history list the files of each.
-    fn filesBetween(world: *World, a: Allocator, repo: *const Repo, shas: []const []const u8) ![]const t.Change {
+    fn filesBetween(world: *World, a: Allocator, shas: []const []const u8) ![]const t.Change {
         if (shas.len == 0) return world.fail("no commit is named", .{});
-        for (shas) |named| if (historyOf(repo, named) == null) return world.fail("fatal: bad revision '{s}'", .{named});
-        const history = historyOf(repo, shas[0]).?;
+        for (shas) |named| if (world.commitOf(named) == null) return world.fail("fatal: bad revision '{s}'", .{named});
+        const history = try world.firstParents(a, shas[0]);
         const oldest = shas[shas.len - 1];
-        const span: []const Commit = for (history, 0..) |c, i| {
+        const span: []const *const Commit = for (history, 0..) |c, i| {
             if (eql(c.sha, oldest)) break history[0 .. i + 1];
         } else &.{};
-        var commits: std.ArrayList(Commit) = .empty;
+        var commits: std.ArrayList(*const Commit) = .empty;
         if (span.len != 0) try commits.appendSlice(a, span) else for (shas) |named| {
-            try commits.append(a, historyOf(repo, named).?[0]);
+            try commits.append(a, world.commitOf(named).?);
         }
         // Whether each path was there before the oldest, and is after the newest.
         var listed: std.ArrayList(t.Change) = .empty;
@@ -2213,14 +2920,14 @@ pub const World = struct {
         while (i > 0) {
             i -= 1;
             for (commits.items[i].files) |file| {
-                const at = for (listed.items, 0..) |known, n| {
+                const at_ = for (listed.items, 0..) |known, n| {
                     if (eql(known.path, file.path)) break n;
-                } else at: {
+                } else at_: {
                     try listed.append(a, file);
                     try before.append(a, file.kind != .new);
-                    break :at listed.items.len - 1;
+                    break :at_ listed.items.len - 1;
                 };
-                listed.items[at].kind = file.kind;
+                listed.items[at_].kind = file.kind;
             }
         }
         var changes: std.ArrayList(t.Change) = .empty;
@@ -2233,51 +2940,25 @@ pub const World = struct {
         return changes.items;
     }
 
-    fn commitOf(repo: *Repo, wanted: []const u8) ?*Commit {
-        return &repo.commits.items[indexOfCommit(repo, wanted) orelse return null];
-    }
-
-    /// The history of the commit `tip`, newest first: of the branch, or of the branch as it was
-    /// before the commit left it.
-    fn historyOf(repo: *const Repo, tip: []const u8) ?[]const Commit {
-        if (indexOfCommit(repo, tip)) |i| return repo.commits.items[i..];
-        var i = repo.former.items.len;
-        while (i > 0) {
-            i -= 1;
-            const was = repo.former.items[i];
-            for (was, 0..) |c, at| if (eql(c.sha, tip)) return was[at..];
-        }
-        return null;
-    }
-
-    /// Some commits of `repo` are about to leave its branch: their history is kept as it is.
-    fn retire(world: *World, repo: *Repo) !void {
-        try repo.former.append(world.w(), try world.w().dupe(Commit, repo.commits.items));
-    }
-
-    /// The place of the commit among those of `repo`, the newest first.
-    fn indexOfCommit(repo: *const Repo, wanted: []const u8) ?usize {
-        for (repo.commits.items, 0..) |c, i| if (eql(c.sha, wanted)) return i;
-        return null;
-    }
-
     fn changed(repo: *const Repo, path: []const u8) bool {
         return changeOf(repo, path) != null;
     }
 
-    /// Whether the last commit of `repo` has the file at `path`: the newest commit that changed it
-    /// added or modified it.
-    fn inHead(repo: *const Repo, path: []const u8) bool {
-        for (repo.commits.items) |c| for (c.files) |file| {
-            if (eql(file.path, path)) return file.kind != .deleted;
-        };
-        return false;
+    /// Whether the last commit of `repo` has the file at `path`.
+    fn inHead(world: *const World, repo: *const Repo, path: []const u8) bool {
+        return blobIn(world.headTree(repo), path) != null;
+    }
+
+    /// What the `.gitignore` of the last commit of `repo` holds.
+    fn headIgnored(world: *const World, repo: *const Repo) []const u8 {
+        const kept = blobIn(world.headTree(repo), ".gitignore") orelse return "";
+        return world.texts.get(kept) orelse "";
     }
 
     /// The change a write of the file at `path` makes, where it was none: of a file the last
     /// commit has, or a new one.
-    fn written(repo: *const Repo, path: []const u8) t.ChangeKind {
-        return if (inHead(repo, path)) .modified else .new;
+    fn written(world: *const World, repo: *const Repo, path: []const u8) t.ChangeKind {
+        return if (world.inHead(repo, path)) .modified else .new;
     }
 
     /// The file at `path` of the working tree of `repo` is written: a change, or a file `.gitignore`
@@ -2296,26 +2977,34 @@ pub const World = struct {
             return;
         }
         if (hasChange(repo.hidden.items, path)) return;
-        const change: t.Change = .{ .path = try world.keep(path), .kind = written(repo, path) };
+        const change: t.Change = .{ .path = try world.keep(path), .kind = world.written(repo, path) };
         try (if (change.kind == .new and ignoredBy(repo.ignored, path)) &repo.hidden else &repo.changes)
             .append(world.w(), change);
     }
 
+    /// A `.gitignore` written with what the last commit holds, while the index holds nothing of it,
+    /// is no change: the fake knows the text of that file alone.
+    fn sameAsHead(world: *World, repo: *Repo, path: []const u8) void {
+        if (!eql(path, ".gitignore") or !world.inHead(repo, path)) return;
+        if (has(repo.staged.items, path) or linesIn(repo.partly.items, path) != null) return;
+        if (eql(repo.ignored, world.headIgnored(repo))) unchange(repo, path);
+    }
+
     /// `.gitignore` of the working tree of `repo` holds `text`: the files git doesn't track that it
     /// leaves out are no changes, and those it no longer leaves out are.
-    fn ignore(world: *World, repo: *Repo, text: []const u8) !void {
-        repo.ignored = text;
+    fn ignore(world: *World, repo: *Repo, ignored: []const u8) !void {
+        repo.ignored = ignored;
         var i: usize = 0;
         while (i < repo.changes.items.len) {
             const change = repo.changes.items[i];
-            const untracked = change.kind == .new and !inIndex(repo, change.path);
-            if (untracked and !eql(change.path, ".gitignore") and ignoredBy(text, change.path)) {
+            const untracked = change.kind == .new and !world.inIndex(repo, change.path);
+            if (untracked and !eql(change.path, ".gitignore") and ignoredBy(ignored, change.path)) {
                 try repo.hidden.append(world.w(), repo.changes.orderedRemove(i));
             } else i += 1;
         }
         i = 0;
         while (i < repo.hidden.items.len) {
-            if (ignoredBy(text, repo.hidden.items[i].path)) {
+            if (ignoredBy(ignored, repo.hidden.items[i].path)) {
                 i += 1;
             } else try repo.changes.append(world.w(), repo.hidden.orderedRemove(i));
         }
@@ -2325,14 +3014,14 @@ pub const World = struct {
     /// commit has it, or gone. A command that set it back runs this after it.
     fn settle(world: *World, repo: *Repo) !void {
         if (changed(repo, ".gitignore")) return;
-        const committed = if (inHead(repo, ".gitignore")) repo.head_ignored else "";
+        const committed = world.headIgnored(repo);
         if (!eql(committed, repo.ignored)) try world.ignore(repo, committed);
     }
 
     /// Whether the index of `repo` holds the file at `path`: the last commit has it, or it was added,
     /// whole or some of its lines.
-    fn inIndex(repo: *const Repo, path: []const u8) bool {
-        return inHead(repo, path) or has(repo.staged.items, path) or linesIn(repo.partly.items, path) != null;
+    fn inIndex(world: *const World, repo: *const Repo, path: []const u8) bool {
+        return world.inHead(repo, path) or has(repo.staged.items, path) or linesIn(repo.partly.items, path) != null;
     }
 
     fn changeOf(repo: *const Repo, path: []const u8) ?t.Change {
@@ -2406,7 +3095,19 @@ pub const World = struct {
 
     /// A repository at `path` with a first commit and no remote.
     pub fn addRepository(world: *World, path: []const u8) !*Repo {
-        return world.addNew(path, false);
+        return world.addNew(path, null);
+    }
+
+    /// The commit `back` commits before HEAD of `repo`, along the first parents.
+    pub fn back(world: *World, repo: *Repo, steps: usize) []const u8 {
+        var c = world.headCommit(repo).?;
+        for (0..steps) |_| c = world.commitOf(c.parents[0]).?;
+        return c.sha;
+    }
+
+    /// A branch `name` of `repo` at HEAD.
+    pub fn makeBranch(world: *World, repo: *Repo, name: []const u8) !void {
+        try setRef(world.w(), &repo.git.branches, try world.keep(name), tipOf(repo).?);
     }
 
     /// Runs `effect` with `request` in the repository at `path`, the way its executor does.
@@ -2454,13 +3155,14 @@ pub const World = struct {
             }
             return .{ .bytes = paths.items };
         }
+        const tips: []const []const u8 = if (tipOf(repo)) |tip| try a.dupe([]const u8, &.{tip}) else &.{};
         if (eql(field, "sha") or eql(field, "shas") or eql(field, "onto")) {
-            const newest = repo.commits.items[0..@min(8, repo.commits.items.len)];
+            const newest = try world.walk(a, tips, 0, 8);
             const shas = try a.alloc([]const u8, newest.len);
             for (shas, newest) |*s, c| s.* = c.sha;
             return .{ .bytes = shas };
         }
-        if (eql(field, "branch")) return .{ .bytes = try a.dupe([]const u8, repo.branches.items) };
+        if (eql(field, "branch")) return .{ .bytes = try refNames(a, repo.git.branches.items) };
         if (eql(field, "repository")) return .{ .bytes = try a.dupe([]const u8, world.known.items) };
         // The worktrees of the repository, the main one first, the one that is open among them.
         if (eql(field, "worktree")) {
@@ -2472,13 +3174,15 @@ pub const World = struct {
         }
         if (eql(field, "from")) return .{ .int = &.{ 1, 2 } };
         if (eql(field, "to")) return .{ .int = &.{ 3, 4 } };
-        if (eql(field, "remoteUrl")) return .{ .bytes = &.{ "https://example.com/ada/demo.git", "" } };
+        if (eql(field, "remoteUrl")) return .{ .bytes = &.{ demo_url, "" } };
         if (eql(field, "ignored")) return .{ .bytes = &.{ "*.txt\n", "" } };
         if (eql(field, "year")) return .{ .bytes = &.{ "2026", "", "soon" } };
         // The tags of the newest commits, and one no commit has.
         if (eql(field, "tag")) {
             var tags: std.ArrayList([]const u8) = .empty;
-            for (repo.commits.items[0..@min(8, repo.commits.items.len)]) |c| try tags.appendSlice(a, c.tags.items);
+            for (try world.walk(a, tips, 0, 8)) |c| {
+                for (repo.git.tags.items) |tag| if (eql(tag.sha, c.sha)) try tags.append(a, tag.name);
+            }
             try tags.append(a, "v0.0");
             return .{ .bytes = tags.items };
         }
@@ -2503,40 +3207,54 @@ pub const World = struct {
                 const taken_back = repo.changes.items[random.uintLessThan(usize, repo.changes.items.len)];
                 unchange(repo, taken_back.path);
             },
-            // Someone pushes to the remote, and a fetch in a terminal sees it.
-            3 => if (repo.remote) {
-                repo.remote_ahead += 1;
-                if (random.boolean()) world.fetchNow(repo);
+            // Someone pushes to the remote's branch of the current one, and a fetch in a terminal
+            // sees it.
+            3 => if (world.remoteOf(repo.git, repo.branch)) |link| {
+                if (world.upstreamRemote(repo)) |remote|
+                    try world.pushedElsewhere(remote, "Commit from elsewhere", random);
+                if (random.boolean()) try world.fetchNow(repo, link);
             },
             // The last commit is written again, though the remote has it.
-            4 => if (resting and repo.remote and repo.commits.items[0].pushed) {
-                try world.retire(repo);
-                try world.rewritten(repo, 0);
+            4 => if (resting) if (world.headCommit(repo)) |head| {
+                const pushed = try world.reach(a, try world.trackingTips(a, repo.git));
+                if (pushed.has(head)) {
+                    const made = try world.makeCommit(.{
+                        .parents = head.parents,
+                        .tree = head.tree,
+                        .summary = head.summary,
+                        .description = head.description,
+                        .author = head.author,
+                    });
+                    try world.setTip(repo, made.sha);
+                }
             },
             // A branch is made, and checked out or left.
-            5 => if (!has(repo.branches.items, outside_branch)) try repo.branches.append(w_, outside_branch),
-            6 => if (repo.conflicts.items.len == 0) {
-                repo.branch = repo.branches.items[random.uintLessThan(usize, repo.branches.items.len)];
+            5 => if (tipOf(repo)) |tip| if (refIn(repo.git.branches.items, outside_branch) == null) {
+                try setRef(w_, &repo.git.branches, outside_branch, tip);
+            },
+            6 => if (resting) {
+                const branches = repo.git.branches.items;
+                const branch = branches[random.uintLessThan(usize, branches.len)].name;
+                world.switchTo(a, repo, branch) catch |e| switch (e) {
+                    error.Failed, error.Rejected => {},
+                    else => |other| return other,
+                };
             },
             // The changes are stashed, or the newest stash is dropped.
-            7 => if (repo.stashes.items.len != 0 and random.boolean()) {
+            7 => if (repo.git.stashes.items.len != 0 and random.boolean()) {
                 world.dropStash(repo) catch unreachable;
-            } else if (repo.conflicts.items.len == 0) {
-                try stashChanges(w_, repo);
+            } else if (repo.conflicts.items.len == 0 and tipOf(repo) != null) {
+                try world.stashChanges(repo);
             },
             // A commit is made, or the newest ones get the tags of a release.
             8 => if (resting) {
-                const kind: t.ChangeKind = if (inHead(repo, "notes.txt")) .modified else .new;
-                try world.record(repo, "Commit from a terminal", &.{.{ .path = "notes.txt", .kind = kind }});
-                repo.commits.items[0].author.name = other_author.name;
-                repo.commits.items[0].author.email = other_author.email;
-                repo.commits.items[0].author.offset = other_author.offset;
+                if (changed(repo, "notes.txt")) unchange(repo, "notes.txt");
+                _ = try world.commitOn(repo, "Commit from a terminal", &.{"notes.txt"}, world.at(other_author));
             },
-            9 => for (repo.commits.items[0..@min(8, repo.commits.items.len)]) |*c| {
-                if (c.tags.items.len != 0 or random.boolean()) continue;
+            9 => for (try world.walk(a, if (tipOf(repo)) |tip| &.{tip} else &.{}, 0, 8)) |c| {
+                if (tagOf(repo.git, c.sha) != null or random.boolean()) continue;
                 world.made_outside += 1;
-                try c.tags.append(w_, try w_.print("v2.{d}", .{world.made_outside}));
-                if (repo.remote) repo.unpushed_tags += 1;
+                try setRef(w_, &repo.git.tags, try w_.print("v2.{d}", .{world.made_outside}), c.sha);
             },
             // A merge, rebase, cherry-pick or revert stops at a conflict, or a stash pop leaves
             // one; or what waits is given up.
@@ -2544,7 +3262,7 @@ pub const World = struct {
                 over(repo);
             } else if (repo.conflicts.items.len != 0) {
                 giveUp(repo);
-            } else try stopSomewhere(w_, repo, random),
+            } else try world.stopSomewhere(repo, random),
             // A worktree is added, or the newest removed, unless it is the one the app has open.
             11 => {
                 const main = mainOf(repo);
@@ -2557,16 +3275,23 @@ pub const World = struct {
                 }
             },
             // The remote is set, or the branch published.
-            12 => if (!repo.remote) {
-                repo.remote = true;
-            } else if (has(repo.branches.items, repo.branch) and !has(repo.published.items, repo.branch)) {
-                try publish(w_, repo, repo.branch);
+            12 => if (repo.git.remotes.items.len == 0) {
+                _ = try world.remoteOrNew(demo_url);
+                _ = try world.linkFor(repo, "origin", demo_url);
+            } else if (tipOf(repo) != null and !eql(repo.branch, detached) and
+                trackingOf(repo.git, repo.branch) == null)
+            {
+                const link = world.remoteOf(repo.git, repo.branch).?;
+                world.push(a, repo, link, repo.branch, .publish) catch |e| switch (e) {
+                    error.Failed, error.Rejected => {},
+                    else => |other| return other,
+                };
             },
             // A branch of its own, which the remote doesn't have yet.
-            14 => if (repo.conflicts.items.len == 0) {
+            14 => if (repo.conflicts.items.len == 0) if (tipOf(repo)) |tip| {
                 world.made_outside += 1;
                 const name = try w_.print("topic-{d}", .{world.made_outside});
-                try repo.branches.append(w_, name);
+                try setRef(w_, &repo.git.branches, name, tip);
                 repo.branch = name;
             },
             // A cause that lasts begins, or the one there is ends.
@@ -2815,6 +3540,161 @@ fn ignores(pattern: []const u8, path: []const u8) bool {
     return eql(pattern, path);
 }
 
+// ---- refs, trees and the config of a repository ----
+
+/// The commit HEAD of `repo` names: that of its branch, or the one it names without a branch. A
+/// branch without a commit names none.
+fn tipOf(repo: *const Repo) ?[]const u8 {
+    if (eql(repo.branch, detached)) return if (repo.detached_at.len != 0) repo.detached_at else null;
+    return refIn(repo.git.branches.items, repo.branch);
+}
+
+/// The commit `list` names `name`, if it names one.
+fn refIn(list: []const Ref, name: []const u8) ?[]const u8 {
+    for (list) |ref| if (eql(ref.name, name)) return ref.sha;
+    return null;
+}
+
+/// `name` as `list` keeps it, if it has it.
+fn refName(list: []const Ref, name: []const u8) ?[]const u8 {
+    for (list) |ref| if (eql(ref.name, name)) return ref.name;
+    return null;
+}
+
+/// The names of `list`.
+fn refNames(a: Allocator, list: []const Ref) ![]const []const u8 {
+    const names = try a.alloc([]const u8, list.len);
+    for (names, list) |*name, ref| name.* = ref.name;
+    return names;
+}
+
+/// The commits of `list`.
+fn refShas(a: Allocator, list: []const Ref) ![]const []const u8 {
+    const shas = try a.alloc([]const u8, list.len);
+    for (shas, list) |*s, ref| s.* = ref.sha;
+    return shas;
+}
+
+/// `list` names `sha` `name`, which lives as long as the list.
+fn setRef(a: Allocator, list: *std.ArrayList(Ref), name: []const u8, sha: []const u8) !void {
+    for (list.items) |*ref| if (eql(ref.name, name)) {
+        ref.sha = sha;
+        return;
+    };
+    try list.append(a, .{ .name = name, .sha = sha });
+}
+
+fn dropRef(list: *std.ArrayList(Ref), name: []const u8) void {
+    for (list.items, 0..) |ref, i| if (eql(ref.name, name)) {
+        _ = list.orderedRemove(i);
+        return;
+    };
+}
+
+/// A tag of `git` on the commit `sha`, if it has one.
+fn tagOf(git: *const GitDir, sha: []const u8) ?[]const u8 {
+    for (git.tags.items) |tag| if (eql(tag.sha, sha)) return tag.name;
+    return null;
+}
+
+fn linkNamed(git: *GitDir, name: []const u8) ?*Link {
+    for (git.remotes.items) |*link| if (eql(link.name, name)) return link;
+    return null;
+}
+
+fn upstreamIn(git: *const GitDir, branch: []const u8) ?Upstream {
+    for (git.upstreams.items) |up| if (eql(up.branch, branch)) return up;
+    return null;
+}
+
+fn dropUpstream(git: *GitDir, branch: []const u8) void {
+    for (git.upstreams.items, 0..) |up, i| if (eql(up.branch, branch)) {
+        _ = git.upstreams.orderedRemove(i);
+        return;
+    };
+}
+
+/// The commit the upstream of `branch` names as the last fetch saw it: null without an upstream,
+/// and where the remote no longer had it.
+fn trackingOf(git: *const GitDir, branch: []const u8) ?[]const u8 {
+    const up = upstreamIn(git, branch) orelse return null;
+    for (git.remotes.items) |link| if (eql(link.name, up.remote)) return refIn(link.tracking.items, up.merge);
+    return null;
+}
+
+/// Where the commit `wanted` is in `chain`.
+fn placeIn(chain: []const *const Commit, wanted: []const u8) ?usize {
+    for (chain, 0..) |c, i| if (eql(c.sha, wanted)) return i;
+    return null;
+}
+
+fn blobIn(tree: []const Entry, path: []const u8) ?Blob {
+    for (tree) |entry| if (eql(entry.path, path)) return entry.blob;
+    return null;
+}
+
+fn entryByPath(_: void, x: Entry, y: Entry) bool {
+    return std.mem.lessThan(u8, x.path, y.path);
+}
+
+/// `tree` with `edits` made, by path.
+fn edited(a: Allocator, tree: []const Entry, edits: []const Edit) ![]const Entry {
+    var out: std.ArrayList(Entry) = .empty;
+    try out.appendSlice(a, tree);
+    for (edits) |e| {
+        const at = for (out.items, 0..) |entry, i| {
+            if (eql(entry.path, e.path)) break i;
+        } else null;
+        if (e.blob) |b| {
+            if (at) |i| out.items[i].blob = b else try out.append(a, .{ .path = e.path, .blob = b });
+        } else if (at) |i| _ = out.orderedRemove(i);
+    }
+    std.mem.sort(Entry, out.items, {}, entryByPath);
+    return out.items;
+}
+
+/// `base` with the changes of `commits`, oldest first, each file as the commit has it.
+fn replayed(a: Allocator, base: []const Entry, commits: []const *const Commit) ![]const Entry {
+    var tree = base;
+    for (commits) |c| {
+        const edits = try a.alloc(Edit, c.files.len);
+        for (edits, c.files) |*e, file| e.* = .{ .path = file.path, .blob = blobIn(c.tree, file.path) };
+        tree = try edited(a, tree, edits);
+    }
+    return tree;
+}
+
+/// What a merge of `theirs` into `ours` holds, from `base`, where neither stops at a conflict: a
+/// file as the side that changed it has it, and as `theirs` has it where both did.
+fn mergedTree(a: Allocator, base: []const Entry, ours: []const Entry, theirs: []const Entry) ![]const Entry {
+    var edits: std.ArrayList(Edit) = .empty;
+    for (theirs) |entry| if (blobIn(base, entry.path) != entry.blob) try edits.append(a, .{
+        .path = entry.path,
+        .blob = entry.blob,
+    });
+    for (base) |entry| {
+        if (blobIn(theirs, entry.path) == null) try edits.append(a, .{ .path = entry.path, .blob = null });
+    }
+    return edited(a, ours, edits.items);
+}
+
+fn sameTree(x: []const Entry, y: []const Entry) bool {
+    if (x.len != y.len) return false;
+    for (x, y) |p, q| if (!eql(p.path, q.path) or p.blob != q.blob) return false;
+    return true;
+}
+
+/// The files that differ from `from` in `to`, as changes, by path.
+fn diffTrees(a: Allocator, from: []const Entry, to: []const Entry) ![]const t.Change {
+    var out: std.ArrayList(t.Change) = .empty;
+    for (from) |entry| if (blobIn(to, entry.path)) |b| {
+        if (b != entry.blob) try out.append(a, .{ .path = entry.path, .kind = .modified });
+    } else try out.append(a, .{ .path = entry.path, .kind = .deleted });
+    for (to) |entry| if (blobIn(from, entry.path) == null) try out.append(a, .{ .path = entry.path, .kind = .new });
+    std.mem.sort(t.Change, out.items, {}, byPath);
+    return out.items;
+}
+
 fn indexOf(list: []const []const u8, item: []const u8) ?usize {
     for (list, 0..) |x, i| if (eql(x, item)) return i;
     return null;
@@ -2824,9 +3704,8 @@ fn has(list: []const []const u8, item: []const u8) bool {
     return indexOf(list, item) != null;
 }
 
-/// Whether the commit `x` comes before `y` in the history: fewer commits lead to it.
-fn olderFirst(repo: *const Repo, x: []const u8, y: []const u8) bool {
-    return World.historyOf(repo, x).?.len < World.historyOf(repo, y).?.len;
+fn lessThan(_: void, x: []const u8, y: []const u8) bool {
+    return std.mem.lessThan(u8, x, y);
 }
 
 fn byPath(_: void, x: t.Change, y: t.Change) bool {
@@ -2842,11 +3721,6 @@ fn pathsOf(a: Allocator, changes: []const t.Change) ![]const []const u8 {
 fn hasChange(list: []const t.Change, path: []const u8) bool {
     for (list) |c| if (eql(c.path, path)) return true;
     return false;
-}
-
-/// `item` as the list holds it, which lives as long as the world.
-fn held(list: []const []const u8, item: []const u8) ?[]const u8 {
-    return list[indexOf(list, item) orelse return null];
 }
 
 fn remove(list: *std.ArrayList([]const u8), item: []const u8) void {

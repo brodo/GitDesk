@@ -65,6 +65,11 @@ The world has states in which the effects they touch fail, each time, until the 
   commits of its own.** Ahead and behind are counted from them. A merge makes a commit of two
   parents, a pull adds the remote's commits, and a comparison lists the commits two branches
   don't share.
+- **A commit holds its files, each with a number for its content**, so a switch, a merge and a
+  pick know which files two commits differ in, and refuse where a change of the working tree is
+  one of them. The fake keeps the text of a `.gitignore` alone.
+- **The log shows the newest commits first, and of one time the one it reached first**, as git
+  does; the random test writes git's commits at one time, so both sides order them alike.
 - **The worktrees of a repository share its commits, branches, tags and stash**, and each has
   its own HEAD, index, working tree and what waits. A switch to a branch another worktree has
   checked out is refused.
@@ -108,9 +113,8 @@ The world has states in which the effects they touch fail, each time, until the 
 - **The fake decides by chance that an effect fails**, with nothing behind it. The next try
   succeeds, where a remote that is down fails again: what an app does on a retry would stay
   unseen.
-- **One history that branches leave by the seed**
-  ([ADR 0106](0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
-  A merge, a pull and a comparison have no commits to show, and worktrees no history to share.
+- **One history that branches leave by the seed.** A merge, a pull and a comparison have no
+  commits to show, and worktrees no history to share.
 - **File contents**, lines of text the fake diffs. The app core reads a diff as git wrote it,
   and the executors' tests hold the parsing against git; the fake needs which lines changed,
   not what they say.
@@ -120,7 +124,7 @@ The world has states in which the effects they touch fail, each time, until the 
 
 - `uim/src/sim.zig` has the hook `left`, and `uim/docs/architecture.md` names it in the section
   on the world. A world without it explores as before.
-- Step 5 replaces ADR 0106 and what
+- Step 5 takes the place of the fake's one history and of what
   [ADR 0118](0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md) says of
   what a linked worktree keeps apart, and
   [ADR 0114](0114-the-fake-git-counts-the-changed-lines-of-a-file.md) gives way to step 2's

@@ -78,7 +78,7 @@ const Fake = struct {
     }
 
     fn head(f: *Fake, back: usize) []const u8 {
-        return f.repo.commits.items[back].sha;
+        return f.world.back(f.repo, back);
     }
 };
 
@@ -262,7 +262,7 @@ test "a rebase, a reorder and a squash refuse a change of a tracked file, and no
     try f.fails(.@"Git.Squash", .{ .shas = &.{f.head(1)}, .onto = f.head(2) });
 
     try std.testing.expectEqualStrings(real_head, try revParse(s, "HEAD"));
-    try std.testing.expectEqualStrings("Add c", f.repo.commits.items[0].summary);
+    try std.testing.expectEqualStrings("Add c", (try f.status()).commits[0].summary);
     for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
         try expectEqual(null, after.operation);
         try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, after.changes);
@@ -287,9 +287,12 @@ test "a merge is listed as one, a reorder or a squash that writes it again fails
     const f = try Fake.create();
     defer f.destroy();
     try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.world.makeBranch(f.repo, "side");
+    try f.call(.@"Git.Switch", .{ .branch = "side" });
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    try f.call(.@"Git.Switch", .{ .branch = "main" });
     try f.commit("Add c", &.{.{ .path = "c.txt", .kind = .new }});
-    try f.commit("Merge side", &.{.{ .path = "b.txt", .kind = .new }});
-    f.repo.commits.items[0].merge = true; // as a commit of two parents
+    try f.call(.@"Git.Merge", .{ .branch = "side", .strategy = .merge });
     try f.commit("Add d", &.{.{ .path = "d.txt", .kind = .new }});
     try f.commit("Add e", &.{.{ .path = "e.txt", .kind = .new }});
     const faked = [_][]const u8{ f.head(0), f.head(1), f.head(2) };
@@ -481,7 +484,7 @@ test "a worktree takes a branch no worktree has checked out, the status lists it
     const tree = try s.path("trees/topic");
     const f = try Fake.create();
     defer f.destroy();
-    try f.repo.branches.append(f.arena(), "topic");
+    try f.world.makeBranch(f.repo, "topic");
     const fake_tree = "/fake/trees/topic";
 
     try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });

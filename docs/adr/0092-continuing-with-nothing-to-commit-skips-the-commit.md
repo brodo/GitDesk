@@ -41,5 +41,5 @@ for a commit that brings nothing, and the conflicts dialog offers continuing and
 - Continuing after resolving every file to the branch's side ends with no commit for it: the
   history says nothing of the commit left out.
 - The fake git (`test/gitdesk_world.zig`) skips a pick, a revert or a step of a rebase that
-  brings nothing, and stops a pick of a commit the branch already has as an empty one
-  ([ADR 0106](0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
+  brings nothing, and stops a pick of a commit the branch already has, or of changes it has, as
+  an empty one ([ADR 0159](0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).

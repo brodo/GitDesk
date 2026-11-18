@@ -512,8 +512,19 @@ messages. GitDesk's part of it:
   and a commit, a tag or a command that writes commits while neither the repository's config
   nor git's global one names someone (one session in six starts without an identity). Giving
   up what waits keeps the changes that were never added and have nothing to do with it. It
-  keeps one history for a repository; what another branch has comes from the seed
-  ([ADR 0106](adr/0106-the-fake-git-keeps-one-history-and-other-branches-leave-it-by-the-seed.md)).
+  keeps git's graph: a commit names its parents and holds its files, each with a number for its
+  content; a branch, a tag and a branch of a remote as the last fetch saw it name a commit; a
+  remote is a repository elsewhere, at its URL, with branches and tags of its own. The history,
+  ahead and behind, and which commits are pushed are read from the graph, the log newest first
+  and of one time in the order it reached them. A merge fast-forwards or makes a commit of two
+  parents, a pull merges what it fetched, a rebase writes the branch's commits again on the
+  other branch, a pick or a revert is empty where the branch has its changes, a comparison
+  lists the commits each branch has that the other hasn't, and a switch or a checkout carries
+  the changes of files the two commits hold alike and refuses one of a file they differ in. A
+  push the remote's branch has commits for is refused, by force where the last fetch saw
+  another commit there, and takes the tags of its commits along; a fetch brings the remote's
+  branches, tags and HEAD
+  ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
   A change holds which of its lines changed, by number, which its diff shows in one hunk, each
   saying its number, and a patch names its lines: added to the index, committed, or discarded,
   and refused where the file lacks one or the index already holds it
@@ -532,13 +543,15 @@ messages. GitDesk's part of it:
   sequence; one that is not fails the test, which prints the sequence shortened to the steps
   that still part them
   ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
-  The fake knows which files the last commit has from the files its commits changed, so a
+  The fake knows which files the last commit has from its files, so a
   write is a change of a file it has or a new file, and `.gitignore` leaves out only the files
-  git doesn't track; what `.gitignore` holds follows the file.
+  git doesn't track; what `.gitignore` holds follows the file, and one written as the last
+  commit has it is no change.
 - **A state to start in, by the seed.** The simulator hands the fake a seed when a session
-  starts. One session in three starts in the ordinary state: two repositories, both known, the
-  first on `main` with a remote, two changed files, two linked worktrees without a branch and a
-  history of two pages, the welcome finished and an identity in git's config. The others change
+  starts. One session in three starts in the ordinary state: two repositories, both known, each
+  with a remote of its own, the first on `main` with `feature-x` a commit ahead of it, both
+  published, two changed files, two linked worktrees without a branch and a history of two
+  pages with a tag `v1.0`, the welcome finished and an identity in git's config. The others change
   it by the seed: the welcome is pending, git knows no identity, GitDesk knows no repository or
   has none current, or knows one whose folder is gone, which may be the current one,
   the repository has no remote, is on a published or an unpublished branch or on a detached
@@ -550,7 +563,7 @@ messages. GitDesk's part of it:
   prompt off, or each of them, with the way a branch switch treats changes.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
   revert, a reorder and a squash stop at a conflict one time in three, by the
-  seed, what the command names and how many commits the repository has, so the same command
+  seed, what the command names and the commit HEAD names, so the same command
   stops again until the history changes. The repository is then in the middle of a merge,
   rebase, cherry-pick or revert with a conflicted file, and a rebase or a cherry-pick may stop
   once more when it is continued. A stash pop is refused, and keeps the stash, when it would
@@ -561,9 +574,10 @@ messages. GitDesk's part of it:
   as the executor does, `conflictsLeft` for the conflicts of the pop. Resolving a file,
   continuing, aborting and giving up go as in git, and a command that needs a repository at
   rest, or an index without conflicted files, fails while one waits or a file is conflicted.
-- **The branches of the remote.** The fake knows which branches the remote has. Deleting a
-  branch leaves the remote's unless the request asks for it; asked, the remote refuses one
-  time in three, which keeps the local branch.
+- **The branches of the remote.** The remote has branches of its own, which a fetch sees.
+  Deleting a branch leaves the remote's unless the request asks for it; asked, a remote with a
+  hook that declines, as the ordinary state's has, refuses one time in three, which keeps the
+  local branch.
 - **Commands that change the history and the working trees.** Amending, resetting to a commit,
   reordering and squashing write commits again, which then differ from the remote's; a commit
   is checked out detached; tags are made and deleted; worktrees are added, opened and removed,
@@ -597,7 +611,8 @@ messages. GitDesk's part of it:
   one counts as one the core couldn't make.
 - **Changes from outside**, by the seed of their step, the way a terminal `git` would make
   them: a file is edited or an edit taken back, someone
-  pushes to the remote, the last commit is written again, a branch is made or checked out, the
+  pushes a commit to the remote's branch, the last commit is written again, a branch is made or
+  checked out as `git switch` would, the
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
   merge, rebase, cherry-pick or revert stops at a conflict or a stash pop leaves one, or what
   waits is given up, a worktree is added or one removed that the app doesn't have open, the
