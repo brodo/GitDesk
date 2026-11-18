@@ -162,7 +162,10 @@ further along than the shell.
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells
   the core when the app becomes active, so a change made elsewhere shows, and records a
-  session to a file on request.
+  session to a file on request. It draws the main view and the toolbar from the main view's
+  entry of every event, so under a dialog, a menu or a popover they show what the model says
+  now: the list of changed files follows an option of the filter while its popover is open
+  ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)).
 
 Not there yet:
 

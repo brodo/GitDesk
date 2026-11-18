@@ -30,9 +30,11 @@ filter, so the filter is the app core's.
   it is stale, as an edit of a form is.
 - **`ChangesFilterPopover` has a model**: the five options in that order, each with its words,
   how many files of the working tree it holds for, counted without the filter, and whether it
-  is on; and whether any is on, for the button that opens it. `changesFilter.toggle` turns one
-  on or off and leaves the popover open; `changes.filter.clear` is offered in it while an
-  option is on.
+  is on. The button under it that opens it, and the list of files, are drawn from the entry of
+  the changes view in the same event, whose `filterOptionOn` says whether any option is on
+  ([ADR 0169](0169-a-shown-event-carries-the-model-of-every-open-view.md)).
+  `changesFilter.toggle` turns one on or off and leaves the popover open, and the list under it
+  follows; `changes.filter.clear` is offered in it while an option is on.
 
 ## Considered options
 

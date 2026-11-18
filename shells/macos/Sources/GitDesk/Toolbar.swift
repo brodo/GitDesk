@@ -77,23 +77,24 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         }
     }
 
-    func render(_ shown: Shown) {
-        tabs.render(shown)
+    /// Enables each control as `shown` offers its action, and words them from the entry of the main
+    /// view `main` draws, under a dialog, a menu or a popover too.
+    func render(_ shown: Shown, main: Shown) {
+        tabs.render(shown, main: main)
         for button in [worktree, branch, diffSettings] { button.enable(shown) }
         repository.enable(shown)
         remote.enable(shown)
-        // The repository open, the worktree open, the current branch and the remote's button, as a
-        // main view's model words them; the toolbar keeps them under a dialog, a menu or a popover.
-        guard shown.kind == GD_KIND_MAIN else { return }
-        let event = shown.event.c
+        // The repository open, the worktree open, the current branch and the remote's button, as
+        // the model of the main view words them now.
+        let entry = main.main
         let (repositoryName, open, name, button): (String?, String?, String?, gd_RemoteButton?) =
-            if let model = gd_shown_ChangesView(event)?.pointee {
+            if let model = gd_model_ChangesView(entry)?.pointee {
                 (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
                  optional(model.has_branch, model.branch), model.remote)
-            } else if let model = gd_shown_HistoryView(event)?.pointee {
+            } else if let model = gd_model_HistoryView(entry)?.pointee {
                 (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
                  optional(model.has_branch, model.branch), model.remote)
-            } else if let model = gd_shown_StashView(event)?.pointee {
+            } else if let model = gd_model_StashView(entry)?.pointee {
                 (optional(model.has_repository, model.repository), optional(model.has_worktree, model.worktree),
                  optional(model.has_branch, model.branch), model.remote)
             } else {
@@ -314,26 +315,28 @@ final class ViewTabs {
             // A click on the tab of the view shown sends nothing, and leaves it pressed.
             tab.run = { [unowned self, unowned tab] in
                 if let stands = tab.stands, shown?.can(stands) == true { core.send(send) }
-                ViewTabs.press(tab, shown?.view == shows)
+                ViewTabs.press(tab, shown?.mainView == shows, enabled: shown?.kind == GD_KIND_MAIN)
             }
         }
     }
 
-    func render(_ shown: Shown) {
+    /// Enables each tab as `shown` offers its action, and presses that of the main view `main`
+    /// draws, under a dialog, a menu or a popover too.
+    func render(_ shown: Shown, main: Shown) {
         self.shown = shown
         changes.enable(shown)
         history.enable(shown)
-        // Under a dialog the tabs show the main view below it.
-        guard shown.kind == GD_KIND_MAIN else { return }
-        ViewTabs.press(changes, shown.view == GD_VIEW_ChangesView)
-        ViewTabs.press(history, shown.view == GD_VIEW_HistoryView)
+        let onTop = shown.kind == GD_KIND_MAIN
+        ViewTabs.press(changes, main.mainView == GD_VIEW_ChangesView, enabled: onTop)
+        ViewTabs.press(history, main.mainView == GD_VIEW_HistoryView, enabled: onTop)
     }
 
-    /// Presses the tab of the view shown, which stays enabled: the event doesn't offer to show the
-    /// view again, but the tab is not unavailable.
-    private static func press(_ tab: ActionButton, _ on: Bool) {
+    /// Presses the tab of the main view shown, which stays enabled while that view is on top: the
+    /// event doesn't offer to show the view again, but the tab is not unavailable. Under a view
+    /// over it, it is enabled as the event says.
+    private static func press(_ tab: ActionButton, _ on: Bool, enabled onTop: Bool) {
         tab.state = on ? .on : .off
-        if on { tab.isEnabled = true }
+        if on, onTop { tab.isEnabled = true }
     }
 }
 
@@ -364,7 +367,7 @@ final class DiffSettingsView: NSObject, PopoverContent {
     }
 
     func render(_ shown: Shown) {
-        guard let model = gd_shown_DiffSettingsPopover(shown.event.c)?.pointee else { return }
+        guard let model = gd_model_DiffSettingsPopover(shown.top)?.pointee else { return }
         let given = list(model.layouts, model.layouts_len)
         if choices != given.map(\.layout) {
             choices = given.map(\.layout)

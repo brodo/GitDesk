@@ -268,7 +268,7 @@ enum FormFields {
             // The name and the email are read-only while the model says they are not the
             // repository's own (ADR 0143).
             let identity: (Shown) -> Bool = { shown in
-                guard let model = gd_shown_as_FormDialogModel(shown.event.c)?.pointee else { return true }
+                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return true }
                 return optional(model.has_identityEditable, model.identityEditable).map { $0 != 0 } ?? true
             }
             return [
@@ -299,7 +299,7 @@ enum FormFields {
                        edit: gd_edit_AddWorktreeDialog_path),
                 // The branches no worktree has checked out.
                 f.combo("branch", GD_AddWorktreeDialog_branch, has: \.has_branch, value: \.branch, choices: { shown in
-                    guard let model = gd_shown_AddWorktreeDialog(shown.event.c)?.pointee, model.has_branches != 0
+                    guard let model = gd_model_AddWorktreeDialog(shown.top)?.pointee, model.has_branches != 0
                     else { return [] }
                     return list(model.branches, model.branches_len).map { text($0) }
                 }, edit: gd_edit_AddWorktreeDialog_branch),

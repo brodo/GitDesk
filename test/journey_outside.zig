@@ -109,14 +109,14 @@ test "the minute comes from its source while a working tree is open, and words t
     try expectEqual(60_000, minute.request.@"Clock.Minute".milliseconds);
     try expect(minute.request.@"Clock.Minute".at_once);
     // Before the model has a time, a date says when.
-    const dated = (try j.shown()).view_model.HistoryView;
+    const dated = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", dated.commits.?.items[0].byline.?);
     try expectEqualStrings("Last fetched 2026-11-17 13:03 UTC", dated.remote.fetched.?);
 
     // The time the run posts at once: the times are worded by it.
     try j.post(.{ .minute = .{ .milliseconds = (at + 30) * std.time.ms_per_s } });
     const revision = (try j.shown()).revision;
-    const before = (try j.shown()).view_model.HistoryView;
+    const before = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} just now", before.commits.?.items[0].byline.?);
     try expectEqualStrings("Last fetched just now", before.remote.fetched.?);
 
@@ -124,7 +124,7 @@ test "the minute comes from its source while a working tree is open, and words t
     try j.post(.{ .minute = .{ .milliseconds = (at + 90) * std.time.ms_per_s } });
     try j.expectView(.HistoryView);
     try expectEqual(revision, (try j.shown()).revision);
-    const after = (try j.shown()).view_model.HistoryView;
+    const after = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} 1 minute ago", after.commits.?.items[0].byline.?);
     try expectEqualStrings("Last fetched 1 minute ago", after.remote.fetched.?);
     try expectEqualStrings("Fetch origin", after.remote.title);
@@ -132,7 +132,7 @@ test "the minute comes from its source while a working tree is open, and words t
     try j.expectRunning(&.{});
     // A wall clock set back: a time after the model's is the present.
     try j.post(.{ .minute = .{ .milliseconds = (at - 600) * std.time.ms_per_s } });
-    const back = (try j.shown()).view_model.HistoryView;
+    const back = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Ada Lovelace \u{00b7} just now", back.commits.?.items[0].byline.?);
     try expectEqualStrings("Last fetched just now", back.remote.fetched.?);
     // A kind a source posts comes with a run of it.

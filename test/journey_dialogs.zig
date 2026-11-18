@@ -24,9 +24,9 @@ test "a repository is shown under its alias" {
     defer j.destroy();
     // The toolbar names the repository open as the list does
     // (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
-    try expectEqualStrings("demo", (try j.shown()).view_model.ChangesView.repository.?);
+    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
     j.send(.@"repositoryList.toggle", {});
-    var list = (try j.shown()).view_model.RepositoryListFoldout;
+    var list = (try j.shown()).top().view_model.RepositoryListFoldout;
     try expectEqualStrings("demo", list.repositories.?[0].name); // the last part of its path
     try expectEqualStrings(journey.demo, list.current.?);
 
@@ -41,13 +41,13 @@ test "a repository is shown under its alias" {
     try expectEqualStrings("Demo app", request.alias);
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Demo app", (try j.shown()).view_model.ChangesView.repository.?);
+    try expectEqualStrings("Demo app", (try j.shown()).top().view_model.ChangesView.repository.?);
     j.send(.@"view.history", {});
-    try expectEqualStrings("Demo app", (try j.shown()).view_model.HistoryView.repository.?);
+    try expectEqualStrings("Demo app", (try j.shown()).top().view_model.HistoryView.repository.?);
     j.send(.@"view.changes", {});
 
     j.send(.@"repositoryList.toggle", {});
-    list = (try j.shown()).view_model.RepositoryListFoldout;
+    list = (try j.shown()).top().view_model.RepositoryListFoldout;
     try expectEqualStrings("Demo app", list.repositories.?[0].name);
     try expectEqualStrings(journey.demo, list.repositories.?[0].path);
     try expectEqual(2, j.app.aliases.get().?.len); // the alias loaded at start is kept
@@ -62,26 +62,26 @@ test "a repository is shown under its alias" {
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Renamed", (try j.shown()).view_model.ChangesView.repository.?);
+    try expectEqualStrings("Renamed", (try j.shown()).top().view_model.ChangesView.repository.?);
     j.send(.@"repositoryList.toggle", {});
-    try expectEqualStrings("Renamed", (try j.shown()).view_model.RepositoryListFoldout.repositories.?[0].name);
+    try expectEqualStrings("Renamed", (try j.shown()).top().view_model.RepositoryListFoldout.repositories.?[0].name);
 }
 
 test "the toolbar names the repository open, after a switch by its alias" {
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/other", .alias = "Other app" }} });
     defer j.destroy();
-    try expectEqualStrings("demo", (try j.shown()).view_model.ChangesView.repository.?);
+    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
     // The toolbar's button and the View menu's item open the list.
     try expect(try j.can(.@"repositoryList.toggle") and try j.can(.@"repositoryList.open"));
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .stash = true }));
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("Other app", (try j.shown()).view_model.ChangesView.repository.?);
+    try expectEqualStrings("Other app", (try j.shown()).top().view_model.ChangesView.repository.?);
     j.send(.@"view.history", {});
-    try expectEqualStrings("Other app", (try j.shown()).view_model.HistoryView.repository.?);
+    try expectEqualStrings("Other app", (try j.shown()).top().view_model.HistoryView.repository.?);
     j.send(.@"stash.show", {});
-    try expectEqualStrings("Other app", (try j.shown()).view_model.StashView.repository.?);
+    try expectEqualStrings("Other app", (try j.shown()).top().view_model.StashView.repository.?);
     j.send(.@"repositoryList.open", {});
-    const list = (try j.shown()).view_model.RepositoryListFoldout;
+    const list = (try j.shown()).top().view_model.RepositoryListFoldout;
     try expectEqualStrings("/r/other", list.current.?);
     for (list.repositories.?) |item| if (std.mem.eql(u8, item.path, "/r/other"))
         try expectEqualStrings("Other app", item.name);
@@ -89,7 +89,7 @@ test "the toolbar names the repository open, after a switch by its alias" {
     j.send(.@"repositoryList.toggle", {});
     try j.expectStack(&.{.StashView});
     try j.switchTo(journey.demo, j.status(.{}));
-    try expectEqualStrings("demo", (try j.shown()).view_model.ChangesView.repository.?);
+    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
 }
 
 test "without a repository, the list of repositories is not offered" {
@@ -157,7 +157,7 @@ test "the diff settings change how the diff is shown" {
     const loaded: t.LoadedDiff = .{ .path = "app.js", .canExpand = true, .hunks = &.{hunk} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = loaded }, j.status(.{}));
     j.send(.@"diffSettings.open", {});
-    var model = (try j.shown()).view_model.DiffSettingsPopover;
+    var model = (try j.shown()).top().view_model.DiffSettingsPopover;
     try expectEqual(2, model.layouts.len); // every layout, the one shown selected
     try expectEqual(t.LayoutChoice{ .layout = .unified, .selected = true }, model.layouts[0]);
     try expectEqual(t.LayoutChoice{ .layout = .split, .selected = false }, model.layouts[1]);
@@ -169,16 +169,16 @@ test "the diff settings change how the diff is shown" {
     try expect(!settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
     try j.expectStack(&.{ .ChangesView, .DiffSettingsPopover });
-    model = (try j.shown()).view_model.DiffSettingsPopover;
+    model = (try j.shown()).top().view_model.DiffSettingsPopover;
     try expect(!model.layouts[0].selected and model.layouts[1].selected);
     j.send(.@"diffSettings.hideWhitespace.toggle", {});
     settings = (try j.request(.@"Op.SaveDiffSettings")).request.@"Op.SaveDiffSettings";
     try expectEqual(.split, settings.layout);
     try expect(settings.hideWhitespace);
     try j.finishWith(.@"Op.SaveDiffSettings", j.status(.{}));
-    try expect((try j.shown()).view_model.DiffSettingsPopover.hideWhitespace);
+    try expect((try j.shown()).top().view_model.DiffSettingsPopover.hideWhitespace);
     j.send(.@"diffSettings.close", {});
-    const diff = try journey.linesOf((try j.shown()).view_model.ChangesView);
+    const diff = try journey.linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(.split, diff.layout);
     try expect(diff.hideWhitespace);
 }
@@ -440,7 +440,7 @@ test "a confirmation reached from a menu names the file it discards, and its sub
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
     try j.expectStack(&.{ .ChangesView, .ConfirmDiscardChangesDialog });
-    const asked = (try j.shown()).view_model.ConfirmDiscardChangesDialog.confirmation;
+    const asked = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.confirmation;
     try expectEqualStrings("Are you sure you want to discard all changes to notes.txt?", asked.message);
     try expectEqualStrings("Discard Changes", asked.primary);
     try expect(asked.destructive); // Cancel is the default
@@ -499,7 +499,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"branch.new.open", {});
-    var model = (try j.shown()).view_model.CreateBranchDialog;
+    var model = (try j.shown()).top().view_model.CreateBranchDialog;
     const based = "Your new branch will be based on your currently checked out branch (main).";
     try expectEqualStrings(based, model.explanation.?);
     j.send(.@"dialog.cancel", {});
@@ -507,13 +507,13 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     j.send(.@"view.history", {});
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.createBranch", .{ .startPoint = "a1" });
-    model = (try j.shown()).view_model.CreateBranchDialog;
+    model = (try j.shown()).top().view_model.CreateBranchDialog;
     const from_commit = "Your new branch will be based on the commit a1 \u{201c}Initial commit\u{201d}.";
     try expectEqualStrings(from_commit, model.explanation.?);
     j.send(.@"dialog.cancel", {});
 
     j.send(.@"branch.rename.open", {});
-    model = (try j.shown()).view_model.RenameBranchDialog;
+    model = (try j.shown()).top().view_model.RenameBranchDialog;
     try expectEqualStrings("Rename main", model.primary);
     const kept = "main is on the remote. Renaming it here doesn't rename the branch on the remote.";
     try expectEqualStrings(kept, model.explanation.?);
@@ -521,7 +521,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
 
     j.send(.@"repository.settings.open", {});
     try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
-    try expectEqual(null, (try j.shown()).view_model.RepositorySettingsDialog.explanation); // it has a remote
+    try expectEqual(null, (try j.shown()).top().view_model.RepositorySettingsDialog.explanation); // it has a remote
 }
 
 test "the about dialog says the core's version, and the controls that open dialogs have words" {
@@ -544,7 +544,7 @@ test "the about dialog says the core's version, and the controls that open dialo
     try expectEqualStrings("Grant permission", M.texts.grant_permission);
     try expectEqualStrings("Edit your global Git config file", M.texts.edit_git_config);
     j.send(.@"changes.discardAll", {});
-    const asked = (try j.shown()).view_model.ConfirmDiscardAllChangesDialog.confirmation;
+    const asked = (try j.shown()).top().view_model.ConfirmDiscardAllChangesDialog.confirmation;
     try expectEqualStrings("Discard All Changes", asked.title);
 }
 
@@ -693,9 +693,9 @@ test "the repository settings start with what the repository has, and save what 
     try expectEqualStrings("Use a local Git config", t.GitConfigScope.text(.local));
     // The name and the email are the repository's own, and can be edited, while a local config is
     // picked (docs/adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md).
-    try expectEqual(true, (try j.shown()).view_model.RepositorySettingsDialog.identityEditable);
+    try expectEqual(true, (try j.shown()).top().view_model.RepositorySettingsDialog.identityEditable);
     j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .global } });
-    try expectEqual(false, (try j.shown()).view_model.RepositorySettingsDialog.identityEditable);
+    try expectEqual(false, (try j.shown()).top().view_model.RepositorySettingsDialog.identityEditable);
     j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .local } });
     // Nothing changed: no command, and the status.
     j.send(.@"dialog.submit", {});
@@ -780,22 +780,22 @@ test "a confirmation ticked not to show again turns its prompt off once it is co
     defer j.destroy();
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
-    var box = (try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
+    var box = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
     try expectEqual(.discardingChanges, box.prompt);
     try expectEqualStrings("Do not show this message again", box.text);
     try expect(!box.checked);
     j.send(.@"prompt.dontShowAgain.toggle", {});
     j.send(.@"prompt.dontShowAgain.toggle", {});
-    try expect(!(try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try expect(!(try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
     // Cancelled, the prompt stays: a confirmation opens with the box clear.
     j.send(.@"prompt.dontShowAgain.toggle", {});
     j.send(.@"dialog.cancel", {});
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
-    box = (try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
+    box = (try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?;
     try expect(!box.checked);
     j.send(.@"prompt.dontShowAgain.toggle", {});
-    try expect((try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try expect((try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
     j.send(.@"dialog.submit", {});
     // The prompt is turned off first, and the discard goes on.
     try expectEqual(.discardingChanges, (try j.step(.@"Op.DiscardChanges", .@"State.PromptOff")).prompt);
@@ -825,14 +825,14 @@ test "a confirmed call that waits for its subject turns its prompt off when its 
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"changes.file.discard", {});
     j.send(.@"prompt.dontShowAgain.toggle", {});
-    try expect((try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try expect((try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
     j.send(.@"dialog.submit", {});
     // The discard waits for the fetch, and the user waits for it: the box can't change meanwhile.
     // Nothing is written yet, and the prompt is on.
     const discard = try j.idOf(.@"Op.DiscardChanges");
     try expectEqual(.waiting, j.rt.turnOf(discard).?);
     try expectEqualStrings("Waiting for another operation\u{2026}", (try j.busy()).?);
-    try expect((try j.shown()).view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
+    try expect((try j.shown()).top().view_model.ConfirmDiscardChangesDialog.dontShowAgain.?.checked);
     try j.expectSteps(&.{.@"Git.Fetch"});
     try expect(j.state().settings.prompts.discardingChanges);
     // The fetch ends: the discard starts, with the box as it is then, and its first step turns
@@ -862,7 +862,7 @@ test "the box of a confirmation is kept apart from the operation that is not mad
     defer j.destroy();
     j.send(.@"repository.remove.open", {});
     j.send(.@"prompt.dontShowAgain.toggle", {});
-    try expect((try j.shown()).view_model.RemoveRepositoryDialog.dontShowAgain.?.checked);
+    try expect((try j.shown()).top().view_model.RemoveRepositoryDialog.dontShowAgain.?.checked);
     j.send(.@"repository.remove.submit", .{ .moveToTrash = false });
     try expectEqual(.removingRepositories, (try j.step(.@"Op.RemoveRepository", .@"State.PromptOff")).prompt);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.PromptOff" = {} });

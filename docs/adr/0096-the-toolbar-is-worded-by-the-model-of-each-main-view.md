@@ -13,8 +13,9 @@ values in it ([ADR 0058](0058-the-apps-wording-lives-in-the-core-and-the-core-fo
   ([ADR 0117](0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)), the
   current `branch` and the remote's button, `remote`, a `RemoteButton`. A main view that shows
   no repository, the onboarding, the blank slate and a start that failed, has no toolbar to
-  word. Under a dialog, a menu or a popover the toolbar keeps what the main view's model said
-  last.
+  word. Under a dialog, a menu or a popover the toolbar is worded by the main view's entry of
+  the event, which carries its model as it is now
+  ([ADR 0169](0169-a-shown-event-carries-the-model-of-every-open-view.md)).
 - **The button says what a click does:** `action`, a `RemoteAction` (`addRemote`, `publish`,
   `push`, `pull`, `fetch`), the way `RemoteAction.Route` takes by the status of the remote, as
   `App.remoteAction` works it out from the same status. A shell picks its symbol by it. The

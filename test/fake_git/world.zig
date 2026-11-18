@@ -692,7 +692,7 @@ pub const World = struct {
 
     pub fn check(world: *World, quiet: bool, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
         const app = world.app;
-        try invariants.check(app.state(problems.arena, shown.calls(problems.arena)), shown.view, problems);
+        try invariants.check(app.state(problems.arena, shown.calls(problems.arena)), shown.top().view, problems);
 
         const shown_status = app.status.get();
         if (shown_status) |s| {
@@ -726,16 +726,16 @@ pub const World = struct {
         const given: ?i64 = if (world.told) world.now else null;
         if (!uim.typed.eql(app.now, given))
             try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, given });
-        try checkTimes(shown, app.st(), app.now, problems);
-        try checkRepositoryName(app, shown, problems);
+        // Each open view is held to the world, a main view under a dialog, a popover or a menu as
+        // the top one: it is on screen, and its entry is what a shell draws it from.
+        for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.now, problems);
+        try checkRepositoryName(app, &shown.stack[0], problems);
         // The commit form says it amends while amend mode is on, and only then.
-        if (shown.view_model == .ChangesView and (shown.view_model.ChangesView.amending != null) != app.amending)
-            try problems.add("amend mode is {}, and the commit form says {?s}", .{
-                app.amending, shown.view_model.ChangesView.amending,
-            });
+        if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending)
+            try problems.add("amend mode is {}, and the commit form says {?s}", .{ app.amending, changes.amending });
 
         // Until the app's state has loaded, the core knows no repository.
-        if (!quiet or shown.stack[0] == .StartErrorView) return;
+        if (!quiet or shown.stack[0].view == .StartErrorView) return;
         try world.checkSaved(problems);
         const mine_path = app.workTree() orelse return;
         // The repository the core shows is one on disk, and its status is that of the repository.
@@ -768,9 +768,10 @@ pub const World = struct {
 
 /// The toolbar of a main view names the repository that is open as the list of repositories names
 /// it, and none while none is open, as after the current one was removed and no other opened
-/// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
-fn checkRepositoryName(app: *const App, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
-    const said = switch (shown.view_model) {
+/// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md), also
+/// under a dialog, a popover or a menu. `main` is the entry of the main view.
+fn checkRepositoryName(app: *const App, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
+    const said = switch (main.view_model) {
         inline .ChangesView, .HistoryView, .StashView => |model| model.repository,
         else => return,
     };
@@ -791,9 +792,10 @@ fn checkRepositoryName(app: *const App, shown: *const Rt.Shown, problems: *uim.s
 /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md,
 /// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md): each row of the history
 /// shown says how long ago its commit was written, and the remote's button when `status` was last
-/// fetched, as of `now`, in milliseconds, and by a date while the model has no time.
-fn checkTimes(shown: *const Rt.Shown, status: t.Status, now: ?i64, problems: *uim.sim.Problems) !void {
-    switch (shown.view_model) {
+/// fetched, as of `now`, in milliseconds, and by a date while the model has no time. `view_model`
+/// is that of an open view.
+fn checkTimes(view_model: M.ViewModel, status: t.Status, now: ?i64, problems: *uim.sim.Problems) !void {
+    switch (view_model) {
         inline else => |model| {
             const Model = @TypeOf(model);
             if (comptime @typeInfo(Model) != .@"struct") return;

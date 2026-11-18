@@ -264,7 +264,7 @@ const World = struct {
         shown: *const EmptyApp.R.Shown,
         problems: *uim.sim.Problems,
     ) !void {
-        try invariants.check(w.app.state(problems.arena, shown.calls(problems.arena)), shown.view, problems);
+        try invariants.check(w.app.state(problems.arena, shown.calls(problems.arena)), shown.top().view, problems);
     }
 };
 
@@ -340,7 +340,7 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     try std.testing.expectEqual(.@"Git.Version", first.waitsFor().?);
     const loaded = EmptyApp.zeroCase(g.Result, first.waitsFor().?);
     const shown = (rt.resolve(first.call.id, first.step, .{ .result = loaded })).shown;
-    try std.testing.expectEqual(shown.view, rt.top().?.view);
+    try std.testing.expectEqual(shown.top().view, rt.top().?.view);
     try std.testing.expect(shown.actions.len != 0);
     for (rt.availableActions()) |action| try std.testing.expect(rt.isAvailable(action));
     _ = rt.sendAny(shown.actions[0], .none, shown.revision);

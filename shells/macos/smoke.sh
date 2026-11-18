@@ -26,7 +26,8 @@
 # the cherry-pick dialog offers, reordering commits and leaving it, and amend mode entered and
 # left; then a
 # session with the menu bar's shortcuts,
-# the settings, the about dialog, the repository settings, a merge that stops on a conflict with
+# the settings, the about dialog with the toolbar under it following a branch git switches to, the
+# repository settings, a merge that stops on a conflict with
 # its dialog and banner, giving it up, undoing a commit, the menu of a file, the diff settings, a
 # new branch and switching to it, deleting a branch, and publishing to a slow remote, cancelled
 # while it runs; then a fifth with the remote's button, its help, its menu and when it last
@@ -116,6 +117,9 @@ expect filter:2 New files (1)
 click filter:2
 state filter:2 on
 wait changesFilter.clear
+# The list under the popover follows the option while the popover is open.
+rows changes.files 1
+expect file:new.txt new.txt
 snapshot $tmp/3-filter
 closepopover
 rows changes.files 1
@@ -124,6 +128,7 @@ click changes.filterOptions
 wait changesFilter.clear
 click changesFilter.clear
 state filter:2 off
+rows changes.files 2
 closepopover
 rows changes.files 2
 snapshot $tmp/3-changes.png
@@ -720,6 +725,14 @@ click dialog.cancel
 gone dialog.title
 send app.about.open
 wait about.check
+# The toolbar under the dialog follows the repository: a branch git switches to while the dialog
+# is open shows in it, and so does the one it switches back to.
+run git -C $tmp/repo checkout -q -b aside
+expect toolbar.branch aside
+snapshot $tmp/9-toolbar-under-dialog.png
+run git -C $tmp/repo checkout -q main && git -C $tmp/repo branch -q -D aside
+expect toolbar.branch main
+wait about.check
 click dialog.cancel
 gone about.check
 # Without a remote, the remote's button asks for one, and has no menu.
@@ -1061,15 +1074,14 @@ rows history.commits 2
 expect commit:$first_one One's first
 click tab.changes
 rows changes.files 1
-# An option ticked with the popover open: the list under it is the one drawn when it opened, until
-# it closes.
+# An option ticked with the popover open: the list under it follows it while it is open.
 click changes.filterOptions
 wait filter:2
 click filter:2
 state filter:2 on
-sleep 500
-rows changes.files 1
-snapshot $tmp/29-option-open
+rows changes.files 0
+wait changes.filterHidesAll
+snapshot $tmp/29-option-open.png
 closepopover
 rows changes.files 0
 wait changes.filterHidesAll

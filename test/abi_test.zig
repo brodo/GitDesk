@@ -25,7 +25,9 @@ comptime {
 /// What the core showed, copied out of the C structs of the event, which
 /// the test then gives back.
 const Seen = struct {
+    /// The top view, and the one at the bottom of the stack.
     view: u32,
+    bottom: u32,
     revision: u64,
     /// The name and the cause of the error that led to the view.
     failed: ?[]const u8 = null,
@@ -42,6 +44,8 @@ const Seen = struct {
     rows_total: u32 = 0,
     form_valid: bool = false,
     form_edits: u64 = 0,
+    /// Of the changes view: an option of the filter is on.
+    filter_option_on: bool = false,
 
     const File = struct { path: []const u8, kind: u32, selected: bool };
     const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32 };
@@ -106,7 +110,8 @@ const Shell = struct {
     fn copy(shell: *Shell, event: *const h.gd_event) !Seen {
         const a = shell.arena.allocator();
         const shown: *const h.gd_shown = event.shown;
-        var seen: Seen = .{ .view = shown.view_id, .revision = shown.revision };
+        const top: *const h.gd_open_view = h.gd_top(event);
+        var seen: Seen = .{ .view = top.view_id, .bottom = shown.stack[0].view_id, .revision = shown.revision };
         if (shown.@"error") |e| {
             seen.failed = std.mem.span(h.gd_error_name(e.*.error_id));
             seen.cause = try a.dupe(u8, std.mem.span(e.*.cause));
@@ -115,32 +120,30 @@ const Shell = struct {
             seen.form_valid = form.valid != 0;
             seen.form_edits = form.edits;
         }
-        switch (shown.view_id) {
-            h.GD_VIEW_ChangesView => {
-                const model: *const h.gd_ChangesModel = h.gd_shown_ChangesView(event) orelse return error.NoModel;
-                if (model.has_branch != 0) seen.branch = try a.dupe(u8, std.mem.span(model.branch));
-                if (model.has_files != 0) {
-                    const files = try a.alloc(Seen.File, model.files_len);
-                    for (files, 0..) |*file, i| file.* = .{
-                        .path = try a.dupe(u8, std.mem.span(model.files[i].path)),
-                        .kind = model.files[i].kind,
-                        .selected = model.files[i].selected != 0,
-                    };
-                    seen.files = files;
-                }
-                // The diff area is a union: the pointer of the case its tag names is set.
-                seen.diff_area = model.diff.tag;
-                if (model.diff.tag == h.GD_DiffArea_lines) {
-                    const diff: *const h.gd_DiffView = model.diff.lines;
-                    seen.diff = try a.dupe(u8, std.mem.span(diff.path));
-                    seen.diff_can_expand = diff.canExpand != 0;
-                    seen.rows_total = diff.lines.total;
-                    const rows = try a.alloc(Seen.Row, diff.lines.items_len);
-                    for (rows, 0..) |*row, i| row.* = try Seen.row(a, diff.lines.items[i]);
-                    seen.rows = rows;
-                }
-            },
-            else => {},
+        // The changes view wherever it is in the stack: under a popover too, which the shell draws
+        // it from.
+        const model: *const h.gd_ChangesModel = h.gd_shown_ChangesView(event) orelse return seen;
+        seen.filter_option_on = model.filterOptionOn != 0;
+        if (model.has_branch != 0) seen.branch = try a.dupe(u8, std.mem.span(model.branch));
+        if (model.has_files != 0) {
+            const files = try a.alloc(Seen.File, model.files_len);
+            for (files, 0..) |*file, i| file.* = .{
+                .path = try a.dupe(u8, std.mem.span(model.files[i].path)),
+                .kind = model.files[i].kind,
+                .selected = model.files[i].selected != 0,
+            };
+            seen.files = files;
+        }
+        // The diff area is a union: the pointer of the case its tag names is set.
+        seen.diff_area = model.diff.tag;
+        if (model.diff.tag == h.GD_DiffArea_lines) {
+            const diff: *const h.gd_DiffView = model.diff.lines;
+            seen.diff = try a.dupe(u8, std.mem.span(diff.path));
+            seen.diff_can_expand = diff.canExpand != 0;
+            seen.rows_total = diff.lines.total;
+            const rows = try a.alloc(Seen.Row, diff.lines.items_len);
+            for (rows, 0..) |*row, i| row.* = try Seen.row(a, diff.lines.items[i]);
+            seen.rows = rows;
         }
         return seen;
     }
@@ -309,6 +312,23 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqualStrings("a.txt", seen.diff.?); // still selected, and read again
     try expectEqual(13, seen.rows_total);
     try expectEqualStrings("twelve", seen.rows[12].text);
+
+    // The filter's popover over the changes: the list under it follows an option toggled in it,
+    // read from the entry of the changes view in the same event.
+    h.gd_send_changesFilter_open(gd, seen.revision);
+    seen = try shell.next();
+    try expectEqual(@as(u32, h.GD_VIEW_ChangesFilterPopover), seen.view);
+    try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.bottom);
+    try expectEqual(3, seen.files.len);
+    try expect(!seen.filter_option_on);
+    const new_files: h.gd_FilterOptionToggle = .{ .filterOption = h.GD_FilterOption_new };
+    h.gd_send_changesFilter_toggle(gd, seen.revision, &new_files);
+    seen = try shell.next();
+    try expectEqual(@as(u32, h.GD_VIEW_ChangesFilterPopover), seen.view);
+    try expect(seen.filter_option_on);
+    try expectEqual(2, seen.files.len);
+    try expectEqualStrings("more.txt", seen.files[0].path);
+    try expectEqualStrings("new.txt", seen.files[1].path);
 
     // What the blocking requests were doing, in the app's words, as a busy overlay shows it.
     shell.mutex.lockUncancelable(shell.io);

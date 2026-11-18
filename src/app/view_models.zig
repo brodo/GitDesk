@@ -219,7 +219,7 @@ fn changesFilter(a: Allocator, app: *const App) t.ChangesFilterModel {
             .on = app.filter.options.contains(option),
         };
     }
-    return .{ .options = choices, .anyOn = app.filter.options.count() != 0 };
+    return .{ .options = choices };
 }
 
 fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {

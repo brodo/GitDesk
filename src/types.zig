@@ -1063,12 +1063,11 @@ pub const FilterChoice = struct {
 };
 
 /// The view model of `ChangesFilterPopover`: the options of the filter, in the order of
-/// `FilterOption`.
+/// `FilterOption`. The button under it that opens it reads `ChangesModel.filterOptionOn` of the
+/// same event.
 pub const ChangesFilterModel = struct {
     notice: ?Notice = null,
     options: []const FilterChoice,
-    /// An option is on, as the button that opens the popover shows it.
-    anyOn: bool,
 };
 
 /// The text of the filter of the changed files: what `changes.filter` sets it to.

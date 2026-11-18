@@ -704,7 +704,9 @@ messages. GitDesk's part of it:
   remote's button when the repository was last fetched, as its status says: "just now" under a
   minute and for a time after it, the whole minutes, hours or days below seven days, a date from
   then on and while the model has no time, and "Never fetched" without `FETCH_HEAD`
-  (ADR 0152, ADR 0158).
+  (ADR 0152, ADR 0158). These, the repository the toolbar names and whether the commit form
+  says it amends hold for the main view under a dialog, a menu or a popover as for one on top:
+  the check reads every entry of the event (ADR 0169).
 - **The time.** The world has the time, and gives it when asked what a run of `Clock.Minute`
   posts: it starts at the time the newest commits of the ordinary state's first author were
   written, and each time it is asked moves by a drawn amount, of up to a second, a minute, an
@@ -868,8 +870,12 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   long as they keep the event. Every message is a typed `gd_send_<action>` or
   `gd_edit_<Form>_<field>` with the revision of the `shown` delivered last.
   `gd_slice` is called on the main thread, and a window is kept like an event.
-- **Views.** `Shell.swift` shows the main view of the last event, a sheet for a dialog, an
-  `NSMenu` for the menu of a changed file, and an overlay while a call in the event's
+- **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, drawn
+  with the toolbar from its entry in every event, under a dialog, a menu or a popover too
+  ([ADR 0169](adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), its controls
+  enabled as the last event that had it on top says while a view over it takes the input; a
+  sheet for a dialog, an `NSMenu` for the menu of a changed file, each drawn from the top
+  entry (`gd_top`, `gd_model_<View>`), and an overlay while a call in the event's
   `running` is blocking, which `gd_blocking` finds. The overlay says what the call is
   doing: the `doing` of that entry, the words of the app core's `doing` hook, whatever the
   view. Once the call's effect reports progress, it shows the phase and the percent of that
@@ -883,8 +889,10 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   field and the button of its options, the diff of the selected file and the commit form. The
   field sends `changes.filter` with each keystroke and shows the text of the model while it is
   not being typed into; the button opens `ChangesFilterPopover`, a popover with a box per option
-  as its model words it, and shows whether an option is on, from the popover's model while it is
-  open; while the filter hides every file, the list says so with `filterHidesAll` and a button
+  as its model words it, and shows whether an option is on as `filterOptionOn` of the changes
+  view's model says it; the list and the button under the popover follow an option toggled in it
+  while it is open, drawn from the changes view's entry of each event; while the filter hides
+  every file, the list says so with `filterHidesAll` and a button
   that clears the filter. The shell filters nothing (ADR 0153). The diff is a table that makes views for the rows on screen: the event
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
   header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
@@ -943,7 +951,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   is doing, which its entry in the event's `running` carries. A dialog of a kind that many
   views share carries all its words in the model of that kind, so one piece of code draws them
   all ([ADR 0075](adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)), and reads
-  the model by its type, `gd_shown_as_<Type>`, naming none of the views
+  the model of its entry by its type, `gd_model_as_<Type>`, naming none of the views
   ([ADR 0130](adr/0130-the-header-reads-a-view-model-by-its-type-too.md)): a dialog that
   asks before it acts has a `ConfirmModel`, whose `confirmation` holds the title, the message
   with what it names, the text of the primary button and whether that button is `destructive`,

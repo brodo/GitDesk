@@ -216,7 +216,7 @@ test "a refused result of a concurrent call is a notice" {
     try expectEqual(.@"Op.RefreshStatus", failure.op);
     try expectEqual(.@"Result.Invalid", failure.err.name);
     try expectEqualStrings("branch must not be empty", failure.err.cause);
-    const notice = (try j.shown()).view_model.ChangesView.notice.?;
+    const notice = (try j.shown()).top().view_model.ChangesView.notice.?;
     try expectEqualStrings("Couldn't read the changes: branch must not be empty", notice.text);
 }
 
@@ -427,8 +427,8 @@ test "removing the current repository shows the next one with its status" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(1, j.app.repositoryList().len);
-    try expectEqualStrings("trunk", (try j.shown()).view_model.ChangesView.branch.?);
-    try expectEqualStrings("demo", (try j.shown()).view_model.ChangesView.repository.?);
+    try expectEqualStrings("trunk", (try j.shown()).top().view_model.ChangesView.branch.?);
+    try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
     try expect(j.state().repo.hasChanges);
 }
 
@@ -486,7 +486,7 @@ test "a removal after which no repository opens saves none as current" {
     // The toolbar names no repository, and its button opens the list all the same
     // (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
     try j.expectStack(&.{.ChangesView});
-    try expectEqual(null, (try j.shown()).view_model.ChangesView.repository);
+    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.repository);
     try expect(try j.can(.@"repositoryList.toggle"));
 }
 

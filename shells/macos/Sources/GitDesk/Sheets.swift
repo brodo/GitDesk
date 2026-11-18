@@ -1,9 +1,9 @@
 // The dialogs, as sheets of the window, drawn by the kind of their view model (ADR 0075): a
 // confirmation (`ConfirmModel`, `SwitchBranchModel`, `DeleteBranchModel`), a dialog with a form
 // (`FormDialogModel`), one that picks a branch (`BranchPickModel`), the conflicts, an error and
-// the about dialog. The header reads a view model by its type, whichever view has it
-// (`gd_shown_as_<Type>`, ADR 0130), so a kind names none of its views. A dialog shows the error
-// that led to it.
+// the about dialog. A dialog is the top view, and reads its own entry of the event. The header
+// reads a view model by its type, whichever view has it (`gd_model_as_<Type>`, ADR 0130), so a kind
+// names none of its views. A dialog shows the error that led to it.
 
 import AppKit
 import CGitDesk
@@ -11,21 +11,21 @@ import CGitDesk
 enum Dialogs {
     /// The sheet that draws the view of `shown`.
     static func make(_ shown: Shown, core: Core) -> Sheet {
-        let event = shown.event.c
+        let top = shown.top
         switch shown.view {
         case GD_VIEW_ErrorDialog: return ErrorSheet(core: core)
         case GD_VIEW_AboutDialog: return AboutSheet(core: core)
         case GD_VIEW_ConflictsDialog: return ConflictsSheet(core: core)
         default: break
         }
-        if gd_shown_as_ConfirmModel(event) != nil || gd_shown_as_SwitchBranchModel(event) != nil
-            || gd_shown_as_DeleteBranchModel(event) != nil {
+        if gd_model_as_ConfirmModel(top) != nil || gd_model_as_SwitchBranchModel(top) != nil
+            || gd_model_as_DeleteBranchModel(top) != nil {
             return ConfirmSheet(core: core)
         }
-        if gd_shown_as_FormDialogModel(event) != nil, let form = shown.form {
+        if gd_model_as_FormDialogModel(top) != nil, let form = shown.form {
             return FormSheet(core: core, fields: FormFields.of(form.form_id, core: core))
         }
-        if gd_shown_as_BranchPickModel(event) != nil, let form = shown.form {
+        if gd_model_as_BranchPickModel(top) != nil, let form = shown.form {
             return BranchPickSheet(core: core, form: form.form_id)
         }
         return UnbuiltSheet(core: core, view: shown.view)
@@ -181,22 +181,22 @@ final class ConfirmSheet: DialogFrame {
     }
 
     override func render(_ shown: Shown) {
-        let event = shown.event.c
+        let top = shown.top
         var confirmation: gd_Confirmation
         var notice: gd_Notice?
         choices.isHidden = true
         boxShown = false
         dontShowAgain.isHidden = true
-        if let model = gd_shown_as_SwitchBranchModel(event)?.pointee {
+        if let model = gd_model_as_SwitchBranchModel(top)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = .switchBranch
             showChoices(list(model.changes, model.changes_len))
-        } else if let model = gd_shown_as_DeleteBranchModel(event)?.pointee {
+        } else if let model = gd_model_as_DeleteBranchModel(top)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = .deleteBranch
             boxShown = model.remoteBranchExists != 0
             box.title = text(model.deleteRemote)
-        } else if let model = gd_shown_as_ConfirmModel(event)?.pointee {
+        } else if let model = gd_model_as_ConfirmModel(top)?.pointee {
             (confirmation, notice) = (model.confirmation, optional(model.has_notice, model.notice))
             submits = shown.can(GD_ACTION_repository_remove_submit) ? .removeRepository : .confirm
             boxShown = submits == .removeRepository
@@ -297,7 +297,7 @@ final class FormSheet: DialogFrame {
     }
 
     override func render(_ shown: Shown) {
-        guard let model = gd_shown_as_FormDialogModel(shown.event.c)?.pointee else { return }
+        guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return }
         let current = shown.form.map(core.includesEdits) ?? true
         for field in fields { field.render(shown, current: current) }
         offer(create, in: shown)
@@ -382,7 +382,7 @@ final class BranchPickSheet: DialogFrame, NSTableViewDataSource, NSTableViewDele
     }
 
     override func render(_ shown: Shown) {
-        guard let model = gd_shown_as_BranchPickModel(shown.event.c)?.pointee else { return }
+        guard let model = gd_model_as_BranchPickModel(shown.top)?.pointee else { return }
         branches = list(model.branches, model.branches_len).map { text($0) }
         let (branch, fieldError) = picked(shown)
         applying = true
@@ -471,7 +471,7 @@ final class ConflictsSheet: DialogFrame {
     }
 
     override func render(_ shown: Shown) {
-        guard let model = gd_shown_ConflictsDialog(shown.event.c)?.pointee else { return }
+        guard let model = gd_model_ConflictsDialog(shown.top)?.pointee else { return }
         let conflicts = model.has_conflicts != 0 ? list(model.conflicts, model.conflicts_len) : list(nil, 0)
         if conflicts.map({ text($0.path) }) != paths {
             paths = conflicts.map { text($0.path) }

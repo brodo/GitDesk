@@ -18,6 +18,10 @@ the model of the view on top.
 - **The C ABI has the entries** in the shown event, each with its ids, its params and its
   model, and the functions that read a model by a view's name or by its type find the entry of
   that view wherever it is in the stack. A function gives the top entry.
+- **A list is read from the view that has it,** wherever it is in the stack: `slice` gives the
+  rows of the open view nearest the top that declares the list, with that view's params, so a
+  shell that draws a long list under a dialog or a menu reads the rows past the event's first
+  window.
 - **The simulator hands an invariant every entry,** so an invariant holds a view under to the
   world as it holds the top one.
 - **The check of a log's line hashes every entry,** as part of the event
@@ -41,8 +45,8 @@ the model of the view on top.
 ## Consequences
 
 - `Shown` in `uim/src/runtime.zig`, the C structs and the header change, and every driver with
-  them: the hosts, the journeys, the simulator, the test shells and each shell. The fields
-  `view`, `kind`, `params` and `view_model` of the event are those of its last entry.
+  them: the hosts, the journeys, the simulator, the test shells and each shell. The event has
+  the entries alone: its top view, with its kind, params and model, is its last entry.
 - A message costs a view model for each open view. A stack is a main view and what is over
   it, a few at most.
 - A log recorded before the change stops at its first message on a replay: its checks were of

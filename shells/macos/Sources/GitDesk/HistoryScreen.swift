@@ -239,8 +239,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             syncPending = true
             DispatchQueue.main.async { [weak self] in self?.syncSelection() }
         }
-        // The last loaded commit scrolled into view: the next page, where the event offers it.
-        if row == loaded - 1, askedMore != loaded, let shown, shown.can(GD_ACTION_history_loadMore) {
+        // The last loaded commit scrolled into view: the next page, where the event offers it, and
+        // not while a view over the history takes the input.
+        if row == loaded - 1, askedMore != loaded, let shown, shown.kind == GD_KIND_MAIN,
+           shown.can(GD_ACTION_history_loadMore) {
             askedMore = loaded
             core.send(gd_send_history_loadMore)
         }

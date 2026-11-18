@@ -17,7 +17,7 @@ test "the branch list shows what each branch is" {
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .branches = &.{ "main", "feature-x", "local" } }) });
     j.send(.@"branchList.toggle", {});
-    const branches = (try j.shown()).view_model.BranchListFoldout.branches.?;
+    const branches = (try j.shown()).top().view_model.BranchListFoldout.branches.?;
     try expectEqual(3, branches.len);
     try expect(branches[0].current and branches[0].isDefault and branches[0].published);
     try expect(!branches[1].current and !branches[1].isDefault and branches[1].published);
@@ -25,7 +25,7 @@ test "the branch list shows what each branch is" {
     // The button under the list names the current branch, and opens the merge dialog over it.
     try expectEqualStrings(
         "Choose a branch to merge into main",
-        (try j.shown()).view_model.BranchListFoldout.mergeInto,
+        (try j.shown()).top().view_model.BranchListFoldout.mergeInto,
     );
     try expect(try j.can(.@"branch.merge.open"));
     j.send(.@"branchList.toggle", {});
@@ -57,8 +57,8 @@ test "a new branch is cleaned, created and checked out" {
     const on_it = j.status(.{ .changes = no_changes, .branches = branches, .branch = "hot-fix" });
     try j.finishWith(.@"Op.CheckoutBranch", on_it);
     try j.expectStack(&.{.ChangesView});
-    try expectEqualStrings("hot-fix", (try j.shown()).view_model.ChangesView.branch.?);
-    try expectEqualStrings("Branch: hot-fix", (try j.shown()).view_model.ChangesView.branchLabel.?);
+    try expectEqualStrings("hot-fix", (try j.shown()).top().view_model.ChangesView.branch.?);
+    try expectEqualStrings("Branch: hot-fix", (try j.shown()).top().view_model.ChangesView.branchLabel.?);
     try expectEqual(null, j.app.created_branch.get());
     try expect(!j.state().repo.branchIsDefault and !j.state().repo.branchPublished);
 }
@@ -101,7 +101,7 @@ test "a new branch with uncommitted changes asks what to do with them" {
     j.send(.@"dialog.submit", {});
     try j.finishWith(.@"Op.CreateBranch", j.status(.{ .branches = &.{ "main", "feature-x", "topic" } }));
     try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
-    const asked = (try j.shown()).view_model.SwitchBranchDialog;
+    const asked = (try j.shown()).top().view_model.SwitchBranchDialog;
     try expectEqualStrings("Switch Branch", asked.confirmation.title);
     const message = "You have changes on main. What would you like to do with them?";
     try expectEqualStrings(message, asked.confirmation.message);
@@ -189,7 +189,7 @@ test "deleting a branch the remote doesn't have offers no box to delete it there
     j.send(.@"branchList.toggle", {});
     j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
     j.send(.@"branch.delete.open", {});
-    try expect(!(try j.shown()).view_model.DeleteBranchDialog.remoteBranchExists);
+    try expect(!(try j.shown()).top().view_model.DeleteBranchDialog.remoteBranchExists);
 }
 
 test "branch actions act on the branch of the context menu" {
@@ -202,7 +202,7 @@ test "branch actions act on the branch of the context menu" {
     j.send(.@"branch.delete.open", {});
     try j.expectStack(&.{ .ChangesView, .DeleteBranchDialog });
     try expect(j.state().repo.actsOnDefaultBranch); // the menu is closed
-    const asked = (try j.shown()).view_model.DeleteBranchDialog;
+    const asked = (try j.shown()).top().view_model.DeleteBranchDialog;
     try expectEqualStrings("Delete the branch feature-x? This action cannot be undone.", asked.confirmation.message);
     try expectEqualStrings("Delete", asked.confirmation.primary);
     try expect(asked.confirmation.destructive);
@@ -240,9 +240,9 @@ test "updating from the default branch merges it" {
     try expect(!try j.can(.@"branch.updateFromDefault")); // on the default branch
     j.notify(.{ .status = j.status(.{ .branch = "feature-x", .defaultBranch = "trunk" }) });
     // The item of the Branch menu names the default branch, which the main view's model words.
-    try expectEqualStrings("Update from trunk", (try j.shown()).view_model.ChangesView.updateFromDefault);
+    try expectEqualStrings("Update from trunk", (try j.shown()).top().view_model.ChangesView.updateFromDefault);
     j.send(.@"view.history", {});
-    try expectEqualStrings("Update from trunk", (try j.shown()).view_model.HistoryView.updateFromDefault);
+    try expectEqualStrings("Update from trunk", (try j.shown()).top().view_model.HistoryView.updateFromDefault);
     j.send(.@"view.changes", {});
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     j.send(.@"branch.updateFromDefault", {});
@@ -279,7 +279,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try expectEqualStrings("1 file", (try j.shown()).@"error".?.cause);
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog }); // in place of the merge dialog
-    const model = (try j.shown()).view_model.ConflictsDialog;
+    const model = (try j.shown()).top().view_model.ConflictsDialog;
     try expectEqual(.merge, model.operation.?);
     try expectEqualStrings("app.js", model.conflicts.?[0].path);
     try expectEqualStrings("app.js", model.conflicts.?[0].name);
@@ -300,11 +300,11 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .merge }));
     try expect(try j.can(.@"operation.continue"));
     const resolved = "All conflicted files have been resolved";
-    try expectEqualStrings(resolved, (try j.shown()).view_model.ConflictsDialog.summary);
+    try expectEqualStrings(resolved, (try j.shown()).top().view_model.ConflictsDialog.summary);
 
     // Closing the dialog leaves the merge in progress, with a banner.
     j.send(.@"dialog.cancel", {});
-    const banner = (try j.shown()).view_model.ChangesView.banner.?;
+    const banner = (try j.shown()).top().view_model.ChangesView.banner.?;
     try expectEqual(.merge, banner.operation);
     try expectEqual(0, banner.conflicts);
     try expectEqualStrings("All conflicts are resolved: continue the merge", banner.text);
@@ -312,7 +312,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     j.send(.@"operation.continue", {});
     try j.finishWith(.@"Op.ContinueOperation", j.status(.{ .ahead = 1, .changes = no_changes }));
     try j.expectStack(&.{.ChangesView});
-    try expectEqual(null, (try j.shown()).view_model.ChangesView.banner);
+    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.banner);
     try expect(!try j.can(.@"conflicts.view"));
 }
 
@@ -349,17 +349,17 @@ test "a squash merge sends its strategy" {
     defer j.destroy();
     j.send(.@"branch.squashMerge.open", {});
     try expectEqual(.squash, (try j.form(.MergeDialog)).fields.mergeOrSquash.?);
-    var model = (try j.shown()).view_model.MergeDialog;
+    var model = (try j.shown()).top().view_model.MergeDialog;
     try expectEqualStrings("Merge into main", model.title);
     try expectEqualStrings("Squash and merge", model.primary); // the strategy's text
     try expectEqual(1, model.branches.len); // not the current branch
     try expectEqualStrings("feature-x", model.branches[0]);
     try expectEqual(null, model.status); // nothing is picked
     j.edit(.{ .MergeDialog = .{ .branch = "feature-x" } });
-    model = (try j.shown()).view_model.MergeDialog;
+    model = (try j.shown()).top().view_model.MergeDialog;
     try expectEqualStrings("This will squash the commits of feature-x into one commit on main", model.status.?);
     j.edit(.{ .MergeDialog = .{ .mergeOrSquash = .merge } });
-    model = (try j.shown()).view_model.MergeDialog;
+    model = (try j.shown()).top().view_model.MergeDialog;
     try expectEqualStrings("Create a merge commit", model.primary);
     try expectEqualStrings("This will merge feature-x into main", model.status.?);
     j.edit(.{ .MergeDialog = .{ .mergeOrSquash = .squash } });
@@ -376,9 +376,9 @@ test "rebasing a published branch warns about the force push first" {
         "Branch gone no longer exists",
         (try j.form(.RebaseDialog)).errors.branch.?,
     );
-    try expectEqual(null, (try j.shown()).view_model.RebaseDialog.status); // no branch to pick is picked
+    try expectEqual(null, (try j.shown()).top().view_model.RebaseDialog.status); // no branch to pick is picked
     j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
-    const model = (try j.shown()).view_model.RebaseDialog;
+    const model = (try j.shown()).top().view_model.RebaseDialog;
     try expectEqualStrings("Rebase main", model.title);
     try expectEqualStrings("Start rebase", model.primary);
     try expectEqualStrings("This will update main by applying its commits on top of feature-x", model.status.?);
@@ -387,7 +387,7 @@ test "rebasing a published branch warns about the force push first" {
     // The warning names the base the dialog under it holds.
     const rebase_force_push = "main is on the remote. Rebasing it onto feature-x rewrites its commits, " ++
         "so you will need to force push it afterwards.";
-    const warned = (try j.shown()).view_model.ConfirmRebaseForcePushDialog.confirmation;
+    const warned = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
     try expectEqualStrings(rebase_force_push, warned.message);
     j.send(.@"dialog.submit", {});
     // The base is read from the dialog under the warning.
@@ -420,7 +420,7 @@ fn expectInvalidBase(j: *Journey, why: []const u8) !void {
     const form = try j.form(.RebaseDialog);
     try expectEqualStrings(why, form.errors.branch.?);
     try expect(!form.valid());
-    try expectEqual(null, shown.view_model.RebaseDialog.status); // no base to rebase onto is picked
+    try expectEqual(null, shown.top().view_model.RebaseDialog.status); // no base to rebase onto is picked
     try expect(!try j.can(.@"dialog.submit"));
 }
 
@@ -434,7 +434,7 @@ test "a base edited under the warning about the force push to one that doesn't e
     j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
-    const warning = (try j.shown()).view_model.ConfirmRebaseForcePushDialog.confirmation;
+    const warning = (try j.shown()).top().view_model.ConfirmRebaseForcePushDialog.confirmation;
     try expect(std.mem.indexOf(u8, warning.message, "onto feature-x") != null);
     try expectEqual(null, (try j.shown()).@"error");
 }
@@ -456,7 +456,7 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
     j.send(.@"commit.cherryPick", {});
     try j.expectStack(&.{ .HistoryView, .CherryPickDialog });
     j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
-    const model = (try j.shown()).view_model.CherryPickDialog;
+    const model = (try j.shown()).top().view_model.CherryPickDialog;
     try expectEqualStrings("Cherry-pick 1 commit to a branch", model.title);
     try expectEqualStrings("Cherry-pick 1 commit", model.primary);
     try expectEqualStrings("This will apply a1 \u{201c}Initial commit\u{201d} to feature-x", model.status.?);
@@ -472,7 +472,7 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
         j.status(.{ .operation = .cherryPick, .conflicts = &.{"app.js"} }),
     );
     try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
-    try expectEqual(.cherryPick, (try j.shown()).view_model.ConflictsDialog.operation.?);
+    try expectEqual(.cherryPick, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
 }
 
 test "a revert that stops at a conflict shows its conflicts, and is continued or aborted" {
@@ -491,7 +491,7 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     try j.expectSteps(&.{ .@"Git.Revert", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
-    try expectEqual(.revert, (try j.shown()).view_model.ConflictsDialog.operation.?);
+    try expectEqual(.revert, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));
 
@@ -507,7 +507,7 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     // Stopped again, and aborted from the banner of the changes view.
     j.send(.@"view.changes", {});
     j.notify(.{ .status = j.status(.{ .operation = .revert, .conflicts = &.{"app.js"} }) });
-    const stopped = (try j.shown()).view_model.ChangesView.banner.?;
+    const stopped = (try j.shown()).top().view_model.ChangesView.banner.?;
     try expectEqual(.revert, stopped.operation);
     try expectEqualStrings("Resolve 1 conflicted file to continue the revert", stopped.text);
     j.send(.@"conflicts.view", {});
@@ -532,7 +532,7 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try j.expectSteps(&.{ .@"Git.StashPop", .@"Git.Status" });
     try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
     try j.expectStack(&.{ .StashView, .ConflictsDialog });
-    const model = (try j.shown()).view_model.ConflictsDialog;
+    const model = (try j.shown()).top().view_model.ConflictsDialog;
     try expectEqual(.conflictsLeft, model.operation.?);
     try expect(j.state().repo.hasStash);
     try expectEqualStrings("Resolve conflicts", model.title);
@@ -545,8 +545,8 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
     try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .stash = true }));
     // With the last file resolved, nothing is left: no operation, nothing to continue or give up.
-    try expectEqual(.ConflictsDialog, (try j.shown()).view);
-    try expectEqual(null, (try j.shown()).view_model.ConflictsDialog.operation);
+    try expectEqual(.ConflictsDialog, (try j.top()).view);
+    try expectEqual(null, (try j.shown()).top().view_model.ConflictsDialog.operation);
     try expect(!try j.can(.@"operation.continue"));
     try expect(!try j.can(.@"operation.abort"));
     j.send(.@"dialog.cancel", {});
@@ -554,14 +554,14 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try expect(!try j.can(.@"conflicts.view"));
     try expect(j.state().repo.hasStash);
     j.send(.@"view.changes", {});
-    try expectEqual(null, (try j.shown()).view_model.ChangesView.banner);
+    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.banner);
 }
 
 test "the conflicts a restored stash left are given up, and the stash stays" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = &.{"app.js"} }) });
-    const banner = (try j.shown()).view_model.ChangesView.banner.?;
+    const banner = (try j.shown()).top().view_model.ChangesView.banner.?;
     try expectEqual(.conflictsLeft, banner.operation);
     try expectEqual(1, banner.conflicts);
     try expectEqualStrings("1 conflicted file left", banner.text); // nothing waits to be continued
@@ -586,7 +586,7 @@ test "changes go to the stash and come back" {
     try j.expectStack(&.{.ChangesView});
 
     j.send(.@"stash.show", {});
-    const model = (try j.shown()).view_model.StashView;
+    const model = (try j.shown()).top().view_model.StashView;
     try expectEqualStrings("main", model.branch.?);
     try expect(model.hasStash.?);
     j.send(.@"stashFile.select", .{ .path = "app.js" });
@@ -613,7 +613,7 @@ test "the stash view lists the files of the stash and shows the diff of the one 
     };
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }) });
     j.send(.@"stash.show", {});
-    var model = (try j.shown()).view_model.StashView;
+    var model = (try j.shown()).top().view_model.StashView;
     try expectEqual(2, model.files.?.len);
     try expectEqual(.new, model.files.?[1].kind);
     try expectEqual(.nothingSelected, std.meta.activeTag(model.diff));
@@ -632,13 +632,13 @@ test "the stash view lists the files of the stash and shows the diff of the one 
             .lines = &.{.{ .kind = .added, .newLine = 1, .text = "new" }},
         }},
     } }, j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }));
-    model = (try j.shown()).view_model.StashView;
+    model = (try j.shown()).top().view_model.StashView;
     try expect(model.files.?[1].selected and !model.files.?[0].selected);
     try expectEqual(2, model.diff.lines.lines.total);
     try expectEqual(2, j.rt.slice(j.arena.allocator(), .diffLines, 0, 10, null).?.len);
     // A diff of the stash is not the changes view's.
     j.send(.@"view.changes", {});
-    try expectEqual(.noChanges, std.meta.activeTag((try j.shown()).view_model.ChangesView.diff));
+    try expectEqual(.noChanges, std.meta.activeTag((try j.shown()).top().view_model.ChangesView.diff));
 }
 
 test "the stash view closes when the stash is gone" {
@@ -687,7 +687,7 @@ test "the items of the Branch menu open their dialogs from every main view, in t
         // The changes view, the history, the stash.
         if (round == 1) j.send(.@"view.history", {});
         if (round == 2) j.send(.@"stash.show", {});
-        const under = (try j.shown()).view;
+        const under = (try j.top()).view;
         inline for (items) |item| {
             try expect(try j.can(item[0]));
             j.send(item[0], {});
@@ -697,5 +697,5 @@ test "the items of the Branch menu open their dialogs from every main view, in t
     }
     // The squash and merge opens the merge dialog with its strategy.
     j.send(.@"branch.squashMerge.open", {});
-    try expectEqualStrings("Squash and merge", (try j.shown()).view_model.MergeDialog.primary);
+    try expectEqualStrings("Squash and merge", (try j.shown()).top().view_model.MergeDialog.primary);
 }

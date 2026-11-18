@@ -1,6 +1,7 @@
-// The window and what it shows: the main view of the top `shown` event under a unified toolbar,
-// a sheet for a dialog, a menu for a menu or a foldout, a popover for the diff settings and the
-// options of the filter of the changed files, a glass
+// The window and what it shows: the main view at the bottom of the `shown` event under a unified
+// toolbar, both drawn from the main view's entry in every event, a sheet for a dialog, a menu
+// for a menu or a foldout, a popover for the diff settings and the options of the filter of the
+// changed files, a glass
 // overlay while the core waits for a blocking call, and a glass pill with the calls that run
 // beside the user. The content runs under the toolbar; the chrome over it is glass.
 
@@ -46,6 +47,9 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
     private var popover: (view: gd_view_id, popover: NSPopover, content: PopoverContent)?
     /// The event that was rendered last: what the user sees and acts on.
     private(set) var shown: Shown?
+    /// The last event whose top view was a main view: the controls of the main view and of the
+    /// toolbar are enabled as it says while a view is over them, which takes the input.
+    private var mainOnTop: Shown?
     /// The menu view that is open, and the menu that draws it, for the script that drives the app.
     private var menuView: gd_view_id?
     private(set) var openedMenu: NSMenu?
@@ -112,28 +116,19 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
     }
 
     private func render(_ shown: Shown) {
-        toolbar.render(shown)
+        // The main view and the toolbar over it are drawn from the main view's entry in every
+        // event, under a dialog, a menu or a popover too: they show what its model says now.
+        if shown.kind == GD_KIND_MAIN { mainOnTop = shown }
+        let main = shown.kind == GD_KIND_MAIN ? shown : shown.under(enabledAs: mainOnTop ?? shown)
+        toolbar.render(shown, main: main)
         MainMenu.render(shown)
         activity.render(shown)
         if menuView != shown.view { openedMenu?.cancelTracking() }
         if shown.view != popover?.view { closePopover() }
+        renderMain(main)
         switch shown.kind {
         case GD_KIND_MAIN:
             closeSheet()
-            if screen?.view != shown.view {
-                let next = makeScreen(shown.view)
-                screen?.screen.view.removeFromSuperview()
-                next.view.translatesAutoresizingMaskIntoConstraints = false
-                content.addSubview(next.view, positioned: .below, relativeTo: nil)
-                NSLayoutConstraint.activate([
-                    next.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-                    next.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-                    next.view.topAnchor.constraint(equalTo: content.topAnchor),
-                    next.view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-                ])
-                screen = (shown.view, next)
-            }
-            screen?.screen.render(shown)
         case GD_KIND_MENU where Menus.draws(shown.view), GD_KIND_FOLDOUT where Menus.draws(shown.view):
             closeSheet()
             openMenu(shown)
@@ -151,6 +146,25 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
             sheet?.sheet.render(shown)
         }
         busy.show(shown, over: sheet?.sheet.window.contentView ?? content)
+    }
+
+    /// Draws the main view at the bottom of the stack from its entry, making its screen if another
+    /// main view was on screen.
+    private func renderMain(_ main: Shown) {
+        if screen?.view != main.mainView {
+            let next = makeScreen(main.mainView)
+            screen?.screen.view.removeFromSuperview()
+            next.view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(next.view, positioned: .below, relativeTo: nil)
+            NSLayoutConstraint.activate([
+                next.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+                next.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+                next.view.topAnchor.constraint(equalTo: content.topAnchor),
+                next.view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            ])
+            screen = (main.mainView, next)
+        }
+        screen?.screen.render(main)
     }
 
     private func closeSheet() {
@@ -203,11 +217,6 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
     // ---- the popovers: the diff settings, and the options of the filter of the changed files ----
 
     private func openPopover(_ shown: Shown) {
-        // The button that opened the filter's options shows whether one is on, as its model says:
-        // the screen under the popover keeps the event it was drawn with.
-        if let model = gd_shown_ChangesFilterPopover(shown.event.c)?.pointee {
-            (screen?.screen as? ChangesScreen)?.showOptions(on: model.anyOn != 0)
-        }
         if let popover {
             popover.content.render(shown)
             return

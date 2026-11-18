@@ -75,10 +75,10 @@ const Recorder = struct {
                     if (running.progress != null) r.progress = true;
                 }
                 r.seen.append(a, .{
-                    .view = shown.view,
+                    .view = shown.top().view,
                     .failed = if (shown.@"error") |e| @tagName(e.name) else null,
                     .cause = if (shown.@"error") |e| a.dupe(u8, e.cause) catch @panic("out of memory") else "",
-                    .view_model = uim.typed.clone(a, shown.view_model),
+                    .view_model = uim.typed.clone(a, shown.top().view_model),
                     .form = uim.typed.clone(a, shown.form),
                     .actions = a.dupe(M.Action, shown.actions) catch @panic("out of memory"),
                     .status = uim.typed.clone(a, r.app.st()),

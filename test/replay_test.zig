@@ -48,7 +48,7 @@ const Shell = struct {
             h.GD_EVENT_SHOWN => {
                 const shown: *const h.gd_shown = event.*.shown;
                 if (shown.running_len != 0) return;
-                shell.seen[shell.count] = .{ .view = shown.view_id, .revision = shown.revision };
+                shell.seen[shell.count] = .{ .view = h.gd_top(event).*.view_id, .revision = shown.revision };
                 shell.count += 1;
             },
             h.GD_EVENT_REJECTED => shell.rejected += 1,
@@ -184,7 +184,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expectEqual(.ChangesView, replay.rt.top().?.view);
     try expectEqual(null, replay.rt.waiting());
     const shown = replay.rt.refresh().shown;
-    const diff = switch (shown.view_model.ChangesView.diff) {
+    const diff = switch (shown.top().view_model.ChangesView.diff) {
         .lines => |lines| lines,
         else => return error.TestExpectedLines,
     };
@@ -342,7 +342,7 @@ test "a change from outside a session recorded replays without its watcher" {
         try expectEqual(.already_running, refused.rejected.reason);
     }
     // The replay read what the session read: the file written outside is a change.
-    const files = replay.rt.refresh().shown.view_model.ChangesView.files orelse return error.TestExpectedFiles;
+    const files = replay.rt.refresh().shown.top().view_model.ChangesView.files orelse return error.TestExpectedFiles;
     const listed = for (files) |file| {
         if (std.mem.eql(u8, file.path, "b.txt")) break true;
     } else false;

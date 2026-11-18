@@ -20,22 +20,51 @@ final class Event {
     var type: gd_event_type { c.pointee.type }
 }
 
-/// The `shown` event a view draws: the struct of the event, and the view model and form it
-/// carries, which the header's `gd_shown_<View>` and `gd_form_<Form>` read.
+/// The `shown` event a view draws: the struct of the event, with an entry for each open view, and
+/// the form it carries. A view on top reads its entry with the header's `gd_model_<View>` and
+/// `gd_model_as_<Type>` on `top`; a main view, which is at the bottom under whatever is open over
+/// it, reads its entry with `gd_shown_<View>`, which finds it wherever it is in the stack.
 final class Shown {
     let event: Event
     let c: gd_shown
+    /// The entry of the top view, which takes the input, and that of the main view at the bottom.
+    let top: UnsafePointer<gd_open_view>
+    let main: UnsafePointer<gd_open_view>
+    /// The event whose actions `can` reads in place of this one's: for a main view drawn under a
+    /// view over it, the last event in which it was on top. It keeps that event.
+    private let enabling: Shown?
 
     /// Nil for an event that is not `shown`.
     init?(_ event: Event) {
-        guard let shown = event.c.pointee.shown else { return nil }
+        guard let shown = event.c.pointee.shown, let top = gd_top(event.c) else { return nil }
         self.event = event
         c = shown.pointee
+        self.top = top
+        main = shown.pointee.stack
+        enabling = nil
+    }
+
+    private init(_ shown: Shown, enabledAs other: Shown) {
+        event = shown.event
+        c = shown.c
+        top = shown.top
+        main = shown.main
+        enabling = other.enabling ?? other
+    }
+
+    /// This event as the main view draws it under the view over it: what it shows from its entry
+    /// here, its controls enabled as in `onTop`, the last event in which it was on top. A view
+    /// under another takes no input until what is over it closes.
+    func under(enabledAs onTop: Shown) -> Shown {
+        Shown(self, enabledAs: onTop)
     }
 
     var revision: UInt64 { c.revision }
-    var view: gd_view_id { c.view_id }
-    var kind: gd_kind { c.kind }
+    /// The top view and its kind.
+    var view: gd_view_id { top.pointee.view_id }
+    var kind: gd_kind { top.pointee.kind }
+    /// The main view at the bottom of the stack.
+    var mainView: gd_view_id { main.pointee.view_id }
     /// The form of the top view.
     var form: gd_form? { c.form?.pointee }
     /// The error that led to this view: its name and its cause.
@@ -67,7 +96,8 @@ final class Shown {
     }
 
     func can(_ action: gd_action_id) -> Bool {
-        list(c.actions, c.actions_len).contains(action)
+        if let enabling { return enabling.can(action) }
+        return list(c.actions, c.actions_len).contains(action)
     }
 }
 

@@ -279,9 +279,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         view == GD_VIEW_ChangesFilterPopover ? filterOptions : nil
     }
 
-    /// The button of the options shows whether one is on, as the model of the view shown says:
-    /// this screen's, or that of the popover the button opened.
-    func showOptions(on: Bool) {
+    /// The button of the options shows whether one is on, as this screen's model says, also under
+    /// the popover the button opened.
+    private func showOptions(on: Bool) {
         let name = on ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
         filterOptions.image = NSImage(systemSymbolName: name, accessibilityDescription: GD_TEXT_filter_options_help)
         filterOptions.contentTintColor = on ? .controlAccentColor : nil
@@ -466,7 +466,7 @@ final class ChangesFilterView: NSObject, PopoverContent {
     }
 
     func render(_ shown: Shown) {
-        guard let model = gd_shown_ChangesFilterPopover(shown.event.c)?.pointee else { return }
+        guard let model = gd_model_ChangesFilterPopover(shown.top)?.pointee else { return }
         let given = list(model.options, model.options_len)
         if shownOptions != given.map(\.option) {
             shownOptions = given.map(\.option)

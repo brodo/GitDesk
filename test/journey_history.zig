@@ -65,12 +65,12 @@ test "a commit no remote holds is marked as not pushed, and none is without a re
         @panic("out of memory");
     j.notify(.{ .status = j.status(.{ .commits = mixed, .totalCommits = 2 }) });
     j.send(.@"view.history", {});
-    var items = (try j.shown()).view_model.HistoryView.commits.?.items;
+    var items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(items[0].unpushed and !items[1].unpushed);
     // Without a remote, there is nowhere to push it
     // (docs/adr/0147-a-commit-is-marked-as-not-pushed-only-where-there-is-a-remote.md).
     j.notify(.{ .status = j.status(.{ .commits = mixed, .totalCommits = 2, .remote = false, .remoteName = null }) });
-    items = (try j.shown()).view_model.HistoryView.commits.?.items;
+    items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(!items[0].unpushed and !items[1].unpushed);
     try expect(!items[0].pushed);
 }
@@ -78,7 +78,7 @@ test "a commit no remote holds is marked as not pushed, and none is without a re
 test "the history loads in pages, and a window reads what is loaded" {
     const j = try inLongHistory();
     defer j.destroy();
-    var list = (try j.shown()).view_model.HistoryView.commits.?;
+    var list = (try j.shown()).top().view_model.HistoryView.commits.?;
     try expectEqual(70, list.total);
     try expectEqual(50, list.loaded);
     try expectEqual(50, list.items.len);
@@ -98,7 +98,7 @@ test "the history loads in pages, and a window reads what is loaded" {
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
     try j.expectSteps(&.{ .@"Git.Log", .@"Git.Status" });
 
-    list = (try j.shown()).view_model.HistoryView.commits.?;
+    list = (try j.shown()).top().view_model.HistoryView.commits.?;
     try expectEqual(70, list.loaded);
     try expectEqual(50, list.items.len); // the view model carries the first window only
     try expect(!j.state().history.hasMore);
@@ -112,6 +112,12 @@ test "the history loads in pages, and a window reads what is loaded" {
     try expectEqual(5, j.rt.slice(a, .commits, 65, 10, null).?.len);
     try expectEqual(0, j.rt.slice(a, .commits, 700, 10, null).?.len);
     try expectEqual(null, j.rt.slice(a, .commits, 0, 10, (try j.shown()).revision + 1)); // stale
+    // Under the menu of a commit the history is drawn from its entry, its rows too.
+    j.send(.@"commit.contextMenu", .{ .sha = "c25" });
+    try j.expectStack(&.{ .HistoryView, .CommitContextMenu });
+    const under = j.rt.slice(a, .commits, 45, 10, (try j.shown()).revision).?;
+    try expectEqualStrings("c25", under[0].commits.sha);
+    j.send(.dismiss, {});
     j.send(.@"view.changes", {});
     try expectEqual(null, j.rt.slice(a, .commits, 0, 10, null)); // the view has no such list
 }
@@ -125,13 +131,13 @@ test "the pages loaded are kept while the first page is unchanged" {
     const page = j.arena.allocator().dupe(t.CommitInfo, commits(j, 70, 21)) catch @panic("out of memory");
     page[0].tags = &.{"v1"};
     j.notify(.{ .status = j.status(.{ .commits = page, .totalCommits = 70, .unpushedTags = 1 }) });
-    var list = (try j.shown()).view_model.HistoryView.commits.?;
+    var list = (try j.shown()).top().view_model.HistoryView.commits.?;
     try expectEqual(70, list.loaded);
     try expectEqualStrings("v1", list.items[0].tags[0]);
 
     // A new commit shifts every page, so loading starts over.
     j.notify(.{ .status = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 }) });
-    list = (try j.shown()).view_model.HistoryView.commits.?;
+    list = (try j.shown()).top().view_model.HistoryView.commits.?;
     try expectEqual(71, list.total);
     try expectEqual(50, list.loaded);
     try expect(try j.can(.@"history.loadMore"));
@@ -145,7 +151,7 @@ test "a page that was asked for before the history started over is not added" {
     j.notify(.{ .status = started_over });
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
-    const list = (try j.shown()).view_model.HistoryView.commits.?;
+    const list = (try j.shown()).top().view_model.HistoryView.commits.?;
     try expectEqual(50, list.loaded);
     try expectEqual(71, list.total);
     try expectEqualStrings("c71", list.items[0].sha);
@@ -159,7 +165,7 @@ test "a page followed by a status of a history that started over is not kept" {
     const page: t.HistoryResult = .{ .commits = commits(j, 21, 2), .total = 71 };
     const started_over = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 });
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
-    const list = (try j.shown()).view_model.HistoryView.commits.?;
+    const list = (try j.shown()).top().view_model.HistoryView.commits.?;
     try expectEqual(50, list.loaded); // the first page of the new history, without a gap after it
     try expectEqual(71, list.total);
     try expectEqualStrings("c71", list.items[0].sha);
@@ -171,7 +177,7 @@ test "a page followed by a status of a history that started over is not kept" {
     const next: t.HistoryResult = .{ .commits = commits(j, 21, 1), .total = 71 };
     const same = j.status(.{ .commits = commits(j, 71, 22), .totalCommits = 71, .ahead = 1 });
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = next }, same);
-    try expectEqual(71, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    try expectEqual(71, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
 }
 
 test "a page asked for during a push loads while the push runs" {
@@ -186,7 +192,7 @@ test "a page asked for during a push loads while the push runs" {
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     const unchanged = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70, .ahead = 1 });
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, unchanged);
-    try expectEqual(70, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    try expectEqual(70, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
     try j.expectRunning(&.{.@"Op.Push"});
 
     // The push ends with the same history: the pages loaded are kept.
@@ -194,7 +200,7 @@ test "a page asked for during a push loads while the push runs" {
     const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
     try expectEqualStrings("c20", after[1].commits.sha); // no gap
-    try expectEqual(70, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    try expectEqual(70, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
 }
 
 test "a page read while HEAD moves and back continues the history, since it names its commit" {
@@ -212,7 +218,7 @@ test "a page read while HEAD moves and back continues the history, since it name
     // The page is of the history of c70 whatever HEAD was while it was read: it is added.
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
-    try expectEqual(70, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    try expectEqual(70, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
     const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
     try expectEqualStrings("c20", after[1].commits.sha);
@@ -227,7 +233,7 @@ test "a page of a commit that is not the newest loaded any more is dropped, as m
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     const other = j.status(.{ .commits = commits(j, 80, 31), .totalCommits = 80 });
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, other);
-    const list = (try j.shown()).view_model.HistoryView.commits.?;
+    const list = (try j.shown()).top().view_model.HistoryView.commits.?;
     try expectEqual(50, list.loaded);
     try expectEqualStrings("c80", list.items[0].sha);
 }
@@ -245,7 +251,7 @@ test "a page asked for during a push whose status starts the history over is not
     // The page continues the history that was loaded when it was asked for: it is dropped.
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, started_over);
-    const list = (try j.shown()).view_model.HistoryView.commits.?;
+    const list = (try j.shown()).top().view_model.HistoryView.commits.?;
     try expectEqual(50, list.loaded);
     try expectEqual(71, list.total);
     try expectEqualStrings("c71", list.items[0].sha);
@@ -274,7 +280,7 @@ test "a page that fails after the history started over ends quietly, and its sta
     try expectEqual(null, j.app.notice.get());
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqual(2, j.app.st().ahead); // the status it read is the newest
-    try expectEqual(50, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    try expectEqual(50, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
     try j.expectRunning(&.{});
 }
 
@@ -305,7 +311,7 @@ test "comparing a branch, picking a strategy and merging it" {
     try expect(!try j.can(.@"compare.merge"));
     // The branches to compare with are every one but the current, as the branch list has them
     // (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
-    var compare = (try j.shown()).view_model.HistoryView.compare.?;
+    var compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqual(2, compare.branches.len);
     try expectEqualStrings("feature-x", compare.branches[0].name);
     try expect(compare.branches[0].published and !compare.branches[0].current);
@@ -319,7 +325,7 @@ test "comparing a branch, picking a strategy and merging it" {
     const compared: t.Compared = .{ .ahead = listOf(j, &.{"b2"}), .behind = listOf(j, &.{ "f1", "f2" }) };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
 
-    var model = (try j.shown()).view_model.HistoryView;
+    var model = (try j.shown()).top().view_model.HistoryView;
     compare = model.compare.?;
     try expect(compare.comparing);
     try expectEqualStrings("feature-x", compare.compareBranch.?);
@@ -344,25 +350,25 @@ test "comparing a branch, picking a strategy and merging it" {
     j.send(.@"commit.select", .{ .shas = &.{"f1"} });
     const files: t.LoadedDiff = .{ .canExpand = false, .files = &.{.{ .path = "app.js", .kind = .modified }} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{}));
-    model = (try j.shown()).view_model.HistoryView;
+    model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("Commit f1", model.commit.?.summary);
     try expectEqualStrings("GH", model.commit.?.initials.?);
     try expectEqualStrings("1 changed file", model.filesLabel.?);
     j.send(.@"compare.tab.ahead", {});
     try expectEqual(0, j.unresolved()); // switching the tab needs no request
-    model = (try j.shown()).view_model.HistoryView;
+    model = (try j.shown()).top().view_model.HistoryView;
     try expectEqual(.ahead, model.compare.?.tab);
     try expectEqualStrings("b2", model.commits.?.items[0].sha);
     try expect(model.commits.?.items[0].rewritable); // the history has it, and can write it again
 
     j.send(.@"mergeStrategyMenu.open", {});
-    const strategies = (try j.shown()).view_model.MergeStrategyMenu.strategies;
+    const strategies = (try j.shown()).top().view_model.MergeStrategyMenu.strategies;
     try expectEqual(3, strategies.len);
     try expect(strategies[0].selected and !strategies[2].selected);
     try expectEqualStrings("Rebase", strategies[2].strategy.text());
     j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
     try j.expectStack(&.{.HistoryView});
-    compare = (try j.shown()).view_model.HistoryView.compare.?;
+    compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqualStrings("Rebase", compare.mergeButton);
     try expectEqualStrings("This will update main by applying its 1 commit on top of feature-x", compare.mergeStatus.?);
     j.send(.@"compare.merge", {});
@@ -377,14 +383,14 @@ test "comparing a branch, picking a strategy and merging it" {
     try j.answer(.@"Op.Merge", .{ .@"Git.Compare" = merged });
     try j.expectRunning(&.{});
     j.send(.@"compare.tab.behind", {});
-    compare = (try j.shown()).view_model.HistoryView.compare.?;
+    compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqualStrings("Your branch is up to date with the compared branch (feature-x)", compare.empty.?);
     try expectEqual(null, compare.mergeStatus);
     try expect(!try j.can(.@"compare.merge"));
-    try expectEqual(0, (try j.shown()).view_model.HistoryView.commits.?.items.len);
+    try expectEqual(0, (try j.shown()).top().view_model.HistoryView.commits.?.items.len);
 
     j.send(.@"compare.clear", {});
-    compare = (try j.shown()).view_model.HistoryView.compare.?;
+    compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expect(!compare.comparing and compare.compareBranch == null and compare.behind.len == 0);
     try expectEqual(null, compare.empty);
 }
@@ -410,7 +416,7 @@ test "a merge that fails reads the comparison again, one that fails to read keep
     j.send(.@"compare.tab.ahead", {});
     try expectEqualStrings(
         "The compared branch (feature-x) is up to date with your branch",
-        (try j.shown()).view_model.HistoryView.compare.?.empty.?,
+        (try j.shown()).top().view_model.HistoryView.compare.?.empty.?,
     );
     // A status of another branch has nothing of the comparison.
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
@@ -418,7 +424,7 @@ test "a merge that fails reads the comparison again, one that fails to read keep
     try expectEqual(null, j.app.history.compare_asked.get());
     // A repository of one branch has none to compare with.
     j.notify(.{ .status = j.status(.{ .branch = "main", .branches = &.{"main"} }) });
-    const compare = (try j.shown()).view_model.HistoryView.compare.?;
+    const compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqual(0, compare.branches.len);
     try expectEqualStrings("No Branches to Compare", compare.placeholder);
 }
@@ -474,11 +480,11 @@ test "a comparison that is still loading doesn't come back after it was cleared"
     // once beside its effect: a comparison only reads the repository.
     j.send(.@"compare.clear", {});
     try j.expectRunning(&.{});
-    try expect(!(try j.shown()).view_model.HistoryView.compare.?.comparing);
+    try expect(!(try j.shown()).top().view_model.HistoryView.compare.?.comparing);
     try expect(j.rt.awaits(late_id));
     const late: t.Compared = .{ .ahead = listOf(j, &.{"x"}), .behind = &.{} };
     j.resolve(late_id, .{ .result = .{ .@"Git.Compare" = late } });
-    try expect(!(try j.shown()).view_model.HistoryView.compare.?.comparing);
+    try expect(!(try j.shown()).top().view_model.HistoryView.compare.?.comparing);
     try j.expectRunning(&.{});
 }
 
@@ -492,10 +498,10 @@ test "a tab picked while a comparison loads leaves the comparison loading" {
     j.send(.@"compare.branch.select", .{ .branch = "main" });
     j.send(.@"compare.tab.ahead", {});
     // The comparison holds both tabs: picking one shows the other at once and loads nothing.
-    try expectEqual(.ahead, (try j.shown()).view_model.HistoryView.compare.?.tab);
+    try expectEqual(.ahead, (try j.shown()).top().view_model.HistoryView.compare.?.tab);
     const loaded: t.Compared = .{ .ahead = listOf(j, &.{ "m1", "m2" }), .behind = &.{} };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = loaded }, j.status(.{}));
-    const compare = (try j.shown()).view_model.HistoryView.compare.?;
+    const compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqualStrings("main", compare.compareBranch.?);
     try expectEqual(.ahead, compare.tab);
     try expectEqual(2, compare.ahead.len);
@@ -534,7 +540,7 @@ test "a page that loads while the user switches away and back is added if it con
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     j.resolve(id, .{ .result = .{ .@"Git.Log" = page } });
     j.resolve(id, .{ .result = .{ .@"Git.Status" = longStatus(j) } });
-    try expectEqual(70, (try j.shown()).view_model.HistoryView.commits.?.loaded);
+    try expectEqual(70, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
     const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
     try expectEqualStrings("c20", after[1].commits.sha);
@@ -642,20 +648,20 @@ test "a commit with several tags offers to delete each one" {
     j.notify(.{ .status = j.status(.{ .commits = tagged }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
-    var menu = (try j.shown()).view_model.CommitContextMenu;
+    var menu = (try j.shown()).top().view_model.CommitContextMenu;
     try expectEqualStrings("Delete Tag v0", menu.deleteTag.?);
     try expectEqual(0, menu.deleteTags.len); // one tag: the item that deletes all of them is it
     j.send(.dismiss, {});
 
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
-    menu = (try j.shown()).view_model.CommitContextMenu;
+    menu = (try j.shown()).top().view_model.CommitContextMenu;
     try expectEqualStrings("Delete Tags v1 and stable", menu.deleteTag.?);
     try expectEqual(2, menu.deleteTags.len);
     try expectEqualStrings("stable", menu.deleteTags[1].tag);
     try expectEqualStrings("Delete Tag stable", menu.deleteTags[1].title);
     j.send(.@"tag.deleteOne", .{ .tag = "stable" });
     try j.expectStack(&.{ .HistoryView, .ConfirmDeleteTagDialog });
-    const asked = (try j.shown()).view_model.ConfirmDeleteTagDialog.confirmation;
+    const asked = (try j.shown()).top().view_model.ConfirmDeleteTagDialog.confirmation;
     try expectEqualStrings("Are you sure you want to delete the tag stable?", asked.message);
     j.send(.@"dialog.submit", {});
     const tags = (try j.step(.@"Op.DeleteTag", .@"Git.TagDelete")).tags;
@@ -741,7 +747,7 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
     };
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged }) });
     j.send(.@"view.history", {});
-    const items = (try j.shown()).view_model.HistoryView.commits.?.items;
+    const items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(items[0].rewritable and items[1].rewritable);
     try expect(!items[2].rewritable and !items[3].rewritable);
     try expect(items[2].merge and !items[1].merge);
@@ -847,7 +853,7 @@ test "the history names its branch, counts its commits and says who wrote each h
     // Three hours after Ada wrote them.
     try j.post(.{ .minute = .{ .milliseconds = (ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s } });
     j.send(.@"view.history", {});
-    const model = (try j.shown()).view_model.HistoryView;
+    const model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("feature-x", model.branch.?);
     try expectEqualStrings("2 commits", model.commitsLabel);
     const first = model.commits.?.items[0];
@@ -867,13 +873,13 @@ test "a commit says whether it is selected, by its sha, as the history changes u
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{"a1"} });
-    var items = (try j.shown()).view_model.HistoryView.commits.?.items;
+    var items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(!items[0].selected and items[1].selected); // at once, before the diff arrives
     // A new commit shifts the rows: the selection stays with the commit.
     const newer: t.CommitInfo = .{ .sha = "c9", .summary = "More", .pushed = false, .tags = &.{} };
     const more = [_]t.CommitInfo{newer} ++ authored[0..2].*;
     j.notify(.{ .status = j.status(.{ .commits = &more, .totalCommits = 3, .ahead = 1 }) });
-    items = (try j.shown()).view_model.HistoryView.commits.?.items;
+    items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(!items[1].selected and items[2].selected);
     const window = j.rt.slice(j.arena.allocator(), .commits, 1, 2, null).?;
     try expect(!window[0].commits.selected and window[1].commits.selected);
@@ -888,7 +894,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try j.post(.{ .minute = .{ .milliseconds = (ada.time + 5 * std.time.s_per_min) * std.time.ms_per_s } });
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
-    var model = (try j.shown()).view_model.HistoryView;
+    var model = (try j.shown()).top().view_model.HistoryView;
     // The row says how old, the details say when.
     try expectEqualStrings("Ada Lovelace \u{00b7} 5 minutes ago", model.commits.?.items[0].byline.?);
     const details = model.commit.?;
@@ -913,7 +919,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
         .commits = authored,
     }));
-    model = (try j.shown()).view_model.HistoryView;
+    model = (try j.shown()).top().view_model.HistoryView;
     try expectEqual(2, model.files.?.len);
     try expectEqualStrings("app.js", model.files.?[0].path);
     try expectEqual(.new, model.files.?[0].kind);
@@ -922,7 +928,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try expectEqual(.nothingSelected, std.meta.activeTag(model.diff));
 
     j.send(.@"commitFile.select", .{ .path = "app.js" });
-    model = (try j.shown()).view_model.HistoryView;
+    model = (try j.shown()).top().view_model.HistoryView;
     try expect(model.files.?[0].selected); // at once
     try expectEqual(.loading, std.meta.activeTag(model.diff));
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{
@@ -937,7 +943,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
             .lines = &.{.{ .kind = .added, .newLine = 1, .text = "let app;" }},
         }},
     } }, j.status(.{ .commits = authored }));
-    model = (try j.shown()).view_model.HistoryView;
+    model = (try j.shown()).top().view_model.HistoryView;
     try expectEqual(2, model.files.?.len); // the files of the commit stay
     const diff = switch (model.diff) {
         .lines => |shown| shown,
@@ -958,7 +964,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     // The changes view shows the diffs of its own files only, and offers no action of another's
     // (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
     j.send(.@"view.changes", {});
-    try expectEqual(.nothingSelected, std.meta.activeTag((try j.shown()).view_model.ChangesView.diff));
+    try expectEqual(.nothingSelected, std.meta.activeTag((try j.shown()).top().view_model.ChangesView.diff));
     try expectEqual(null, j.rt.slice(j.arena.allocator(), .diffLines, 0, 5, null));
     inline for (.{
         .@"diff.expand",
@@ -972,7 +978,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     // Two commits selected have no details of one, and their files come with their diff.
     j.send(.@"view.history", {});
     j.send(.@"commit.select", .{ .shas = &.{ "b2c3d4e5f6", "a1" } });
-    model = (try j.shown()).view_model.HistoryView;
+    model = (try j.shown()).top().view_model.HistoryView;
     try expectEqual(null, model.commit);
     try expectEqual(null, model.files);
 }
@@ -987,10 +993,10 @@ test "the items of a commit's menu that name its tags are its model's" {
     j.notify(.{ .status = j.status(.{ .commits = &tagged }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
-    try expectEqualStrings("Delete Tags v1 and stable", (try j.shown()).view_model.CommitContextMenu.deleteTag.?);
+    try expectEqualStrings("Delete Tags v1 and stable", (try j.shown()).top().view_model.CommitContextMenu.deleteTag.?);
     j.send(.dismiss, {});
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
-    try expectEqual(null, (try j.shown()).view_model.CommitContextMenu.deleteTag);
+    try expectEqual(null, (try j.shown()).top().view_model.CommitContextMenu.deleteTag);
 }
 
 test "amending and undoing a commit bring back its description too" {
@@ -1030,13 +1036,13 @@ test "the history shows the selection of the commits it lists, counts them, and 
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
     // The label counts the commits of the tab shown
     // (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md).
-    var model = (try j.shown()).view_model.HistoryView;
+    var model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("2 commits", model.commitsLabel);
 
     // Each strategy says what it does with the branches compared
     // (docs/adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md).
     j.send(.@"mergeStrategyMenu.open", {});
-    const strategies = (try j.shown()).view_model.MergeStrategyMenu.strategies;
+    const strategies = (try j.shown()).top().view_model.MergeStrategyMenu.strategies;
     try expectEqualStrings("The commits of feature-x are added to main with a merge commit", strategies[0].description);
     try expectEqualStrings("The commits of feature-x are combined into one commit on main", strategies[1].description);
     try expectEqualStrings("The commits of main are applied again on top of feature-x", strategies[2].description);
@@ -1045,16 +1051,16 @@ test "the history shows the selection of the commits it lists, counts them, and 
     j.send(.@"commit.select", .{ .shas = &.{"f1"} });
     const files: t.LoadedDiff = .{ .canExpand = false, .files = &.{.{ .path = "app.js", .kind = .modified }} };
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = files }, j.status(.{}));
-    try expectEqualStrings("Commit f1", (try j.shown()).view_model.HistoryView.commit.?.summary);
+    try expectEqualStrings("Commit f1", (try j.shown()).top().view_model.HistoryView.commit.?.summary);
     // The tab that doesn't list it shows nothing of it, and the one that does shows it again.
     j.send(.@"compare.tab.ahead", {});
-    model = (try j.shown()).view_model.HistoryView;
+    model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("1 commit", model.commitsLabel);
     try expectEqual(null, model.commit);
     try expectEqual(null, model.files);
     try expectEqual(.noCommitSelected, std.meta.activeTag(model.diff));
     j.send(.@"compare.tab.behind", {});
-    try expectEqualStrings("1 changed file", (try j.shown()).view_model.HistoryView.filesLabel.?);
+    try expectEqualStrings("1 changed file", (try j.shown()).top().view_model.HistoryView.filesLabel.?);
 
     // A merge takes the commit out of the tab: its details don't show after it.
     j.send(.@"compare.merge", {});
@@ -1063,7 +1069,7 @@ test "the history shows the selection of the commits it lists, counts them, and 
     const merged: t.Compared = .{ .ahead = listOf(j, &.{ "b2", "f2", "f1" }), .behind = &.{} };
     try j.answer(.@"Op.Merge", .{ .@"Git.Compare" = merged });
     try j.expectRunning(&.{});
-    model = (try j.shown()).view_model.HistoryView;
+    model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("0 commits", model.commitsLabel);
     try expectEqual(null, model.commit);
     try expectEqual(null, model.filesLabel);

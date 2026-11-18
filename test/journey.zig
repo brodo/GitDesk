@@ -371,12 +371,28 @@ pub const Journey = struct {
         return error.TestExpectedShown;
     }
 
+    /// The top view of the event, which takes the input.
+    pub fn top(j: *const Journey) !*const Rt.OpenView {
+        return (try j.shown()).top();
+    }
+
+    /// The view model of `view` in the event, wherever it is in the stack.
+    pub fn modelOf(j: *const Journey, comptime view: M.View) !M.ViewModelOf(view) {
+        return (try j.shown()).modelOf(view) orelse {
+            std.debug.print("expected {t} to be open, the top view is {t}\n", .{ view, (try j.top()).view });
+            return error.TestExpectedView;
+        };
+    }
+
     pub fn expectView(j: *const Journey, view: M.View) !void {
-        try std.testing.expectEqual(view, (try j.shown()).view);
+        try std.testing.expectEqual(view, (try j.top()).view);
     }
 
     pub fn expectStack(j: *const Journey, views: []const M.View) !void {
-        try std.testing.expectEqualSlices(M.View, views, (try j.shown()).stack);
+        const stack = (try j.shown()).stack;
+        var open: [16]M.View = undefined;
+        for (open[0..stack.len], stack) |*view, entry| view.* = entry.view;
+        try std.testing.expectEqualSlices(M.View, views, open[0..stack.len]);
     }
 
     pub fn expectRejected(j: *const Journey, reason: uim.runtime.RejectedReason) !void {

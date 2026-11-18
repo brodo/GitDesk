@@ -82,8 +82,9 @@ enum Menus {
 
     static func make(_ shown: Shown, core: Core) -> Open {
         let open = Open()
-        let event = shown.event.c
-        if let model = gd_shown_ChangedFileContextMenu(event)?.pointee {
+        // The menu is the top view: it reads its own entry.
+        let top = shown.top
+        if let model = gd_model_ChangedFileContextMenu(top)?.pointee {
             open.add(GD_TEXT_discard_changes, id: "menu.discard", action: GD_ACTION_changes_file_discard, in: shown) {
                 core.send(gd_send_changes_file_discard)
             }
@@ -96,7 +97,7 @@ enum Menus {
             }
             open.separate()
             fileItems(open, shown: shown, core: core)
-        } else if let model = gd_shown_DiffGutterContextMenu(event)?.pointee {
+        } else if let model = gd_model_DiffGutterContextMenu(top)?.pointee {
             // The item of the lines counts them; rows without a changed line have the hunk's alone.
             if let discardLines = optional(model.has_discardLines, model.discardLines) {
                 open.add(discardLines, id: "menu.discardLines", action: GD_ACTION_diff_line_discard, in: shown) {
@@ -105,19 +106,19 @@ enum Menus {
             }
             open.add(GD_TEXT_discard_hunk_ellipsis, id: "menu.discardHunk", action: GD_ACTION_diff_hunk_discard,
                      in: shown) { core.send(gd_send_diff_hunk_discard) }
-        } else if gd_shown_CommittedFileContextMenu(event) != nil {
+        } else if gd_model_CommittedFileContextMenu(top) != nil {
             fileItems(open, shown: shown, core: core)
-        } else if let model = gd_shown_CommitContextMenu(event)?.pointee {
-            commitItems(open, model, sha: gd_params_CommitContextMenu(event).map { text($0.pointee.sha) },
+        } else if let model = gd_model_CommitContextMenu(top)?.pointee {
+            commitItems(open, model, sha: gd_view_params_CommitContextMenu(top).map { text($0.pointee.sha) },
                         shown: shown, core: core)
-        } else if gd_shown_BranchContextMenu(event) != nil {
+        } else if gd_model_BranchContextMenu(top) != nil {
             open.add(GD_TEXT_checkout_in_new_worktree_ellipsis, id: "menu.checkoutInWorktree",
                      action: GD_ACTION_branch_checkoutInWorktree, in: shown) {
                 core.send(gd_send_branch_checkoutInWorktree)
             }
             open.add(GD_TEXT_copy_branch_name, id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
                      in: shown) { core.send(gd_send_branch_copyName) }
-        } else if let model = gd_shown_RemoteActionMenu(event)?.pointee {
+        } else if let model = gd_model_RemoteActionMenu(top)?.pointee {
             open.add(text(model.fetch.title), id: "menu.fetch", action: GD_ACTION_remote_fetch, in: shown,
                      subtitle: optional(model.fetch.has_description, model.fetch.description)) {
                 core.send(gd_send_remote_fetch)
@@ -126,7 +127,7 @@ enum Menus {
                      subtitle: optional(model.forcePush.has_description, model.forcePush.description)) {
                 core.send(gd_send_remote_forcePush)
             }
-        } else if let model = gd_shown_RepositoryListFoldout(event)?.pointee {
+        } else if let model = gd_model_RepositoryListFoldout(top)?.pointee {
             // The repositories by name, with their folder under it; the one open checked.
             let current = optional(model.has_current, model.current)
             let repositories = model.has_repositories != 0
@@ -138,7 +139,7 @@ enum Menus {
                     core.send(repository: path, gd_send_repository_select)
                 }
             }
-        } else if let model = gd_shown_BranchListFoldout(event)?.pointee {
+        } else if let model = gd_model_BranchListFoldout(top)?.pointee {
             let branches = model.has_branches != 0 ? list(model.branches, model.branches_len) : list(nil, 0)
             for branch in branches {
                 let name = text(branch.name)
@@ -155,15 +156,15 @@ enum Menus {
             open.add(text(model.mergeInto), id: "menu.mergeInto", action: GD_ACTION_branch_merge_open, in: shown) {
                 core.send(gd_send_branch_merge_open)
             }
-        } else if let model = gd_shown_WorktreeListFoldout(event)?.pointee {
+        } else if let model = gd_model_WorktreeListFoldout(top)?.pointee {
             worktreeItems(open, model, shown: shown, core: core)
-        } else if gd_shown_WorktreeContextMenu(event) != nil {
+        } else if gd_model_WorktreeContextMenu(top) != nil {
             open.add(GD_TEXT_remove_ellipsis, id: "menu.removeWorktree", action: GD_ACTION_worktree_remove,
                      in: shown) { core.send(gd_send_worktree_remove) }
             open.add("Show in Finder", id: "menu.showInFinder", action: GD_ACTION_worktree_showInFinder, in: shown) {
                 core.send(gd_send_worktree_showInFinder)
             }
-        } else if let model = gd_shown_MergeStrategyMenu(event)?.pointee {
+        } else if let model = gd_model_MergeStrategyMenu(top)?.pointee {
             for choice in list(model.strategies, model.strategies_len) {
                 let strategy = choice.strategy
                 open.add(text(gd_MergeStrategy_text(strategy)), id: "strategy:\(strategy.rawValue)",
@@ -289,14 +290,14 @@ enum MainMenu {
         item.tag > 0 && item.tag <= entries.count ? entries[item.tag - 1] : nil
     }
 
-    /// Words the items a model names. A main view is at the bottom of every stack: a view over
-    /// it leaves the words its model gave last, and a main view without them hides the item.
+    /// Words the items a model names: that of the main view at the bottom of every stack, from its
+    /// entry, under a view over it too. A main view without them hides the item.
     static func render(_ shown: Shown) {
-        guard shown.kind == GD_KIND_MAIN, let item = updateFromDefault else { return }
-        let event = shown.event.c
-        let title = gd_shown_ChangesView(event).map { text($0.pointee.updateFromDefault) }
-            ?? gd_shown_HistoryView(event).map { text($0.pointee.updateFromDefault) }
-            ?? gd_shown_StashView(event).map { text($0.pointee.updateFromDefault) } ?? ""
+        guard let item = updateFromDefault else { return }
+        let main = shown.main
+        let title = gd_model_ChangesView(main).map { text($0.pointee.updateFromDefault) }
+            ?? gd_model_HistoryView(main).map { text($0.pointee.updateFromDefault) }
+            ?? gd_model_StashView(main).map { text($0.pointee.updateFromDefault) } ?? ""
         item.title = title
         item.isHidden = title.isEmpty
     }
