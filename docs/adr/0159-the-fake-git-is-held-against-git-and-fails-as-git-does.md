@@ -42,9 +42,10 @@ It is built in the steps below, in their order, each a commit with the checks pa
   a clone or a new repository whose folder is there, empty or half filled; a commit a hook
   refused, whose index stays; a rebase or a cherry-pick that applied some of its commits and
   waits; a stash pop that brought back some files and kept the stash; a discard that reached
-  some of its files; a worktree whose folder is there and that git doesn't list; a saved state
-  written in part.
-- **An effect that only reads leaves nothing.**
+  some of its files; a worktree whose folder is there and that git doesn't list.
+- **An effect that only reads leaves nothing**, and neither does one that saves the state: the
+  store writes a file beside it and renames it into place, so the state is written whole or
+  not at all.
 
 ## 4. A failure has a cause that lasts
 
