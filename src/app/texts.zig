@@ -799,6 +799,21 @@ pub fn filterOption(a: Allocator, option: t.FilterOption, count: u32) []const u8
     return must(a.print("{s} ({d})", .{ option.text(), count }));
 }
 
+/// An option of the next commit as its menu offers it.
+pub fn commitOption(option: t.CommitOption) []const u8 {
+    return switch (option) {
+        .bypassHooks => "Bypass Commit Hooks",
+        .signedOffBy => "Add Signed-off-by",
+        .allowEmpty => "Allow Empty Commit",
+    };
+}
+
+/// How many options of the next commit are on, as the button of their menu shows it: "1 option",
+/// "2 options".
+pub fn commitOptionsOn(a: Allocator, count: usize) []const u8 {
+    return must(a.print("{d} {s}", .{ count, plural(count, "option", "options") }));
+}
+
 /// The item of a commit's menu that deletes its `tags`: "Delete Tag v1", "Delete Tags v1 and v2".
 pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
     if (tags.len == 0) return null;
@@ -1179,6 +1194,9 @@ test "the labels of the changes view" {
     try std.testing.expectEqualStrings("Amending: Fix it", amendingCommit(a, "Fix it"));
     try std.testing.expectEqualStrings("Amending the last commit", amendingCommit(a, null));
     try std.testing.expectEqualStrings("Ignore All *.txt Files (Add to .gitignore)", ignoreExtension(a, ".txt"));
+    try std.testing.expectEqualStrings("Add Signed-off-by", commitOption(.signedOffBy));
+    try std.testing.expectEqualStrings("1 option", commitOptionsOn(a, 1));
+    try std.testing.expectEqualStrings("3 options", commitOptionsOn(a, 3));
 }
 
 test "the gutter's menu counts the lines it discards" {

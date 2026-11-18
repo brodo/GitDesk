@@ -429,6 +429,13 @@ final class Core {
         gd_send_changesFilter_toggle(core, revision, &payload)
     }
 
+    /// `commitOptions.toggle`: the option of the next commit it turns on or off.
+    func toggle(commitOption: gd_CommitOption) {
+        guard let revision else { return }
+        var payload = gd_CommitOptionToggle(option: commitOption)
+        gd_send_commitOptions_toggle(core, revision, &payload)
+    }
+
     /// An edit of one text field of `form` with `edit`, the typed function of the field.
     func edit(_ form: gd_form_id, _ value: String, _ edit: (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) {
         guard let revision else { return }

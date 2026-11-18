@@ -104,8 +104,11 @@ further along than the shell.
   builder and the steps of every operation (`src/app/steps.zig`), a view model for every view
   and a validator for every form. It filters the changed files by a text and five options, and
   "include all" and the question before a commit go by what the filter hides
-  ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)). It words a commit's time, and when the repository was last
-  fetched, by how long before the time the model keeps it was, which `minute` posts each minute
+  ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)). It holds the options of
+  the next commit, which their menu's model words and marks and the commit form counts
+  ([ADR 0171](docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)). It
+  words a commit's time, and when the repository was last fetched, by how long before the time
+  the model keeps it was, which `minute` posts each minute
   ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
   [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). The commit
   or the worktree a menu was opened on is in the params of the menu and of what it opens, which
@@ -166,7 +169,10 @@ further along than the shell.
   the onboarding, the blank slate, the changes view with the filter and its options and the file
   list, the diff as a
   virtualized list whose gutter includes and discards lines and hunks, and the commit form with
-  its hints and amend mode, which it says it is in and can leave, the history with its commits,
+  its hints and amend mode, which it says it is in and can leave, and the menu of the options of
+  the next commit by the commit button, whose button counts those on
+  ([ADR 0171](docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)), the
+  history with its commits,
   reordering commits as a mode that can be cancelled, cloning a repository, the details, files and
   diff of a commit and the menus of a commit and of its files, the stashed changes, the worktrees
   with switching, adding and removing, a comparison of branches with a merge from it, the settings, a
@@ -246,8 +252,9 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 15 sessions of the built app without a person, in a temporary
-folder: the onboarding, a repository, the filter of its changes, a diff and a commit; a diff side by side; the history;
+`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 16 sessions of the built app without a person, in a temporary
+folder: the onboarding, a repository, the filter of its changes, a diff and a commit; an empty commit allowed in the
+menu of the commit options; a diff side by side; the history;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
 menu, and the stash; and two repositories more, the filter with a selection and a commit of a

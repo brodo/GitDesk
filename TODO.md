@@ -335,18 +335,16 @@ below them.
   never shows. A click the UI script posts on a sheet's button with a destructive action
   does nothing while the display is asleep and works while it is awake; the sessions that
   discard a line and remove a repository send the action or press the button instead, which
-  they need no more once the test runs only with the display awake. Each run leaves a folder
+  they need no more once the test runs only with the display awake. The session of a merge that
+  stops on a conflict still clicks the button of `Abort merge`, and fails there while the
+  display is asleep. Each run leaves a folder
   `gitdesk-smoke-trash-*` in the user's Trash: the session that removes a repository moves
   it there.
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 
-- [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 53, and
-  of its 144 actions a control sends 124. Nothing sends:
-  - `commitOptions.open` and `commitOptions.toggle`: `CommitOptionsMenu` is not drawn and its
-    model says nothing of what is on, so no commit bypasses hooks, signs off or is empty.
-    Decided, not built: the menu's model and what the commit form says of it
-    ([ADR 0171](docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md))
+- [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 54, and
+  of its 144 actions a control sends 126. Nothing sends:
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the

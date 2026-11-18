@@ -310,8 +310,11 @@ items are texts of the machine (`GD_TEXT_main_worktree`, `GD_TEXT_linked_worktre
   - Notes: Shows `CoAuthorsField` ("Co-Authors", by name and email) above the commit button
   - Actions: `commit.coAuthors.toggle`
 - `CommitOptionsButton`
-  - Kind: gear
-  - Notes: Opens `CommitOptionsMenu`
+  - Kind: icon button by `CommitButton`, with a count beside it
+  - Notes: Opens `CommitOptionsMenu`. While an option is on, it shows how many, "1 option", "2
+    options", as `ChangesModel.commitOptions` says, with the options on in the menu's order; its
+    help is "Options of the next commit"
+    ([ADR 0171](../adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md))
   - Actions: `commitOptions.open`
 - `CommitButton`
   - Kind: primary button
@@ -335,8 +338,9 @@ without the filter, plus a close ✕ and *Clear Filter* while an option is on; i
 `ChangesFilterModel`, and a toggle leaves it open. Actions: `changesFilter.toggle`,
 `changes.filter.clear`, `changesFilter.close`.
 
-`CommitOptionsMenu` (toggle items): *Bypass Commit Hooks*, *Add Signed-off-by Trailer*, *Allow Empty
-Commit* → `commitOptions.toggle`.
+`CommitOptionsMenu` (toggle items): *Bypass Commit Hooks*, *Add Signed-off-by*, *Allow Empty
+Commit*, each checked while it is on → `commitOptions.toggle`, which closes the menu. Its model is
+`CommitOptionsModel`: an item per option with the option, its words and whether it is on.
 
 `ChangedFileContextMenu`: *Discard Changes…* (`changes.file.discard`), *Ignore File (Add to
 .gitignore)* (`changes.file.ignore`), *Ignore All \*.{ext} Files (Add to .gitignore)*

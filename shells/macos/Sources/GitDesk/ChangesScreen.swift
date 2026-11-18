@@ -1,6 +1,7 @@
 // `ChangesView`: the filter of the changed files, the files it shows with what the next commit
 // includes, the diff of the selected file and the commit form, with what amend mode amends and
-// the button that leaves it. Everything shown is of the last event, which the screen keeps and
+// the button that leaves it, and by the commit button the button of the options of the next
+// commit, which counts those on. Everything shown is of the last event, which the screen keeps and
 // reads as the C structs it holds; a click or a keystroke sends an action and changes nothing
 // here. Which files show is the core's: the screen lists those of the model.
 
@@ -40,6 +41,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The hints of the form's fields, such as a summary longer than git's habit.
     private let formHint = label(size: NSFont.smallSystemFontSize)
     private let commit: ActionButton
+    /// The button by the commit button that opens the menu of the options of the next commit, with
+    /// how many are on beside its symbol while one is.
+    private let commitOptions: ActionButton
     /// What amend mode amends, over the form, and the button that leaves the mode.
     private let amending = NSTextField(labelWithString: "")
     private let cancelAmend: ActionButton
@@ -64,6 +68,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         commit = ActionButton("", identifier: "commit.submit") { core.send(gd_send_commit_submit) }
         commit.stands = GD_ACTION_commit_submit
+        commitOptions = ActionButton("", identifier: "commit.options") { core.send(gd_send_commitOptions_open) }
+        commitOptions.stands = GD_ACTION_commitOptions_open
         filterOptions = ActionButton("", identifier: "changes.filterOptions") { core.send(gd_send_changesFilter_open) }
         filterOptions.stands = GD_ACTION_changesFilter_open
         clearFilter = ActionButton(GD_TEXT_clear_filter, identifier: "changes.filter.clear") {
@@ -128,6 +134,15 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         commit.tintProminence = .primary
         commit.controlSize = .large
         commit.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        commit.setContentHuggingPriority(.init(1), for: .horizontal)
+        commitOptions.bezelStyle = .glass
+        commitOptions.controlSize = .large
+        commitOptions.image = NSImage(systemSymbolName: "ellipsis.circle",
+                                      accessibilityDescription: GD_TEXT_commit_options_help)
+        commitOptions.toolTip = GD_TEXT_commit_options_help
+        commitOptions.setContentHuggingPriority(.required, for: .horizontal)
+        commitOptions.setContentCompressionResistancePriority(.required, for: .horizontal)
+        showCommitOptions(nil)
         for button in [undo, cancelAmend] {
             button.bezelStyle = .glass
             button.controlSize = .small
@@ -154,7 +169,9 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let filterBar = row([filter, filterOptions], spacing: 6)
         filterBar.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 12)
         filter.setContentHuggingPriority(.init(1), for: .horizontal)
-        let formBox = column([amendRow, summary.field, details.view, formError, formHint, commit, lastRow],
+        // The commit button, and by it the button of the options of the next commit.
+        let commitRow = row([commit, commitOptions], spacing: 6)
+        let formBox = column([amendRow, summary.field, details.view, formError, formHint, commitRow, lastRow],
                              spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
@@ -260,6 +277,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         commit.title = text(model.commitButton)
         commit.enable(shown)
+        commitOptions.enable(shown)
+        showCommitOptions(optional(model.commitOptions.has_label, model.commitOptions.label))
         let amends = optional(model.has_amending, model.amending)
         amending.stringValue = amends ?? ""
         amending.isHidden = amends == nil
@@ -276,7 +295,19 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     // ---- the filter ----
 
     func anchor(for view: gd_view_id) -> NSView? {
-        view == GD_VIEW_ChangesFilterPopover ? filterOptions : nil
+        switch view {
+        case GD_VIEW_ChangesFilterPopover: filterOptions
+        case GD_VIEW_CommitOptionsMenu: commitOptions
+        default: nil
+        }
+    }
+
+    /// The button of the options of the next commit shows how many are on beside its symbol, in the
+    /// model's words, while one is, and is tinted meanwhile; its symbol alone while none is.
+    private func showCommitOptions(_ label: String?) {
+        commitOptions.title = label ?? ""
+        commitOptions.imagePosition = label == nil ? .imageOnly : .imageLeading
+        commitOptions.contentTintColor = label == nil ? nil : .controlAccentColor
     }
 
     /// The button of the options shows whether one is on, as this screen's model says, also under

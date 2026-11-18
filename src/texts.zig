@@ -65,6 +65,11 @@ pub const diff_settings_help = "Change how diffs are shown";
 pub const undo = "Undo";
 pub const cancel_amend = "Cancel Amend";
 
+// The help of the button by the commit button that opens the menu of the options of the next commit
+// (`commitOptions.open`). Its items and how many options are on are the models'
+// (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+pub const commit_options_help = "Options of the next commit";
+
 // Reordering commits: leaving the mode for the history (`reorder.cancel`).
 pub const cancel_reordering = "Cancel Reordering";
 

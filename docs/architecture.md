@@ -476,6 +476,15 @@ The library's rule, applied to GitDesk:
     turns an option on or off and leaves `ChangesFilterPopover` open, whose model counts the files
     each option holds for without the filter; `changes.filter.clear` empties both, offered while
     the filter hides every file and, in the popover, while an option is on
+- The options of the next commit: bypassing the hooks, a `Signed-off-by` trailer and an empty
+  commit
+  - Owner: core (`App.commit_options`), not saved
+  - Why: A commit's request reads them
+    ([ADR 0171](adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)), and
+    `canCommit` reads whether an empty commit is allowed. `commitOptions.toggle` turns one on or
+    off and closes `CommitOptionsMenu`, whose model has an item for each, in the order of
+    `CommitOption`, with its words and whether it is on; `ChangesModel.commitOptions` names those
+    on in that order, and counts them while one is: "1 option"
 - Expanded or collapsed sections
   - Owner: shell
   - Why: Nothing reads them; they move to the core as soon as a rule does
@@ -776,7 +785,11 @@ messages. GitDesk's part of it:
   to the working tree open in the current repository, which is one on disk. A file included in part is a change whose
   lines can be picked, not left out, with some lines picked and some not. A changed file shows
   as the filter says, which the check works out on its own, and a file of the working tree that
-  is selected shows (ADR 0153). With nothing in flight, the core keeps
+  is selected shows (ADR 0153). The menu of the commit options has an item for each option, in
+  their order, marked while the core holds it on, the commit form names and counts those on, and
+  the request of a commit the runtime holds asks for an empty commit and for git's flags as they
+  are on (ADR 0171).
+  With nothing in flight, the core keeps
   nothing of a call, and its status equals the repository's unless it is older than the first
   read since an effect last changed what a status holds, and then the core says its status is
   unread (ADR 0137); the conflicts dialog then has a row for each conflicted file and one for
@@ -981,7 +994,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   view's model says it; the list and the button under the popover follow an option toggled in it
   while it is open, drawn from the changes view's entry of each event; while the filter hides
   every file, the list says so with `filterHidesAll` and a button
-  that clears the filter. The shell filters nothing (ADR 0153). The diff is a table that makes views for the rows on screen: the event
+  that clears the filter. The shell filters nothing (ADR 0153). By the commit button, a button
+  sends `commitOptions.open`, with `GD_TEXT_commit_options_help` as its help and the `label` of
+  the model's `commitOptions` beside its symbol while an option is on; `CommitOptionsMenu` is an
+  `NSMenu` under it with an item per entry of its model, in the model's words and checked while
+  it is on, and a pick sends `commitOptions.toggle` with the option
+  ([ADR 0171](adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)). The
+  diff is a table that makes views for the rows on screen: the event
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
   header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
   is the view model's `diff`, a tagged union

@@ -9,12 +9,13 @@ import CGitDesk
 enum Menus {
     /// The views a menu draws: the menus of a changed file, a file of a commit, a commit, a
     /// branch, a worktree and the gutter of a diff, the remote's menu, the strategies of the merge
-    /// of a comparison, and the lists of repositories, of branches and of worktrees.
+    /// of a comparison, the options of the next commit, and the lists of repositories, of branches
+    /// and of worktrees.
     static func draws(_ view: gd_view_id) -> Bool {
         [GD_VIEW_ChangedFileContextMenu, GD_VIEW_CommittedFileContextMenu, GD_VIEW_CommitContextMenu,
          GD_VIEW_BranchContextMenu, GD_VIEW_WorktreeContextMenu, GD_VIEW_DiffGutterContextMenu,
-         GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_RepositoryListFoldout,
-         GD_VIEW_BranchListFoldout, GD_VIEW_WorktreeListFoldout].contains(view)
+         GD_VIEW_RemoteActionMenu, GD_VIEW_MergeStrategyMenu, GD_VIEW_CommitOptionsMenu,
+         GD_VIEW_RepositoryListFoldout, GD_VIEW_BranchListFoldout, GD_VIEW_WorktreeListFoldout].contains(view)
     }
 
     /// A menu of a view, and whether the user chose one of its items. An item can have a menu of
@@ -171,6 +172,15 @@ enum Menus {
                          action: GD_ACTION_merge_strategy_select, in: shown, on: choice.selected != 0,
                          subtitle: text(choice.description)) {
                     core.selectStrategy(strategy)
+                }
+            }
+        } else if let model = gd_model_CommitOptionsMenu(top)?.pointee {
+            // The options of the next commit in the model's words, each checked while it is on.
+            for item in list(model.items, model.items_len) {
+                let option = item.option
+                open.add(text(item.label), id: "commitOption:\(option.rawValue)",
+                         action: GD_ACTION_commitOptions_toggle, in: shown, on: item.on != 0) {
+                    core.toggle(commitOption: option)
                 }
             }
         }

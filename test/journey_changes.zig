@@ -10,6 +10,7 @@ const linesOf = journey.linesOf;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
+const expectEqualSlices = std.testing.expectEqualSlices;
 
 fn diffOf(path: ?[]const u8, can_expand: bool) t.LoadedDiff {
     return .{ .path = path, .canExpand = can_expand };
@@ -735,6 +736,78 @@ test "commit options allow an empty commit and reach the request" {
     try expectEqualStrings("Nothing changed.", request.description);
     try expectEqual(1, request.options.len);
     try expectEqual(.signedOffBy, request.options[0]);
+}
+
+test "the menu of the commit options words each and marks those on, and the commit form counts them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const plain = (try j.shown()).top().view_model.ChangesView.commitOptions;
+    try expectEqual(0, plain.options.len);
+    try expectEqual(null, plain.label);
+
+    j.send(.@"commitOptions.open", {});
+    const items = (try j.shown()).top().view_model.CommitOptionsMenu.items;
+    try expectEqual(3, items.len);
+    const words = [_][]const u8{ "Bypass Commit Hooks", "Add Signed-off-by", "Allow Empty Commit" };
+    for (items, std.enums.values(t.CommitOption), words) |item, option, label| {
+        try expectEqual(option, item.option);
+        try expectEqualStrings(label, item.label);
+        try expect(!item.on);
+    }
+    j.send(.@"commitOptions.toggle", .{ .option = .allowEmpty });
+    try j.expectStack(&.{.ChangesView});
+    const one = (try j.shown()).top().view_model.ChangesView.commitOptions;
+    try expectEqualStrings("1 option", one.label.?);
+    try expectEqual(1, one.options.len);
+    try expectEqual(.allowEmpty, one.options[0]);
+
+    // The menu marks the option on; the changes view under it, drawn from its own entry, counts it.
+    j.send(.@"commitOptions.open", {});
+    const shown = try j.shown();
+    const marked = shown.top().view_model.CommitOptionsMenu.items;
+    try expect(!marked[0].on and !marked[1].on and marked[2].on);
+    try expectEqualStrings("1 option", shown.modelOf(.ChangesView).?.commitOptions.label.?);
+    j.send(.@"commitOptions.toggle", .{ .option = .bypassHooks });
+    const two = (try j.shown()).top().view_model.ChangesView.commitOptions;
+    try expectEqualStrings("2 options", two.label.?);
+    try expectEqualSlices(t.CommitOption, &.{ .bypassHooks, .allowEmpty }, two.options);
+
+    // Toggled again, an option is off, and with none on the form says nothing of them.
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .allowEmpty });
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .bypassHooks });
+    const none = (try j.shown()).top().view_model.ChangesView.commitOptions;
+    try expectEqual(0, none.options.len);
+    try expectEqual(null, none.label);
+}
+
+test "a commit is made with each option of the menu, and git is told of those on" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Update" } });
+    j.send(.@"commitOptions.open", {});
+    j.send(.@"commitOptions.toggle", .{ .option = .bypassHooks });
+    j.send(.@"commit.submit", {});
+    const request = (try j.request(.@"Op.Commit")).request.@"Op.Commit";
+    try expect(!request.allowEmpty);
+    try expectEqualSlices(t.CommitFlag, &.{.bypassHooks}, request.options);
+    try j.finishWith(.@"Op.Commit", j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }));
+    // The options stay on for the next commit.
+    try expectEqualStrings("1 option", (try j.shown()).top().view_model.ChangesView.commitOptions.label.?);
+
+    j.edit(.{ .CommitMessageForm = .{ .summary = "Again" } });
+    for ([_]t.CommitOption{ .signedOffBy, .allowEmpty }) |option| {
+        j.send(.@"commitOptions.open", {});
+        j.send(.@"commitOptions.toggle", .{ .option = option });
+    }
+    try expectEqualStrings("3 options", (try j.shown()).top().view_model.ChangesView.commitOptions.label.?);
+    j.send(.@"commit.submit", {});
+    try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
+    try j.answer(.@"Op.Commit", .{ .@"Git.Add" = {} });
+    const message = try j.step(.@"Op.Commit", .@"Git.Commit");
+    try expect(message.allowEmpty);
+    try expectEqualSlices(t.CommitFlag, &.{ .bypassHooks, .signedOffBy }, message.options);
 }
 
 test "a commit that takes a file the filter hides asks first, and takes it" {

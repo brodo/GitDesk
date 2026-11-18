@@ -207,9 +207,9 @@ pub const App = struct {
     excluded_index: PathIndex = .{},
     changed_index: PathIndex = .{},
     amending: bool = false,
-    allow_empty_commit: bool = false,
-    bypass_hooks: bool = false,
-    signed_off_by: bool = false,
+    /// The options of the next commit that are on, which `commitOptions.toggle` turns on or off
+    /// (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+    commit_options: std.EnumSet(t.CommitOption) = .empty,
     can_undo_commit: bool = false,
     merge_strategy: t.MergeStrategy = .merge,
     selection: Selection = .{},
@@ -645,7 +645,7 @@ pub const App = struct {
                 .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,
                 .hasIncludedChanges = app.includedCount() != 0,
-                .allowEmptyCommit = app.allow_empty_commit,
+                .allowEmptyCommit = app.commit_options.contains(.allowEmpty),
                 .amending = app.amending,
                 .canUndoCommit = app.can_undo_commit,
                 .hasStash = s.stash,

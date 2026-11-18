@@ -5,8 +5,9 @@
 # option, the diff of a changed file with a line wider than
 # the view, the hint of a long summary, and a commit with a description of two lines; then a
 # session that picks lines of a
-# file in the diff's gutter by a click, a hunk's header and a drag, and commits them, and one
-# that discards a line from the gutter's menu; then a session that shows a
+# file in the diff's gutter by a click, a hunk's header and a drag, and commits them, one
+# that discards a line from the gutter's menu, and one that allows an empty commit in the menu of
+# the commit options and makes it; then a session that shows a
 # diff side by side, as the saved state says; then a third in the history: its pages, a merge
 # marked, a selected commit, and the way back to the changes; then one with a linked worktree:
 # the toolbar's worktree button, the list of worktrees, switching to one and back, a worktree's
@@ -254,6 +255,39 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(cat lines.txt)" = "$(seq 1 30 | sed '5d; s/^25$/twenty-five/')"
 git checkout -q -- lines.txt
+test "$(git status --porcelain)" = "?? new.txt"
+
+# The options of the next commit: their menu by the commit button, an empty commit allowed in it,
+# marked there and counted on the button, and the commit made with nothing included.
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+click include:new.txt
+state include:new.txt off
+type commit.summary Nothing changed
+disabled commit.submit
+wait commit.options
+help commit.options Options of the next commit
+click commit.options
+menu 3
+item commitOption:0 Bypass Commit Hooks
+item commitOption:1 Add Signed-off-by
+item commitOption:2 Allow Empty Commit
+pick commitOption:2
+expect commit.options 1 option
+wait commit.submit
+click commit.options
+checked commitOption:2
+snapshot $tmp/5d-commit-options.png
+closemenu
+expect commit.options 1 option
+click commit.submit
+expect commit.last Committed: Nothing changed
+expect commit.options 1 option
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git log -1 --format=%s)" = "Nothing changed"
+test -z "$(git show --name-only --format= HEAD)"
 test "$(git status --porcelain)" = "?? new.txt"
 
 # A second session, with the diffs side by side as the saved state says.

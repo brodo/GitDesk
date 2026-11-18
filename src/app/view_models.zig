@@ -76,6 +76,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
         t.ChangesFilterModel => changesFilter(a, app),
         t.WorktreeListModel => .{ .current = worktreeName(app), .worktrees = worktrees(a, app) },
         t.MergeStrategyModel => mergeStrategies(a, app),
+        t.CommitOptionsModel => .{ .items = commitOptionItems(a, app) },
         t.RemoteMenuModel => menu: {
             const fetch, const force_push = texts.remoteMenu(a, remoteName(app));
             break :menu .{ .fetch = fetch, .forcePush = force_push };
@@ -228,6 +229,32 @@ fn changesFilter(a: Allocator, app: *const App) t.ChangesFilterModel {
     return .{ .options = choices };
 }
 
+/// The options of the next commit as their menu offers them, in their order, each with its words
+/// and whether it is on (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+fn commitOptionItems(a: Allocator, app: *const App) []const t.CommitOptionItem {
+    const options = std.enums.values(t.CommitOption);
+    const items = must(a.alloc(t.CommitOptionItem, options.len));
+    for (items, options) |*item, option| item.* = .{
+        .option = option,
+        .label = texts.commitOption(option),
+        .on = app.commit_options.contains(option),
+    };
+    return items;
+}
+
+/// The options of the next commit that are on, in the order of their menu, and how many, in words,
+/// while one is.
+fn commitOptionsOn(a: Allocator, app: *const App) t.CommitOptionsOn {
+    var on: std.ArrayList(t.CommitOption) = .empty;
+    for (std.enums.values(t.CommitOption)) |option| {
+        if (app.commit_options.contains(option)) must(on.append(a, option));
+    }
+    return .{
+        .options = on.items,
+        .label = if (on.items.len != 0) texts.commitOptionsOn(a, on.items.len) else null,
+    };
+}
+
 fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
     const layouts = std.enums.values(t.Layout);
     const choices = must(a.alloc(t.LayoutChoice, layouts.len));
@@ -276,6 +303,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .includeAll = if (shown_included == 0) .off else if (shown_whole == shown.len) .on else .mixed,
         .diff = diffArea(a, app, .working, if (s.changes.len != 0) .nothingSelected else .noChanges, running),
         .commitButton = texts.commitButton(a, app.amending, included, s.branch),
+        .commitOptions = commitOptionsOn(a, app),
         .amending = if (app.amending)
             texts.amendingCommit(a, if (s.commits.len != 0) s.commits[0].summary else null)
         else

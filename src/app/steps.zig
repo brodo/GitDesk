@@ -874,11 +874,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
                 app.filter.options = .empty;
             },
         },
-        .@"Op.SetCommitOption" => switch (call.params.option) {
-            .allowEmpty => app.allow_empty_commit = !app.allow_empty_commit,
-            .bypassHooks => app.bypass_hooks = !app.bypass_hooks,
-            .signedOffBy => app.signed_off_by = !app.signed_off_by,
-        },
+        .@"Op.SetCommitOption" => app.commit_options.toggle(call.params.option),
         // Amend mode starts with the message of the commit it amends.
         .@"Op.BeginAmend" => {
             app.amending = true;

@@ -631,11 +631,13 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Commit options: bypass hooks, signed-off-by trailer, allow empty commit.
+        // The options of the next commit: bypass hooks, signed-off-by trailer, allow empty commit,
+        // each with whether it is on, which the app core keeps
+        // (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
         .{
             .name = .CommitOptionsMenu,
             .kind = .menu,
-            .view_model = t.ViewModel,
+            .view_model = t.CommitOptionsModel,
             .actions = &.{
                 .{
                     .name = .@"commitOptions.toggle",

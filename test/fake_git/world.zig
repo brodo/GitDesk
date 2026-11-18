@@ -733,7 +733,14 @@ pub const World = struct {
         };
     }
 
-    pub fn check(world: *World, quiet: bool, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
+    /// `calls` are the calls the runtime holds, with the requests they were made with.
+    pub fn check(
+        world: *World,
+        quiet: bool,
+        shown: *const Rt.Shown,
+        calls: []const Rt.InTurn,
+        problems: *uim.sim.Problems,
+    ) !void {
         const app = world.app;
         try invariants.check(app.state(problems.arena, shown.calls(problems.arena)), shown.top().view, problems);
 
@@ -774,6 +781,7 @@ pub const World = struct {
                 try problems.add("{s} is included in part, and {t} of its lines are", .{ file.path, all });
         }
         try checkFilter(app, problems);
+        try checkCommitOptions(app, shown, calls, problems);
         // A shell's busy overlay says what the event says a call is doing.
         for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
@@ -850,6 +858,64 @@ fn checkContinueAtEdit(shown: *const Rt.Shown, status: t.Status, problems: *uim.
         try problems.add("continuing is withheld for the changes at an edit stop, and says {s}", .{held.why});
 }
 
+/// The options of the next commit are those the app core holds
+/// (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md): their menu has an
+/// item for each, in their order, worded and marked on while it is; the commit form names those on
+/// in that order and counts them while one is; and a commit in flight asks git for an empty commit
+/// and for its flags as they are on. A commit blocks the user, so none is toggled while it runs.
+/// `calls` are the calls the runtime holds.
+fn checkCommitOptions(
+    app: *const App,
+    shown: *const Rt.Shown,
+    calls: []const Rt.InTurn,
+    problems: *uim.sim.Problems,
+) !void {
+    const on = app.commit_options;
+    const options = std.enums.values(t.CommitOption);
+    if (shown.modelOf(.CommitOptionsMenu)) |menu| {
+        if (menu.items.len != options.len)
+            try problems.add("the menu of the commit options has {d} items, not {d}", .{ menu.items.len, options.len });
+        for (menu.items, options[0..@min(options.len, menu.items.len)]) |item, option| {
+            if (item.option != option)
+                try problems.add("the commit options' menu has {t} where {t} is", .{ item.option, option });
+            if (item.label.len == 0) try problems.add("the commit option {t} has no words", .{item.option});
+            if (item.on != on.contains(item.option))
+                try problems.add("the commit option {t} is marked {}, and is {}", .{
+                    item.option, item.on, on.contains(item.option),
+                });
+        }
+    }
+    var held: std.ArrayList(t.CommitOption) = .empty;
+    for (options) |option| if (on.contains(option)) try held.append(problems.arena, option);
+    for (shown.stack) |*open| {
+        const said = (open.modelOf(.ChangesView) orelse continue).commitOptions;
+        if (!std.mem.eql(t.CommitOption, said.options, held.items)) try problems.add(
+            "the commit form names {d} options on, and {d} are",
+            .{ said.options.len, held.items.len },
+        );
+        const counted = if (said.label) |label|
+            std.fmt.parseInt(usize, label[0 .. std.mem.indexOfScalar(u8, label, ' ') orelse label.len], 10) catch null
+        else
+            0;
+        if (counted != held.items.len) try problems.add(
+            "the commit form says {?s} of the options on, and {d} are",
+            .{ said.label, held.items.len },
+        );
+    }
+    var flags: std.ArrayList(t.CommitFlag) = .empty;
+    if (on.contains(.bypassHooks)) try flags.append(problems.arena, .bypassHooks);
+    if (on.contains(.signedOffBy)) try flags.append(problems.arena, .signedOffBy);
+    for (calls) |held_call| {
+        const made = switch (held_call.request.request) {
+            .@"Op.Commit", .@"Op.AmendCommit" => |request| request,
+            else => continue,
+        };
+        if (made.allowEmpty != on.contains(.allowEmpty) or !std.mem.eql(t.CommitFlag, made.options, flags.items))
+            try problems.add("a commit asks for an empty commit: {}, with {d} flags, and the options on say {}, {d}", .{
+                made.allowEmpty, made.options.len, on.contains(.allowEmpty), flags.items.len,
+            });
+    }
+}
 /// The rows of the conflicts dialog `dialog` are the repository's, whose status is `status`: a
 /// conflicted row for each conflicted file, and a resolved row for each file git holds the conflict
 /// of while something waits, in the order git lists them, each called resolved.

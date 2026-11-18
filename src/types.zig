@@ -1244,6 +1244,9 @@ pub const ChangesModel = struct {
     diff: DiffArea,
     /// The title of the commit button: what a click commits, and where to.
     commitButton: []const u8,
+    /// The options of the next commit that are on, which the button of their menu shows by the
+    /// commit button (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+    commitOptions: CommitOptionsOn = .{},
     /// What the commit form amends while amend mode is on, in words: "Amending: Fix it"; null
     /// otherwise. `amend.stop` is offered meanwhile, and its control is worded `cancel_amend`.
     amending: ?[]const u8 = null,
@@ -1532,10 +1535,37 @@ pub const DiffLayout = struct {
     layout: Layout,
 };
 
+/// An option of the next commit, which `commitOptions.toggle` turns on or off, in the order of
+/// the menu that offers them
+/// (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
 pub const CommitOption = enum { bypassHooks, signedOffBy, allowEmpty };
 
 pub const CommitOptionToggle = struct {
     option: CommitOption,
+};
+
+/// An option of the next commit as its menu offers it.
+pub const CommitOptionItem = struct {
+    option: CommitOption,
+    /// Its words: "Bypass Commit Hooks".
+    label: []const u8,
+    on: bool,
+};
+
+/// The view model of `CommitOptionsMenu`: an item for each option, in the order of
+/// `CommitOption`.
+pub const CommitOptionsModel = struct {
+    notice: ?Notice = null,
+    items: []const CommitOptionItem,
+};
+
+/// The options of the next commit that are on, as the commit form shows them beside the button
+/// that opens their menu.
+pub const CommitOptionsOn = struct {
+    /// The options that are on, in the order of the menu.
+    options: []const CommitOption = &.{},
+    /// How many are on, in words, while one is: "1 option", "2 options".
+    label: ?[]const u8 = null,
 };
 
 pub const MergeStrategy = enum {

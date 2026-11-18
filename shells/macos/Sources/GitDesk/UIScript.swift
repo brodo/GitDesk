@@ -43,8 +43,9 @@
 //   activate             as if the app became active again
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
 //   run <command>        a shell command, such as a change of the working tree from outside
-//   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png and
-//                        its popover as <file>.popover.png
+//   snapshot <file>      the window with its toolbar as a PNG, its sheet as <file>.sheet.png, its
+//                        popover as <file>.popover.png and an open menu as <file>.menu.png, where
+//                        the menu is a window of the app
 //   sleep <ms>
 //   quit
 
@@ -117,7 +118,7 @@ final class UIScript {
     }
 
     /// Writes each window that is shown as a PNG: the main one to `path`, a sheet to
-    /// `<path>.sheet.png` and a popover to `<path>.popover.png`.
+    /// `<path>.sheet.png`, a popover to `<path>.popover.png` and an open menu to `<path>.menu.png`.
     private func snapshot(_ path: String) {
         for window in NSApp.windows where window.isVisible {
             guard let view = frameView(of: window), let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
@@ -125,6 +126,7 @@ final class UIScript {
             view.cacheDisplay(in: view.bounds, to: image)
             let file = window.isSheet ? path + ".sheet.png"
                 : window === shell?.openedPopover?.contentViewController?.view.window ? path + ".popover.png"
+                : window.level.rawValue >= NSWindow.Level.popUpMenu.rawValue ? path + ".menu.png"
                 : path
             try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
         }

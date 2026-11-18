@@ -483,8 +483,8 @@ fn shownDiff(a: Allocator, app: *const App) t.DiffOf {
 fn commit(a: Allocator, app: *const App) t.CommitRequest {
     const message = app.forms.get(.CommitMessageForm).?;
     var options: std.ArrayList(t.CommitFlag) = .empty;
-    if (app.bypass_hooks) must(options.append(a, .bypassHooks));
-    if (app.signed_off_by) must(options.append(a, .signedOffBy));
+    if (app.commit_options.contains(.bypassHooks)) must(options.append(a, .bypassHooks));
+    if (app.commit_options.contains(.signedOffBy)) must(options.append(a, .signedOffBy));
     const keep_index = app.st().operation != null;
     var paths: std.ArrayList([]const u8) = .empty;
     var patches: std.ArrayList(t.FilePatch) = .empty;
@@ -503,7 +503,7 @@ fn commit(a: Allocator, app: *const App) t.CommitRequest {
         .description = dupe(a, message.description orelse ""),
         .paths = paths.items,
         .lines = patches.items,
-        .allowEmpty = app.allow_empty_commit,
+        .allowEmpty = app.commit_options.contains(.allowEmpty),
         .options = options.items,
         .keepIndex = keep_index,
     };
