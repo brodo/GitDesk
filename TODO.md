@@ -63,11 +63,10 @@ below them.
   commit is against the tree `git hash-object -t tree /dev/null` names
   (`src/exec/changes.zig`).
 - [ ] **Points the exploration's budget leaves out.** The seed of the test, 2, runs 4000 rounds of 80
-  messages. Beside the points no round can reach, the test accepts eight it reached or missed
+  messages. Beside the points no round can reach, the test accepts seven it reached or missed
   by turns (`unreached` in `test/simulation_test.zig`): viewing the conflicts and copying a tag
   from the menu of the diff's gutter, `Form.Invalid` of a commit under its confirmation, the
-  three points of `Git.Apply`, removing a worktree without its confirmation, and a revert that
-  stops at a conflict, which the fake leaves in a file the ordinary state changed.
+  three points of `Git.Apply`, and removing a worktree without its confirmation.
   Which of them a round reaches changes with any change to the app core,
   the machine, the simulator or the fake git: the test lets a round reach one, and prints one that
   newly goes unreached, to add to the list.

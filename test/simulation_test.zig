@@ -69,10 +69,6 @@ const unreached = [_]Point{
     // A worktree is removed without its confirmation only once a confirmation's box or the
     // settings turned that prompt off, and then from the menu of a worktree that can be removed.
     .{ .otherwise = .@"Prompt.RemoveWorktree" },
-    // A revert stops at a conflict in `app.js` only where the working tree has no change of it,
-    // and the ordinary state changed it; the other conflicts git refuses as overwriting it
-    // (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
-    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
 };
 
 fn isAccepted(p: Point) bool {
