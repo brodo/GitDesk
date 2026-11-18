@@ -99,9 +99,9 @@ below them.
 - [ ] **The fake git is held against git** (decided, built in part). It is held
   against git by random sequences (`test/fake_git_random_test.zig`), refuses what git refuses,
   leaves what a failure did, fails for causes that last, and keeps git's graph, which its
-  worktrees share, with any number of remotes, each of which changes by itself, and is in more
-  states a repository is in; it is still to start in more states, change in more ways outside
-  and be a folder: steps 7 and 8 of
+  worktrees share, with any number of remotes, each of which changes by itself, is in more
+  states a repository and a session are in, and changes outside while an effect is in flight;
+  it is still to be a folder: step 8 of
   [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`). The random test names
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the

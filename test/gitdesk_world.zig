@@ -407,6 +407,9 @@ pub const World = struct {
     now: i64,
     /// Whether a run of `Clock.Minute` was given the time yet.
     told: bool = false,
+    /// An effect the simulator asked for runs: something outside may change between its stages
+    /// (`midway`).
+    in_flight: bool = false,
 
     const Failed = error{ Failed, Rejected };
     const Error = Failed || Allocator.Error;
@@ -416,7 +419,7 @@ pub const World = struct {
     pub fn init(gpa: Allocator, app: *App) !World {
         var world: World = .{ .arena = .init(gpa), .app = app, .now = author.time * std.time.ms_per_s };
         errdefer world.arena.deinit();
-        _ = try world.ordinary(false);
+        _ = try world.ordinary(false, 70);
         return world;
     }
 
@@ -434,13 +437,16 @@ pub const World = struct {
         const varied = r.uintLessThan(u8, 3) != 0;
         // A repository that ignores files has its `.gitignore` from its first commit on.
         const ignoring = varied and one(r, 3);
-        const first = try world.ordinary(ignoring);
+        // Now and then a history of thousands of commits.
+        const commits: usize = if (varied and one(r, 24)) 3000 else 70;
+        const first = try world.ordinary(ignoring, commits);
         if (varied) try world.vary(first, r);
     }
 
     /// Builds the ordinary state, and returns its first repository: on `main`, which its remote
-    /// has, with `feature-x` a commit ahead of it, published too.
-    fn ordinary(world: *World, ignoring: bool) !*Repo {
+    /// has, with `feature-x` a commit ahead of it, published too, and `count` commits after the
+    /// first.
+    fn ordinary(world: *World, ignoring: bool, count: usize) !*Repo {
         const a = world.w();
         var start: std.ArrayList(Entry) = .empty;
         for (committed_at_start) |path| try start.append(a, .{ .path = path, .blob = world.blob() });
@@ -451,14 +457,17 @@ pub const World = struct {
         std.mem.sort(Entry, start.items, {}, entryByPath);
         const first = try world.add("/r/gitdesk-ux-test", start.items);
         if (ignoring) first.ignored = "*.log\n";
-        for (0..70) |n| {
+        for (0..count) |n| {
             const summary = try a.print("Commit {d}", .{n + 1});
             // Each changed one of the files the first commit added; the newest leave `app.js`, which
             // the working tree changes, so a commit among them is checked out with the change.
-            const path = if (n < 60) committed_at_start[n % committed_at_start.len] else committed_at_start[1 + n % 2];
+            const path = if (n + 10 < count)
+                committed_at_start[n % committed_at_start.len]
+            else
+                committed_at_start[1 + n % 2];
             const made = try world.commitOn(first, summary, &.{path}, if (n % 3 == 1) other_author else author);
             // A release a few commits back.
-            if (n == 66) try setRef(a, &first.git.tags, "v1.0", made.sha);
+            if (n + 4 == count) try setRef(a, &first.git.tags, "v1.0", made.sha);
         }
         const tip = tipOf(first).?;
         try setRef(a, &first.git.branches, "feature-x", tip);
@@ -671,6 +680,27 @@ pub const World = struct {
         if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
         // Now and then a cause that lasts is on from the start.
         if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
+        // Now and then hundreds of branches or of changed files, or a repository without a commit
+        // that is current.
+        switch (r.uintLessThan(u8, 24)) {
+            0 => {
+                const newest = try world.walk(a, &.{tipOf(repo) orelse return}, 0, 60);
+                for (0..300) |n| {
+                    const name = try a.print("branch-{d}", .{n + 1});
+                    try setRef(a, &repo.git.branches, name, newest[n % newest.len].sha);
+                }
+            },
+            1 => for (0..300) |n| {
+                const path = try a.print("generated/file-{d}.txt", .{n + 1});
+                if (!changed(repo, path)) try repo.changes.append(a, .{ .path = path, .kind = .new });
+            },
+            2 => {
+                const empty = try world.addEmpty("/r/empty");
+                try world.known.append(a, empty.path);
+                world.current = empty.path;
+            },
+            else => {},
+        }
     }
 
     /// Someone pushed a commit to the branch of `remote` that the upstream names: by Grace, of a
@@ -1710,7 +1740,14 @@ pub const World = struct {
             if (effect == .@"Git.Status") try world.unread(request.repository);
             return job.fail(.@"Git.Failed", cause);
         }
+        world.in_flight = true;
+        defer world.in_flight = false;
+        // Something outside may change the repository once the command started.
+        if (comptime !keepsStatus(effect)) if (job.request.subject) |s| if (s.repository) |path| {
+            if (world.find(path)) |repo| try world.midway(a, repo, effect, 0);
+        };
         const ran = world.run(a, effect, request, job.request.subject);
+        world.in_flight = false;
         try world.settleSubject(job.request.subject);
         return ran catch |e| return switch (e) {
             error.Failed => job.fail(.@"Git.Failed", world.cause),
@@ -2428,6 +2465,8 @@ pub const World = struct {
                 }
                 try world.atRest(repo);
                 try world.fetchNow(repo, link);
+                // Between the fetch and the merge.
+                try world.midway(a, repo, effect, 1);
                 const theirs = refIn(link.tracking.items, upstream.?.merge) orelse return world.fail(
                     "Your configuration specifies to merge with the ref 'refs/heads/{s}'\n" ++
                         "from the remote, but no such ref was fetched.",
@@ -2553,6 +2592,8 @@ pub const World = struct {
                 if (!eql(request.branch, repo.branch)) try world.switchTo(a, repo, request.branch);
                 for (picks.items, 0..) |picked, i| {
                     const left: u32 = @intCast(picks.items.len - i - 1);
+                    // Between one pick and the next.
+                    if (i != 0) try world.midway(a, repo, effect, @intCast(i));
                     if (picked.merge()) return world.fail(
                         "error: commit {s} is a merge but no -m option was given.\nfatal: cherry-pick failed",
                         .{picked.sha},
@@ -3352,9 +3393,38 @@ pub const World = struct {
     /// window would, and returns what the file watcher reports.
     pub fn disturb(world: *World, a: Allocator, random: std.Random) !?M.Notification {
         const repo = world.shownRepo() orelse return null;
+        try world.changeOutside(a, repo, random);
+        repo.changed_outside = true;
+        try world.settle(repo);
+        world.sharersChanged(repo, true);
+        return .{ .status = try world.status(a, repo) };
+    }
+
+    /// While an effect that changes things is in flight, between its stages, something outside
+    /// changes the repository now and then, as `disturb` does: one time in sixteen, by the seed,
+    /// the stage `stage` and how far the session went. The file watcher reports it.
+    fn midway(world: *World, a: Allocator, repo: *Repo, effect: M.Effect, stage: u8) !void {
+        if (!world.in_flight) return;
+        var hasher: std.hash.Wyhash = .init(world.seed);
+        hasher.update(@tagName(effect));
+        hasher.update(&.{stage});
+        hasher.update(std.mem.asBytes(&world.version));
+        hasher.update(std.mem.asBytes(&world.next_sha));
+        const drawn = hasher.final();
+        if (drawn % 16 != 0) return;
+        var prng: std.Random.DefaultPrng = .init(drawn);
+        try world.changeOutside(a, repo, prng.random());
+        repo.changed_outside = true;
+        world.sharersChanged(repo, true);
+    }
+
+    /// A change of `repo` from outside the app, drawn from `random`.
+    fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Random) !void {
         const w_ = world.w();
         const resting = repo.operation == null and repo.conflicts.items.len == 0;
-        switch (random.uintLessThan(u8, 17)) {
+        // The last draw stands for the rarer changes, each as often as the others share.
+        const drawn = random.uintLessThan(u8, 18);
+        switch (if (drawn == 17) 17 + random.uintLessThan(u8, 7) else drawn) {
             // A file is edited, or an edit taken back.
             0, 1 => if (resting) {
                 const path = if (random.uintLessThan(u8, 16) == 0)
@@ -3459,13 +3529,95 @@ pub const World = struct {
                 try setRef(w_, &repo.git.branches, name, tip);
                 repo.branch = name;
             },
+            // A branch is deleted, the one checked out too, which leaves HEAD on a branch without
+            // a commit.
+            17 => if (repo.git.branches.items.len != 0) {
+                const branches = repo.git.branches.items;
+                const branch = branches[random.uintLessThan(usize, branches.len)].name;
+                dropRef(&repo.git.branches, branch);
+                dropUpstream(repo.git, branch);
+            },
+            // A branch is renamed, the one checked out too, which HEAD follows; its upstream stays.
+            18 => if (repo.git.branches.items.len != 0) {
+                const branches = repo.git.branches.items;
+                const ref = &branches[random.uintLessThan(usize, branches.len)];
+                world.made_outside += 1;
+                const was = ref.name;
+                const name = try w_.print("renamed-{d}", .{world.made_outside});
+                ref.name = name;
+                for (repo.git.upstreams.items) |*up| if (eql(up.branch, was)) {
+                    up.branch = name;
+                };
+                const main = mainOf(repo);
+                if (eql(main.branch, was)) main.branch = name;
+                for (main.worktrees.items) |path| if (world.find(path)) |linked| {
+                    if (eql(linked.branch, was)) linked.branch = name;
+                };
+            },
+            // HEAD is set to no branch, at the commit it names.
+            19 => if (tipOf(repo)) |tip| {
+                repo.detached_at = tip;
+                repo.branch = detached;
+            },
+            // The remote is removed, renamed or set to another URL.
+            20 => if (repo.git.remotes.items.len != 0) {
+                const at_ = random.uintLessThan(usize, repo.git.remotes.items.len);
+                const link = &repo.git.remotes.items[at_];
+                switch (random.uintLessThan(u8, 3)) {
+                    0 => {
+                        const name = link.name;
+                        var i: usize = 0;
+                        while (i < repo.git.upstreams.items.len) {
+                            if (eql(repo.git.upstreams.items[i].remote, name))
+                                _ = repo.git.upstreams.orderedRemove(i)
+                            else
+                                i += 1;
+                        }
+                        _ = repo.git.remotes.orderedRemove(at_);
+                    },
+                    1 => {
+                        world.made_outside += 1;
+                        const was = link.name;
+                        link.name = try w_.print("remote-{d}", .{world.made_outside});
+                        for (repo.git.upstreams.items) |*up| if (eql(up.remote, was)) {
+                            up.remote = link.name;
+                        };
+                    },
+                    else => {
+                        const url = if (eql(link.url, demo_url)) "https://example.com/ada/moved.git" else demo_url;
+                        _ = try world.remoteOrNew(url);
+                        link.url = url;
+                    },
+                }
+            },
+            // `.gitignore` is edited, or git's identity or the repository's set or taken away.
+            21 => switch (random.uintLessThan(u8, 3)) {
+                0 => if (resting) {
+                    try world.writeFile(repo, ".gitignore");
+                    const text_ = if (eql(repo.ignored, "*.log\n")) "*.log\n*.txt\n" else "*.log\n";
+                    try world.ignore(repo, text_);
+                    world.sameAsHead(repo, ".gitignore");
+                },
+                1 => world.identity = if (world.identity == null)
+                    .{ .name = author.name, .email = author.email }
+                else
+                    null,
+                else => mainOf(repo).local_identity = if (mainOf(repo).local_identity == null)
+                    .{ .name = other_author.name, .email = other_author.email }
+                else
+                    null,
+            },
+            // A tag is deleted.
+            22 => if (repo.git.tags.items.len != 0) {
+                _ = repo.git.tags.orderedRemove(random.uintLessThan(usize, repo.git.tags.items.len));
+            },
+            // A stash below the newest is dropped.
+            23 => if (repo.git.stashes.items.len > 1) {
+                _ = repo.git.stashes.orderedRemove(random.uintLessThan(usize, repo.git.stashes.items.len - 1));
+            },
             // A cause that lasts begins, or the one there is ends.
             else => world.toggleCause(repo, random.uintLessThan(u8, causes)),
         }
-        repo.changed_outside = true;
-        try world.settle(repo);
-        world.sharersChanged(repo, true);
-        return .{ .status = try world.status(a, repo) };
     }
 
     /// What a run of a source the world runs posts: `Folder.Watch` starts `ReadChanges` once

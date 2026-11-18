@@ -566,7 +566,9 @@ messages. GitDesk's part of it:
   a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick or revert that waits with a
   conflicted file, or a conflicted file a stash pop left, with the stash kept; the repository
   has a name and email of its own config, or a `.gitignore`, a tag `feature-x` beside the
-  branch, or a branch `Feature-X` beside `feature-x`; and the saved state names a
+  branch, or a branch `Feature-X` beside `feature-x`, a history of thousands of commits,
+  hundreds of branches or of changed files, or GitDesk's current repository has no commit; and
+  the saved state names a
   linked worktree open in it, or one whose folder is gone, and holds settings that turned one
   prompt off, or each of them, with the way a branch switch treats changes.
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
@@ -626,6 +628,11 @@ messages. GitDesk's part of it:
   waits is given up, a worktree is added or one removed that the app doesn't have open, the
   remote is set or the branch published. The remote changes by itself: a branch of it is pushed
   by force, deleted or made, which a fetch sees, and a push by force refuses until one did.
+  Seldom, a branch is deleted or renamed, the one checked out too, HEAD is set to no branch, a
+  remote is removed, renamed or set to another URL, `.gitignore`, git's identity or the
+  repository's changes, a tag is deleted, or a stash below the newest dropped. Any of them also
+  happens now and then while an effect is in flight: once its command started, between the
+  fetch and the merge of a pull, and between two picks, which the file watcher then reports.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
   the working tree the app shows, by where the value goes: the `path` of a form is a folder, that
   of a payload a changed file, a `worktree` one of the repository's, the main one first.
