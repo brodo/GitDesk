@@ -465,6 +465,48 @@ test "a discard of some lines of a file leaves it a change, and of the last one 
     try f.fails(.@"Git.Apply", none);
 }
 
+test "an add of no path adds every change, a new file and the rest of one partly added, and no ignored file" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n2\n3\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.write("work/a.txt", "1\ntwo\n3\nfour\n");
+    try s.remove("work/b.txt");
+    try s.write("work/n.txt", "n\n");
+    try s.call(.@"File.Write", repo, .{ .path = ".gitignore", .text = "*.log\n" });
+    try s.call(.@"File.Write", repo, .{ .path = "x.log", .text = "x\n" });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    try f.change(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "b.txt", .kind = .deleted },
+        .{ .path = "n.txt", .kind = .new },
+    });
+    try f.call(.@"File.Write", .{ .path = ".gitignore", .text = "*.log\n" });
+    try f.call(.@"File.Write", .{ .path = "x.log", .text = "x\n" });
+
+    const of: t.DiffRequest = .{ .plain = .{ .working = .{ .path = "a.txt" } } };
+    try s.call(.@"Git.Apply", repo, try firstLine(s.arena(), try s.call(.@"Git.Diff", repo, of), "a.txt", .stage));
+    try f.call(.@"Git.Apply", try firstLine(f.arena(), try f.call(.@"Git.Diff", of), "a.txt", .stage));
+    try s.call(.@"Git.Add", repo, .{ .paths = &.{} });
+    try f.call(.@"Git.Add", .{ .paths = &.{} });
+    try s.call(.@"Git.Commit", repo, message("All"));
+    try f.call(.@"Git.Commit", message("All"));
+
+    const real = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{try revParse(s, "HEAD")} } } });
+    const faked = try f.call(.@"Git.Diff", .{ .plain = .{ .commits = .{ .shas = &.{f.head(0)} } } });
+    for ([_][]const t.Change{ real.files, faked.files }) |files| try expectChanges(&.{
+        .{ .path = ".gitignore", .kind = .new },
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "b.txt", .kind = .deleted },
+        .{ .path = "n.txt", .kind = .new },
+    }, files);
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |after| try expectChanges(&.{}, after.changes);
+}
+
 test "another git's lock of the index fails what writes it, and a folder that is no repository fails all" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -797,6 +839,10 @@ test "a conflicted file added, or set to the last commit, is resolved as git doe
             .add => {
                 try s.call(.@"Git.Add", repo, .{ .paths = &.{"f.txt"} });
                 try f.call(.@"Git.Add", .{ .paths = &.{"f.txt"} });
+            },
+            .add_all => {
+                try s.call(.@"Git.Add", repo, .{ .paths = &.{} });
+                try f.call(.@"Git.Add", .{ .paths = &.{} });
             },
             .reset => {
                 try s.call(.@"Git.ResetIndex", repo, .{ .path = "f.txt" });

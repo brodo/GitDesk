@@ -915,9 +915,16 @@ pub fn run(
             }
         },
         // A path git neither tracks nor finds in the working tree is refused, and nothing is added.
-        // A conflicted file is resolved as the working tree has it.
+        // A conflicted file is resolved as the working tree has it. No path is every change, as
+        // `git add --all` adds them.
         .@"Git.Add" => {
             const repo = try world.subjectRepo(subject);
+            if (request.paths.len == 0) {
+                while (repo.conflicts.items.len != 0) try resolveAsIs(world, repo, 0, true);
+                for (repo.changes.items) |change| if (!has(repo.staged.items, change.path))
+                    try repo.staged.append(world.w(), change.path);
+                return;
+            }
             for (request.paths) |path| if (!changed(repo, path) and !world.inHead(repo, path))
                 return world.fail("fatal: pathspec '{s}' did not match any files", .{path});
             for (request.paths) |path| {

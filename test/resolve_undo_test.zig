@@ -488,9 +488,10 @@ test "git forgets the conflicts it keeps when the operation ends" {
 }
 
 /// How a conflicted file is taken into the index, or out of it, by GitDesk's executors: the
-/// file added as the working tree has it (`Git.Add`), its entry set to the last commit's
-/// (`Git.ResetIndex` of it), or every entry set so (`Git.ResetIndex` of all).
-pub const Indexing = enum { add, reset, reset_all };
+/// file added as the working tree has it (`Git.Add` of it), every change added so (`Git.Add` of
+/// no path), its entry set to the last commit's (`Git.ResetIndex` of it), or every entry set so
+/// (`Git.ResetIndex` of all).
+pub const Indexing = enum { add, add_all, reset, reset_all };
 
 /// A merge stopped at a conflict of the kind `kind` in `f.txt`, which `how` takes into the
 /// index or out of it. What was seen, as `<git status --porcelain> <change of f.txt in the
@@ -502,6 +503,7 @@ fn indexed(kind: Kind, how: Indexing) ![]const u8 {
     const repo = try makeConflict(s, .merge, kind);
     switch (how) {
         .add => try s.call(.@"Git.Add", repo, .{ .paths = &.{"f.txt"} }),
+        .add_all => try s.call(.@"Git.Add", repo, .{ .paths = &.{} }),
         .reset => try s.call(.@"Git.ResetIndex", repo, .{ .path = "f.txt" }),
         .reset_all => try s.call(.@"Git.ResetIndex", repo, .{}),
     }
@@ -533,24 +535,28 @@ fn indexed(kind: Kind, how: Indexing) ![]const u8 {
 }
 
 test "git resolves a conflicted file added, or set to the last commit, and keeps its conflict" {
-    // Either way the file is no longer conflicted, the status names it among the files resolved,
+    // Each way the file is no longer conflicted, the status names it among the files resolved,
     // and `update-index --unresolve` makes its conflict again. The working tree keeps what the
     // conflict left: the markers, or the side that has the file. Added, the index holds that; set
     // to the last commit, it holds the last commit's file, or none, as after `git rm --cached`.
     const expected = [_]struct { Kind, Indexing, []const u8 }{
         .{ .both_modified, .add, "M  modified 0 f.txt 123 markers ok/UU" },
+        .{ .both_modified, .add_all, "M  modified 0 f.txt 123 markers ok/UU" },
         .{ .both_modified, .reset, " M modified 0 f.txt 123 markers ok/UU" },
         .{ .both_modified, .reset_all, " M modified 0 f.txt 123 markers ok/UU" },
         .{ .both_added, .add, "M  modified 0 f.txt 23 markers ok/AA" },
+        .{ .both_added, .add_all, "M  modified 0 f.txt 23 markers ok/AA" },
         .{ .both_added, .reset, " M modified 0 f.txt 23 markers ok/AA" },
         .{ .both_added, .reset_all, " M modified 0 f.txt 23 markers ok/AA" },
         // The last commit has no file: added, it is new; set to the last commit, git doesn't
         // track it.
         .{ .deleted_by_us, .add, "A  new 0 f.txt 13 theirs ok/DU" },
+        .{ .deleted_by_us, .add_all, "A  new 0 f.txt 13 theirs ok/DU" },
         .{ .deleted_by_us, .reset, "?? new 0 f.txt 13 theirs ok/DU" },
         .{ .deleted_by_us, .reset_all, "?? new 0 f.txt 13 theirs ok/DU" },
         // The working tree holds our side, the last commit's file: no change either way.
         .{ .deleted_by_them, .add, "- - 0 f.txt 12 ours ok/UD" },
+        .{ .deleted_by_them, .add_all, "- - 0 f.txt 12 ours ok/UD" },
         .{ .deleted_by_them, .reset, "- - 0 f.txt 12 ours ok/UD" },
         .{ .deleted_by_them, .reset_all, "- - 0 f.txt 12 ours ok/UD" },
     };
