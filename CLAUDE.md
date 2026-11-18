@@ -42,7 +42,10 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
 
 ## Rules
 
-- **Work on `main`.** No feature branches.
+- **Work on `main`.** It is the only branch that lasts. Two steps that touch different parts
+  may each be built on a short-lived branch in a worktree of its own: each is rebased onto
+  `main`, checked again there, fast-forwarded into `main` one at a time, and deleted with its
+  worktree. Only one of them runs `shells/macos/smoke.sh` at a time.
 - **Commit when a step is done and the checks above pass**, without waiting to be asked. One
   commit per step, or per ADR. Never push unless asked.
 - **`uim` is a general-purpose library.** It holds no git or GitDesk names. Never remove or
