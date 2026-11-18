@@ -394,10 +394,24 @@ below them.
     mark
   - the buttons of a conflicted file that open it with the default program and reveal it in the
     Finder were not clicked: their effects reach outside the app
-- [ ] **Rules the shell holds.** Quitting ends the app without `app.quit`, and whether that
-  cuts a push or a clone short is not checked; decided, not built: a shell quits through the
-  core
+- [ ] **Rules the shell holds.** Quitting ends the app without `app.quit`; decided, not built:
+  a shell quits through the core
   ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
+  What a probe against real git found, which the ADR has to be brought in line with before it
+  is built:
+  - destroying the core kills the git it runs and waits for none: a clone, fetch, push or pull
+    at the quit message, since the host cancels every job then, and any other command at
+    `destroy`. A rebase killed in a hook stays in progress with picks left, a pull killed in its
+    merge leaves the remote's files staged with no `MERGE_HEAD`, and a commit killed in a hook
+    leaves no commit and no lock. An executor could shield its command from the cancel
+    (`Io.swapCancelProtection`), and `destroy` would then wait for it
+  - `app.quit` is refused while a dialog is on top, a rebase or a merge started from its dialog
+    among them (`rejected busy`): a dialog takes no global action
+  - no event reaches the shell after `finished`, so it can't say what it waits for (under
+    "Library friction")
+  - the word of the Quit item is the platform's by
+    [ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md) and the core's by ADR 0174
+  - a pull is one effect that is cancelled as a whole, its merge or rebase too
   The field of a comparison accepts a typed branch
   only if the list has it. The editor is the default program for plain text and the terminal
   Terminal.app, by the shell's choice. Where git's global config is, which the settings' button
@@ -509,6 +523,10 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   but the host's core thread may. A session through a host doesn't replay from its seed, and
   its log replays no world
   ([proposal](docs/adr/proposed/a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)).
+- [ ] **The host hands the shell no event after `quit`** (open). `finished` carries no running
+  calls or their words, and the outcomes after it are dropped, so a shell can't say what it
+  waits for while `destroy` lets a command end
+  ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
 - [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
   names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
   ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
