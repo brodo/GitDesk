@@ -610,6 +610,49 @@ test "a branch's upstream names its remote, which fetch and push use, and origin
     }
 }
 
+test "a branch pushed by force elsewhere refuses a push, by force too, until a fetch saw it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = origin });
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .publish });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .publish });
+
+    // Someone else writes the commit again and pushes it by force.
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "elsewhere" });
+    try s.identify("elsewhere");
+    try s.write("elsewhere/README.md", "r\n");
+    _ = try s.git("elsewhere", &.{ "add", "README.md" });
+    _ = try s.git("elsewhere", &.{ "commit", "--quiet", "--amend", "-m", "Rewritten elsewhere" });
+    _ = try s.git("elsewhere", &.{ "push", "--quiet", "--force", "origin", "main" });
+    try f.world.forcePushedElsewhere("/fake/origin.git", "main");
+
+    try s.write("work/b.txt", "b\n");
+    _ = try s.commit(repo, message("Add b"), &.{"b.txt"});
+    try f.commit("Add b", &.{.{ .path = "b.txt", .kind = .new }});
+    for ([_]t.PushKind{ .plain, .force }) |kind| {
+        try std.testing.expectError(error.OpFailed, s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = kind }));
+        try std.testing.expectEqual(.@"Git.PushRejected", s.failure.?.name);
+        try std.testing.expectError(error.Rejected, f.call(.@"Git.Push", .{ .branch = "main", .kind = kind }));
+    }
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main" });
+    try f.call(.@"Git.Fetch", .{ .branch = "main" });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try expectEqual(2, st.ahead);
+        try expectEqual(1, st.behind);
+    }
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .force });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .force });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| try expectEqual(0, st.behind);
+}
+
 test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes none" {
     const s = try Sandbox.create();
     defer s.destroy();

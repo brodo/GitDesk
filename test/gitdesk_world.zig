@@ -632,6 +632,45 @@ pub const World = struct {
         try setRef(world.w(), &remote.remote.branches, remote.branch, made.sha);
     }
 
+    /// Someone pushed a commit by force to the branch `branch` of `remote`, in place of its newest:
+    /// on that one's parents, by Grace.
+    fn forcedElsewhere(world: *World, remote: *Remote, branch: []const u8) !void {
+        const tip = world.commitOf(refIn(remote.branches.items, branch) orelse return).?;
+        const tree = try edited(world.w(), tip.tree, &.{.{ .path = "README.md", .blob = world.blob() }});
+        const made = try world.makeCommit(.{
+            .parents = tip.parents,
+            .tree = tree,
+            .summary = "Rewritten elsewhere",
+            .author = world.at(other_author),
+        });
+        try setRef(world.w(), &remote.branches, refName(remote.branches.items, branch).?, made.sha);
+    }
+
+    /// The remote changes by itself: a branch of it is pushed by force, deleted, or made, by the
+    /// generator `r`. Its HEAD stays.
+    fn remoteChanges(world: *World, remote: *Remote, r: std.Random) !void {
+        const branches = remote.branches.items;
+        switch (r.uintLessThan(u8, 3)) {
+            0 => if (branches.len != 0) {
+                try world.forcedElsewhere(remote, branches[r.uintLessThan(usize, branches.len)].name);
+            },
+            1 => if (branches.len != 0) {
+                const gone_branch = branches[r.uintLessThan(usize, branches.len)].name;
+                if (!eql(gone_branch, remote.head)) dropRef(&remote.branches, gone_branch);
+            },
+            else => if (refIn(branches, remote.head)) |tip| {
+                world.made_outside += 1;
+                const name = try world.w().print("elsewhere-{d}", .{world.made_outside});
+                try setRef(world.w(), &remote.branches, name, tip);
+            },
+        }
+    }
+
+    /// Someone pushed the branch `branch` of the remote at `url` by force, as `forcedElsewhere`.
+    pub fn forcePushedElsewhere(world: *World, url: []const u8, branch: []const u8) !void {
+        try world.forcedElsewhere(world.remoteAt(url).?, branch);
+    }
+
     /// A remote and one of its branches.
     const UpstreamRemote = struct { remote: *Remote, branch: []const u8 };
 
@@ -3212,7 +3251,7 @@ pub const World = struct {
         const repo = world.shownRepo() orelse return null;
         const w_ = world.w();
         const resting = repo.operation == null and repo.conflicts.items.len == 0;
-        switch (random.uintLessThan(u8, 16)) {
+        switch (random.uintLessThan(u8, 17)) {
             // A file is edited, or an edit taken back.
             0, 1 => if (resting) {
                 const path = files[random.uintLessThan(usize, files.len)];
@@ -3302,6 +3341,10 @@ pub const World = struct {
                     error.Failed, error.Rejected => {},
                     else => |other| return other,
                 };
+            },
+            // The remote of the branch changes by itself, which a fetch sees.
+            13 => if (world.remoteOf(repo.git, repo.branch)) |link| if (world.remoteAt(link.url)) |remote| {
+                try world.remoteChanges(remote, random);
             },
             // A branch of its own, which the remote doesn't have yet.
             14 => if (repo.conflicts.items.len == 0) if (tipOf(repo)) |tip| {

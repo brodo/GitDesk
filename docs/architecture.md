@@ -618,7 +618,8 @@ messages. GitDesk's part of it:
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
   merge, rebase, cherry-pick or revert stops at a conflict or a stash pop leaves one, or what
   waits is given up, a worktree is added or one removed that the app doesn't have open, the
-  remote is set or the branch published.
+  remote is set or the branch published. The remote changes by itself: a branch of it is pushed
+  by force, deleted or made, which a fetch sees, and a push by force refuses until one did.
 - **Payloads.** For names such as `path` or `sha`, it says what a user could pick right now in
   the working tree the app shows, by where the value goes: the `path` of a form is a folder, that
   of a payload a changed file, a `worktree` one of the repository's, the main one first.
