@@ -68,9 +68,6 @@ below them.
   the real executors, the C ABI, the watcher on nightwatch and the replay, each run several
   times; but those tests follow a few fixed courses, and the sanitizer sees only the
   interleavings a run takes. Random sessions through the host would show it more of them.
-- [ ] **The empty tree is not tested on Windows.** The diff of a file on a branch without a
-  commit is against the tree `git hash-object -t tree /dev/null` names
-  (`src/exec/changes.zig`).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
   rounds of 80 messages, and together reach every point but those no round can reach:
   `unreached` in `test/simulation_test.zig` is empty. Some are reached by few of the four
@@ -103,9 +100,6 @@ below them.
   `SquashRequest` has no message a dialog could edit.
 - [ ] **A commit can't be moved below the oldest one**: `CommitsOnto.onto` is the commit that
   becomes the parent of the moved ones.
-- [ ] **Reordering, squashing and a cancelled clone are not run on Windows.** The steps of the
-  rebase reach git through a shell function as its sequence editor
-  ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
 - [ ] **A full disk is worded as git's.** It ends an effect with `Git.Failed` and git's words,
   as any git that failed: nothing but those words tells it from another failure
   ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
@@ -221,7 +215,6 @@ below them.
   - a discard confirmed in its dialog names rows of the diff shown when it is confirmed
   - a new file whose patch fails keeps its intent-to-add entry until the commit's
     `Git.ResetIndex`
-  - the path of the patch file and the quoting of paths are not run on Windows
   - `FileChange.included` says what `inclusion` says, for a shell that reads no `inclusion`
 - [ ] **Discarding.** What is discarded is gone, not moved to the trash. A removed
   repository's folder goes there through the shell's `Folder.Trash`
@@ -241,8 +234,18 @@ below them.
 - [ ] **Pushed commits and clock skew.** `git name-rev` marks the commits of a page that a branch
   of a remote holds, and walks only the commits less than a day older than the oldest of them:
   a commit whose date is more than a day after a commit made later shows as unpushed.
-- [ ] **Windows.** The executors are written for it (the variables of `gitEnvironment`,
-  `git.exe`) but have only run on macOS, and the test through the C functions is skipped there.
+- [ ] **Windows.** The executors are written for it and have only run on macOS. Not run there:
+  - the variables of `gitEnvironment` and the names `USERNAME`, `TEMP` and `TMP`
+    (`src/exec/git.zig:42`), which are cross-compiled
+    ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)),
+    and `git.exe`
+  - the test through the C functions, which is skipped there
+  - reordering, squashing and a cancelled clone: the steps of the rebase reach git through a
+    shell function as its sequence editor
+    ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md))
+  - the empty tree: the diff of a file on a branch without a commit is against the tree
+    `git hash-object -t tree /dev/null` names (`src/exec/changes.zig`)
+  - the path of the patch file of picked lines and the quoting of its paths
 - [ ] **The system config of git in tests.** No field of `gd_settings` turns it off, so the
   tests and `shells/macos/smoke.sh` read the system config of the git they find, such as
   `credential.helper=osxkeychain` of Apple's git (`test/sandbox.zig:97`).
@@ -520,19 +523,16 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
   The simulator takes such a condition as able to hold, and keeps no prefix by its values.
 - [ ] **The check by type has a fixed budget at compile time** (open).
-  `typeViolationsKnowing` sets a quota of 1 000 000 branches, and its walk looks each type up in
-  a list of those seen, which grows with every type: the app core's namespaces in one walk
-  outgrew it as ADR 0181's functions were added, so `test/layers_test.zig` walks them in two.
+  `typeViolationsKnowing` in `uim.layers` sets a quota of 1 000 000 backwards branches, and its
+  walk looks each type up in a list of those seen, which grows with every type. The app core's
+  namespaces in one walk are over it, so `test/layers_test.zig` walks them in two, and each walk
+  is near it: a public function of a new type, such as a `CommitList.beforeMerge`, exceeds it,
+  so `CommitList.before_merge` is a field the app core reads.
 - [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
   declarations only, so the private files of the app core are checked by type through an
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again.
-- [ ] **The check by type has a branch quota the app core is at the edge of** (open).
-  `uim.layers` walks the types at compile time with a quota of 1 000 000 backwards branches, and
-  the list of types it has seen is searched for each type: a public function of a new type in
-  the app core, such as a `CommitList.beforeMerge`, makes `test/layers_test.zig` exceed it, so
-  `CommitList.before_merge` is a field the app core reads.
 - [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
   nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
   working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
@@ -559,6 +559,3 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   calls or their words, and the outcomes after it are dropped, so a shell can't say what it
   waits for while `destroy` lets a command end
   ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
-- [ ] **The environment on Windows** (open). The Windows fields of `gitEnvironment` and the
-  names `USERNAME`, `TEMP` and `TMP` (`src/exec/git.zig:42`) are cross-compiled and not run
-  ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
