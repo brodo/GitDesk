@@ -396,6 +396,9 @@ pub const Waiting = enum {
     /// `rebase-apply`: a rebase that applies patches, which stops at one that
     /// brings nothing.
     rebase_apply,
+    /// `rebase-apply` that holds `applying`: a `git am` that applies patches
+    /// of a mailbox, which only `git am` continues or gives up.
+    am,
     /// `CHERRY_PICK_HEAD`: a commit is being picked.
     cherry_pick,
     /// `MERGE_HEAD`: a merge waits for its commit.
@@ -415,7 +418,8 @@ pub const Waiting = enum {
     /// The operation a status names for it.
     pub fn operation(w: Waiting) t.Operation {
         return switch (w) {
-            .rebase_merge, .rebase_apply => .rebase,
+            // `Operation` has no case of its own for a `git am`.
+            .rebase_merge, .rebase_apply, .am => .rebase,
             .cherry_pick, .picks_left => .cherryPick,
             .merge, .squash_merge => .merge,
             .revert, .reverts_left => .revert,
@@ -424,8 +428,8 @@ pub const Waiting = enum {
 };
 
 /// The paths of the files and folders git keeps for what waits, in the order of `Waiting`'s
-/// cases up to the sequencer's list; then the path of `FETCH_HEAD`, which a fetch writes; and
-/// last the top of the working tree.
+/// cases up to the sequencer's list, `am` found inside `rebase-apply`; then the path of
+/// `FETCH_HEAD`, which a fetch writes; and last the top of the working tree.
 const operation_args = [_][]const u8{
     "rev-parse",
     "--git-path",
@@ -464,7 +468,14 @@ fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     var paths = std.mem.tokenizeAny(u8, text, "\r\n");
     for (kinds) |kind| {
         const path = paths.next() orelse return null;
-        if (Io.Dir.accessAbsolute(r.io, try absoluteIn(r, path), .{})) |_| return kind else |_| {}
+        const absolute = try absoluteIn(r, path);
+        Io.Dir.accessAbsolute(r.io, absolute, .{}) catch continue;
+        // git marks the folder of a `git am` as its own with the file `applying`.
+        if (kind == .rebase_apply) {
+            const applying = try std.fs.path.join(r.arena, &.{ absolute, "applying" });
+            if (Io.Dir.accessAbsolute(r.io, applying, .{})) |_| return .am else |_| {}
+        }
+        return kind;
     }
     const todo_path = paths.next() orelse return null;
     // The list of the commits a cherry-pick or a revert of several has left, the one that

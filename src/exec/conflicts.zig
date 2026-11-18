@@ -50,6 +50,7 @@ fn command(waiting: status.Waiting) ?[]const u8 {
     return switch (waiting) {
         .merge => "merge",
         .rebase_merge, .rebase_apply => "rebase",
+        .am => "am",
         .cherry_pick, .picks_left => "cherry-pick",
         .revert, .reverts_left => "revert",
         .squash_merge => null,
@@ -68,7 +69,7 @@ pub fn continueWaiting(work: *Work) !void {
         // A rebase by the sequencer drops a commit that a resolution left empty itself; a merge
         // commit may bring nothing; commits left after one committed by hand have none stopped.
         .merge, .rebase_merge, .picks_left, .reverts_left => {},
-        .rebase_apply, .cherry_pick, .revert => if (try nothingToCommit(r)) {
+        .rebase_apply, .am, .cherry_pick, .revert => if (try nothingToCommit(r)) {
             _ = try r.out(&.{ command(waiting).?, "--skip" });
             return;
         },

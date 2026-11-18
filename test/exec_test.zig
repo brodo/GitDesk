@@ -1510,6 +1510,194 @@ test "continuing a rebase whose commit was resolved to nothing drops that commit
     }
 }
 
+/// Runs an interactive rebase in the repository `name` over the commits after `upstream`, whose
+/// steps are `steps`, as a user's sequence editor would write them.
+fn rebaseWith(s: *Sandbox, name: []const u8, upstream: []const u8, steps: []const u8) !void {
+    const editor = try s.arena().print("sequence.editor=f() {{ printf '{s}' > \"$1\"; }}; f", .{steps});
+    _ = try s.git(name, &.{ "-c", editor, "rebase", "--quiet", "-i", upstream });
+}
+
+test "an edit stop of a rebase waits as a rebase, and is continued, after a commit too, or given up" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    const before = try revParse(s, "work", "HEAD");
+    const steps = try s.arena().print("edit {s}\\npick {s}\\n", .{ try revParse(s, "work", "HEAD~1"), before });
+
+    // Stopped at `Add b` with nothing changed: it waits as a rebase, and continued, it is done.
+    try rebaseWith(s, "work", "HEAD~2", steps);
+    const stopped = try s.status(repo);
+    try expectEqual(.rebase, stopped.operation.?);
+    try expectEqual(0, stopped.conflicts.len);
+    try expectEqual(0, stopped.changes.len);
+    try expectEqualStrings("Add b", stopped.commits[0].summary);
+    try s.call(.@"Git.Continue", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+
+    // A change of the working tree at the stop: git refuses to go on, in words of a conflict
+    // though none is there, and the rebase still waits.
+    try rebaseWith(s, "work", "HEAD~2", steps);
+    try s.write("work/b.txt", "b, changed\n");
+    const refused = try s.expectFailure(.@"Git.Continue", repo, {});
+    try expect(std.mem.find(u8, refused, "edit all merge conflicts") != null);
+    try expectEqual(.rebase, (try s.status(repo)).operation.?);
+    _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
+
+    // A commit made at the stop, as `Git.Commit` makes one: continued, it stays after `Add b`.
+    try s.write("work/d.txt", "d\n");
+    const at_stop = try s.commit(repo, message("Add d at the stop"), &.{"d.txt"});
+    try expectEqual(.rebase, at_stop.operation.?);
+    try s.call(.@"Git.Continue", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings("Add c\nAdd d at the stop\nAdd b\nAdd a\n", try summaries(s, "work"));
+
+    // Given up after a commit at the stop: the branch is as it was before the rebase.
+    const again = try revParse(s, "work", "HEAD");
+    const steps_again = try s.arena().print("edit {s}\\npick {s}\\n", .{ try revParse(s, "work", "HEAD~1"), again });
+    try rebaseWith(s, "work", "HEAD~2", steps_again);
+    try s.write("work/e.txt", "e\n");
+    _ = try s.commit(repo, message("Add e at the stop"), &.{"e.txt"});
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqual(0, aborted.changes.len);
+    try expectEqualStrings(again, try revParse(s, "work", "HEAD"));
+    try expect(!try s.exists("work/e.txt"));
+}
+
+test "a git am that stops waits as a rebase, and git am continues it, skips a patch that brings nothing, or gives up" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    try s.commitFile("work", "e.txt", "e\n", "Add e on topic");
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    const start = try revParse(s, "work", "HEAD");
+    const patches = [_][]const u8{ "../patches/0001-Change-a-on-topic.patch", "../patches/0002-Add-e-on-topic.patch" };
+
+    // With three-way merges, the first patch conflicts: git keeps `rebase-apply` with its mark of
+    // an am, and the status names a rebase. Resolved and continued, both patches are applied.
+    try s.gitFails("work", &.{ "am", "--quiet", "--3way", patches[0], patches[1] });
+    try expect(try s.exists("work/.git/rebase-apply/applying"));
+    const stopped = try s.status(repo);
+    try expectEqual(.rebase, stopped.operation.?);
+    try expectEqualStrings("a.txt", stopped.conflicts[0]);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqual(0, continued.changes.len);
+    try expectEqualStrings("Add e on topic\nChange a on topic\nChange a on main\nAdd a\n", try summaries(s, "work"));
+    try expect(!try s.exists("work/.git/rebase-apply"));
+
+    // Without, the patch that doesn't apply leaves nothing in the index: continuing skips it,
+    // and the next is applied.
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
+    try s.gitFails("work", &.{ "am", "--quiet", patches[0], patches[1] });
+    const unapplied = try s.status(repo);
+    try expectEqual(.rebase, unapplied.operation.?);
+    try expectEqual(0, unapplied.conflicts.len);
+    try expectEqual(0, unapplied.changes.len);
+    try s.call(.@"Git.Continue", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings("Add e on topic\nChange a on main\nAdd a\n", try summaries(s, "work"));
+    try expectEqualStrings("ours\n", try s.read("work/a.txt"));
+
+    // Given up, the branch is as it was, the conflict too.
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
+    try s.gitFails("work", &.{ "am", "--quiet", "--3way", patches[0], patches[1] });
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqual(0, aborted.changes.len);
+    try expectEqualStrings(start, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("ours\n", try s.read("work/a.txt"));
+    try expect(!try s.exists("work/.git/rebase-apply"));
+}
+
+test "a squash merge's message left from outside with nothing to commit waits as a merge until continued or given up" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "side" });
+    try commitOn(s, "work", "side", "s.txt", "s\n", "Add s on side");
+    const before = try revParse(s, "work", "HEAD");
+
+    for ([_]sandbox.M.Effect{ .@"Git.Continue", .@"Git.Abort" }) |effect| {
+        // A squash merge in a terminal, whose changes are thrown away: git keeps its message.
+        _ = try s.git("work", &.{ "merge", "--quiet", "--squash", "side" });
+        _ = try s.git("work", &.{ "rm", "--quiet", "--cached", "s.txt" });
+        try s.remove("work/s.txt");
+        try expect(try s.exists("work/.git/SQUASH_MSG"));
+        const left = try s.status(repo);
+        try expectEqual(.merge, left.operation.?);
+        try expectEqual(0, left.conflicts.len);
+        try expectEqual(0, left.changes.len);
+        // Continuing commits nothing, and giving up sets back nothing: either ends it.
+        switch (effect) {
+            inline .@"Git.Continue", .@"Git.Abort" => |e| try s.call(e, repo, {}),
+            else => unreachable,
+        }
+        const ended = try s.status(repo);
+        try expectEqual(null, ended.operation);
+        try expectEqual(0, ended.changes.len);
+        try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+        try expect(!try s.exists("work/.git/SQUASH_MSG"));
+    }
+}
+
+test "after a hard reset in a pick of several commits, git's sequencer waits: continued, it picks the commits left" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    try commitOn(s, "work", "topic", "a.txt", "theirs\n", "Change a on topic");
+    try commitOn(s, "work", "topic", "e.txt", "e\n", "Add e on topic");
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    const start = try revParse(s, "work", "HEAD");
+    const picks: []const []const u8 = &.{ try revParse(s, "work", "topic~1"), try revParse(s, "work", "topic") };
+
+    for ([_]sandbox.M.Effect{ .@"Git.Continue", .@"Git.Abort" }) |effect| {
+        _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
+        // The first conflicts; a hard reset throws its conflict away, with `CHERRY_PICK_HEAD`.
+        _ = try s.expectFailure(.@"Git.CherryPick", repo, .{ .shas = picks, .branch = "main" });
+        _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
+        try expect(!try s.exists("work/.git/CHERRY_PICK_HEAD"));
+        try expect(try s.exists("work/.git/sequencer"));
+        const reset = try s.status(repo);
+        try expectEqual(.cherryPick, reset.operation.?);
+        try expectEqual(0, reset.conflicts.len);
+        try expectEqual(0, reset.changes.len);
+        switch (effect) {
+            inline .@"Git.Continue", .@"Git.Abort" => |e| try s.call(e, repo, {}),
+            else => unreachable,
+        }
+        const ended = try s.status(repo);
+        try expectEqual(null, ended.operation);
+        try expectEqual(0, ended.changes.len);
+        try expect(!try s.exists("work/.git/sequencer"));
+        try expectEqualStrings("ours\n", try s.read("work/a.txt"));
+        if (effect == .@"Git.Continue") {
+            // The commit that stopped is left out, and the one after it is picked.
+            try expectEqualStrings("Add e on topic\nChange a on main\nAdd a\n", try summaries(s, "work"));
+        } else {
+            // Given up, the branch is where the pick started.
+            try expectEqualStrings(start, try revParse(s, "work", "HEAD"));
+            try expect(!try s.exists("work/e.txt"));
+        }
+    }
+}
+
 test "a reset sets the branch back to a commit, and what the commits after it changed is a change again" {
     const s = try Sandbox.create();
     defer s.destroy();
