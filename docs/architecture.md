@@ -530,8 +530,9 @@ messages. GitDesk's part of it:
   and refused where the file lacks one or the index already holds it
   ([ADR 0114](adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md)).
   A linked worktree is a repository of the fake that its main one lists, with a working tree,
-  an index and a HEAD of its own, and copies of the main one's branches and commits, which it
-  keeps apart
+  an index, a HEAD and what waits of its own, and the main one's commits, branches, tags,
+  stashes and remotes, which they share: a branch another worktree has checked out is not
+  switched to and not deleted
   ([ADR 0118](adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md)).
   `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
   same outcome, each test for a difference someone thought of. `test/fake_git_random_test.zig`

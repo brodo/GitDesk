@@ -161,7 +161,7 @@ const other_author: t.Author = .{
 pub const Repo = struct {
     /// Where it is on disk: this identifies it.
     path: []const u8,
-    /// Its branches, tags, stashes and remotes. A linked worktree has a copy of its main one's
+    /// Its branches, tags, stashes and remotes, which the worktrees of a repository share
     /// (docs/adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md).
     git: *GitDir,
     /// The branch HEAD names, which may have no commit yet; `detached` while HEAD names a commit.
@@ -450,25 +450,14 @@ pub const World = struct {
     }
 
     /// A linked worktree of `main` at `path`, with `branch` checked out, or the newest commit of
-    /// `main` without one for `detached`. It has copies of the main one's branches, tags and
-    /// remotes, and no stash.
+    /// `main` without one for `detached`. It shares the main one's branches, tags, stashes and
+    /// remotes.
     fn addWorktree(world: *World, main: *Repo, path: []const u8, branch: []const u8) !*Repo {
         const a = world.w();
-        const git = try a.create(GitDir);
-        git.* = .{};
-        try git.branches.appendSlice(a, main.git.branches.items);
-        try git.tags.appendSlice(a, main.git.tags.items);
-        try git.upstreams.appendSlice(a, main.git.upstreams.items);
-        for (main.git.remotes.items) |link| {
-            var copy = link;
-            copy.tracking = .empty;
-            try copy.tracking.appendSlice(a, link.tracking.items);
-            try git.remotes.append(a, copy);
-        }
         const linked = try a.create(Repo);
         linked.* = .{
             .path = try world.keep(path),
-            .git = git,
+            .git = main.git,
             .branch = try world.keep(branch),
             .detached_at = if (eql(branch, detached)) tipOf(main) orelse "" else "",
             .main = main,
@@ -2320,9 +2309,10 @@ pub const World = struct {
                 const repo = try world.subjectRepo(subject);
                 if (refIn(repo.git.branches.items, request.name) != null)
                     return world.fail("a branch named {s} already exists", .{request.name});
-                const at_ = if (request.from) |from| (world.commitOf(from) orelse
-                    return world.fail("fatal: not a valid object name: '{s}'", .{from})).sha else tipOf(repo) orelse return world.fail("fatal: not a valid object name: '{s}'", .{repo.branch});
-                try setRef(world.w(), &repo.git.branches, try world.keep(request.name), at_);
+                const named = request.from orelse repo.branch;
+                const at_ = if (request.from) |from| if (world.commitOf(from)) |c| c.sha else null else tipOf(repo);
+                if (at_ == null) return world.fail("fatal: not a valid object name: '{s}'", .{named});
+                try setRef(world.w(), &repo.git.branches, try world.keep(request.name), at_.?);
             },
             // `git switch` refuses while a file is conflicted or an operation waits.
             .@"Git.Switch" => {
@@ -2343,7 +2333,12 @@ pub const World = struct {
                 for (repo.git.branches.items) |*ref| if (eql(ref.name, from)) {
                     ref.* = .{ .name = to, .sha = tip };
                 };
-                if (eql(repo.branch, from)) repo.branch = to;
+                // The worktree that has it checked out, this one or another, has it under its new name.
+                const main = mainOf(repo);
+                if (eql(main.branch, from)) main.branch = to;
+                for (main.worktrees.items) |path| if (world.find(path)) |linked| {
+                    if (eql(linked.branch, from)) linked.branch = to;
+                };
                 dropUpstream(repo.git, from);
             },
             // As the executor does: the current branch is left for the default branch first. With
@@ -2358,6 +2353,8 @@ pub const World = struct {
                     return world.fail("{s} is the default branch, and is not deleted", .{branch});
                 if (refIn(repo.git.branches.items, branch) == null)
                     return world.fail("error: branch '{s}' not found", .{branch});
+                if (world.checkedOutAt(mainOf(repo), branch)) |at_| if (!eql(at_, repo.path))
+                    return world.fail("error: cannot delete branch '{s}' used by worktree at '{s}'", .{ branch, at_ });
                 if (eql(repo.branch, branch)) {
                     try world.atRest(repo);
                     try world.switchTo(a, repo, default);

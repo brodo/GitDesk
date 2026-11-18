@@ -517,6 +517,56 @@ test "a worktree takes a branch no worktree has checked out, the status lists it
     try expectEqual(1, (try f.status()).worktrees.len);
 }
 
+test "worktrees share commits, branches and the stash, and a branch another has checked out stays" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "branch", "topic" });
+    const tree = try s.path("trees/topic");
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.world.makeBranch(f.repo, "topic");
+    const fake_tree = "/fake/trees/topic";
+    try s.call(.@"Git.WorktreeAdd", repo, .{ .path = tree, .branch = "topic" });
+    try f.call(.@"Git.WorktreeAdd", .{ .path = fake_tree, .branch = "topic" });
+    const inTree = struct {
+        fn call(fk: *Fake, comptime effect: M.Effect, request: M.RequestOf(effect)) !M.ResultOf(effect) {
+            return fk.world.perform(fk.arena(), effect, "/fake/trees/topic", request);
+        }
+    }.call;
+
+    // A commit and a stash made in the linked worktree are seen in the main one.
+    try s.write("trees/topic/b.txt", "b\n");
+    _ = try s.commit(tree, message("Add b"), &.{"b.txt"});
+    try inTree(f, .@"File.Write", .{ .path = "b.txt", .text = "b\n" });
+    try inTree(f, .@"Git.Add", .{ .paths = &.{"b.txt"} });
+    try inTree(f, .@"Git.Commit", message("Add b"));
+    try s.write("trees/topic/a.txt", "a, changed\n");
+    try s.call(.@"Git.StashPush", tree, {});
+    try inTree(f, .@"File.Write", .{ .path = "a.txt", .text = "a, changed\n" });
+    try inTree(f, .@"Git.StashPush", {});
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |main| {
+        try expect(main.stash);
+        try std.testing.expectEqualStrings("main", main.branch);
+        try std.testing.expectEqualStrings("Add a", main.commits[0].summary);
+    }
+    const real_topic = try revParse(s, "topic");
+    const fake_topic = (try inTree(f, .@"Git.Status", .{ .repository = fake_tree })).commits[0].sha;
+    const real_log = try s.call(.@"Git.Log", repo, .{ .from = real_topic, .offset = 0, .limit = 1 });
+    const fake_log = try f.call(.@"Git.Log", .{ .from = fake_topic, .offset = 0, .limit = 1 });
+    for ([_]t.HistoryResult{ real_log, fake_log }) |log| {
+        try std.testing.expectEqualStrings("Add b", log.commits[0].summary);
+    }
+
+    // The branch the linked worktree has checked out is not deleted, nor checked out here.
+    _ = try s.expectFailure(.@"Git.BranchDelete", repo, .{ .branch = "topic", .deleteRemote = false });
+    try f.fails(.@"Git.BranchDelete", .{ .branch = "topic", .deleteRemote = false });
+    _ = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "topic" });
+    try f.fails(.@"Git.Switch", .{ .branch = "topic" });
+}
+
 test "a fetch writes FETCH_HEAD, whose time the status says, and a push writes none" {
     const s = try Sandbox.create();
     defer s.destroy();

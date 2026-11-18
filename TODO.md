@@ -83,9 +83,6 @@ below them.
 
 ## GitDesk executors (`src/exec/`)
 
-- [ ] **The fake git's worktrees**
-  ([ADR 0118](docs/adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md)):
-  the commits, the branches and the stash of one worktree aren't seen in the others.
 - [ ] **A squash takes git's message**: that of the commit squashed into, then the others'.
   `SquashRequest` has no message a dialog could edit.
 - [ ] **A commit can't be moved below the oldest one**: `CommitsOnto.onto` is the commit that
@@ -101,8 +98,8 @@ below them.
   ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
 - [ ] **The fake git is held against git** (decided, built in part). It is held
   against git by random sequences (`test/fake_git_random_test.zig`), refuses what git refuses,
-  leaves what a failure did, fails for causes that last, and keeps git's graph; it is still to
-  share the commits of its worktrees, have any number of remotes and a remote that changes by
+  leaves what a failure did, fails for causes that last, and keeps git's graph, which its
+  worktrees share; it is still to have any number of remotes and a remote that changes by
   itself, be in more states and be a folder: steps 5 to 8 of
   [ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
 - [ ] **The fake git and real git differ** (`test/gitdesk_world.zig`). The random test names
