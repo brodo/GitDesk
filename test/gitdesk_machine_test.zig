@@ -308,6 +308,17 @@ const EmptyApp = struct {
         return &.{};
     }
 
+    /// Every reason is worded by its name.
+    pub fn whyNot(
+        _: *const EmptyApp,
+        _: std.mem.Allocator,
+        comptime condition: g.Condition,
+        reason: g.ReasonOf(condition),
+        _: g.Action,
+    ) []const u8 {
+        return @tagName(reason);
+    }
+
     pub fn viewModel(
         _: *const EmptyApp,
         _: std.mem.Allocator,

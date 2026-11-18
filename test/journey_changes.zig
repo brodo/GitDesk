@@ -856,13 +856,20 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
     j.send(.@"conflicts.view", {});
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));
-    const held = (try j.top()).view_model.ConflictsDialog;
-    try expectEqualStrings("Continue Rebase", held.continueButton.?);
-    try expectEqualStrings("Commit or discard your changes to continue the rebase", held.continueHelp.?);
+    try expectEqualStrings("Continue Rebase", (try j.top()).view_model.ConflictsDialog.continueButton.?);
+    // Continuing is withheld for the changes, and says so in the app core's words.
+    const held = (try j.withheld(.@"operation.continue")).?;
+    try expectEqual(journey.M.reasonOf(.canContinue, .changesAtEditStop), held.reason);
+    try expectEqualStrings("Commit or discard your changes to continue the rebase", held.why);
+    // Sent all the same, it is refused, and the refusal names the reason.
+    j.send(.@"operation.continue", {});
+    try j.expectRejected(.not_available);
+    try expectEqualStrings("withheld: the condition canContinue gives changesAtEditStop", j.ev.rejected.detail);
+    try expectEqual(0, j.unresolved());
 
     j.notify(.{ .status = j.status(.{ .operation = .rebase, .editing = true, .changes = &.{} }) });
     try expect(try j.can(.@"operation.continue"));
-    try expectEqual(null, (try j.top()).view_model.ConflictsDialog.continueHelp);
+    try expectEqual(null, try j.withheld(.@"operation.continue"));
 }
 
 test "a git am that stopped is worded as applying patches, its sides as a cherry-pick's" {
@@ -880,6 +887,9 @@ test "a git am that stopped is worded as applying patches, its sides as a cherry
     try expectEqualStrings("Abort Applying Patches", model.abortButton);
     try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
     try expect(!try j.can(.@"operation.continue"));
+    const held = (try j.withheld(.@"operation.continue")).?;
+    try expectEqual(journey.M.reasonOf(.canContinue, .conflicted), held.reason);
+    try expectEqualStrings("Resolve 1 conflicted file first", held.why);
     j.send(.@"operation.abort", {});
     const confirmation = (try j.top()).view_model.ConfirmAbortOperationDialog.confirmation;
     try expectEqualStrings("Abort applying patches", confirmation.title);

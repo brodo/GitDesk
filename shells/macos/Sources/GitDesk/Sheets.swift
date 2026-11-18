@@ -111,7 +111,8 @@ class DialogFrame: NSObject, Sheet {
 
     func render(_: Shown) {}
 
-    /// Shows the words of a dialog and enables its buttons. A `destructive` primary button has
+    /// Shows the words of a dialog and enables its buttons; the primary one, where it stands for an
+    /// action, says in its help why the event withholds it. A `destructive` primary button has
     /// the secondary style with a red title, and Cancel is the default button.
     func show(_ shown: Shown, title: String, message: String?, notice: gd_Notice?, primary: String?,
               destructive: Bool = false, canSubmit: Bool) {
@@ -134,6 +135,7 @@ class DialogFrame: NSObject, Sheet {
         }
         self.primary.isHidden = primary == nil
         self.primary.isEnabled = canSubmit
+        self.primary.explain(shown)
         self.primary.hasDestructiveAction = destructive
         self.primary.keyEquivalent = destructive ? "" : "\r"
         cancel.keyEquivalent = destructive ? "\r" : ""
@@ -466,6 +468,8 @@ final class ConflictsSheet: DialogFrame {
         for button in [commandLine, abort] { button.controlSize = .large }
         super.init(core: core, body: [box, elsewhere], buttons: [commandLine, abort], width: DialogFrame.wide,
                    cancelTitle: "Close")
+        // The primary button continues: while that is withheld, its help says why.
+        primary.stands = GD_ACTION_operation_continue
     }
 
     override func submit() {

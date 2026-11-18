@@ -38,19 +38,19 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         worktree.stands = GD_ACTION_worktreeList_toggle
         worktree.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
         worktree.imagePosition = .imageLeading
-        worktree.toolTip = GD_TEXT_current_worktree
+        worktree.help = GD_TEXT_current_worktree
         branch = ActionButton("", identifier: "toolbar.branch") { core.send(gd_send_branchList_toggle) }
         branch.stands = GD_ACTION_branchList_toggle
         branch.image = NSImage(systemSymbolName: "arrow.triangle.branch", accessibilityDescription: nil)
         branch.imagePosition = .imageLeading
-        branch.toolTip = GD_TEXT_current_branch_help
+        branch.help = GD_TEXT_current_branch_help
         remote = RemoteControl(core: core)
         diffSettings = ActionButton("", identifier: "diff.settings") { core.send(gd_send_diffSettings_open) }
         diffSettings.stands = GD_ACTION_diffSettings_open
         diffSettings.image = NSImage(systemSymbolName: "slider.horizontal.3",
                                      accessibilityDescription: GD_TEXT_diff_display)
         diffSettings.imagePosition = .imageOnly
-        diffSettings.toolTip = GD_TEXT_diff_settings_help
+        diffSettings.help = GD_TEXT_diff_settings_help
         super.init()
         for button in [worktree, branch, diffSettings] { button.bezelStyle = .toolbar }
         repositoryRow = row([repository.button])
@@ -157,7 +157,7 @@ final class RepositoryButton {
         button.stands = GD_ACTION_repositoryList_toggle
         button.bezelStyle = .toolbar
         button.imagePosition = .noImage
-        button.toolTip = GD_TEXT_current_repository_help
+        button.help = GD_TEXT_current_repository_help
         button.setAccessibilityLabel(GD_TEXT_current_repository)
         caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize - 1)
         caption.setAccessibilityIdentifier("toolbar.repository.caption")
@@ -234,7 +234,7 @@ final class RemoteControl {
         menuButton.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         menuButton.imagePosition = .imageOnly
-        menuButton.toolTip = GD_TEXT_remote_menu_help
+        menuButton.help = GD_TEXT_remote_menu_help
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isHidden = true
@@ -273,8 +273,7 @@ final class RemoteControl {
         view.isHidden = remote == nil
         guard let remote else { return }
         button.title = text(remote.title)
-        button.toolTip = text(remote.help)
-        button.setAccessibilityHelp(button.toolTip)
+        button.help = text(remote.help)
         menuButton.isHidden = remote.hasMenu == 0
         let busy = remote.busy != 0
         button.image = busy ? nil : RemoteControl.symbol(remote.action)
@@ -302,8 +301,8 @@ final class ViewTabs {
         history = ActionButton(GD_TEXT_history, identifier: "tab.history") {}
         changes.stands = GD_ACTION_view_changes
         history.stands = GD_ACTION_view_history
-        changes.toolTip = GD_TEXT_changes_help
-        history.toolTip = GD_TEXT_history_help
+        changes.help = GD_TEXT_changes_help
+        history.help = GD_TEXT_history_help
         view = row([changes, history], spacing: 2)
         view.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
         let tabs: [(ActionButton, gd_view_id, Send)] = [

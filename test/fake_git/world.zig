@@ -822,8 +822,33 @@ pub const World = struct {
         // conflicted ones, and no file twice
         // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
         if (shown.modelOf(.ConflictsDialog)) |dialog| try checkResolvedRows(dialog, fresh, problems);
+        if (shown.top().view == .ConflictsDialog) try checkContinueAtEdit(shown, fresh, problems);
     }
 };
+
+/// Continuing is withheld for the changes at an `edit` stop, in the app core's words, while the
+/// repository, whose status is `status`, is a rebase stopped at an `edit` step with a change in the
+/// working tree and no file conflicted, and for that reason at no other time
+/// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+fn checkContinueAtEdit(shown: *const Rt.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
+    const at_edit = status.editing and status.changes.len != 0 and status.conflicts.len == 0;
+    const changes_at_edit = M.reasonOf(.canContinue, .changesAtEditStop);
+    const entry: ?Rt.Withheld = for (shown.withheld) |held| {
+        if (held.action == .@"operation.continue") break held;
+    } else null;
+    const held = entry orelse {
+        if (at_edit) try problems.add("a rebase stopped to edit has a change, and continuing is not withheld", .{});
+        return;
+    };
+    const for_changes = uim.typed.eql(held.reason, changes_at_edit);
+    if (for_changes != at_edit) return problems.add("continuing is withheld for {s}, and the repository {s}", .{
+        M.reason_names[M.reasonId(held.reason)],
+        if (at_edit) "stopped to edit with a change" else "has no change at an edit stop",
+    });
+    const words = gitdesk_app.texts.continueWithheld(problems.arena, .changesAtEditStop, 0);
+    if (for_changes and !eql(held.why, words))
+        try problems.add("continuing is withheld for the changes at an edit stop, and says {s}", .{held.why});
+}
 
 /// The rows of the conflicts dialog `dialog` are the repository's, whose status is `status`: a
 /// conflicted row for each conflicted file, and a resolved row for each file git holds the conflict

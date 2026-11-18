@@ -19,7 +19,10 @@ are not there.
   a commit. Commit or discard your changes, then continue."
 - **Continuing is offered once the working tree has no change.** GitDesk leaves nothing in the
   index between its calls, so a change at that stop is one git would refuse: the user commits
-  it or discards it first, and the action says so in its help while it is not offered.
+  it or discards it first. While it is not offered, the condition says why by a reason of its
+  own, changes at an `edit` stop, which the event lists continuing as withheld for and the app
+  core words, the help of the disabled control
+  ([ADR 0178](0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
 
 ## Considered options
 
@@ -38,9 +41,10 @@ are not there.
   `editing`.
 - `src/exec/status.zig` reports both; `src/exec/conflicts.zig` has continued and given up a
   `git am` with `git am` since it was found.
-- The machine's condition for continuing reads the changes while `editing` is set.
+- The machine's condition for continuing reads the changes while `editing` is set, and gives
+  the reason `changesAtEditStop` for them; no field of the conflicts dialog's model says it.
 - The fake git has a `git am` that stops and a rebase stopped to edit among the states a
   session starts in, and the tests against git, which make both, check the words.
-- The macOS shell needs no change: it draws the banner's text and offers what the event
-  offers.
+- The macOS shell draws the banner's text, offers what the event offers, and shows the words of
+  a withheld action as the help of its control (ADR 0178).
 - The two entries of TODO.md on a `git am` that stops and on continuing at an `edit` stop go.

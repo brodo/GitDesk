@@ -1060,6 +1060,23 @@ pub const App = struct {
         return texts.doing(op, call.effect);
     }
 
+    /// Why `action` is withheld for `reason` of `condition`, in the app's words: the `why` of its
+    /// entry in the event's `withheld`, the help of its disabled control
+    /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+    pub fn whyNot(
+        app: *const App,
+        a: Allocator,
+        comptime condition: M.Condition,
+        reason: M.ReasonOf(condition),
+        _: M.Action,
+    ) []const u8 {
+        return switch (condition) {
+            .canContinue => texts.continueWithheld(a, reason, @intCast(app.st().conflicts.len)),
+            // Asked only for a condition that names its reasons.
+            else => comptime unreachable,
+        };
+    }
+
     /// The view model of `view`, which words its times as of `now`, the time the model has.
     pub fn viewModel(
         app: *const App,

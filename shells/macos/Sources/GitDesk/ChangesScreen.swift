@@ -114,7 +114,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filter.controlSize = .regular
         filterOptions.bezelStyle = .glass
         filterOptions.imagePosition = .imageOnly
-        filterOptions.toolTip = GD_TEXT_filter_options_help
+        filterOptions.help = GD_TEXT_filter_options_help
         showOptions(on: false)
         hidesAll.alignment = .center
         hidesAll.textColor = .secondaryLabelColor

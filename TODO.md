@@ -248,9 +248,16 @@ below them.
   the output of those runs was not kept. Left open: a click the UI script posts while the sheet
   is still being shown, which `UIScript` checks only by the `attachedSheet` of its window. The
   script waits 1.5 s after the undo for now.
-- [ ] **The help of continuing.** It doesn't draw `ConflictsModel.continueHelp`, why continuing
-  a rebase stopped at an `edit` step is not offered, as the help of the disabled button
-  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+- [ ] **The help of a withheld action, beyond a button**
+  ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
+  An `ActionButton` that stands for an action, and a dialog's primary button whose `stands` is
+  set, show the event's `why` as their help while the action is withheld; the conflicts dialog's
+  continue button is the one so set. The other controls enabled from the event (the primary
+  button of `ConfirmSheet` and the other dialogs, the radios and boxes of a popover, the buttons
+  of the start and welcome screens) and a menu, which leaves out an item not offered, show no
+  reason: none of their conditions names one yet. `shells/macos/smoke.sh` reads the reason on
+  the continue button while a file is conflicted, not at an `edit` stop, which it doesn't make;
+  untried until the smoke test runs.
 - [ ] **The repository button.** It draws a book for every repository: GitDesk has no symbol of a
   repository's kind
   ([ADR 0164](docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
@@ -457,14 +464,6 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`KnownWorktrees`)
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
   The simulator takes such a condition as able to hold, and keeps no prefix by its values.
-- [ ] **An action that is not offered can't say why**
-  ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md),
-  not built). An event lists the actions
-  offered; a condition that doesn't hold has no words. Why continuing a rebase stopped at an
-  `edit` step is not offered is a field of the conflicts dialog's model,
-  `ConflictsModel.continueHelp`, which the app core words from the same state the condition
-  `canContinue` reads
-  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
 - [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
   declarations only, so the private files of the app core are checked by type through an
   import of their copy beside the test

@@ -334,8 +334,11 @@ How an executor works:
   that were, and `Git.Continue` fails. A `git am` is continued and given up with `git am`. The
   conflicts dialog offers to continue only while an operation other than `conflictsLeft` waits
   with no conflicted file, and, at an `edit` step of a rebase, once the working tree has no
-  change; its model says why in `continueHelp` while it doesn't. It offers to abort while the
-  status names an operation.
+  change. While it doesn't, the condition `canContinue` says why by a reason, `ContinueWithheld`:
+  nothing waits, the conflicts a command left, files still conflicted, or changes at an `edit`
+  stop; the event lists continuing as withheld for it, and the app core's `whyNot` words it
+  ([ADR 0178](adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
+  It offers to abort while the status names an operation.
 - **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
   the switch after it. A switch, to a branch or to a commit without one, brings the changes of
   the working tree along, and git refuses one it would overwrite. A renamed branch leaves its
@@ -777,7 +780,10 @@ messages. GitDesk's part of it:
   nothing of a call, and its status equals the repository's unless it is older than the first
   read since an effect last changed what a status holds, and then the core says its status is
   unread (ADR 0137); the conflicts dialog then has a row for each conflicted file and one for
-  each file resolved that the repository holds, in its order, none of them both (ADR 0173); the saved state names the current repository and the worktree open in it,
+  each file resolved that the repository holds, in its order, none of them both (ADR 0173), and
+  continuing is withheld for the changes at an `edit` stop, in the app core's words, exactly
+  while the repository is a rebase stopped at an `edit` step with a change and no conflicted
+  file (ADR 0178), beside the simulator's own check of `withheld`; the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none, one that is gone, or one whose last status read failed,
   which the core can't tell from one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
   refused. The model's time is the one the world gave last, and none before it gave one. A row
@@ -1034,7 +1040,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   ([ADR 0142](adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md)),
   and a notice, which the view model carries, the cause of a failure of the
   platform, which the error carries, and what a call in flight
-  is doing, which its entry in the event's `running` carries. A dialog of a kind that many
+  is doing, which its entry in the event's `running` carries, and why an action is withheld,
+  which its entry in the event's `withheld` carries, worded by the `whyNot` hook
+  ([ADR 0178](adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)). A dialog of a kind that many
   views share carries all its words in the model of that kind, so one piece of code draws them
   all ([ADR 0075](adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)), and reads
   the model of its entry by its type, `gd_model_as_<Type>`, naming none of the views
@@ -1178,7 +1186,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   `call.read()`
   ([ADR 0067](adr/0067-the-call-of-a-step-has-its-request-and-reads-as-the-call-of-the-other-hooks.md)).
 - **The hooks that only read take `*const App`**: `state`, `prepare`, `viewModel`, `validate`,
-  `doing`, `slice` and `subject`, and the functions they call, down to the request builders of
+  `doing`, `whyNot`, `slice` and `subject`, and the functions they call, down to the request builders of
   `app/requests.zig`, the view models of `app/view_models.zig` and the checks of
   `app/forms.zig`, and `App.dropped`, which the steps ask. The forms are read through
   `FormStore.get`. What is worth keeping is kept by a hook that changes the model, such as

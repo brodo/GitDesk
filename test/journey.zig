@@ -435,6 +435,13 @@ pub const Journey = struct {
         return std.mem.findScalar(M.Action, (try j.shown()).actions, action) != null;
     }
 
+    /// The entry of `action` among the actions the view shown withholds for a reason of their
+    /// condition, with the reason and its words; null while it is not withheld.
+    pub fn withheld(j: *const Journey, action: M.Action) !?Rt.Withheld {
+        for ((try j.shown()).withheld) |entry| if (entry.action == action) return entry;
+        return null;
+    }
+
     /// The live state, valid until the next message.
     pub fn state(j: *Journey) t.State {
         return j.rt.state().*;

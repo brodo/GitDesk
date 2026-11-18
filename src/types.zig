@@ -147,6 +147,21 @@ pub const Operation = enum {
     conflictsLeft,
 };
 
+/// Why continuing what waits is not offered: the reasons of the condition `canContinue`
+/// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+pub const ContinueWithheld = enum {
+    /// No operation waits.
+    nothingWaits,
+    /// The conflicted files are those a command left that is over: nothing waits to be continued.
+    conflictsLeft,
+    /// Files are still conflicted.
+    conflicted,
+    /// A rebase stopped at an `edit` step, and the working tree has a change, which git would
+    /// refuse to continue with
+    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+    changesAtEditStop,
+};
+
 /// How many commits a page of the history holds. A status carries the first
 /// page, and `Op.LoadHistory` asks for the next ones.
 pub const page_size = 50;
@@ -1765,10 +1780,6 @@ pub const ConflictsModel = struct {
     /// The button that continues: "Continue Merge"; null where nothing waits
     /// to be continued.
     continueButton: ?[]const u8 = null,
-    /// Why continuing is not offered, as the help of the button that continues: "Commit or
-    /// discard your changes to continue the rebase" while a rebase stopped at an `edit` step and
-    /// the working tree has a change; null otherwise.
-    continueHelp: ?[]const u8 = null,
 };
 
 pub const DiscardParams = struct {

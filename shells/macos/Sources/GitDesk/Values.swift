@@ -99,6 +99,13 @@ final class Shown {
         if let enabling { return enabling.can(action) }
         return list(c.actions, c.actions_len).contains(action)
     }
+
+    /// Why `action` is withheld, in the app's words, or nil while it is not withheld for a reason:
+    /// the `why` of its entry in the event's `withheld`, the help of its disabled control.
+    func why(_ action: gd_action_id) -> String? {
+        if let enabling { return enabling.why(action) }
+        return list(c.withheld, c.withheld_len).first { $0.action_id == action }.map { text($0.why) }
+    }
 }
 
 /// The phase and the percent of a call's latest progress, if it reported a `gd_Progress`.

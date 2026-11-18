@@ -147,6 +147,9 @@ further along than the shell.
   that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
   once the working tree has no change
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+  While continuing is not offered, its button's help says why, by a reason of its condition
+  that the app core words
+  ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
   A failure whose cause lasts is an error of its own, which they find by what is there and
   the app core words with what ends it: git that can't be started, a repository whose folder
   is gone or holds none, another git's lock of the index, and a remote that can't be reached or

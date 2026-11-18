@@ -8,10 +8,31 @@ final class ActionButton: NSButton {
     var run: () -> Void = {}
     /// The action the button sends, which an event enables.
     var stands: gd_action_id?
+    /// The button's own help, its tooltip while the event doesn't withhold its action.
+    var help: String? {
+        didSet { showHelp() }
+    }
+    /// Why the event withholds the action the button stands for, its help meanwhile.
+    private var withheld: String?
 
-    /// Enables the button if `shown` offers the action it stands for.
+    /// Enables the button if `shown` offers the action it stands for, and explains it.
     func enable(_ shown: Shown) {
         isEnabled = stands.map(shown.can) ?? true
+        explain(shown)
+    }
+
+    /// Shows why `shown` withholds the action the button stands for as its help, in the app core's
+    /// words, and its own help while the action is not withheld.
+    func explain(_ shown: Shown) {
+        withheld = stands.flatMap(shown.why)
+        showHelp()
+    }
+
+    private func showHelp() {
+        let shows = withheld ?? help
+        guard toolTip != shows else { return }
+        toolTip = shows
+        setAccessibilityHelp(shows)
     }
 
     convenience init(_ title: String, identifier: String, run: @escaping () -> Void) {

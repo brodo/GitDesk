@@ -98,7 +98,7 @@ pub const machine: uim.Machine = .{
             .state(.@"repo.conflictedFiles"),
             .state(.@"repo.editing"),
             .state(.@"repo.hasChanges"),
-        } },
+        }, .why = t.ContinueWithheld },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
         .{ .name = .noRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
@@ -2118,9 +2118,19 @@ pub const conditions = struct {
     /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted; a rebase
     /// stopped at an `edit` step, once the working tree has no change
     /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
-    pub fn canContinue(operation: ?t.Operation, conflictedFiles: u32, editing: bool, changes: bool) bool {
-        const waiting = operation orelse return false;
-        return waiting != .conflictsLeft and conflictedFiles == 0 and !(editing and changes);
+    /// Each way it fails is a reason, which the app core words
+    /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+    pub fn canContinue(
+        operation: ?t.Operation,
+        conflictedFiles: u32,
+        editing: bool,
+        changes: bool,
+    ) uim.Holds(t.ContinueWithheld) {
+        const waiting = operation orelse return .{ .no = .nothingWaits };
+        if (waiting == .conflictsLeft) return .{ .no = .conflictsLeft };
+        if (conflictedFiles != 0) return .{ .no = .conflicted };
+        if (editing and changes) return .{ .no = .changesAtEditStop };
+        return .yes;
     }
 
     pub fn welcomePending(welcomeCompleted: bool) bool {

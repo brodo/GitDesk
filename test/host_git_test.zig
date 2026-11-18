@@ -28,6 +28,8 @@ const Seen = struct {
     view_model: M.ViewModel,
     form: ?Rt.Form,
     actions: []const M.Action,
+    /// The actions withheld for a reason of their condition, with their words.
+    withheld: []const Rt.Withheld,
     /// The status the app core holds, and the repository it is of.
     status: t.Status,
     current: ?[]const u8,
@@ -41,6 +43,12 @@ const Seen = struct {
 
     fn can(seen: *const Seen, action: M.Action) bool {
         return std.mem.findScalar(M.Action, seen.actions, action) != null;
+    }
+
+    /// The entry of `action` among those withheld, null while it is not withheld.
+    fn withheldOf(seen: *const Seen, action: M.Action) ?Rt.Withheld {
+        for (seen.withheld) |entry| if (entry.action == action) return entry;
+        return null;
     }
 };
 
@@ -81,6 +89,7 @@ const Recorder = struct {
                     .view_model = uim.typed.clone(a, shown.top().view_model),
                     .form = uim.typed.clone(a, shown.form),
                     .actions = a.dupe(M.Action, shown.actions) catch @panic("out of memory"),
+                    .withheld = uim.typed.clone(a, shown.withheld),
                     .status = uim.typed.clone(a, r.app.st()),
                     .current = uim.typed.clone(a, r.app.current.get()),
                     .failure = uim.typed.clone(a, r.app.notice.get()),
@@ -727,8 +736,8 @@ test "a git am that stops in a terminal is named applying patches, and is contin
     try expectEqualStrings("Use the modified file from the patch", model.conflicts.?[0].useTheirs.?);
     try expectEqualStrings("Abort Applying Patches", model.abortButton);
     try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
-    try expectEqual(null, model.continueHelp);
     try expect(!dialog.can(.@"operation.continue"));
+    try expectEqual(M.reasonOf(.canContinue, .conflicted), dialog.withheldOf(.@"operation.continue").?.reason);
 
     const asked = try c.send(.@"operation.abort", {});
     const confirmation = asked.view_model.ConfirmAbortOperationDialog.confirmation;
@@ -771,18 +780,19 @@ test "a rebase stopped to edit in a terminal says what it waits for, and is cont
         added.view_model.ChangesView.banner.?.text,
     );
 
-    // With a change, continuing is not offered, and its help says why.
+    // With a change, continuing is withheld, and the event says why.
     const dialog = try c.send(.@"conflicts.view", {});
     try expect(!dialog.can(.@"operation.continue"));
-    const model = dialog.view_model.ConflictsDialog;
-    try expectEqualStrings("Continue Rebase", model.continueButton.?);
-    try expectEqualStrings("Commit or discard your changes to continue the rebase", model.continueHelp.?);
+    try expectEqualStrings("Continue Rebase", dialog.view_model.ConflictsDialog.continueButton.?);
+    const held = dialog.withheldOf(.@"operation.continue").?;
+    try expectEqual(M.reasonOf(.canContinue, .changesAtEditStop), held.reason);
+    try expectEqualStrings("Commit or discard your changes to continue the rebase", held.why);
 
     // Discarded, it is offered, and continued, the rebase is done.
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
     const clean = try c.refresh(repo);
     try expect(clean.can(.@"operation.continue"));
-    try expectEqual(null, clean.view_model.ConflictsDialog.continueHelp);
+    try expectEqual(null, clean.withheldOf(.@"operation.continue"));
     const continued = try c.send(.@"operation.continue", {});
     try expectEqual(null, continued.failed);
     try expectEqual(null, continued.status.operation);

@@ -718,9 +718,12 @@ the model section 7.4 names.
     (`conflictsLeft`), there is nothing to continue: resolving the last file ends them, with no
     row of a file resolved, and *Abort* gives them up while any is left
     ([ADR 0071](../adr/0071-the-status-names-why-files-are-conflicted.md)). A rebase stopped at
-    an `edit` step is continued only once the working tree has no change; until then the
-    button's help says "Commit or discard your changes to continue the rebase"
-    ([ADR 0168](../adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md))
+    an `edit` step is continued only once the working tree has no change
+    ([ADR 0168](../adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+    While continuing is not offered, the button's help is the reason the event withholds it
+    for, in the app core's words: "Commit or discard your changes to continue the rebase",
+    "Resolve 2 conflicted files first", "Nothing waits to be continued"
+    ([ADR 0178](../adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md))
   - Each row says what each side did to the file, "Modified on main, deleted on the merged
     branch", and words the choice of a side by it: "Use the modified file from {side}", "Use the
     added file from {side}", "Delete the file, as {side} did". A side is named by the operation:
@@ -731,8 +734,7 @@ the model section 7.4 names.
     ([ADR 0167](../adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md))
   - Model: `ConflictsModel`, the operation and the conflicted files, and the words that name
     them: `title`, `summary` ("1 conflicted file"), `abortButton`, `continueButton`, which is
-    null where nothing waits to be continued, and `continueHelp`, why continuing is not offered
-    at an `edit` step. A row (`ConflictedFile`) has `conflict`, what each side did, and
+    null where nothing waits to be continued. A row (`ConflictedFile`) has `conflict`, what each side did, and
     `useOurs` and `useTheirs`, the words of its choices; `useTheirs` is null where both sides
     deleted the file and `useOurs` is the one choice. `resolved` are the rows of the files
     resolved (`ResolvedFile`), each with its path, folder and name and `resolution`, "Resolved".

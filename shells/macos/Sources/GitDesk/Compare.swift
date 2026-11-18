@@ -42,7 +42,7 @@ final class CompareBar: NSObject, NSComboBoxDelegate {
         clear = ActionButton("", identifier: "compare.clear") { core.send(gd_send_compare_clear) }
         clear.stands = GD_ACTION_compare_clear
         clear.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: GD_TEXT_end_comparison)
-        clear.toolTip = GD_TEXT_end_comparison
+        clear.help = GD_TEXT_end_comparison
         clear.imagePosition = .imageOnly
         clear.isBordered = false
         clear.contentTintColor = .secondaryLabelColor

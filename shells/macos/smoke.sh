@@ -757,6 +757,8 @@ wait conflict:numbers.txt
 expect conflict.sides:numbers.txt Modified on main and on the merged branch
 expect conflict.ours:numbers.txt Use the modified file from main
 expect conflict.theirs:numbers.txt Use the modified file from the merged branch
+# Continuing is withheld while the file is conflicted, and its button's help says why.
+help dialog.submit Resolve 1 conflicted file first
 wait conflict.openDefault:numbers.txt
 wait conflict.reveal:numbers.txt
 snapshot $tmp/11-conflicts

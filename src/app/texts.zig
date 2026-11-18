@@ -65,9 +65,18 @@ pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32, editing: boo
 pub const edit_stop = "The rebase stopped so that you can change a commit. " ++
     "Commit or discard your changes, then continue.";
 
-/// The help of continuing while a rebase stopped at an `edit` step waits for the changes of the
-/// working tree to be committed or discarded.
-pub const continue_after_edit = "Commit or discard your changes to continue the rebase";
+/// Why continuing is not offered, for `reason`, with the number of files still `conflicted`
+/// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+pub fn continueWithheld(a: Allocator, reason: t.ContinueWithheld, conflicted: u32) []const u8 {
+    return switch (reason) {
+        .nothingWaits => "Nothing waits to be continued",
+        .conflictsLeft => "Nothing waits to be continued: resolving the last conflicted file ends this",
+        .conflicted => must(a.print("Resolve {d} conflicted {s} first", .{
+            conflicted, plural(conflicted, "file", "files"),
+        })),
+        .changesAtEditStop => "Commit or discard your changes to continue the rebase",
+    };
+}
 
 /// A commit as a dialog names it: the first characters of its sha, and its
 /// summary where it is known.
@@ -493,16 +502,13 @@ pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []
 const SideName = struct { where: []const u8, name: []const u8 };
 
 /// The model of the conflicts dialog of `operation` on `branch`, with the
-/// files still `conflicted` and those `resolved`, and its words. `changes_at_edit`: a rebase
-/// stopped at an `edit` step and the working tree has a change, so continuing
-/// is not offered.
+/// files still `conflicted` and those `resolved`, and its words.
 pub fn conflictsDialog(
     a: Allocator,
     operation: ?t.Operation,
     branch: []const u8,
     conflicted: []const t.Conflict,
     resolved: []const []const u8,
-    changes_at_edit: bool,
 ) t.ConflictsModel {
     const left = conflicted.len;
     const current: SideName = .{ .where = "on", .name = branch };
@@ -586,7 +592,6 @@ pub fn conflictsDialog(
         .summary = summary,
         .abortButton = words[3],
         .continueButton = words[4],
-        .continueHelp = if (changes_at_edit) continue_after_edit else null,
     };
 }
 
@@ -1323,5 +1328,23 @@ test "a banner names what waits and counts the conflicted files" {
     try expectEqualStrings(
         "The rebase stopped so that you can change a commit. Commit or discard your changes, then continue.",
         banner(a, .rebase, 0, true),
+    );
+}
+
+test "why continuing is not offered is worded for each reason, with the files still conflicted" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    try expectEqualStrings("Nothing waits to be continued", continueWithheld(a, .nothingWaits, 0));
+    try expectEqualStrings(
+        "Nothing waits to be continued: resolving the last conflicted file ends this",
+        continueWithheld(a, .conflictsLeft, 1),
+    );
+    try expectEqualStrings("Resolve 1 conflicted file first", continueWithheld(a, .conflicted, 1));
+    try expectEqualStrings("Resolve 3 conflicted files first", continueWithheld(a, .conflicted, 3));
+    try expectEqualStrings(
+        "Commit or discard your changes to continue the rebase",
+        continueWithheld(a, .changesAtEditStop, 0),
     );
 }
