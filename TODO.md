@@ -358,9 +358,11 @@ below them.
     menu's items (copying, expanding the whole file), and the rows of a diff can't be selected
   - `help.open`: its request names a `HelpTopic` and no place (ADR 0040), and no place of
     GitDesk's help is decided: no page, no URL, no folder of the logs; nor has a topic a text for
-    an item of the Help menu. The shell fails the request as `Shell.Unsupported`. Decided, not
-    built: the settings say where the help is, and the core turns a topic into a place
-    ([ADR 0176](docs/adr/0176-the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md))
+    an item of the Help menu. The shell fails the request as `Shell.Unsupported`. There is no
+    help to open: no guide is written, no page lists the shortcuts, and the repository has no
+    place to report an issue to. A proposal for where pages would be is in
+    [docs/adr/proposed](docs/adr/proposed/the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md);
+    the shortcuts could be a view the core fills from the machine's actions
   - `reorder.drag`: the model of `ReorderMode` is a `ViewModel` and holds no commits to drag
 - [ ] **What the macOS shell can't do, so the core doesn't offer it.** The shell names no case
   of `can`
