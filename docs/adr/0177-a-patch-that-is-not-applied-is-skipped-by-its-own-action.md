@@ -16,14 +16,18 @@ patch is dropped, and nothing told the user that continuing meant that.
   there, not by git's words
   ([ADR 0165](0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
 - **It covers both ways there,** a patch that didn't apply and one whose conflicts were all
-  resolved to the branch's side. Git keeps nothing in `rebase-apply` that tells them apart:
-  `git help am` names no file of it, and `git am --continue` refuses both alike. Git's
-  resolve-undo can't tell them either: it outlives a continue, so the
-  conflicts of an earlier patch are still listed at the next one
+  resolved to the branch's side. Nothing tells them apart reliably. At a single patch's
+  stop `rebase-apply/patch-merge-index` and `threeway` differ, but git leaves
+  `patch-merge-index` from an earlier patch of the series and sets `threeway` for a patch that
+  could not fall back to a merge; `git am --continue` refuses both alike. Git's resolve-undo
+  can't tell them either: it outlives a continue, so the conflicts of an earlier patch are
+  still listed at the next one
   ([ADR 0173](0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
   In both, none of the patch's changes is in the index, and that is what the words say.
 - **The status names the patch:** `Status.patch`, the subject of the patch a `git am` stopped
-  at, the first line of `rebase-apply/final-commit`; null where it can't be read.
+  at, the first line of `rebase-apply/final-commit`; null where it can't be read. It is the
+  subject git would commit with: `git am` strips a prefix in brackets, so it can differ from
+  the subject of the commit the patch was made from.
 - **The banner says what is the case and what to do:** "The patch “Change a on topic” is not
   applied: skip it, or abort applying patches", and without a subject "The current patch is
   not applied: skip it, or abort applying patches".
@@ -37,6 +41,11 @@ patch is dropped, and nothing told the user that continuing meant that.
   `git am` is over. Its button is "Skip Patch", `ConflictsModel.skipButton`, null otherwise.
   The executor asks first whether the patch is still not applied, and fails if it is applied
   now, as `Git.Continue` asks before it runs.
+- **A skip keeps what is not in the index.** `git am --skip` sets the index and the files it
+  holds back to the last commit: an untracked file and an edit that was not added stay, an
+  added change is dropped and an added new file is deleted. The executor's question, whether
+  the index holds what the last commit has, is asked right before the skip, so a skip runs
+  only where the index has nothing to lose.
 - **Continuing is not offered while the patch is not applied:** `canContinue` doesn't hold
   then, and `ConflictsModel.continueButton` is null. `Git.Continue` skips no
   `git am`: where it finds the patch not applied, it fails and runs nothing.
@@ -84,9 +93,7 @@ patch is dropped, and nothing told the user that continuing meant that.
 - A rebase that applies patches, `rebase-apply` without `applying`, keeps ADR 0092: whether it
   can stop at a patch that doesn't apply, as a `git am` without `--3way` does, is an entry of
   TODO.md.
-
-Unproven, and spiked first against git: that nothing in `rebase-apply` tells a patch that
-didn't apply from one whose conflicts were resolved to ours, which is read from git's source,
-not its documentation; that `rebase-apply/final-commit` holds the message of the patch that
-stopped before it is applied; and that `git am --skip` keeps a change of the working tree that
-the user made after the stop.
+- `test/patch_not_applied_test.zig` holds git to what this relies on, as git 2.54 does it:
+  what each way of stopping leaves in `rebase-apply`, the index and the resolve-undo, what
+  `final-commit` holds, and what continuing, skipping and giving up do to changes made after
+  the stop.
