@@ -398,7 +398,8 @@ below them.
   a shell quits through the core
   ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
   What a probe against real git found, which the ADR has to be brought in line with before it
-  is built:
+  is built; a proposal that takes its place is in
+  [docs/adr/proposed](docs/adr/proposed/a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md):
   - destroying the core kills the git it runs and waits for none: a clone, fetch, push or pull
     at the quit message, since the host cancels every job then, and any other command at
     `destroy`. A rebase killed in a hook stays in progress with picks left, a pull killed in its
