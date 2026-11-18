@@ -1108,8 +1108,11 @@ none crosses as JSON text.
   - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
     `CloneRequest` and `AddWorktreeRequest`. `CreateRepositoryRequest` holds the texts of the
     `.gitignore` and the license picked, from templates compiled into the core, the license
-    with the year of the form and the author of git's identity
-    ([ADR 0120](adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md)).
+    with the year of the form and the author of git's identity where its text has a line of
+    copyright
+    ([ADR 0120](adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md)),
+    and Apache-2.0, GPL-3.0 and MPL-2.0 as their official texts, the files of `src/app/licenses/`
+    ([ADR 0163](adr/0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md)).
   - What a request can't hold makes no request: a squash without a commit to squash into, or a
     file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
     What git can't do here fails before any step with `Git.Failed`: undoing the first commit. A

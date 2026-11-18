@@ -31,10 +31,12 @@ below them.
     The box of a confirmation is one value of the core, read when its call starts: no path
     opens another confirmation while a confirmed call waits, since such a call blocks and a
     force push needs the remote idle
-  - `CreateRepositoryDialog` offers three licenses (MIT, ISC, BSD 2-Clause) and five
-    `.gitignore` templates, compiled into the core
-    ([ADR 0120](docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md)):
-    Apache-2.0, GPL-3.0 and MPL-2.0 are to be added, about 60 KB of text
+  - `CreateRepositoryDialog` offers six licenses (MIT, ISC, BSD 2-Clause, Apache-2.0, GPL-3.0,
+    MPL-2.0) and five `.gitignore` templates, compiled into the core
+    ([ADR 0120](docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md),
+    [ADR 0163](docs/adr/0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md)): its
+    model doesn't say whether the license picked names a year, so a shell shows the year's field
+    for Apache-2.0, GPL-3.0 and MPL-2.0 too, where the form needs none
   - the local git config that `RepositorySettingsDialog` writes is shared by the linked
     worktrees of the repository
   - `ConflictsDialog` has no count of conflicts per file, and the side of a merge that isn't

@@ -3,8 +3,10 @@
 //! (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md). Nothing
 //! is fetched: the core is pure, and GitDesk needs no network but git's.
 //!
-//! A license names the year the form holds and the author of git's identity; the core reads no
-//! clock.
+//! A license is its official text. MIT, ISC and BSD 2-Clause name the year the form holds and the
+//! author of git's identity in their line of copyright; the core reads no clock. Apache-2.0,
+//! GPL-3.0 and MPL-2.0 have no such line and name no one: their texts are the files of
+//! `licenses/`, compiled in byte for byte.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -67,15 +69,26 @@ pub fn gitIgnore(template: t.GitIgnore) ?[]const u8 {
     };
 }
 
-/// What `LICENSE` holds for `license`, naming `year` and `holder`; null for none.
+/// What `LICENSE` holds for `license`, naming `year` and `holder` where its text has a line of
+/// copyright (`License.namesHolder`); null for none.
 pub fn license(a: Allocator, which: t.License, year: []const u8, holder: []const u8) ?[]const u8 {
     return switch (which) {
         .none => null,
         .mit => must(a.print(mit, .{ year, holder })),
         .isc => must(a.print(isc, .{ year, holder })),
         .bsd2Clause => must(a.print(bsd2, .{ year, holder })),
+        .apache2 => apache2,
+        .gpl3 => gpl3,
+        .mpl2 => mpl2,
     };
 }
+
+/// https://www.apache.org/licenses/LICENSE-2.0.txt
+const apache2 = @embedFile("licenses/apache-2.0.txt");
+/// https://www.gnu.org/licenses/gpl-3.0.txt
+const gpl3 = @embedFile("licenses/gpl-3.0.txt");
+/// https://www.mozilla.org/media/MPL/2.0/index.txt
+const mpl2 = @embedFile("licenses/mpl-2.0.txt");
 
 const mit =
     \\MIT License
@@ -158,4 +171,31 @@ test "a license names its year and its holder, and none is no file" {
     try std.testing.expectEqual(null, license(a, .none, "2026", "Ada"));
     try std.testing.expectEqual(null, gitIgnore(.none));
     try std.testing.expect(std.mem.endsWith(u8, gitIgnore(.zig).?, "zig-out/\n"));
+}
+
+test "each license is its official text, and a long one names no one" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // A line only the real text has, of each.
+    const lines = [_]struct { t.License, []const u8 }{
+        .{ .mit, "Permission is hereby granted, free of charge, to any person obtaining a copy\n" },
+        .{ .isc, "Permission to use, copy, modify, and/or distribute this software for any\n" },
+        .{ .bsd2Clause, "1. Redistributions of source code must retain the above copyright notice, this\n" },
+        .{ .apache2, "\n   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n" },
+        .{ .gpl3, "GNU GENERAL PUBLIC LICENSE\n                       Version 3, 29 June 2007\n" },
+        .{ .mpl2, "Mozilla Public License Version 2.0\n==================================\n" },
+    };
+    for (lines) |line| {
+        const which, const official = line;
+        const text = license(a, which, "2026", "Ada Lovelace").?;
+        try std.testing.expect(std.mem.find(u8, text, official) != null);
+        try std.testing.expectEqual(which.namesHolder(), std.mem.find(u8, text, "Ada Lovelace") != null);
+        try std.testing.expect(std.mem.endsWith(u8, text, "\n"));
+    }
+    // The long ones whole, as they were fetched.
+    try std.testing.expectEqual(11358, license(a, .apache2, "", "").?.len);
+    try std.testing.expectEqual(35149, license(a, .gpl3, "", "").?.len);
+    try std.testing.expectEqual(16726, license(a, .mpl2, "", "").?.len);
+    try std.testing.expect(std.mem.endsWith(u8, gpl3, "<https://www.gnu.org/licenses/why-not-lgpl.html>.\n"));
 }

@@ -270,6 +270,31 @@ test "a new repository starts with the .gitignore and the license picked, in its
     try expectEqualStrings("Initial commit", (try j.step(.@"Op.CreateRepository", .@"Git.Commit")).summary);
 }
 
+test "a license without a line of copyright asks for no year, and is written as its official text" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    j.send(.@"repository.create.open", {});
+    // Six licenses, each offered by its name.
+    const offered = [_][]const u8{
+        "None",                       "MIT License",        "ISC License",
+        "BSD 2-Clause License",       "Apache License 2.0", "GNU General Public License v3.0",
+        "Mozilla Public License 2.0",
+    };
+    for (std.enums.values(t.License), offered) |which, name| try expectEqualStrings(name, which.text());
+    for ([_]t.License{ .apache2, .gpl3, .mpl2 }) |which| {
+        j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r", .license = which } });
+        const form = try j.form(.CreateRepositoryDialog);
+        try expectEqual(null, form.errors.license);
+        try expect(try j.can(.@"dialog.submit"));
+    }
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });
+    const license = try j.step(.@"Op.CreateRepository", .@"File.Write");
+    try expectEqualStrings("LICENSE", license.path);
+    try expect(std.mem.startsWith(u8, license.text, "Mozilla Public License Version 2.0\n"));
+    try expect(std.mem.find(u8, license.text, "Ada") == null); // it names no one
+}
+
 test "a repository can't be created where GitDesk already has one" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -473,13 +473,17 @@ pub const GitIgnore = enum {
     }
 };
 
-/// A license a new repository can start with, as `LICENSE`: a text the core holds, which names
-/// the year of the form and the author of git's config.
+/// A license a new repository can start with, as `LICENSE`: a text the core holds, the official
+/// one. MIT, ISC and BSD 2-Clause name the year of the form and the author of git's config;
+/// Apache-2.0, GPL-3.0 and MPL-2.0 name no one.
 pub const License = enum {
     none,
     mit,
     isc,
     bsd2Clause,
+    apache2,
+    gpl3,
+    mpl2,
 
     /// The license as the popup offers it.
     pub fn text(license: License) []const u8 {
@@ -488,6 +492,17 @@ pub const License = enum {
             .mit => "MIT License",
             .isc => "ISC License",
             .bsd2Clause => "BSD 2-Clause License",
+            .apache2 => "Apache License 2.0",
+            .gpl3 => "GNU General Public License v3.0",
+            .mpl2 => "Mozilla Public License 2.0",
+        };
+    }
+
+    /// Its text has a line of copyright, with the year and the holder in it.
+    pub fn namesHolder(license: License) bool {
+        return switch (license) {
+            .mit, .isc, .bsd2Clause => true,
+            .none, .apache2, .gpl3, .mpl2 => false,
         };
     }
 };

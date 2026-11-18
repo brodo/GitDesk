@@ -581,11 +581,13 @@ the model section 7.4 names.
     repository with a README, Git Ignore (popup of `GitIgnore`), License (popup of `License`),
     Year of the License, preview line "The repository will be created at {path}"
   - Primary: Create Repository
-  - The templates are the core's: a few `.gitignore` files and short licenses, each case worded
-    by its `text`. A license names the year of the form, which the core can't read off a clock
-    ("Enter the year the license names" while a license is picked without one), and the author
-    of git's identity. The first commit takes the README, `.gitignore` and `LICENSE` written
-    ([ADR 0120](../adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md))
+  - The templates are the core's: a few `.gitignore` files and six licenses, each case worded
+    by its `text`. MIT, ISC and BSD 2-Clause name the year of the form, which the core can't read
+    off a clock ("Enter the year the license names" while one is picked without one), and the
+    author of git's identity; Apache-2.0, GPL-3.0 and MPL-2.0 are their official texts and name
+    no one. The first commit takes the README, `.gitignore` and `LICENSE` written
+    ([ADR 0120](../adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md),
+    [ADR 0163](../adr/0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md))
 - `AddLocalRepositoryDialog`
   - Title: Add Local Repository
   - Fields / widgets: Local Path + *Choose…*, plus an inline warning when the folder is not a repo

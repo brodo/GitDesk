@@ -121,8 +121,10 @@ fn check(
         .CreateRepositoryDialog => {
             errors.name = required(v.name);
             errors.path = required(v.path);
-            // A license names its year, which the core can't read off a clock (ADR 0120).
-            if ((v.license orelse .none) != .none) {
+            // A license with a line of copyright names its year, which the core can't read off a
+            // clock (ADR 0120).
+            const license: t.License = v.license orelse .none;
+            if (license.namesHolder()) {
                 if (blank(v.year)) {
                     errors.license = "Enter the year the license names";
                 } else if (!isYear(trimmed(v.year))) errors.year = "Not a year";

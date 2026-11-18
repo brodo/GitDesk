@@ -6,8 +6,10 @@ git ([ADR 0041](0041-gitdesk-is-a-client-for-plain-git.md)) and its core is pure
 fetched, and the core reads no clock, while a license names its year.
 
 - **The templates are compiled into the core** (`src/app/templates.zig`): a few `.gitignore`
-  files of common platforms and languages (`GitIgnore`: macOS, Node, Python, Rust, Zig) and a
-  few short licenses (`License`: MIT, ISC, BSD 2-Clause), each with `none`. Each case words
+  files of common platforms and languages (`GitIgnore`: macOS, Node, Python, Rust, Zig) and
+  licenses (`License`: MIT, ISC, BSD 2-Clause, and Apache-2.0, GPL-3.0 and MPL-2.0 as their
+  official texts, [ADR 0163](0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md)),
+  each with `none`. Each case words
   itself for its popup (`GitIgnore.text`, `License.text`), and the form's fields
   `gitIgnore` and `license` hold the case picked.
 - **The request holds the texts.** `prepare` makes `.gitignore` from its template and
@@ -15,11 +17,12 @@ fetched, and the core reads no clock, while a license names its year.
   after the README, add the files written and make the first commit of them.
 - **The year is a field of the form.** The core has no clock, and a year passed in
   `gd_settings` would reach the executors, not the app core that writes the text. While a
-  license is picked, the form is not valid without a year of four digits; the error stands on
+  license whose text names its year is picked, the form is not valid without a year of four
+  digits; the error stands on
   the license field ("Enter the year the license names"), which holds something, so it shows
   at once ([ADR 0101](0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md)).
 - **The license names the author of git's identity,** which the core read at the start, else
-  the repository's name.
+  the repository's name, where its text has a line of copyright.
 
 ## Considered options
 
@@ -38,5 +41,5 @@ fetched, and the core reads no clock, while a license names its year.
 - `CreateRepositoryFields` has `gitIgnore`, `license` and `year`; `CreateRepositoryRequest`
   the texts `gitIgnore` and `license`.
 - More templates or licenses are cases of the enums and texts in `templates.zig`.
-- The texts of MIT, ISC and BSD 2-Clause are in the core; adding more licenses needs a decision
-  about their size and their notice.
+- The texts of the licenses are in the core; ADR 0163 decides the size and the notice of the
+  long ones.
