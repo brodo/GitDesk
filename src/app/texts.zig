@@ -40,14 +40,17 @@ pub fn ignoreExtension(a: Allocator, extension: []const u8) []const u8 {
 }
 
 /// What the banner of `operation` says: what is left to do, with the
-/// number of `conflicts`, and what waits for it.
-pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32) []const u8 {
+/// number of `conflicts`, and what waits for it. A rebase stopped at an
+/// `edit` step, `editing`, waits for the commit to be changed.
+pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32, editing: bool) []const u8 {
     const files = if (conflicts == 1) "file" else "files";
+    if (editing and conflicts == 0) return edit_stop;
     const waits = switch (operation) {
         .merge => "the merge",
         .rebase => "the rebase",
         .cherryPick => "the cherry-pick",
         .revert => "the revert",
+        .am => "applying patches",
         .conflictsLeft => {
             if (conflicts == 0) return "No conflicted files are left";
             return must(a.print("{d} conflicted {s} left", .{ conflicts, files }));
@@ -56,6 +59,15 @@ pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32) []const u8 {
     if (conflicts == 0) return must(a.print("All conflicts are resolved: continue {s}", .{waits}));
     return must(a.print("Resolve {d} conflicted {s} to continue {s}", .{ conflicts, files, waits }));
 }
+
+/// The banner of a rebase stopped at an `edit` step
+/// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+pub const edit_stop = "The rebase stopped so that you can change a commit. " ++
+    "Commit or discard your changes, then continue.";
+
+/// The help of continuing while a rebase stopped at an `edit` step waits for the changes of the
+/// working tree to be committed or discarded.
+pub const continue_after_edit = "Commit or discard your changes to continue the rebase";
 
 /// A commit as a dialog names it: the first characters of its sha, and its
 /// summary where it is known.
@@ -346,6 +358,13 @@ fn abort(operation: ?t.Operation) t.Confirmation {
             .primary = "Abort revert",
             .destructive = true,
         },
+        .am => .{
+            .title = "Abort applying patches",
+            .message = "Aborting puts the branch and its files back as they were before the patches were " ++
+                "applied. What you resolved is lost.",
+            .primary = "Abort applying patches",
+            .destructive = true,
+        },
         .conflictsLeft => .{
             .title = "Abort",
             .message = "Aborting puts the conflicted files back as the last commit has them. " ++
@@ -469,12 +488,15 @@ pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []
 }
 
 /// The model of the conflicts dialog of `operation` on `branch`, with the
-/// files still `conflicted`, and its words.
+/// files still `conflicted`, and its words. `changes_at_edit`: a rebase
+/// stopped at an `edit` step and the working tree has a change, so continuing
+/// is not offered.
 pub fn conflictsDialog(
     a: Allocator,
     operation: ?t.Operation,
     branch: []const u8,
     conflicted: []const []const u8,
+    changes_at_edit: bool,
 ) t.ConflictsModel {
     const left = conflicted.len;
     const ours = must(a.print("Use the modified file from {s}", .{branch}));
@@ -513,6 +535,14 @@ pub fn conflictsDialog(
                 "Abort Revert",
                 "Continue Revert",
             },
+            // A patch is applied to the current branch, as a picked commit is.
+            .am => .{
+                "Resolve conflicts before Applying Patches",
+                ours,
+                "Use the modified file from the patch",
+                "Abort Applying Patches",
+                "Continue Applying Patches",
+            },
             .conflictsLeft => .{ "Resolve conflicts", ours, "Use the incoming modified file", "Abort", null },
         };
     const rows = must(a.alloc(t.ConflictedFile, conflicted.len));
@@ -529,6 +559,7 @@ pub fn conflictsDialog(
         .useTheirs = words[2],
         .abortButton = words[3],
         .continueButton = words[4],
+        .continueHelp = if (changes_at_edit) continue_after_edit else null,
     };
 }
 
@@ -1167,8 +1198,14 @@ test "a banner names what waits and counts the conflicted files" {
     defer arena.deinit();
     const a = arena.allocator();
     const expectEqualStrings = std.testing.expectEqualStrings;
-    try expectEqualStrings("Resolve 2 conflicted files to continue the merge", banner(a, .merge, 2));
-    try expectEqualStrings("Resolve 1 conflicted file to continue the cherry-pick", banner(a, .cherryPick, 1));
-    try expectEqualStrings("All conflicts are resolved: continue the rebase", banner(a, .rebase, 0));
-    try expectEqualStrings("1 conflicted file left", banner(a, .conflictsLeft, 1));
+    try expectEqualStrings("Resolve 2 conflicted files to continue the merge", banner(a, .merge, 2, false));
+    try expectEqualStrings("Resolve 1 conflicted file to continue the cherry-pick", banner(a, .cherryPick, 1, false));
+    try expectEqualStrings("All conflicts are resolved: continue the rebase", banner(a, .rebase, 0, false));
+    try expectEqualStrings("1 conflicted file left", banner(a, .conflictsLeft, 1, false));
+    try expectEqualStrings("Resolve 1 conflicted file to continue applying patches", banner(a, .am, 1, false));
+    try expectEqualStrings("All conflicts are resolved: continue applying patches", banner(a, .am, 0, false));
+    try expectEqualStrings(
+        "The rebase stopped so that you can change a commit. Commit or discard your changes, then continue.",
+        banner(a, .rebase, 0, true),
+    );
 }

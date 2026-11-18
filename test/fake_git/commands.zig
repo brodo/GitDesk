@@ -87,6 +87,7 @@ pub fn stopAt(world: *World, repo: *Repo, operation: t.Operation, pending: u32) 
     const a = world.w();
     repo.operation = if (operation == .conflictsLeft) null else operation;
     repo.pending = pending;
+    repo.editing = false;
     repo.squashing = false;
     repo.merge_head = null;
     repo.conflicts.clearRetainingCapacity();
@@ -111,6 +112,21 @@ pub fn stopAt(world: *World, repo: *Repo, operation: t.Operation, pending: u32) 
 pub fn deletedBy(repo: *const Repo, path: []const u8) ?@FieldType(DeletedBy, "side") {
     for (repo.deleted_by.items) |d| if (eql(d.path, path)) return d.side;
     return null;
+}
+
+/// A rebase of `repo` stopped at an `edit` step, with `pending` more commits to apply: it waits
+/// with no conflicted file for the commit to be changed. The changes of the working tree stay.
+pub fn stopToEdit(repo: *Repo, pending: u32) void {
+    repo.operation = .rebase;
+    repo.pending = pending;
+    repo.editing = true;
+    repo.squashing = false;
+    repo.pulling = false;
+    repo.merge_head = null;
+    repo.conflicts.clearRetainingCapacity();
+    repo.deleted_by.clearRetainingCapacity();
+    repo.resolved.clearRetainingCapacity();
+    repo.applied.clearRetainingCapacity();
 }
 
 /// Does a pop of `stash` stop at a conflict in `file` of it? One time in three where the
@@ -180,6 +196,8 @@ pub fn noTrackedChanges(world: *World, repo: *const Repo, command: []const u8) F
 pub fn noRebase(world: *World, repo: *const Repo) Failed!void {
     if (repo.operation == .rebase)
         return world.fail("fatal: It seems that there is already a rebase-merge directory", .{});
+    if (repo.operation == .am)
+        return world.fail("fatal: It looks like 'git am' is in progress. Cannot rebase.", .{});
     try world.merged(repo);
 }
 
@@ -864,7 +882,9 @@ pub fn run(
                 .cherryPick, .revert => if (repo.pending == 0) {
                     repo.operation = null;
                 },
-                .rebase, .conflictsLeft => {},
+                // A rebase and a `git am` wait as they did; at an `edit` step, the commit is made
+                // after the one that stopped.
+                .rebase, .am, .conflictsLeft => {},
             };
             var committed: std.ArrayList(t.Change) = .empty;
             var i: usize = 0;
@@ -1226,6 +1246,16 @@ pub fn run(
             const repo = try world.subjectRepo(subject);
             const operation = repo.operation orelse return world.fail("nothing waits to be continued", .{});
             try world.merged(repo);
+            // At an `edit` step, git refuses a change it tracks that is not added, in words of a
+            // conflict though none is there.
+            if (repo.editing) for (repo.changes.items) |change| {
+                if (has(repo.staged.items, change.path)) continue;
+                if (change.kind != .new or world.inIndex(repo, change.path)) return world.fail(
+                    "You must edit all merge conflicts and then\nmark them as resolved using git add",
+                    .{},
+                );
+            };
+            repo.editing = false;
             const merging = operation == .merge and !repo.squashing;
             const staged_any = repo.staged.items.len != 0 or repo.partly.items.len != 0;
             if (merging or staged_any) try world.identified(repo);
@@ -1542,9 +1572,9 @@ pub fn seconds(world: *const World) i64 {
 }
 
 /// The index of `repo` is set back to a commit, as `git reset` does: no file is conflicted,
-/// and a merge, a cherry-pick or a revert that waited is given up. A rebase waits as it did,
-/// and so does a cherry-pick or a revert with commits left, whose sequencer git keeps; the
-/// commit that stopped is left out.
+/// and a merge, a cherry-pick or a revert that waited is given up. A rebase or a `git am` waits
+/// as it did, at an `edit` step too, and so does a cherry-pick or a revert with commits left,
+/// whose sequencer git keeps; the commit that stopped is left out.
 pub fn resetIndex(repo: *Repo) void {
     repo.conflicts.clearRetainingCapacity();
     repo.resolved.clearRetainingCapacity();
@@ -1552,25 +1582,27 @@ pub fn resetIndex(repo: *Repo) void {
     repo.staged.clearRetainingCapacity();
     repo.partly.clearRetainingCapacity();
     const keeps = if (repo.operation) |operation| switch (operation) {
-        .rebase => true,
+        .rebase, .am => true,
         .cherryPick, .revert => repo.pending != 0,
         .merge, .conflictsLeft => false,
     } else false;
     if (keeps) return;
     repo.operation = null;
     repo.pending = 0;
+    repo.editing = false;
     repo.pulling = false;
     repo.squashing = false;
     repo.merge_head = null;
 }
 
-/// The merge, rebase, cherry-pick or revert of `repo` is over.
+/// The merge, rebase, cherry-pick, revert or `git am` of `repo` is over.
 /// It is given up as git's `--abort` does: the files it changed, conflicted or resolved, are as
 /// the last commit has them, and so are those the index held whole; the changes that were never
 /// added stay.
 pub fn over(repo: *Repo) void {
     repo.operation = null;
     repo.pending = 0;
+    repo.editing = false;
     repo.pulling = false;
     repo.squashing = false;
     repo.merge_head = null;

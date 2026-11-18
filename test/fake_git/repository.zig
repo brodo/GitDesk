@@ -173,9 +173,12 @@ pub const Repo = struct {
     /// The files that a command which stopped at a conflict changed, and were unchanged before it:
     /// giving it up sets them back.
     applied: std.ArrayList([]const u8) = .empty,
-    /// How many commits the rebase or cherry-pick in progress still has to apply: continuing it
-    /// stops at each.
+    /// How many commits the rebase, cherry-pick or `git am` in progress still has to apply:
+    /// continuing it stops at each.
     pending: u32 = 0,
+    /// The rebase in progress stopped at an `edit` step, with no conflicted file: it waits for
+    /// the commit to be changed, and refuses to go on while a change git tracks is not added.
+    editing: bool = false,
     /// The merge in progress is that of a pull.
     pulling: bool = false,
     /// The merge in progress is a squash merge, which makes a commit of one parent.
@@ -488,6 +491,7 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         .stash = repo.git.stashes.items.len != 0,
         .stashFiles = if (newestStash(repo)) |s| try a.dupe(t.Change, s.files.items) else &.{},
         .operation = operationOf(repo),
+        .editing = repo.editing and repo.operation == .rebase,
         .conflicts = try a.dupe([]const u8, repo.conflicts.items),
         .commits = commits,
         .totalCommits = mine.count(),

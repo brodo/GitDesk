@@ -70,6 +70,10 @@ const unreached = [_]Point{
     // A worktree is removed without its confirmation only once a confirmation's box or the
     // settings turned that prompt off, and then from the menu of a worktree that can be removed.
     .{ .otherwise = .@"Prompt.RemoveWorktree" },
+    // The step that forgets a repository's state is left behind only by a call that ends before
+    // it, and is refused when its answer comes
+    // (docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md).
+    .{ .stale = .@"State.Forget" },
 };
 
 fn isAccepted(p: Point) bool {

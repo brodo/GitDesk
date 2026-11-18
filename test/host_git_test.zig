@@ -652,6 +652,99 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     try expectEqualStrings("theirs\n", try s.read("work/a.txt"));
 }
 
+test "a git am that stops in a terminal is named applying patches, and is continued once resolved" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~1" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    try s.gitFails("work", &.{ "am", "--quiet", "--3way", "../patches/0001-Change-a-on-topic.patch" });
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    const added = try c.addRepository(repo);
+    try expectEqual(.am, added.status.operation.?);
+    try expect(!added.status.editing);
+    const banner = added.view_model.ChangesView.banner.?;
+    try expectEqual(.am, banner.operation);
+    try expectEqualStrings("Resolve 1 conflicted file to continue applying patches", banner.text);
+
+    const dialog = try c.send(.@"conflicts.view", {});
+    const model = dialog.view_model.ConflictsDialog;
+    try expectEqualStrings("Resolve conflicts before Applying Patches", model.title);
+    try expectEqualStrings("Use the modified file from main", model.useOurs);
+    try expectEqualStrings("Use the modified file from the patch", model.useTheirs);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
+    try expectEqual(null, model.continueHelp);
+    try expect(!dialog.can(.@"operation.continue"));
+
+    const asked = try c.send(.@"operation.abort", {});
+    const confirmation = asked.view_model.ConfirmAbortOperationDialog.confirmation;
+    try expectEqualStrings("Abort applying patches", confirmation.title);
+    try expectEqualStrings("Abort applying patches", confirmation.primary);
+    _ = try c.send(.@"dialog.cancel", {});
+
+    const resolved = try c.send(.@"conflict.useTheirs", .{ .path = "a.txt" });
+    try expect(resolved.can(.@"operation.continue"));
+    const continued = try c.send(.@"operation.continue", {});
+    try expectEqual(null, continued.failed);
+    try expectEqual(null, continued.status.operation);
+    try expectEqualStrings("Change a on topic", continued.status.commits[0].summary);
+}
+
+test "a rebase stopped to edit in a terminal says what it waits for, and is continued once nothing is changed" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    try s.commitFile("work", "c.txt", "c\n", "Add c");
+    const b = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD~1" }), "\n");
+    const c_sha = std.mem.trimEnd(u8, try s.git("work", &.{ "rev-parse", "HEAD" }), "\n");
+    const editor = try s.arena().print("sequence.editor=f() {{ printf 'edit {s}\\npick {s}\\n' > \"$1\"; }}; f", .{
+        b, c_sha,
+    });
+    _ = try s.git("work", &.{ "-c", editor, "rebase", "--quiet", "-i", "HEAD~2" });
+    try s.write("work/b.txt", "b, changed\n");
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    const added = try c.addRepository(repo);
+    try expectEqual(.rebase, added.status.operation.?);
+    try expect(added.status.editing);
+    try expectEqualStrings(
+        "The rebase stopped so that you can change a commit. Commit or discard your changes, then continue.",
+        added.view_model.ChangesView.banner.?.text,
+    );
+
+    // With a change, continuing is not offered, and its help says why.
+    const dialog = try c.send(.@"conflicts.view", {});
+    try expect(!dialog.can(.@"operation.continue"));
+    const model = dialog.view_model.ConflictsDialog;
+    try expectEqualStrings("Continue Rebase", model.continueButton.?);
+    try expectEqualStrings("Commit or discard your changes to continue the rebase", model.continueHelp.?);
+
+    // Discarded, it is offered, and continued, the rebase is done.
+    _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
+    const clean = try c.refresh(repo);
+    try expect(clean.can(.@"operation.continue"));
+    try expectEqual(null, clean.view_model.ConflictsDialog.continueHelp);
+    const continued = try c.send(.@"operation.continue", {});
+    try expectEqual(null, continued.failed);
+    try expectEqual(null, continued.status.operation);
+    try expect(!continued.status.editing);
+    try expectEqualStrings("Add c", continued.status.commits[0].summary);
+}
+
 test "a git command that is told to stop is killed" {
     const s = try Sandbox.create();
     defer s.destroy();

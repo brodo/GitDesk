@@ -843,6 +843,47 @@ test "a commit that learns of a conflict between its commands asks for no more, 
     try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
 }
 
+test "a rebase stopped to edit says what it waits for, and is continued once the working tree has no change" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .operation = .rebase, .editing = true }) });
+    const banner = (try j.top()).view_model.ChangesView.banner.?;
+    try expectEqual(.rebase, banner.operation);
+    try expectEqualStrings(
+        "The rebase stopped so that you can change a commit. Commit or discard your changes, then continue.",
+        banner.text,
+    );
+    j.send(.@"conflicts.view", {});
+    try expect(!try j.can(.@"operation.continue"));
+    try expect(try j.can(.@"operation.abort"));
+    const held = (try j.top()).view_model.ConflictsDialog;
+    try expectEqualStrings("Continue Rebase", held.continueButton.?);
+    try expectEqualStrings("Commit or discard your changes to continue the rebase", held.continueHelp.?);
+
+    j.notify(.{ .status = j.status(.{ .operation = .rebase, .editing = true, .changes = &.{} }) });
+    try expect(try j.can(.@"operation.continue"));
+    try expectEqual(null, (try j.top()).view_model.ConflictsDialog.continueHelp);
+}
+
+test "a git am that stopped is worded as applying patches, its sides as a cherry-pick's" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .operation = .am, .conflicts = &.{"app.js"} }) });
+    const banner = (try j.top()).view_model.ChangesView.banner.?;
+    try expectEqualStrings("Resolve 1 conflicted file to continue applying patches", banner.text);
+    j.send(.@"conflicts.view", {});
+    const model = (try j.top()).view_model.ConflictsDialog;
+    try expectEqualStrings("Resolve conflicts before Applying Patches", model.title);
+    try expectEqualStrings("Use the modified file from main", model.useOurs);
+    try expectEqualStrings("Use the modified file from the patch", model.useTheirs);
+    try expectEqualStrings("Abort Applying Patches", model.abortButton);
+    try expectEqualStrings("Continue Applying Patches", model.continueButton.?);
+    try expect(!try j.can(.@"operation.continue"));
+    j.send(.@"operation.abort", {});
+    const confirmation = (try j.top()).view_model.ConfirmAbortOperationDialog.confirmation;
+    try expectEqualStrings("Abort applying patches", confirmation.title);
+}
+
 test "the summary says it is required once it was touched, and not after a commit empties it" {
     const j = try Journey.start(.{});
     defer j.destroy();

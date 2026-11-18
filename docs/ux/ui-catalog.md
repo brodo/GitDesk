@@ -703,21 +703,25 @@ the model section 7.4 names.
   - Title: Rebase will require force push
   - Primary: Begin rebase
 - `ConflictsDialog`
-  - Title: Resolve conflicts before {Merge / Rebase / Cherry-pick}
+  - Title: Resolve conflicts before {Merge / Rebase / Cherry-pick / Revert / Applying Patches}
   - Fields / widgets: Banner "✓ All conflicted files have been resolved" when done, "N conflicted
     file(s)", and a `ConflictedFileRow` for each file: path, "N conflicts" in red or a green "Using
     the modified file from main" with an Undo button (`conflict.undo`) and ✓. Each row has a split
     button *Open in {Editor}* ▾ `ConflictedFileMenu`. Footer note "*Open in command line*, your tool
     of choice, or close to resolve manually."
   - Primary: Continue Merge (enabled when 0 conflicts), plus *Abort Merge*
-  - The same for a revert. For the conflicts a command left that is over, such as a stash pop
+  - The same for a revert, and for a `git am` that stopped (`am`), whose sides are the current
+    branch and "the patch". For the conflicts a command left that is over, such as a stash pop
     (`conflictsLeft`), there is nothing to continue: resolving the last file ends them, and
     *Abort* gives them up while any is left
-    ([ADR 0071](../adr/0071-the-status-names-why-files-are-conflicted.md))
+    ([ADR 0071](../adr/0071-the-status-names-why-files-are-conflicted.md)). A rebase stopped at
+    an `edit` step is continued only once the working tree has no change; until then the
+    button's help says "Commit or discard your changes to continue the rebase"
+    ([ADR 0168](../adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md))
   - Model: `ConflictsModel`, the operation and the conflicted files, and the words that name
     them: `title`, `summary` ("1 conflicted file"), `useOurs` and `useTheirs` ("Use the modified
-    file from main"), `abortButton`, and `continueButton`, which is null where nothing waits to
-    be continued. *Undo*, *Open in command line* and the footer note are texts of the machine
+    file from main"), `abortButton`, `continueButton`, which is null where nothing waits to
+    be continued, and `continueHelp`, why continuing is not offered at an `edit` step. *Undo*, *Open in command line* and the footer note are texts of the machine
 - `ConflictedFileMenu`
   - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, *Use the modified file from
     {ours}*, *Use the modified file from {theirs}*
@@ -862,8 +866,10 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
     words it
   - Actions: `conflicts.view`
 - `RebaseConflictsBanner`†, `CherryPickConflictsBanner`†
-  - Text: Same, for rebase, cherry-pick or revert; "1 conflicted file left" for conflicts a
-    command left that is over, such as a stash pop
+  - Text: Same, for rebase, cherry-pick or revert, and "… to continue applying patches" for a
+    `git am`; "1 conflicted file left" for conflicts a command left that is over, such as a
+    stash pop; "The rebase stopped so that you can change a commit. Commit or discard your
+    changes, then continue." for a rebase stopped at an `edit` step
   - Actions: `conflicts.view`
 - `SuccessBanner`
   - Text: "✓ Successfully merged **main** into **feature-x**", plus a close ✕. Variants for rebase,
@@ -980,7 +986,7 @@ conventions on top of it:
 * **Live state** is the type `State` of `types.zig`:
   * `app.{welcomeCompleted, hasRepositories}`
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
-    canUndoCommit, hasStash, operation, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
+    canUndoCommit, hasStash, operation, editing, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasRemote}`
   * `selection.{file, diffOf, diffCanExpand, diffSelectable, commitIsHead, commitPushed, commitHasTag,
     commitRewritable, worktreeRemovable}`

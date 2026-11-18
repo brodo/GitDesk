@@ -109,6 +109,7 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
         .stash = tree.stashes != 0,
         .stashFiles = stash_files,
         .operation = in_progress,
+        .editing = kept == .rebase_edit,
         .conflicts = tree.conflicts,
         .commits = history.commits,
         .totalCommits = history.total,
@@ -393,6 +394,11 @@ pub const Waiting = enum {
     /// `rebase-merge`: a rebase by git's sequencer, which drops a commit that
     /// a resolution left empty.
     rebase_merge,
+    /// `rebase-merge` stopped at an `edit` step: the last step of its `done` is an `edit`, and
+    /// git wrote `amend`, which it writes where the step's commit was picked and it waits for
+    /// it to be changed. An `edit` whose pick stopped at a conflict has no `amend`; a reword or
+    /// a squash whose message failed has one at a step that is no `edit`.
+    rebase_edit,
     /// `rebase-apply`: a rebase that applies patches, which stops at one that
     /// brings nothing.
     rebase_apply,
@@ -418,8 +424,8 @@ pub const Waiting = enum {
     /// The operation a status names for it.
     pub fn operation(w: Waiting) t.Operation {
         return switch (w) {
-            // `Operation` has no case of its own for a `git am`.
-            .rebase_merge, .rebase_apply, .am => .rebase,
+            .rebase_merge, .rebase_edit, .rebase_apply => .rebase,
+            .am => .am,
             .cherry_pick, .picks_left => .cherryPick,
             .merge, .squash_merge => .merge,
             .revert, .reverts_left => .revert,
@@ -428,7 +434,8 @@ pub const Waiting = enum {
 };
 
 /// The paths of the files and folders git keeps for what waits, in the order of `Waiting`'s
-/// cases up to the sequencer's list, `am` found inside `rebase-apply`; then the path of
+/// cases up to the sequencer's list, `rebase_edit` found inside `rebase-merge` and `am` inside
+/// `rebase-apply`; then the path of
 /// `FETCH_HEAD`, which a fetch writes; and last the top of the working tree.
 const operation_args = [_][]const u8{
     "rev-parse",
@@ -475,6 +482,7 @@ fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
             const applying = try std.fs.path.join(r.arena, &.{ absolute, "applying" });
             if (Io.Dir.accessAbsolute(r.io, applying, .{})) |_| return .am else |_| {}
         }
+        if (kind == .rebase_merge and try stoppedToEdit(r, absolute)) return .rebase_edit;
         return kind;
     }
     const todo_path = paths.next() orelse return null;
@@ -483,6 +491,29 @@ fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
     const todo_file = try absoluteIn(r, todo_path);
     const todo = Io.Dir.cwd().readFileAlloc(r.io, todo_file, r.arena, .limited(16 * 1024 * 1024)) catch return null;
     return sequencerKind(todo);
+}
+
+/// Whether the rebase whose folder `rebase-merge` is at `folder` stopped at an `edit` step to
+/// wait for its commit to be changed: git wrote `amend`, and the last step of `done` is an `edit`.
+fn stoppedToEdit(r: *Run, folder: []const u8) Allocator.Error!bool {
+    const amend = try std.fs.path.join(r.arena, &.{ folder, "amend" });
+    Io.Dir.accessAbsolute(r.io, amend, .{}) catch return false;
+    const done_file = try std.fs.path.join(r.arena, &.{ folder, "done" });
+    const done = Io.Dir.cwd().readFileAlloc(r.io, done_file, r.arena, .limited(16 * 1024 * 1024)) catch return false;
+    return lastStepEdits(done);
+}
+
+/// Whether the last step of `done`, the steps a rebase by git's sequencer has done, is an
+/// `edit`. git writes each step there with its command in full.
+pub fn lastStepEdits(done: []const u8) bool {
+    var lines = std.mem.splitBackwardsAny(u8, done, "\r\n");
+    while (lines.next()) |raw| {
+        const line = std.mem.trim(u8, raw, " \t");
+        if (line.len == 0 or line[0] == '#') continue;
+        const end = std.mem.findAny(u8, line, " \t") orelse line.len;
+        return std.mem.eql(u8, line[0..end], "edit");
+    }
+    return false;
 }
 
 /// When git last wrote `FETCH_HEAD`, whose path is `path`, in seconds since 1970-01-01 00:00 UTC:
@@ -731,6 +762,16 @@ test "the list of git's sequencer picks or reverts, and an empty one has nothing
     try expectEqual(t.Operation.cherryPick, sequencerKind("p 97d3840 t2\n").?.operation());
     try expectEqual(null, sequencerKind(""));
     try expectEqual(null, sequencerKind("exec make\n"));
+}
+
+test "a rebase stopped to edit where the last step it did is an edit" {
+    try expect(lastStepEdits("pick 97d3840 # t2\nedit 9419577 # t3\n"));
+    try expect(lastStepEdits("edit 9419577 # t3\n\n"));
+    try expect(!lastStepEdits("edit 97d3840 # t2\npick 9419577 # t3\n"));
+    try expect(!lastStepEdits("pick 97d3840 # t2\nbreak\n"));
+    try expect(!lastStepEdits(""));
+    try expectEqual(t.Operation.rebase, Waiting.rebase_edit.operation());
+    try expectEqual(t.Operation.am, Waiting.am.operation());
 }
 
 test "name-rev names a commit after a branch of a remote, or calls it undefined" {

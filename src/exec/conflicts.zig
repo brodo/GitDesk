@@ -71,7 +71,7 @@ fn sideDeleted(r: *git.Run, path: []const u8, stage: u8) !bool {
 fn command(waiting: status.Waiting) ?[]const u8 {
     return switch (waiting) {
         .merge => "merge",
-        .rebase_merge, .rebase_apply => "rebase",
+        .rebase_merge, .rebase_edit, .rebase_apply => "rebase",
         .am => "am",
         .cherry_pick, .picks_left => "cherry-pick",
         .revert, .reverts_left => "revert",
@@ -79,7 +79,7 @@ fn command(waiting: status.Waiting) ?[]const u8 {
     };
 }
 
-/// Continues the merge, rebase, cherry-pick or revert that waits, or commits
+/// Continues the merge, rebase, cherry-pick, revert or `git am` that waits, or commits
 /// the squash merge that waits with git's message for it. A commit whose
 /// resolution leaves nothing to commit is skipped, and what is left of the
 /// operation goes on (docs/adr/0092-continuing-with-nothing-to-commit-skips-the-commit.md).
@@ -89,8 +89,9 @@ pub fn continueWaiting(work: *Work) !void {
     const waiting = try status.waiting(r) orelse return r.fail("nothing waits to be continued", .{});
     switch (waiting) {
         // A rebase by the sequencer drops a commit that a resolution left empty itself; a merge
-        // commit may bring nothing; commits left after one committed by hand have none stopped.
-        .merge, .rebase_merge, .picks_left, .reverts_left => {},
+        // commit may bring nothing; commits left after one committed by hand have none stopped;
+        // at an `edit` step, git goes on from the commit that is there.
+        .merge, .rebase_merge, .rebase_edit, .picks_left, .reverts_left => {},
         .rebase_apply, .am, .cherry_pick, .revert => if (try nothingToCommit(r)) {
             _ = try r.out(&.{ command(waiting).?, "--skip" });
             return;
@@ -114,7 +115,7 @@ fn nothingToCommit(r: *git.Run) !bool {
     return r.succeeds(&.{ "diff-index", "--cached", "--quiet", "HEAD", "--" });
 }
 
-/// Gives up the merge, rebase, cherry-pick or revert that waits; without one,
+/// Gives up the merge, rebase, cherry-pick, revert or `git am` that waits; without one,
 /// a squash merge that waits, or the conflicts a command left, with the index
 /// and the files it changed.
 pub fn abortWaiting(work: *Work) !void {

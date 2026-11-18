@@ -197,10 +197,14 @@ How an executor works:
   first there is, [ADR 0148](adr/0148-the-remote-of-a-branch-is-the-one-its-config-names.md)),
   the distance to the upstream, the changes, the files of the newest stash, the operation in progress and its conflicts, and the first page of
   commits. The files of the stash are its changes against the commit it was made on, and the
-  untracked files it took, which are new. The operation is the merge, rebase, cherry-pick or
-  revert git keeps a file or folder of: a squash merge that waits for its commit (`SQUASH_MSG`)
-  is a merge, and a cherry-pick or a revert of several commits is named while git's sequencer
-  has commits left. Else it is `conflictsLeft` while a file is conflicted: the
+  untracked files it took, which are new. The operation is the merge, rebase, cherry-pick,
+  revert or `git am` git keeps a file or folder of: a squash merge that waits for its commit
+  (`SQUASH_MSG`) is a merge, a cherry-pick or a revert of several commits is named while git's
+  sequencer has commits left, and `rebase-apply` that holds `applying` is a `git am`. A rebase
+  whose folder `rebase-merge` holds `amend` and whose last step done is an `edit` waits for the
+  commit to be changed: the status says `editing`
+  ([ADR 0168](adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+  Else it is `conflictsLeft` while a file is conflicted: the
   conflicts of a command that is over, such as a stash pop, so a status with a conflicted file
   always names why
   ([ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md),
@@ -281,9 +285,11 @@ How an executor works:
   is continued with `git commit --no-edit`, and given up with `git reset --merge`. Without an
   operation, `Git.Abort` gives up the conflicts a command left
   with `git reset --merge`, which keeps the changes never added to the index and loses those
-  that were, and `Git.Continue` fails. The conflicts dialog offers to continue only while an
-  operation other than `conflictsLeft` waits with no conflicted file, and to abort while the
-  status names one.
+  that were, and `Git.Continue` fails. A `git am` is continued and given up with `git am`. The
+  conflicts dialog offers to continue only while an operation other than `conflictsLeft` waits
+  with no conflicted file, and, at an `edit` step of a rebase, once the working tree has no
+  change; its model says why in `continueHelp` while it doesn't. It offers to abort while the
+  status names an operation.
 - **Branches.** A branch is made with `git branch` and not checked out; the app core asks for
   the switch after it. A switch, to a branch or to a commit without one, brings the changes of
   the working tree along, and git refuses one it would overwrite. A renamed branch leaves its
@@ -617,8 +623,9 @@ messages. GitDesk's part of it:
   the repository has no remote, one not called `origin`, or a second, `upstream`, that it was
   forked from and `main` may track, is on a published or an unpublished branch or on a detached
   HEAD, has commits the remote lacks or lacks some of the remote's, tags on its newest commits,
-  a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick or revert that waits with a
-  conflicted file, or a conflicted file a stash pop left, with the stash kept; the repository
+  a stash, no worktrees, a clean tree, a merge, rebase, cherry-pick, revert or `git am` that
+  waits with a conflicted file, a rebase stopped at an `edit` step, or a conflicted file a stash
+  pop left, with the stash kept; the repository
   has a name and email of its own config, or a `.gitignore`, a tag `feature-x` beside the
   branch, or a branch `Feature-X` beside `feature-x`, a history of thousands of commits,
   hundreds of branches or of changed files, or GitDesk's current repository has no commit; and
@@ -630,7 +637,9 @@ messages. GitDesk's part of it:
   seed, what the command names and the commit HEAD names, so the same command
   stops again until the history changes. The repository is then in the middle of a merge,
   rebase, cherry-pick or revert with a conflicted file, and a rebase or a cherry-pick may stop
-  once more when it is continued. A stash pop is refused, and keeps the stash, when it would
+  once more when it is continued. A rebase stopped at an `edit` step, which only a session's
+  start and a change from outside make, refuses to go on while a change git tracks is not
+  added. A stash pop is refused, and keeps the stash, when it would
   overwrite a change of the working tree to a file the stash holds, or an untracked file in
   the way. It stops at a conflict one time in three in a file of the stash that the index or
   a commit since the stash changed too: it brings the rest of the stash back, leaves the
@@ -681,9 +690,9 @@ messages. GitDesk's part of it:
   pushes a commit to the remote's branch, the last commit is written again, a branch is made or
   checked out as `git switch` would, the
   changes are stashed or the stash dropped, a commit is made, the newest commits get tags, a
-  merge, rebase, cherry-pick or revert stops at a conflict or a stash pop leaves one, or what
-  waits is given up, a worktree is added or one removed that the app doesn't have open, the
-  remote is set or the branch published. The remote changes by itself: a branch of it is pushed
+  merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop leaves one or
+  a rebase stops at an `edit` step, or what waits is given up, a worktree is added or one
+  removed that the app doesn't have open, the remote is set or the branch published. The remote changes by itself: a branch of it is pushed
   by force, deleted or made, which a fetch sees, and a push by force refuses until one did.
   Seldom, a branch is deleted or renamed, the one checked out too, HEAD is set to no branch, a
   remote is removed, renamed or set to another URL, `.gitignore`, git's identity or the

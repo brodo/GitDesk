@@ -67,7 +67,11 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
             .branches = branches(a, app, null),
             .mergeInto = texts.chooseMergeInto(a, app.st().branch),
         },
-        t.ConflictsModel => texts.conflictsDialog(a, app.st().operation, app.st().branch, app.st().conflicts),
+        t.ConflictsModel => conflicts: {
+            const s = app.st();
+            const changes_at_edit = s.editing and s.changes.len != 0;
+            break :conflicts texts.conflictsDialog(a, s.operation, s.branch, s.conflicts, changes_at_edit);
+        },
         t.StashModel => stash(a, app, running),
         t.DiffSettingsModel => diffSettings(a, app),
         t.ChangesFilterModel => changesFilter(a, app),
@@ -284,7 +288,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .banner = if (s.operation) |operation| .{
             .operation = operation,
             .conflicts = @intCast(s.conflicts.len),
-            .text = texts.banner(a, operation, @intCast(s.conflicts.len)),
+            .text = texts.banner(a, operation, @intCast(s.conflicts.len), s.editing),
         } else null,
     };
 }

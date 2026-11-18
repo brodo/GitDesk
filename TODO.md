@@ -117,12 +117,17 @@ below them.
   stash counted from `refs/stash` would bring the whole app to 2.31, for a shell on a system
   whose git is older than 2.36; Ubuntu 22.04 has 2.34. The tests ran with 2.54, and their
   sandbox needs 2.28 (`init.defaultBranch`).
-- [ ] **A `git am` that stops shows as a rebase**: `Operation` has no case for it, and the
-  words say rebase. The executors continue it and give it up with `git am`.
-  **Continuing at an `edit` stop of a rebase with a change not added** fails with git's words
-  about merge conflicts, though none is there. Decided, not built: `Operation.am` and
-  `Status.editing`
-  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+- [ ] **A rebase stopped at an `edit` step, and a `git am` that stopped**
+  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)):
+  - continuing at an `edit` step waits for every change to be committed or discarded, an
+    untracked file's too, though git goes on over one
+  - the conflicts dialog, which the banner's *View Conflicts* opens, says "All conflicted files
+    have been resolved" at an `edit` step, where no file was conflicted
+  - a `git am` without `--3way` stops at a patch that doesn't apply with no conflicted file,
+    and the banner says "All conflicts are resolved: continue applying patches"; continuing
+    skips the patch
+  - the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step
+    of `done`, as git 2.54 writes them; no older git was tried
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
 - [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
@@ -189,6 +194,9 @@ below them.
   closed. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
   names the branch, and the remote's button has one line. ⌘N and ⌘T were not pressed on a real
   keyboard.
+- [ ] **The help of continuing.** It doesn't draw `ConflictsModel.continueHelp`, why continuing
+  a rebase stopped at an `edit` step is not offered, as the help of the disabled button
+  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
 - [ ] **The repository button.** It draws a book for every repository: GitDesk has no symbol of a
   repository's kind
   ([ADR 0164](docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
@@ -401,6 +409,12 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`KnownWorktrees`)
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
   The simulator takes such a condition as able to hold, and keeps no prefix by its values.
+- [ ] **An action that is not offered can't say why** (open). An event lists the actions
+  offered; a condition that doesn't hold has no words. Why continuing a rebase stopped at an
+  `edit` step is not offered is a field of the conflicts dialog's model,
+  `ConflictsModel.continueHelp`, which the app core words from the same state the condition
+  `canContinue` reads
+  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
 - [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
   declarations only, so the private files of the app core are checked by type through an
   import of their copy beside the test

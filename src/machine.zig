@@ -79,7 +79,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitIsHead, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
         .{ .name = .commitNotPushed, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
         .{ .name = .commitIsNotHead, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
-        .{ .name = .canContinue, .reads = &.{ .state(.@"repo.operation"), .state(.@"repo.conflictedFiles") } },
+        .{ .name = .canContinue, .reads = &.{
+            .state(.@"repo.operation"),
+            .state(.@"repo.conflictedFiles"),
+            .state(.@"repo.editing"),
+            .state(.@"repo.hasChanges"),
+        } },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
         .{ .name = .noRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
@@ -857,8 +862,8 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Resolve conflicts before Merge/Rebase/Cherry-pick/Revert, or those a command left that is
-        // over, such as a stash pop. Closing leaves them as they are (banner).
+        // Resolve conflicts before Merge/Rebase/Cherry-pick/Revert/Applying Patches, or those a
+        // command left that is over, such as a stash pop. Closing leaves them as they are (banner).
         .{
             .name = .ConflictsDialog,
             .kind = .dialog,
@@ -880,7 +885,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // † Confirm aborting the merge/rebase/cherry-pick/revert, or giving up the conflicts left.
+        // † Confirm aborting the merge/rebase/cherry-pick/revert/patches, or giving up the conflicts left.
         .{
             .name = .ConfirmAbortOperationDialog,
             .kind = .dialog,
@@ -2096,10 +2101,12 @@ pub const conditions = struct {
         return !commits.isHead(sha);
     }
 
-    /// A merge, rebase, cherry-pick or revert waits, and no file is conflicted.
-    pub fn canContinue(operation: ?t.Operation, conflictedFiles: u32) bool {
+    /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted; a rebase
+    /// stopped at an `edit` step, once the working tree has no change
+    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+    pub fn canContinue(operation: ?t.Operation, conflictedFiles: u32, editing: bool, changes: bool) bool {
         const waiting = operation orelse return false;
-        return waiting != .conflictsLeft and conflictedFiles == 0;
+        return waiting != .conflictsLeft and conflictedFiles == 0 and !(editing and changes);
     }
 
     pub fn welcomePending(welcomeCompleted: bool) bool {

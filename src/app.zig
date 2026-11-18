@@ -638,6 +638,7 @@ pub const App = struct {
                 .branchPublished = forms.contains(s.published, s.branch),
                 .hasRemote = s.remote,
                 .operation = s.operation,
+                .editing = s.editing,
                 .conflictedFiles = @intCast(s.conflicts.len),
                 .statusUnread = app.status_unread,
                 .worktrees = app.knownWorktrees(),

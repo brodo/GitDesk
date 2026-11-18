@@ -60,6 +60,7 @@ pub const Over = struct {
     stash: bool = false,
     stashFiles: []const t.Change = &.{},
     operation: ?t.Operation = null,
+    editing: bool = false,
     conflicts: []const []const u8 = &.{},
     commits: []const t.CommitInfo = &.{
         .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },

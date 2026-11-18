@@ -137,8 +137,11 @@ further along than the shell.
   ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md),
   [ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
   A status names why files are conflicted
-  ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). They are tested
-  against real git in temporary repositories.
+  ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)), names a `git am`
+  that stopped as such, and says when a rebase stopped at an `edit` step, which is continued
+  once the working tree has no change
+  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+  They are tested against real git in temporary repositories.
 - **The core as a library** (`src/core.zig`) exports the `gd_*` functions. `zig build` writes
   `libgitdesk.a`, a dynamic library and `gitdesk.h`. Tests drive it from the first start to a
   commit through the host, and to the changes of a real repository through the C functions.

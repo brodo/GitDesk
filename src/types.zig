@@ -139,6 +139,9 @@ pub const Operation = enum {
     rebase,
     cherryPick,
     revert,
+    /// A `git am` that stopped at a patch: ours is the current branch, theirs the patch
+    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+    am,
     /// Conflicted files a command left that is over, such as a stash pop:
     /// nothing waits to be continued, and resolving the last one ends it.
     conflictsLeft,
@@ -176,6 +179,10 @@ pub const Status = struct {
     /// The files the newest stash holds, its untracked ones among them; empty without a stash.
     stashFiles: []const Change = &.{},
     operation: ?Operation = null,
+    /// A rebase waits, and the step it stopped at is an `edit`: it waits for the commit to be
+    /// changed, and is continued and given up as a rebase
+    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+    editing: bool = false,
     conflicts: []const []const u8,
     /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
     commits: []const CommitInfo,
@@ -736,6 +743,8 @@ pub const Repo = struct {
     branchPublished: bool,
     hasRemote: bool,
     operation: ?Operation = null,
+    /// A rebase waits at an `edit` step (`Status.editing`).
+    editing: bool = false,
     conflictedFiles: u32,
     /// The status after a command couldn't be read: what is shown is from before it
     /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
@@ -1707,6 +1716,10 @@ pub const ConflictsModel = struct {
     /// The button that continues: "Continue Merge"; null where nothing waits
     /// to be continued.
     continueButton: ?[]const u8 = null,
+    /// Why continuing is not offered, as the help of the button that continues: "Commit or
+    /// discard your changes to continue the rebase" while a rebase stopped at an `edit` step and
+    /// the working tree has a change; null otherwise.
+    continueHelp: ?[]const u8 = null,
 };
 
 pub const DiscardParams = struct {

@@ -41,6 +41,7 @@ const forget = repo_file.forget;
 const commands_file = @import("commands.zig");
 const over = commands_file.over;
 const giveUp = commands_file.giveUp;
+const stopToEdit = commands_file.stopToEdit;
 const causes_file = @import("causes.zig");
 const causes = causes_file.causes;
 
@@ -109,13 +110,16 @@ pub fn upstreamRemote(world: *World, repo: *Repo) ?UpstreamRemote {
     return .{ .remote = world.remoteAt(link.url) orelse return null, .branch = up.merge };
 }
 
-/// `repo` stops at a conflict of a merge, rebase, cherry-pick or revert, or one a stash pop
-/// left, which keeps the stash.
+/// `repo` stops at a conflict of a merge, rebase, cherry-pick, revert or `git am`, or one a
+/// stash pop left, which keeps the stash; or a rebase stops at an `edit` step, with no conflict.
 pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
-    const operations = [_]t.Operation{ .merge, .rebase, .cherryPick, .revert, .conflictsLeft };
-    const operation = operations[r.uintLessThan(usize, operations.len)];
+    const operations = [_]t.Operation{ .merge, .rebase, .cherryPick, .revert, .am, .conflictsLeft };
+    // The draw past the operations stops a rebase to edit.
+    const drawn = r.uintLessThan(usize, operations.len + 1);
+    if (drawn == operations.len) return stopToEdit(repo, r.uintLessThan(u32, 2));
+    const operation = operations[drawn];
     const pending: u32 = switch (operation) {
-        .rebase, .cherryPick => r.uintLessThan(u32, 2),
+        .rebase, .cherryPick, .am => r.uintLessThan(u32, 2),
         else => 0,
     };
     try world.stopAt(repo, operation, pending);
@@ -231,8 +235,8 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             world.made_outside += 1;
             try setRef(w_, &repo.git.tags, try w_.print("v2.{d}", .{world.made_outside}), c.sha);
         },
-        // A merge, rebase, cherry-pick or revert stops at a conflict, or a stash pop leaves
-        // one; or what waits is given up.
+        // A merge, rebase, cherry-pick, revert or `git am` stops at a conflict, a stash pop
+        // leaves one, or a rebase stops to edit; or what waits is given up.
         10 => if (repo.operation != null) {
             over(repo);
         } else if (repo.conflicts.items.len != 0) {

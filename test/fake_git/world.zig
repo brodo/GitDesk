@@ -754,8 +754,8 @@ pub const World = struct {
         }
         const fresh = try world.status(problems.arena, theirs);
         const converged = .{
-            "branch",    "branches", "changes", "stash",       "stashFiles", "operation",
-            "conflicts", "ahead",    "behind",  "lastFetched",
+            "branch",  "branches",  "changes", "stash",  "stashFiles",  "operation",
+            "editing", "conflicts", "ahead",   "behind", "lastFetched",
         };
         inline for (converged) |field| {
             if (!uim.typed.eql(@field(mine, field), @field(fresh, field))) try problems.add(

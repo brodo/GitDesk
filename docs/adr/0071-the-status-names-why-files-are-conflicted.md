@@ -10,8 +10,9 @@ nothing: the pop is over, the files are unmerged, the stash is kept in the stash
 can't say what they are for, nor what giving up does.
 
 - **The status names why there are conflicted files.** Whenever a status holds a conflicted
-  file, its `operation` is set. `Operation` is `merge`, `rebase`, `cherryPick`, `revert` or
-  `conflictsLeft`.
+  file, its `operation` is set. `Operation` is `merge`, `rebase`, `cherryPick`, `revert`, `am`
+  ([ADR 0168](0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md))
+  or `conflictsLeft`.
 - **A revert that stops at a conflict is an operation in progress,** like a cherry-pick. The
   status executor finds it by `REVERT_HEAD`, after the folders of a rebase,
   `CHERRY_PICK_HEAD` and `MERGE_HEAD`, and before `SQUASH_MSG`, a squash merge that waits as a
@@ -32,7 +33,8 @@ can't say what they are for, nor what giving up does.
   an operation.
 - **Continuing and aborting run the command of the operation git keeps.** The executors of
   `Git.Continue` and `Git.Abort` find it in the repository as the status does, and run
-  `git merge`, `git rebase`, `git cherry-pick` or `git revert` with `--continue` or `--abort`;
+  `git merge`, `git rebase`, `git cherry-pick`, `git revert` or `git am` with `--continue` or
+  `--abort`;
   a commit that brings nothing once resolved is skipped with `--skip`
   ([ADR 0092](0092-continuing-with-nothing-to-commit-skips-the-commit.md)), and a squash merge
   is committed or given up as [ADR 0100](0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)
@@ -75,7 +77,9 @@ can't say what they are for, nor what giving up does.
   runs `Git.Revert`, `Git.StashPop`, `Git.ResolveFile`, `Git.Continue` and `Git.Abort`, which
   are routed to the executors.
 - The machine's condition `canContinue` holds while an operation other than `conflictsLeft`
-  waits and no file is conflicted; `operation.abort` needs `operationInProgress`.
+  waits and no file is conflicted, and at an `edit` step of a rebase, once the working tree has
+  no change ([ADR 0168](0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md));
+  `operation.abort` needs `operationInProgress`.
 - The fake git (`test/gitdesk_world.zig`) lets a revert and a stash pop stop at a conflict of
   their own, by the seed, and its status names the operation as the executor does. Its starting
   state and its changes from outside may leave a repository in either.

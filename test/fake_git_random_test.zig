@@ -292,7 +292,7 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     for (try sortedChanges(a, s.changes)) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
     try w.print("\nstash {any}:", .{s.stash});
     for (s.stashFiles) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
-    try w.print("\noperation {?t}, conflicts:", .{s.operation});
+    try w.print("\noperation {?t}{s}, conflicts:", .{ s.operation, if (s.editing) " at an edit" else "" });
     for (try sorted(a, s.conflicts)) |c| try w.print(" {s}", .{c});
     try w.print("\n{d} commits:\n", .{s.totalCommits});
     for (s.commits) |c| try describeCommit(w, a, c);

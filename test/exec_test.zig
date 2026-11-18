@@ -1606,7 +1606,7 @@ fn rebaseWith(s: *Sandbox, name: []const u8, upstream: []const u8, steps: []cons
     _ = try s.git(name, &.{ "-c", editor, "rebase", "--quiet", "-i", upstream });
 }
 
-test "an edit stop of a rebase waits as a rebase, and is continued, after a commit too, or given up" {
+test "an edit stop of a rebase waits as a rebase that is editing, and is continued, after a commit too, or given up" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -1620,6 +1620,7 @@ test "an edit stop of a rebase waits as a rebase, and is continued, after a comm
     try rebaseWith(s, "work", "HEAD~2", steps);
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
+    try expect(stopped.editing);
     try expectEqual(0, stopped.conflicts.len);
     try expectEqual(0, stopped.changes.len);
     try expectEqualStrings("Add b", stopped.commits[0].summary);
@@ -1634,14 +1635,18 @@ test "an edit stop of a rebase waits as a rebase, and is continued, after a comm
     const refused = try s.expectFailure(.@"Git.Continue", repo, {});
     try expect(std.mem.find(u8, refused, "edit all merge conflicts") != null);
     try expectEqual(.rebase, (try s.status(repo)).operation.?);
+    try expect((try s.status(repo)).editing);
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
 
     // A commit made at the stop, as `Git.Commit` makes one: continued, it stays after `Add b`.
     try s.write("work/d.txt", "d\n");
     const at_stop = try s.commit(repo, message("Add d at the stop"), &.{"d.txt"});
     try expectEqual(.rebase, at_stop.operation.?);
+    try expect(at_stop.editing);
     try s.call(.@"Git.Continue", repo, {});
-    try expectEqual(null, (try s.status(repo)).operation);
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expect(!continued.editing);
     try expectEqualStrings("Add c\nAdd d at the stop\nAdd b\nAdd a\n", try summaries(s, "work"));
 
     // Given up after a commit at the stop: the branch is as it was before the rebase.
@@ -1658,7 +1663,39 @@ test "an edit stop of a rebase waits as a rebase, and is continued, after a comm
     try expect(!try s.exists("work/e.txt"));
 }
 
-test "a git am that stops waits as a rebase, and git am continues it, skips a patch that brings nothing, or gives up" {
+test "a rebase that stops at an edit step whose commit conflicts, or at a break, is not editing" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    const topic = try revParse(s, "work", "HEAD");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.commitFile("work", "a.txt", "ours\n", "Change a on main");
+    _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+
+    // The pick of the `edit` step conflicts: git writes no `amend`, and once resolved and
+    // continued, it goes on without stopping again.
+    const editor = try s.arena().print("sequence.editor=f() {{ printf 'edit {s}\\n' > \"$1\"; }}; f", .{topic});
+    try s.gitFails("work", &.{ "-c", editor, "rebase", "--quiet", "-i", "main" });
+    const conflicted = try s.status(repo);
+    try expectEqual(.rebase, conflicted.operation.?);
+    try expect(!conflicted.editing);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try expect(!(try s.status(repo)).editing);
+    try s.call(.@"Git.Continue", repo, {});
+    try expectEqual(null, (try s.status(repo)).operation);
+
+    // A `break` waits with no conflicted file, and is no `edit`.
+    try rebaseWith(s, "work", "HEAD~1", try s.arena().print("pick {s}\\nbreak\\n", .{try revParse(s, "work", "HEAD")}));
+    const broken = try s.status(repo);
+    try expectEqual(.rebase, broken.operation.?);
+    try expect(!broken.editing);
+    try s.call(.@"Git.Abort", repo, {});
+}
+
+test "a git am that stops is named as such, and git am continues it, skips a patch that brings nothing, or gives up" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -1673,11 +1710,12 @@ test "a git am that stops waits as a rebase, and git am continues it, skips a pa
     const patches = [_][]const u8{ "../patches/0001-Change-a-on-topic.patch", "../patches/0002-Add-e-on-topic.patch" };
 
     // With three-way merges, the first patch conflicts: git keeps `rebase-apply` with its mark of
-    // an am, and the status names a rebase. Resolved and continued, both patches are applied.
+    // an am, and the status names it. Resolved and continued, both patches are applied.
     try s.gitFails("work", &.{ "am", "--quiet", "--3way", patches[0], patches[1] });
     try expect(try s.exists("work/.git/rebase-apply/applying"));
     const stopped = try s.status(repo);
-    try expectEqual(.rebase, stopped.operation.?);
+    try expectEqual(.am, stopped.operation.?);
+    try expect(!stopped.editing);
     try expectEqualStrings("a.txt", stopped.conflicts[0]);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
     try s.call(.@"Git.Continue", repo, {});
@@ -1692,7 +1730,7 @@ test "a git am that stops waits as a rebase, and git am continues it, skips a pa
     _ = try s.git("work", &.{ "reset", "--quiet", "--hard", start });
     try s.gitFails("work", &.{ "am", "--quiet", patches[0], patches[1] });
     const unapplied = try s.status(repo);
-    try expectEqual(.rebase, unapplied.operation.?);
+    try expectEqual(.am, unapplied.operation.?);
     try expectEqual(0, unapplied.conflicts.len);
     try expectEqual(0, unapplied.changes.len);
     try s.call(.@"Git.Continue", repo, {});
