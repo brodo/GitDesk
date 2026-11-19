@@ -25,7 +25,11 @@ is a list beside the machine, with an interval the app core can't set.
   A source without a type of request is on once while its condition holds. Each request is a
   run of the source, with an id: a request that is new is turned on, one that is gone is turned off, one
   that is given again runs on, and all are turned off when the condition stops holding. The
-  runtime tells its driver of each, as it tells it of an effect asked for.
+  runtime tells its driver of each, as it tells it of an effect asked for. A source is the app's
+  or a kind of window's: one of a kind is on per window of that kind, its condition and its
+  requests read in that window, and its runs turned off when the window closes; one of the app
+  is on with no window open
+  ([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
 - **The host runs a source as it runs an effect**: by a route of the project, each run on a
   thread of its own, from on to off. What runs it posts with what it is handed,
   `run.post(kind, data)` and `run.start(task)`, and reads `run.isOff()`. The host turns every

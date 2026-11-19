@@ -9,10 +9,12 @@ was read or passed, and the library owns the envelope of a form.
 - **An event is the shell's until it releases it.** The core builds each event, and each
   effect, in an allocation of its own (one arena) and hands it to the callback. The shell gives
   it back with `<p>_release_event` or `<p>_release_effect`, from any thread and at any time,
-  also after `<p>_destroy`: an event holds nothing of the core. The window `<p>_slice` returns
-  follows the same rule and is given back with `<p>_release_window`, which takes no core and
-  replaces `<p>_free`. `<p>_destroy` doesn't free what the shell holds; a test's checking
-  allocator reports an event that is never released as a leak.
+  also after `<p>_destroy`: an event holds nothing of the core. The range of a long list
+  `<p>_slice` returns follows the same rule and is given back with `<p>_release_range`, which
+  takes no core and replaces `<p>_free`; "window" is a window of the app's
+  ([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)). `<p>_destroy`
+  doesn't free what the shell holds; a test's checking allocator reports an event that is never
+  released as a leak.
 - **The effect callback gets one struct,** `<p>_effect`: the request id, the id of the
   operation, the payload and the subject.
 - **Ids are C enums, one type per kind.** `<p>_view_id`, `<p>_op_id`, `<p>_action_id`,
@@ -26,18 +28,19 @@ was read or passed, and the library owns the envelope of a form.
 - **The typed functions are `static inline` in the header,** over the functions every machine
   exports, which stay public: the exported symbols are the same for every machine. For the
   machine at hand the header has:
-  - `<p>_shown_<View>(event)`: the view model of a `shown` event of that view, `NULL` for an
-    event of another view, and `<p>_shown_as_<Type>(event)` for every view whose model is of
-    the type ([ADR 0130](0130-the-header-reads-a-view-model-by-its-type-too.md));
-    `<p>_params_<View>(event)` for the params;
-  - `<p>_form_<Form>(event)`: the fields of the form of the top view, if it is that form;
+  - `<p>_shown_<View>(window)`: the view model of that view in a window of a `shown` event,
+    `NULL` where it is not open there, and `<p>_shown_as_<Type>(window)` for every view whose
+    model is of the type ([ADR 0130](0130-the-header-reads-a-view-model-by-its-type-too.md));
+    `<p>_params_<View>(window)` for the params (ADR 0216);
+  - `<p>_form_<Form>(window)`: the fields of the form of the window's top view, if it is that
+    form;
   - `<p>_effect_<Op>(effect)` for the payload of an effect, and `<p>_effect_subject(effect)`;
-  - `<p>_items_<list>(window)`: the items of a window of that list; a window names its list;
-  - `<p>_send_<action>(core, revision[, payload])`, with the payload's struct, and no
+  - `<p>_items_<list>(range)`: the items of a range of that list; a range names its list;
+  - `<p>_send_<action>(core, window, revision[, payload])`, with the payload's struct, and no
     payload argument for an action without one: one send per action, since an action has one
     payload type in the whole machine
     ([ADR 0050](0050-an-action-has-one-payload-type-and-a-call-carries-it-with-its-action.md));
-  - `<p>_edit_<Form>_<field>(core, revision, value)`: an edit of one field, which builds the
+  - `<p>_edit_<Form>_<field>(core, window, revision, value)`: an edit of one field, which builds the
     struct of the form's fields with that one field present. It takes no view: an edit names
     its form, which the runtime looks for among the open views;
   - `<p>_resolve_<Op>(core, request_id, step[, result])`, under the step of the effect
@@ -117,7 +120,7 @@ was read or passed, and the library owns the envelope of a form.
   hand is reading a `has_x` flag with its value, a pointer and a count, and a string.
 - An event is freed by whoever releases it last, on any thread, so the allocator of a core must
   be thread-safe, as the host already needs.
-- A forgotten release is a leak, not a crash; tests release every event and window they get.
+- A forgotten release is a leak, not a crash; tests release every event and range they get.
 - Machines whose forms had a non-optional field don't compile until the field is `?T`.
 - The header is longer: GitDesk's has 363 small inline functions. A shell that wants the raw
   ABI still has the untyped functions and the `const void *` fields under them.

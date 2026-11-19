@@ -82,10 +82,11 @@ In the library:
   said of the message is in `answers`, for every event. In Zig, `Host.Options.onEvent` is handed
   `Answers` beside the event.
 - **A message leads to one event or none, as now.** One that leads to none is a race the host
-  drops, a start of a task that can't start now, or a message handled while the machine waits
-  with no view open. An event that answers a later number tells a shell that a message before it
-  was handled with none. An action, an edit and a notification lead to one while a view is open,
-  and so does a message the C ABI can't read.
+  drops or a start of a task that can't start now. An event that answers a later number tells a
+  shell that a message before it was handled with none. An action, an edit and a notification
+  lead to one, with a window open or none, and so does a message the C ABI can't read: with no
+  window open the event is a `shown` with none
+  ([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
 - **What follows from a message is followed by its ids:** the event of an action that begins a
   call holds the call in `running`, and the event that answers the `resolve` of that call, from
   an executor or the shell, says when it ended.

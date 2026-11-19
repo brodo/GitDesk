@@ -47,9 +47,10 @@ so a worktree is opened in that window or nowhere.
   any repository. The core would need nothing new, but the list would hold one row per worktree,
   each a repository GitDesk knows and must forget, and the worktree list would be another way to
   add to the list of repositories.
-- **A shell opens a worktree in a window of its own.** A core serves one window: the shell would
-  start a second core for it, with a saved state of its own, and every shell would decide when
-  to.
+- **A shell opens a worktree in a window of its own.** The shell would start a second core for
+  it, with a saved state of its own, and every shell would decide when to. One core serves every
+  window ([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)); whether
+  a worktree opens in a window of its own there is a decision of the app's.
 - **One worktree saved for the current repository only.** A switch to another repository and
   back would open the repository's own folder, and the worktree that was open would be lost.
 - **Saving the repository's own folder when its worktree is gone.** The status that fails comes

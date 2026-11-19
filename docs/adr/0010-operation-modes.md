@@ -31,6 +31,9 @@ request.
 - A detached operation closes its menu or dialog when it starts, not when it ends. Its error
   routes can only open views, because the view it started from may be gone.
 - Failures of concurrent operations have no dialog. The app core shows them as a notice.
+- The slot is a window's: a blocking or detached call keeps out the operations of its own window,
+  and the app has a slot of its own for its calls made in no window
+  ([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
 - Whether an action is kept out by the slot is decided from the machine file alone, over every
   case of the routes it passes. An action can therefore be unavailable although its route would
   have led to a dialog this time.

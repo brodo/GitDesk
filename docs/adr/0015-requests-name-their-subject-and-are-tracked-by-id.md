@@ -7,7 +7,10 @@ call carries, and it is told about every request's end, including one that a new
 replaced (`Superseded`). The runtime reads the subject for one thing: the calls of one subject
 that write it run one at a time
 ([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md),
-[ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)).
+[ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)), across every window. A
+call has one subject; what calls of many subjects touch for one step, such as the app's saved
+state, is a turn the machine names, which an effect takes at its step
+([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
 
 ## Considered options
 

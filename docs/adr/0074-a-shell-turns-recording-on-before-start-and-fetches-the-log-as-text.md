@@ -39,7 +39,7 @@ a `failed` event, inside the event callback.
   ([ADR 0056](0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)), and every
   shell would change for a choice most of them leave off; each further option would double the
   create functions.
-- **Read the log through a message on the core thread, as `<p>_slice` reads a window.** It
+- **Read the log through a message on the core thread, as `<p>_slice` reads a range.** It
   waits for every message queued before it, and from inside a callback it would wait for
   itself, so a shell couldn't fetch the log where it handles `failed`.
 - **Set the recorder on the core thread through a message of the host.** The host would carry

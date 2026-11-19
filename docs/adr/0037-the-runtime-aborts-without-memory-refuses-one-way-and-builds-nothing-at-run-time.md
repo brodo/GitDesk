@@ -34,9 +34,9 @@ created from tables the compiler already has. They go. Nothing changes for a she
   `list_names` leave `Tables`, and the header and the messages of the runtime read `@tagName`
   and the fields of the enum.
 
-`waiting` stays an event of the runtime
-([ADR 0032](0032-requests-leave-the-runtime-one-way.md)): a message has to return something
-while the machine waits with no view open.
+A message returns an event while the machine waits with no view open too: a `shown` with no
+window, its call in `running`
+([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
 
 ## Considered options
 

@@ -23,9 +23,11 @@ This ADR takes the place of ADR 0174.
 In the library:
 
 - **An action that quits is taken on every view,** whatever is on top and whatever call blocks:
-  a machine names it once, among its global actions, and a view that takes no other global
-  action takes it. An app that asks before it quits gives the action a route to its question,
-  not `quit`.
+  a machine names it once, among its `app` actions, which every view of every window takes and
+  the app takes with no window open; the global action that closes a window is taken the same
+  way, and a close waits for its window's calls as a quit waits for all
+  ([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)). An app that
+  asks before it quits gives the action a route to its question, not `quit`.
 - **A quit waits for the calls that run.** With none in flight the session is finished at the
   message. With some, the runtime is quitting: it refuses every action, tells each job to stop,
   and takes the report of each call. A call ends with the effect it is at, whatever that

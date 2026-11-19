@@ -85,7 +85,7 @@ Desktop has one window (`docs/ux/ui-catalog.md`, section 2, `MainWindow`).
 
 The user decided that GitDesk opens one window per repository and many windows at once, with one
 core and one machine for the app. It is built on
-[the library's windows](a-machine-has-windows-each-with-its-own-views-and-calls.md).
+[the library's windows](../0216-a-machine-has-windows-each-with-its-own-views-and-calls.md).
 
 ## Decision
 

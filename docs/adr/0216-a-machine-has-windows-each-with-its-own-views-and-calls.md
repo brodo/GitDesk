@@ -21,7 +21,7 @@ condition (`updateSources` turns every run off while no view is open). `OpCall` 
 and the `stack` a call was made from, and a detached call's failure "opens over whatever is
 shown". The machine's `global` actions are offered by a view with `global = true`, and the one
 whose `do` is `.quit` by every view, whatever is on top and whatever blocks
-([ADR 0200](../0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)).
+([ADR 0200](0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)).
 
 `Shown` (`stack`, `error`, `form`, `actions`, `withheld`, `running`, `revision`, `quitting`)
 has a stack that is "never empty"; with no view open and a blocking call the event is `waiting`,
@@ -41,9 +41,10 @@ check of what it led to. The simulator (`uim/src/sim.zig`) chooses among the act
 shown event; a world's `candidates(arena, place, field, shown)` and `check` read that event, and
 its points (`Simulation(M).Point`) name views, actions, routes, effects, tasks and sources.
 
-The user decided that a machine knows its windows: one core, one machine and one session for
-the whole app, which opens a window per document and many at once. This is the library's part;
-[the GitDesk proposal](each-repository-opens-in-a-window-of-its-own.md) builds on it.
+A machine knows its windows: one core, one machine and one session for the whole app, which
+opens a window per document and many at once. This is the library's part;
+[each repository opens in a window of its own](proposed/each-repository-opens-in-a-window-of-its-own.md)
+builds on it.
 
 ## Decision
 
@@ -237,7 +238,7 @@ the whole app, which opens a window per document and many at once. This is the l
 
 ## Considered options
 
-- **A core per window,** as the library says now. The user refused it: the app has one list of
+- **A core per window,** each window's app a core of its own. The app has one list of
   documents, one set of settings and one saved state, which cores side by side would each read
   and write; one log of a session, not one per window, so a bug report replays what happened
   between two windows; one quit, which waits for every window's calls; and calls, tasks and
@@ -294,8 +295,9 @@ the whole app, which opens a window per document and many at once. This is the l
 
 - To undo: hard. It changes the C header (every send, edit and slice, the shown event, the
   typed readers), the format of a log, which replays no older one, and what every world of the
-  simulator implements (`candidates` and `check` read windows). It is put to the user by itself,
-  and built only after a yes.
+  simulator implements (`candidates` and `check` read windows). The turns of effects, undone
+  alone, change the digest, so a log recorded with them replays no more, and the simulator's
+  points; a machine that names a turn would order its writes some other way again.
 - `uim/src/def.zig`: `Machine.windows` and `Machine.app`; `Window` (`name`, `params`, `state`,
   `start`); `Target.open`, `openAt`, `openEach`, `reopen` and `close`; `Read.window`;
   `Source.window` and `Task.window`; `Machine.turns` and `Effect.turn`. `uim/src/machine.zig`:
@@ -330,14 +332,13 @@ the whole app, which opens a window per document and many at once. This is the l
   sections 2, 5.1, 5.2, 6.3, 6.5, 7.1 and 7.4 say the above; `uim/docs/ui-machine-format.md`
   gains a section on windows, and sections 2, 3, 3.1, 5.1, 5.2, 6, 7.3, 9 and 10 say the above.
   `uim/README.md` says what a machine with windows is.
-- TODO.md lists this ADR as decided and not built, with its steps.
 - Built in steps, each leaving the library's tests and GitDesk passing:
-  1. The part of a list is `app_range` (`abi.Range`), the header and the shell renamed. No
-     machine changes.
-  2. The runtime keeps its one stack, revision, error, form and slot in one `Window`, a machine
-     without `windows` having its one kind, and its API, events, log and header as they are.
-  3. The turns of effects, in the format, the checker, the runtime and the simulator, on the
+  1. The turns of effects, in the format, the checker, the runtime and the simulator, on the
      one window of today; it needs no window, and changes the digest but not the header.
+  2. The part of a list is `app_range` (`abi.Range`), the header and the shell renamed. No
+     machine changes.
+  3. The runtime keeps its one stack, revision, error, form and slot in one `Window`, a machine
+     without `windows` having its one kind, and its API, events, log and header as they are.
   4. `windows`, `app`, the new targets and `.window` in the format and the checker, the runtime
      with many windows and their API, every machine with one kind behaving as today's.
   5. The host, the C ABI, the header and the log with windows; the C header's readers of a

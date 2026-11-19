@@ -5,6 +5,8 @@ A run of a source starts a task with `Run.start(task)` (`uim/src/host.zig`,
 nothing: it queues a `post_task` of the run, which the core thread hands to
 `Runtime.postTask`. There, `startTaskInner` refuses a task a call of which runs as
 `already_running`, one whose `when` doesn't hold as `not_available`, and one with no view open
+(a task of a window kind runs in a window, one of the app with none:
+[ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md))
 as `busy`; the host drops those refusals (`dropped`), as no business of the shell's. The run
 hears of none of them, nor whether its start was taken. A shell's run, through `post_task` of
 the C ABI, hears as little.

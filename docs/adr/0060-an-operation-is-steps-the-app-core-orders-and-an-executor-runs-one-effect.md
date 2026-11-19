@@ -22,14 +22,17 @@ simulation runs it. An executor does one piece of IO and decides nothing.
 - **One effect of a call is in flight at a time.** The runtime keeps the call with its request
   and the effect it waits for: waiting is data, as it is for one request.
 - **An operation has one outcome**, that of its last step. Its mode, `then`, its error routes,
-  the one slot and latest-wins are the operation's and read no step. A call that a newer one
+  the slot of its window and latest-wins are the operation's and read no step
+  ([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)). A call that a newer one
   replaced, and a task that may not go on, takes no further step.
 - **The calls of one subject run one at a time.** A call whose subject equals that of a call
   that has begun waits for it to end before its first step is handed out, so no fetch comes
   between the add and the commit of another call. The order is the runtime's, and data: the
   simulation sees it. A call without a subject waits for none, and a call of an operation that
   only reads its subject waits for none and holds no turn
-  ([ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)).
+  ([ADR 0081](0081-a-call-that-only-reads-its-subject-takes-no-turn.md)). The turn of a subject
+  is taken across every window, and an effect that names a turn of the machine's waits at its
+  step for that turn, held while it runs, beside the call's subject (ADR 0216).
 - **Cancelling** tells the executor of the effect in flight. The step ends with `Cancelled`,
   which `step` is handed, so the app core says what is left to do before the operation ends.
 - **An executor is written on the types of one effect**, and the host routes by effect:

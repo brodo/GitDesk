@@ -10,8 +10,9 @@ call, and the next one after a `resolve`
 ([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
 A message returns the
 event the shell sees: `shown`, with the blocking request in `running` while the machine waits for one,
-`rejected`, `finished` or `failed`. While the machine waits and no view is open yet, as it can at
-`start`, the event is `waiting`, which the host doesn't pass on.
+`rejected`, `finished` or `failed`. While the machine waits and no window is open, as it can at
+`start`, the event is a `shown` with no window and the call in `running`
+([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
 
 ## Considered options
 
