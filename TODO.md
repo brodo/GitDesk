@@ -49,6 +49,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   name into the branch or makes it the upstream: renaming the branch is the only way to
   publish it
   ([ADR 0109](docs/adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)).
+  Proposed, waiting for the user:
+  [the fetch makes it the upstream](docs/adr/proposed/after-a-rejected-publish-the-fetch-makes-the-remotes-branch-the-upstream.md).
 - [ ] **Worktrees**
   ([ADR 0115](docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)):
   - the subject of `Op.SwitchRepository` is the repository's path, also when it opens a
@@ -91,7 +93,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 ### Open questions
 
 - Whether leaving amend mode, the commit options and the message of the commit form belong to a
-  repository. They survive a switch to another one now.
+  repository. They survive a switch to another one now. Proposed, waiting for the user:
+  [the commit form is of its working tree](docs/adr/proposed/the-commit-form-is-of-the-working-tree-it-commits-in.md).
 
 ## GitDesk executors (`src/exec/`)
 
@@ -113,6 +116,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   clone into that holds something. A deletion on the remote names "the remote", not the remote
   of the branch deleted, which the model doesn't hold
   ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+  Proposed, waiting for the user:
+  [the words say the command failed](docs/adr/proposed/remote-failed-says-that-the-command-failed-and-shows-gits-words.md).
 - [ ] **The fake git and real git differ** (`test/fake_git/`). The random test names
   what it finds: a command stops at a conflict by the seed, not by what the files hold; the
   diff of a change has lines of the fake's own; lines of `.gitignore` discarded leave the fake's
@@ -122,12 +127,15 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   to one, such as `Git.Add` and `Git.ResetIndex`, is held to git only by `fake_git_test.zig`.
 - [ ] **The stash is the repository's.** The stash view speaks of the changes stashed on the
   current branch; `git stash` and the status count the stashes of the whole repository. A
-  stash of a branch needs a decision, and a stash message that names the branch.
+  stash of a branch needs a decision, and a stash message that names the branch. Proposed,
+  waiting for the user:
+  [a stash is of its branch](docs/adr/proposed/a-stash-is-of-the-branch-it-was-made-on.md).
 - [ ] **A squash merge waits as a merge.** The status names `merge` while git keeps
   `SQUASH_MSG`
   ([ADR 0100](docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)), so the
   words say merge; a case `Operation.squash` would need its wording, the machine's conditions
-  and the shells.
+  and the shells. Proposed, waiting for the user:
+  [`Operation.squash`](docs/adr/proposed/a-squash-merge-that-waits-is-named-as-one.md).
 - [ ] **What needs which git.** GitDesk runs with git 2.36, and the start ends on an older one
   ([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)):
   the status lists the worktrees with `git worktree list --porcelain -z` (2.36). The stash
@@ -176,12 +184,16 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     conflict shows git's output the same way. Proposed:
     [docs/adr/proposed](docs/adr/proposed/a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
-  first, as a switch of branches does.
+  first, as a switch of branches does. Proposed, waiting for the user:
+  [stash, rebase, restore](docs/adr/proposed/a-rebase-over-changes-offers-to-stash-them-first.md).
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are, and the conflicts
   dialog words whichever side git names
   ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)): in a
   rebase, ours is the branch rebased onto, not the one rebased; whether GitDesk turns the words
-  round is not decided.
+  round is not decided. Proposed, waiting for the user:
+  [`head` and `incoming`](docs/adr/proposed/the-sides-of-a-conflict-are-named-by-what-they-are.md).
+  In a rebase the dialog names the commit applied `HEAD` now: `s.branch` is `HEAD` while HEAD
+  is detached.
 - [ ] **The files resolved**
   ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)):
   - git keeps the conflict of a file resolved past a commit and past the end of the operation,

@@ -1,0 +1,107 @@
+# A rebase over changes offers to stash them first
+
+`RebaseDialog` leads through `Rebase.Route` (the warning of a force push,
+`ConfirmRebaseForcePushDialog`, where the branch is published) to `Op.Rebase`, whose effect
+`Git.Rebase` runs `git rebase --end-of-options <branch>` (`src/exec/integrate.zig`). With a
+change of the working tree git refuses, and the call ends with git's words in the error
+dialog. The comparison's `compare.merge` with the strategy `rebase` runs the same through
+`Op.Merge`.
+
+A switch of branches with changes is offered three ways by `Checkout.Route`, as the setting
+`branchSwitchBehavior` says: `ask` opens `SwitchBranchDialog`, whose choice "Leave my changes
+on {branch}" leads to `Op.StashAndCheckout` (`Git.StashPush`, `Git.Switch`, `Git.Status`,
+`Git.Diff`) and "Bring my changes to {branch}" to `Op.CheckoutBranch`; `bring` and `stash`
+go to one of the two without asking. A rebase stays on its branch, so of these only the stash
+applies: there is no branch to bring the changes to.
+
+What git does was tried by hand with git 2.54.0:
+
+- `git rebase` with a change not added refuses: "cannot rebase: You have unstaged changes.";
+  with one added: "Your index contains uncommitted changes."; with untracked files alone it
+  rebases, and fails where one is in the way of a file the base adds.
+- A stash made first, `git stash push --include-untracked -m GitDesk`, stays on git's stack while
+  the rebase stops at a conflict: it is `On topic: GitDesk` while the status names HEAD
+  `(detached)`. `git rebase --abort` puts the branch back, and `git stash pop` brings the
+  changes back. After a conflict resolved and `git rebase --continue`, the pop brings them back
+  on the rebased branch.
+- `git rebase --autostash` keeps its stash in `rebase-merge/autostash`, out of
+  `git stash list`, while it waits, and applies it at `--abort` and at the end of
+  `--continue` ("Applied autostash."). Where that apply conflicts, git puts it on the stack
+  as an entry of its own.
+- A pop that conflicts keeps the stash
+  ([the proposal of the branch's stash](a-stash-is-of-the-branch-it-was-made-on.md) relies on the same).
+
+## Decision
+
+- **A rebase over changes asks first.** Where the working tree has a change, the rebase
+  opens `StashBeforeRebaseDialog`, a confirmation: "Stash Changes and Rebase", "Your changes are
+  stashed on {branch} before the rebase, and restored after it. If the rebase stops at a
+  conflict, they stay stashed: restore them from the stashed changes once it is done." Its
+  primary button leads to `Op.StashAndRebase`; cancelling goes back to the rebase's dialog.
+  It is asked after the warning of a force push, where that is shown, so the rebase is
+  confirmed once for each.
+- **`Op.StashAndRebase` stashes, rebases, and restores:** `Git.StashPush`, `Git.Rebase`,
+  `Git.StashPop`, `Git.Status`, `Git.Diff`, `Git.Compare`, with the errors of `Op.Rebase`. The
+  stash is the one a switch makes, of the current branch. Untracked files are stashed with the
+  rest, so none is in the way.
+- **A rebase that ends restores the changes** in the same call. Where the pop conflicts, the
+  call ends with `Git.MergeConflict`, as `Op.RestoreStash` does, the files are conflicts left
+  and the stash is kept.
+- **A rebase that stops keeps the stash.** The call ends at the conflict, and the pop is not
+  run. The stash is the branch's, on git's stack; the conflicts dialog and the banner are as for
+  any rebase. Continuing to the end, or giving up, leaves it there, and the user restores it
+  from the stash view of the branch, as after a switch that left changes.
+- **The same holds for every rebase of the current branch GitDesk starts:** `compare.merge`
+  with the strategy `rebase` asks the same, and leads to `Op.StashAndRebase` with the compared
+  branch.
+
+## Considered options
+
+- **`git rebase --autostash`.** git restores the changes at the end and at an abort, which
+  this decision doesn't; but while the rebase waits they are in `rebase-merge/autostash`,
+  which no list shows: the changes are gone from GitDesk until the rebase ends, and a conflict
+  of their apply puts them on the stack under git's message, not the branch's.
+- **Restore the stash when GitDesk continues or aborts the rebase.** The app core would have to
+  remember, past the call and past a restart, that the branch's newest stash was made for this
+  rebase; a rebase continued in a terminal would leave it all the same.
+- **Bring the changes along,** `git rebase` over them. git refuses.
+- **Offer the setting `branchSwitchBehavior` for a rebase.** Of its three answers only the
+  stash fits a rebase.
+- **Leave the refusal as git words it.** The user has to stash by hand and come back, which is
+  what this offers in one step.
+
+## Consequences
+
+- To undo: hard. The machine gains a view, an operation and a route, and the C header has the
+  view and its action; a log recorded before replays no more. Put to the user by itself.
+- `src/machine.zig`: `StashBeforeRebaseDialog` (a `ConfirmModel`), `Op.StashAndRebase`, and the
+  routes: `Rebase.Route` and the force push dialog's submit go to it where `hasChanges` holds,
+  and `compare.merge` where the strategy is `rebase` and `hasChanges` holds.
+- `src/app/steps.zig` orders the three commands; `src/app/requests.zig` makes its request, the
+  base, from the rebase's form or the comparison; `src/app/dialogs.zig` and
+  `src/app/texts.zig` word the dialog and the `doing` "Stashing the changes…", then
+  "Rebasing…", then "Restoring the stashed changes…".
+- The executors are those of the stash and of the rebase, unchanged.
+- The fake git: `Op.StashAndRebase` needs no new effect; a rebase over changes is refused as git
+  refuses it (`Please commit or stash them`), which the fake does now.
+- The macOS shell draws the dialog where it draws every `ConfirmModel`.
+- The journeys: a rebase over changes asks, stashes, rebases and restores; one that stops keeps
+  the stash; cancelling changes nothing. `docs/architecture.md` lists the operation; the entry
+  "A rebase over changes" leaves TODO.md.
+
+Unproven, and tried first: a test in `test/exec_test.zig` that holds against git that a rebase
+over a change refuses and over an untracked file alone goes on, and that a stash made first
+survives a stop, an abort and a continue, and pops after either.
+
+Open for the user:
+
+- Whether `branchSwitchBehavior = stash` skips the question for a rebase too. Recommended: no,
+  the setting is about a switch; the dialog has no box to turn it off.
+- Whether GitDesk restores the stash itself when it continues the rebase to its end or aborts
+  it, as `--autostash` would. Recommended: no, as above.
+- Whether a pull that rebases (`pull.rebase`) over changes is offered the same. It fails now as
+  a rebase does; recommended: a decision of its own.
+- While the rebase waits HEAD is detached, so by the branch's stash its stash view shows the
+  stashes of `(no branch)`, not the one made for the rebase. Whether the status takes the
+  branch `rebase-merge/head-name` names as the stash's branch while a rebase waits.
+  Recommended: yes, with the branch's stash.
