@@ -512,17 +512,17 @@ final class Core {
 
     /// The rows `offset` to `offset + limit` of the diff that is shown. Nil if the view changed
     /// since the event that was rendered. On the main thread only.
-    func diffRows(offset: Int, limit: Int) -> Window? {
+    func diffRows(offset: Int, limit: Int) -> ListRange? {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let revision else { return nil }
-        return gd_slice(core, revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(Window.init)
+        return gd_slice(core, revision, GD_LIST_diffLines, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
 
     /// The commits `offset` to `offset + limit` of the history that is shown. Nil if the view
     /// changed since the event that was rendered. On the main thread only.
-    func commitRows(offset: Int, limit: Int) -> Window? {
+    func commitRows(offset: Int, limit: Int) -> ListRange? {
         dispatchPrecondition(condition: .onQueue(.main))
         guard let revision else { return nil }
-        return gd_slice(core, revision, GD_LIST_commits, UInt32(offset), UInt32(limit)).map(Window.init)
+        return gd_slice(core, revision, GD_LIST_commits, UInt32(offset), UInt32(limit)).map(ListRange.init)
     }
 }

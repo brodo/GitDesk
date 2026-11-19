@@ -389,10 +389,10 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
         const fields = std.mem.zeroes(@FieldType(g.Fields, name));
         _ = rt.edit(@unionInit(g.Fields, name, fields), null);
     }
-    var window: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer window.deinit();
+    var range: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer range.deinit();
     inline for (@typeInfo(g.List).@"enum".field_names) |name| {
-        _ = rt.slice(window.allocator(), @field(g.List, name), 0, 1, null);
+        _ = rt.slice(range.allocator(), @field(g.List, name), 0, 1, null);
     }
 }
 

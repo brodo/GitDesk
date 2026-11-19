@@ -59,7 +59,7 @@ of this repository is hit; every shell of a machine with a source of its own is.
   ```c
   /* Handles the messages queued so far, then turns off every run of the shell's that is on,
    * through on_run on the core thread, stops every thread and frees the core. No callback runs
-   * after it returns. Not from inside a callback. The events, effects and windows the shell
+   * after it returns. Not from inside a callback. The events, effects and ranges the shell
    * holds stay valid. */
   void app_destroy(app_core *core);
   ```

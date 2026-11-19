@@ -36,7 +36,7 @@ struct app_DiffArea {
   the one the type names is set.
 - **A union may hold itself** through a case, since a case is a pointer.
 - **Out of the core** the value of the case is written into the arena of its event, effect or
-  window, like everything they point to.
+  range, like everything they point to.
 - **Into the core** a tag out of range, and a `NULL` pointer of the case the tag names, can't
   be read: the message is `rejected` as `unreadable`, or the effect fails as `Internal`. The
   pointers of the other cases are not read.

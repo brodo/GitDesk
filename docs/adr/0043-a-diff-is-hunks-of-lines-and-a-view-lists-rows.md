@@ -27,7 +27,7 @@ The lines of a diff have a type in the machine. A diff is of one file.
   hunk starts and ends, and a partial commit will name hunks and lines: the app core needs the
   structure, and the flat list is one view of it.
 - **Hunks in the view model.** A shell would get lists in a list and flatten them itself, and
-  `slice` has one list of items to give a window of. A virtualized list wants rows.
+  `slice` has one list of items to give a range of. A virtualized list wants rows.
 - **The patch as text.** One string is the least to pass, and each of the three shells would
   parse it.
 - **The hunk and the direction in the request.** The executor would have to know how the diff

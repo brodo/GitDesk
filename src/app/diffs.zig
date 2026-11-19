@@ -2,7 +2,7 @@
 //! an expanded diff shows. A diff is hunks of lines in the model
 //! (types.zig, `DiffHunk`); a view gets them as one flat list of rows, the
 //! header of each hunk followed by its lines, of which the view model
-//! carries the first and `slice` any window.
+//! carries the first and `slice` any range.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -14,7 +14,7 @@ const must = uim.must;
 const expect = std.testing.expect;
 
 /// How many rows of a diff a view model carries.
-pub const window = 200;
+pub const range = 200;
 
 /// How many lines an expansion adds to a hunk in one direction.
 pub const expand_step = 20;
@@ -120,7 +120,7 @@ pub fn spans(
     return out.items;
 }
 
-test "the rows of a diff are the header of each hunk and its lines, in any window" {
+test "the rows of a diff are the header of each hunk and its lines, in any range" {
     const expectEqual = std.testing.expectEqual;
     const expectEqualStrings = std.testing.expectEqualStrings;
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
@@ -151,7 +151,7 @@ test "the rows of a diff are the header of each hunk and its lines, in any windo
     try expectEqual(null, all[2].inclusion);
     try expect(!all[2].toggles);
 
-    // A window that starts inside a hunk and ends inside the next.
+    // A range that starts inside a hunk and ends inside the next.
     const middle = rows(a, hunks, 2, 3, .{});
     try expectEqual(3, middle.len);
     try expectEqualStrings("two", middle[0].text);
@@ -168,7 +168,7 @@ test "the rows of a diff are the header of each hunk and its lines, in any windo
     try expectEqual(.{ .none, true }, .{ marked[2].inclusion.?, marked[2].toggles });
     try expectEqual(.all, marked[3].inclusion.?);
     try expectEqual(.{ null, false }, .{ marked[4].inclusion, marked[4].toggles }); // no changed line
-    // The window of the second hunk reads its own picks.
+    // The range of the second hunk reads its own picks.
     const later = rows(a, hunks, 3, 2, .{ .picks = picks, .toggles = true });
     try expectEqual(.all, later[0].inclusion.?);
     try expectEqual(null, later[1].inclusion);

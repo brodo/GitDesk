@@ -1244,7 +1244,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   structs through the header's typed functions (`gd_shown_ChangesView`, `gd_form_…`) for as
   long as they keep the event. Every message is a typed `gd_send_<action>` or
   `gd_edit_<Form>_<field>` with the revision of the `shown` delivered last.
-  `gd_slice` is called on the main thread, and a window is kept like an event.
+  `gd_slice` is called on the main thread, and a range is kept like an event.
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, drawn
   with the toolbar from its entry in every event, under a dialog, a menu or a popover too
   ([ADR 0169](adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), its controls
@@ -1657,7 +1657,7 @@ none crosses as JSON text.
   concurrent call, to a notice
   ([ADR 0038](adr/0038-the-app-core-checks-what-a-type-cant-say.md)).
 
-### 7.4 Long lists: pages in the core, windows for the shell
+### 7.4 Long lists: pages in the core, ranges for the shell
 
 - **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
   declares the list `commits` of `CommitInfo` items for `slice`. An item of either says whether

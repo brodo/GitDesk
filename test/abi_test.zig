@@ -313,13 +313,13 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqual(@as(u32, h.GD_DiffRowKind_added), seen.rows[5].kind);
     try expectEqualStrings("six", seen.rows[5].text);
 
-    // A window of them, as a virtualized list reads it.
-    const window = h.gd_slice(gd, seen.revision, h.GD_LIST_diffLines, 4, 100) orelse return error.NoWindow;
-    try expectEqual(5, window.*.items_len);
-    const items: [*]const h.gd_DiffRow = h.gd_items_diffLines(window) orelse return error.NoItems;
+    // A range of them, as a virtualized list reads it.
+    const range = h.gd_slice(gd, seen.revision, h.GD_LIST_diffLines, 4, 100) orelse return error.NoRange;
+    try expectEqual(5, range.*.items_len);
+    const items: [*]const h.gd_DiffRow = h.gd_items_diffLines(range) orelse return error.NoItems;
     try expectEqualStrings("six", std.mem.span(items[1].text));
     try expectEqual(@as(u32, 9), items[4].newLine);
-    h.gd_release_window(window);
+    h.gd_release_range(range);
     try expectEqual(null, h.gd_slice(gd, seen.revision + 1, h.GD_LIST_diffLines, 0, 10)); // stale
 
     // The working tree changes behind the app's back; the app becomes active again.

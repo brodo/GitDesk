@@ -111,12 +111,12 @@ test "the lines of a diff are kept, and the view lists them as rows" {
     try expectEqual(.{ .hunk, 1 }, .{ rows[9].kind, rows[9].hunk });
     try expect(rows[11].noNewline);
 
-    // Any window of them, through `slice`.
+    // Any range of them, through `slice`.
     const a = j.arena.allocator();
-    const window = j.rt.slice(a, .diffLines, 8, 3, null).?;
-    try expectEqual(3, window.len);
-    try expectEqualStrings("main();", window[0].diffLines.text);
-    try expectEqual(.hunk, window[1].diffLines.kind);
+    const range = j.rt.slice(a, .diffLines, 8, 3, null).?;
+    try expectEqual(3, range.len);
+    try expectEqualStrings("main();", range[0].diffLines.text);
+    try expectEqual(.hunk, range[1].diffLines.kind);
     try expectEqual(0, j.rt.slice(a, .diffLines, 12, 5, null).?.len);
 
     // Another file is selected: its lines are gone until its diff arrives.
@@ -1490,9 +1490,9 @@ test "a click in the gutter leaves a line out, and the hunk, the file and all fi
     try expectEqual(.some, model.files.?[0].inclusion);
     try expectEqual(.mixed, model.includeAll);
     try expectEqualStrings("Commit 2 files to main", model.commitButton);
-    // The window `slice` reads says the same.
-    const window = j.rt.slice(j.arena.allocator(), .diffLines, 3, 1, null).?;
-    try expectEqual(.none, window[0].diffLines.inclusion.?);
+    // The range `slice` reads says the same.
+    const range = j.rt.slice(j.arena.allocator(), .diffLines, 3, 1, null).?;
+    try expectEqual(.none, range[0].diffLines.inclusion.?);
 
     // Clicked again, the file is included whole.
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 });

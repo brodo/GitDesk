@@ -139,7 +139,7 @@ fn utf8(a: Allocator, text: []const u8, replaced: *bool) Allocator.Error![]const
 /// The hunks that show, of the `lines` of a whole file: every changed
 /// line, the `context` lines around it, and the lines of the new file in
 /// `shown`. `expandable` says whether a line is left that they don't show.
-pub fn window(
+pub fn expanded(
     a: Allocator,
     lines: []const t.DiffLine,
     shown: []const t.LineSpan,
@@ -295,7 +295,7 @@ test "an expanded diff shows the changes, their context and the lines asked for"
     }
     var expandable = false;
     // With no line asked for, it is what git shows with three lines of context.
-    const plain = try window(a, lines.items, &.{}, &expandable);
+    const plain = try expanded(a, lines.items, &.{}, &expandable);
     try expect(expandable);
     try expectEqual(2, plain.len);
     try expectEqualStrings("@@ -7,7 +7,7 @@", plain[0].header);
@@ -303,13 +303,13 @@ test "an expanded diff shows the changes, their context and the lines asked for"
     try expectEqual(8, plain[0].lines.len);
 
     // The first hunk grown up to the first line, the second down to the last.
-    const grown = try window(a, lines.items, &.{ .{ .from = 1, .to = 13 }, .{ .from = 23, .to = 99 } }, &expandable);
+    const grown = try expanded(a, lines.items, &.{ .{ .from = 1, .to = 13 }, .{ .from = 23, .to = 99 } }, &expandable);
     try expect(expandable); // the lines 14 to 22 are still hidden
     try expectEqualStrings("@@ -1,13 +1,13 @@", grown[0].header);
     try expectEqualStrings("@@ -23,8 +23,9 @@", grown[1].header);
 
     // Hunks that meet are one, and a diff that shows every line can't be expanded.
-    const whole = try window(a, lines.items, &.{.{ .from = 1, .to = 31 }}, &expandable);
+    const whole = try expanded(a, lines.items, &.{.{ .from = 1, .to = 31 }}, &expandable);
     try expect(!expandable);
     try expectEqual(1, whole.len);
     try expectEqualStrings("@@ -1,30 +1,31 @@", whole[0].header);
@@ -319,6 +319,6 @@ test "an expanded diff shows the changes, their context and the lines asked for"
         .{ .kind = .removed, .oldLine = 1, .text = "a" },
         .{ .kind = .removed, .oldLine = 2, .text = "b" },
     };
-    const emptied = try window(a, gone, &.{}, &expandable);
+    const emptied = try expanded(a, gone, &.{}, &expandable);
     try expectEqualStrings("@@ -1,2 +0,0 @@", emptied[0].header);
 }

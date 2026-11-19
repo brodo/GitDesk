@@ -7,7 +7,7 @@ commit's file that only the changes view showed.
 
 - **An item of the history says whether its commit is selected:** `CommitInfo.selected`, by
   the shas `commit.select` named, so the selection stays with the commit when the history
-  changes under it. The view model's first window and every window `slice` reads say it.
+  changes under it. The view model's first range and every range `slice` reads say it.
 - **A commit has its author and description,** as git keeps them: `CommitInfo.author`, an
   `Author` of a name, an email, the time in seconds since 1970 and the author's time zone in
   minutes, and `description`, the message after the summary. The executors of `Git.Status` and

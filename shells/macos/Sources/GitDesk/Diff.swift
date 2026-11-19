@@ -66,7 +66,7 @@ final class DiffPane {
 
 /// The rows of a diff in a table that makes views for the rows on screen only. It knows how
 /// many rows the diff has and holds what it read them from: the first rows are of the event,
-/// the others of the windows `Core.diffRows` returns when their row scrolls into view. The
+/// the others of the ranges `Core.diffRows` returns when their row scrolls into view. The
 /// diff's `layout` says whether a row is one line or the old and the new side by side. The
 /// table is as wide as the widest row drawn so far, and scrolls sideways when that is wider
 /// than the view.
@@ -87,8 +87,8 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The event whose first rows are shown, and those rows.
     private var shown: Shown?
     private var first: UnsafeBufferPointer<gd_DiffRow> = list(nil, 0)
-    /// The windows read since, by the index of their first row.
-    private var windows: [Int: Window] = [:]
+    /// The ranges read since, by the index of their first row.
+    private var ranges: [Int: ListRange] = [:]
     /// Whether the diff's hunks have lines to show around them, and whether the event offers it.
     private var expandable = false
     private var canExpand = false
@@ -144,7 +144,7 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let same = count == total
         total = count
         first = diff.map { list($0.lines.items, $0.lines.items_len) } ?? list(nil, 0)
-        windows = [:]
+        ranges = [:]
         expandable = diff?.canExpand == 1
         canExpand = shown.can(GD_ACTION_diff_expand)
         let selectable = diff?.selectable == 1
@@ -195,9 +195,9 @@ final class DiffList: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         guard index >= 0, index < total else { return nil }
         if index < first.count { return first[index] }
         let offset = index / DiffList.chunk * DiffList.chunk
-        if windows[offset] == nil { windows[offset] = core?.diffRows(offset: offset, limit: DiffList.chunk) }
-        guard let window = windows[offset]?.c.pointee else { return nil }
-        let rows = list(gd_items_diffLines(windows[offset]?.c), window.items_len)
+        if ranges[offset] == nil { ranges[offset] = core?.diffRows(offset: offset, limit: DiffList.chunk) }
+        guard let range = ranges[offset]?.c.pointee else { return nil }
+        let rows = list(gd_items_diffLines(ranges[offset]?.c), range.items_len)
         return index - offset < rows.count ? rows[index - offset] : nil
     }
 

@@ -125,7 +125,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             // The patch of the whole file is one hunk.
             var all: std.ArrayList(t.DiffLine) = .empty;
             for (read.hunks) |hunk| try all.appendSlice(a, hunk.lines);
-            loaded.hunks = try patch_of.window(a, all.items, expanded.shown, &loaded.canExpand);
+            loaded.hunks = try patch_of.expanded(a, all.items, expanded.shown, &loaded.canExpand);
         },
     }
     return loaded;

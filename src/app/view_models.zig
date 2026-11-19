@@ -180,7 +180,7 @@ fn diffArea(
         .hideWhitespace = app.hide_whitespace,
         .lines = .{
             .total = diffs.rowCount(hunks),
-            .items = diffs.rows(a, hunks, 0, diffs.window, app.marks(a, kind)),
+            .items = diffs.rows(a, hunks, 0, diffs.range, app.marks(a, kind)),
         },
         .selectable = kind == .working and app.selectableDiff() != null,
     };

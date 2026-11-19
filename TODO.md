@@ -68,7 +68,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **A long list of changes, and a long comparison, cost each event what grows with them.**
   `zig build bench` (`-Doptimize=ReleaseFast` for a release build) times the view models; the
   runtime adds 0.1 to 2 µs around the hooks (`cd uim; zig build bench`). The changes view lists
-  every changed file with no window: 1.8 ms in a release build and 31 ms in Debug for 100 000
+  every changed file with no range: 1.8 ms in a release build and 31 ms in Debug for 100 000
   files, the C conversion not included. The history's model carries the sha of every commit of
   the comparison (`Compare.ahead`, `Compare.behind`): 0.09 ms in a release build and 0.6 ms in
   Debug with 50 000 behind; the history alone takes 4 µs and 0.1 ms however many commits are
@@ -270,9 +270,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   the docs of the macOS shell.
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
-  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), its
-  step 2 and from its step 4 on (the part of a list as a range; the format, the runtime with
-  many windows, the host, the C ABI, the log and the simulator with windows); then
+  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), from
+  its step 4 on (the format, the runtime with many windows, the host, the C ABI, the log and the
+  simulator with windows); then
   [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
 - [ ] **The branches in the sidebar.** Decided, not built:
   [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).

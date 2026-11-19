@@ -1,4 +1,4 @@
-// What the core hands the shell, and how a view reads it. An event, an effect and a window of a
+// What the core hands the shell, and how a view reads it. An event, an effect and a range of a
 // list are the shell's until it gives them back: each is held by an object here that releases it
 // when it goes, on whichever thread that is. The views read the C structs of gitdesk.h, through
 // the typed functions of the header, for as long as they keep the object.
@@ -140,16 +140,16 @@ final class Effect {
     }
 }
 
-/// A window of a long list, from `gd_slice`.
-final class Window {
-    let c: UnsafeMutablePointer<gd_window>
+/// A range of a long list, from `gd_slice`.
+final class ListRange {
+    let c: UnsafeMutablePointer<gd_range>
 
-    init(_ c: UnsafeMutablePointer<gd_window>) {
+    init(_ c: UnsafeMutablePointer<gd_range>) {
         self.c = c
     }
 
     deinit {
-        gd_release_window(c)
+        gd_release_range(c)
     }
 }
 

@@ -39,7 +39,7 @@ changed how ints and maps cross and where the structs come from.
   - an enum as a whole value is a pointer to its `uint32_t`
   - a struct without fields has nothing to pass, so its pointer is null; where another struct
     holds one, the C struct has one unused byte
-- **Lifetime.** An event, an effect and a window belong to the shell until it releases them
+- **Lifetime.** An event, an effect and a range belong to the shell until it releases them
   ([ADR 0046](0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)). What a
   function is passed is copied before the function returns.
 - **What can't be read is refused where it comes in.** A string that is null or not UTF-8, an

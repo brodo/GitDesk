@@ -117,7 +117,7 @@ finds a commit by its sha in `CommitList`'s index.
   is built for a `Shown` event, once a message is done, and a route's conditions run in the
   middle of one, before any. It is the shell's contract, a struct of the C header that every
   shell reads, so a fact for a condition would be a field of it that no shell draws. And it
-  holds what the view shows: a history holds a window of its long list, by `slice`, not the
+  holds what the view shows: a history holds a range of its long list, by `slice`, not the
   commit a menu over it is on. A global action's condition has no view model of its own.
 - **The conditions read the model itself.** The machine can't name the app core's types: they
   are in a layer above it, which the layers check refuses the machine to import, and the

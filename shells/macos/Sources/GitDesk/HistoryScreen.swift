@@ -52,8 +52,8 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private var loaded = 0
     /// The first commits, which the event carries.
     private var first: UnsafeBufferPointer<gd_CommitInfo> = list(nil, 0)
-    /// The windows read since, by the index of their first row.
-    private var windows: [Int: Window] = [:]
+    /// The ranges read since, by the index of their first row.
+    private var ranges: [Int: ListRange] = [:]
     /// The number of loaded commits `history.loadMore` was sent at: once for each page.
     private var askedMore: Int?
     /// The selection of the rows is being set from an event, not by the user.
@@ -199,7 +199,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         let commits = optional(model.has_commits, model.commits)
         loaded = Int(commits?.loaded ?? 0)
         first = commits.map { list($0.items, $0.items_len) } ?? list(nil, 0)
-        windows = [:]
+        ranges = [:]
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
         noticeBox?.isHidden = model.has_notice == 0
         count.stringValue = text(model.commitsLabel)
@@ -256,9 +256,9 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private func commit(_ index: Int) -> gd_CommitInfo? {
         if index < first.count { return first[index] }
         let offset = index / HistoryScreen.chunk * HistoryScreen.chunk
-        if windows[offset] == nil { windows[offset] = core.commitRows(offset: offset, limit: HistoryScreen.chunk) }
-        guard let window = windows[offset]?.c.pointee else { return nil }
-        let rows = list(gd_items_commits(windows[offset]?.c), window.items_len)
+        if ranges[offset] == nil { ranges[offset] = core.commitRows(offset: offset, limit: HistoryScreen.chunk) }
+        guard let range = ranges[offset]?.c.pointee else { return nil }
+        let rows = list(gd_items_commits(ranges[offset]?.c), range.items_len)
         return index - offset < rows.count ? rows[index - offset] : nil
     }
 

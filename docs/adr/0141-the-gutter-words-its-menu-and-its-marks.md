@@ -26,7 +26,7 @@ the check column said nothing of what a click on them does.
 
 - **Constant items, "Discard Lines…" and "Discard Hunk…".** One line and several would have the
   same words, and the menu would offer lines where the rows hold none.
-- **The help in each `DiffRow`.** Every row of every window would carry a text the case already
+- **The help in each `DiffRow`.** Every row of every range would carry a text the case already
   says, and a row is read 200 at a time.
 - **One help for the whole gutter,** a text of the machine. It can't say what the mark under the
   pointer means, nor what a click on it does, which differs by the case.

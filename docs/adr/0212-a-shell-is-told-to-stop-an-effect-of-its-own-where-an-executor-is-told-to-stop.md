@@ -116,7 +116,7 @@ destroys a core with a shell effect out.
    * whose outcome it has not handled, through on_effect_stop, and turns off every run of the
    * shell's that is on, through on_run, both on the core thread; stops every thread and frees
    * the core. No callback runs after it returns, and no function but the release ones may be
-   * called with the core then. Not from inside a callback. The events, effects and windows the
+   * called with the core then. Not from inside a callback. The events, effects and ranges the
    * shell holds stay valid. */
   void app_destroy(app_core *core);
   ```

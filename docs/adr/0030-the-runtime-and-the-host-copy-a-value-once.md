@@ -2,7 +2,7 @@
 
 [ADR 0017](0017-how-a-value-crosses-the-c-abi.md) copies a value once in
 each direction at the C ABI. Inside the core it was copied more often: an action's payload up to
-five times in one `send`, a request once more for its job, the items of a window twice, and a
+five times in one `send`, a request once more for its job, the items of a range twice, and a
 view's params for every `Shown`. This decides who owns a value, so that each copy that is left
 has a reason.
 
@@ -15,7 +15,7 @@ has a reason.
 - **A request is counted, not copied.** The runtime and the host each hold a request while they
   need it, and it is freed when both let go. A job reads the payload and the subject of the
   runtime's request. The count changes on the core thread only; a worker only reads.
-- **A window is built in the caller's memory.** `Runtime.slice` takes the arena the items go
+- **A range is built in the caller's memory.** `Runtime.slice` takes the arena the items go
   into, and the `slice` hook allocates there. The caller of `Host.slice` waits, so the core
   thread may use its arena.
 - **`Rejected` doesn't carry the last `Shown`.** A `Shown` then lives until the next call that
@@ -32,13 +32,13 @@ The copy between a Zig struct and its C struct stays, as ADR 0017 decides it.
   it, and the copies removed here cost more than that one.
 - **Keep copying a request for its job.** Nothing to count, but every request is copied whether
   or not a newer one ever replaces it.
-- **The host writes the C structs of a window on the core thread.** One copy less than building
-  the window in the caller's arena, but the host would know the C ABI.
+- **The host writes the C structs of a range on the core thread.** One copy less than building
+  the range in the caller's arena, but the host would know the C ABI.
 
 ## Consequences
 
 - An app core that keeps a value a hook was handed still copies it, as before.
 - A `slice` hook takes the arena of the query, not one of the runtime.
 - The simulator remembers the stack of the last `Shown` itself.
-- [ADR 0017](0017-how-a-value-crosses-the-c-abi.md)'s earlier "a window of a list is still copied twice" no
-  longer holds: a window is built once and converted once.
+- [ADR 0017](0017-how-a-value-crosses-the-c-abi.md)'s earlier "a range of a list is still copied twice" no
+  longer holds: a range is built once and converted once.

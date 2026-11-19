@@ -1295,7 +1295,7 @@ pub const App = struct {
         return selection.file_of;
     }
 
-    /// A window of a long list: the commits the history lists, those loaded
+    /// A range of a long list: the commits the history lists, those loaded
     /// so far or those of the comparison's tab, or the rows of the diff that
     /// is shown, in the view of its kind. The view model says how many there
     /// are. A commit's byline says how long before the model's time, `now`, it was written.

@@ -21,7 +21,7 @@ the model of the view on top.
 - **A list is read from the view that has it,** wherever it is in the stack: `slice` gives the
   rows of the open view nearest the top that declares the list, with that view's params, so a
   shell that draws a long list under a dialog or a menu reads the rows past the event's first
-  window.
+  range.
 - **The simulator hands an invariant every entry,** so an invariant holds a view under to the
   world as it holds the top one.
 - **The check of a log's line hashes every entry,** as part of the event
