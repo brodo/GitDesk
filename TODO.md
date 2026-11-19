@@ -379,11 +379,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   over all of them when the machine is compiled
   ([ADR 0077](docs/adr/0077-a-condition-names-the-variables-it-reads.md)), so a condition
   that can't run then doesn't compile, with Zig's error and none of the library's.
-- [ ] **A way of a route that no round can take keeps its action first.** An exploration
-  sends an action again while a case of the route it leads to was never taken
-  ([ADR 0095](docs/adr/0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md));
-  nothing tells it that a case can't be taken. Decided, not built:
-  [ADR 0205](docs/adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md).
 - [ ] **The digest names the machine, not the code that runs on it** (open). `M.digest` hashes
   the machine's names, types and tables
   ([ADR 0160](docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)),
@@ -395,10 +390,13 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Compile-time work that grows faster than the machine**
   ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
   the lookups by name, the lists of names built again and the checks in pairs of
-  `uim/src/compile.zig` and `uim/src/check.zig`, and `reaching`, which walks the graph from
-  each action. They cost compile time. A machine of 1100 actions in a view and 1100 cases in
-  a route compiles, runs, writes its header and replays its log
-  (`uim/test/many_actions_test.zig`); its simulation is not tried at that size.
+  `uim/src/compile.zig` and `uim/src/check.zig`, `reaching`, which walks the graph from
+  each action, and the trial of the ways of the routes, which tries each route from each place
+  it is reached from
+  ([ADR 0205](docs/adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
+  They cost compile time. A machine of 1100 actions in a view and 1100 cases in a route
+  compiles, runs, writes its header, replays its log and has its points
+  (`uim/test/many_actions_test.zig`); an exploration of it is not tried at that size.
 - [ ] **No run of an exploration ends by itself**
   ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)). A
   world says what a run posts, the time an interval posts among it, and any other interval

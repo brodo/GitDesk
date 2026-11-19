@@ -138,6 +138,17 @@ pub const Core = struct {
 
 /// Makes the cores of a simulation, each with the allocator the simulator hands it.
 pub const Maker = struct {
+    /// The points no round can reach, by what the app core does: an exploration takes them as
+    /// settled, and a round that reaches one is a violation
+    /// (docs/adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md).
+    /// A merge and a cherry-pick check their form again as their request is built, but each is
+    /// made from its dialog only by a submit that needs the form valid, in the same message and on
+    /// the same model, or by an action that submits no form: no confirmation comes between.
+    pub const never = [_]S.Point{
+        .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
+        .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
+    };
+
     pub fn make(_: *const Maker, gpa: Allocator) !*Core {
         return Core.create(gpa);
     }

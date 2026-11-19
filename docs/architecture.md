@@ -731,9 +731,13 @@ there, or first ended with values of what a condition reads that no message ende
 as the remote's status or a prompt turned off
 ([ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)), and
 goes on with random messages from there; one round in sixteen starts from nothing,
-with a new seed for the fake git. An action whose route has a way no round took counts as never
-sent: `worktree.remove` is sent again until it has both asked and removed at once
+with a new seed for the fake git. An action whose route has a way no round took, of those it
+takes from its view, counts as never sent: `worktree.remove` is sent again until it has both
+asked and removed at once
 ([ADR 0095](adr/0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md)).
+The library tries the ways of each route from each place it is reached from, and a way no place
+takes has no point; each way of GitDesk's routes is taken from some place
+([ADR 0205](adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
 The machine has no point for an action whose condition can't hold in a view: one on a file or
 a commit, whose condition reads a `path` or a `sha` the view doesn't hold, and one that opens
 the view it is in, whose condition reads the view and, as `stash.show`'s does, a flag of the
@@ -745,14 +749,14 @@ none; nor a report late for a step of an effect that ends every call that asks f
 the install of the command line tool, a page opened, the clipboard and the read of a
 repository's settings, each the last step of its calls
 ([ADR 0204](adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md)).
-The test lists the points of the machine it accepts as not reached, as values of `Point`, each
-group with why: those no round can reach, and those no round of this budget reached. No round
-can reach `Form.Invalid` of a merge and of a cherry-pick, whose forms are checked in the
-message that submits them. The simulator sends a
+The world's maker names the points no round can reach, by what the app core does: `Form.Invalid`
+of a merge and of a cherry-pick, whose forms are checked in the message that submits them. Each
+exploration takes them as settled and ends once it reached every other point, and a round that
+reaches one is a violation. The test lists the points no round of this budget reached, as values
+of `Point`, each with why. The simulator sends a
 result, a failure or progress of a step a call has left now and then, which must be refused as
-stale and change nothing. It fails on a violation, with the shortest steps that still violate, on any other point not
-reached by every seed, and on a point a round of any seed reached that the test says none can;
-one that only the budget leaves out may be reached. `zig build test -Dthin=N` prints the points
+stale and change nothing. It fails on a violation, with the shortest steps that still violate,
+and on any other point no seed reached; one that only the budget leaves out may be reached. `zig build test -Dthin=N` prints the points
 fewer than N seeds reached, and `-Dsanitize-thread` runs the seeds under the thread
 sanitizer. It runs the exploration on an allocator that checks for leaks
 without recording a stack trace with every allocation, which would cost more than the

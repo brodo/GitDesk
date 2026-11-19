@@ -27,9 +27,11 @@ that menu, among the menu's other actions and the global ones, is rare. Seed 2 o
   form, read only whether an action was never sent. The points, the prefixes and their reasons
   are those of ADR 0069 and
   [ADR 0078](0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md).
-- **A way no round can take keeps its action first,** for every round, wherever it is
-  available. A project lists such a point among those no round can reach; the exploration still
-  pays for it on every round that ends where the action is available.
+- **An action leads to the ways it takes from its view, and a way no round can take is not
+  sought.** The library tries the ways of each route from each place it is reached from, and a
+  way no place takes has no point; a point the project names as one no round can reach counts as
+  reached
+  ([ADR 0205](0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
 
 ## Measurements
 

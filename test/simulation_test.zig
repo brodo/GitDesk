@@ -1,8 +1,8 @@
 //! Explores GitDesk: rounds of the app core against the fake git, each from a
 //! prefix that reached something new, with the invariants checked after every
 //! message (docs/architecture.md, section 5.1). The test fails on a violation,
-//! on a point no round reached that it does not accept, and on a point a round
-//! reached that it says none can.
+//! a point the maker names as one no round can reach and a round reached among
+//! them, and on a point no round reached that it does not accept.
 
 const std = @import("std");
 const options = @import("simulation_options");
@@ -16,40 +16,28 @@ const Point = S.Point;
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 
-/// The points no round can reach, by why. One that a round reaches fails the test. The fake
-/// git keeps none from the app core. The machine makes no point of a source on twice, as each
-/// has one run, nor of a report late for an effect that ends its call
-/// (docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
-const never = [_]Point{
-    // A merge and a cherry-pick check their form again as their request is built, but each is
-    // made from its dialog only by a submit that needs the form valid, in the same message and on
-    // the same model, or by an action that submits no form: no confirmation comes between.
-    .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
-    .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
-};
-
-/// The points the test accepts as not reached.
-const accepted = never ++ unreached;
-
 /// Points no round of any seed of this budget reached, though nothing found keeps the fake git
 /// from them, each with what a round needs to reach it. A round may reach one: which of them a
-/// budget reaches changes with the app core, the machine, the simulator and the fake git. Each
-/// point the test doesn't say no round can reach is reached by a seed.
+/// budget reaches changes with the app core, the machine, the simulator and the fake git. The
+/// points no round can reach are the maker's `never`; the machine makes no point of a source on
+/// twice, as each has one run, nor of a report late for an effect that ends its call
+/// (docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
+/// Every other point is reached by a seed.
 const unreached = [_]Point{};
 
 fn isAccepted(p: Point) bool {
-    for (accepted) |a| if (std.meta.eql(a, p)) return true;
+    for (unreached) |a| if (std.meta.eql(a, p)) return true;
     return false;
 }
 
-test "the accepted points are points of the machine, each once" {
-    for (accepted, 0..) |a, i| {
+test "the points the budget leaves out are points of the machine, each once" {
+    for (unreached, 0..) |a, i| {
         const known = for (S.points) |p| {
             if (std.meta.eql(a, p)) break true;
         } else false;
         if (!known) std.debug.print("not a point of the machine: {f}\n", .{a});
         try std.testing.expect(known);
-        for (accepted[0..i]) |b| try std.testing.expect(!std.meta.eql(a, b));
+        for (unreached[0..i]) |b| try std.testing.expect(!std.meta.eql(a, b));
     }
 }
 
@@ -123,20 +111,7 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
         wrong = true;
         std.debug.print("    {f},\n", .{p});
     };
-    var reached = false;
-    for (never) |p| if (found.coverage.find(p)) |r| {
-        if (!reached) std.debug.print("points a round reached, which the test says none can:\n", .{});
-        reached = true;
-        std.debug.print("    {f}, by {d} seeds; the prefix of seed {d}:\n", .{ p, r.seeds, r.seed });
-        const core = try maker.make(gpa);
-        defer core.destroy();
-        var sim: S.Simulator = .init(gpa, core.runtime, core.world, r.seed, .{});
-        defer sim.deinit();
-        const v = try sim.replay(r.prefix);
-        defer if (v) |found_again| found_again.deinit();
-        for (if (v) |found_again| found_again.log else sim.log.items) |line| std.debug.print("      {s}\n", .{line});
-    };
-    if (wrong or reached) {
+    if (wrong) {
         std.debug.print("{d} points, {d} reached\n", .{ S.points.len, found.coverage.reached.len });
         return error.TestUnexpectedCoverage;
     }

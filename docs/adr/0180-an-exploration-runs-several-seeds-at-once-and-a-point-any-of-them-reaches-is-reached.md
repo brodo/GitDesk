@@ -18,8 +18,9 @@ were found by seeds the test doesn't run.
 - **A violation of any seed is the exploration's.** Where several seeds find one, the result
   is that of the first seed in the list that did, whatever ended first, so a run says the same
   twice. It names its seed, and is shrunk and replayed as it is.
-- **A point no exploration may reach is held against every seed:** it is reached where any
-  seed reached it.
+- **A point no exploration may reach is held against every seed:** the project's maker names
+  it, and a round of any seed that reaches it is a violation
+  ([ADR 0205](0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
 - **The seeds share nothing.** Each has its own world from the maker and its own runtime. A
   maker is handed to each thread as a constant, and one that is not doesn't compile.
 - **A maker makes its world with the allocator it is handed:** `make(allocator)`. With several
@@ -60,7 +61,7 @@ were found by seeds the test doesn't run.
   two threads share nothing, in the library's tests and in GitDesk's.
 - GitDesk's `test/simulation_test.zig` names its seeds, 2, 3, 4 and 5, with the budget of
   4000 rounds of 80 messages each. Its `unreached` keeps what all four miss, and the entries a
-  seed reaches go; `never` is held against all four.
+  seed reaches go; the maker's `never` is held against all four (ADR 0205).
 - A run of the test takes the time of its slowest seed, on four cores, and the memory of four
   explorations; `-Dthin=N` prints the points fewer than N seeds reached.
 - TODO.md's entry on the points the budget leaves out says which are left, and the entry on

@@ -130,7 +130,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   against a fake git that answers each effect on every `zig build test`, from the prefixes that
   reached something new, with four seeds at once, and fails on a point of the machine no round
   of any seed reached that the test does not accept
-  ([ADR 0180](docs/adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)).
+  ([ADR 0180](docs/adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)),
+  and on a round that reaches a point the world's maker names as one no round can reach
+  ([ADR 0205](docs/adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
   Random sessions run through `uim.Host` too, with the fake git as the executor of every effect
   on the host's threads, and check the same invariants in the orders the threads take; a
   violation prints the session's history, which replays to it
