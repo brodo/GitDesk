@@ -374,6 +374,11 @@ deeper than two levels.
   which every world fills, and `Git.Switch` takes a `SwitchRequest`, which every world runs, so a
   log of a status or a switch recorded before reads no more. The shell's part, undone alone, is
   not hard.
+- An accepted limit, for `docs/limits.md` with the step that checks out a remote's branch: where
+  the fetch refspecs of two remotes cover one ref (`team` and `team/one`, which `git remote add`
+  refuses and a config edited by hand can have), `git switch --create --track` fails with
+  "ambiguous information for ref" and leaves the new branch made, with no upstream and not
+  checked out. The test of a remote's name with a slash holds it.
 - `src/types.zig`: `BranchRowKind`, `BranchRow`, `Sidebar.branches` and `remoteBranches`,
   `RemoteBranch`, `RemoteBranchInfo`, `Status.remoteBranches`, `SwitchRequest`, `CheckoutParams`,
   `HistoryModel.title`, `checkoutSelected` in the three models, `History.showsOther`,
