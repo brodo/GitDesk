@@ -298,7 +298,7 @@ GITDESK_STATE_DIR=/tmp/gitdesk/state HOME=/tmp/gitdesk/home XDG_CONFIG_HOME=/tmp
   shells/macos/.build/GitDesk.app/Contents/MacOS/GitDesk
 ```
 
-`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 19 sessions of
+`zig build smoke` builds the app and runs `shells/macos/smoke.sh`, which runs 22 sessions of
 the built app without a person, in a temporary folder: the onboarding, a repository, the filter
 of its changes, a diff and a commit; an empty commit allowed in the menu of the commit options;
 a diff side by side; the history; a `git am` stopped at a patch that is not applied, which is
@@ -308,7 +308,11 @@ a rebase that applies patches stopped at a commit not applied, which is skipped,
 next one, which is skipped too;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
-menu, its sha and tag copied from the menu of its diff's gutter, and the stash; and two
+menu, its sha and tag copied from the menu of its diff's gutter, and the stash; what the menus
+of a changed file, a branch, a commit and a committed file copy, the help of some controls and
+of continuing a merge stopped on conflicts, ⌘T, ⇧⌘O and ⌘⌫ as keys the UI script posts, and
+*Update from main* from the Branch menu and by its shortcut; a clone a hook holds, cancelled
+from the overlay, and a move to the Trash the system refuses; and two
 repositories more, the filter with a selection and a commit of a file it hides, and switching
 between them from the list of repositories, which the toolbar's
 repository button and the View menu open, the button naming the one open, with a PNG of each

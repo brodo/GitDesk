@@ -43,7 +43,13 @@
 # author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
 # from a commit's menu, the commit's sha and tag copied from the menu of its diff's gutter (onto
 # the user's clipboard), the stash made, shown and restored from the menu bar, and a file in a
-# folder, its folder and its name apart; then a last one with two repositories more: the filter
+# folder, its folder and its name apart; then one that copies a changed file's paths, a branch's
+# name, a commit's sha and tag and a committed file's paths from their menus (onto the user's
+# clipboard), reads the help of a few controls and that of continuing a merge stopped on two
+# conflicts, then on one, presses ⌘T, ⇧⌘O and ⌘⌫, the last also while the summary is typed, and
+# updates the branch from main from the Branch menu and by ⇧⌘U; then one that cancels a clone a
+# hook holds from the overlay's Cancel, and fails to move a repository to the Trash from a folder
+# that can't be written; then a last one with two repositories more: the filter
 # with a selected file, the box that includes all and a commit of a file it hides, an option
 # ticked with its popover open, and switching between the repositories from their list, which the
 # toolbar's repository button, naming the one open, and the View menu open, and an alias the
@@ -1232,6 +1238,214 @@ git merge-base --is-ancestor main feature
 test "$(git tag -l)" = "v1"
 test -z "$(git stash list)"
 test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
+
+# ---- copying, Update from main, the shortcuts and the help ----
+# Main moves on twice: the second commit is held back, and set as main during the session. Two
+# files of the branch that a branch `clash` changes otherwise, for a merge that stops on two
+# conflicts. The menus copy onto the user's clipboard, which pbpaste reads.
+git worktree add -q "$tmp/upstream" main
+echo one > "$tmp/upstream/upstream.txt"
+git -C "$tmp/upstream" add upstream.txt
+git -C "$tmp/upstream" commit -qm "Upstream one"
+up1="$(git -C "$tmp/upstream" rev-parse HEAD)"
+echo two >> "$tmp/upstream/upstream.txt"
+git -C "$tmp/upstream" commit -qam "Upstream two"
+up2="$(git -C "$tmp/upstream" rev-parse HEAD)"
+git -C "$tmp/upstream" reset -q --hard "$up1"
+git worktree remove "$tmp/upstream"
+echo a > clash-a.txt
+echo b > clash-b.txt
+git add clash-a.txt clash-b.txt
+git commit -qm "Add clash files"
+git checkout -q -b clash
+echo theirs > clash-a.txt
+echo theirs > clash-b.txt
+git commit -qm "Theirs" clash-a.txt clash-b.txt
+git checkout -q feature
+echo ours > clash-a.txt
+echo ours > clash-b.txt
+git commit -qm "Ours" clash-a.txt clash-b.txt
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+help tab.changes Show the changes of the working tree
+help toolbar.branch Switch to another branch, or create one
+help changes.filterOptions Show only some kinds of changed files
+# A changed file's menu copies its path and its path in the working tree.
+rightclick file:docs/notes.txt
+item menu.copyPath Copy File Path
+item menu.copyRelativePath Copy Relative File Path
+pick menu.copyPath
+sleep 300
+run test "\$(pbpaste)" = $tmp/repo/docs/notes.txt
+rightclick file:docs/notes.txt
+pick menu.copyRelativePath
+sleep 300
+run test "\$(pbpaste)" = docs/notes.txt
+click file:docs/notes.txt
+help diff.settings Change how diffs are shown
+# A branch's menu copies its name.
+click toolbar.branch
+rightpick branch:main
+item menu.copyBranchName Copy Branch Name
+pick menu.copyBranchName
+sleep 300
+run test "\$(pbpaste)" = main
+# The shortcuts of the list of repositories and of the clone dialog.
+key cmd+t
+checked repository:$tmp/repo
+closemenu
+key cmd+shift+o
+expect dialog.title Clone a Repository
+click dialog.cancel
+gone dialog.title
+# Remove… by its shortcut, from the list of files, and from the summary being typed: the menu bar
+# takes the key from the text field, whose text stays.
+click file:docs/notes.txt
+key cmd+delete
+expect dialog.title Remove
+click dialog.cancel
+gone dialog.title
+click commit.summary
+focused commit.summary
+type commit.summary Kept words
+key cmd+delete
+expect dialog.title Remove
+click dialog.cancel
+gone dialog.title
+expect commit.summary Kept words
+# Branch › Update from main, from the menu bar and then by its shortcut.
+menubartitle menubar.branch.updateFromDefault Update from main
+menubar menubar.branch.updateFromDefault
+# The tab is disabled while the merge runs.
+wait tab.history
+click tab.history
+expect commit:$up1 Upstream one
+run git -C $tmp/repo update-ref refs/heads/main $up2
+activate
+key cmd+shift+u
+expect commit:$up2 Upstream two
+# A commit's menu copies its sha and its tag; a committed file's menu copies its paths.
+rightclick commit:$main
+item menu.copySha Copy SHA
+pick menu.copySha
+sleep 300
+run test "\$(pbpaste)" = $main
+rightclick commit:$main
+item menu.copyTag Copy Tag
+pick menu.copyTag
+sleep 300
+run test "\$(pbpaste)" = v1
+click commit:$main
+rows history.files 1
+rightclick commitFile:moved.txt
+pick menu.copyPath
+sleep 300
+run test "\$(pbpaste)" = $tmp/repo/moved.txt
+rightclick commitFile:moved.txt
+pick menu.copyRelativePath
+sleep 300
+run test "\$(pbpaste)" = moved.txt
+# A merge that stops on two conflicts: continuing is withheld, and its help counts the files.
+click tab.changes
+run git -C $tmp/repo merge -q clash > /dev/null 2>&1 || true
+activate
+expect changes.banner Resolve 2 conflicted files to continue the merge
+click banner.conflicts
+expect dialog.title Resolve conflicts before Merge
+help dialog.submit Resolve 2 conflicted files first
+click conflict.ours:clash-a.txt
+wait resolved:clash-a.txt
+help dialog.submit Resolve 1 conflicted file first
+snapshot $tmp/30-withheld
+click conflicts.abort
+expect dialog.title Abort merge
+send dialog.submit
+gone changes.banner
+gone dialog.title
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+git merge-base --is-ancestor "$up2" feature
+test "$(git rev-list --merges --count "$main"..feature)" = 2
+test "$(git status --porcelain)" = "$(printf ' M moved.txt\n?? docs/')"
+git branch -q -D clash
+
+# ---- a clone cancelled, and a folder the Trash refuses ----
+# A hook that waits after the checkout holds the clone, which Cancel of the overlay ends: the
+# folder it made is gone. The hook is git's global config only for the clone, which the session
+# sets and unsets. Then a repository whose folder is in a folder that can't be written: removing
+# it to the Trash fails, and the repository stays in the list.
+mkdir "$tmp/hooks" "$tmp/locked"
+printf '#!/bin/sh\nexec sleep 30 < /dev/null > /dev/null 2>&1\n' > "$tmp/hooks/post-checkout"
+chmod +x "$tmp/hooks/post-checkout"
+kept="$tmp/locked/gitdesk-smoke-untrashable"
+git init -q -b main "$kept"
+git -C "$kept" commit -q --allow-empty -m "Kept"
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 2
+run git config --global core.hooksPath $tmp/hooks
+menubar menubar.repository.clone.open
+expect dialog.title Clone a Repository
+type field:source $tmp/remote.git
+type field:path $tmp/cloned
+wait dialog.submit
+click dialog.submit
+wait busy.cancel
+expect busy.doing Cloning
+snapshot $tmp/31-clone.png
+click busy.cancel
+gone busy
+run git config --global --unset core.hooksPath
+# The clone was to go into a folder of the source's name in the one the dialog names.
+run test ! -e $tmp/cloned/remote.git
+expect dialog.title Clone a Repository
+expect field:source $tmp/remote.git
+snapshot $tmp/31-clone-cancelled.png
+click dialog.cancel
+gone dialog.title
+menubar menubar.repository.addLocal.open
+type field:path $kept
+wait dialog.submit
+click dialog.submit
+gone dialog.title
+expect toolbar.repository.name gitdesk-smoke-untrashable
+run chmod 555 $tmp/locked
+menubar menubar.repository.remove.open
+expect dialog.title Remove
+click dialog.box
+state dialog.box on
+press dialog.submit
+# The error dialog's other button opens Terminal, and is not clicked.
+expect dialog.title Error
+expect error.cause Couldn't remove the folder $kept: the system didn't do it.
+snapshot $tmp/32-trash-refused
+# The error goes back to the dialog that led to it.
+click dialog.submit
+expect dialog.title Remove
+click dialog.cancel
+gone dialog.title
+run test -d $kept
+run chmod 755 $tmp/locked
+expect toolbar.repository.name gitdesk-smoke-untrashable
+click toolbar.repository
+checked repository:$kept
+item repository:$tmp/repo repo
+closemenu
+# Writable again, it is removed from the list and left where it is.
+menubar menubar.repository.remove.open
+expect dialog.title Remove
+state dialog.box off
+press dialog.submit
+gone dialog.title
+expect toolbar.repository.name repo
+rows changes.files 2
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test ! -e "$tmp/cloned/remote.git"
+test -z "$(git config --global core.hooksPath)"
+test -d "$kept/.git"
+test "$(grep -c untrashable "$tmp/state/state.json")" = 0
 
 # ---- the filter, and two repositories ----
 # Two repositories more, each with a branch and changes of its own. In one, the filter of the

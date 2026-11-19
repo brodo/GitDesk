@@ -22,7 +22,8 @@
 //   closepopover         closes the open popover, as a click outside it does, until the view under
 //                        it shows
 //   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n, or escape,
-//                        return, up or down
+//                        return, up, down or delete
+//   focused <id>         until the text field with this identifier has the keyboard focus
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
 //   choose <id> <text>   picks the item with this text from the list of a combo box or a popup
@@ -147,34 +148,34 @@ final class UIScript {
         return nil
     }
 
-    /// Posts a key with modifiers, written as `cmd+shift+n`, to the key window.
+    /// Posts a key with modifiers, written as `cmd+shift+n`, to the key window. The event is made
+    /// from the key's code on a US keyboard, as the keyboard's are: the menu bar matches a key
+    /// with Shift, such as ⇧⌘O, only in such an event, and takes it for ⌘O in one made from its
+    /// characters.
     private func press(_ keys: String) {
         var parts = keys.split(separator: "+").map(String.init)
         let key = parts.removeLast()
-        var flags: NSEvent.ModifierFlags = []
+        var flags: CGEventFlags = []
         for part in parts {
             switch part {
-            case "cmd": flags.insert(.command)
-            case "shift": flags.insert(.shift)
-            case "alt": flags.insert(.option)
-            case "ctrl": flags.insert(.control)
+            case "cmd": flags.insert(.maskCommand)
+            case "shift": flags.insert(.maskShift)
+            case "alt": flags.insert(.maskAlternate)
+            case "ctrl": flags.insert(.maskControl)
             default: fail("unknown modifier \(part)")
             }
         }
-        // The named keys, by their characters and their codes on the keyboard.
-        let named: [String: (String, UInt16)] = [
-            "escape": ("\u{1b}", 53), "return": ("\r", 36),
-            "up": (String(UnicodeScalar(UInt16(NSUpArrowFunctionKey))!), 126),
-            "down": (String(UnicodeScalar(UInt16(NSDownArrowFunctionKey))!), 125),
-        ]
-        let (characters, code) = named[key] ?? (key, 0)
-        if code == 126 || code == 125 { flags.formUnion([.numericPad, .function]) }
-        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible),
-              let down = NSEvent.keyEvent(
-                  with: .keyDown, location: .zero, modifierFlags: flags,
-                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                  characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
-        else { fail("no key event") }
+        let named: [String: UInt16] = ["escape": 53, "return": 36, "up": 126, "down": 125, "delete": 51]
+        // The other keys, each by the index of its character here.
+        let layout = Array("asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.\0 `")
+        guard let code = named[key] ?? (key.count == 1 ? layout.firstIndex(of: Character(key)).map(UInt16.init) : nil)
+        else { fail("unknown key \(key)") }
+        if code == 126 || code == 125 { flags.formUnion([.maskNumericPad, .maskSecondaryFn]) }
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) else {
+            fail("no key event")
+        }
+        event.flags = flags
+        guard let down = NSEvent(cgEvent: event) else { fail("no key event") }
         NSApp.postEvent(down, atStart: false)
     }
 
@@ -300,6 +301,14 @@ final class UIScript {
             closing = nil
         case "key":
             press(argument)
+        case "focused":
+            // A text field edits in its window's field editor, whose delegate it is.
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            let responder = view.window?.firstResponder
+            let editor = (responder as? NSTextView)?.delegate
+            if responder !== view, editor == nil || editor !== view {
+                return retry("\(argument) has no focus")
+            }
         case "send":
             guard let id = action(named: argument) else { fail("no action \(argument)") }
             core?.send(action: id)

@@ -648,7 +648,11 @@ The levels are the library's. GitDesk's tests at each level:
     event that answers a runner's message, such as the time `Clock.Minute` posts, whenever it
     comes ([ADR 0199](adr/0199-an-event-names-the-message-it-answers.md))
 - Shell
-  - What: The macOS app through a first session: the onboarding, a repository, a diff, a commit
+  - What: The macOS app through a first session, the onboarding, a repository, a diff, a commit,
+    and through the sessions after it: the views, menus and dialogs, shortcuts as keys the UI
+    script posts, the help of controls, a cancelled clone, and the shell's effects that open
+    nothing outside the app: copying onto the clipboard, and a move to the Trash, which
+    succeeds once and is refused once
   - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script and records
     its first session, run by `zig build smoke`. It is not part of `zig build test`: it needs an
     awake display, and leaves a folder in the user's Trash

@@ -220,8 +220,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   and a branch, `RemoteActionMenu`, `BranchListFoldout` and `RepositoryListFoldout` as menus,
   `DiffSettingsPopover` and `ChangesFilterPopover`. Any other view is a sheet that can only be
   closed. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
-  names the branch, and the remote's button has one line. ⌘N and ⌘T were not pressed on a real
-  keyboard.
+  names the branch, and the remote's button has one line. ⌘N and ⌘T were pressed as keys the UI
+  script posts, not on a real keyboard.
 - [ ] **The help of a withheld action, beyond a button**
   ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
   An `ActionButton` that stands for an action, and a dialog's primary button whose `stands` is
@@ -266,25 +266,27 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     one right, not paired
   - the filter's field, its popover and the button that clears it were not looked at on screen;
     `shells/macos/smoke.sh` drives them
-- [ ] **Not run by anyone.** The folder picker, the four items of a file's menu that open or
-  copy something, and so the effects behind them, were never clicked: the UI script can't
-  drive a panel another process draws, and the effects reach outside the app. Nor were a
-  branch's menu opened with a real right click in the list of branches (the UI script asks
-  for it as the click does), the items of a commit's menu that copy its sha and its tag (those
-  of the menu of its diff's gutter are picked), the item that copies a branch's name, the items
-  of a committed file's menu, which the smoke test lists and never picks, a drag of commits
-  in the history, which the UI script can't make, a drag and a right click in the diff's
-  gutter with a real mouse, the combo boxes of a worktree's branch and of a comparison with a
-  real mouse, showing a worktree in the Finder, the popups and radio buttons of the forms
-  with a real mouse, *Update from {default}* and its shortcut, a `Folder.Trash` that fails,
-  and the
-  shortcut ⌘⌫ of Remove…, which takes the key from a text field. Nor were the Repository menu's
-  items that open the repository in the editor, in Terminal and in the Finder, and the settings'
-  button that opens git's global config: their effects reach outside the app; nor the shortcuts
-  ⇧⌘O, ⌃`, ⇧⌘F and ⇧⌘A on a real keyboard. No tooltip was seen on hover.
-- [ ] **Activity.** The overlay of a blocking call has a Cancel that nothing drives: the one
-  blocking call that can be cancelled is a clone, which the smoke test doesn't run: it opens the
-  clone dialog and cancels it.
+- [ ] **Not run by anyone.** The folder picker and the three items of the menu of a changed or a
+  committed file that open it (in the Finder, the editor and the default program), and so the
+  effects behind them, were never clicked: the UI script can't drive a panel another process
+  draws, and the effects reach outside the app. The items that copy, of those menus and of the
+  menus of a commit and a branch, are picked by the UI script, which reads what they copied from
+  the clipboard, and were not clicked with a real mouse. Nor were a branch's menu opened with a
+  real right click in the list of branches (the UI script asks for it as the click does), a drag
+  of commits in the history, which the UI script can't make, a drag and a right click in the
+  diff's gutter with a real mouse, the combo boxes of a worktree's branch and of a comparison
+  with a real mouse, showing a worktree in the Finder, and the popups and radio buttons of the
+  forms with a real mouse. Nor were the Repository menu's items that open the repository in the
+  editor, in Terminal and in the Finder, their shortcuts ⇧⌘A, ⌃` and ⇧⌘F, the settings' button
+  that opens git's global config and the error dialog's *Open in Terminal*: their effects reach
+  outside the app. The shortcuts the smoke test presses, ⌘1, ⌘2, ⌘3, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘E,
+  ⇧⌘U and ⌘⌫, are keys the UI script posts, made from their codes on a US keyboard, and were not
+  pressed on a real keyboard; ⌘⌫ of Remove… takes the key from a text field being typed in,
+  whose text stays. No tooltip was seen on hover: the smoke test reads a control's help as text.
+- [ ] **Activity.** A clone cancelled from the overlay goes back to its dialog, which shows a red
+  box with no words: the event carries the error `Cancelled` with an empty cause, and the dialog
+  draws any error its event carries. Whether a cancel is an error that a dialog shows, and in
+  which words, is not decided.
 - [ ] **The look on screen is not checked.** The PNGs of the smoke test come from
   `cacheDisplay`, which draws no glass
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
@@ -355,7 +357,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     Finder were not clicked: their effects reach outside the app
 - [ ] **What a quit leaves that is not tried against git.** A kill in the middle of a read of the
   status (it can't be timed), a push or a clone killed in a hook, and whether a task a shielded
-  executor starts is shielded with it
+  executor starts is shielded with it. A clone cancelled in its `post-checkout` hook, as the
+  smoke test cancels one, leaves the hook's process running: the executor kills git, not the
+  hook git waits for
   ([ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md),
   [test/stop_git_test.zig](test/stop_git_test.zig)).
 - [ ] **Rules the shell holds.** The field of a comparison accepts a typed branch
