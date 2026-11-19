@@ -29,6 +29,8 @@ final class WindowContent: NSSplitViewController {
     private var shownViews: [NSView] = []
     /// The widths the sidebar and the list begin with, set once the panes are laid out.
     private var placing = true
+    /// The panes have the widths they begin with.
+    private(set) var placed = false
     private var sidebarWidth: CGFloat = 200
     private var listWidth: CGFloat = 320
     /// The user hid the sidebar.
@@ -75,6 +77,10 @@ final class WindowContent: NSSplitViewController {
         listItem.holdingPriority = .init(260)
         detailItem.holdingPriority = .init(250)
         splitViewItems = [detailItem]
+        // The list gets its frame after the split view was laid out with the panes.
+        listHost.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: listHost,
+                                               queue: nil) { [unowned self] _ in place() }
     }
 
     @available(*, unavailable)
@@ -102,6 +108,7 @@ final class WindowContent: NSSplitViewController {
                 splitViewItems = [sidebarItem, listItem, detailItem]
                 sidebarItem.isCollapsed = hidden || narrowed
                 placing = true
+                placed = false
             }
             // The sidebar collapses before the panes take least widths the window has no room for.
             fit(width: view.window?.frame.width ?? 1100, leastList: leastList, leastDetail: leastDetail)
@@ -145,8 +152,8 @@ final class WindowContent: NSSplitViewController {
         }
     }
 
-    /// The split view was laid out: the first time with the panes, they take the widths they begin
-    /// with.
+    /// The split view was laid out, or the list got its frame: the first time with the panes, they
+    /// take the widths they begin with.
     private func place() {
         guard placing, paned, splitView.bounds.width > 0, listHost.frame.height > 0 else { return }
         // AppKit begins the panes at their least widths: they begin where the user left them.
@@ -157,6 +164,7 @@ final class WindowContent: NSSplitViewController {
             splitView.layoutSubtreeIfNeeded()
             let listStart = splitView.arrangedSubviews.count == 3 ? splitView.arrangedSubviews[1].frame.minX : 0
             splitView.setPosition(listStart + listWidth, ofDividerAt: 1)
+            placed = true
         }
     }
 

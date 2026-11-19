@@ -461,9 +461,11 @@ final class UIScript {
             let size = window.delegate?.windowWillResize?(window, to: asked) ?? asked
             window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
         case "sidebarwidth":
-            guard let split = mainWindow?.contentViewController as? NSSplitViewController, let width = Double(argument)
+            guard let split = mainWindow?.contentViewController as? WindowContent, let width = Double(argument)
             else { fail("no split view, or no width") }
             if split.splitViewItems.count != 3 || split.splitViewItems[0].isCollapsed { fail("no sidebar is shown") }
+            // The panes take the widths they begin with first, which would undo this one.
+            if !split.placed { return retry("the panes are not placed yet") }
             split.splitView.setPosition(width, ofDividerAt: 0)
             split.splitView.layoutSubtreeIfNeeded()
         case "title":

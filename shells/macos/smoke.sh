@@ -427,12 +427,13 @@ cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 expect sidebar.branches Branches
 wait sidebar.refs/heads/main.current
-expect sidebar.refs/heads/main.default Default
-expect sidebar.refs/heads/main.notPublished Not published
-help sidebar.refs/heads/main main
 # A row shows its marks while the sidebar has room for the whole name beside them, and none at
 # the sidebar's least width, where the name comes first; its help names it all the same.
 sidebarwidth 280
+wait sidebar.refs/heads/main.notPublished
+expect sidebar.refs/heads/main.default Default
+expect sidebar.refs/heads/main.notPublished Not published
+help sidebar.refs/heads/main main
 wait sidebar.refs/heads/release-next.notPublished
 sidebarwidth 180
 gone sidebar.refs/heads/release-next.notPublished
