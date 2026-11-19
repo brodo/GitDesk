@@ -124,9 +124,8 @@ patch not applied. So:
   this ADR. `docs/architecture.md`: the bullets "A rewrite over changes stashes them first" and
   "The stash and tags" say what a push answers and when a stash is restored.
 
-Unproven, and tried first: that a push with nothing to put away makes no stash and leaves
-`refs/stash` as it was, with and without untracked files and with only ignored files, and that
-a push that stashes moves it, in `test/exec_test.zig`, "a stash push with nothing to put away
-leaves refs/stash as it was, and one that stashes moves it"; and that a rebase whose base is gone
-and a reorder over an index another git locked leave nothing waiting, in "a rebase and a reorder
-git refuses before they begin leave nothing waiting, and the stash pops after them".
+Tried against git, in [`test/exec_test.zig`](../../test/exec_test.zig): "a stash push with
+nothing to put away leaves refs/stash as it was, and one that stashes moves it", with and without
+untracked files and with only ignored files; and "a rebase and a reorder git refuses before they
+begin leave nothing waiting, and the stash pops after them", a rebase onto a base that is gone and
+a reorder over an index another git locked (`Repository.Locked`).

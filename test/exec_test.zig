@@ -1416,6 +1416,99 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     try expectEqualStrings("topic\n", try s.read("work/a.txt"));
 }
 
+// ADR 0218: a stash push says whether it stashed, and a stash is restored where nothing was rewritten.
+
+/// `refs/stash` of the repository `work`, which must be there.
+fn stashRef(s: *Sandbox) ![]const u8 {
+    return std.mem.trim(u8, try s.git("work", &.{ "rev-parse", "--verify", "--quiet", "refs/stash" }), "\n");
+}
+
+/// `refs/stash` of the repository `work` is not there: `rev-parse --verify --quiet` fails.
+fn noStashRef(s: *Sandbox) !void {
+    try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", "refs/stash" });
+}
+
+const stash_push = [_][]const u8{ "stash", "push", "--quiet", "--include-untracked" };
+
+test "a stash push with nothing to put away leaves refs/stash as it was, and one that stashes moves it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("work");
+    try s.commitFile("work", ".gitignore", "*.log\n", "Ignore logs");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+
+    // Nothing at all, and no stash yet: git ends well, and makes no ref.
+    try noStashRef(s);
+    _ = try s.git("work", &stash_push);
+    try noStashRef(s);
+
+    // A change of a file git tracks: the ref is made.
+    try s.write("work/a.txt", "a, changed\n");
+    _ = try s.git("work", &stash_push);
+    const first = try stashRef(s);
+    try expectEqual(1, try stashCount(s, "work"));
+
+    // Nothing again, with a stash there: the ref names the same commit.
+    _ = try s.git("work", &stash_push);
+    try expectEqualStrings(first, try stashRef(s));
+    _ = try s.git("work", &.{ "stash", "push", "--quiet" });
+    try expectEqualStrings(first, try stashRef(s));
+
+    // An ignored file alone is nothing to put away, with untracked files or without.
+    try s.write("work/build.log", "log\n");
+    _ = try s.git("work", &stash_push);
+    try expectEqualStrings(first, try stashRef(s));
+    try expectEqualStrings("log\n", try s.read("work/build.log"));
+
+    // An untracked file: without untracked files nothing is put away; with them, the ref moves.
+    try s.write("work/new.txt", "new\n");
+    _ = try s.git("work", &.{ "stash", "push", "--quiet" });
+    try expectEqualStrings(first, try stashRef(s));
+    _ = try s.git("work", &stash_push);
+    const second = try stashRef(s);
+    try expect(!std.mem.eql(u8, first, second));
+    try expectEqual(2, try stashCount(s, "work"));
+    try expect(!try s.exists("work/new.txt"));
+}
+
+test "a rebase and a reorder git refuses before they begin leave nothing waiting, and the stash pops after them" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try fourCommits(s);
+    const a = try revParse(s, "work", "HEAD~3");
+    const d = try revParse(s, "work", "HEAD");
+
+    // A rebase onto a base that is gone: nothing waits, HEAD is where it was, and the pop restores.
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/new.txt", "new\n");
+    try s.call(.@"Git.StashPush", repo, {});
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "gone" });
+    const refused = try s.status(repo);
+    try expectEqual(null, refused.operation);
+    try expect(refused.stash);
+    try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
+    try s.call(.@"Git.StashPop", repo, {});
+    const popped = try s.status(repo);
+    try expect(!popped.stash);
+    try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
+    try expectEqualStrings("new\n", try s.read("work/new.txt"));
+
+    // A reorder over an index another git locked: the same.
+    try s.call(.@"Git.StashPush", repo, {});
+    try s.write("work/.git/index.lock", "");
+    _ = try s.expectError(.@"Git.Reorder", .@"Repository.Locked", repo, .{ .shas = &.{d}, .onto = a });
+    try s.remove("work/.git/index.lock");
+    const locked = try s.status(repo);
+    try expectEqual(null, locked.operation);
+    try expect(locked.stash);
+    try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
+    try expect(!try s.exists("work/.git/rebase-merge"));
+    try s.call(.@"Git.StashPop", repo, {});
+    try expect(!(try s.status(repo)).stash);
+    try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
+    try expectEqualStrings("new\n", try s.read("work/new.txt"));
+}
+
 test "commits are picked onto the current branch or another, and a pick that stops waits" {
     const s = try Sandbox.create();
     defer s.destroy();
