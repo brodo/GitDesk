@@ -1,7 +1,9 @@
 //! The watcher of changes from outside on real working trees: a run of the source
 //! `Folder.Watch`, as the host runs it, against files written and git commands run in a
 //! temporary folder (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
-//! docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+//! docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md). The run
+//! starts the task once per change; a start while a read runs makes the task run once more
+//! (docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
 //!
 //! The test holds the run: it reads what the run starts, and turns it off. A start is waited
 //! for until it comes, with a limit that only a failing test reaches; that nothing is started is
@@ -18,8 +20,8 @@ const expectEqual = std.testing.expectEqual;
 
 /// How long a start takes at most to come, in a test that passes.
 const at_most: Io.Duration = .fromSeconds(10);
-/// How long a wait goes on in which nothing is to be started: longer than a run waits before it
-/// starts the task again.
+/// How long a wait goes on in which nothing is to be started: longer than a change takes to
+/// settle.
 const a_while: Io.Duration = .fromMilliseconds(1500);
 /// How long the events of a change take to reach the run.
 const delivered: Io.Duration = .fromMilliseconds(500);
@@ -227,7 +229,7 @@ test "a change from outside starts the task once it settled, and a status read c
     try expect(!try w.startedBy(before + 2, a_while));
 }
 
-test "a change no status read covers starts the task again each second" {
+test "a change starts the task once, uncovered as it stays, and the next change starts it again" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("watched");
@@ -236,15 +238,46 @@ test "a change no status read covers starts the task again each second" {
     defer w.destroy();
     try w.watches(repo, "watched/notes.txt");
 
-    // The task could not start, or its read began before the change: nothing reads it.
+    // No status read covers it: the start is the core's, which reads it.
     const before = w.starts.load(.seq_cst);
     try s.write("watched/notes.txt", "two\n");
     try expect(try w.startedBy(before + 1, at_most));
+    try expect(!try w.startedBy(before + 2, a_while));
+    // An event after that start is a change of its own.
+    try s.write("watched/notes.txt", "three\n");
     try expect(try w.startedBy(before + 2, at_most));
-    try expect(try w.startedBy(before + 3, at_most));
+    try expect(!try w.startedBy(before + 3, a_while));
     // A read that began after it covers it.
     _ = try s.status(repo);
     try expect(!try w.startedBy(w.starts.load(.seq_cst) + 1, a_while));
+}
+
+test "a file written while ReadChanges reads is read by the call that runs once more" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("watched");
+    try s.commitFile("watched", "notes.txt", "one\n", "Add notes");
+    const w = try Watching.start(s, repo);
+    defer w.destroy();
+    try w.watches(repo, "watched/notes.txt");
+    _ = try s.status(repo);
+    try s.io.sleep(delivered, .awake);
+    _ = try s.status(repo);
+
+    // A read of `ReadChanges` begins, and the file is written while it reads: that read may
+    // have read the file before.
+    const before = w.starts.load(.seq_cst);
+    s.executors.watcher.reading(s.io, repo);
+    try s.write("watched/notes.txt", "two\n");
+    // The run starts the task once, which the core takes while the read runs: it marks the call.
+    try expect(try w.startedBy(before + 1, at_most));
+    try expect(!try w.startedBy(before + 2, a_while));
+    // The read ends, and the call that runs once more reads the status: the file is changed.
+    const after = try s.status(repo);
+    try expectEqual(1, after.changes.len);
+    try std.testing.expectEqualStrings("notes.txt", after.changes[0].path);
+    // That read covers the change: nothing is started again.
+    try expect(!try w.startedBy(before + 2, a_while));
 }
 
 test "what git writes beside a change starts nothing, and GitDesk's commands read after them are covered" {

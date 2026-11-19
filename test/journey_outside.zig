@@ -32,13 +32,27 @@ test "a change from outside is read as a refresh reads it" {
     try expectEqualStrings(journey.demo, request.subject.?.repository.?);
     try expectEqualStrings(journey.demo, (try j.step(.@"Op.RefreshStatus", .@"Git.Status")).repository);
     try expectEqualStrings("Reading the changes\u{2026}", (try j.shown()).running[0].doing);
-    // A change while it reads starts no second read: the run starts it again once this one ended.
+    // A change while it reads is taken, and starts no second read beside it; a third changes
+    // nothing.
+    const first = request.call.id;
+    j.asked.clearRetainingCapacity();
     try j.startTask(.ReadChanges);
-    try j.expectRejected(.already_running);
+    try j.expectView(.ChangesView);
+    try j.startTask(.ReadChanges);
+    try j.expectView(.ChangesView);
+    try j.expectSteps(&.{});
+    try j.expectRunning(&.{.@"Op.RefreshStatus"});
 
+    // The read that ran may have begun before the change: as it ends, the task reads once more.
     try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });
     try expectEqual(.ahead, j.state().repo.remoteStatus);
     try j.expectView(.ChangesView);
+    try j.expectSteps(&.{.@"Git.Status"});
+    const again = try j.request(.@"Op.RefreshStatus");
+    try expectEqual(.ReadChanges, again.call.task.?);
+    try expect(again.call.id > first);
+    try j.answer(.@"Op.RefreshStatus", .{ .@"Git.Status" = j.status(.{ .ahead = 3 }) });
+    try j.expectSteps(&.{});
     try j.expectRunning(&.{});
 }
 

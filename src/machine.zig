@@ -1980,10 +1980,13 @@ pub const machine: uim.Machine = .{
     },
     .tasks = &.{
         // Fetch the tracking remote in the background, started by `Fetch.Due`. Never navigates.
+        // A fetch due while another runs is covered by it.
         .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasRemoteAndRemoteIdle },
         // Read what a refresh reads once the working tree changed from outside, started by
-        // `Folder.Watch` (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
-        .{ .name = .ReadChanges, .op = .@"Op.RefreshStatus", .when = .repositoryOpen },
+        // `Folder.Watch` (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). Started while
+        // a read runs, which may have begun before the change, it reads once more after it
+        // (docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
+        .{ .name = .ReadChanges, .op = .@"Op.RefreshStatus", .when = .repositoryOpen, .while_running = .once_more },
     },
     // What comes by itself (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md):
     // the interval of the fetch, with the condition of its task; the watcher of the working tree

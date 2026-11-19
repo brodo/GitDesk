@@ -489,18 +489,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
-  nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
-  working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
-  task again each second while no status read covers the change, by the reads it counts
-  ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
-  Decided, not built:
-  [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
-- [ ] **The runtime records a `post_task` that can't start** (open). A recorded session logs a
-  `ReadChanges` of `Folder.Watch` per change from outside and one each second while the change
-  stays uncovered, also those refused while `ReadChanges` runs, and a `minute` each minute.
-  Decided, not built:
-  [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
 - [ ] **A shell can't tell what led to a `shown` event** (open). The run of `Clock.Minute`
   posts as a working tree opens, so a test that drives the C functions an event at a time
   (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log

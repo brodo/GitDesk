@@ -111,9 +111,10 @@ In GitDesk:
 
 - To undo: hard. What a log records changes: a start of a task that runs once more, while it
   runs, is taken and leads to a call when the first ends, where an older runtime refuses it and
-  begins none. A log recorded with it does not replay without it, and the digest of a machine
-  with such a task changes. The simulator's invariants and points change with it. The header,
-  the settings a shell passes and what a world implements don't.
+  begins none. A log recorded with it does not replay without it, and the digest of every
+  machine with a task changes, its tables holding what a start of each task does while it runs.
+  The simulator's invariants and points change with it. The header, the settings a shell passes
+  and what a world implements don't.
 - `uim/src/def.zig`: `Task.while_running`. `uim/src/compile.zig` puts it in the tables, and
   `uim/src/digest.zig` hashes it.
 - `uim/src/runtime.zig`: `startTaskInner` marks the call of a task that runs once more; where a

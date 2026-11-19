@@ -23,9 +23,10 @@ themselves.
   watches for a run what ADR 0136 says is watched, from on to off.
 - **A run settles a change, and starts the task.** It waits until an event came that no status
   read covers, then for 150 ms without one, or a second since the first, and starts
-  `ReadChanges`. While a change stays uncovered a second later, because the task was refused or
-  its status read began before the change, it starts the task again, each second until a status
-  read that began after the change covers it. The timing is the executor's.
+  `ReadChanges`, once per change: not again until an event comes after that start. A start
+  while a read runs, which may have begun before the change, makes the task run once more after
+  it ([ADR 0198](0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)). The
+  timing is the executor's.
 - **`ReadChanges` runs `Op.RefreshStatus`**: the status, the diff shown and the comparison, as
   the shell's `app.activated` asks for them. The task holds `repositoryOpen`. A status it can't
   read is a notice, as a refresh's is.
@@ -43,8 +44,10 @@ themselves.
 - **The watcher posts a notification `changed`**, and the app core reads. A notification
   changes the model and starts no call; the read would wait for something else to start it.
 - **A task of its own operation for the read.** It would read what `Op.RefreshStatus` reads.
-- **The run starts the task once per change.** A start refused while the task runs, or a read
-  that began before the change, would leave the change unread until the next one.
+- **The run starts the task again each second while the change stays uncovered.** A read, and
+  a line of the log, each second, refused starts among them. A start refused while the task
+  runs, or a read that began before the change, would leave the change unread with a start once
+  per change, unless the task runs once more, which ADR 0198 decides.
 - **One run that follows the working tree**, without a request, moved by the status reads as
   the watcher was. What a watcher of the tree left reports late would be taken for the tree
   open.
@@ -63,8 +66,8 @@ themselves.
   `watch_every` of `src/core.zig`.
 - `src/exec/watcher.zig` runs a source: it posts with the run it is handed and ends when the
   run is off. The count of status reads stays, and tells it when a change is covered.
-- A recorded session logs a `start_task` of `ReadChanges` per change from outside, and one more
-  each second while the change stays uncovered, and a `minute` each minute.
+- A recorded session logs a `post_task` of `ReadChanges` per settled change from outside, and a
+  `minute` each minute (ADR 0198).
 - A call keeps nothing over rounds of waiting.
 - `test/watch_test.zig` runs a source's run on real folders.
 - The simulation has the coverage points of the two sources, and its course for a seed changes.

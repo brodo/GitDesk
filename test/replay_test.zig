@@ -347,11 +347,8 @@ test "a change from outside a session recorded replays without its watcher" {
     try expectEqual(std.mem.count(u8, text, "\n") - 1, replay.messages);
     try expectEqual(null, replay.differed);
     try expectEqual(null, replay.failed);
-    // What is refused again is what the session refused: a start of the read while one runs.
-    if (replay.first_refused) |refused| {
-        try expectEqual(.post_task, std.meta.activeTag(refused.rejected.message));
-        try expectEqual(.already_running, refused.rejected.reason);
-    }
+    // Nothing is refused: a start of the read while one runs is taken, and reads once more.
+    try expectEqual(null, replay.first_refused);
     // The replay read what the session read: the file written outside is a change.
     const files = replay.rt.refresh().shown.top().view_model.ChangesView.files orelse return error.TestExpectedFiles;
     const listed = for (files) |file| {

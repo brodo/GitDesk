@@ -48,7 +48,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
 - **The UI machine** of GitDesk is complete for the UI the catalog names: 56 views, 69 operations,
   64 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
-  the working tree open, which starts `ReadChanges` for a change from outside; and
+  the working tree open, which starts `ReadChanges` once for a change from outside, a start
+  while it reads running it once more
+  ([ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)); and
   `Clock.Minute`, which posts `minute` with the time as a working tree opens and each minute
   while it is open ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md),
   [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). It

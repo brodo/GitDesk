@@ -104,7 +104,10 @@ The cycle is the library's. What GitDesk adds:
   ([ADR 0136](adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):
   once a change settled, its run starts the task `ReadChanges`, which reads the status again,
   the diff that is shown and the comparison, as `Op.RefreshStatus` does
-  ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). A shell also sends the action
+  ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). Started while a read runs,
+  the task reads once more after it
+  ([ADR 0198](adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)). A
+  shell also sends the action
   `app.activated` when the app becomes active again, which runs `Op.RefreshStatus`
   ([ADR 0044](adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)).
 - **Background work**: a periodic fetch, as the task `AutoFetch`, which the source `Fetch.Due`
@@ -617,8 +620,9 @@ The levels are the library's. GitDesk's tests at each level:
     ([ADR 0140](adr/0140-the-smoke-test-is-a-build-step-apart-from-the-tests.md))
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
-    `ReadChanges` once it settled, a status read that began after it covers it, a change no read
-    covers starts it again each second, git's noise starts nothing, a fetch with nothing new
+    `ReadChanges` once it settled, a status read that began after it covers it, a change starts
+    it once and the next change again, a file written while a read runs is read by the call that
+    runs once more, git's noise starts nothing, a fetch with nothing new
     starts it in its own working tree and nothing in another, a run turned off for another
     working tree starts nothing more, the branches a linked worktree shares, and a folder that is
     no working tree ends the run
@@ -964,9 +968,11 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   is a change: a fetch from outside that brings nothing new starts a read of the status, and
   with it of the time of the last fetch ([ADR 0182](adr/0182-a-write-of-fetch-head-is-a-change-of-the-working-tree-open.md)). Once a
   change settled, unless a status read began after
-  it, which GitDesk's own calls do after their commands, the run starts `ReadChanges`; while the
-  change stays uncovered a second later, because the task couldn't start or its read began
-  before the change, it starts it again each second. It looks every 50 ms. Between changes no
+  it, which GitDesk's own calls do after their commands, the run starts `ReadChanges`, once: not
+  again until an event comes after that start. A start while a read runs, which may have begun
+  before the change, makes the task run once more after it, and that read begins after the
+  change ([ADR 0198](adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)).
+  It looks every 50 ms. Between changes no
   call runs ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). A run turned off
   frees its watch once the backend's callbacks returned
   ([ADR 0155](adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)); a run on a
@@ -1299,8 +1305,11 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   succeeds or fails otherwise ends that, and one the user starts says its failure in the error
   dialog ([ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
   `ReadChanges: {op: Op.RefreshStatus, when:
-  repositoryOpen}`, which `Folder.Watch` starts, reads a change from outside, and its errors
-  become "Couldn't read the changes: …", as a refresh's do.
+  repositoryOpen, while_running: once_more}`, which `Folder.Watch` starts, reads a change from
+  outside, and its errors become "Couldn't read the changes: …", as a refresh's do. Started
+  while it runs, it runs once more after the call that runs ends; `AutoFetch` is refused while
+  it runs, a fetch due then being covered by the one that runs
+  ([ADR 0198](adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)).
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
   `AutoFetch` from starting during a push.

@@ -7,9 +7,12 @@
 //! A change is an event that no status read covers: a read that began after
 //! it has it, so the commands of GitDesk's own calls, which read the status
 //! after them, start nothing. A change settled once no event came for a
-//! moment, or a while passed since its first. While a change stays uncovered a
-//! while after the task was started, because it couldn't start or its read
-//! began before the change, the run starts it again. In a git folder, what git
+//! moment, or a while passed since its first, and the run starts the task once
+//! for it: not again until an event comes after that start. A start while a
+//! read runs, which may have begun before the change, makes the task run once
+//! more after it
+//! (docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
+//! In a git folder, what git
 //! writes beside a change that matters is no change: its objects, its logs,
 //! its lock files and the `FETCH_HEAD` of another working tree; that of the
 //! working tree watched is the time of its last fetch, and a change
@@ -34,8 +37,6 @@ const poll: Io.Duration = .fromMilliseconds(50);
 const settled_after = 3;
 /// or once this many looks passed since its first event.
 const reported_after = 20;
-/// A change still uncovered this many looks after the task was started starts it again.
-const again_after = 20;
 
 const Backend = nightwatch.Default;
 const sep = std.fs.path.sep;
@@ -153,8 +154,7 @@ const Watch = struct {
 
     const vtable: Backend.Handler.VTable = .{ .change = change, .rename = rename };
 
-    /// Starts `ReadChanges` for each change that settled, and again while one stays uncovered,
-    /// until the run is off.
+    /// Starts `ReadChanges` once for each change that settled, until the run is off.
     fn follow(watch: *Watch, r: *Run) void {
         // `events` when they were last found covered.
         var covered: u64 = 0;
@@ -162,28 +162,28 @@ const Watch = struct {
         // The looks since the first event not covered, and since the last.
         var since_first: u32 = 0;
         var since_last: u32 = 0;
-        // The looks since the task was last started for the change not covered.
-        var since_start: ?u32 = null;
+        // `events` when the task was last started for a change not covered.
+        var started: ?u64 = null;
         while (true) {
             r.sleep(poll) catch return;
             const seen = watch.events.load(.seq_cst);
             if (seen != covered and watch.reads.load(.seq_cst) > watch.reads_at_event.load(.seq_cst))
                 covered = seen;
-            if (seen == covered) {
+            // Covered, or started for every event seen: the read that runs, or that runs once
+            // more after it, reads it.
+            if (seen == covered or seen == started) {
+                if (seen == covered) started = null;
                 since_first = 0;
                 since_last = 0;
-                since_start = null;
+                last = seen;
                 continue;
             }
             since_first += 1;
             since_last = if (seen == last) since_last + 1 else 0;
             last = seen;
-            if (since_start) |*looks| {
-                looks.* += 1;
-                if (looks.* < again_after) continue;
-            } else if (since_last < settled_after and since_first < reported_after) continue;
+            if (since_last < settled_after and since_first < reported_after) continue;
             r.start(.ReadChanges);
-            since_start = 0;
+            started = seen;
         }
     }
 
