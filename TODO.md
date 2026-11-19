@@ -398,11 +398,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   - the buttons of a conflicted file that open it with the default program and reveal it in the
     Finder were not clicked: their effects reach outside the app
 - [ ] **Rules the shell holds.** Quitting ends the app without `app.quit`; decided, not built:
-  a shell quits through the core
-  ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
-  What a probe against real git found, which the ADR has to be brought in line with before it
-  is built; a proposal that takes its place is in
-  [docs/adr/proposed](docs/adr/proposed/a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md):
+  a quit waits for the calls that run, and says what it waits for
+  ([ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)).
+  What a probe against real git found, which ADR 0200 decides on:
   - destroying the core kills the git it runs and waits for none: a clone, fetch, push or pull
     at the quit message, since the host cancels every job then, and any other command at
     `destroy`, with `SIGTERM`; a hook git runs outlives it. A rebase killed in a hook stays in
@@ -529,23 +527,26 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again. The proposal on the check's budget leaves it, and says how it could go.
-  ([proposal](docs/adr/proposed/a-module-checks-its-private-files-by-type-from-a-test-inside-it.md))
+  Decided, not built:
+  [ADR 0197](docs/adr/0197-a-module-checks-its-private-files-by-type-from-a-test-inside-it.md).
 - [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
   nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
   working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
   task again each second while no status read covers the change, by the reads it counts
   ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
-  ([proposal](docs/adr/proposed/a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md))
+  Decided, not built:
+  [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
 - [ ] **The runtime records a `post_task` that can't start** (open). A recorded session logs a
   `ReadChanges` of `Folder.Watch` per change from outside and one each second while the change
   stays uncovered, also those refused while `ReadChanges` runs, and a `minute` each minute.
-  ([proposal](docs/adr/proposed/a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md))
+  Decided, not built:
+  [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
 - [ ] **A shell can't tell what led to a `shown` event** (open). The run of `Clock.Minute`
   posts as a working tree opens, so a test that drives the C functions an event at a time
   (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log
   holds the minute, then for a query, before it reads on (`sandbox.awaitMinute`); a minute
   after it, in a session that lasts a minute, would come between two of its events again.
-  ([proposal](docs/adr/proposed/an-event-names-the-message-it-answers.md))
+  Decided, not built: [ADR 0199](docs/adr/0199-an-event-names-the-message-it-answers.md).
 - [ ] **The simulator can't drive a host** (open). It chooses messages, makes payloads and
   edits, and checks its generic invariants on a runtime it drives itself, all privately, so a
   test that runs random sessions through `uim.Host` would write them again. Its world's
@@ -559,3 +560,5 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   calls or their words, and the outcomes after it are dropped, so a shell can't say what it
   waits for while `destroy` lets a command end
   ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
+  Decided, not built:
+  [ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).

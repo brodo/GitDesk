@@ -1,10 +1,10 @@
 # A module checks its private files by type from a test inside it
 
 `Layering(Layer).typeViolationsKnowing` in `uim/src/layers.zig` walks the public declarations of
-the namespaces it is handed ([ADR 0073](../0073-the-layers-check-follows-names-across-files-and-checks-types.md)).
+the namespaces it is handed ([ADR 0073](0073-the-layers-check-follows-names-across-files-and-checks-types.md)).
 Zig reflects public declarations alone, so a namespace that a module's root imports privately is
 checked through its file: a project's test imports the file from the copy of its sources beside it
-([ADR 0129](../0129-the-check-by-type-knows-the-modules-a-project-names.md)).
+([ADR 0129](0129-the-check-by-type-knows-the-modules-a-project-names.md)).
 
 In GitDesk, `build.zig` copies `src/` beside `test/layers_test.zig`
 (`layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{ ".zig", ".txt" } })`),
@@ -66,12 +66,14 @@ In the library:
   import a file of a layer of `imports` or of `test_imports`; one anywhere else, of `imports`
   alone. The source check reads where each `test` declaration's body begins and ends from the
   tokens it reads now. What a test uses besides is judged as now, by the rules of its file's layer.
+  `test_imports` names layers, not modules: the root imports a file, and the modules a test may
+  import are those its layer may.
 - **The check's file is a file of the module like any other.** The source check lists it with its
   layer, which may use the library's check and whatever holds the project's rules, and which the
   module's layer names in `test_imports`. A project's test that every file has its layer finds it.
 - **The source check stays a test of its own,** of every layer of the project: it reads sources,
   not types, from `@embedFile` and `readFolder`
-  ([ADR 0128](../0128-a-folder-of-one-layer-is-read-when-the-check-runs.md)), and needs no module
+  ([ADR 0128](0128-a-folder-of-one-layer-is-read-when-the-check-runs.md)), and needs no module
   of the project.
 - **ADR 0129 is brought in line:** its bullet "A namespace that a module's root imports privately
   is checked through its file" says that it is checked from a test inside the module, and its
@@ -81,26 +83,28 @@ In GitDesk:
 
 - **The rules are a module of their own,** `gitdesk_layers`, from `test/layers.zig`: `Layer`,
   `check`, the rules of each layer and `library`, the modules the check by type knows. It imports
-  `uim`. `test/layers_test.zig` and the app core's test import it.
+  `uim`. `test/layers_test.zig` and the app core's test import it, so the source check and the
+  check by type read the same rules.
 - **`Layer` gains `checks`:** a test of a module that checks its files by type. Its rules import
   `.app`, the modules `uim`, `gitdesk_machine` and `gitdesk_layers`, do no IO, and refuse what the
   app's rules refuse but `uim.layers`. The app's rules have `.test_imports = &.{.checks}`.
 - **`src/app_types_test.zig`,** of the layer `checks`, checks the namespaces of the app core in
   one `expectTypesKnowing`: `app.zig` and each file of `src/app/`, the private ones among them.
-  `src/app.zig` imports it from its `test` declaration, beside its other files.
+  It lies outside `src/app/`, whose files are all of the layer `app`. `src/app.zig` imports it
+  from its `test` declaration, beside its other files.
 - **`test/layers_test.zig` keeps the source check** and the check by type of the machine, whose
-  namespaces its root makes public. It no longer imports `gitdesk_app` or a file of the copy, and
+  namespaces its root makes public. It imports neither `gitdesk_app` nor a file of the copy, and
   `files` lists `app_types_test.zig` with its layer.
-- **`build.zig`:** the module `app` imports `gitdesk_layers`, which only its test reaches, and the
-  source check keeps every file of the layer `app` from it, since the app's rules don't name it.
-  The copy holds the `.zig` files alone, read as source. The layers test no longer imports
-  `gitdesk_app`.
+- **`build.zig`:** the module `app` imports `gitdesk_layers` in every build; only its test reaches
+  it, and an import no file names is not compiled. The source check keeps every file of the layer
+  `app` from it, since the app's rules don't name it. The copy of `src/` beside the layers test
+  holds the `.zig` files alone, read as source. The layers test doesn't import `gitdesk_app`.
 
 ## Considered options
 
 - **An entry point that takes the root type of the module under test,** and checks the files it
   imports. Reflection lists a type's public declarations alone, even to its own file
-  ([ADR 0129](../0129-the-check-by-type-knows-the-modules-a-project-names.md)), and a type says
+  ([ADR 0129](0129-the-check-by-type-knows-the-modules-a-project-names.md)), and a type says
   nothing of the files its file imports.
 - **A build helper in `uim/build.zig`,** as `addMachineHeader` is one, that makes the test. The
   check has to be named from a file of the module, which no step of a build can add; what is left
@@ -111,8 +115,13 @@ In GitDesk:
   alone. ADR 0129 refused it: a project changes its API for a test, and in a test every module
   sees the declaration.
 - **The module's layer imports the check's layer** (`.imports = &.{ .app, .checks }`), with no
-  `test_imports`. Every file of the layer could import the check and use what it imports, and the
-  rules would no longer say that only a test does.
+  `test_imports` and no change to `uim/`. Every file of the layer could import the check and use
+  what it imports, and the rules would no longer say that only a test does.
+- **`test_imports` names modules.** The root imports the check as a file, not as a module.
+- **The app core's test runs on a module of its own,** with the root `src/app.zig` and the import
+  of `gitdesk_layers`, so that the module `app` of other builds doesn't import it. The import is
+  not compiled where no file names it, and a second module of the same root is one more thing for
+  the build to keep in line.
 - **The copy stays, and its tests are filtered out.** The app core is still compiled twice, and
   the check walks a second instance of its types.
 - **The whole layers test inside the app core's module.** The app core's test would read the
@@ -136,24 +145,10 @@ In GitDesk:
   reaches says nothing, as before.
 - The app core's test compiles `uim.layers` and its walk of the app core, which the layers test
   compiled; the layers test compiles neither the app core nor its tests.
+- The copy of `src/` beside the layers test stays, for the source check alone, with the `.zig`
+  files and without the license texts. Reading `src/` and the library's `src/` in place, through
+  `readFolder` and paths the build passes, would let it go: a change of its own.
 - TODO.md's entry "The layers test compiles the app core a second time" goes.
-
-Open for the user:
-
-- `Rules.test_imports` in the library, or the app's layer importing the layer `checks`, the fifth
-  considered option, with no change to `uim/`. I recommend `test_imports`: the rules say what is
-  true, and a test that imports a helper its layer may not is common to any project.
-- `test_imports` names layers, not modules: the root imports a file. A list of modules for tests
-  can come when a project needs one.
-- GitDesk's rules in a module `gitdesk_layers` at `test/layers.zig`. I recommend it: the source
-  check and the check by type read the same rules, and neither copies the other's.
-- The module `app` imports `gitdesk_layers` for every build, or its test runs on a module of its
-  own with the root `src/app.zig` and the extra import. I recommend the import on `app`: an import
-  that no file names is not compiled, and the source check keeps the app's files from it.
-- The check's place and name, `src/app_types_test.zig` in the layer `checks`: outside `src/app/`,
-  whose files are all of the layer `app`.
-- The copy stays, for the source check alone. Reading `src/` and the library's `src/` in place,
-  through `readFolder` and paths the build passes, would let it go: a change of its own.
 
 Unproven, and tried first: the spikes above, on a scratch package of three files. The build is to
 show that GitDesk's app core passes its check by type from `src/app_types_test.zig` with the

@@ -1,7 +1,7 @@
 # A task asked for while it runs runs once more after it ends, where it says so
 
 A run of a source starts a task with `Run.start(task)` (`uim/src/host.zig`,
-[ADR 0156](../0156-the-machine-names-its-sources-and-the-host-runs-them.md)). It returns
+[ADR 0156](0156-the-machine-names-its-sources-and-the-host-runs-them.md)). It returns
 nothing: it queues a `post_task` of the run, which the core thread hands to
 `Runtime.postTask`. There, `startTaskInner` refuses a task a call of which runs as
 `already_running`, one whose `when` doesn't hold as `not_available`, and one with no view open
@@ -10,14 +10,14 @@ hears of none of them, nor whether its start was taken. A shell's run, through `
 the C ABI, hears as little.
 
 GitDesk's watcher of the working tree (`src/exec/watcher.zig`,
-[ADR 0157](../0157-the-watcher-and-the-tick-are-sources.md)) needs a read of the status that
+[ADR 0157](0157-the-watcher-and-the-tick-are-sources.md)) needs a read of the status that
 began after a change. A start while `ReadChanges` runs is refused, and one that is taken may
 have begun its read before the change; the run can't tell which. So it counts the status reads
 of its working tree, and while a change stays uncovered it starts the task again, once a second
 (`again_after`).
 
 The runtime tells its recorder of every message it receives, those it refuses too
-([ADR 0160](../0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)). A
+([ADR 0160](0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)). A
 recorded session holds a `post_task` of `ReadChanges` per change from outside, and one each
 second while the change stays uncovered, those refused while `ReadChanges` runs among them,
 beside a `minute` each minute.
@@ -28,8 +28,8 @@ is where it is known when that call ends.
 
 In the library:
 
-- **A task says what a start while it runs does:** `def.Task.while_running`, `.refused` by
-  default, as now, or `.once_more`:
+- **A task says what a start while it runs does:** `def.Task.while_running`, an enum,
+  `.refused` by default, as now, or `.once_more`:
 
   ```zig
   .{ .name = .ReadChanges, .op = .@"Op.RefreshStatus", .when = .repositoryOpen, .while_running = .once_more },
@@ -41,10 +41,13 @@ In the library:
   is taken and changes nothing.
 - **A marked call that ends starts its task,** in the message that ended it, as a start would
   then: where the task's `when` holds, a call of it begins, and its first effect is handed out
-  with that message's; where it doesn't, the mark goes, as such a start would be refused. A call
-  that ends cancelled drops its mark, and so does every call the end of the session takes.
-- **A run hears nothing of what became of a start.** `Run.start` stays `void`, and so do the
-  C ABI's `post_task` and the host's `startTask`; the host drops a refusal as it does. A runner
+  with that message's; where it doesn't, the mark goes without an event, as a refused start of a
+  run is dropped. A call that ends cancelled drops its mark, and so does every call the end of the
+  session takes.
+- **A run hears nothing of what became of a start.** `Run.start`, the C ABI's `post_task` and the
+  host's `startTask` return at most the number of the message they queue
+  ([ADR 0199](0199-an-event-names-the-message-it-answers.md)), and no answer: taken, run once
+  more or refused. The host drops a refusal as it does. A runner
   reports a fact from outside, and what the core does with it is the machine's: the task's
   condition, and what a start while it runs does. A start still refused is one whose condition
   says it has no use now, or one of a run turned off as it posted.
@@ -69,8 +72,9 @@ In GitDesk:
   starting a read.
 - **A recorded session holds a `post_task` per settled change from outside,** and a `minute`
   each minute, which carries the time a replay words with
-  ([ADR 0158](../0158-a-source-posts-the-time-and-a-message-carries-none.md)). A refused start
-  of `ReadChanges` is a race: a run turned off, or a working tree closed, as it posted.
+  ([ADR 0158](0158-a-source-posts-the-time-and-a-message-carries-none.md)); a longer interval
+  is GitDesk's to choose. A refused start of `ReadChanges` is a race: a run turned off, or a
+  working tree closed, as it posted.
 
 ## Considered options
 
@@ -91,6 +95,9 @@ In GitDesk:
 - **A start is held until the task can start,** its condition too. A read of a working tree
   asked for as it closed would run when another opens; a condition that doesn't hold says the
   task has no use now.
+- **`while_running` a `bool`.** An enum leaves room for a third way, and names the default.
+- **A call that ends cancelled runs its task once more,** for a start taken while it ran. What
+  cancels a call says its work is not wanted now, and a start that comes after can start it.
 - **Once more by the start, not by the task:** `run.startOnceMore(task)`. Whether the call that
   runs covers a start depends on what the task does, the same for whatever starts it, and a
   `start_task` and a shell's `post_task` would need the same word.
@@ -127,19 +134,6 @@ In GitDesk:
   refused, "The run starts the task once per change", is what this makes safe.
 - TODO.md's entries "A run of a source hears nothing of the task it starts" and "The runtime
   records a `post_task` that can't start" go.
-
-Open for the user:
-
-- A run hears nothing of what became of a start. The alternative is `Run.start` answering, the
-  first of the considered options, beside a task that runs once more.
-- A call that ends cancelled drops its mark. A start while it ran could run it once more all
-  the same.
-- The form of the declaration: `while_running: enum { refused, once_more }`, not a `bool`, so
-  a third way can come.
-- A mark that goes because the task's `when` stopped holding goes without an event, as a
-  refused start of a run is dropped now.
-- The `minute` stays a line each minute: it carries the time a replay words with. A longer
-  interval is GitDesk's to choose.
 
 Unproven, and tried first:
 

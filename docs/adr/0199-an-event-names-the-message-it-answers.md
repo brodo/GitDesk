@@ -2,7 +2,7 @@
 
 The host (`uim/src/host.zig`) queues each message in its mailbox, `Mailbox(Message).push`, and
 its core thread hands them to the runtime in that order
-([architecture](../../../uim/docs/architecture.md), section 6.2). The messages come from the shell,
+([architecture](../../uim/docs/architecture.md), section 6.2). The messages come from the shell,
 on its UI thread and from its runs; from executors, as a job's outcome (`done`) and progress
 (`job_progress`); and from the runners of sources, as `Run.post`, `Run.start` and a runner that
 returned (`run_done`). Each message ends in at most one event (`emit`): some in none, such as a
@@ -22,11 +22,11 @@ Nothing ties an event to the message that led to it:
   only data keeps it.
 - A log numbers nothing: a line is a message in the order the runtime received it, and a replay
   returns its place in the log
-  ([ADR 0160](../0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
+  ([ADR 0160](0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
   What the host drops before the runtime is not in it.
 
 In GitDesk, the run of `Clock.Minute` posts the time at once as a working tree opens
-([ADR 0158](../0158-a-source-posts-the-time-and-a-message-carries-none.md)), on its runner's
+([ADR 0158](0158-a-source-posts-the-time-and-a-message-carries-none.md)), on its runner's
 thread. `test/abi_test.zig` and `test/replay_test.zig` drive the C functions and read the views
 shown with nothing in flight one after another, so the minute's event can come between two of
 theirs. They record the session, wait until the log holds `"minute"` and send a query
@@ -44,7 +44,8 @@ In the library:
   and the host's stop are not messages, and take none.
 - **Each function that queues a message returns its number:** `Host(M).start`, `send`,
   `sendAny`, `edit`, `resolve`, `progress`, `cancel`, `notify`, `startTask`, `post`, `postTask`
-  and `endRun`, and `Run.post` and `Run.start`, as a `u64`. In C, every message function,
+  and `endRun`, and `Run.post` and `Run.start`, as a `u64`: a runner can wait on what it posted
+  as a shell can. In C, every message function,
   `app_start` among them, and the typed `static inline` ones return a `uint64_t`. A message the
   C ABI drops before `app_start` returns 0, a number no message gets. A message the C ABI can't
   read is queued as refused, with a number of its own.
@@ -91,7 +92,8 @@ In the library:
 - **A shell that draws may ignore it all.** It draws each `shown` as a whole, and `revision` still
   guards what the user acted on. A shell that waits for what its message led to, as a test does,
   waits for the event that answers the number it was returned, and tells its own messages from a
-  runner's or an executor's by `sender`.
+  runner's or an executor's by `sender`. The numbers alone would not tell a shell's run's `post`
+  from a runner's, nor a shell's `resolve` from an executor's.
 - **The runtime numbers nothing.** Its functions return their event to the one who called them,
   so a journey, a replay and the simulator, which drive a runtime, have the event of each message
   already. The log stays as it is: the number is the host's, and the host drops some messages
@@ -123,6 +125,12 @@ In GitDesk:
 - **An event for every message,** one that led to nothing too. A shell would hear of races it
   can't avoid, as ADR 0161 refused for a report of a step that was left, and a test that must know
   a message was handled without one sends a query, which is answered after it.
+- **The number with no sender.** A shell tells its own messages by the numbers it was returned,
+  and a runner's from an executor's by the kind of message for the most part, but not a shell's
+  run's `post` from a runner's, nor a shell's `resolve` from an executor's.
+- **A line of the log holds the number its message had,** so a shell's own trace and a report
+  name the same messages. The runtime would be handed the number with each message, and the format
+  of a log would change, for a report that doesn't need it.
 - **Who sent the message, with no number.** A test could pass over a runner's events, but not
   tell which of two of its own messages an event answers.
 - **The revision counts every message.** A message for an older revision is refused, so a click
@@ -150,19 +158,6 @@ In GitDesk:
 - In GitDesk, the test shells and `test/sandbox.zig` as above, and `shells/macos/` reads the
   message of a refusal from `answers`.
 - TODO.md's entry "A shell can't tell what led to a `shown` event" goes.
-
-Open for the user:
-
-- `sender` in each event. A shell could tell its own messages by the numbers it was returned, and
-  a runner's from an executor's by the kind of message for the most part, but not a shell's run's
-  `post` from a runner's, nor a shell's `resolve` from an executor's. I recommend `sender`.
-- The log stays as it is. A line could hold the number its message had, so a shell's own trace
-  and a report name the same messages: the runtime would be handed the number with each message,
-  and the format of a log would change. I recommend not, until a report needs it.
-- `Run.post` and `Run.start` return the number too, so a runner can wait on what it posted as a
-  shell can. I recommend it: it costs the return value.
-- The names: `answers`, `app_answers`, `app_sender` and its three cases.
-- 0 for a message dropped before `app_start`, in place of a number.
 
 Unproven, and tried first: a scratch Swift file that calls a C function returning a `uint64_t`, and
 a `static inline` one, as statements type-checks with no warning (`swiftc -typecheck`), so the

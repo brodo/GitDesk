@@ -1,6 +1,6 @@
-//! What a git command that is told to stop leaves, against real git: the three facts the proposal
-//! of a quit that waits relies on
-//! (docs/adr/proposed/a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
+//! What a git command that is told to stop leaves, against real git: the three facts ADR 0200, a
+//! quit that waits, relies on
+//! (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
 //!
 //! - An executor that runs its git under `Io.swapCancelProtection(.blocked)` and doesn't watch its
 //!   job runs git to its end through `app.quit` and `Host.destroy`, which returns only once git

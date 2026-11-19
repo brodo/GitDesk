@@ -1,6 +1,6 @@
 # A quit waits for the calls that run, and says what it waits for
 
-[ADR 0174](../0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)
+[ADR 0174](0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)
 has a shell quit through the core, and a call that can't be cut short end first. A probe
 against git, with a host and the executors, found what it relies on to be otherwise:
 
@@ -16,7 +16,7 @@ against git, with a host and the executors, found what it relies on to be otherw
   in progress with picks left, and a pull killed in its merge leaves the remote's files in the
   index with no merge to continue.
 - The word of the Quit item is the platform's
-  ([ADR 0098](../0098-the-app-names-its-own-menus.md)).
+  ([ADR 0098](0098-the-app-names-its-own-menus.md)).
 
 This ADR takes the place of ADR 0174.
 
@@ -107,7 +107,7 @@ In GitDesk:
 - ADR 0174 links here for what it decided otherwise; TODO.md's entries on what a probe found
   and on the event after `quit` go.
 
-What it relies on is held by [`test/stop_git_test.zig`](../../../test/stop_git_test.zig), with
+What it relies on is held by [`test/stop_git_test.zig`](../../test/stop_git_test.zig), with
 git 2.54: an executor shielded with `Io.swapCancelProtection` runs its commit or its rebase to
 the end while `destroy` waits, and one that is not is killed, the rebase left in progress; a
 read of the status takes no lock, as every command runs with `GIT_OPTIONAL_LOCKS=0`, and git

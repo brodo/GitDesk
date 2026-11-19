@@ -1,5 +1,7 @@
 # A shell quits through the core, and a call that can't be cut short ends first
 
+[ADR 0200](0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md) takes the place of this ADR.
+
 The machine has `app.quit`, a global action that gets through while a call blocks the UI. The
 macOS shell's Quit item ends the process itself: the core hears nothing, a recorded session
 ends without its last message, and a git command that runs is left to whatever ends the
