@@ -5,7 +5,7 @@ The machine has three lists a button of the toolbar opens: `RepositoryListFoldou
 action that asks for the menu of a row (`repository.contextMenu`, `worktree.contextMenu`,
 `branch.contextMenu`). The macOS shell draws each as a menu of AppKit (`Menus.draws` in
 `shells/macos/Sources/GitDesk/Menus.swift`), an item for a row, as ADR 0164 allows a shell to
-([ADR 0164](../0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
+([ADR 0164](0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
 
 A menu of AppKit shows no menu over itself. So a right click on a branch or a worktree closes
 the list and opens the row's menu where the pointer is, with the row it belongs to gone from
@@ -14,7 +14,7 @@ TODO.md:
 
 - **A repository's row has no menu:** the shell draws no `RepositoryContextMenu`, so from the
   blank slate a repository whose folder is gone can be picked, and fails, but not removed
-  ([ADR 0191](../0191-with-no-repository-open-the-blank-slate-shows.md)).
+  ([ADR 0191](0191-with-no-repository-open-the-blank-slate-shows.md)).
 - **Nothing drops on a branch:** a drag of commits can't end on an item of a menu, so the
   machine's drop on a branch, which picks the commits onto it (`DropTarget.branch`), is reached
   by no shell.
@@ -26,7 +26,7 @@ TODO.md:
 The models hold what a list of rows needs already: `RepositoryListModel`, `WorktreeListModel`
 with each worktree's folder, name, what it has checked out and its marks, and `BranchListModel`
 with each branch's marks and the words of the button that merges
-([ADR 0192](../0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)).
+([ADR 0192](0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)).
 
 ## Decision
 
@@ -38,7 +38,7 @@ with each branch's marks and the words of the button that merges
 - **A right click on a row opens the row's menu beside the row,** and the list stays: the
   shell sends the list's `contextMenu` action, draws the menu the event has on top at the row,
   and keeps the popover open, drawn from its entry of the event
-  ([ADR 0169](../0169-a-shown-event-carries-the-model-of-every-open-view.md)). The row stays
+  ([ADR 0169](0169-a-shown-event-carries-the-model-of-every-open-view.md)). The row stays
   highlighted while its menu is open. Closing the menu without a choice sends its `dismiss`,
   and the list is on top again.
 - **The shell draws `RepositoryContextMenu`,** from its model, as it draws the menus of a
@@ -88,5 +88,5 @@ with each branch's marks and the words of the button that merges
   (what is the shell's of it), "Worktrees and comparing branches", and the sentences on the
   list without an item that adds a repository and on the drop on a branch go.
 - The proposal on the actions of a repository's row
-  ([proposed](the-menu-of-a-repositorys-row-has-the-actions-of-its-row.md)) decides what that
+  ([proposed](proposed/the-menu-of-a-repositorys-row-has-the-actions-of-its-row.md)) decides what that
   menu offers over the blank slate; this one only draws it.
