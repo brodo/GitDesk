@@ -1525,10 +1525,18 @@ pub const MaybeRepository = struct {
     repository: ?[]const u8 = null,
 };
 
+/// A branch as the list of branches shows it. Its marks are texts of the machine, each shown where
+/// its bool says so, both on one row where both hold
+/// (docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md).
 pub const BranchItem = struct {
     name: []const u8,
+    /// It is checked out: the row has the check mark.
     current: bool,
+    /// It is the default branch the status names (`Status.defaultBranch`), marked "Default"
+    /// (`texts.default_branch`).
     isDefault: bool,
+    /// The remote has it (`Status.published`). A row whose `published` is false is marked "Not
+    /// published" (`texts.not_published`); a published one has no mark.
     published: bool,
 };
 

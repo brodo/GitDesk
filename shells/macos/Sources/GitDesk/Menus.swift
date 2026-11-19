@@ -145,12 +145,16 @@ enum Menus {
             }
         } else if let model = gd_model_BranchListFoldout(top)?.pointee {
             let branches = model.has_branches != 0 ? list(model.branches, model.branches_len) : list(nil, 0)
+            // Each branch by name, the current one checked, the default branch with a badge and one
+            // the remote doesn't have with a subtitle, in the core's words.
             for branch in branches {
                 let name = text(branch.name)
                 let context: (() -> Void)? = shown.can(GD_ACTION_branch_contextMenu)
                     ? { core.send(branch: name, gd_send_branch_contextMenu) } : nil
                 open.add(name, id: "branch:\(name)", action: GD_ACTION_branch_checkout, in: shown,
-                         on: branch.current != 0, context: context) { core.send(branch: name, gd_send_branch_checkout) }
+                         on: branch.current != 0, subtitle: branch.published == 0 ? GD_TEXT_not_published : nil,
+                         badge: branch.isDefault != 0 ? GD_TEXT_default_branch : nil,
+                         context: context) { core.send(branch: name, gd_send_branch_checkout) }
             }
             open.separate()
             open.add(GD_TEXT_new_branch_ellipsis, id: "menu.newBranch", action: GD_ACTION_branch_new_open, in: shown) {

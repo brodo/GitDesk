@@ -118,6 +118,12 @@ pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}"
 // (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
 pub const current_repository = "Current Repository";
 
+// The marks of a row of the list of branches: the default branch (`BranchItem.isDefault`), and a
+// branch the remote doesn't have (`BranchItem.published` false)
+// (docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md).
+pub const default_branch = "Default";
+pub const not_published = "Not published";
+
 // The worktrees: the toolbar's button (`worktreeList.toggle`), the groups of the list and the marks
 // of a row (`WorktreeItem.locked`, `WorktreeItem.prunable`). Its button to add one is
 // `new_worktree_ellipsis` (`worktree.new.open`), and the item of a row's menu that removes it

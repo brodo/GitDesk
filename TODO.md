@@ -362,10 +362,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Drawn, and something is dropped.**
   - a notice is not shown by the menus, the popovers, `WelcomeConfigureGit`,
     `NoRepositoriesView`, `StartErrorView`, `ErrorDialog` and `AboutDialog`
-  - `BranchItem.isDefault` and `published` are not shown in the list of branches: a menu item
-    can carry a badge or a subtitle, as the worktrees' do, and the core has no text for either
-    mark; decided, not built:
-    [ADR 0192](docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)
   - the buttons of a conflicted file that open it with the default program and reveal it in the
     Finder were not clicked: their effects reach outside the app
 - [ ] **Rules the shell holds.** Quitting ends the app without `app.quit`; decided, not built:

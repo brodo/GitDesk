@@ -226,7 +226,12 @@ repository, *Show Worktrees*
   - Notes: "Default Branch", "Recent Branches", "Other Branches"†
 - `BranchRow`
   - Kind: row
-  - Notes: Check mark on the current branch, branch icon, name, relative time of the last commit
+  - Notes: Check mark on the current branch, branch icon, name, relative time of the last commit.
+    The default branch is marked "Default" (`GD_TEXT_default_branch`, where `BranchItem.isDefault`)
+    and a branch the remote doesn't have "Not published" (`GD_TEXT_not_published`, where
+    `BranchItem.published` is false); a row can have both. The macOS shell's menu item has the
+    first as its badge and the second as its subtitle
+    ([ADR 0192](../adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md))
   - Actions: `branch.checkout`, `branch.contextMenu`
 - `MergeIntoCurrentButton`
   - Kind: footer button

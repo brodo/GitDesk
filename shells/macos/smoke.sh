@@ -1046,6 +1046,9 @@ gone diffSettings.hideWhitespace
 # A new branch from the list of branches; the changes come along.
 click toolbar.branch
 item menu.mergeInto Choose a branch to merge into main
+# Without a remote, the default branch has its badge, and no branch is published.
+item branch:main Default
+item branch:main Not published
 pick menu.newBranch
 expect dialog.title Create a Branch
 type field:name feature
@@ -1103,8 +1106,9 @@ click toolbar.remoteMenu
 menu 1
 pick menu.fetch
 expect toolbar.remote.fetched Last fetched just now
-# A branch's own menu, where the branches are listed.
+# A branch's own menu, where the branches are listed; the default branch, published, has its badge.
 click toolbar.branch
+item branch:main Default
 rightpick branch:main
 menu 2
 closemenu

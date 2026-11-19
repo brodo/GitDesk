@@ -202,7 +202,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
-  repository open, which opens the list of repositories, the branches, the remote's button with
+  repository open, which opens the list of repositories, the branches, the default one and those
+  not published marked
+  ([ADR 0192](docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)),
+  the remote's button with
   when the repository was last fetched and its menu, and the diff settings, a menu bar with the
   menus File, Edit, View, Repository, Branch, Window and Help and GitHub Desktop's shortcuts, with
   the Repository menu's items that copy the name and path of the repository open, open it in
