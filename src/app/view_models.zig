@@ -112,20 +112,85 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
 /// The rows of the sidebar, which a main view's model carries, `shown` the area of that view:
 /// Changes, with the count of the changed files, and History while a repository is open, and
 /// Stashed Changes while the current branch has a stash
-/// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+/// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md); then the local
+/// branches. The row selected is the area shown, or of the history the branch it shows, never both
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
 fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
     if (app.workTree() == null) return .{ .areas = &.{} };
     const s = app.st();
+    const branch_shown = if (shown == .history) app.shownBranch() else null;
     var areas: std.ArrayList(t.AreaItem) = .empty;
     for (std.enums.values(t.Area)) |area| {
         if (area == .stash and !s.stash) continue;
         must(areas.append(a, .{
             .area = area,
-            .selected = area == shown,
+            .selected = area == shown and branch_shown == null,
             .badge = if (area == .changes) texts.areaBadge(a, s.changes.len) else null,
         }));
     }
-    return .{ .areas = areas.items };
+    return .{ .areas = areas.items, .branches = branchTree(a, app, branch_shown) };
+}
+
+/// The local branches as rows of a tree, in the order of their full refs, byte by byte: a name is
+/// split at each `/` into folders, each a row before what it holds, where its first branch would
+/// be. `selected` is the branch the history shows.
+fn branchTree(a: Allocator, app: *const App, selected: ?[]const u8) []const t.BranchRow {
+    const s = app.st();
+    const names = must(a.dupe([]const u8, s.branches));
+    std.mem.sort([]const u8, names, {}, byBytes);
+    const prefix = "refs/heads/";
+    var rows: std.ArrayList(t.BranchRow) = .empty;
+    // The folders the last row is in, by their places among the rows, outermost first.
+    var open: std.ArrayList(u32) = .empty;
+    for (names) |name| {
+        // The folders of the last row this name is in too stay open; the others close.
+        var depth: usize = 0;
+        var start: usize = 0;
+        while (depth < open.items.len) : (depth += 1) {
+            const folder = rows.items[open.items[depth]].name;
+            const end = start + folder.len;
+            if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
+            start = end + 1;
+        }
+        open.shrinkRetainingCapacity(depth);
+        // The folders this name opens, then its row.
+        while (std.mem.findScalarPos(u8, name, start, '/')) |slash| : (start = slash + 1) {
+            must(open.append(a, @intCast(rows.items.len)));
+            must(rows.append(a, .{
+                .kind = .folder,
+                .id = must(a.print("{s}{s}", .{ prefix, name[0 .. slash + 1] })),
+                .name = name[start..slash],
+                .parent = if (open.items.len > 1) open.items[open.items.len - 2] else null,
+            }));
+        }
+        const worktree: ?t.Path = if (otherWorktreeOf(app, name)) |path| .{ .path = path } else null;
+        must(rows.append(a, .{
+            .kind = .branch,
+            .id = must(a.print("{s}{s}", .{ prefix, name })),
+            .name = name[start..],
+            .parent = if (open.items.len != 0) open.items[open.items.len - 1] else null,
+            .branch = name,
+            .current = core.eql(name, s.branch),
+            .isDefault = core.eql(name, s.defaultBranch),
+            .published = forms.contains(s.published, name),
+            .worktree = if (worktree) |folder| texts.inWorktree(a, folder.name()) else null,
+            .selected = if (selected) |shown| core.eql(name, shown) else false,
+        }));
+    }
+    return rows.items;
+}
+
+fn byBytes(_: void, x: []const u8, y: []const u8) bool {
+    return std.mem.order(u8, x, y) == .lt;
+}
+
+/// The folder of the worktree other than the one open that has `branch` checked out, if one has.
+fn otherWorktreeOf(app: *const App, branch: []const u8) ?[]const u8 {
+    const open = app.workTree() orelse return null;
+    for (app.st().worktrees) |worktree| if (worktree.branch) |checked_out| {
+        if (core.eql(checked_out, branch) and !core.eql(worktree.path, open)) return worktree.path;
+    };
+    return null;
 }
 
 /// The remote the branch's fetch, pull and push use, by its name, if the status names it.
@@ -151,7 +216,8 @@ pub fn listed(a: Allocator, app: *const App, from: usize, to: usize) []const t.C
         // A commit of a comparison is written again as the history has it; one the history hasn't
         // loaded by none.
         const index = if (app.history.comparing) app.commitIndex(commit.sha) else place;
-        commit.rewritable = if (index) |i| i < rewritable else false;
+        // Nor is a commit of a branch not checked out (ADR 0215).
+        commit.rewritable = if (index) |i| i < rewritable and !app.showsOther() else false;
         commit.byline = if (commit.author) |author| texts.byline(a, author, app.now) else null;
         commit.initials = if (commit.author) |author| texts.initials(a, author.name) else null;
     }
@@ -315,6 +381,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
+        .checkoutSelected = texts.checkOut(a, app.shownBranch()),
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
         .filesLabel = texts.shownFiles(a, shown.len, s.changes.len),
@@ -354,7 +421,9 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
     const shows_picked = picked.len != 0 and allListed(app.listedList(), picked);
     const files = if (shows_picked) app.selection.commit_files.get() else null;
     // While a comparison is shown, the list holds the commits of its tab, all of them.
-    const total = if (h.comparing) shown.len else h.total;
+    const total = if (h.comparing) shown.len else app.pagedTotal();
+    // The first page of a branch not checked out loads (ADR 0215).
+    const loading = app.listedList().get() == null and app.showsOther();
     return .{
         .sidebar = sidebar(a, app, .history),
         .repository = repositoryButton(app),
@@ -362,12 +431,14 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        .commits = .{
+        .checkoutSelected = texts.checkOut(a, app.shownBranch()),
+        .title = historyTitle(a, app),
+        .commits = if (loading) null else .{
             .total = @intCast(total),
             .loaded = @intCast(shown.len),
             .items = listed(a, app, 0, t.page_size),
         },
-        .commitsLabel = texts.commitCount(a, total),
+        .commitsLabel = if (loading) texts.loading else texts.commitCount(a, total),
         .compare = comparison(a, app),
         .commit = if (shows_picked and picked.len == 1) details(a, app, picked[0]) else null,
         .files = if (files) |changed| committedFiles(a, app, .commit, changed) else null,
@@ -380,6 +451,15 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
             .noCommitSelected,
         .moving = moving(a, app),
     };
+}
+
+/// What the history lists, by name: the branch the sidebar selected, else the current branch, or
+/// for a detached HEAD the commit it is at (ADR 0215).
+fn historyTitle(a: Allocator, app: *const App) []const u8 {
+    if (app.shownBranch()) |shown| return shown;
+    const s = app.st();
+    if (!core.eql(s.branch, t.detached_head)) return s.branch;
+    return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
 }
 
 /// The commits moved by the keyboard, where they would go and the hint that says what is moved,
@@ -468,6 +548,7 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
         .worktree = worktreeButton(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
+        .checkoutSelected = texts.checkOut(a, app.shownBranch()),
         .hasStash = s.stash,
         .files = committedFiles(a, app, .stash, s.stashFiles),
         .diff = diffArea(a, app, .stash, .nothingSelected, running),

@@ -56,6 +56,8 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
     const ended = last orelse {
         started(app, op, call);
         if (refusal(app, op, call)) |why| return .{ .fail = .{ .name = .@"Git.Failed", .cause = why } };
+        // The history of the checked-out branch is HEAD's, which the status carries (ADR 0215).
+        if (op == .@"Op.ShowBranch" and !app.showsOther()) return .done;
         return first(op, call);
     };
     switch (ended) {
@@ -98,6 +100,10 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             app.selection.asked.set(app.gpa, call.request);
         },
         .@"Op.LoadCompare" => app.history.compare_asked.setMaybe(app.gpa, call.request.branch),
+        // The branch is selected when the call starts, before its page arrives (ADR 0215).
+        .@"Op.ShowBranch" => app.showBranch(switch (call.action) {
+            .@"branch.show" => |shown| shown.branch,
+        }),
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;
@@ -391,8 +397,9 @@ fn end(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 }
 
 /// The read that follows `after`, the status that ends a call's commands or a read after it: the
-/// diff that is shown, then the comparison asked for; the end of the call once neither is wanted,
-/// or once the call is made for a working tree that is not open any more.
+/// diff that is shown, then the comparison asked for, then the first page of the branch the history
+/// shows; the end of the call once none is wanted, or once the call is made for a working tree that
+/// is not open any more.
 fn readAfter(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), comptime after: M.Effect) M.Next(op) {
     if (app.dropped(op, call.subject)) return end(op, call);
     if (comptime after == .@"Git.Status" and readsAgain(op)) if (shownAgain(op, call, app)) |diff| {
@@ -401,7 +408,25 @@ fn readAfter(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), c
     if (comptime after == .@"Git.Status" or after == .@"Git.Diff") if (comparedAgain(op, call, app)) |next_read| {
         return next_read;
     };
+    if (comptime after != .@"Git.Log") if (branchAgain(op, call, app)) |next_read| return next_read;
     return end(op, call);
+}
+
+/// The first page of the branch the history shows, read again after the status of a call that can
+/// have moved it or switched away from it, whether its command failed or not: the operations that
+/// list `Git.Log` among their effects
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// Null for another operation, and where the history shows no branch that is not checked out.
+fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?M.Next(op) {
+    if (comptime !readsBranchAgain(op)) return null;
+    if (!app.showsOther()) return null;
+    return .{ .@"Git.Log" = .{ .from = app.shownRef(call.keep).?, .offset = 0, .limit = t.page_size } };
+}
+
+/// Whether a call of `op` reads the first page of the branch the history shows again after its
+/// status. Loading a page reads its own.
+fn readsBranchAgain(comptime op: M.Operation) bool {
+    return op != .@"Op.LoadHistory" and op != .@"Op.ShowBranch" and @hasField(M.Next(op), "Git.Log");
 }
 
 /// The comparison asked for, read again after the status of a call that can have changed the
@@ -531,7 +556,8 @@ fn stepFailed(
         // that changes the repository says nothing of them: it stays as it is, and the call ends as
         // they did.
         const after_commands = comptime (effect == .@"Git.Diff" and readsAgain(op) and op != .@"Op.RefreshStatus") or
-            (effect == .@"Git.Compare" and readsComparisonAgain(op));
+            (effect == .@"Git.Compare" and readsComparisonAgain(op)) or
+            (effect == .@"Git.Log" and readsBranchAgain(op));
         if (after_commands) return readAfter(app, op, call, effect);
         return .{ .fail = err };
     }
@@ -730,7 +756,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.LoadDiff" => &.{.{ .@"Git.Diff" = r }},
         .@"Op.RefreshStatus" => &.{},
         .@"Op.LoadCompare" => &.{.{ .@"Git.Compare" = .{ .branch = r.branch.? } }},
-        .@"Op.LoadHistory" => &.{.{ .@"Git.Log" = r }},
+        .@"Op.LoadHistory", .@"Op.ShowBranch" => &.{.{ .@"Git.Log" = r }},
         // The index is set back to the last commit, the files are added to it, and the lines of
         // those included in part; while the status names an operation, the index holds its result
         // and is kept.
@@ -795,6 +821,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.BeginReorder",
         .@"Op.MoveReorderPlace",
         .@"Op.StopReorder",
+        .@"Op.ShowHistory",
         .@"Op.ToggleDontShowAgain",
         => &.{},
     };
@@ -936,6 +963,11 @@ fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.S
         const add = op != .@"Op.LoadAppState" and op != .@"Op.RemoveRepository";
         opened(app, open, add);
     };
+    // The branch the history shows, renamed, is shown by its new name (ADR 0215).
+    if (op == .@"Op.RenameBranch" and call.kept.failure == null) if (app.shownBranch()) |shown| {
+        const r = call.request;
+        if (eql(shown, r.branch) and forms.contains(s.branches, r.name)) app.history.branch.set(app.gpa, r.name);
+    };
     app.takeStatus(s);
 }
 
@@ -1022,6 +1054,8 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             .@"reorder.down" => false,
         }),
         .@"Op.StopReorder" => app.endMove(),
+        // docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md
+        .@"Op.ShowHistory" => app.showHistory(),
         else => {},
     }
 }
@@ -1079,6 +1113,7 @@ fn canConflict(comptime op: M.Operation) bool {
 pub fn wanted(app: *const App, comptime op: M.Operation, request: M.OpRequestOf(op)) bool {
     return switch (op) {
         .@"Op.LoadHistory" => continues(app, request),
+        .@"Op.ShowBranch" => branchAsked(app, request),
         .@"Op.LoadCompare" => if (request.branch) |branch|
             eql(app.history.compare_asked.get() orelse return false, branch)
         else
@@ -1088,28 +1123,59 @@ pub fn wanted(app: *const App, comptime op: M.Operation, request: M.OpRequestOf(
     };
 }
 
-/// Whether the page `asked` continues the commits loaded: it is of the
-/// history of the newest commit loaded, and starts where they end
-/// (docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md).
+/// Whether the page `asked` continues the commits loaded of the history listed, HEAD's or that of
+/// the branch the history shows: it is of the history of the newest commit loaded, and starts
+/// where they end (docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md).
 /// A status since the request that started the history over, or a page
 /// asked for before another was added, continues no history loaded now.
 fn continues(app: *const App, asked: t.HistoryPage) bool {
-    const loaded = app.loadedCommits();
+    const loaded = app.pagedList().get() orelse &.{};
     return loaded.len != 0 and eql(loaded[0].sha, asked.from) and asked.offset == loaded.len;
 }
 
-/// Adds a page to the commits loaded so far, if it continues them.
+/// Whether the page `asked` is the first of the branch the history shows, which is not checked
+/// out: one of a branch asked for before another is not shown
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+fn branchAsked(app: *const App, asked: t.HistoryPage) bool {
+    if (!app.showsOther() or asked.offset != 0) return false;
+    const branch = app.shownBranch().?;
+    const prefix = "refs/heads/";
+    return std.mem.startsWith(u8, asked.from, prefix) and eql(asked.from[prefix.len..], branch);
+}
+
+/// Takes a page of the history: the first page of the branch the history shows, which keeps the
+/// pages loaded after it while it is unchanged, or a page that continues the commits loaded of the
+/// history listed. Any other is dropped.
 fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
+    const h = &app.history;
+    if (branchAsked(app, asked)) {
+        const loaded = h.branch_commits.get() orelse &.{};
+        if (startsWith(loaded, page.commits)) {
+            const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ page.commits, loaded[page.commits.len..] }));
+            defer app.gpa.free(merged);
+            h.branch_commits.set(app.gpa, merged);
+        } else h.branch_commits.set(app.gpa, page.commits);
+        h.branch_total = page.total;
+        return;
+    }
     if (!continues(app, asked)) return;
-    const loaded = app.loadedCommits();
+    const list = if (app.showsOther()) &h.branch_commits else &h.commits;
+    const loaded = list.get().?;
     var more: std.ArrayList(t.CommitInfo) = .empty;
     defer more.deinit(app.gpa);
     must(more.appendSlice(app.gpa, loaded));
     for (page.commits) |commit| {
-        if (app.commitIndex(commit.sha) == null) must(more.append(app.gpa, commit));
+        if (list.placeOf(commit.sha) == null) must(more.append(app.gpa, commit));
     }
-    app.history.commits.set(app.gpa, more.items);
-    app.history.total = page.total;
+    list.set(app.gpa, more.items);
+    if (app.showsOther()) h.branch_total = page.total else h.total = page.total;
+}
+
+/// Whether the commits `list` start with those of `start`, by their shas.
+fn startsWith(list: []const t.CommitInfo, start: []const t.CommitInfo) bool {
+    if (list.len < start.len) return false;
+    for (start, list[0..start.len]) |first_one, other| if (!eql(first_one.sha, other.sha)) return false;
+    return true;
 }
 
 /// The comparison with `branch` arrived, of `Op.LoadCompare` or read again after a call that can

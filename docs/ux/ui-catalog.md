@@ -79,7 +79,10 @@ MainWindow                      (titled by the repository open; the toolbar does
 
 A row of the sidebar sends `area.select` with its area. The sidebar collapses in a window
 narrower than the three panes at their least, and a main view of no repository fills the window
-alone. The branch's button stays until the branches are rows of the sidebar
+alone. The model's `sidebar.branches` holds the local branches as a tree under the title
+"Branches" (`GD_TEXT_branches`), whose rows send `branch.show`, `branch.checkout` and
+`branch.contextMenu`; the macOS shell doesn't draw them yet. The branch's button stays until the
+branches are rows of the sidebar
 ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 
 ## 3. Toolbar
@@ -254,7 +257,9 @@ repository, *Show Worktrees*
     `BranchItem.published` is false); a row can have both. The macOS shell's menu item has the
     first as its badge and the second as its subtitle
     ([ADR 0192](../adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md))
-  - Actions: `branch.checkout`, `branch.contextMenu`
+  - Actions: `branch.checkout`, `branch.contextMenu`, both global, which the sidebar's rows of the
+    branches send too
+    ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md))
 - `MergeIntoCurrentButton`
   - Kind: footer button
   - Notes: "Choose a branch to merge into **{current}**", `BranchListModel.mergeInto`
@@ -1100,8 +1105,10 @@ conventions on top of it:
   `selection.diffCanExpand` of the state, so a diff's actions are offered in the view that
   shows it ([ADR 0102](../adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)). A
   route reads the view too: `area.select` goes to `Area.Route`, whose case `areaShown` reads its
-  payload and the top view, and stays on the area shown
-  ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
+  payload, the top view and `history.showsBranch`, and stays on the area shown
+  ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)); History
+  while a branch is shown goes to `Op.ShowHistory`, as `branch.compare` does
+  ([ADR 0222](../adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md)).
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
   `repository`, `worktree`, or a line range. Shared shapes are types of `types.zig`
   (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to

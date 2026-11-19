@@ -772,9 +772,10 @@ pub fn run(
                 .hunks = hunks,
             };
         },
+        // The history of a commit by its sha, or of a branch by its full ref, a remote's too.
         .@"Git.Log" => {
             const git = (try world.subjectRepo(subject)).git;
-            const from = world.commitOf(request.from) orelse
+            const from = world.commitOf(fullRefIn(git, request.from) orelse request.from) orelse
                 return world.fail("fatal: bad revision '{s}'", .{request.from});
             const page = try world.walk(a, &.{from.sha}, request.offset, request.limit);
             const commits = try a.alloc(t.CommitInfo, page.len);
@@ -1904,4 +1905,21 @@ pub fn filesBetween(world: *World, a: Allocator, shas: []const []const u8) ![]co
     }
     std.mem.sort(t.ChangedFile, changes.items, {}, byPath);
     return changes.items;
+}
+
+/// The commit the full ref `name` names in `git`: a branch's, `refs/heads/<name>`, or a remote's
+/// as the last fetch saw it, `refs/remotes/<remote>/<name>`; null for a name that is no such ref,
+/// such as a sha.
+fn fullRefIn(git: *const repo_file.GitDir, name: []const u8) ?[]const u8 {
+    const heads = "refs/heads/";
+    if (std.mem.startsWith(u8, name, heads)) return refIn(git.branches.items, name[heads.len..]);
+    const remotes = "refs/remotes/";
+    if (!std.mem.startsWith(u8, name, remotes)) return null;
+    const rest = name[remotes.len..];
+    for (git.remotes.items) |link| {
+        if (rest.len <= link.name.len or rest[link.name.len] != '/') continue;
+        if (!std.mem.startsWith(u8, rest, link.name)) continue;
+        if (refIn(link.tracking.items, rest[link.name.len + 1 ..])) |tip| return tip;
+    }
+    return null;
 }

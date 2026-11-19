@@ -1678,6 +1678,27 @@ none crosses as JSON text.
   `Git.Status`. `from` is the sha of the newest commit loaded, so the page is of that commit's
   history whatever `HEAD` is while it is read
   ([ADR 0083](adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
+- **The history of a branch.** The sidebar's model carries the local branches as a tree
+  (`Sidebar.branches`): flat rows of `BranchRow`, a folder for each part of a name before a `/`,
+  each row with its full ref as its `id` and the place of the row it is in as its `parent`, in
+  the order of their full refs, byte by byte, and with the marks of the branch: checked out,
+  default, not published, checked out in another worktree ("In wt-1"), and selected. A row's
+  click sends `branch.show`, which runs `Op.ShowBranch`: concurrent, its one effect `Git.Log`
+  with `from` the branch's full ref, `refs/heads/<name>`, so a tag of its name is not read. The
+  app core holds the branch shown and its own commits (`HistoryModel.branch`, `branch_commits`):
+  the history lists them while it is not checked out (`history.showsOther`), and HEAD's while it
+  is, so the checked-out branch reads nothing; a page for a branch not asked for last is dropped,
+  and the next pages are `Op.LoadHistory`'s, from the newest commit of the list shown. The
+  operations that can move the branch shown or switch away from it list `Git.Log` after their
+  status, and read its first page again where it is not checked out. A branch shown that is
+  renamed is shown by its new name, one gone from the status leaves History selected, and a
+  repository or a worktree opened shows none. `area.select` of History while a branch is shown
+  (`history.showsBranch`, the one checked out included) and `branch.compare` run
+  `Op.ShowHistory`, concurrent and without an effect, which shows none
+  ([ADR 0222](adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md)). A commit of a branch not checked out is not amended,
+  reset to, reverted, reordered or squashed, its drop into the list stays, and no comparison is
+  offered; `branch.checkoutSelected` checks out the branch of a row's menu, else the one shown
+  ([ADR 0215](adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 - **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
   (`src/types.zig`). Status snapshots carry only the first page, which the executor reads with
   it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as

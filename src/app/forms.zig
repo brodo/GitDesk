@@ -24,6 +24,9 @@ pub const Facts = struct {
     /// The current branch.
     branch: []const u8,
     branches: []const []const u8,
+    /// The branch the history shows, where it is not the current one: a cherry-pick goes onto any
+    /// other (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    shown: ?[]const u8 = null,
     /// The paths of the repositories GitDesk knows.
     repositories: []const []const u8,
     /// The commits loaded so far, for their tags.
@@ -220,7 +223,9 @@ fn check(
             refName(a, facts, v, errors, hints, .{ .kind = "branch", .verb = "renamed", .rename = true });
         },
         .CreateTagDialog => refName(a, facts, v, errors, hints, .{ .kind = "tag", .verb = "created" }),
-        .MergeDialog, .RebaseDialog, .CherryPickDialog => errors.branch = branchPick(a, facts, v.branch),
+        .MergeDialog, .RebaseDialog => errors.branch = branchPick(a, facts, v.branch, facts.branch),
+        // Onto any branch but the one the history shows (ADR 0215).
+        .CherryPickDialog => errors.branch = branchPick(a, facts, v.branch, facts.shown orelse facts.branch),
         .CommitMessageForm => {
             errors.summary = required(v.summary);
             const summary = v.summary orelse "";
@@ -257,12 +262,14 @@ fn refName(
     }
 }
 
-fn branchPick(a: Allocator, facts: Facts, picked: ?[]const u8) ?[]const u8 {
+/// The error of the branch `picked` of a dialog that lists every branch but `on`, the one whose
+/// commits it brings elsewhere or onto which it brings others.
+fn branchPick(a: Allocator, facts: Facts, picked: ?[]const u8, on: []const u8) ?[]const u8 {
     const branch = picked orelse return "Choose a branch";
     if (branch.len == 0) return "Choose a branch";
     if (!contains(facts.branches, branch))
         return must(a.print("Branch {s} no longer exists", .{branch}));
-    if (std.mem.eql(u8, branch, facts.branch)) return must(a.print("Already on {s}", .{branch}));
+    if (std.mem.eql(u8, branch, on)) return must(a.print("Already on {s}", .{branch}));
     return null;
 }
 

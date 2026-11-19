@@ -127,11 +127,11 @@ pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const App) t.Dele
     };
 }
 
-/// The dialog that asks where the changes go when the current branch is
-/// switched to the one of `params`, or the one just created.
+/// The dialog that asks where the changes go when the current branch is switched to the one of
+/// `params`, the one just created, or the one the history shows, which Branch › Check Out names.
 pub fn switchBranch(a: Allocator, params: t.MaybeBranch, app: *const App) t.SwitchBranchModel {
     const current = app.st().branch;
-    const target = params.branch orelse app.created_branch.get() orelse current;
+    const target = app.checkoutOf(params.branch);
     const choices = std.enums.values(t.LeaveOrBring);
     const changes = must(a.alloc(t.LeaveOrBringChoice, choices.len));
     for (changes, choices) |*option, choice| option.* = .{
@@ -234,7 +234,14 @@ pub fn branchPick(
 ) t.BranchPickModel {
     const s = app.st();
     var others: std.ArrayList([]const u8) = .empty;
-    for (s.branches) |branch| if (!core.eql(branch, s.branch)) must(others.append(a, branch));
+    // A cherry-pick lists every branch but the one the history shows: of a branch not checked out,
+    // the current one first, if HEAD is on one
+    // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    const shown = if (view == .CherryPickDialog and app.showsOther()) app.shownBranch().? else s.branch;
+    if (!core.eql(shown, s.branch) and forms.contains(s.branches, s.branch)) must(others.append(a, s.branch));
+    for (s.branches) |branch| {
+        if (!core.eql(branch, shown) and !core.eql(branch, s.branch)) must(others.append(a, branch));
+    }
     const form = comptime M.formOf(view).?;
     const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
     // A branch to pick from, or none.

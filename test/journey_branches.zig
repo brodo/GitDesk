@@ -1256,3 +1256,53 @@ test "the items of the Branch menu open their dialogs from every main view, in t
     j.send(.@"branch.squashMerge.open", {});
     try expectEqualStrings("Squash and merge", (try j.shown()).top().view_model.MergeDialog.primary);
 }
+
+// ---- the sidebar's branches ----
+// docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
+
+test "the sidebar lists the local branches as a tree, folders before what they hold, in the order of their refs" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const worktrees: []const t.WorktreeInfo = &.{
+        .{ .path = journey.demo, .branch = "main", .main = true },
+        .{ .path = "/r/wt-1", .branch = "feature/a" },
+    };
+    j.notify(.{ .status = j.status(.{
+        .branches = &.{ "main", "feature/b/c", "zeta", "feature/a", "feature-x" },
+        .published = &.{ "main", "feature/a" },
+        .worktrees = worktrees,
+    }) });
+    const rows = (try j.shown()).top().view_model.ChangesView.sidebar.branches;
+    const Want = struct { kind: t.BranchRowKind, id: []const u8, name: []const u8, parent: ?u32 };
+    const want = [_]Want{
+        .{ .kind = .branch, .id = "refs/heads/feature-x", .name = "feature-x", .parent = null },
+        .{ .kind = .folder, .id = "refs/heads/feature/", .name = "feature", .parent = null },
+        .{ .kind = .branch, .id = "refs/heads/feature/a", .name = "a", .parent = 1 },
+        .{ .kind = .folder, .id = "refs/heads/feature/b/", .name = "b", .parent = 1 },
+        .{ .kind = .branch, .id = "refs/heads/feature/b/c", .name = "c", .parent = 3 },
+        .{ .kind = .branch, .id = "refs/heads/main", .name = "main", .parent = null },
+        .{ .kind = .branch, .id = "refs/heads/zeta", .name = "zeta", .parent = null },
+    };
+    try expectEqual(want.len, rows.len);
+    for (want, rows) |w, row| {
+        try expectEqual(w.kind, row.kind);
+        try expectEqualStrings(w.id, row.id);
+        try expectEqualStrings(w.name, row.name);
+        try expectEqual(w.parent, row.parent);
+        try expectEqual(null, row.remote);
+        try expectEqual(null, row.trackedBy);
+        try expect(!row.selected);
+    }
+    // A folder carries no branch and no mark; a branch its whole name.
+    try expectEqual(null, rows[1].branch);
+    try expect(rows[1].published and !rows[1].current);
+    try expectEqualStrings("feature/b/c", rows[4].branch.?);
+    // The marks: the branch checked out and the default one, one not published, one of a worktree.
+    try expect(rows[5].current and rows[5].isDefault and rows[5].published);
+    try expect(!rows[0].current and !rows[0].isDefault and !rows[0].published);
+    try expectEqualStrings("In wt-1", rows[2].worktree.?);
+    try expectEqual(null, rows[5].worktree); // the worktree open has it, which is no other
+    // A detached HEAD marks no row.
+    j.notify(.{ .status = j.status(.{ .branch = t.detached_head }) });
+    for ((try j.shown()).top().view_model.ChangesView.sidebar.branches) |row| try expect(!row.current);
+}

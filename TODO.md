@@ -282,9 +282,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
 - [ ] **The branches in the sidebar.** Decided:
   [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
-  Its tests against git and its spike of the library are there; left to build, from its second
-  step on: the local tree in the core. The step that checks out a remote's branch adds the limit
-  the ADR's consequences name to [docs/limits.md](docs/limits.md).
+  Its tests against git, its spike of the library and the local tree in the core are there
+  (`Sidebar.branches`, `branch.show`, `Op.ShowBranch`, `branch.checkoutSelected`, and
+  `Op.ShowHistory` of
+  [ADR 0222](docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md));
+  left to build, from its third step on: the shell's Branches section. The step that checks out
+  a remote's branch adds the limit the ADR's consequences name to [docs/limits.md](docs/limits.md).
 - [ ] **Update from {default} is hidden in the Branch menu** until a model words it, where the
   guidelines of the menu bar say an item that is unavailable is disabled, not hidden.
 - [ ] **The window of no repository is titled "GitDesk",** the app's name, which the guidelines of

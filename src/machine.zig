@@ -70,8 +70,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
         // The area `area.select` names is the main view shown, and which area it names
         // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
-        .{ .name = .areaShown, .reads = &.{ .payload, .view } },
+        // History is the area shown only while no branch is
+        // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+        .{ .name = .areaShown, .reads = &.{ .payload, .view, .state(.@"history.showsBranch") } },
         .{ .name = .areaIsHistory, .reads = &.{.payload} },
+        .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .state(.@"history.showsBranch") } },
         .{ .name = .areaIsStash, .reads = &.{.payload} },
         .{ .name = .remoteIdle, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
         .{ .name = .canFetch, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
@@ -87,6 +90,16 @@ pub const machine: uim.Machine = .{
             .state(.@"repo.branchIsDefault"),
             .state(.@"app.repositoryOpen"),
         } },
+        // The branch of a row's menu, else the one the history shows, is there and not checked out
+        // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        .{ .name = .selectedNotCheckedOut, .reads = &.{
+            .state(.@"repo.selectedIsCurrent"),
+            .state(.@"app.repositoryOpen"),
+        } },
+        // The history shows no branch that is not checked out: what writes on the current branch
+        // from where a commit is in it, and the comparison, are offered (ADR 0215).
+        .{ .name = .notShowingOther, .reads = &.{.state(.@"history.showsOther")} },
+        .{ .name = .droppedInOtherBranch, .reads = &.{ .payload, .state(.@"history.showsOther") } },
         .{ .name = .hasChanges, .reads = &.{ .state(.@"repo.hasChanges"), .state(.@"app.repositoryOpen") } },
         .{ .name = .operationInProgress, .reads = &.{ .state(.@"repo.operation"), .state(.@"app.repositoryOpen") } },
         .{ .name = .hasPath, .reads = &.{ .param(.path), .state(.@"app.repositoryOpen") } },
@@ -122,8 +135,10 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeRemovable, .reads = &.{.projection(.worktreeRemovable)} },
         .{ .name = .historyHasMore, .reads = &.{.state(.@"history.hasMore")} },
         .{ .name = .hasStash, .reads = &.{.state(.@"repo.hasStash")} },
-        .{ .name = .commitIsHead, .reads = &.{.projection(.commitIsHead)} },
-        .{ .name = .commitNotPushed, .reads = &.{.projection(.commitPushed)} },
+        // A commit of a branch not checked out is neither amended nor reset to, whatever it is
+        // (ADR 0215).
+        .{ .name = .commitIsHead, .reads = &.{ .projection(.commitIsHead), .state(.@"history.showsOther") } },
+        .{ .name = .commitNotPushed, .reads = &.{ .projection(.commitPushed), .state(.@"history.showsOther") } },
         .{ .name = .commitIsNotHead, .reads = &.{.projection(.commitIsHead)} },
         .{ .name = .canContinue, .reads = &.{
             .state(.@"repo.operation"),
@@ -153,6 +168,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitReorderable, .reads = &.{
             .projection(.commitRewritable),
             .state(.@"history.comparing"),
+            .state(.@"history.showsOther"),
         } },
         // Commits moved by the keyboard (ADR 0184).
         .{ .name = .moving, .reads = &.{.state(.@"history.moving")} },
@@ -259,7 +275,21 @@ pub const machine: uim.Machine = .{
         // A row of the sidebar, or its item of the View menu: the area it names
         // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
         .{ .name = .@"area.select", .do = .to(.@"Area.Route"), .when = .repositoryOpen, .payload = t.AreaChoice },
-        .{ .name = .@"branch.compare", .do = .to(.HistoryView), .when = .repositoryOpen },
+        // The comparison is of the history of the branch checked out, which it shows (ADR 0222).
+        .{ .name = .@"branch.compare", .do = .to(.@"Op.ShowHistory"), .when = .repositoryOpen },
+        // A row of the sidebar's branches: a click shows its history, and touches nothing of the
+        // working tree; a double click checks it out, and a right click opens its menu. The row's
+        // menu and Branch › Check Out check out the branch of the menu, else the one the history
+        // shows (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        .{ .name = .@"branch.show", .do = .to(.@"Op.ShowBranch"), .when = .repositoryOpen, .payload = t.Branch },
+        .{ .name = .@"branch.checkout", .do = .to(.@"Checkout.Route"), .when = .repositoryOpen, .payload = t.Branch },
+        .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .selectedNotCheckedOut },
+        .{
+            .name = .@"branch.contextMenu",
+            .do = .to(.BranchContextMenu),
+            .when = .repositoryOpen,
+            .payload = t.Branch,
+        },
         .{ .name = .@"repositoryList.toggle", .do = .to(.RepositoryListFoldout) },
         .{ .name = .@"branchList.toggle", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
         .{ .name = .@"worktreeList.toggle", .do = .to(.WorktreeListFoldout), .when = .repositoryOpen },
@@ -440,7 +470,13 @@ pub const machine: uim.Machine = .{
             .view_model = t.HistoryModel,
             .lists = &.{ .{ .name = .commits, .type = t.CommitInfo }, .{ .name = .diffLines, .type = t.DiffRow } },
             .actions = &.{
-                .{ .name = .@"compare.branch.select", .do = .to(.@"Op.LoadCompare"), .payload = t.Branch },
+                // The comparison is of the current branch's history: none while another shows.
+                .{
+                    .name = .@"compare.branch.select",
+                    .do = .to(.@"Op.LoadCompare"),
+                    .when = .notShowingOther,
+                    .payload = t.Branch,
+                },
                 .{ .name = .@"compare.clear", .do = .to(.@"Op.LoadCompare"), .when = .comparing },
                 .{ .name = .@"compare.tab.behind", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
                 .{ .name = .@"compare.tab.ahead", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
@@ -513,15 +549,14 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
-        // Branch picker under BranchButton.
+        // Branch picker under BranchButton: a row checks its branch out (`branch.checkout`) and
+        // opens its menu (`branch.contextMenu`), which are global.
         .{
             .name = .BranchListFoldout,
             .kind = .foldout,
             .global = true,
             .view_model = t.BranchListModel,
             .actions = &.{
-                .{ .name = .@"branch.checkout", .do = .to(.@"Checkout.Route"), .payload = t.Branch },
-                .{ .name = .@"branch.contextMenu", .do = .to(.BranchContextMenu), .payload = t.Branch },
                 .{ .name = .@"branchList.toggle", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
@@ -686,7 +721,7 @@ pub const machine: uim.Machine = .{
                 // A merge from the commit up to HEAD is not written again (ADR 0108). It starts a move
                 // of commits by the keyboard in the history (ADR 0184).
                 .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .commitReorderable },
-                .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit") },
+                .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit"), .when = .notShowingOther },
                 .{ .name = .@"commit.createBranch", .do = .to(.CreateBranchDialog), .payload = t.StartPoint },
                 .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog) },
                 .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag },
@@ -1201,8 +1236,11 @@ pub const machine: uim.Machine = .{
         // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
         // stash, and shows the changes without one
         // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+        // History while a branch is shown goes back to the history of the branch checked out
+        // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
         .{ .name = .@"Area.Route", .cases = &.{
             .{ .when = .areaShown, .do = .stay },
+            .{ .when = .areaIsHistoryWhileBranchShown, .do = .to(.@"Op.ShowHistory") },
             .{ .when = .areaIsHistory, .do = .to(.HistoryView) },
             .{ .when = .areaIsStash, .do = .to(.StashView) },
         }, .otherwise = .to(.ChangesView) },
@@ -1212,8 +1250,10 @@ pub const machine: uim.Machine = .{
             .{ .when = .commitHidesChangesAndPromptIsOn, .do = .to(.ConfirmCommitFilteredChangesDialog) },
         }, .otherwise = .to(.@"Op.Commit") },
         // † Commit drag and drop: reorder within the list, squash onto a commit, cherry-pick onto
-        // a branch. Commits dropped next to or onto themselves stay where they are (ADR 0108).
+        // a branch. Commits dropped next to or onto themselves stay where they are (ADR 0108), and
+        // so do those of a branch not checked out dropped into the list or on a commit (ADR 0215).
         .{ .name = .@"Drag.Route", .cases = &.{
+            .{ .when = .droppedInOtherBranch, .do = .stay },
             .{ .when = .droppedOnItself, .do = .stay },
             .{ .when = .droppedOnCommitList, .do = .to(.@"Reorder.Route") },
             .{ .when = .droppedOnCommit, .do = .to(.@"Squash.Route") },
@@ -1560,10 +1600,12 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // git fetch the tracking remote.
+        // git fetch the tracking remote. This and the other operations that list `Git.Log` read the
+        // first page of the branch the history shows again after their status, where it is not
+        // checked out (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
         .{
             .name = .@"Op.Fetch",
-            .effects = &.{ .@"Git.Fetch", .@"Git.Status" },
+            .effects = &.{ .@"Git.Fetch", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .mode = .detached,
             .cancellable = true,
@@ -1574,7 +1616,7 @@ pub const machine: uim.Machine = .{
         // git pull (merge or rebase per config).
         .{
             .name = .@"Op.Pull",
-            .effects = &.{ .@"Git.Pull", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+            .effects = &.{ .@"Git.Pull", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.MergeConflict", .do = .to(.ConflictsDialog) },
@@ -1588,7 +1630,7 @@ pub const machine: uim.Machine = .{
         // git push (commits and tags).
         .{
             .name = .@"Op.Push",
-            .effects = &.{ .@"Git.Push", .@"Git.Status" },
+            .effects = &.{ .@"Git.Push", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
@@ -1602,7 +1644,7 @@ pub const machine: uim.Machine = .{
         // git push --force-with-lease.
         .{
             .name = .@"Op.ForcePush",
-            .effects = &.{ .@"State.PromptOff", .@"Git.Push", .@"Git.Status" },
+            .effects = &.{ .@"State.PromptOff", .@"Git.Push", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .mode = .detached,
             .cancellable = true,
@@ -1614,7 +1656,7 @@ pub const machine: uim.Machine = .{
         // with commits this one lacks (ADR 0109).
         .{
             .name = .@"Op.PublishBranch",
-            .effects = &.{ .@"Git.Push", .@"Git.Status" },
+            .effects = &.{ .@"Git.Push", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .errors = &.{
                 .{ .name = .@"Git.PushRejected", .do = .to(.PushRejectedDialog) },
@@ -1638,7 +1680,7 @@ pub const machine: uim.Machine = .{
         // git switch, carrying uncommitted changes.
         .{
             .name = .@"Op.CheckoutBranch",
-            .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff", .@"Git.Log" },
             .then = .back,
             .params = t.MaybeBranch,
             .request = t.Branch,
@@ -1649,7 +1691,14 @@ pub const machine: uim.Machine = .{
         // a restore that conflicts shows its conflicts (ADR 0218).
         .{
             .name = .@"Op.StashAndCheckout",
-            .effects = &.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.StashPop", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{
+                .@"Git.StashPush",
+                .@"Git.Switch",
+                .@"Git.StashPop",
+                .@"Git.Status",
+                .@"Git.Diff",
+                .@"Git.Log",
+            },
             .then = .back,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.MaybeBranch,
@@ -1670,7 +1719,7 @@ pub const machine: uim.Machine = .{
         // git branch -D (+ optional remote delete).
         .{
             .name = .@"Op.DeleteBranch",
-            .effects = &.{ .@"Git.BranchDelete", .@"Git.Status" },
+            .effects = &.{ .@"Git.BranchDelete", .@"Git.Status", .@"Git.Log" },
             .then = .back,
             .params = t.MaybeBranch,
             .request = t.DeleteBranchRequest,
@@ -1736,7 +1785,7 @@ pub const machine: uim.Machine = .{
         // Cherry-pick commit(s) onto a branch.
         .{
             .name = .@"Op.CherryPick",
-            .effects = &.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+            .effects = &.{ .@"Git.CherryPick", .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
             .then = .home,
             .errors = &.{
                 .{ .name = .@"Form.Invalid", .do = .stay },
@@ -1820,7 +1869,7 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
             .reads = true,
-            .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
+            .effects = &.{ .@"Git.Status", .@"Git.Diff", .@"Git.Compare", .@"Git.Log" },
         },
         // Compute ahead/behind commit lists against the compare branch, or clear them.
         .{
@@ -1967,7 +2016,7 @@ pub const machine: uim.Machine = .{
         // Detached checkout of a commit.
         .{
             .name = .@"Op.CheckoutCommit",
-            .effects = &.{ .@"State.PromptOff", .@"Git.CheckoutDetached", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"State.PromptOff", .@"Git.CheckoutDetached", .@"Git.Status", .@"Git.Diff", .@"Git.Log" },
             .then = .to(.ChangesView),
             .params = t.Commit,
             .request = t.Commit,
@@ -2082,6 +2131,24 @@ pub const machine: uim.Machine = .{
             .reads = true,
             .effects = &.{ .@"Git.Log", .@"Git.Status" },
         },
+        // Show the history of a branch the sidebar selected: its first page, read by its full ref;
+        // nothing for the checked-out branch, whose history is HEAD's. A page for a branch not
+        // asked for last is not shown
+        // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        .{
+            .name = .@"Op.ShowBranch",
+            .then = .to(.HistoryView),
+            .mode = .concurrent,
+            .request = t.HistoryPage,
+            .keeps = Kept,
+            .subject = true,
+            .reads = true,
+            .effects = &.{.@"Git.Log"},
+        },
+        // Show the history of the branch checked out: no branch is shown, and the list is HEAD's,
+        // which the app core holds
+        // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+        .{ .name = .@"Op.ShowHistory", .then = .to(.HistoryView), .mode = .concurrent },
     },
     // The effects: each one git command, one read of several such as the status, or one change of
     // the app's saved state. Those `src/exec/` has no executor of are the shell's. One that is the
@@ -2251,9 +2318,11 @@ pub const conditions = struct {
     // The conditions of the global actions that act on the repository open hold only while one is
     // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
 
-    /// The area `area.select` names is the one whose main view is on top.
-    pub fn areaShown(payload: Payload, view: ?View) bool {
+    /// The area `area.select` names is the one whose main view is on top; History only while the
+    /// history shows no branch the sidebar selected (ADR 0222).
+    pub fn areaShown(payload: Payload, view: ?View, showsBranch: bool) bool {
         const area = areaOf(payload) orelse return false;
+        if (area == .history and showsBranch) return false;
         return view == @as(View, switch (area) {
             .changes => .ChangesView,
             .history => .HistoryView,
@@ -2263,6 +2332,10 @@ pub const conditions = struct {
 
     pub fn areaIsHistory(payload: Payload) bool {
         return areaOf(payload) == .history;
+    }
+
+    pub fn areaIsHistoryWhileBranchShown(payload: Payload, showsBranch: bool) bool {
+        return showsBranch and areaOf(payload) == .history;
     }
 
     pub fn areaIsStash(payload: Payload) bool {
@@ -2302,6 +2375,25 @@ pub const conditions = struct {
 
     pub fn branchIsNotDefault(branchIsDefault: bool, open: bool) bool {
         return open and !branchIsDefault;
+    }
+
+    /// A branch is selected, by a row's menu or by the history, and it is not the current one.
+    pub fn selectedNotCheckedOut(selectedIsCurrent: ?bool, open: bool) bool {
+        return open and selectedIsCurrent == false;
+    }
+
+    pub fn notShowingOther(showsOther: bool) bool {
+        return !showsOther;
+    }
+
+    /// Commits of a branch not checked out were dropped into the list or on a commit: a reorder or
+    /// a squash would write the current branch, which is not the one they are on (ADR 0215).
+    pub fn droppedInOtherBranch(payload: Payload, showsOther: bool) bool {
+        if (!showsOther) return false;
+        return switch (payload) {
+            .CommitDrag => |p| p.dropTarget != .branch,
+            else => false,
+        };
     }
 
     pub fn hasChanges(value: bool, open: bool) bool {
@@ -2410,12 +2502,14 @@ pub const conditions = struct {
         return value;
     }
 
-    pub fn commitIsHead(head: bool) bool {
-        return head;
+    /// The commit of the view is HEAD, and the history shows the current branch's.
+    pub fn commitIsHead(head: bool, showsOther: bool) bool {
+        return head and !showsOther;
     }
 
-    pub fn commitNotPushed(pushed: bool) bool {
-        return !pushed;
+    /// No remote holds the commit of the view, and the history shows the current branch's.
+    pub fn commitNotPushed(pushed: bool, showsOther: bool) bool {
+        return !pushed and !showsOther;
     }
 
     pub fn commitIsNotHead(head: bool) bool {
@@ -2524,9 +2618,10 @@ pub const conditions = struct {
     /// A reorder can write the commit of the view again: it is no merge and none comes after it up
     /// to HEAD. Commits are moved by the keyboard in the history, and not in a comparison, whose
     /// list is not the history the place moves in
-    /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
-    pub fn commitReorderable(rewritable: bool, isComparing: bool) bool {
-        return !isComparing and rewritable;
+    /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md),
+    /// nor in the history of a branch not checked out (ADR 0215).
+    pub fn commitReorderable(rewritable: bool, isComparing: bool, showsOther: bool) bool {
+        return !isComparing and !showsOther and rewritable;
     }
 
     pub fn moving(value: bool) bool {

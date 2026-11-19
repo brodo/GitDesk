@@ -204,6 +204,10 @@ pub const ContinueWithheld = enum {
 /// page, and `Op.LoadHistory` asks for the next ones.
 pub const page_size = 50;
 
+/// What `Status.branch` holds while HEAD is detached: a name git reads as the commit, which git
+/// gives no branch.
+pub const detached_head = "HEAD";
+
 pub const Status = struct {
     /// A git status snapshot is versioned: the executor of `Git.Status` numbers the snapshots it
     /// reads, and a higher version is newer.
@@ -883,6 +887,10 @@ pub const Repo = struct {
     /// The branch that branch actions act on (the one of the open BranchContextMenu, else the
     /// current one) is the default branch.
     actsOnDefaultBranch: bool,
+    /// The branch selected, the one of the open BranchContextMenu, else the one the history shows,
+    /// is the current one; null while neither is
+    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    selectedIsCurrent: ?bool = null,
     branchPublished: bool,
     hasRemote: bool,
     operation: ?Operation = null,
@@ -917,6 +925,14 @@ pub const Selection = struct {
 pub const History = struct {
     comparing: bool,
     hasMore: bool,
+    /// The history shows a branch the sidebar selected that is not checked out: its commits are
+    /// offered what leaves the current branch as it is
+    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    showsOther: bool = false,
+    /// The history shows a branch the sidebar selected, the one checked out included: the area
+    /// History is not the one shown, and `area.select` of it goes back to it
+    /// (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+    showsBranch: bool = false,
     /// A comparison is shown, and the compared branch has commits the current one hasn't: a merge
     /// of it brings something.
     compareBehind: bool = false,
@@ -1353,6 +1369,47 @@ pub const AreaItem = struct {
 /// Changes while the current branch has a stash, and none while no repository is open.
 pub const Sidebar = struct {
     areas: []const AreaItem,
+    /// The section Branches (`texts.branches`): the local branches as a tree, a name split at each
+    /// `/` into folders; empty while no repository is open
+    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    branches: []const BranchRow = &.{},
+};
+
+pub const BranchRowKind = enum { remote, folder, branch };
+
+/// A row of a section of branches, in the order they show, a remote or a folder before what it
+/// holds. The rows of a section are in the order of their full refs, byte by byte, as git sorts
+/// refs: a folder stands where its first branch would, and its branches follow it together.
+pub const BranchRow = struct {
+    kind: BranchRowKind,
+    /// What names the row in the sidebar: its full ref, `refs/heads/feature/login`,
+    /// `refs/remotes/origin/feature/login`; of a remote or a folder, with the slash after it,
+    /// `refs/remotes/origin/`, `refs/heads/feature/`.
+    id: []const u8,
+    /// Its title, the last part of the name: `login`, `feature`, `origin`.
+    name: []const u8,
+    /// The row it is in, by its place in its section; null at the top.
+    parent: ?u32 = null,
+    /// A branch's name, which its actions carry: a local one's, `feature/login`, or the name a
+    /// remote gives it; null for a remote and a folder.
+    branch: ?[]const u8 = null,
+    /// The remote of a remote's row and of its branches; null in Branches.
+    remote: ?[]const u8 = null,
+    /// The local branch is checked out in the working tree open: the row is marked. A detached
+    /// HEAD marks no row.
+    current: bool = false,
+    /// Marked "Default" (`texts.default_branch`): the default branch, as `BranchItem.isDefault`;
+    /// in Remote Branches, the branch the remote's HEAD names.
+    isDefault: bool = false,
+    /// Marked "Not published" (`texts.not_published`) where false; true for every other row.
+    published: bool = true,
+    /// Another worktree of the repository has the local branch checked out, in words: "In wt-1",
+    /// the last part of its folder, as the worktree list names it.
+    worktree: ?[]const u8 = null,
+    /// The local branch that tracks the remote's branch, in words: "Tracked by feature".
+    trackedBy: ?[]const u8 = null,
+    /// The history shows this branch.
+    selected: bool = false,
 };
 
 pub const ChangesModel = struct {
@@ -1373,6 +1430,10 @@ pub const ChangesModel = struct {
     /// The item of the Branch menu that merges the default branch into the current one, which
     /// names it: "Update from main" (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
     updateFromDefault: []const u8 = "",
+    /// Branch › Check Out (`branch.checkoutSelected`), which names the branch the history shows:
+    /// "Check Out feature/login", or "Check Out Branch" while it shows none
+    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    checkoutSelected: []const u8 = "",
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
     /// The changed files the filter shows.
@@ -1465,11 +1526,19 @@ pub const HistoryModel = struct {
     remote: RemoteButton,
     /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
     updateFromDefault: []const u8 = "",
-    /// The commits the list shows: the history of the current branch, or while a comparison is
-    /// shown the commits of its tab.
+    /// The item of the Branch menu, as `ChangesModel.checkoutSelected`.
+    checkoutSelected: []const u8 = "",
+    /// What the list lists, by name: the branch the sidebar selected, or of History the current
+    /// branch, or for a detached HEAD "Detached at 4e99f16"
+    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    title: []const u8 = "",
+    /// The commits the list shows: the history of the current branch, of the branch the sidebar
+    /// selected, or while a comparison is shown the commits of its tab. Null while the first page
+    /// of the branch selected loads.
     commits: ?CommitList = null,
     /// How many commits the list shows, in words: "70 commits" of the history, or of the tab of the
-    /// comparison shown (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md).
+    /// comparison shown (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md);
+    /// "Loading…" while the first page of the branch selected loads.
     commitsLabel: []const u8,
     compare: ?Compare = null,
     /// The commit selected, when it is one and the list shows it.
@@ -1641,6 +1710,8 @@ pub const StashModel = struct {
     remote: RemoteButton,
     /// The item of the Branch menu, as `ChangesModel.updateFromDefault`.
     updateFromDefault: []const u8 = "",
+    /// The item of the Branch menu, as `ChangesModel.checkoutSelected`.
+    checkoutSelected: []const u8 = "",
     hasStash: ?bool = null,
     /// The files the stash holds.
     files: ?[]const CommittedFile = null,
@@ -2441,10 +2512,11 @@ pub const CommitsOnto = struct {
     onto: ?[]const u8 = null,
 };
 
-/// A page of the history of the commit `from`: the `limit` commits after its
-/// first `offset`, newest first. `from` is the sha of the newest commit
-/// loaded, so the page continues the history loaded whatever HEAD is when
-/// it is read.
+/// A page of the history of `from`: the `limit` commits after its first `offset`, newest first.
+/// `from` is the sha of the newest commit loaded, so the page continues the history loaded whatever
+/// HEAD is when it is read, or a branch's full ref, `refs/heads/feature`, for the first page of a
+/// branch, so a tag of its name is not read
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
 pub const HistoryPage = struct {
     from: []const u8,
     offset: u32,

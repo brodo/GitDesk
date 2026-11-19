@@ -107,7 +107,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
             .from = if (p.startPoint) |start| dupe(a, start) else null,
         },
-        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => .{ .branch = checkoutTarget(a, app, p.branch) },
+        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => .{ .branch = dupe(a, app.checkoutOf(p.branch)) },
         .@"Op.RenameBranch" => .{
             .branch = dupe(a, p.branch orelse app.st().branch),
             .name = forms.sanitizeRef(a, formValues(.RenameBranchDialog, app).name orelse ""),
@@ -241,10 +241,20 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         // The next page of the history of the newest commit loaded starts where the loaded commits
         // end. The first page comes with the status: a branch without a commit has no next one.
+        // The history of HEAD, or of the branch the sidebar selected where it is not checked out.
         .@"Op.LoadHistory" => page: {
-            const loaded = app.loadedCommits();
+            const loaded = app.pagedList().get() orelse &.{};
             if (loaded.len == 0) return invalid(op, "no history is loaded to continue");
             break :page .{ .from = dupe(a, loaded[0].sha), .offset = @intCast(loaded.len), .limit = t.page_size };
+        },
+        // The first page of a branch, by its full ref, so a tag of its name is not read
+        // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        .@"Op.ShowBranch" => page: {
+            const branch = switch (call.action) {
+                .@"branch.show" => |shown| shown.branch,
+            };
+            if (!forms.contains(app.st().branches, branch)) return invalid(op, "the repository has no such branch");
+            break :page .{ .from = must(a.print("refs/heads/{s}", .{branch})), .offset = 0, .limit = t.page_size };
         },
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
         else => {},
@@ -466,12 +476,6 @@ fn text(a: Allocator, value: ?[]const u8) []const u8 {
 /// The values of `form`, or those it starts with if it is not open.
 fn formValues(comptime form: M.Form, app: *const App) M.FieldsOf(form) {
     return app.forms.get(form) orelse uim.FormStore(M).initial(form);
-}
-
-/// The branch to check out: the one picked in the UI, or the one
-/// Op.CreateBranch just created, which continues with the checkout.
-fn checkoutTarget(a: Allocator, app: *const App, picked: ?[]const u8) []const u8 {
-    return dupe(a, picked orelse app.created_branch.get() orelse app.st().branch);
 }
 
 /// What to merge into the current branch: the compared branch, the default

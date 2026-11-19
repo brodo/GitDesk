@@ -18,7 +18,7 @@ const t = gitdesk.types;
 const Run = git.Run;
 
 /// What a detached HEAD is called as a branch: a name git reads as the commit.
-pub const detached = "HEAD";
+pub const detached = t.detached_head;
 
 // A status takes no lock of the index from a command beside it: git runs with
 // `GIT_OPTIONAL_LOCKS=0` (git.zig), so it refreshes the index without writing it.

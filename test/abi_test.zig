@@ -50,9 +50,12 @@ const Seen = struct {
     filter_option_on: bool = false,
     /// Of the changes view: the rows of the sidebar.
     areas: []const AreaItem = &.{},
+    /// Of the changes view: the rows of the sidebar's branches.
+    branches: []const BranchRow = &.{},
 
     const File = struct { path: []const u8, kind: u32, selected: bool };
     const AreaItem = struct { area: u32, selected: bool, badge: ?[]const u8 };
+    const BranchRow = struct { kind: u32, id: []const u8, name: []const u8, parent: ?u32, current: bool };
     const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32 };
 
     fn row(a: Allocator, from: h.gd_DiffRow) !Row {
@@ -149,6 +152,18 @@ const Shell = struct {
             };
         }
         seen.areas = areas;
+        const branches = try a.alloc(Seen.BranchRow, model.sidebar.branches_len);
+        for (branches, 0..) |*item, i| {
+            const row = model.sidebar.branches[i];
+            item.* = .{
+                .kind = row.kind,
+                .id = try a.dupe(u8, std.mem.span(row.id)),
+                .name = try a.dupe(u8, std.mem.span(row.name)),
+                .parent = if (row.has_parent != 0) row.parent else null,
+                .current = row.current != 0,
+            };
+        }
+        seen.branches = branches;
         if (model.has_branch != 0) seen.branch = try a.dupe(u8, std.mem.span(model.branch));
         if (model.has_files != 0) {
             const files = try a.alloc(Seen.File, model.files_len);
@@ -286,6 +301,14 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expect(seen.areas[0].selected and !seen.areas[1].selected);
     try expectEqualStrings("2", seen.areas[0].badge.?);
     try expectEqual(null, seen.areas[1].badge);
+    // Under them, the section Branches lists the branch checked out (ADR 0215).
+    try expectEqualStrings("Branches", h.GD_TEXT_branches);
+    try expectEqual(1, seen.branches.len);
+    try expectEqual(@as(u32, h.GD_BranchRowKind_branch), seen.branches[0].kind);
+    try expectEqualStrings("refs/heads/main", seen.branches[0].id);
+    try expectEqualStrings("main", seen.branches[0].name);
+    try expectEqual(null, seen.branches[0].parent);
+    try expect(seen.branches[0].current);
     try expectEqualStrings("History", std.mem.span(h.gd_Area_text(h.GD_Area_history)));
     const history: h.gd_AreaChoice = .{ .area = h.GD_Area_history };
     seen = try shell.after(h.gd_send_area_select(gd, seen.revision, &history));

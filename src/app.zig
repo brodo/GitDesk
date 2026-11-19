@@ -153,6 +153,14 @@ pub const HistoryModel = struct {
     /// rows of the commits that can be written again; the move ends once the loaded commits are not
     /// those it started with, or more after them.
     place: usize = 0,
+    /// The local branch the sidebar selected, whose history is shown: the one asked for last, none
+    /// for History. Checked out, its history is HEAD's, the commits above
+    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    branch: Held([]const u8) = .{},
+    /// The commits of `branch` loaded so far, newest first, while it is not checked out; none
+    /// while its first page loads.
+    branch_commits: CommitList = .{},
+    branch_total: u32 = 0,
 };
 
 /// A call that failed with no dialog to say so: what a notice shows.
@@ -316,6 +324,8 @@ pub const App = struct {
         app.history.ahead.deinit(app.gpa);
         app.history.behind.deinit(app.gpa);
         app.history.moving.clear();
+        app.history.branch.clear();
+        app.history.branch_commits.deinit(app.gpa);
         app.created_branch.clear();
         app.menu_branch.clear();
         app.notice.clear();
@@ -349,6 +359,7 @@ pub const App = struct {
     /// The list of `listedCommits`, which finds them by their sha.
     pub fn listedList(app: *const App) *const CommitList {
         const h = &app.history;
+        if (app.showsOther()) return &h.branch_commits;
         if (!h.comparing) return &h.commits;
         return switch (h.tab) {
             .ahead => &h.ahead,
@@ -356,12 +367,72 @@ pub const App = struct {
         };
     }
 
-    /// The commit `sha`, of the history loaded or of the comparison shown; null if neither has it:
-    /// the history's first, then each side's. A view names a commit by its sha
+    /// The history lists the commits loaded of HEAD, or of a branch not checked out: the list the
+    /// next page continues; while a comparison is shown, no page is to load.
+    pub fn pagedList(app: *const App) *const CommitList {
+        return if (app.showsOther()) &app.history.branch_commits else &app.history.commits;
+    }
+
+    /// How many commits the history of `pagedList` has.
+    pub fn pagedTotal(app: *const App) u32 {
+        return if (app.showsOther()) app.history.branch_total else app.history.total;
+    }
+
+    /// The commit `sha`, of the history loaded, of the branch shown or of the comparison shown;
+    /// null if none has it: the history's first, then the branch's, then each side's. A view names
+    /// a commit by its sha
     /// (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
     pub fn commitOf(app: *const App, sha: []const u8) ?t.CommitInfo {
         const h = &app.history;
-        return h.commits.of(sha) orelse h.ahead.of(sha) orelse h.behind.of(sha);
+        return h.commits.of(sha) orelse h.branch_commits.of(sha) orelse h.ahead.of(sha) orelse h.behind.of(sha);
+    }
+
+    // ---- the branch the sidebar selected ----
+    // docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
+
+    /// The local branch whose history is shown; null for History.
+    pub fn shownBranch(app: *const App) ?[]const u8 {
+        return app.history.branch.get();
+    }
+
+    /// The history shows a branch that is not checked out.
+    pub fn showsOther(app: *const App) bool {
+        const shown = app.shownBranch() orelse return false;
+        return !eql(shown, app.st().branch);
+    }
+
+    /// The branch the history shows is `branch`, whose history is asked for: none of its commits
+    /// is loaded yet. A comparison shown ends, and so does a move of commits by the keyboard.
+    pub fn showBranch(app: *App, branch: []const u8) void {
+        app.history.branch.set(app.gpa, branch);
+        app.history.branch_commits.clear();
+        app.history.branch_total = 0;
+        app.clearComparison();
+        app.endMove();
+    }
+
+    /// The history shows no branch the sidebar selected: History is selected.
+    pub fn showHistory(app: *App) void {
+        app.history.branch.clear();
+        app.history.branch_commits.clear();
+        app.history.branch_total = 0;
+    }
+
+    /// The branch selected: the one of the open BranchContextMenu, else the one the history shows.
+    pub fn selectedBranch(app: *const App) ?[]const u8 {
+        return app.menu_branch.get() orelse app.shownBranch();
+    }
+
+    /// The branch a checkout goes to: the one `picked` in the UI, the one Op.CreateBranch just
+    /// created, which continues with the checkout, or the one the history shows, which Branch ›
+    /// Check Out names; else the current one.
+    pub fn checkoutOf(app: *const App, picked: ?[]const u8) []const u8 {
+        return picked orelse app.created_branch.get() orelse app.shownBranch() orelse app.st().branch;
+    }
+
+    /// The full ref of the branch the history shows, which its pages are read by.
+    pub fn shownRef(app: *const App, a: Allocator) ?[]const u8 {
+        return must(a.print("refs/heads/{s}", .{app.shownBranch() orelse return null}));
     }
 
     /// Whether the commit `sha` is loaded or of the comparison shown, and is HEAD.
@@ -395,7 +466,7 @@ pub const App = struct {
     /// and each list counts its commits before the first merge as they are.
     pub fn commitListsAgree(app: *const App) bool {
         const h = &app.history;
-        return h.commits.agrees() and h.ahead.agrees() and h.behind.agrees();
+        return h.commits.agrees() and h.branch_commits.agrees() and h.ahead.agrees() and h.behind.agrees();
     }
 
     /// The place of the commit `sha` among the loaded commits, HEAD's being 0; null if it is not
@@ -736,6 +807,7 @@ pub const App = struct {
         return .{
             .branch = s.branch,
             .branches = s.branches,
+            .shown = if (app.showsOther()) app.shownBranch() else null,
             .repositories = app.repositoryList(),
             .commits = app.loadedCommits(),
             .worktrees = s.worktrees,
@@ -786,6 +858,7 @@ pub const App = struct {
                 .hasStash = s.stash,
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
+                .selectedIsCurrent = if (app.selectedBranch()) |selected| eql(selected, s.branch) else null,
                 .branchPublished = forms.contains(s.published, s.branch),
                 .hasRemote = s.remote,
                 .operation = s.operation,
@@ -805,8 +878,12 @@ pub const App = struct {
             .filter = app.filterState(),
             .history = .{
                 .comparing = app.history.comparing,
-                // While a comparison is shown, the list holds its commits: there is no page to load.
-                .hasMore = !app.history.comparing and app.loadedCommits().len < app.history.total,
+                // While a comparison is shown, the list holds its commits: there is no page to load;
+                // while the first page of a branch loads, its history is not known yet.
+                .hasMore = !app.history.comparing and app.pagedList().get() != null and
+                    app.pagedList().get().?.len < app.pagedTotal(),
+                .showsOther = app.showsOther(),
+                .showsBranch = app.shownBranch() != null,
                 .compareBehind = app.history.comparing and app.history.behind.get() != null and
                     app.history.behind.get().?.len != 0,
                 .mergeStrategy = app.merge_strategy,
@@ -1166,6 +1243,17 @@ pub const App = struct {
         } else app.history.commits.set(app.gpa, s.commits);
         app.history.total = s.totalCommits;
 
+        // The branch the history shows: deleted, pruned or gone otherwise, History is selected;
+        // checked out, its history is HEAD's (ADR 0215).
+        if (app.shownBranch()) |shown| {
+            if (!forms.contains(s.branches, shown)) {
+                app.showHistory();
+            } else if (eql(shown, s.branch)) {
+                app.history.branch_commits.clear();
+                app.history.branch_total = 0;
+            }
+        }
+
         // A file that is no longer changed is neither excluded nor selected.
         var still: std.ArrayList([]const u8) = .empty;
         defer still.deinit(app.gpa);
@@ -1229,6 +1317,7 @@ pub const App = struct {
         app.history.total = 0;
         app.clearComparison();
         app.endMove();
+        app.showHistory();
         app.filter.text.clear();
         app.filter.options = .empty;
         app.amending = false;

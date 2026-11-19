@@ -1584,3 +1584,220 @@ test "the history shows the selection of the commits it lists, counts them, and 
     try expectEqual(null, model.filesLabel);
     try expectEqual(.noCommitSelected, std.meta.activeTag(model.diff));
 }
+
+// ---- the history of a branch the sidebar selected ----
+// docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
+
+/// The row of the sidebar's branches whose branch is `branch`.
+fn branchRow(model: t.HistoryModel, branch: []const u8) !t.BranchRow {
+    for (model.sidebar.branches) |row| if (row.branch) |name| if (std.mem.eql(u8, name, branch)) return row;
+    return error.TestExpectedRow;
+}
+
+/// The history of feature-x, which is not checked out, shown with its first page: the commits
+/// "f2" and "b2" of 70.
+fn showFeature(j: *Journey) !void {
+    j.send(.@"branch.show", .{ .branch = "feature-x" });
+    const asked = try j.step(.@"Op.ShowBranch", .@"Git.Log");
+    try expectEqualStrings("refs/heads/feature-x", asked.from);
+    try expectEqual(0, asked.offset);
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "f2", "b2" }), .total = 70 } });
+    try j.expectSteps(&.{.@"Git.Log"});
+}
+
+test "selecting a branch shows its history, read by its full ref, and touches nothing else" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.show", .{ .branch = "feature-x" });
+    try j.expectStack(&.{.HistoryView});
+    // While its first page loads, the list is empty and says so; the branch's row is selected.
+    var model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqual(null, model.commits);
+    try expectEqualStrings("Loading\u{2026}", model.commitsLabel);
+    try expectEqualStrings("feature-x", model.title);
+    try expect((try branchRow(model, "feature-x")).selected);
+    for (model.sidebar.areas) |area| try expect(!area.selected);
+    try expect(j.state().history.showsOther);
+    try expectEqualStrings("Check Out feature-x", model.checkoutSelected);
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "f2", "b2" }), .total = 70 } });
+    // The page alone: no status is read.
+    try j.expectSteps(&.{.@"Git.Log"});
+    try expectEqual(0, j.unresolved());
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("f2", model.commits.?.items[0].sha);
+    try expectEqualStrings("70 commits", model.commitsLabel);
+    try expect(!model.commits.?.items[0].rewritable);
+    try expect(j.state().history.hasMore);
+    // It pages on from the newest commit of the branch loaded.
+    j.send(.@"history.loadMore", {});
+    const next = (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory";
+    try expectEqualStrings("f2", next.from);
+    try expectEqual(2, next.offset);
+    const last_page: t.HistoryResult = .{ .commits = listOf(j, &.{"f0"}), .total = 3 };
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = last_page }, j.status(.{}));
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqual(3, model.commits.?.loaded);
+    try expect(!j.state().history.hasMore);
+    // The changes are the working tree's still.
+    j.send(.@"area.select", .{ .area = .changes });
+    const changes = (try j.shown()).top().view_model.ChangesView;
+    try expectEqualStrings("main", changes.branch.?);
+    for (changes.sidebar.branches) |row| try expect(!row.selected);
+}
+
+test "the branch asked for last is shown, and the checked-out one shows HEAD's history" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.show", .{ .branch = "feature-x" });
+    // The checked-out branch reads nothing: its history is HEAD's, and its row is selected.
+    j.send(.@"branch.show", .{ .branch = "main" });
+    try j.expectSteps(&.{.@"Git.Log"});
+    // The call for feature-x was replaced: its page, once read, is not handed to the app core.
+    const model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("b2", model.commits.?.items[0].sha);
+    try expectEqualStrings("main", model.title);
+    try expect((try branchRow(model, "main")).selected and !(try branchRow(model, "feature-x")).selected);
+    try expect(!j.state().history.showsOther);
+    try expect(!try j.can(.@"branch.checkoutSelected"));
+    // A branch the status doesn't list is not shown.
+    j.send(.@"branch.show", .{ .branch = "gone" });
+    try j.expectView(.ErrorDialog);
+}
+
+test "a commit of a branch not checked out offers what leaves the current branch as it is" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = listOf(j, &.{ "b2", "a1" }) }) });
+    try showFeature(j);
+    // f2 is the branch's own; b2 is HEAD, which both have.
+    for ([_][]const u8{ "f2", "b2" }) |sha| {
+        j.send(.@"commit.contextMenu", .{ .sha = sha });
+        try expect(!try j.can(.@"commit.amend") and !try j.can(.@"commit.reset"));
+        try expect(!try j.can(.@"commit.revert") and !try j.can(.@"commit.reorder"));
+        try expect(try j.can(.@"commit.cherryPick") and try j.can(.@"commit.createBranch"));
+        try expectEqual(std.mem.eql(u8, sha, "f2"), try j.can(.@"commit.checkout"));
+        j.send(.dismiss, {});
+    }
+    // No comparison, and a drag into the list or on a commit moves nothing.
+    try expect(!try j.can(.@"compare.branch.select"));
+    j.send(.@"commit.drag", .{ .shas = &.{"f2"}, .dropTarget = .{ .commitList = .{ .sha = "b2" } } });
+    j.send(.@"commit.drag", .{ .shas = &.{"f2"}, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.HistoryView});
+    // A drag on a branch's row cherry-picks, as in History.
+    j.send(.@"commit.drag", .{ .shas = &.{"f2"}, .dropTarget = .{ .branch = .{ .branch = "main" } } });
+    try expectEqualStrings("main", (try j.request(.@"Op.CherryPick")).request.@"Op.CherryPick".branch);
+}
+
+test "the cherry-pick dialog lists every branch but the one the history shows, the current one first" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .branches = &.{ "feature-x", "main", "other" } }) });
+    try showFeature(j);
+    j.send(.@"commit.contextMenu", .{ .sha = "f2" });
+    j.send(.@"commit.cherryPick", {});
+    const listed_ones = (try j.shown()).top().view_model.CherryPickDialog.branches;
+    try expectEqual(2, listed_ones.len);
+    try expectEqualStrings("main", listed_ones[0]);
+    try expectEqualStrings("other", listed_ones[1]);
+    j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
+    try expectEqualStrings("Already on feature-x", (try j.form(.CherryPickDialog)).errors.branch.?);
+    j.edit(.{ .CherryPickDialog = .{ .branch = "main" } });
+    try expect((try j.form(.CherryPickDialog)).valid());
+}
+
+test "a branch shown is checked out by the menu bar, follows a switch away, a rename and a deletion" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    try showFeature(j);
+    // Branch › Check Out checks out the branch shown.
+    try expect(try j.can(.@"branch.checkoutSelected"));
+    j.send(.@"branch.checkoutSelected", {});
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.CheckoutBranch")).request.@"Op.CheckoutBranch".branch);
+    try j.finishWith(.@"Op.CheckoutBranch", j.status(.{ .branch = "feature-x", .changes = no_changes }));
+    // Checked out, it stays selected, and its history is HEAD's: no page is read.
+    try j.expectSteps(&.{ .@"Git.Switch", .@"Git.Status" });
+    var model = (try j.shown()).top().view_model.HistoryView;
+    try expect((try branchRow(model, "feature-x")).selected);
+    try expect(!j.state().history.showsOther);
+    // Switched away from, its first page is read again after the status.
+    j.send(.@"branch.checkout", .{ .branch = "main" });
+    _ = try j.step(.@"Op.CheckoutBranch", .@"Git.Switch");
+    try j.answer(.@"Op.CheckoutBranch", .{ .@"Git.Switch" = {} });
+    try j.answer(.@"Op.CheckoutBranch", .{ .@"Git.Status" = j.status(.{ .changes = no_changes }) });
+    const again = try j.step(.@"Op.CheckoutBranch", .@"Git.Log");
+    try expectEqualStrings("refs/heads/feature-x", again.from);
+    try j.answer(.@"Op.CheckoutBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{"f3"}), .total = 1 } });
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("f3", model.commits.?.items[0].sha);
+    // Renamed, it is shown by its new name.
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    j.send(.@"branch.rename.open", {});
+    j.edit(.{ .RenameBranchDialog = .{ .name = "feature-y" } });
+    j.send(.@"dialog.submit", {});
+    try j.finishWith(.@"Op.RenameBranch", j.status(.{ .branches = &.{ "main", "feature-y" }, .changes = no_changes }));
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("feature-y", model.title);
+    try expect((try branchRow(model, "feature-y")).selected);
+    try expectEqualStrings("f3", model.commits.?.items[0].sha);
+    // Deleted, History is selected.
+    j.notify(.{ .status = j.status(.{ .branches = &.{"main"}, .changes = no_changes }) });
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("main", model.title);
+    try expect(!j.state().history.showsOther);
+    for (model.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
+    try expectEqualStrings("Check Out Branch", model.checkoutSelected);
+    try expect(!try j.can(.@"branch.checkoutSelected"));
+}
+
+test "History, and Compare to Branch, go back from a branch shown to the history checked out" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try showFeature(j);
+    try expect(!try j.can(.@"compare.branch.select"));
+    // History from the sidebar: no branch is shown, and nothing is read
+    // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+    j.send(.@"area.select", .{ .area = .history });
+    try j.expectSteps(&.{});
+    try j.expectStack(&.{.HistoryView});
+    var model = (try j.shown()).top().view_model.HistoryView;
+    for (model.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
+    for (model.sidebar.branches) |row| try expect(!row.selected);
+    try expectEqualStrings("main", model.title);
+    try expectEqualStrings("b2", model.commits.?.items[0].sha);
+    try expect(!j.state().history.showsBranch and try j.can(.@"compare.branch.select"));
+    // Selected again, History stays as it is.
+    j.send(.@"area.select", .{ .area = .history });
+    try j.expectStack(&.{.HistoryView});
+    // The branch checked out shown counts as a branch: History goes back from it too.
+    j.send(.@"branch.show", .{ .branch = "main" });
+    try expect(j.state().history.showsBranch and !j.state().history.showsOther);
+    j.send(.@"area.select", .{ .area = .history });
+    try expect(!j.state().history.showsBranch);
+    // Branch › Compare to Branch, from the changes, with a branch shown.
+    try showFeature(j);
+    j.send(.@"area.select", .{ .area = .changes });
+    j.send(.@"branch.compare", {});
+    try j.expectStack(&.{.HistoryView});
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("main", model.title);
+    try expect(!j.state().history.showsBranch and try j.can(.@"compare.branch.select"));
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    try expectEqualStrings("feature-x", (try j.step(.@"Op.LoadCompare", .@"Git.Compare")).branch);
+}
+
+test "a row's menu checks out its branch, and another repository opens with History" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
+    j.send(.@"branch.contextMenu", .{ .branch = "feature-x" });
+    try expect(try j.can(.@"branch.checkoutSelected"));
+    j.send(.@"branch.checkoutSelected", {});
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.CheckoutBranch")).request.@"Op.CheckoutBranch".branch);
+    try j.finishWith(.@"Op.CheckoutBranch", j.status(.{ .branch = "feature-x", .changes = no_changes }));
+    j.send(.@"branch.show", .{ .branch = "main" });
+    try expect(j.state().history.showsOther);
+    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
+    try expectEqual(null, j.app.shownBranch());
+}

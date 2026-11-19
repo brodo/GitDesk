@@ -499,6 +499,21 @@ pub fn updateFrom(a: Allocator, branch: []const u8) []const u8 {
     return must(a.print("Update from {s}", .{branch}));
 }
 
+/// Branch › Check Out, which names the branch the history shows: "Check Out feature/login", or
+/// "Check Out Branch" for none
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub fn checkOut(a: Allocator, branch: ?[]const u8) []const u8 {
+    return must(a.print("Check Out {s}", .{branch orelse "Branch"}));
+}
+
+/// The mark of a row of a branch another worktree has checked out, by the worktree's name.
+pub fn inWorktree(a: Allocator, worktree: []const u8) []const u8 {
+    return must(a.print("In {s}", .{worktree}));
+}
+
+/// What the history's header counts while the first page of a branch loads.
+pub const loading = "Loading\u{2026}";
+
 /// The button under the branch list that opens the merge dialog for the current branch `current`.
 pub fn chooseMergeInto(a: Allocator, current: []const u8) []const u8 {
     return must(a.print("Choose a branch to merge into {s}", .{current}));
@@ -1076,6 +1091,7 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
         .@"Op.LoadDiff" => "Couldn't load the diff",
         .@"Op.RefreshStatus" => "Couldn't read the changes",
         .@"Op.LoadHistory" => "Couldn't load the history",
+        .@"Op.ShowBranch" => "Couldn't show the branch",
         .@"Op.LoadCompare" => "Couldn't compare the branches",
         .@"Op.Fetch" => "Couldn't fetch",
         else => "Something went wrong",
@@ -1250,6 +1266,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.RemoveWorktree" => "Removing the worktree\u{2026}",
         .@"Op.RefreshStatus" => "Reading the changes\u{2026}",
         .@"Op.LoadDiff" => "Loading the diff\u{2026}",
+        .@"Op.ShowBranch" => "Loading the history\u{2026}",
         .@"Op.Fetch" => "Fetching\u{2026}",
         .@"Op.Pull" => "Pulling\u{2026}",
         .@"Op.Push", .@"Op.ForcePush" => "Pushing\u{2026}",

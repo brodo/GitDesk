@@ -122,9 +122,17 @@ core, a library with a C ABI that a shell links, is further along than the shell
   [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). The model
   of each main view of a repository carries the rows of the sidebar, its areas, the one shown
   selected and the changes with their count, and the stash while there is one; `area.select`
-  goes to the area its payload names, and stays on the one shown
-  ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)). The commit
-  or the worktree a menu was opened on is in the params of the menu and of what it opens, which
+  goes to the area its payload names, and stays on the one shown, History only while no branch
+  is shown
+  ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)), and
+  the local branches as a tree of folders split at each `/`, with their marks; `branch.show`
+  shows a branch's history, read by its full ref, which offers its commits what leaves the current
+  branch as it is, and `branch.checkoutSelected` checks out the branch of a row's menu or the one
+  shown
+  ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md));
+  History and Compare to Branch go back to the history of the branch checked out
+  ([ADR 0222](docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md)).
+  The commit or the worktree a menu was opened on is in the params of the menu and of what it opens, which
   act on it whatever opened since
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)),
   and the conditions of its actions read what the app core answers of that commit or worktree,
