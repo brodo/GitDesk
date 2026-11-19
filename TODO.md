@@ -428,9 +428,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
   holds none. Proposed, waiting for the user:
   [a simulated run ends by itself](docs/adr/proposed/a-simulated-run-of-a-source-ends-by-itself-now-and-then.md).
-- [ ] **The simulator reads an `Internal` error from the event,** which a quiet error route
-  leaves out. Decided, not built:
-  [ADR 0211](docs/adr/0211-the-simulator-holds-an-internal-error-by-the-call-that-ended-with-it.md).
 - [ ] **A session through the host doesn't hold that a task ran once more.** The simulator
   checks it where it resolves a call itself (`endedMarked`,
   [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)),
