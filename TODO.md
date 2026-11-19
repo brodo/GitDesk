@@ -514,7 +514,8 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`KnownWorktrees`)
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
   The simulator takes such a condition as able to hold, and keeps no prefix by its values.
-  ([proposal](docs/adr/proposed/a-condition-reads-a-projection-of-the-model-that-takes-a-param.md))
+  Decided, not built:
+  [ADR 0196](docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md).
 - [ ] **The check by type has a fixed budget at compile time** (open).
   `typeViolationsKnowing` in `uim.layers` sets a quota of 1 000 000 backwards branches, and its
   walk looks each type up in a list of those seen, which grows with every type. The app core's

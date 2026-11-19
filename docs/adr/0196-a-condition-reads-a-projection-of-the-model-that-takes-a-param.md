@@ -1,11 +1,11 @@
 # A condition reads a projection of the model that takes a param
 
 A condition names the variables it reads
-([ADR 0077](../0077-a-condition-names-the-variables-it-reads.md)): a value of the live state by
+([ADR 0077](0077-a-condition-names-the-variables-it-reads.md)): a value of the live state by
 its path, the live state whole, the top view, a param of the top view, its params whole, and in
 a route the context, the payload and the error. The live state is `App.state()`, a projection of
 the app core's model that takes no argument
-([architecture, section 4](../../../uim/docs/architecture.md)). A fact that depends on a param,
+([architecture, section 4](../../uim/docs/architecture.md)). A fact that depends on a param,
 such as "the commit this menu is on can be written again", is none of them. So a machine puts a
 whole list into its state, and the condition searches it for the param:
 
@@ -17,7 +17,7 @@ whole list into its state, and the condition searches it for the param:
 
 GitDesk's state carries `history.commits`, a `KnownCommits` of the commits loaded and of each
 side of a comparison, and `repo.worktrees`, a `KnownWorktrees`, which seven conditions search
-([ADR 0166](../0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). Such a
+([ADR 0166](0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). Such a
 variable has too many values for the trial at compile time, so each of those conditions is
 taken as able to hold in every view that holds the param, and the simulator keeps no prefix by
 its values: none by "the menu is on a commit that can be written again". The search is linear,
@@ -65,7 +65,7 @@ finds a commit by its sha in `CommitList`'s index.
   function nor the app core is asked, as ADR 0077 rules for a param. Where the view holds it as a
   `?T` and it is null, the function's parameter decides: an answer's type `A` doesn't hold, and
   `?A` gets null, and the app core is not asked either way. A condition with reasons
-  ([ADR 0178](../0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md))
+  ([ADR 0178](0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md))
   that takes an `A` where its action's view holds the param as a `?T` doesn't compile, as one
   that takes such a param as a `T` doesn't.
 - **The app core answers by a reading hook,** `project(arena, comptime projection, argument:
@@ -100,7 +100,7 @@ finds a commit by its sha in `CommitList`'s index.
   end of a message it reads the answer for the argument the top view holds, null where it holds
   none, so an input of a condition takes it in: a prefix is kept where a message first ended with
   the menu on a commit that can be written again
-  ([ADR 0078](../0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)). It weighs
+  ([ADR 0078](0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)). It weighs
   a prefix by those values as by any. A step is replayed and shrunk as it is: the runtime asks the
   app core as it handles the messages, and the world answers nothing new. No world implements
   anything for it.
@@ -122,7 +122,7 @@ finds a commit by its sha in `CommitList`'s index.
 - **The conditions read the model itself.** The machine can't name the app core's types: they
   are in a layer above it, which the layers check refuses the machine to import, and the
   header's generator compiles the machine alone
-  ([ADR 0183](../0183-a-machines-header-is-generated-with-the-modules-its-build-names.md)). And
+  ([ADR 0183](0183-a-machines-header-is-generated-with-the-modules-its-build-names.md)). And
   the library could neither enumerate what a condition reads, nor compare or print it: no trial,
   no input of the simulator, no message that names it.
 - **The live state carries the lists, as now.** Each such condition is taken as able to hold,
@@ -201,23 +201,8 @@ finds a commit by its sha in `CommitList`'s index.
   lists of `test/simulation_test.zig` are looked at again for what that moves.
 - TODO.md's entry "A condition looks a param up in lists the live state carries" goes.
 
-Open for the user:
-
-- The hook is handed what `state` is, the arena and the calls in flight, beside the argument.
-  An answer of few values needs no arena, and GitDesk's read no call in flight; I recommend
-  keeping both, so that a projection can say what the state could, of one argument.
-- The argument is a param only. I recommend leaving a field of the payload out until a machine
-  needs it; GitDesk's drop of a commit, whose sha is the payload's, is checked by `prepare`.
-- GitDesk's facts of a commit are four projections of `bool`, not one of an enum or of a struct
-  of flags: `valueCount` counts no struct, and four flags are what the seven conditions read. I
-  recommend the four.
-- The library holds the app core to "the same model, the same answer" as it holds `state`, by
-  the `*const` and the run of each seed twice. A generic invariant of the simulator could ask the
-  hook again at the end of each message and compare it with the answer the runtime kept; I
-  recommend not adding one, as there is none for `state`.
-
-Unproven, and tried first: a spike on a copy of the library (on the branch of this proposal,
-not to be merged) adds the variable, `def.Projection`, the hook in the vtable through a union of
+Unproven, and tried first: a spike on a copy of the library (on the branch
+`spike-projections`, not merged) adds the variable, `def.Projection`, the hook in the vtable through a union of
 the arguments and one of the answers, and the trial, and tests in
 `uim/test/projections_test.zig` that a condition reading it gates an action by the param of the
 top view and, in a route, by the context's; that the trial finds a condition over it that can't
