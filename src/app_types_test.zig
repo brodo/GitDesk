@@ -1,0 +1,26 @@
+//! The app core's check by type (ADR 0197): what the public declarations of
+//! its root and of each file of `app/` hold, take and return, by the rules of
+//! the layer `app` in `gitdesk_layers`. `app.zig` imports this file from its
+//! `test` declaration, so the files it imports here are those the module
+//! compiles, the ones its root imports privately among them.
+
+const layers = @import("gitdesk_layers");
+
+test "the types of the app core hold no IO" {
+    try layers.check.expectTypesKnowing(layers.rules.app, &layers.library, &.{
+        @import("app.zig"),
+        @import("app/check.zig"),
+        @import("app/commit_list.zig"),
+        @import("app/dialogs.zig"),
+        @import("app/diffs.zig"),
+        @import("app/forms.zig"),
+        @import("app/held.zig"),
+        @import("app/lines.zig"),
+        @import("app/path_index.zig"),
+        @import("app/requests.zig"),
+        @import("app/steps.zig"),
+        @import("app/templates.zig"),
+        @import("app/texts.zig"),
+        @import("app/view_models.zig"),
+    });
+}

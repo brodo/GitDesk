@@ -1,0 +1,87 @@
+//! GitDesk's layers and their rules (uim/docs/architecture.md, section 1, and
+//! docs/architecture.md): the machine and the app core do no IO, the
+//! executors do all of it and know no app core, and only the core as a
+//! library puts them together with the host and the C ABI. No part reads the
+//! process it runs in (ADR 0056). The module `gitdesk_layers`: the source
+//! check in `layers_test.zig` and the app core's check by type, in
+//! `src/app_types_test.zig`, read the same rules (ADR 0197).
+
+const std = @import("std");
+const uim = @import("uim");
+
+pub const Layer = enum {
+    /// The machine and its types and texts.
+    machine,
+    /// The pure app core.
+    app,
+    /// A test of a module that checks the module's files by type, from inside it.
+    checks,
+    /// The executors, which run git.
+    executors,
+    /// The core as the shells link it.
+    core,
+    /// The UI machine library, listed so that a path through `uim` is
+    /// followed into it. Its own layers are its own test's. Its folder holds
+    /// `uim-gen` too, which imports the library and a machine as modules.
+    library,
+};
+
+pub const check = uim.layers.Layering(Layer);
+
+/// What only the core may use of the library: the host, the C ABI and its
+/// header. And the simulator, which only tests use, and the check of the layers.
+const outside_the_app = [_][]const u8{
+    "uim.host", "uim.Host", "uim.abi", "uim.cabi", "uim.header", "uim.sim", "uim.layers",
+};
+/// What a check of the app core may not use of the library: what the app may not, but the
+/// check of the layers.
+const outside_the_checks = [_][]const u8{
+    "uim.host", "uim.Host", "uim.abi", "uim.cabi", "uim.header", "uim.sim",
+};
+/// What executors may not use of the library: the C ABI, the simulator and
+/// the runtime, which the host holds.
+const outside_executors = [_][]const u8{
+    "uim.abi", "uim.cabi", "uim.header", "uim.sim", "uim.layers", "uim.runtime", "uim.Runtime",
+};
+
+pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
+    .machine = .{
+        .imports = &.{.machine},
+        // The build's options, which hold the version
+        // (docs/adr/0183-a-machines-header-is-generated-with-the-modules-its-build-names.md).
+        .modules = &.{ "uim", "gitdesk_options" },
+        .io = .none,
+        .refused = &outside_the_app,
+    },
+    .app = .{
+        .imports = &.{.app},
+        .test_imports = &.{.checks},
+        .modules = &.{ "uim", "gitdesk_machine" },
+        .io = .none,
+        .refused = &outside_the_app,
+    },
+    .checks = .{
+        .imports = &.{.app},
+        .modules = &.{ "uim", "gitdesk_machine", "gitdesk_layers" },
+        .io = .none,
+        .refused = &outside_the_checks,
+    },
+    .executors = .{
+        .imports = &.{.executors},
+        // The file watcher (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+        .modules = &.{ "uim", "gitdesk_machine", "nightwatch" },
+        .io = .any,
+        .refused = &outside_executors,
+    },
+    .core = .{
+        .imports = &.{.executors},
+        .modules = &.{ "uim", "gitdesk_machine", "gitdesk_app" },
+        .io = .any,
+        .refused = &.{ "uim.sim", "uim.layers" },
+    },
+    .library = .{ .imports = &.{.library}, .modules = &.{ "uim", "machine" }, .io = .any, .reads_process = true },
+};
+
+/// The library, whose types the check by type knows by their path, so that a
+/// refused path of `uim` is found by type.
+pub const library = [_]uim.layers.Module{.{ .name = "uim", .root = uim }};

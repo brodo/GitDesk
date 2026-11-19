@@ -570,15 +570,21 @@ The levels are the library's. GitDesk's tests at each level:
   - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
     executors know no app core and no runtime; only `src/core.zig` puts them together; no file
     reads the process ([ADR 0059](adr/0059-a-test-checks-the-layers-from-the-source.md))
-  - Uses: `test/layers_test.zig`, which lists the files at the top of `src/` with their layer,
-    reads the folders `src/app/` (the app core), `src/exec/` (the executors) and the library's
-    `src/` (so that a path through `uim` is followed into it) when it runs, fails on a file of
-    `src/` with no layer, follows a path through `uim`, `gitdesk_machine` or `gitdesk_app` into
-    their root files, and checks by type what the public declarations of the machine and of
-    each file of the app core hold, take and return, knowing the library's types by path
+  - Uses: the rules of each layer, in the module `gitdesk_layers` (`test/layers.zig`), which
+    `test/layers_test.zig` and the app core's test read. `test/layers_test.zig` lists the files
+    at the top of `src/` with their layer, reads the folders `src/app/` (the app core),
+    `src/exec/` (the executors) and the library's `src/` (so that a path through `uim` is
+    followed into it) from a copy of their `.zig` files when it runs, fails on a file of `src/`
+    with no layer, follows a path through `uim`, `gitdesk_machine` or `gitdesk_app` into their
+    root files, and checks by type what the public declarations of the machine hold, take and
+    return, knowing the library's types by path. The app core checks its own files by type from
+    its test: `src/app.zig` imports `src/app_types_test.zig`, of the layer `checks`, from its
+    `test` declaration, and it walks `app.zig` and each file of `src/app/`, the private ones
+    among them. Only a test of the layer `app` may import a file of `checks`
     ([ADR 0073](adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md),
     [ADR 0128](adr/0128-a-folder-of-one-layer-is-read-when-the-check-runs.md),
-    [ADR 0129](adr/0129-the-check-by-type-knows-the-modules-a-project-names.md))
+    [ADR 0129](adr/0129-the-check-by-type-knows-the-modules-a-project-names.md),
+    [ADR 0197](adr/0197-a-module-checks-its-private-files-by-type-from-a-test-inside-it.md))
 - App core
   - What: Journeys through GitDesk's machine, with the steps of each call: "committing asks for
     `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"

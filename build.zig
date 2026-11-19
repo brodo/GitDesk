@@ -78,7 +78,17 @@ pub fn build(b: *std.Build) void {
     });
     test_step.dependOn(&b.addRunArtifact(machine_tests).step);
 
-    // GitDesk's app core: the pure part of the core the runtime runs the machine against.
+    // GitDesk's layers and their rules, which the layers test and the app core's check by type read.
+    const layers = b.createModule(.{
+        .root_source_file = b.path("test/layers.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "uim", .module = uim }},
+    });
+
+    // GitDesk's app core: the pure part of the core the runtime runs the machine against. Only its
+    // test reaches `gitdesk_layers`, from the check of its files by type
+    // (docs/adr/0197-a-module-checks-its-private-files-by-type-from-a-test-inside-it.md).
     const app = b.createModule(.{
         .root_source_file = b.path("src/app.zig"),
         .target = target,
@@ -87,6 +97,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "uim", .module = uim },
             .{ .name = "gitdesk_machine", .module = machine },
+            .{ .name = "gitdesk_layers", .module = layers },
         },
     });
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
@@ -170,12 +181,11 @@ pub fn build(b: *std.Build) void {
         ).dependOn(&smoke.step);
     }
 
-    // GitDesk's layers, read from its source and the library's, which are copied beside the
-    // test, and checked by type on the modules of the machine and the app core. The test reads
-    // the copy's folders too, by the path `sources` gives it. The license texts the app core
-    // embeds are copied with its files.
+    // GitDesk's layers, read from its source and the library's, whose `.zig` files are copied
+    // beside the test and read as source, and checked by type on the module of the machine. The
+    // test reads the copy's folders too, by the path `sources` gives it.
     const layers_dir = b.addWriteFiles();
-    _ = layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{ ".zig", ".txt" } });
+    _ = layers_dir.addCopyDirectory(b.path("src"), "src", .{ .include_extensions = &.{".zig"} });
     _ = layers_dir.addCopyDirectory(uim_dep.path("src"), "uim", .{ .include_extensions = &.{".zig"} });
     const layers_paths = b.addOptions();
     layers_paths.addOptionPathDirectory("sources", layers_dir.getDirectory());
@@ -185,9 +195,8 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "uim", .module = uim },
                 .{ .name = "gitdesk_machine", .module = machine },
-                .{ .name = "gitdesk_app", .module = app },
+                .{ .name = "gitdesk_layers", .module = layers },
                 .{ .name = "layers_paths", .module = layers_paths.createModule() },
             },
         }),

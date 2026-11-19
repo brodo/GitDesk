@@ -114,8 +114,9 @@ Tried on Zig 0.17.1, with copies of the walk in scratch files outside the reposi
   that recurses, fails it. The tests of `uim/src/layers.zig` keep what they expect.
 - `uim/docs/architecture.md`, section 5, says that the check by type walks all of a layer's
   namespaces in one call, and raises its own limit.
-- In GitDesk, `test/layers_test.zig` checks the namespaces of the app core in one
-  `expectTypesKnowing`, without its comment on the budget. `CommitList.before_merge` may be a
+- GitDesk checks the namespaces of the app core in one `expectTypesKnowing`, in
+  `src/app_types_test.zig`
+  ([ADR 0197](0197-a-module-checks-its-private-files-by-type-from-a-test-inside-it.md)). `CommitList.before_merge` may be a
   function, `beforeMerge`, again: GitDesk's choice, in a change of its own.
 - TODO.md's entry "The check by type has a fixed budget at compile time" goes. The entry "The
   layers test compiles the app core a second time" stays: it is about which instance of the

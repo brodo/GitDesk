@@ -1457,4 +1457,5 @@ test {
     _ = steps;
     _ = @import("app/templates.zig");
     _ = @import("app/texts.zig");
+    _ = @import("app_types_test.zig");
 }

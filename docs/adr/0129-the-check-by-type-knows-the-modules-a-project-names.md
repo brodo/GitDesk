@@ -21,14 +21,15 @@ file.
 - **A type known by a module's path that the rule refuses is reported; one it doesn't refuse is
   looked into**, like a type of the project. A type of `std` is still not looked into.
 - **`typeViolations` and `expectTypes` stay,** and know `std` alone.
-- **A namespace that a module's root imports privately is checked through its file.** A
-  project's test reads the copy of its sources beside it already, and imports a file of that copy
-  (`@import("src/app/requests.zig")`), whose public declarations the check walks. The copy is
-  another instance of the same source, with the same modules.
+- **A namespace that a module's root imports privately is checked through its file,** from a test
+  inside the module: a file of the module, which its root imports from a `test` declaration,
+  imports the file (`@import("app/requests.zig")`), whose public declarations the check walks, and
+  gets the instance the module compiles
+  ([ADR 0197](0197-a-module-checks-its-private-files-by-type-from-a-test-inside-it.md)).
 
 ```zig
 const library = [_]uim.layers.Module{.{ .name = "uim", .root = uim }};
-try check.expectTypesKnowing(rules.app, &library, &.{ gitdesk_app, @import("src/app/steps.zig") });
+try check.expectTypesKnowing(rules.app, &library, &.{ @import("app.zig"), @import("app/steps.zig") });
 ```
 
 ## Considered options
@@ -50,8 +51,6 @@ try check.expectTypesKnowing(rules.app, &library, &.{ gitdesk_app, @import("src/
 ## Consequences
 
 - A refused path of a named module is found by type, whatever name the source gives it.
-- A file imported from the copy of the sources compiles a second instance of its module's files
-  in the test, and runs their tests in it.
 - What the check by type still doesn't see: a private declaration whose type no public
   declaration reaches, an instance of a generic type of a named module by the path of its
   function, and what ADR 0073 lists.

@@ -509,13 +509,6 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   The simulator takes such a condition as able to hold, and keeps no prefix by its values.
   Decided, not built:
   [ADR 0196](docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md).
-- [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
-  declarations only, so the private files of the app core are checked by type through an
-  import of their copy beside the test
-  ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
-  tests run there again.
-  Decided, not built:
-  [ADR 0197](docs/adr/0197-a-module-checks-its-private-files-by-type-from-a-test-inside-it.md).
 - [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
   nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
   working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
