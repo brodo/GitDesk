@@ -263,8 +263,14 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   the files is no sidebar of the window's full height. How the toolbar is laid out is to be
   chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided, not built:
   [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
-- [ ] **View › Show Repository List has ⌘T,** which macOS gives to the Fonts window: a key of
-  the system's, against the shell's own rule.
+- [ ] **The branches in the sidebar.** Proposed, waiting for the user:
+  [the sidebar lists the branches as a tree](docs/adr/proposed/the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+- [ ] **Keys of the system's the menus take,** against the shell's own rule: ⌘T of View › Show
+  Repository List is the Fonts window's, and ⇧⌘A (Open in Editor), ⇧⌘P (Pull) and ⇧⌘S (Stash All
+  Changes) are Deselect All's, Page Setup's and Save As's in Apple's table of standard
+  shortcuts. The conventions have no such table yet.
+- [ ] **Update from {default} is hidden in the Branch menu** until a model words it, where the
+  guidelines of the menu bar say an item that is unavailable is disabled, not hidden.
 - [ ] **The window's title is the app's name,** which the guidelines of a toolbar advise
   against ([the conventions](docs/ux/macos-conventions.md#toolbars)).
 - [ ] **The conventions lack the components** the shell draws besides the toolbar, the panes and
