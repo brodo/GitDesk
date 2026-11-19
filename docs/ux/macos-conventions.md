@@ -31,9 +31,12 @@ words; "GitDesk:" starts what the shell does.
 - **Standard components are preferred,** and symbols over text where a symbol says it.
 - The page says nothing of a toolbar's items in relation to the panes of a split view under it.
 
+- In AppKit, `NSTrackingSeparatorToolbarItem` and the standard items `.toggleSidebar` and
+  `.sidebarTrackingSeparator` keep a toolbar's items over the pane they act on.
+
 GitDesk: the toolbar is an `NSToolbar` (`shells/macos/Sources/GitDesk/Toolbar.swift`) with the
-switcher of the main views, then the buttons of the repository, the worktree, the branch and
-the remote, and the diff settings.
+switcher of the main views, a flexible space, then the buttons of the repository, the
+worktree, the branch and the remote, and the diff settings.
 
 ## Sidebars and split views
 
@@ -46,14 +49,21 @@ the remote, and the diff settings.
 - **The leading pane of a split view is where one navigates;** the next pane shows what the
   selection holds, and a third what that holds. Each pane that leads to the detail keeps its
   selection highlighted.
+- **A sidebar's two levels are groups with a short label each;** a large hierarchy is grouped by
+  disclosure controls. Its icons are familiar symbols, in the accent color unless a color says
+  something.
+- **A sidebar may float in the Liquid Glass layer,** with rich content extending beneath it.
+- **In macOS a sidebar may hide itself as its window gets narrower,** as Mail's does.
 - **A sidebar can be hidden,** by a button or by Show Sidebar and Hide Sidebar in the View
-  menu, and is not hidden to begin with. A pane that can be hidden has more than one way back:
+  menu, whose title says which it does, and is not hidden to begin with. A pane that can be hidden has more than one way back:
   a toolbar button, a menu command, a shortcut.
 - **Panes have a least and a greatest size** that keep the divider in sight, and the divider is
   the thin one.
 - **Nothing critical is at the bottom of a sidebar:** a window is often moved so that its
   bottom is off the screen.
 - The pages don't say whether a sidebar runs the full height of the window, nor how wide it is.
+  In AppKit a sidebar item of an `NSSplitViewController` has the window's full height unless
+  told otherwise (`allowsFullHeightLayout`).
 
 GitDesk: the main views are split views of two panes (`SplitView`), a list on the leading side,
 of the changed files, the commits or the stashes, and what the selection holds beside it. The
@@ -69,8 +79,9 @@ list is content, not navigation between areas: the switcher in the toolbar does 
   labels are nouns in title case, of about the same width, five to seven at most.
 - **Each segment has a tooltip** where the app has tooltips.
 
-GitDesk: the switcher of the main views, *Changes* and *History*, is a segmented control in the
-toolbar.
+GitDesk: the switcher of the main views, *Changes* and *History*, is two buttons in the toolbar
+that stay pushed, not a segmented control
+([ADR 0087](../adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)).
 
 ## Keyboard shortcuts
 
