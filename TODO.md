@@ -529,6 +529,7 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
   tests run there again. The proposal on the check's budget leaves it, and says how it could go.
+  ([proposal](docs/adr/proposed/a-module-checks-its-private-files-by-type-from-a-test-inside-it.md))
 - [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
   nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
   working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
@@ -544,6 +545,7 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log
   holds the minute, then for a query, before it reads on (`sandbox.awaitMinute`); a minute
   after it, in a session that lasts a minute, would come between two of its events again.
+  ([proposal](docs/adr/proposed/an-event-names-the-message-it-answers.md))
 - [ ] **The simulator can't drive a host** (open). It chooses messages, makes payloads and
   edits, and checks its generic invariants on a runtime it drives itself, all privately, so a
   test that runs random sessions through `uim.Host` would write them again. Its world's
