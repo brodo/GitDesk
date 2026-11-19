@@ -1301,6 +1301,121 @@ test "a rebase writes the commits of the branch again on top of another, and one
     try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
 }
 
+// ADR 0210: a rebase over changes offers to stash them first.
+test "a rebase is refused over a change, added or not, and goes on over an untracked file alone" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "b.txt", "b\n", "Add b on topic");
+    try commitOn(s, "work", "main", "c.txt", "c\n", "Add c on main");
+    const before = try revParse(s, "work", "HEAD");
+
+    // A change not added.
+    try s.write("work/b.txt", "b, changed\n");
+    const unstaged = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+    try expect(std.mem.find(u8, unstaged, "unstaged changes") != null);
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("b, changed\n", try s.read("work/b.txt"));
+
+    // The same change added.
+    _ = try s.git("work", &.{ "add", "b.txt" });
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+    const staged = try s.status(repo);
+    try expectEqual(null, staged.operation);
+    try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, staged.changes);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
+
+    // An untracked file alone: the rebase goes on, and the file stays.
+    try s.write("work/notes.txt", "notes\n");
+    try s.call(.@"Git.Rebase", repo, .{ .branch = "main" });
+    const rebased = try s.status(repo);
+    try expectEqual(null, rebased.operation);
+    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
+    try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, rebased.changes);
+
+    // An untracked file in the way of one the base adds: git refuses, and the file stays.
+    try s.remove("work/notes.txt");
+    try commitOn(s, "work", "main", "notes.txt", "committed\n", "Add notes on main");
+    try s.write("work/notes.txt", "notes\n");
+    const in_the_way = try revParse(s, "work", "HEAD");
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings(in_the_way, try revParse(s, "work", "HEAD"));
+    try expectEqualStrings("notes\n", try s.read("work/notes.txt"));
+}
+
+/// The changes `stashedChanges` makes: `b.txt` changed and `new.txt` untracked.
+const stashed_changes = [_]t.Change{
+    .{ .path = "b.txt", .kind = .modified },
+    .{ .path = "new.txt", .kind = .untracked },
+};
+
+/// Changes `b.txt` and writes `new.txt`, which is untracked, in the repository `work`.
+fn stashedChanges(s: *Sandbox) !void {
+    try s.write("work/b.txt", "b, changed\n");
+    try s.write("work/new.txt", "new\n");
+}
+
+test "a stash made before a rebase stays while it stops, and pops after an abort or a continue" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "base\n", "Add a");
+    try s.commitFile("work", "b.txt", "b\n", "Add b");
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "topic\n", "Change a on topic");
+    try commitOn(s, "work", "main", "a.txt", "main\n", "Change a on main");
+    const before = try revParse(s, "work", "HEAD");
+
+    // Stashed as a switch stashes, the rebase stops at the conflict, and the stash is on the stack.
+    try stashedChanges(s);
+    try s.call(.@"Git.StashPush", repo, {});
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+    const stopped = try s.status(repo);
+    try expectEqual(.rebase, stopped.operation.?);
+    try expectEqualStrings("a.txt", stopped.conflicts[0].path);
+    try expect(stopped.stash);
+    try expectEqual(1, try stashCount(s, "work"));
+
+    // Given up: the branch is as it was, the stash still there, and the pop brings the changes back.
+    try s.call(.@"Git.Abort", repo, {});
+    const aborted = try s.status(repo);
+    try expectEqual(null, aborted.operation);
+    try expectEqualStrings("topic", aborted.branch);
+    try expectEqualStrings(before, try revParse(s, "work", "HEAD"));
+    try expect(aborted.stash);
+    try s.call(.@"Git.StashPop", repo, {});
+    const restored = try s.status(repo);
+    try expect(!restored.stash);
+    try expectChanges(&stashed_changes, restored.changes);
+    try expectEqualStrings("b, changed\n", try s.read("work/b.txt"));
+    try expectEqualStrings("new\n", try s.read("work/new.txt"));
+
+    // Again, resolved and continued: the branch is rebased, and the pop brings the changes back on it.
+    try s.call(.@"Git.StashPush", repo, {});
+    _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
+    try expect((try s.status(repo)).stash);
+    try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
+    try s.call(.@"Git.Continue", repo, {});
+    const continued = try s.status(repo);
+    try expectEqual(null, continued.operation);
+    try expectEqualStrings("topic", continued.branch);
+    try expectEqualStrings(try revParse(s, "work", "main"), try revParse(s, "work", "topic~1"));
+    try expect(continued.stash);
+    try expectEqual(1, try stashCount(s, "work"));
+    try s.call(.@"Git.StashPop", repo, {});
+    const popped = try s.status(repo);
+    try expect(!popped.stash);
+    try expectChanges(&stashed_changes, popped.changes);
+    try expectEqualStrings("b, changed\n", try s.read("work/b.txt"));
+    try expectEqualStrings("new\n", try s.read("work/new.txt"));
+    try expectEqualStrings("topic\n", try s.read("work/a.txt"));
+}
+
 test "commits are picked onto the current branch or another, and a pick that stops waits" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -3654,6 +3769,52 @@ test "a squash is refused over changes, and one that conflicts waits as a rebase
     try expectEqual(null, done.operation);
     try expectEqualStrings("One\nBase\n", try summaries(s, "work"));
     try expectEqualStrings("1\n", try s.read("work/f.txt"));
+}
+
+// ADR 0210: a reorder and a squash over changes offer to stash them first, as a rebase does.
+test "a reorder and a squash are refused over a change, added or not, and go on over an untracked file alone" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try fourCommits(s);
+    const a = try revParse(s, "work", "HEAD~3");
+    const c = try revParse(s, "work", "HEAD~1");
+    const d = try revParse(s, "work", "HEAD");
+
+    // A change not added.
+    try s.write("work/a.txt", "a, changed\n");
+    const reorder = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .onto = a });
+    try expect(std.mem.find(u8, reorder, "unstaged changes") != null);
+    const squash = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{d}, .onto = c });
+    try expect(std.mem.find(u8, squash, "unstaged changes") != null);
+    try expectEqual(null, (try s.status(repo)).operation);
+    try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
+
+    // The same change added.
+    _ = try s.git("work", &.{ "add", "a.txt" });
+    _ = try s.expectFailure(.@"Git.Reorder", repo, .{ .shas = &.{d}, .onto = a });
+    _ = try s.expectFailure(.@"Git.Squash", repo, .{ .shas = &.{d}, .onto = c });
+    const staged = try s.status(repo);
+    try expectEqual(null, staged.operation);
+    try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, staged.changes);
+    try expectEqualStrings(d, try revParse(s, "work", "HEAD"));
+    _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
+
+    // An untracked file alone: each goes on, and the file stays.
+    try s.write("work/notes.txt", "notes\n");
+    try s.call(.@"Git.Reorder", repo, .{ .shas = &.{d}, .onto = a });
+    try expectEqualStrings("Add c\nAdd b\nAdd d\nAdd a\n", try summaries(s, "work"));
+    const moved = try s.status(repo);
+    try expectEqual(null, moved.operation);
+    try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, moved.changes);
+    try s.call(.@"Git.Squash", repo, .{
+        .shas = &.{try revParse(s, "work", "HEAD")},
+        .onto = try revParse(s, "work", "HEAD~1"),
+    });
+    try expectEqualStrings("Add b\nAdd d\nAdd a\n", try summaries(s, "work"));
+    const squashed = try s.status(repo);
+    try expectEqual(null, squashed.operation);
+    try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, squashed.changes);
+    try expectEqualStrings("notes\n", try s.read("work/notes.txt"));
 }
 
 // ---- picked lines ----

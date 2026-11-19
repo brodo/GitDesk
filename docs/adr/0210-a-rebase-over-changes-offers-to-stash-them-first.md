@@ -116,11 +116,11 @@ What git does was tried by hand with git 2.54.0:
   moves a commit by the keyboard over a change and confirms the dialog. `docs/architecture.md`
   lists the operations; the entry "A rebase over changes" leaves TODO.md.
 
-Unproven, and tried first: a test in `test/exec_test.zig` that holds against git that a rebase
-over a change refuses and over an untracked file alone goes on, and that a stash made first
-survives a stop, an abort and a continue, and pops after either; and that the rebase GitDesk
-writes for a reorder and for a squash refuses over a change as `git rebase` does, and goes on
-over an untracked file alone.
+Tried against git, in [`test/exec_test.zig`](../../test/exec_test.zig): "a rebase is refused
+over a change, added or not, and goes on over an untracked file alone"; "a stash made before a
+rebase stays while it stops, and pops after an abort or a continue", with the stash a switch
+makes; and "a reorder and a squash are refused over a change, added or not, and go on over an
+untracked file alone", for the rebase GitDesk writes.
 
 Left to the proposal of the branch's stash: while a rebase waits HEAD is detached, so a stash
 view of the branch would show the stashes of no branch, not the one made for the rebase. Where
