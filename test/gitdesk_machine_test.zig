@@ -210,7 +210,7 @@ test "every condition compiles on the machine's types and runs on an empty state
     inline for (@typeInfo(g.View).@"enum".field_names, 0..) |name, i| {
         const at: g.View = @field(g.View, name);
         const params = @unionInit(g.ViewParams, name, std.mem.zeroes(@FieldType(g.ViewParams, name)));
-        const cx = .{ .state = &state, .view = @as(?g.View, at), .params = params };
+        const cx = .{ .state = &state, .view = @as(?g.View, at), .params = params, .answers = {} };
         for (0..mach.views[i].actions.len) |a| held += @intFromBool(c.when(at, a, cx));
         for (0..mach.global.len) |a| held += @intFromBool(c.when(null, a, cx));
         held += @intFromBool(c.requires(at, cx));
@@ -224,6 +224,7 @@ test "every condition compiles on the machine's types and runs on an empty state
             .context = g.Context{},
             .payload = @as(g.Payload, .none),
             .@"error" = err,
+            .answers = {},
         };
         held += @intFromBool(c.routeCase(@fromBackingInt(@intCast(i)), k, cx));
     };
