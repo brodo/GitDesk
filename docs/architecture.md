@@ -684,7 +684,8 @@ of the process.
 `zig build test -Dsanitize-thread` builds the library, the machine, the app core, the core with
 its executors and the copy of nightwatch they import, and the journeys and the tests of the
 core, under the thread sanitizer, which fails a test on a data race it sees: among the seeds of
-the exploration, each on a thread of its own, and in a host with the real executors and the
+the exploration, each on a thread of its own, in the random sessions through a host with the
+fake git on its threads, and in a host with the real executors and the
 runs of its sources on their threads, in the integration, C ABI, watcher and replay tests. It
 doesn't see into git, a process of its own, into the system's FSEvents beyond what it
 intercepts of its dispatch queues, or into a shell.
@@ -737,7 +738,18 @@ one that only the budget leaves out may be reached. `zig build test -Dthin=N` pr
 fewer than N seeds reached, and `-Dsanitize-thread` runs the seeds under the thread
 sanitizer. It runs the exploration on an allocator that checks for leaks
 without recording a stack trace with every allocation, which would cost more than the
-messages. GitDesk's part of it:
+messages.
+
+Beside it, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
+fake git as the executor of every effect on the host's threads
+([ADR 0201](adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)):
+the seeds 1 to 512, each with a budget of 300 messages, on the same allocator. A session chooses
+on the core thread as the exploration does, `app.quit` among the actions of its view, and ends at
+the quit, most within a few dozen messages; it checks the simulator's invariants and GitDesk's
+after every event, in the order the threads hand in the executors' outcomes. A violation prints
+the session's history, which replays to it on one thread. The fake reads neither the runtime nor
+the app core as it executes: what a switch opens, which a change from outside spares, it reads
+from the calls the simulator hands it. GitDesk's part of it:
 
 - **A fake git** that answers each effect from repositories in memory, each about one command,
   one read or one change of the saved state, on the repository of the call's subject or the one
@@ -942,7 +954,9 @@ messages. GitDesk's part of it:
   the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none, one that is gone, or one whose last status read failed,
   which the core can't tell from one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
-  refused. The model's time is the one the world gave last, and none before it gave one. A row
+  refused. The model's time is the one the world gave last, and none before it gave one, once
+  the core got every message the simulator sent (`settled`): through a host, the time a run of
+  `Clock.Minute` posts reaches the core after the world gave it. A row
   of the history shown says how long before the model's time its commit was written, and the
   remote's button when the repository was last fetched, as its status says: "just now" under a
   minute and for a time after it, the whole minutes, hours or days below seven days, a date from

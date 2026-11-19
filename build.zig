@@ -121,6 +121,24 @@ pub fn build(b: *std.Build) void {
     });
     test_step.dependOn(&b.addRunArtifact(app_tests).step);
 
+    // Random sessions of the app core through a host, with the fake git as the executor of every
+    // effect on the host's threads, beside the exploration
+    // (docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md).
+    const hosted_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/hosted_simulation_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .sanitize_thread = sanitize_thread,
+            .imports = &.{
+                .{ .name = "uim", .module = uim },
+                .{ .name = "gitdesk_machine", .module = machine },
+                .{ .name = "gitdesk_app", .module = app },
+            },
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(hosted_tests).step);
+
     // What the view models cost with a long history or many changed files. It runs only when
     // asked for, in the mode `-Doptimize` names.
     const bench = b.addExecutable(.{

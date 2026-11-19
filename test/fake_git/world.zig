@@ -114,9 +114,10 @@ pub const World = struct {
     /// An effect the simulator asked for runs: something outside may change between its stages
     /// (`midway`).
     in_flight: bool = false,
-    /// The runtime that runs the app core, whose calls in flight say what working tree the app is
-    /// opening (`opening`); null where no runtime runs, as in a test that holds the fake to git.
-    runtime: ?*const Rt = null,
+    /// The working trees the calls the simulator handed last open (`opening`), in `opening_arena`:
+    /// none where no runtime runs, as in a test that holds the fake to git.
+    opening_trees: std.ArrayList([]const u8) = .empty,
+    opening_arena: std.heap.ArenaAllocator,
 
     pub const Failed = error{ Failed, Rejected };
     pub const Error = Failed || Allocator.Error;
@@ -236,8 +237,13 @@ pub const World = struct {
     /// The ordinary state: two repositories, both known, the first with a
     /// history long enough to page. `begin` replaces it with the state of a seed.
     pub fn init(gpa: Allocator, app: *App) !World {
-        var world: World = .{ .arena = .init(gpa), .app = app, .now = author.time * std.time.ms_per_s };
-        errdefer world.arena.deinit();
+        var world: World = .{
+            .arena = .init(gpa),
+            .opening_arena = .init(gpa),
+            .app = app,
+            .now = author.time * std.time.ms_per_s,
+        };
+        errdefer world.deinit();
         _ = try world.ordinary(false, 70);
         return world;
     }
@@ -246,14 +252,15 @@ pub const World = struct {
     /// works out what it does at random from that seed.
     pub fn begin(world: *World, seed: u64) !void {
         var arena = world.arena;
+        var opening_arena = world.opening_arena;
         const app = world.app;
-        const runtime = world.runtime;
         _ = arena.reset(.free_all);
+        _ = opening_arena.reset(.free_all);
         // The commits of the state it starts in were made when Ada wrote hers.
         world.* = .{
             .arena = arena,
+            .opening_arena = opening_arena,
             .app = app,
-            .runtime = runtime,
             .seed = seed,
             .now = author.time * std.time.ms_per_s,
         };
@@ -492,6 +499,7 @@ pub const World = struct {
     }
 
     pub fn deinit(world: *World) void {
+        world.opening_arena.deinit();
         world.arena.deinit();
         world.* = undefined;
     }
@@ -562,18 +570,25 @@ pub const World = struct {
         return world.find(world.app.workTree() orelse return null);
     }
 
-    /// Whether a call in flight opens the working tree at `path`: a switch whose status was read
-    /// and whose saved state doesn't name it yet. A change from outside spares it as it spares the
-    /// one the app has open.
-    pub fn opening(world: *const World, a: Allocator, path: []const u8) bool {
-        const runtime = world.runtime orelse return false;
-        for (runtime.calls(a)) |in_turn| switch (in_turn.request.request) {
+    /// Whether a call in flight opens the working tree at `path`, as the calls the simulator handed
+    /// last say: a switch whose status was read and whose saved state doesn't name it yet. A change
+    /// from outside spares it as it spares the one the app has open.
+    pub fn opening(world: *const World, path: []const u8) bool {
+        for (world.opening_trees.items) |tree| if (eql(tree, path)) return true;
+        return false;
+    }
+
+    /// The simulator hands the calls the runtime holds: the world keeps the working trees they open.
+    pub fn handCalls(world: *World, held: []const Rt.InTurn) !void {
+        world.opening_trees = .empty;
+        _ = world.opening_arena.reset(.retain_capacity);
+        const a = world.opening_arena.allocator();
+        for (held) |in_turn| switch (in_turn.request.request) {
             .@"Op.SwitchWorktree", .@"Op.SwitchRepository" => |open| if (open.worktree) |worktree| {
-                if (eql(worktree, path)) return true;
+                try world.opening_trees.append(a, try a.dupe(u8, worktree));
             },
             else => {},
         };
-        return false;
     }
 
     // ---- what a test that holds the fake to real git asks ----
@@ -780,10 +795,13 @@ pub const World = struct {
         };
     }
 
-    /// `calls` are the calls the runtime holds, with the requests they were made with.
+    /// `quiet` says that nothing is in flight, `settled` that the core got every message the
+    /// simulator sent, the time a run posted among them, and `calls` are the calls the runtime
+    /// holds, with the requests they were made with.
     pub fn check(
         world: *World,
         quiet: bool,
+        settled: bool,
         shown: *const Rt.Shown,
         calls: []const Rt.InTurn,
         problems: *uim.sim.Problems,
@@ -834,9 +852,10 @@ pub const World = struct {
         // A shell's busy overlay says what the event says a call is doing.
         for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
-        // The model's time is the one the world gave last, set by `minute` and by nothing else.
+        // The model's time is the one the world gave last, set by `minute` and by nothing else, once
+        // the core got it.
         const given: ?i64 = if (world.told) world.now else null;
-        if (!uim.typed.eql(app.now, given))
+        if (settled and !uim.typed.eql(app.now, given))
             try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, given });
         // Each open view is held to the world, a main view under a dialog, a popover or a menu as
         // the top one: it is on screen, and its entry is what a shell draws it from.

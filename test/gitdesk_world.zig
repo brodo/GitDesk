@@ -9,7 +9,11 @@
 //! names, never on the current one. Like an executor, it reads what to do
 //! from the effect's request alone, never from the call's request, params or
 //! payload, and decides nothing that follows: which step comes next is the
-//! app core's.
+//! app core's. It reads neither the runtime nor the app core as it executes,
+//! which in a session through a host it does on an executor's thread: what a
+//! switch opens, which a change from outside spares, it reads from the calls
+//! the simulator hands it (`calls`). `candidates`, `disturb` and `check` read
+//! the app core, on the core thread.
 //!
 //! It keeps git's graph (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
 //! a commit names its parents and holds a tree of files, each with a number for its content; a
@@ -59,7 +63,6 @@ pub const Core = struct {
         errdefer app.destroy();
         core.* = .{ .gpa = gpa, .app = app, .git = try .init(gpa, app), .runtime = undefined, .world = .of(core) };
         core.runtime = Rt.create(gpa, .of(app));
-        core.git.runtime = core.runtime;
         return core;
     }
 
@@ -72,6 +75,10 @@ pub const Core = struct {
 
     pub fn execute(core: *Core, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
         return core.git.execute(a, effect, job);
+    }
+
+    pub fn calls(core: *Core, held: []const Rt.InTurn) !void {
+        return core.git.handCalls(held);
     }
 
     pub fn begin(core: *Core, seed: u64) !void {
@@ -114,7 +121,7 @@ pub const Core = struct {
     }
 
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
-        return core.git.check(sim.quiet(), shown, core.runtime.calls(problems.arena), problems);
+        return core.git.check(sim.quiet(), sim.settled(), shown, core.runtime.calls(problems.arena), problems);
     }
 };
 

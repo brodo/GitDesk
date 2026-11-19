@@ -282,7 +282,7 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
             if (linked.len < 2) {
                 world.made_outside += 1;
                 _ = try world.addWorktree(main, try w_.print("/r/wt-{d}", .{world.made_outside + 2}), detached);
-            } else if (!eql(linked[linked.len - 1], repo.path) and !world.opening(a, linked[linked.len - 1])) {
+            } else if (!eql(linked[linked.len - 1], repo.path) and !world.opening(linked[linked.len - 1])) {
                 world.dropWorktree(main, linked[linked.len - 1]);
             }
         },

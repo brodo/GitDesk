@@ -77,7 +77,6 @@ test "a change from outside spares the worktree a switch is opening" {
     defer j.destroy();
     var git: world.World = try .init(std.testing.allocator, j.app);
     defer git.deinit();
-    git.runtime = j.rt;
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -91,7 +90,9 @@ test "a change from outside spares the worktree a switch is opening" {
     j.send(.@"worktreeList.toggle", {});
     j.send(.@"worktree.select", .{ .worktree = "/r/wt-2" });
     try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .repository = "/r/wt-2" }) });
-    try std.testing.expect(git.opening(a, "/r/wt-2"));
+    // The simulator hands the world the calls the runtime holds.
+    try git.handCalls(j.rt.calls(a));
+    try std.testing.expect(git.opening("/r/wt-2"));
     // A terminal adds a worktree while there are fewer than two, and else removes the newest.
     var removes: u64 = 0;
     while (true) : (removes += 1) {

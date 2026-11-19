@@ -52,15 +52,13 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     the list, so picking it from a linked worktree opens it as another worktree
 - [ ] **The branches to compare with carry no counts** of commits ahead and behind
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
-- [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
-  app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
-  through `uim.Host` with the fake git on threads yet. Decided, not built:
-  [ADR 0201](docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md).
-  Under `-Dsanitize-thread` the thread sanitizer reports no data race
-  in the library's tests of the host and its sources, nor in the core's tests of the host with
-  the real executors, the C ABI, the watcher on nightwatch and the replay, each run several
-  times; but those tests follow a few fixed courses, and the sanitizer sees only the
-  interleavings a run takes. Random sessions through the host would show it more of them.
+- [ ] **Sessions through the host end at their first quit.** A session through `uim.Host`
+  chooses `app.quit` as any action of its view
+  ([ADR 0201](docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)),
+  and GitDesk's views offer it among a few dozen: of 416 sessions, half ended within 7
+  messages, nine in ten within 23, the longest after 73, and none reached its budget of 300.
+  `test/hosted_simulation_test.zig` runs 512 seeds to make up for it. A choice:
+  [proposed](docs/adr/proposed/a-session-through-the-host-quits-now-and-then.md).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
   rounds of 80 messages, and together reach every point but those no round can reach:
   `unreached` in `test/simulation_test.zig` is empty. Some are reached by few of the four
@@ -447,12 +445,5 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **The simulator can't drive a host** (decided). It chooses messages, makes payloads and
-  edits, and checks its generic invariants on a runtime it drives itself, all privately, so a
-  test that runs random sessions through `uim.Host` would write them again. Its world's
-  `execute` takes the runtime's request of the call, where a host's job carries only the
-  effect's request and subject; and GitDesk's fake git reads the runtime in `execute` (`midway`
-  through `opening`) and the app core in `disturb`, `candidates` and `check`, which no thread
-  but the host's core thread may. A session through a host doesn't replay from its seed, and
-  its log replays no world
-  ([ADR 0201](docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)).
+- None.
+

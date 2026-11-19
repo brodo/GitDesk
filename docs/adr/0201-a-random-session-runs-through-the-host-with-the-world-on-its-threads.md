@@ -40,8 +40,9 @@ Three things keep a test of GitDesk from doing it without a choice of the user's
   message it chose. It knows the event that answers its message by the number the event names
   ([ADR 0199](0199-an-event-names-the-message-it-answers.md)), and chooses again at once where
   the host drops the message and returns 0.
-- **A session ends with a quit, and needs no clock.** It chooses `quit` as `simulate` does,
-  like any action of the view, and the session ends there; a session whose budget of messages
+- **A session ends with a quit, and needs no clock.** It chooses `quit` like any action of the
+  view (an exploration sends it as an action never sent in its view, and `simulate` sends none),
+  and the session ends there; a session whose budget of messages
   is sent sends a quit of its own. The quit waits for the calls that run
   ([ADR 0200](0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)), so the
   session ends when the host finishes, and a call that never ends hangs the test, not a limit
@@ -55,9 +56,13 @@ Three things keep a test of GitDesk from doing it without a choice of the user's
 - **A world's `execute` reads the effect's request and subject and the world, and nothing
   else**, as a host's executor does: not the runtime, not the app core. GitDesk's fake reads
   what a switch is opening from what the core thread saw last: the session hands the world the
-  calls the runtime holds as each message ends, under the lock, and `opening` reads those.
+  calls the runtime holds as each message that leads to an event ends, under the lock
+  (`World.calls`), and `opening` reads those.
 - **What a hosted session promises:** after each event, the generic invariants that hold in any
-  order and the world's `check`, with `quiet` true while the runtime holds no call; no `failed`
+  order and the world's `check`, with `quiet` true while the runtime holds no call and no message
+  the session sent waits in the host's mailbox (`settled`): what a world's `disturb` or `post`
+  gave reaches the core after the world gave it, so a check of GitDesk's that holds the model's
+  time to the world's holds only once it did; no `failed`
   event; the quit that ends it finishes, with every call ended; nothing leaks; and under
   `-Dsanitize-thread`, no data race. It does not promise the same course twice, nor that two
   executors may work at once, and it reaches no `Point`, keeps no prefix and shrinks nothing.

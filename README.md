@@ -131,6 +131,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   reached something new, with four seeds at once, and fails on a point of the machine no round
   of any seed reached that the test does not accept
   ([ADR 0180](docs/adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)).
+  Random sessions run through `uim.Host` too, with the fake git as the executor of every effect
+  on the host's threads, and check the same invariants in the orders the threads take; a
+  violation prints the session's history, which replays to it
+  ([ADR 0201](docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)).
   Random sequences of effects hold the fake against real git, and fail on a difference the test
   doesn't name
   ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
