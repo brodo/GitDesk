@@ -50,6 +50,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let amendRow: NSStackView
     private let lastCommit = NSTextField(labelWithString: "")
     private let undo: ActionButton
+    /// The button to the stash, shown while the core offers it: there is a stash.
+    private let stash: ActionButton
     private let lastRow: NSStackView
     /// The top of the files: under the banner while it shows, under the header otherwise.
     private var filesUnderHeader: NSLayoutConstraint!
@@ -84,6 +86,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         conflicts.stands = GD_ACTION_conflicts_view
         lastRow = row([lastCommit, undo], spacing: 8)
+        stash = ActionButton(GD_TEXT_stashed_changes, identifier: "changes.stash") { core.send(gd_send_stash_show) }
+        stash.stands = GD_ACTION_stash_show
         cancelAmend = ActionButton(GD_TEXT_cancel_amend, identifier: "amend.stop") { core.send(gd_send_amend_stop) }
         cancelAmend.stands = GD_ACTION_amend_stop
         amendRow = row([amending, cancelAmend], spacing: 8)
@@ -171,7 +175,12 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filter.setContentHuggingPriority(.init(1), for: .horizontal)
         // The commit button, and by it the button of the options of the next commit.
         let commitRow = row([commit, commitOptions], spacing: 6)
-        let formBox = column([amendRow, summary.field, details.view, formError, formHint, commitRow, lastRow],
+        // Over the form, the button to the stash, while there is one.
+        stash.bezelStyle = .glass
+        stash.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+        stash.imagePosition = .imageTrailing
+        stash.isHidden = true
+        let formBox = column([stash, amendRow, summary.field, details.view, formError, formHint, commitRow, lastRow],
                              spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
@@ -248,6 +257,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filesUnderBanner.isActive = !bannerBox.isHidden
         conflicts.enable(shown)
         conflicts.isHidden = !shown.can(GD_ACTION_conflicts_view)
+        stash.enable(shown)
+        stash.isHidden = !shown.can(GD_ACTION_stash_show)
 
         applying = true
         files.table.reloadData()

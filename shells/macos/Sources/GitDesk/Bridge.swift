@@ -230,6 +230,8 @@ final class Core {
         scheduled = false
         lock.unlock()
         for delivery in deliveries {
+            // Receiving one may destroy the core: the rest is released unseen.
+            if destroyed { break }
             if case .event(let event) = delivery, let shown = event.c.pointee.shown {
                 revision = shown.pointee.revision
             }
@@ -472,8 +474,9 @@ final class Core {
 
     /// Reports that an effect is done with `resolve`, the typed function of the effect, which
     /// has no result; or that it failed with `failure`. Each names the call and the step of it
-    /// the effect was handed as.
+    /// the effect was handed as. An effect that ends after the core is destroyed reports nothing.
     func finish(_ effect: Effect, failure: Failure?, _ resolve: (OpaquePointer?, UInt64, UInt32) -> UInt64) {
+        guard !destroyed else { return }
         guard let failure else {
             _ = resolve(core, effect.c.pointee.request_id, effect.c.pointee.step)
             return
@@ -483,6 +486,7 @@ final class Core {
 
     /// Reports that an effect failed with the error of `failure`, and what the platform said.
     func fail(_ effect: Effect, _ failure: Failure) {
+        guard !destroyed else { return }
         let call = effect.c.pointee
         CText.lend { text in _ = gd_fail(core, call.request_id, call.step, failure.error, text(failure.said)) }
     }

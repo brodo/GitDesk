@@ -149,8 +149,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     patch's conflict; it clicks neither abort, and makes neither the whitespace stops nor the
     untracked file in the way
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
-  first, as a switch of branches does. Proposed, waiting for the user:
-  [stash, rebase, restore](docs/adr/proposed/a-rebase-over-changes-offers-to-stash-them-first.md).
+  first, as a switch of branches does, nor before a reorder or a squash of commits. Decided,
+  not built: [ADR 0210](docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md). A
+  pull that rebases over changes fails as git words it.
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are, and the conflicts
   dialog words whichever side git names
   ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)): in a
@@ -251,6 +252,14 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only.
+- [ ] **The toolbar in a narrow window.** Its buttons after the tabs keep their widths and move
+  left over the pane of the files as the window gets narrower, where the Finder keeps its items
+  over the pane they act on and shows fewer or smaller ones: no item of the toolbar follows the
+  divider of the panes, and none says which gives way first.
+- [ ] **A row's menu of a list drawn as a menu.** A right click on a branch or a worktree in its
+  list closes the list and opens the row's menu where the pointer is, with the row gone from
+  the screen: a menu of AppKit shows no menu over itself. Decided, not built:
+  [ADR 0209](docs/adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md).
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. Nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
@@ -266,23 +275,24 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     one right, not paired
   - the filter's field, its popover and the button that clears it were not looked at on screen;
     `shells/macos/smoke.sh` drives them
-- [ ] **Not run by anyone.** The folder picker and the three items of the menu of a changed or a
-  committed file that open it (in the Finder, the editor and the default program), and so the
-  effects behind them, were never clicked: the UI script can't drive a panel another process
-  draws, and the effects reach outside the app. The items that copy, of those menus and of the
-  menus of a commit and a branch, are picked by the UI script, which reads what they copied from
-  the clipboard, and were not clicked with a real mouse. Nor were a branch's menu opened with a
-  real right click in the list of branches (the UI script asks for it as the click does), a drag
-  of commits in the history, which the UI script can't make, a drag and a right click in the
-  diff's gutter with a real mouse, the combo boxes of a worktree's branch and of a comparison
-  with a real mouse, showing a worktree in the Finder, and the popups and radio buttons of the
-  forms with a real mouse. Nor were the Repository menu's items that open the repository in the
-  editor, in Terminal and in the Finder, their shortcuts ⇧⌘A, ⌃` and ⇧⌘F, the settings' button
-  that opens git's global config and the error dialog's *Open in Terminal*: their effects reach
-  outside the app. The shortcuts the smoke test presses, ⌘1, ⌘2, ⌘3, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘E,
-  ⇧⌘U and ⌘⌫, are keys the UI script posts, made from their codes on a US keyboard, and were not
-  pressed on a real keyboard; ⌘⌫ of Remove… takes the key from a text field being typed in,
-  whose text stays. No tooltip was seen on hover: the smoke test reads a control's help as text.
+- [ ] **Not run by anyone.** What reaches outside the app was run by hand alone, which no test
+  repeats: the folder picker, a panel another process draws; the three items of the menu of a
+  changed or a committed file that open it (in the Finder, the editor and the default program);
+  the Repository menu's items that open the repository in the editor, in Terminal and in the
+  Finder, by the menu and by ⇧⌘A, ⌃` and ⇧⌘F; showing a worktree in the Finder; the
+  settings' button that opens git's global config; and the error dialog's *Open in Terminal*.
+  The items that copy are picked by the UI script, which reads what they copied from the
+  clipboard; with a real mouse, a file's path and relative path, a branch's name and a
+  commit's sha and tag were copied. A branch's menu was opened with a real right click in the
+  list of branches, and commits were dragged in the history, between rows and onto one, which
+  the UI script can't do, with no file changed; lines were picked by a drag in the diff's gutter, and its menu opened
+  by a right click. Not done with a real mouse: the combo boxes of a worktree's branch and of a comparison, and the popups and radio buttons
+  of the forms. Of the
+  shortcuts the smoke test presses as keys the UI script posts, made from their codes on a US
+  keyboard, ⌘1, ⌘2, ⌘3, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘U and ⌘⌫ were pressed on a real keyboard, and ⌘O;
+  ⇧⌘E was not. While a text is edited ⌘⌫ is the text's, which was tried by hand; the smoke test
+  holds it by the dialog that doesn't open, not by the text deleted. No tooltip was seen on
+  hover: the smoke test reads a control's help as text.
 - [ ] **Activity.** A clone cancelled from the overlay goes back to its dialog, which shows a red
   box with no words: the event carries the error `Cancelled` with an empty cause, and the dialog
   draws any error its event carries. Decided, not built:
@@ -324,6 +334,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   of its 149 actions a control or a key sends 133, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
+  - `branchList.open` and `worktreeList.open`: the View menu has an item for the list of
+    repositories and none for the list of branches or of worktrees, which only their buttons of
+    the toolbar open
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the
@@ -404,6 +417,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
   holds none. Proposed, waiting for the user:
   [a simulated run ends by itself](docs/adr/proposed/a-simulated-run-of-a-source-ends-by-itself-now-and-then.md).
+- [ ] **The simulator reads an `Internal` error from the event,** which a quiet error route
+  leaves out. Decided, not built:
+  [ADR 0211](docs/adr/0211-the-simulator-holds-an-internal-error-by-the-call-that-ended-with-it.md).
 - [ ] **A session through the host doesn't hold that a task ran once more.** The simulator
   checks it where it resolves a call itself (`endedMarked`,
   [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)),
@@ -413,6 +429,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **A shell's effects at `destroy`.** A shell is told nothing of an effect of its own still
   in flight when the core is destroyed, as it is told of each run on
   ([ADR 0206](docs/adr/0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md)).
+  Proposed, waiting for the user:
+  [a shell is told to stop an effect of its own](docs/adr/proposed/a-shell-is-told-to-stop-an-effect-of-its-own-where-an-executor-is-told-to-stop.md).
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function

@@ -1298,8 +1298,8 @@ key cmd+shift+o
 expect dialog.title Clone a Repository
 click dialog.cancel
 gone dialog.title
-# Remove… by its shortcut, from the list of files, and from the summary being typed: the menu bar
-# takes the key from the text field, whose text stays.
+# Remove… by its shortcut, from the list of files. While the summary is being typed the key is the
+# text field's, as the system has it, and opens no dialog.
 click file:docs/notes.txt
 key cmd+delete
 expect dialog.title Remove
@@ -1307,12 +1307,9 @@ click dialog.cancel
 gone dialog.title
 click commit.summary
 focused commit.summary
-type commit.summary Kept words
 key cmd+delete
-expect dialog.title Remove
-click dialog.cancel
+sleep 300
 gone dialog.title
-expect commit.summary Kept words
 # Branch › Update from main, from the menu bar and then by its shortcut.
 menubartitle menubar.branch.updateFromDefault Update from main
 menubar menubar.branch.updateFromDefault

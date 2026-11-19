@@ -161,9 +161,15 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
                 closeSheet()
                 let next = Dialogs.make(shown, core: core)
                 sheet = (shown.view, next)
+                // The sheet is drawn and laid out before it shows, so that it opens at its size: one
+                // that changes its size after it showed is seen changing, and moves the window it is
+                // on.
+                next.render(shown)
+                next.window.layoutIfNeeded()
                 window.beginSheet(next.window)
+            } else {
+                sheet?.sheet.render(shown)
             }
-            sheet?.sheet.render(shown)
         }
         busy.show(shown, over: sheet?.sheet.window.contentView ?? content)
     }
@@ -280,10 +286,19 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
 
     // ---- the menu bar ----
 
-    /// An item of the menu bar is enabled while the event offers its action.
+    /// An item of the menu bar is enabled while the event offers its action. One whose key the
+    /// system's text editing uses is not while a text is being edited: a disabled item lets its key
+    /// through, so ⌘⌫ deletes to the start of the line there, as the Finder's does while a name is
+    /// edited.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let entry = MainMenu.entry(of: item) else { return true }
+        if Shell.editsText(item), NSApp.keyWindow?.firstResponder is NSTextView { return false }
         return shown?.can(entry.action) == true
+    }
+
+    /// Whether the key of `item` is one the system's text editing uses: Delete with Command alone.
+    private static func editsText(_ item: NSMenuItem) -> Bool {
+        item.keyEquivalent == "\u{8}" && item.keyEquivalentModifierMask == .command
     }
 
     @objc func menuBarItem(_ item: NSMenuItem) {
