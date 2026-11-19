@@ -880,6 +880,21 @@ pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
     return must(a.print("Delete {s} {s}", .{ plural(tags.len, "Tag", "Tags"), listed(a, tags) }));
 }
 
+/// The item of a commit's menu that moves `count` commits by the keyboard: "Reorder Commit",
+/// "Reorder 3 Commits…"
+/// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+pub fn reorderCommits(a: Allocator, count: usize) []const u8 {
+    if (count == 1) return M.texts.reorder_commit;
+    return must(a.print("Reorder {d} Commits\u{2026}", .{count}));
+}
+
+/// What a move by the keyboard moves, as its hint says it: "Moving: Fix it" of one commit by its
+/// `summary`, "Moving 3 commits". It names no key.
+pub fn moving(a: Allocator, count: usize, summary: ?[]const u8) []const u8 {
+    if (count == 1) if (summary) |one| return must(a.print("Moving: {s}", .{one}));
+    return must(a.print("Moving {d} {s}", .{ count, plural(count, "commit", "commits") }));
+}
+
 /// When `author` wrote a commit, in their time zone: "2026-11-17 14:03", with the zone after it
 /// if `zone`: "2026-11-17 14:03 +0100".
 pub fn date(a: Allocator, author: t.Author, zone: bool) []const u8 {
@@ -1377,6 +1392,17 @@ test "the initials of an author are those of the first and the last word of the 
     try expectEqualStrings("G", initials(a, "grace").?);
     try expectEqualStrings("\u{00e9}B", initials(a, "\u{00e9}mile Borel").?);
     try std.testing.expectEqual(null, initials(a, "  "));
+}
+
+test "a move by the keyboard words its item by the commits it moves, and its hint names no key" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("Reorder Commit", reorderCommits(a, 1));
+    try std.testing.expectEqualStrings("Reorder 3 Commits\u{2026}", reorderCommits(a, 3));
+    try std.testing.expectEqualStrings("Moving: Fix it", moving(a, 1, "Fix it"));
+    try std.testing.expectEqualStrings("Moving 1 commit", moving(a, 1, null));
+    try std.testing.expectEqualStrings("Moving 2 commits", moving(a, 2, null));
 }
 
 test "the remote's button and menu name the remote where it is known" {

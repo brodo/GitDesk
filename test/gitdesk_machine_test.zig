@@ -92,7 +92,7 @@ test "the header declares every struct as Zig lays it out" {
         "gd_edit_CommitMessageForm_summary", "gd_form_CommitMessageForm",        "gd_shown_ChangesView",
         "gd_effect_Clipboard_Copy",          "gd_effect_subject",                "gd_items_diffLines",
         "gd_resolve_Clipboard_Copy",         "gd_resolve_Git_Compare",           "gd_effect_name",
-        "gd_notify_status",                  "gd_send_repository_remove_submit", "gd_send_reorder_drag",
+        "gd_notify_status",                  "gd_send_repository_remove_submit", "gd_send_reorder_drop",
         "gd_settings",
     }) |name| try std.testing.expect(@hasDecl(h, name));
     // One send per action, and the settings named by the ABI, not by their Zig type.

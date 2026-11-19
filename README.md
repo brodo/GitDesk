@@ -45,7 +45,7 @@ of a file, a commit and its undo, the history with the files and the diff of a c
 branches, merging, rebasing and their conflicts, the stash, and fetch, pull and push. Its
 core, a library with a C ABI that a shell links, is further along than the shell.
 
-- **The UI machine** of GitDesk is complete for the UI the catalog names: 57 views, 66 operations,
+- **The UI machine** of GitDesk is complete for the UI the catalog names: 56 views, 69 operations,
   64 effects, 15 forms, two background tasks (`AutoFetch` and `ReadChanges`) and three sources:
   `Fetch.Due`, an interval that starts `AutoFetch`; `Folder.Watch`, the executors' watcher of
   the working tree open, which starts `ReadChanges` for a change from outside; and
@@ -181,8 +181,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   its hints and amend mode, which it says it is in and can leave, and the menu of the options of
   the next commit by the commit button, whose button counts those on
   ([ADR 0171](docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)), the
-  history with its commits,
-  reordering commits as a mode that can be cancelled, cloning a repository, the details, files and
+  history with its commits, which a drag reorders and squashes and the keys move: the arrows
+  take the place of the commits a commit's menu moves, drawn as a drag's line under a hint with
+  its buttons, Return moves them there and Escape ends the move
+  ([ADR 0184](docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)),
+  cloning a repository, the details, files and
   diff of a commit and the menus of a commit, of its files and of its diff's gutter, the stashed
   changes, the worktrees with switching, adding and removing, a comparison of branches with a
   merge from it, the settings, a
@@ -207,7 +210,7 @@ core, a library with a C ABI that a shell links, is further along than the shell
 Not there yet:
 
 - **The shells.** A view the macOS shell doesn't draw is a sheet that can only be closed; some
-  actions have no control, and reordering commits shows no commits to drag. The Windows and the
+  actions have no control. The Windows and the
   Linux shell don't exist.
 
 [TODO.md](TODO.md) lists everything that is known and not done, with the open questions, and

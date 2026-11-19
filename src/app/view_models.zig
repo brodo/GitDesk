@@ -33,6 +33,7 @@ pub fn of(
             .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
         },
         .CommitContextMenu => .{
+            .reorder = texts.reorderCommits(a, app.reorderedWith(a, params.sha).len),
             .deleteTag = texts.deleteTags(a, tagsOf(app, params.sha)),
             .deleteTags = tagItems(a, tagsOf(app, params.sha)),
         },
@@ -357,6 +358,20 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
             diffArea(a, app, .commit, .noCommitSelected, running)
         else
             .noCommitSelected,
+        .moving = moving(a, app),
+    };
+}
+
+/// The commits moved by the keyboard, where they would go and the hint that says what is moved,
+/// while a move goes on
+/// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+fn moving(a: Allocator, app: *const App) ?t.Moving {
+    const moved = app.moved() orelse return null;
+    const one = if (moved.len == 1) app.commitOf(moved[0]) else null;
+    return .{
+        .shas = moved,
+        .place = .{ .sha = app.placeAfter() },
+        .hint = texts.moving(a, moved.len, if (one) |commit| commit.summary else null),
     };
 }
 

@@ -880,6 +880,16 @@ pub const History = struct {
     /// The commits a view can name by their sha, which the conditions of a commit's actions look
     /// the sha of their view up in.
     commits: KnownCommits = .{},
+    /// Commits are moved by the keyboard: `reorder.drop` and `reorder.cancel` are offered, and
+    /// neither a drag nor a commit's menu is
+    /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    moving: bool = false,
+    /// The place of the move can go one row towards the newest commit, or towards the oldest:
+    /// it stays among the loaded commits that can be written again.
+    placeUp: bool = false,
+    placeDown: bool = false,
+    /// The place of the move is just after one of the commits moved: a drop there moves nothing.
+    placeByMoved: bool = false,
 };
 
 /// The commits the history has loaded and those of the comparison shown, as the conditions read
@@ -1392,6 +1402,24 @@ pub const HistoryModel = struct {
     filesLabel: ?[]const u8 = null,
     /// The diff of the selected file of the selected commits, or why there is none.
     diff: DiffArea,
+    /// The commits moved by the keyboard and where they would go, while a move goes on; null
+    /// otherwise.
+    moving: ?Moving = null,
+};
+
+/// Commits moved by the keyboard in the history: the app core holds which and where, and a shell
+/// draws the place and the hint
+/// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+pub const Moving = struct {
+    /// The commits moved, newest first.
+    shas: []const []const u8,
+    /// Where they would go, as a drop into the list has it: just after the commit `sha`, their new
+    /// parent, so just over its row, or at the newest end, over the first row, without one. A
+    /// shell draws it as the line a drag shows.
+    place: MaybeSha,
+    /// What is moved, in words: "Moving: Fix it", "Moving 3 commits". The buttons drawn with it
+    /// are worded `move_here` (`reorder.drop`) and `cancel` (`reorder.cancel`).
+    hint: []const u8,
 };
 
 /// A file of the selected commits or of the stash.
@@ -1429,6 +1457,10 @@ pub const CommitDetails = struct {
 /// The view model of the menu of a commit. Its other items are texts of the machine.
 pub const CommitMenuModel = struct {
     notice: ?Notice = null,
+    /// The item that starts moving commits by the keyboard (`commit.reorder`): "Reorder Commit"
+    /// for the commit of the menu, "Reorder 3 Commits…" for the commits selected where it is one
+    /// of them and each can be written again.
+    reorder: []const u8 = "",
     /// The item that deletes the commit's tags: "Delete Tag v1.0", "Delete Tags v1 and v2"; null for
     /// a commit without one. It sends `tag.delete`.
     deleteTag: ?[]const u8 = null,
@@ -1490,11 +1522,6 @@ pub const StashModel = struct {
     files: ?[]const CommittedFile = null,
     /// The diff of the selected file of the stash, or why there is none.
     diff: DiffArea,
-};
-
-pub const ReorderDrag = struct {
-    shas: []const []const u8,
-    onto: []const u8,
 };
 
 /// A repository of the list: its path, which tells two of one name apart, and its name, its alias
@@ -2249,6 +2276,13 @@ pub const PushKind = enum {
 pub const PushRequest = struct {
     branch: []const u8,
     kind: PushKind,
+};
+
+/// The params of a reorder: the commits a drag moves. Commits moved by the keyboard are those the
+/// app core holds
+/// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+pub const ReorderParams = struct {
+    shas: ?[]const []const u8 = null,
 };
 
 pub const CommitsOnto = struct {

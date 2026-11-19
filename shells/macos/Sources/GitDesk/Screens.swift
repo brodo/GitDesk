@@ -1,5 +1,5 @@
 // The main views beside the changes view: the onboarding, the blank slate, the view of a
-// start that failed, reordering commits, and a placeholder for a view this shell doesn't draw.
+// start that failed, and a placeholder for a view this shell doesn't draw.
 
 import AppKit
 import CGitDesk
@@ -185,39 +185,6 @@ final class StartErrorScreen: Screen {
         cause.stringValue = shown.error?.cause ?? ""
         retry.isEnabled = shown.can(GD_ACTION_start_retry)
         quit.isEnabled = shown.can(GD_ACTION_app_quit)
-    }
-}
-
-/// `ReorderMode`: its notice, and the button that leaves the mode for the history. Its model holds
-/// no commits, so nothing here is dragged.
-final class ReorderScreen: Screen {
-    let view: NSView
-    private let notice = label()
-    private let back: ActionButton
-
-    init(core: Core) {
-        back = ActionButton(GD_TEXT_cancel_reordering, identifier: "reorder.cancel") {
-            core.send(gd_send_reorder_cancel)
-        }
-        back.stands = GD_ACTION_reorder_cancel
-        back.controlSize = .large
-        back.keyEquivalent = "\u{1b}"
-        notice.textColor = .systemRed
-        notice.alignment = .center
-        notice.preferredMaxLayoutWidth = 400
-        notice.setAccessibilityIdentifier("reorder.notice")
-        let title = intro(symbol: "arrow.up.arrow.down", title: GD_TEXT_reorder_commit, explanation: nil)
-        title.setAccessibilityIdentifier("reorder.title")
-        let stack = column([title, notice, back], spacing: 20)
-        stack.alignment = .centerX
-        view = centered(stack, width: 400)
-    }
-
-    func render(_ shown: Shown) {
-        let model = gd_shown_ReorderMode(shown.event.c)?.pointee
-        notice.stringValue = model.flatMap { optional($0.has_notice, $0.notice) }.map { text($0.text) } ?? ""
-        notice.isHidden = notice.stringValue.isEmpty
-        back.enable(shown)
     }
 }
 

@@ -40,8 +40,8 @@ comparison
   the list has the focus.
 - **A move ends with what would make it stale:** the commits listed change, another branch or
   repository is opened, or a comparison is shown. While it goes on, the history offers neither
-  `commit.drag` nor a commit's menu. It is not offered in a comparison, whose commits can't be
-  written again.
+  `commit.drag` nor a commit's menu. It is not offered in a comparison, whose list holds the
+  commits of a tab, not the history the place moves in.
 - **`ReorderMode`, `reorder.drag`, `Reorder.Route` and `ReorderDrag` go.**
 
 ## Considered options

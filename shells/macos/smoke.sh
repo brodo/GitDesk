@@ -24,8 +24,8 @@
 # remote, the URL of the remote, the ignored files and a local identity, read-only while the global
 # config is picked; then one that deletes one
 # of a commit's two tags from its menu, finds the Branch menu's Update from main, the new branch
-# the cherry-pick dialog offers, reordering commits and leaving it, and amend mode entered and
-# left; then one with a `git am` stopped at a patch that is not applied, which it skips, and at
+# the cherry-pick dialog offers, and amend mode entered and left; then one that moves a commit by
+# the keys in the history, a move ended by Escape first; then one with a `git am` stopped at a patch that is not applied, which it skips, and at
 # the next, which it skips too, one with a rebase stopped at an `edit` step, where the help of
 # continuing says why it is withheld, and one with a rebase that applies patches stopped at a
 # commit not applied, which it skips; then a
@@ -685,9 +685,7 @@ git remote remove origin
 
 # ---- a commit with two tags ----
 # Its menu deletes one of them; the Branch menu words the update from the default branch. The
-# cherry-pick dialog offers a new branch, reordering leads back to the history, and amend mode is
-# entered from the commit's menu and left.
-# HEAD is the merge of the comparison: a commit over it can be reordered.
+# cherry-pick dialog offers a new branch, and amend mode is entered from the commit's menu and left.
 git commit -q --allow-empty -m "Over the merge"
 git tag v0.1
 git tag v0.2
@@ -717,13 +715,6 @@ expect dialog.newBranch New Branch
 snapshot $tmp/14h-cherry-pick
 click dialog.cancel
 gone dialog.title
-rightclick commit:$head
-pick menu.reorder
-wait reorder.cancel
-expect reorder.cancel Cancel Reordering
-snapshot $tmp/14i-reorder.png
-click reorder.cancel
-wait history.count
 # Amending the last commit: the form says what it amends, and amend mode is left.
 rightclick commit:$head
 pick menu.amend
@@ -742,6 +733,40 @@ SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(git tag -l)" = "v0.1"
 git tag -d v0.1 > /dev/null
+
+# ---- commits moved by the keyboard ----
+# HEAD is a commit over one over the merge of the comparison: both can be written again. The
+# older one's menu starts a move in the history, its hint over the list, which Escape ends; started
+# again, the up arrow takes the place over the newer one, at the newest end, and Return moves it
+# there, as git's log says.
+git commit -q --allow-empty -m "Newest"
+over="$(git rev-parse HEAD~1)"
+cat > "$tmp/script" <<SCRIPT
+click tab.history
+wait history.count
+click commit:$over
+selected history.commits 1
+rightclick commit:$over
+item menu.reorder Reorder Commit
+pick menu.reorder
+expect reorder.hint Moving: Over the merge
+expect reorder.drop Move Here
+expect reorder.cancel Cancel
+wait reorder.place
+key escape
+gone reorder.hint
+rightclick commit:$over
+pick menu.reorder
+wait reorder.hint
+key up
+snapshot $tmp/14i-move.png
+key return
+gone commit:$over
+gone reorder.hint
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git log -2 --format=%s)" = "$(printf 'Over the merge\nNewest')"
 
 # ---- a patch that is not applied, and an edit stop ----
 # Three patches made from commits of a branch, the first two of which main's changes of the same

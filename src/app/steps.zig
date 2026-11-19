@@ -99,6 +99,8 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
             call.kept.candidates = candidates.items;
         },
         .@"Op.RemoveRepository" => removing(app, call),
+        // Commits moved by the keyboard are dropped: the move ends, whatever git does (ADR 0184).
+        .@"Op.ReorderCommits" => app.endMove(),
         else => {},
     }
 }
@@ -715,6 +717,9 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.ShowCompareTab",
         .@"Op.BeginAmend",
         .@"Op.StopAmend",
+        .@"Op.BeginReorder",
+        .@"Op.MoveReorderPlace",
+        .@"Op.StopReorder",
         .@"Op.ToggleDontShowAgain",
         => &.{},
     };
@@ -929,6 +934,13 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             app.identity.set(app.gpa, .{ .name = r.name, .email = r.email });
         },
         .@"Op.ToggleDontShowAgain" => app.dont_show_again = !app.dont_show_again,
+        // Commits moved by the keyboard (ADR 0184).
+        .@"Op.BeginReorder" => app.beginMove(call.params.sha),
+        .@"Op.MoveReorderPlace" => app.movePlace(switch (call.action) {
+            .@"reorder.up" => true,
+            .@"reorder.down" => false,
+        }),
+        .@"Op.StopReorder" => app.endMove(),
         else => {},
     }
 }
@@ -1023,6 +1035,8 @@ fn historyLoaded(app: *App, asked: t.HistoryPage, page: t.HistoryResult) void {
 fn compared(app: *App, branch: []const u8, result: t.Compared) void {
     const history = &app.history;
     if (!wanted(app, .@"Op.LoadCompare", .{ .branch = branch })) return;
+    // Commits are moved in the history, and a comparison shown ends a move (ADR 0184).
+    app.endMove();
     history.comparing = true;
     history.compare_branch.set(app.gpa, branch);
     history.ahead.set(app.gpa, result.ahead);

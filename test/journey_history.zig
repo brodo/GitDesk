@@ -789,13 +789,11 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     try expectEqualStrings("feature-x", pick.request.@"Op.CherryPick".branch); // where it was dropped
     try j.finishWith(.@"Op.CherryPick", j.status(.{}));
 
-    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
-    j.send(.@"commit.reorder", {});
-    try j.expectStack(&.{.ReorderMode});
-    j.send(.@"reorder.drag", .{ .shas = &.{"b2"}, .onto = "a1" });
-    const reorder = (try j.request(.@"Op.ReorderCommits")).request.@"Op.ReorderCommits";
-    try expectEqualStrings("b2", reorder.shas[0]);
-    try expectEqualStrings("a1", reorder.onto.?);
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
+    const reorder = try j.request(.@"Op.ReorderCommits");
+    try expectEqualStrings("b2", reorder.call.params.@"Op.ReorderCommits".shas.?[0]);
+    try expectEqualStrings("b2", reorder.request.@"Op.ReorderCommits".shas[0]);
+    try expectEqualStrings("a1", reorder.request.@"Op.ReorderCommits".onto.?);
     try j.finishWith(.@"Op.ReorderCommits", j.status(.{}));
     try j.expectStack(&.{.HistoryView});
 
@@ -817,17 +815,173 @@ test "commits dropped next to or onto themselves stay where they are" {
     try j.expectStack(&.{.HistoryView});
     try expect((try j.shown()).@"error" == null);
 
-    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
-    j.send(.@"commit.reorder", {});
-    j.send(.@"reorder.drag", .{ .shas = &.{"b2"}, .onto = "b2" });
-    try j.expectStack(&.{.ReorderMode}); // the user goes on dragging
-    try j.expectSteps(&.{});
-    try expectEqual(0, j.unresolved());
-
     // A commit dropped on another of those dragged is squashed with the others.
-    j.send(.@"reorder.cancel", {});
     j.send(.@"commit.drag", .{ .shas = &.{ "b2", "a1" }, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
     try expectEqualStrings("a1", (try j.request(.@"Op.SquashCommits")).request.@"Op.SquashCommits".onto);
+}
+
+/// Four commits none of which is a merge, newest first: each can be written again.
+const four: []const t.CommitInfo = &.{
+    .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
+    .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
+    .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
+    .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+};
+
+/// A session in the history of `four`.
+fn inFour() !*Journey {
+    const j = try Journey.start(.{});
+    errdefer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }) });
+    j.send(.@"view.history", {});
+    return j;
+}
+
+/// The commits moved by the keyboard and the commit their place is just after, as the history's
+/// model says them.
+fn expectMoving(j: *Journey, shas: []const []const u8, after: ?[]const u8) !void {
+    const moving = (try j.modelOf(.HistoryView)).moving orelse return error.TestExpectedMove;
+    try expectEqual(shas.len, moving.shas.len);
+    for (shas, moving.shas) |wanted, got| try expectEqualStrings(wanted, got);
+    if (after) |sha| try expectEqualStrings(sha, moving.place.sha.?) else try expectEqual(null, moving.place.sha);
+}
+
+test "a commit's menu moves it by the keyboard: the place goes up and down, and a drop moves it there" {
+    const j = try inFour();
+    defer j.destroy();
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    try expectEqualStrings("Reorder Commit", (try j.modelOf(.CommitContextMenu)).reorder);
+    j.send(.@"commit.reorder", {});
+    // The history is on top, and the place is where the commit is, just over its row
+    // (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    try j.expectStack(&.{.HistoryView});
+    try expectMoving(j, &.{"c3"}, "c3");
+    try expectEqualStrings("Moving: More work", (try j.modelOf(.HistoryView)).moving.?.hint);
+    try j.expectSteps(&.{});
+    // While it goes on, neither a drag nor a commit's menu is offered.
+    try expect(!try j.can(.@"commit.drag") and !try j.can(.@"commit.contextMenu"));
+    try expect(try j.can(.@"reorder.drop") and try j.can(.@"reorder.cancel"));
+    try expect(try j.can(.@"commit.select"));
+
+    // Up to the newest end, where it stops.
+    j.send(.@"reorder.up", {});
+    try expectMoving(j, &.{"c3"}, null);
+    try expect(!try j.can(.@"reorder.up") and try j.can(.@"reorder.down"));
+    // Down to just after the last commit that can be written again, where it stops.
+    j.send(.@"reorder.down", {});
+    j.send(.@"reorder.down", {});
+    try expectMoving(j, &.{"c3"}, "b2");
+    j.send(.@"reorder.down", {});
+    try expectMoving(j, &.{"c3"}, "a1");
+    try expect(!try j.can(.@"reorder.down") and try j.can(.@"reorder.up"));
+
+    // A drop is a drag's drop into the list there, and ends the move.
+    j.send(.@"reorder.drop", {});
+    const reorder = (try j.request(.@"Op.ReorderCommits")).request.@"Op.ReorderCommits";
+    try expectEqualStrings("c3", reorder.shas[0]);
+    try expectEqual(1, reorder.shas.len);
+    try expectEqualStrings("a1", reorder.onto.?);
+    try expectEqual(null, (try j.modelOf(.HistoryView)).moving);
+    const moved: []const t.CommitInfo = &.{ four[0], four[2], four[1], four[3] };
+    try j.finishWith(.@"Op.ReorderCommits", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = moved }));
+    try j.expectStack(&.{.HistoryView});
+    try expect(!j.state().history.moving and try j.can(.@"commit.drag"));
+}
+
+test "the commits selected are moved together by the keyboard, where the menu's is one of them" {
+    const j = try inFour();
+    defer j.destroy();
+    j.send(.@"commit.select", .{ .shas = &.{ "a1", "c3" } });
+    // The menu of a commit not selected moves that one.
+    j.send(.@"commit.contextMenu", .{ .sha = "d4" });
+    try expectEqualStrings("Reorder Commit", (try j.modelOf(.CommitContextMenu)).reorder);
+    j.send(.dismiss, {});
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    try expectEqualStrings("Reorder 2 Commits\u{2026}", (try j.modelOf(.CommitContextMenu)).reorder);
+    j.send(.@"commit.reorder", {});
+    // Newest first, the place just over the newest of them.
+    try expectMoving(j, &.{ "c3", "a1" }, "c3");
+    try expectEqualStrings("Moving 2 commits", (try j.modelOf(.HistoryView)).moving.?.hint);
+    j.send(.@"reorder.up", {});
+    j.send(.@"reorder.drop", {});
+    const reorder = (try j.request(.@"Op.ReorderCommits")).request.@"Op.ReorderCommits";
+    try expectEqual(2, reorder.shas.len);
+    try expectEqualStrings("c3", reorder.shas[0]);
+    try expectEqualStrings("a1", reorder.shas[1]);
+    try expectEqual(null, reorder.onto); // the newest end
+}
+
+test "commits moved by the keyboard and dropped next to themselves stay, and a move is cancelled" {
+    const j = try inFour();
+    defer j.destroy();
+    // The place starts where the commit is: a drop there moves nothing, and ends the move.
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.reorder", {});
+    j.send(.@"reorder.drop", {});
+    try j.expectSteps(&.{});
+    try expectEqual(0, j.unresolved());
+    try expectEqual(null, (try j.modelOf(.HistoryView)).moving);
+    try j.expectStack(&.{.HistoryView});
+
+    // HEAD at the newest end is where it is.
+    j.send(.@"commit.contextMenu", .{ .sha = "d4" });
+    j.send(.@"commit.reorder", {});
+    try expectMoving(j, &.{"d4"}, null);
+    try expect(j.state().history.placeByMoved);
+    j.send(.@"reorder.drop", {});
+    try j.expectSteps(&.{});
+    try expect(!j.state().history.moving);
+
+    // Cancelled, nothing moves.
+    j.send(.@"commit.contextMenu", .{ .sha = "b2" });
+    j.send(.@"commit.reorder", {});
+    j.send(.@"reorder.up", {});
+    j.send(.@"reorder.cancel", {});
+    try j.expectSteps(&.{});
+    try expectEqual(null, (try j.modelOf(.HistoryView)).moving);
+    try expect(!try j.can(.@"reorder.drop") and !try j.can(.@"reorder.cancel") and !try j.can(.@"reorder.up"));
+}
+
+test "a move by the keyboard ends once the commits listed change, another branch is current or a comparison is shown" {
+    const j = try inFour();
+    defer j.destroy();
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.reorder", {});
+    // The same commits: the move goes on.
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }) });
+    try expectMoving(j, &.{"c3"}, "c3");
+    // A commit more: it ends.
+    const more: []const t.CommitInfo = &.{
+        .{ .sha = "e5", .summary = "New", .pushed = false, .tags = &.{} },
+        four[0],
+        four[1],
+        four[2],
+        four[3],
+    };
+    j.notify(.{ .status = j.status(.{ .ahead = 3, .totalCommits = 5, .commits = more }) });
+    try expectEqual(null, (try j.modelOf(.HistoryView)).moving);
+
+    // Another branch with the same commits.
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.reorder", {});
+    try expect(j.state().history.moving);
+    j.notify(.{ .status = j.status(.{ .branch = "topic", .ahead = 3, .totalCommits = 5, .commits = more }) });
+    try expect(!j.state().history.moving);
+
+    // A comparison shown; while it is, a commit's menu moves none.
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.reorder", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = listOf(j, &.{"e5"}), .behind = &.{} };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{
+        .branch = "topic",
+        .ahead = 3,
+        .totalCommits = 5,
+        .commits = more,
+    }));
+    try expect(!j.state().history.moving);
+    j.send(.@"commit.contextMenu", .{ .sha = "e5" });
+    try expect(!try j.can(.@"commit.reorder"));
 }
 
 test "a reorder or a squash that would write a merge again is not offered, or fails before git is asked" {
@@ -854,7 +1008,13 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
     j.send(.dismiss, {});
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     try expect(try j.can(.@"commit.reorder"));
-    j.send(.dismiss, {});
+    // Moved by the keyboard, its place stops at the last commit that can be written again: the
+    // place is over its own row, and doesn't go below it
+    // (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    j.send(.@"commit.reorder", {});
+    try expectMoving(j, &.{"c3"}, "c3");
+    try expect(!try j.can(.@"reorder.down") and try j.can(.@"reorder.up"));
+    j.send(.@"reorder.cancel", {});
 
     // Squashed into the merge, the merge would be written again.
     j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commit = .{ .sha = "m2" } } });

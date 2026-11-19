@@ -420,6 +420,25 @@ How an executor works:
   app core sends neither across a merge it has loaded, nor with commits dropped next to or onto
   themselves, which is no action
   ([ADR 0108](adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
+- **Moving commits by the keyboard.** "Reorder Commit" of a commit's menu, `commit.reorder`,
+  starts a move in the history (`Op.BeginReorder`), and opens no view: of the commit of the menu,
+  or of the commits selected where it is one of them and each can be written again, as a drag
+  takes them; the item counts them ("Reorder 3 Commits…"). The app core holds which commits are
+  moved and the place they would go, the row of the loaded commits it is just over, and the
+  history's model says both, `HistoryModel.moving`, with the place as a drop into the list has it
+  and the hint's words ("Moving: Fix it"), which name no key. The place starts just over the
+  newest commit moved, and `reorder.up` and `reorder.down` (`Op.MoveReorderPlace`) take it one
+  row towards the newest commit or the oldest, among the loaded commits that can be written
+  again: at an end, the state's `history.placeUp` or `history.placeDown` is false and the action
+  is not offered. `reorder.drop` leads where a drag's drop into the list leads (`Drop.Route`):
+  where the place is next to a commit moved (`history.placeByMoved`), nothing moves
+  (`Op.StopReorder`), else `Op.ReorderCommits`, whose request the app core makes from the move;
+  `reorder.cancel` ends it. A move ends with what would make it stale: commits loaded that are
+  not those it started with or more after them, another branch or working tree open, a
+  comparison shown, or a reorder that starts. While one goes on (`history.moving`), the history
+  offers neither `commit.drag` nor a commit's menu, and `commit.reorder` is not offered in a
+  comparison, whose list is not the history the place moves in
+  ([ADR 0184](adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)).
 - **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
   branch of that name if only a remote has it, and refuses one another worktree has checked out.
   Removing one deletes its folder with any changes in it; the main worktree and the one that is
@@ -849,8 +868,9 @@ messages. GitDesk's part of it:
   text of the filter of the changed files is none, one no path holds, or the start of the name
   of a change, as it is and in capitals, and an option of it any of the five (ADR 0153).
 - **Invariants about the live state**, in `test/gitdesk_invariants.zig`, which the `check` hook
-  of the `World` calls: conflicted files exist only while the status names an operation, and
-  lines are picked only in the diff of a change while none does.
+  of the `World` calls: conflicted files exist only while the status names an operation, lines
+  are picked only in the diff of a change while none does, and commits are moved by the keyboard
+  only while no comparison is shown, with a place only while they are.
 - **Invariants needing the world**, in the `check` hook itself: the status shown belongs
   to the working tree open in the current repository, which is one on disk. A file included in part is a change whose
   lines can be picked, not left out, with some lines picked and some not. A changed file shows
@@ -1101,7 +1121,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   Repository and Branch of the menu bar are the app's, and so are their names and items
   (`GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_merge_into_current_branch_ellipsis`,
   `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, the
-  buttons that leave amend mode and reordering, and the items of a commit's menu
+  button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
+  ("Move Here", "Cancel"), and the items of a commit's menu
   ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)), the help of the mark of a merge commit,
   and that of the button that ends a comparison. A case of an enum or a union has its text
   (`DiffArea.text`, `Layout.text`, `SettingsSection.text`, the title of a section of the
@@ -1136,8 +1157,9 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   repository was last fetched ("Last fetched 5 minutes ago", §7.5), who wrote a commit and how
   long ago, and the initials of the author
   ([ADR 0105](adr/0105-a-commits-author-has-a-name-an-email-and-initials.md)), the count of the
-  commits, of the changes and of a commit's files, the item of a commit's menu that deletes its
-  tags
+  commits, of the changes and of a commit's files, the item of a commit's menu that moves commits,
+  which counts them, and the hint of a move (ADR 0184), the item of a commit's menu that deletes
+  its tags
   ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md))
   and, for a commit with several, the item that deletes each one, and *Update from {default}*
   of the Branch menu, which the main views' models carry

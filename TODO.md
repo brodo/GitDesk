@@ -72,10 +72,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
   rounds of 80 messages, and together reach every point but those no round can reach:
   `unreached` in `test/simulation_test.zig` is empty. Some are reached by few of the four
-  (`zig build test -Dthin=4` lists them): the stale step of `State.Forget` by one seed; the
-  four points of `Git.Apply` and the end of `Op.AmendCommit` by two; and the result of
-  `Git.Tag`, the end of `Op.CreateTag` and `repository.alias.remove` in `ReorderMode` by
-  three. Which of them a seed reaches
+  (`zig build test -Dthin=4` lists them): the stale step of `State.Forget` by two seeds; and the
+  four points of `Git.Apply`, the end of `Op.AmendCommit`, `Git.TooOld` at start and
+  `Form.Invalid` of `Op.Commit` by three. Which of them a seed reaches
   changes with any change to the app core, the machine, the simulator or the fake git; a point
   every seed misses fails the test, to be looked into and added to `unreached` with what a round
   needs to reach it.
@@ -251,7 +250,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 ## macOS shell (`shells/macos`)
 
 - [ ] **Views.** It draws `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
-  `ChangesView`, `HistoryView`, `StashView`, `ReorderMode`, every dialog with a `ConfirmModel`, a
+  `ChangesView`, `HistoryView`, `StashView`, every dialog with a `ConfirmModel`, a
   `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
   `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit
   and a branch, `RemoteActionMenu`, `BranchListFoldout` and `RepositoryListFoldout` as menus,
@@ -293,11 +292,15 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   Decided, not built:
   [ADR 0190](docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md)
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
-  `rewritable` rows only. `ReorderMode` shows its notice and a button back to the history, and
-  no commits: its model has none, so nothing sends `reorder.drag`, and its toolbar is empty;
-  nothing drops on
+  `rewritable` rows only. Nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
-  row has no target (`DropTarget.commitList` names the commit that becomes the parent).
+  row has no target (`DropTarget.commitList` names the commit that becomes the parent). Commits
+  moved by the keyboard
+  ([ADR 0184](docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md))
+  were moved with keys the UI script posts, not on a real keyboard; their place is a line of
+  the shell's own over the rows, which is not the one NSTableView draws for a drag, and a drop
+  by the keyboard reaches no place a drag reaches below the last commit that can be written
+  again, just after the first one that can't.
 - [ ] **The changes view.**
   - the split layout shows the rows of the core one to one, a removed line left and an added
     one right, not paired
@@ -355,8 +358,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 
-- [ ] **What a person can't reach in the shell.** Of the machine's 57 views it draws 54, and
-  of its 147 actions a control sends 130, `about.checkForUpdates` among them, whose button shows
+- [ ] **What a person can't reach in the shell.** Of the machine's 56 views it draws 53, and
+  of its 149 actions a control or a key sends 133, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
@@ -370,9 +373,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     place to report an issue to. A proposal for where pages would be is in
     [docs/adr/proposed](docs/adr/proposed/the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md);
     the shortcuts could be a view the core fills from the machine's actions
-  - `reorder.drag`: the model of `ReorderMode` is a `ViewModel` and holds no commits to drag;
-    decided, not built:
-    [ADR 0184](docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)
 - [ ] **What the macOS shell can't do, so the core doesn't offer it.** The shell names no case
   of `can`
   ([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).

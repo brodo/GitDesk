@@ -486,8 +486,20 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
   - Notes: Multi-select with ⇧/⌘†. Supports drag and drop for reorder, squash and cherry-pick†.
     While a comparison is shown it lists the commits of its tab, which are selected and show
     their details as those of the history do
-    ([ADR 0116](../adr/0116-a-comparison-lists-its-commits-as-the-history-does.md))
-  - Actions: `commit.select`, `commit.contextMenu`, `commit.drag`
+    ([ADR 0116](../adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
+    While commits are moved by the keyboard, `HistoryModel.moving` holds them, newest first, and
+    the place they would go, as a drop into the list has it: just after a commit, over its row,
+    or at the newest end; a shell draws it as the line a drag shows. The place starts just over
+    the newest commit moved and stays among the loaded commits that can be written again;
+    `reorder.up` and `reorder.down` take it a row, and are not offered at an end. A shell binds
+    keys to them, and to `reorder.drop` and `reorder.cancel`, while the list has the focus: the
+    macOS shell the arrows, Return and Escape. Meanwhile neither `commit.drag` nor
+    `commit.contextMenu` is offered. A drop next to a commit moved moves nothing; a move ends
+    once the commits loaded change, another branch or working tree opens, or a comparison is
+    shown
+    ([ADR 0184](../adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md))
+  - Actions: `commit.select`, `commit.contextMenu`, `commit.drag`, `reorder.up`, `reorder.down`,
+    `reorder.drop`, `reorder.cancel`
 - `CommitRow`
   - Kind: row
   - Notes: Summary, `AuthorAvatar`, author name · relative time, `TagBadge` (e.g. `v0.1`),
@@ -517,7 +529,7 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
 | Amend Commit…             | `commit.amend`        | HEAD commit only           |
 | Reset to Commit…          | `commit.reset`        | the commit is not pushed   |
 | Checkout Commit           | `commit.checkout`     | not HEAD                   |
-| Reorder Commit            | `commit.reorder`      | no merge from it to HEAD   |
+| Reorder Commit, Reorder {n} Commits… | `commit.reorder` | no merge from it to HEAD, and no comparison shown |
 | Revert Changes in Commit  | `commit.revert`       | –                          |
 | Create Branch from Commit | `commit.createBranch` | –                          |
 | Create Tag…               | `commit.createTag`    | –                          |
@@ -531,7 +543,11 @@ The items are texts of the machine (`GD_TEXT_amend_commit_ellipsis`, …) but th
 tags, which name them: `CommitMenuModel.deleteTag`, "Delete Tags v1 and v2", which deletes them
 all, and for a commit with several, `deleteTags`, an item per tag ("Delete Tag v1") whose
 `tag.deleteOne` carries it
-([ADR 0123](../adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)).
+([ADR 0123](../adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)); and the one
+that moves commits, `CommitMenuModel.reorder`, which counts them: the commit of the menu, or the
+commits selected where it is one of them and each can be written again. It starts a move in the
+history and opens no view
+([ADR 0184](../adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)).
 
 ### 6.2 `CommitDetailsView` (main pane, History tab)
 
@@ -920,10 +936,12 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   - Text: "✓ Successfully merged **main** into **feature-x**", plus a close ✕. Variants for rebase,
     squash, cherry-pick, revert, reorder
   - Actions: `banner.dismiss`
-- `ReorderModeBanner`†
-  - Text: Drag hint while reordering
-  - Actions: `reorder.drag` (a commit dropped at its new place; dropped next to itself, nothing
-    happens), `reorder.cancel`
+- `MoveHint`
+  - Text: Over the commits of the history while commits are moved by the keyboard: what is
+    moved, `HistoryModel.moving.hint`, "Moving: Fix it" or "Moving 3 commits", which names no
+    key, with the buttons *Move Here* (`GD_TEXT_move_here`) and *Cancel* (`GD_TEXT_cancel`)
+    ([ADR 0184](../adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md))
+  - Actions: `reorder.drop`, `reorder.cancel`
 - `AmendModeNotice`
   - Text: See section 5.1
   - Actions: `amend.stop`
@@ -964,8 +982,7 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_squash_and_merge_into_current_branch_ellipsis` and
 `GD_TEXT_rebase_current_branch_ellipsis`, and so are File › New Repository…,
 `GD_TEXT_new_repository_ellipsis`, and View › Show Repository List ⌘T,
-`GD_TEXT_show_repository_list`, which is there while the event offers `repositoryList.open`, also
-where no toolbar is, as while commits are reordered
+`GD_TEXT_show_repository_list`, which is there while the event offers `repositoryList.open`
 ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
 Repository › Edit Alias…, `GD_TEXT_edit_alias_ellipsis`, offered while a repository is open,
 opens the alias dialog for it, its field starting with the alias the repository has, empty where
@@ -985,7 +1002,7 @@ The format itself (views, the view stack, actions, routes, operations, condition
 specified in [ui-machine-format.md](../../uim/docs/ui-machine-format.md). GitDesk's machine follows these
 conventions on top of it:
 
-* **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `ReorderMode`, `NoRepositoriesView`,
+* **View kinds.** `ChangesView`, `HistoryView`, `StashView`, `NoRepositoriesView`,
   `StartErrorView` and the onboarding `WelcomeConfigureGit` are `main` views. Toolbar drop-downs are `foldout`s. Context and
   drop-down menus are `menu`s. The changes filter and diff settings are `popover`s. Everything
   modal is a `dialog`.

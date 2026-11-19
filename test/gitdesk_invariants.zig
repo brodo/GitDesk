@@ -22,8 +22,15 @@ pub fn check(state: gitdesk.types.State, view: g.View, problems: *uim.sim.Proble
     );
     if (repo.branchPublished and !repo.hasRemote)
         try problems.add("PublishedBranchNeedsRemote: a branch can only be published to a remote that exists", .{});
+    const history = state.history;
+    if (history.moving and history.comparing) try problems.add(
+        "MoveNotInComparison: commits are moved by the keyboard in the history, and a comparison ends a move",
+        .{},
+    );
+    if ((history.placeUp or history.placeDown or history.placeByMoved) and !history.moving)
+        try problems.add("PlaceNeedsMove: the place of a move is only while commits are moved", .{});
     const of_repository = switch (view) {
-        .ChangesView, .HistoryView, .StashView, .ReorderMode => true,
+        .ChangesView, .HistoryView, .StashView => true,
         else => false,
     };
     if (of_repository and !state.app.hasRepositories) try problems.add(

@@ -21,7 +21,8 @@
 //   closemenu            closes the open menu without a choice, until the view under it shows
 //   closepopover         closes the open popover, as a click outside it does, until the view under
 //                        it shows
-//   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n
+//   key <keys>           presses a key with modifiers, such as cmd+2 or cmd+shift+n, or escape,
+//                        return, up or down
 //   send <action>        sends an action of the view shown, without a payload, by its name
 //   type <id> <text>     the text into a text field; into a text view, with \n for a line break
 //   choose <id> <text>   picks the item with this text from the list of a combo box or a popup
@@ -160,12 +161,19 @@ final class UIScript {
             default: fail("unknown modifier \(part)")
             }
         }
-        let characters = key == "escape" ? "\u{1b}" : key == "return" ? "\r" : key
+        // The named keys, by their characters and their codes on the keyboard.
+        let named: [String: (String, UInt16)] = [
+            "escape": ("\u{1b}", 53), "return": ("\r", 36),
+            "up": (String(UnicodeScalar(UInt16(NSUpArrowFunctionKey))!), 126),
+            "down": (String(UnicodeScalar(UInt16(NSDownArrowFunctionKey))!), 125),
+        ]
+        let (characters, code) = named[key] ?? (key, 0)
+        if code == 126 || code == 125 { flags.formUnion([.numericPad, .function]) }
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible),
               let down = NSEvent.keyEvent(
                   with: .keyDown, location: .zero, modifierFlags: flags,
                   timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                  characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0)
+                  characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
         else { fail("no key event") }
         NSApp.postEvent(down, atStart: false)
     }

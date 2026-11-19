@@ -114,7 +114,17 @@ pub const machine: uim.Machine = .{
         .{ .name = .droppedOnCommitList, .reads = &.{.payload} },
         .{ .name = .droppedOnCommit, .reads = &.{.payload} },
         .{ .name = .droppedOnItself, .reads = &.{.payload} },
-        .{ .name = .commitRewritable, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
+        .{ .name = .commitReorderable, .reads = &.{
+            .param(.sha),
+            .state(.@"history.commits"),
+            .state(.@"history.comparing"),
+        } },
+        // Commits moved by the keyboard (ADR 0184).
+        .{ .name = .moving, .reads = &.{.state(.@"history.moving")} },
+        .{ .name = .notMoving, .reads = &.{.state(.@"history.moving")} },
+        .{ .name = .placeCanGoUp, .reads = &.{.state(.@"history.placeUp")} },
+        .{ .name = .placeCanGoDown, .reads = &.{.state(.@"history.placeDown")} },
+        .{ .name = .placeByMoved, .reads = &.{.state(.@"history.placeByMoved")} },
         .{ .name = .remoteAhead, .reads = &.{.state(.@"repo.remoteStatus")} },
         .{ .name = .noChanges, .reads = &.{.state(.@"repo.hasChanges")} },
         .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
@@ -379,7 +389,13 @@ pub const machine: uim.Machine = .{
                     .when = .diffCanExpand,
                     .payload = t.ExpandDiff,
                 },
-                .{ .name = .@"commit.contextMenu", .do = .to(.CommitContextMenu), .payload = t.Commit },
+                // Neither a commit's menu nor a drag while commits are moved by the keyboard (ADR 0184).
+                .{
+                    .name = .@"commit.contextMenu",
+                    .do = .to(.CommitContextMenu),
+                    .when = .notMoving,
+                    .payload = t.Commit,
+                },
                 .{ .name = .@"commitFile.contextMenu", .do = .to(.CommittedFileContextMenu), .payload = t.Path },
                 // The menu of the gutter of a commit's diff, which names the commit (ADR 0166).
                 .{
@@ -390,9 +406,16 @@ pub const machine: uim.Machine = .{
                 },
                 .{ .name = .@"diff.text.contextMenu", .do = .to(.DiffTextContextMenu), .when = .diffShown },
                 .{ .name = .@"diffSettings.open", .do = .to(.DiffSettingsPopover), .when = .diffShown },
-                .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .payload = t.CommitDrag },
+                .{ .name = .@"commit.drag", .do = .to(.@"Drag.Route"), .when = .notMoving, .payload = t.CommitDrag },
                 // The list scrolled near the end of the loaded commits.
                 .{ .name = .@"history.loadMore", .do = .to(.@"Op.LoadHistory"), .when = .historyHasMore },
+                // Commits moved by the keyboard: the place goes one row towards the newest commit or
+                // the oldest, the commits are dropped there as a drag drops them, or the move ends
+                // (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+                .{ .name = .@"reorder.up", .do = .to(.@"Op.MoveReorderPlace"), .when = .placeCanGoUp },
+                .{ .name = .@"reorder.down", .do = .to(.@"Op.MoveReorderPlace"), .when = .placeCanGoDown },
+                .{ .name = .@"reorder.drop", .do = .to(.@"Drop.Route"), .when = .moving },
+                .{ .name = .@"reorder.cancel", .do = .to(.@"Op.StopReorder"), .when = .moving },
             },
         },
         // StashView: stashed changes of the current branch.
@@ -407,17 +430,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"stashFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
                 .{ .name = .@"stash.restore", .do = .to(.@"Op.RestoreStash") },
                 .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
-            },
-        },
-        // † Reorder mode entered from 'Reorder Commit': drag a commit to its new position.
-        .{
-            .name = .ReorderMode,
-            .kind = .main,
-            .global = true,
-            .view_model = t.ViewModel,
-            .actions = &.{
-                .{ .name = .@"reorder.drag", .do = .to(.@"Reorder.Route"), .payload = t.ReorderDrag },
-                .{ .name = .@"reorder.cancel", .do = .to(.HistoryView) },
             },
         },
         // Repository picker under RepositoryButton.
@@ -604,8 +616,9 @@ pub const machine: uim.Machine = .{
                     .do = .to(.@"Prompt.CheckoutCommit"),
                     .when = .commitIsNotHead,
                 },
-                // A merge from the commit up to HEAD is not written again (ADR 0108).
-                .{ .name = .@"commit.reorder", .do = .to(.ReorderMode), .when = .commitRewritable },
+                // A merge from the commit up to HEAD is not written again (ADR 0108). It starts a move
+                // of commits by the keyboard in the history (ADR 0184).
+                .{ .name = .@"commit.reorder", .do = .to(.@"Op.BeginReorder"), .when = .commitReorderable },
                 .{ .name = .@"commit.revert", .do = .to(.@"Op.RevertCommit") },
                 .{ .name = .@"commit.createBranch", .do = .to(.CreateBranchDialog), .payload = t.StartPoint },
                 .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog) },
@@ -1115,9 +1128,10 @@ pub const machine: uim.Machine = .{
             .{ .when = .droppedOnCommitList, .do = .to(.@"Op.ReorderCommits") },
             .{ .when = .droppedOnCommit, .do = .to(.@"Op.SquashCommits") },
         }, .otherwise = .to(.@"Op.CherryPick") },
-        // A drag in ReorderMode: commits dropped next to one of themselves stay where they are.
-        .{ .name = .@"Reorder.Route", .cases = &.{
-            .{ .when = .droppedOnItself, .do = .stay },
+        // Commits moved by the keyboard, dropped where a drag drops them: dropped next to one of
+        // themselves, nothing moves and the move ends (ADR 0184).
+        .{ .name = .@"Drop.Route", .cases = &.{
+            .{ .when = .placeByMoved, .do = .to(.@"Op.StopReorder") },
         }, .otherwise = .to(.@"Op.ReorderCommits") },
         // RemoteActionButton: what the toolbar's primary remote button does right now.
         .{ .name = .@"RemoteAction.Route", .cases = &.{
@@ -1809,13 +1823,21 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Interactive rebase to move commits.
+        // Start moving commits by the keyboard in the history: the commit of the menu, or the
+        // commits selected with it (ADR 0184).
+        .{ .name = .@"Op.BeginReorder", .then = .to(.HistoryView), .mode = .concurrent, .params = t.Commit },
+        // The place of the commits moved goes one row up or down.
+        .{ .name = .@"Op.MoveReorderPlace", .then = .stay, .mode = .concurrent },
+        // The move ends, and nothing moves.
+        .{ .name = .@"Op.StopReorder", .then = .stay, .mode = .concurrent },
+        // Interactive rebase to move commits: those a drag dropped into the list, or those moved by
+        // the keyboard, which the app core holds.
         .{
             .name = .@"Op.ReorderCommits",
             .effects = &.{ .@"Git.Reorder", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
-            .params = t.CommitsOnto,
+            .params = t.ReorderParams,
             .request = t.CommitsOnto,
             .keeps = Kept,
             .subject = true,
@@ -2252,14 +2274,36 @@ pub const conditions = struct {
                 } else true,
                 .branch => false,
             },
-            .ReorderDrag => |p| contains(p.shas, p.onto),
             else => false,
         };
     }
 
-    /// A reorder can write the commit `sha` again: it is no merge and none comes after it up to HEAD.
-    pub fn commitRewritable(sha: []const u8, commits: t.KnownCommits) bool {
-        return commits.canRewrite(sha);
+    /// A reorder can write the commit `sha` again: it is no merge and none comes after it up to
+    /// HEAD. Commits are moved by the keyboard in the history, and not in a comparison, whose list
+    /// is not the history the place moves in
+    /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    pub fn commitReorderable(sha: []const u8, commits: t.KnownCommits, isComparing: bool) bool {
+        return !isComparing and commits.canRewrite(sha);
+    }
+
+    pub fn moving(value: bool) bool {
+        return value;
+    }
+
+    pub fn notMoving(value: bool) bool {
+        return !value;
+    }
+
+    pub fn placeCanGoUp(value: bool) bool {
+        return value;
+    }
+
+    pub fn placeCanGoDown(value: bool) bool {
+        return value;
+    }
+
+    pub fn placeByMoved(value: bool) bool {
+        return value;
     }
 
     pub fn remoteAhead(remoteStatus: t.RemoteStatus) bool {

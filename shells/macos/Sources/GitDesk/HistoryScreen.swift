@@ -3,8 +3,11 @@
 // of the selected commits and the diff of the file picked. Over the commits the field that
 // compares the branch with another: while a comparison is shown, its tabs, the commits of the
 // tab shown, and under them a bar of glass with the button that merges the compared branch.
+// While commits are moved by the keyboard, the hint over the commits with its buttons, and the
+// place they would go as the line a drop shows; the arrows, Return and Escape are the move's while
+// the list has the focus.
 // Everything shown is of the last event, which the screen keeps and reads as the C structs it
-// holds; a click or a drag of commits sends an action and changes nothing here.
+// holds; a click, a key or a drag of commits sends an action and changes nothing here.
 
 import AppKit
 import CGitDesk
@@ -21,6 +24,18 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     /// The count of the commits of the history, which the tabs of a comparison take the place of.
     private lazy var countHeader = paneHeader([count])
     private let comparison: CompareBar
+    /// What commits moved by the keyboard are, with the buttons that drop them and end the move,
+    /// which shows while a move goes on.
+    private let moveHint = headerLabel("reorder.hint")
+    private let moveDrop: ActionButton
+    private let moveCancel: ActionButton
+    private lazy var moveBar = paneHeader([symbol("arrow.up.arrow.down"), moveHint, moveCancel, moveDrop])
+    /// Where the commits moved would go, over the rows of the list.
+    private let placeLine = PlaceLine()
+    /// Commits are moved by the keyboard: the event says where they would go.
+    private var moving = false
+    /// The row the place was drawn over last.
+    private var placeRow: Int?
     private let notice = errorLabel(identifier: "history.notice")
     /// The notice, inset, which shows while the model has one.
     private var noticeBox: NSView?
@@ -59,6 +74,18 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         bottom = SplitView("history.files", [filesColumn, diff.view], minimums: [180, 320], positions: [260])
         comparison = CompareBar(core: core)
+        moveDrop = ActionButton(GD_TEXT_move_here, identifier: "reorder.drop") { core.send(gd_send_reorder_drop) }
+        moveDrop.stands = GD_ACTION_reorder_drop
+        moveDrop.tintProminence = .primary
+        moveCancel = ActionButton(GD_TEXT_cancel, identifier: "reorder.cancel") { core.send(gd_send_reorder_cancel) }
+        moveCancel.stands = GD_ACTION_reorder_cancel
+        for button in [moveCancel, moveDrop] {
+            button.controlSize = .small
+            button.setContentHuggingPriority(.required, for: .horizontal)
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        moveHint.textColor = .labelColor
+        moveHint.setContentHuggingPriority(.init(1), for: .horizontal)
         view = NSView()
         super.init()
         files.contextMenu = { [weak self] path in
@@ -80,6 +107,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         table.delegate = self
         table.setAccessibilityIdentifier("history.commits")
         table.asked = { [weak self] row in self?.openMenu(row) }
+        table.keys = { [weak self] event in self?.moveKey(event) ?? false }
+        placeLine.isHidden = true
+        placeLine.autoresizingMask = [.width]
+        table.addSubview(placeLine)
         table.registerForDraggedTypes([HistoryScreen.commitType])
         table.setDraggingSourceOperationMask(.move, forLocal: true)
         scroll.documentView = table
@@ -93,9 +124,11 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
         // The left: the field that compares, the count of the commits or the tabs of a comparison,
-        // over the commits, which run under the bar of the merge while a comparison is shown.
+        // the hint of a move, over the commits, which run under the bar of the merge while a
+        // comparison is shown.
         let left = NSView()
-        let stack = column([comparison.field, countHeader, comparison.tabs, scroll], spacing: 0)
+        let stack = column([comparison.field, countHeader, comparison.tabs, moveBar, scroll], spacing: 0)
+        moveBar.isHidden = true
         for part in stack.arrangedSubviews {
             part.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
@@ -178,6 +211,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         table.reloadData()
         applying = false
         syncSelection()
+        showMove(optional(model.has_moving, model.moving), of: shown)
 
         details.render(optional(model.has_commit, model.commit))
         detailsLine.isHidden = model.has_commit == 0
@@ -289,10 +323,83 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         return true
     }
 
+    // ---- commits moved by the keyboard: the core holds which and where, and this draws them ----
+
+    /// Shows the hint and the place of commits moved by the keyboard, or neither while none are.
+    /// A move that starts gives the list the focus, which takes its keys.
+    private func showMove(_ move: gd_Moving?, of shown: Shown) {
+        let started = move != nil && !moving
+        moving = move != nil
+        moveBar.isHidden = move == nil
+        placeLine.isHidden = move == nil
+        guard let move else { return }
+        moveHint.stringValue = text(move.hint)
+        moveDrop.enable(shown)
+        moveCancel.enable(shown)
+        // Just over the row of the commit the place is after; over the first at the newest end.
+        let after = optional(move.place.has_sha, move.place.sha)
+        let row = after.flatMap { sha in (0 ..< loaded).first { commit($0).map { text($0.sha) } == sha } } ?? 0
+        let top = loaded == 0 ? 0 : table.rect(ofRow: row).minY
+        placeLine.frame = NSRect(x: 0, y: max(top - 4, 0), width: table.bounds.width, height: 8)
+        table.addSubview(placeLine, positioned: .above, relativeTo: nil)
+        // The row the place went to shows; another event leaves the list where it is scrolled.
+        if loaded != 0, started || row != placeRow { table.scrollRowToVisible(row) }
+        placeRow = row
+        if started { view.window?.makeFirstResponder(table) }
+    }
+
+    /// While commits are moved, the arrows send the place up or down, Return drops them there and
+    /// Escape ends the move; each is the move's whether the event offers its action or not. Any
+    /// other key, and every key while none are moved, is the list's.
+    private func moveKey(_ event: NSEvent) -> Bool {
+        guard moving, let shown, let key = event.charactersIgnoringModifiers?.unicodeScalars.first?.value else {
+            return false
+        }
+        let action: gd_action_id, send: Send
+        switch Int(key) {
+        case NSUpArrowFunctionKey: (action, send) = (GD_ACTION_reorder_up, gd_send_reorder_up)
+        case NSDownArrowFunctionKey: (action, send) = (GD_ACTION_reorder_down, gd_send_reorder_down)
+        case 0x0D, 0x03: (action, send) = (GD_ACTION_reorder_drop, gd_send_reorder_drop)
+        case 0x1B: (action, send) = (GD_ACTION_reorder_cancel, gd_send_reorder_cancel)
+        default: return false
+        }
+        if shown.can(action) { core.send(send) }
+        return true
+    }
+
     private func openMenu(_ row: Int) {
         guard let shown, row >= 0, row < loaded, shown.can(GD_ACTION_commit_contextMenu),
               let commit = commit(row) else { return }
         core.send(commit: text(commit.sha), gd_send_commit_contextMenu)
+    }
+}
+
+/// The line a drop between two rows shows, with the ring at its start: where commits moved by the
+/// keyboard would go. It takes no click.
+final class PlaceLine: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityIdentifier("reorder.place")
+        wantsLayer = true
+        layer?.zPosition = 10
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not used")
+    }
+
+    override func draw(_: NSRect) {
+        let middle = bounds.midY
+        NSColor.controlAccentColor.set()
+        NSBezierPath(rect: NSRect(x: 12, y: middle - 1, width: max(bounds.width - 20, 0), height: 2)).fill()
+        let ring = NSBezierPath(ovalIn: NSRect(x: 5, y: middle - 3.5, width: 7, height: 7))
+        ring.lineWidth = 2
+        ring.stroke()
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
     }
 }
 

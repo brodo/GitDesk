@@ -178,14 +178,18 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             };
         },
         .@"Op.ResetToCommit", .@"Op.CheckoutCommit", .@"Op.RevertCommit" => .{ .sha = dupe(a, p.sha) },
-        .@"Op.ReorderCommits" => .{
-            .shas = uim.typed.clone(a, p.shas),
-            .onto = switch (call.action) {
-                .@"reorder.drag" => |drag| dupe(a, drag.onto),
-                .@"commit.drag" => |drag| switch (drag.dropTarget) {
+        .@"Op.ReorderCommits" => switch (call.action) {
+            .@"commit.drag" => |drag| .{
+                .shas = uim.typed.clone(a, p.shas orelse drag.shas),
+                .onto = switch (drag.dropTarget) {
                     .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
                     .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
                 },
+            },
+            // The commits moved by the keyboard, to the place the app core holds (ADR 0184).
+            .@"reorder.drop" => .{
+                .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
+                .onto = if (app.placeAfter()) |sha| dupe(a, sha) else null,
             },
         },
         .@"Op.SquashCommits" => .{

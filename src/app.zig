@@ -145,6 +145,14 @@ pub const HistoryModel = struct {
     tab: t.CompareTab = .behind,
     ahead: CommitList = .{},
     behind: CommitList = .{},
+    /// The commits moved by the keyboard, newest first, while a move goes on
+    /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    moving: Held([]const []const u8) = .{},
+    /// Where they would go: the row of the loaded commits the place is just over. Over the first
+    /// row it is the newest end, over another just after that row's commit. It stays among the
+    /// rows of the commits that can be written again; the move ends once the loaded commits are not
+    /// those it started with, or more after them.
+    place: usize = 0,
 };
 
 /// A call that failed with no dialog to say so: what a notice shows.
@@ -299,6 +307,7 @@ pub const App = struct {
         app.history.compare_asked.clear();
         app.history.ahead.deinit(app.gpa);
         app.history.behind.deinit(app.gpa);
+        app.history.moving.clear();
         app.created_branch.clear();
         app.menu_branch.clear();
         app.notice.clear();
@@ -400,6 +409,87 @@ pub const App = struct {
     /// (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
     pub fn rewritableCount(app: *const App) usize {
         return app.history.commits.before_merge;
+    }
+
+    /// Whether a reorder or a squash can write the commit `sha` again: it is loaded, among the
+    /// first `rewritableCount`.
+    pub fn rewritable(app: *const App, sha: []const u8) bool {
+        return (app.commitIndex(sha) orelse return false) < app.rewritableCount();
+    }
+
+    // ---- commits moved by the keyboard ----
+    // docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md
+
+    /// The commits moved by the keyboard, newest first; null while no move goes on.
+    pub fn moved(app: *const App) ?[]const []const u8 {
+        return app.history.moving.get();
+    }
+
+    /// The commits `commit.reorder` moves from the menu of the commit `sha`, newest first: the
+    /// commits selected, where it is one of them and each can be written again, as a drag takes
+    /// them; else that commit.
+    pub fn reorderedWith(app: *const App, a: Allocator, sha: []const u8) []const []const u8 {
+        const picked = app.selection.commits.get() orelse &.{};
+        const all_rewritable = for (picked) |one| {
+            if (!app.rewritable(one)) break false;
+        } else true;
+        if (!forms.contains(picked, sha) or !all_rewritable) return must(a.dupe([]const u8, &.{sha}));
+        var out: std.ArrayList([]const u8) = .empty;
+        for (app.loadedCommits()[0..app.rewritableCount()]) |commit| {
+            if (forms.contains(picked, commit.sha)) must(out.append(a, commit.sha));
+        }
+        return out.items;
+    }
+
+    /// Starts moving the commits `commit.reorder` moves from the menu of the commit `sha`: the
+    /// place is where they are, just over the newest of them.
+    pub fn beginMove(app: *App, sha: []const u8) void {
+        if (!app.rewritable(sha)) return;
+        var arena: ArenaAllocator = .init(app.gpa);
+        defer arena.deinit();
+        const shas = app.reorderedWith(arena.allocator(), sha);
+        app.history.moving.set(app.gpa, shas);
+        app.history.place = app.commitIndex(shas[0]).?;
+    }
+
+    /// No commits are moved by the keyboard.
+    pub fn endMove(app: *App) void {
+        app.history.moving.clear();
+        app.history.place = 0;
+    }
+
+    /// The place can go one row towards the newest commit.
+    pub fn placeUp(app: *const App) bool {
+        return app.moved() != null and app.history.place > 0;
+    }
+
+    /// The place can go one row towards the oldest commit: it stays among the rows of the commits
+    /// that can be written again.
+    pub fn placeDown(app: *const App) bool {
+        return app.moved() != null and app.history.place + 1 < app.rewritableCount();
+    }
+
+    /// The place goes one row towards the newest commit (`up`) or the oldest, as far as it can.
+    pub fn movePlace(app: *App, up: bool) void {
+        if (up and app.placeUp()) app.history.place -= 1;
+        if (!up and app.placeDown()) app.history.place += 1;
+    }
+
+    /// The commit the place is just after, as a drop into the list names it: null at the newest
+    /// end, and while no move goes on.
+    pub fn placeAfter(app: *const App) ?[]const u8 {
+        if (app.moved() == null or app.history.place == 0) return null;
+        const loaded = app.loadedCommits();
+        return if (app.history.place < loaded.len) loaded[app.history.place].sha else null;
+    }
+
+    /// The place is just after one of the commits moved, or at the newest end while HEAD is one of
+    /// them: a drop there moves nothing, as a drag's drop next to itself.
+    pub fn placeByMoved(app: *const App) bool {
+        const shas = app.moved() orelse return false;
+        const loaded = app.loadedCommits();
+        if (app.history.place >= loaded.len) return false;
+        return forms.contains(shas, loaded[app.history.place].sha);
     }
 
     /// The hunks of the diff that is shown.
@@ -715,6 +805,10 @@ pub const App = struct {
                 .compareBehind = app.history.comparing and app.history.behind.get() != null and
                     app.history.behind.get().?.len != 0,
                 .commits = app.knownCommits(),
+                .moving = app.moved() != null,
+                .placeUp = app.placeUp(),
+                .placeDown = app.placeDown(),
+                .placeByMoved = app.placeByMoved(),
             },
             .settings = app.settings,
         };
@@ -1005,8 +1099,12 @@ pub const App = struct {
         if (!eql(status.repository orelse return, current)) return;
         if (app.status.get()) |held| {
             if (status.version < held.version) return;
-            // A comparison is of the branch that was current: another one has nothing of it.
-            if (!eql(held.branch, status.branch)) app.clearComparison();
+            // A comparison is of the branch that was current: another one has nothing of it, nor
+            // has a move of its commits (ADR 0184).
+            if (!eql(held.branch, status.branch)) {
+                app.clearComparison();
+                app.endMove();
+            }
         }
         app.status.set(app.gpa, status);
         if (app.status_unread) {
@@ -1020,9 +1118,10 @@ pub const App = struct {
         // The pages loaded so far are kept while the first page is unchanged. A page still
         // loading continues a history that is gone once it starts over (`historyLoaded`).
         const loaded = app.loadedCommits();
-        const same_history = loaded.len >= s.commits.len and for (s.commits, loaded[0..s.commits.len]) |new, old| {
-            if (!eql(new.sha, old.sha)) break false;
-        } else true;
+        const same_history = startsWith(loaded, s.commits);
+        // A move of commits by the keyboard ends once the commits listed change: those loaded are
+        // kept, or more come after them (ADR 0184).
+        if (!same_history and !startsWith(s.commits, loaded)) app.endMove();
         if (same_history) {
             const merged = must(std.mem.concat(app.gpa, t.CommitInfo, &.{ s.commits, loaded[s.commits.len..] }));
             defer app.gpa.free(merged);
@@ -1092,6 +1191,7 @@ pub const App = struct {
         app.history.commits.clear();
         app.history.total = 0;
         app.clearComparison();
+        app.endMove();
         app.filter.text.clear();
         app.filter.options = .empty;
         app.amending = false;
@@ -1221,6 +1321,13 @@ pub fn isRepositoryOp(op: M.Operation) bool {
         => true,
         else => false,
     };
+}
+
+/// Whether the commits `list` start with those of `start`, by their shas.
+fn startsWith(list: []const t.CommitInfo, start: []const t.CommitInfo) bool {
+    if (list.len < start.len) return false;
+    for (start, list[0..start.len]) |first, other| if (!eql(first.sha, other.sha)) return false;
+    return true;
 }
 
 /// Whether `a` and `b` are both null, or the same text.

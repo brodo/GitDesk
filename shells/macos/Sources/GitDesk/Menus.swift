@@ -244,7 +244,8 @@ enum Menus {
             (GD_TEXT_amend_commit_ellipsis, "menu.amend", GD_ACTION_commit_amend, gd_send_commit_amend),
             (GD_TEXT_reset_to_commit_ellipsis, "menu.reset", GD_ACTION_commit_reset, gd_send_commit_reset),
             (GD_TEXT_checkout_commit, "menu.checkoutCommit", GD_ACTION_commit_checkout, gd_send_commit_checkout),
-            (GD_TEXT_reorder_commit, "menu.reorder", GD_ACTION_commit_reorder, gd_send_commit_reorder),
+            // The item counts the commits it moves, and is the model's.
+            (text(model.reorder), "menu.reorder", GD_ACTION_commit_reorder, gd_send_commit_reorder),
             (GD_TEXT_revert_changes_in_commit, "menu.revert", GD_ACTION_commit_revert, gd_send_commit_revert),
         ]
         for (title, id, action, send) in items {
@@ -362,7 +363,6 @@ enum MainMenu {
         view.addItem(item(GD_TEXT_changes, GD_ACTION_view_changes, gd_send_view_changes, key: "1"))
         view.addItem(item(GD_TEXT_history, GD_ACTION_view_history, gd_send_view_history, key: "2"))
         view.addItem(.separator())
-        // Also where the toolbar has no repository button: while reordering commits.
         view.addItem(item(GD_TEXT_show_repository_list, GD_ACTION_repositoryList_open, gd_send_repositoryList_open,
                           key: "t"))
         view.addItem(.separator())

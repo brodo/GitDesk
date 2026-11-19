@@ -392,10 +392,16 @@ final class FileTable: NSObject {
 
     final class MenuTable: NSTableView {
         var asked: (Int) -> Void = { _ in }
+        /// Takes a key before the table does, while it has the focus: true for one it took.
+        var keys: (NSEvent) -> Bool = { _ in false }
 
         override func menu(for event: NSEvent) -> NSMenu? {
             asked(row(at: convert(event.locationInWindow, from: nil)))
             return nil
+        }
+
+        override func keyDown(with event: NSEvent) {
+            if !keys(event) { super.keyDown(with: event) }
         }
     }
 

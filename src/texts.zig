@@ -70,8 +70,12 @@ pub const cancel_amend = "Cancel Amend";
 // (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
 pub const commit_options_help = "Options of the next commit";
 
-// Reordering commits: leaving the mode for the history (`reorder.cancel`).
-pub const cancel_reordering = "Cancel Reordering";
+// Commits moved by the keyboard in the history: the buttons drawn with the hint, which moves them
+// to the place (`reorder.drop`) and which ends the move (`reorder.cancel`). The hint is the model's
+// (`HistoryModel.moving`), and names no key
+// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+pub const move_here = "Move Here";
+pub const cancel = "Cancel";
 
 // The menus of the menu bar that are the app's (docs/adr/0098-the-app-names-its-own-menus.md).
 // The app menu, File, Edit, View, Window and Help are the platform's.
@@ -137,7 +141,9 @@ pub const copy_repository_path = "Copy Repository Path";
 pub const show_repository_list = "Show Repository List";
 pub const show_stashed_changes = "Show Stashed Changes";
 
-// The menu of a commit. The item that deletes its tags names them and is its model's.
+// The menu of a commit. The item that deletes its tags names them and is its model's, and so is
+// the one that moves commits (`commit.reorder`), which counts them; `reorder_commit` words it
+// for one.
 pub const amend_commit_ellipsis = "Amend Commit\u{2026}";
 pub const reset_to_commit_ellipsis = "Reset to Commit\u{2026}";
 pub const checkout_commit = "Checkout Commit";
