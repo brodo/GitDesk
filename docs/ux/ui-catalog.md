@@ -69,7 +69,7 @@ MainWindow                      (titled by the repository open; the toolbar does
 │  ├─ ToggleSidebar             (over the sidebar; View › Show/Hide Sidebar, ⌃⌘S)
 │  ├─ SidebarTrackingSeparator
 │  └─ one section beside it ([ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)):
-│     RepositoryButton, WorktreeButton, BranchButton, flexible space, DiffSettingsButton,
+│     WorktreeButton, BranchButton, flexible space, RepositoryButton, DiffSettingsButton,
 │     RemoteActionButton
 ├─ Sidebar                      (the window's full height: the rows of the model's `sidebar`)
 │  ├─ Changes (count badge) | History | Stashed Changes (while there is a stash)

@@ -1,9 +1,11 @@
 // The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
 // the button that shows and hides it; beside it, one section
-// (docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md): the repository open, which
-// opens the list of repositories, the worktree open, which opens the list of worktrees, the
-// current branch, which opens the list of branches, a flexible space, the diff settings, and the
-// remote's button with its menu, the primary action. A control is enabled while the event offers
+// (docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md): the worktree open, which
+// opens the list of worktrees, the current branch, which opens the list of branches, a flexible
+// space, and at the trailing edge the repository open, which opens the list of repositories, the
+// diff settings, and the remote's button with its menu, the primary action
+// (docs/adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md). A control is enabled
+// while the event offers
 // its action. As the window narrows, the worktree goes to the system's overflow menu first, then
 // the branch and the diff settings, then the repository; the remote's button stays. And the
 // popover of the diff settings, which the toolbar's control anchors.
@@ -64,7 +66,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         worktreeRow = row([worktree])
         branchRow = row([branch])
         diffSettingsRow = row([diffSettings])
-        // The repository is the first control of its glass, before the worktree and the branch.
+        // The repository is the first control of its glass, before the diff settings.
         repositoryRow.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: 0)
         diffSettingsRow.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Toolbar.inset)
         toolbar.delegate = self
@@ -114,6 +116,9 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         branch.imagePosition = name == nil ? .imageOnly : .imageLeading
         // The worktree button shows while the repository has a linked worktree.
         worktree.title = open ?? ""
+        // The first control of the leading glass keeps its distance from the glass's end.
+        worktreeRow.edgeInsets.left = Toolbar.inset
+        branchRow.edgeInsets.left = open == nil ? Toolbar.inset : 0
         // A main view of no repository, such as the onboarding, has none of the items, the
         // sidebar's button included. Each item the overflow menu has is worded as its control is.
         for item in toolbar.items {
@@ -129,8 +134,8 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toggleSidebar, .sidebarTrackingSeparator, Toolbar.repositoryItem, Toolbar.worktreeItem, Toolbar.branchItem,
-         .flexibleSpace, Toolbar.diffSettingsItem, Toolbar.remoteItem]
+        [.toggleSidebar, .sidebarTrackingSeparator, Toolbar.worktreeItem, Toolbar.branchItem, .flexibleSpace,
+         Toolbar.repositoryItem, Toolbar.diffSettingsItem, Toolbar.remoteItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

@@ -45,6 +45,9 @@ symbol each.
 - The priorities are as ADR 0213 has them: the worktree gives way first, then the repository;
   the remote stays. The diff settings, with the standard priority, left before the repository
   where it was tried.
+- The order of the section's items is
+  [ADR 0226](0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)'s: the repository
+  is at the trailing edge, before the diff settings.
 
 ## Considered options
 

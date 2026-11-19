@@ -163,8 +163,10 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
 - **The toolbar has the sidebar's section and one more**
   ([ADR 0219](0219-the-toolbar-has-one-section-beside-the-sidebars.md)). Over the sidebar:
   `.toggleSidebar`, then `.sidebarTrackingSeparator`. Over the list and the detail: the
-  repository and the worktree, the common controls, a flexible space, the diff settings, then the
-  remote's button, the primary action, which stays at every width; once an item has given way,
+  worktree, a flexible space, the repository, the diff settings, then the
+  remote's button, the primary action, which stays at every width
+  ([ADR 0226](0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)); once an item has
+  given way,
   the system's overflow button is at the trailing edge, after it. The tabs and the branch's
   button leave the toolbar (ADR 0215). As the window narrows the worktree gives way first
   (`visibilityPriority` low), then the repository (high), into the system's overflow menu.

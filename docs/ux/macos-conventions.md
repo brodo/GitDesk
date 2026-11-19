@@ -40,11 +40,12 @@ words; "GitDesk:" starts what the shell does.
 
 GitDesk: the toolbar is an `NSToolbar` (`shells/macos/Sources/GitDesk/Toolbar.swift`) of two
 sections. Over the sidebar, the button that shows and hides it, then the sidebar's tracking
-separator. Beside it, over the list and the detail, one section: the buttons of the repository,
-the worktree and the branch, a flexible space, the diff settings, then the remote's button, the
-primary action
+separator. Beside it, over the list and the detail, one section: the buttons of the worktree and
+the branch, a flexible space, then at the trailing edge the repository's button, the diff
+settings and the remote's button, the primary action
 ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md),
-[ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)). As the window
+[ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md),
+[ADR 0226](../adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)). As the window
 narrows the worktree goes to the system's overflow menu first, then the branch and the diff
 settings, then the repository; the remote's button stays. An item in the overflow menu is an
 entry there that does what its button does. The window's title is not shown in the toolbar, as
