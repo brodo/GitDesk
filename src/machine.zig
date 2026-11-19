@@ -60,29 +60,42 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitRewritable, .of = .param(.sha), .type = bool },
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
     },
+    // The conditions of the global actions that act on the repository open read whether one is
+    // open: over the blank slate, the list of repositories and its row's menu offer none of them
+    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
     .conditions = &.{
         .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .notInChangesView, .reads = &.{.view} },
-        .{ .name = .notInHistoryView, .reads = &.{.view} },
-        .{ .name = .hasStashAndNotInStashView, .reads = &.{ .state(.@"repo.hasStash"), .view } },
-        .{ .name = .remoteIdle, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .canFetch, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .canPull, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .canPush, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .remoteDiverged, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .branchUnpublished, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .actsOnNonDefaultBranch, .reads = &.{.state(.@"repo.actsOnDefaultBranch")} },
-        .{ .name = .branchIsNotDefault, .reads = &.{.state(.@"repo.branchIsDefault")} },
-        .{ .name = .hasChanges, .reads = &.{.state(.@"repo.hasChanges")} },
-        .{ .name = .operationInProgress, .reads = &.{.state(.@"repo.operation")} },
-        .{ .name = .hasPath, .reads = &.{.param(.path)} },
+        .{ .name = .notInChangesView, .reads = &.{ .view, .state(.@"app.repositoryOpen") } },
+        .{ .name = .notInHistoryView, .reads = &.{ .view, .state(.@"app.repositoryOpen") } },
+        .{ .name = .hasStashAndNotInStashView, .reads = &.{
+            .state(.@"repo.hasStash"),
+            .view,
+            .state(.@"app.repositoryOpen"),
+        } },
+        .{ .name = .remoteIdle, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .canFetch, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .canPull, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .canPush, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .remoteDiverged, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .branchUnpublished, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .actsOnNonDefaultBranch, .reads = &.{
+            .state(.@"repo.actsOnDefaultBranch"),
+            .state(.@"app.repositoryOpen"),
+        } },
+        .{ .name = .branchIsNotDefault, .reads = &.{
+            .state(.@"repo.branchIsDefault"),
+            .state(.@"app.repositoryOpen"),
+        } },
+        .{ .name = .hasChanges, .reads = &.{ .state(.@"repo.hasChanges"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .operationInProgress, .reads = &.{ .state(.@"repo.operation"), .state(.@"app.repositoryOpen") } },
+        .{ .name = .hasPath, .reads = &.{ .param(.path), .state(.@"app.repositoryOpen") } },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
         .{ .name = .branchPublished, .reads = &.{.state(.@"repo.branchPublished")} },
         // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
         .{ .name = .commitPushed, .reads = &.{.projection(.commitPushed)} },
-        .{ .name = .hasSha, .reads = &.{.param(.sha)} },
+        .{ .name = .hasSha, .reads = &.{ .param(.sha), .state(.@"app.repositoryOpen") } },
         .{ .name = .linesOfWorkingTree, .reads = &.{.param(.sha)} },
-        .{ .name = .commitHasTag, .reads = &.{.projection(.commitTagged)} },
+        .{ .name = .commitHasTag, .reads = &.{ .projection(.commitTagged), .state(.@"app.repositoryOpen") } },
         .{ .name = .diffCanExpand, .reads = &.{
             .view,
             .state(.@"selection.diffOf"),
@@ -124,7 +137,8 @@ pub const machine: uim.Machine = .{
             .state(.@"repo.patchNotApplied"),
         } },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
-        .{ .name = .noRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
+        .{ .name = .noRepositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
+        .{ .name = .hasRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
             .state(.@"filter.hidesIncluded"),
             .state(.@"settings.prompts.committingHiddenChanges"),
@@ -160,7 +174,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{ .state(.@"repo.hasRemote"), .state(.@"repo.remoteStatus") } },
         .{ .name = .repositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
         // The open repository, or the one its view names, has an alias (ADR 0172).
-        .{ .name = .openRepositoryHasAlias, .reads = &.{.state(.@"app.aliases")} },
+        .{ .name = .openRepositoryHasAlias, .reads = &.{ .state(.@"app.aliases"), .state(.@"app.repositoryOpen") } },
         .{ .name = .repositoryHasAlias, .reads = &.{ .param(.repository), .state(.@"app.aliases") } },
         .{ .name = .statusUnread, .reads = &.{.state(.@"repo.statusUnread")} },
         // What the shell can do, as the settings it created the core with say
@@ -168,7 +182,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .shellChecksForUpdates, .reads = &.{.state(.@"app.can.checkForUpdates")} },
         .{ .name = .shellInstallsCLI, .reads = &.{.state(.@"app.can.installCLI")} },
         .{ .name = .shellNotifies, .reads = &.{.state(.@"app.can.notify")} },
-        .{ .name = .shellChoosesProgram, .reads = &.{.state(.@"app.can.chooseProgram")} },
+        // The shell chooses the program to open the repository open with.
+        .{ .name = .shellChoosesProgram, .reads = &.{
+            .state(.@"app.can.chooseProgram"),
+            .state(.@"app.repositoryOpen"),
+        } },
     },
     .holds = conditions,
     .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
@@ -198,6 +216,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .CherryPickDialog, .type = t.CherryPickFields },
         .{ .name = .CommitMessageForm, .type = t.CommitMessageFields },
     },
+    // The app's own, the list of repositories, the help and the removal of a repository are offered
+    // whether a repository is open or not; those that act on the repository open, only while one is
+    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
     .global = &.{
         .{ .name = .@"app.settings.open", .do = .to(.AppSettingsDialog) },
         .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
@@ -207,13 +228,18 @@ pub const machine: uim.Machine = .{
         // (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
         .{ .name = .@"app.quit", .do = .quit },
         // The app became active again: the working tree may have changed behind its back.
-        .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus") },
+        .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus"), .when = .repositoryOpen },
         .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
         .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
         .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
+        // The repository open, or the one of the row whose menu is on top.
         .{ .name = .@"repository.remove.open", .do = .to(.@"Prompt.RemoveRepository") },
         // The settings start with what the repository has, which is read first (ADR 0121).
-        .{ .name = .@"repository.settings.open", .do = .to(.@"Op.LoadRepositorySettings") },
+        .{
+            .name = .@"repository.settings.open",
+            .do = .to(.@"Op.LoadRepositorySettings"),
+            .when = .repositoryOpen,
+        },
         // Repository › Edit Alias… and Remove Alias, for the repository open; the menu of a row has
         // its own, for the row's
         // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
@@ -221,18 +247,18 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"repository.alias.remove", .do = .to(.@"Op.RemoveAlias"), .when = .openRepositoryHasAlias },
         .{ .name = .@"view.changes", .do = .to(.ChangesView), .when = .notInChangesView },
         .{ .name = .@"view.history", .do = .to(.HistoryView), .when = .notInHistoryView },
-        .{ .name = .@"branch.compare", .do = .to(.HistoryView) },
+        .{ .name = .@"branch.compare", .do = .to(.HistoryView), .when = .repositoryOpen },
         .{ .name = .@"stash.show", .do = .to(.StashView), .when = .hasStashAndNotInStashView },
         .{ .name = .@"repositoryList.toggle", .do = .to(.RepositoryListFoldout) },
-        .{ .name = .@"branchList.toggle", .do = .to(.BranchListFoldout) },
-        .{ .name = .@"worktreeList.toggle", .do = .to(.WorktreeListFoldout) },
+        .{ .name = .@"branchList.toggle", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
+        .{ .name = .@"worktreeList.toggle", .do = .to(.WorktreeListFoldout), .when = .repositoryOpen },
         // View › Show Repository List
         .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout) },
         // View › Show Branches List
-        .{ .name = .@"branchList.open", .do = .to(.BranchListFoldout) },
+        .{ .name = .@"branchList.open", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
         // View › Show Worktrees List
-        .{ .name = .@"worktreeList.open", .do = .to(.WorktreeListFoldout) },
-        .{ .name = .@"remoteMenu.toggle", .do = .to(.RemoteActionMenu) },
+        .{ .name = .@"worktreeList.open", .do = .to(.WorktreeListFoldout), .when = .repositoryOpen },
+        .{ .name = .@"remoteMenu.toggle", .do = .to(.RemoteActionMenu), .when = .repositoryOpen },
         // Without a remote, both lead to the repository settings, which publish the branch once
         // the URL is saved: the case of their route sets publishBranch (ADR 0121).
         .{ .name = .@"remote.primary", .do = .to(.@"RemoteAction.Route"), .when = .remoteIdle },
@@ -241,17 +267,23 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"remote.push", .do = .to(.@"Push.Route"), .when = .canPush },
         .{ .name = .@"remote.forcePush", .do = .to(.@"Prompt.ForcePush"), .when = .remoteDiverged },
         .{ .name = .@"branch.publish", .do = .to(.@"Op.PublishBranch"), .when = .branchUnpublished },
-        .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog) },
-        .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog) },
+        .{ .name = .@"branch.new.open", .do = .to(.CreateBranchDialog), .when = .repositoryOpen },
+        .{ .name = .@"branch.rename.open", .do = .to(.RenameBranchDialog), .when = .repositoryOpen },
         // The default branch can't be deleted.
         .{ .name = .@"branch.delete.open", .do = .to(.DeleteBranchDialog), .when = .actsOnNonDefaultBranch },
-        .{ .name = .@"branch.merge.open", .do = .to(.MergeDialog), .params = .of(.{ .mergeOrSquash = .merge }) },
+        .{
+            .name = .@"branch.merge.open",
+            .do = .to(.MergeDialog),
+            .when = .repositoryOpen,
+            .params = .of(.{ .mergeOrSquash = .merge }),
+        },
         .{
             .name = .@"branch.squashMerge.open",
             .do = .to(.MergeDialog),
+            .when = .repositoryOpen,
             .params = .of(.{ .mergeOrSquash = .squash }),
         },
-        .{ .name = .@"branch.rebase.open", .do = .to(.RebaseDialog) },
+        .{ .name = .@"branch.rebase.open", .do = .to(.RebaseDialog), .when = .repositoryOpen },
         .{
             .name = .@"branch.updateFromDefault",
             .do = .to(.@"Op.Merge"),
@@ -259,23 +291,23 @@ pub const machine: uim.Machine = .{
         },
         .{ .name = .@"changes.discardAll", .do = .to(.ConfirmDiscardAllChangesDialog), .when = .hasChanges },
         .{ .name = .@"changes.stashAll", .do = .to(.@"Op.StashAll"), .when = .hasChanges },
-        .{ .name = .@"worktree.new.open", .do = .to(.AddWorktreeDialog) },
+        .{ .name = .@"worktree.new.open", .do = .to(.AddWorktreeDialog), .when = .repositoryOpen },
         .{ .name = .@"conflicts.view", .do = .to(.ConflictsDialog), .when = .operationInProgress },
-        .{ .name = .@"repository.openInEditor", .do = .to(.@"Op.OpenExternal") },
-        .{ .name = .@"repository.showInFinder", .do = .to(.@"Op.OpenExternal") },
-        .{ .name = .@"repository.openInTerminal", .do = .to(.@"Op.OpenExternal") },
+        .{ .name = .@"repository.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .repositoryOpen },
+        .{ .name = .@"repository.showInFinder", .do = .to(.@"Op.OpenExternal"), .when = .repositoryOpen },
+        .{ .name = .@"repository.openInTerminal", .do = .to(.@"Op.OpenExternal"), .when = .repositoryOpen },
         .{ .name = .@"repository.openWith", .do = .to(.@"Op.OpenExternal"), .when = .shellChoosesProgram },
         .{ .name = .@"file.reveal", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openInEditor", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"file.openDefault", .do = .to(.@"Op.OpenExternal"), .when = .hasPath },
         .{ .name = .@"help.open", .do = .to(.@"Op.OpenExternal"), .payload = t.HelpOpen },
-        .{ .name = .@"repository.copyName", .do = .to(.@"Op.CopyToClipboard") },
-        .{ .name = .@"repository.copyPath", .do = .to(.@"Op.CopyToClipboard") },
-        .{ .name = .@"branch.copyName", .do = .to(.@"Op.CopyToClipboard") },
+        .{ .name = .@"repository.copyName", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
+        .{ .name = .@"repository.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
+        .{ .name = .@"branch.copyName", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
         .{ .name = .@"commit.copySha", .do = .to(.@"Op.CopyToClipboard"), .when = .hasSha },
         .{ .name = .@"file.copyPath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath },
         .{ .name = .@"file.copyRelativePath", .do = .to(.@"Op.CopyToClipboard"), .when = .hasPath },
-        .{ .name = .@"diff.copy", .do = .to(.@"Op.CopyToClipboard") },
+        .{ .name = .@"diff.copy", .do = .to(.@"Op.CopyToClipboard"), .when = .repositoryOpen },
         .{ .name = .@"commit.copyTag", .do = .to(.@"Op.CopyToClipboard"), .when = .commitHasTag },
     },
     .views = &.{
@@ -299,7 +331,9 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"start.retry", .do = .to(.@"Op.LoadAppState") },
             },
         },
-        // † Blank slate: create, clone or add a repository.
+        // † Blank slate, while no repository is open: create, clone or add a repository, or open
+        // the list of the repositories kept, where one whose folder is gone is removed
+        // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
         .{
             .name = .NoRepositoriesView,
             .kind = .main,
@@ -308,6 +342,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
                 .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
                 .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
+                .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout), .when = .hasRepositories },
                 .{ .name = .@"app.settings.open", .do = .to(.AppSettingsDialog) },
                 .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
             },
@@ -1132,10 +1167,11 @@ pub const machine: uim.Machine = .{
         },
     },
     .routes = &.{
-        // First run shows onboarding, then the blank slate until a repository exists.
+        // First run shows onboarding, then the blank slate while no repository is open
+        // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
         .{ .name = .@"App.Route", .cases = &.{
             .{ .when = .welcomePending, .do = .to(.WelcomeConfigureGit) },
-            .{ .when = .noRepositories, .do = .to(.NoRepositoriesView) },
+            .{ .when = .noRepositoryOpen, .do = .to(.NoRepositoriesView) },
         }, .otherwise = .to(.ChangesView) },
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
@@ -2069,64 +2105,68 @@ pub const conditions = struct {
         return remoteStatus == .noRemote;
     }
 
-    pub fn notInChangesView(view: View) bool {
-        return view != .ChangesView;
+    // The conditions of the global actions that act on the repository open hold only while one is
+    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
+
+    pub fn notInChangesView(view: View, open: bool) bool {
+        return open and view != .ChangesView;
     }
 
-    pub fn notInHistoryView(view: View) bool {
-        return view != .HistoryView;
+    pub fn notInHistoryView(view: View, open: bool) bool {
+        return open and view != .HistoryView;
     }
 
-    pub fn hasStashAndNotInStashView(stashed: bool, view: View) bool {
-        return stashed and view != .StashView;
+    pub fn hasStashAndNotInStashView(stashed: bool, view: View, open: bool) bool {
+        return open and stashed and view != .StashView;
     }
 
-    pub fn remoteIdle(remoteStatus: t.RemoteStatus) bool {
-        return remoteStatus != .busy;
+    pub fn remoteIdle(remoteStatus: t.RemoteStatus, open: bool) bool {
+        return open and remoteStatus != .busy;
     }
 
-    pub fn canFetch(remoteStatus: t.RemoteStatus) bool {
-        return !(remoteStatus == .noRemote or remoteStatus == .busy);
+    pub fn canFetch(remoteStatus: t.RemoteStatus, open: bool) bool {
+        return open and !(remoteStatus == .noRemote or remoteStatus == .busy);
     }
 
-    pub fn canPull(remoteStatus: t.RemoteStatus) bool {
-        return remoteStatus == .behind or remoteStatus == .diverged;
+    pub fn canPull(remoteStatus: t.RemoteStatus, open: bool) bool {
+        return open and (remoteStatus == .behind or remoteStatus == .diverged);
     }
 
-    pub fn canPush(remoteStatus: t.RemoteStatus) bool {
-        return switch (remoteStatus) {
+    pub fn canPush(remoteStatus: t.RemoteStatus, open: bool) bool {
+        return open and switch (remoteStatus) {
             .ahead, .unpublishedBranch, .noRemote => true,
             else => false,
         };
     }
 
-    pub fn remoteDiverged(remoteStatus: t.RemoteStatus) bool {
-        return remoteStatus == .diverged;
+    pub fn remoteDiverged(remoteStatus: t.RemoteStatus, open: bool) bool {
+        return open and remoteStatus == .diverged;
     }
 
-    pub fn branchUnpublished(remoteStatus: t.RemoteStatus) bool {
-        return remoteStatus == .unpublishedBranch;
+    pub fn branchUnpublished(remoteStatus: t.RemoteStatus, open: bool) bool {
+        return open and remoteStatus == .unpublishedBranch;
     }
 
-    pub fn actsOnNonDefaultBranch(actsOnDefaultBranch: bool) bool {
-        return !actsOnDefaultBranch;
+    pub fn actsOnNonDefaultBranch(actsOnDefaultBranch: bool, open: bool) bool {
+        return open and !actsOnDefaultBranch;
     }
 
-    pub fn branchIsNotDefault(branchIsDefault: bool) bool {
-        return !branchIsDefault;
+    pub fn branchIsNotDefault(branchIsDefault: bool, open: bool) bool {
+        return open and !branchIsDefault;
     }
 
-    pub fn hasChanges(value: bool) bool {
-        return value;
+    pub fn hasChanges(value: bool, open: bool) bool {
+        return open and value;
     }
 
-    pub fn operationInProgress(operation: ?t.Operation) bool {
-        return operation != null;
+    pub fn operationInProgress(operation: ?t.Operation, open: bool) bool {
+        return open and operation != null;
     }
 
-    /// The top view holds a path: one that holds none, or holds it null, doesn't call it.
-    pub fn hasPath(_: []const u8) bool {
-        return true;
+    /// The top view holds a path, of the repository open: one that holds none, or holds it null,
+    /// doesn't call it.
+    pub fn hasPath(_: []const u8, open: bool) bool {
+        return open;
     }
 
     /// The file of the menu of a changed file has an extension to ignore.
@@ -2144,9 +2184,10 @@ pub const conditions = struct {
         return pushed;
     }
 
-    /// The top view holds a commit's sha: one that holds none doesn't call it.
-    pub fn hasSha(_: []const u8) bool {
-        return true;
+    /// The top view holds a commit's sha, of the repository open: one that holds none doesn't call
+    /// it.
+    pub fn hasSha(_: []const u8, open: bool) bool {
+        return open;
     }
 
     /// The menu of a diff's gutter is over a change of the working tree: it names no commit.
@@ -2154,8 +2195,8 @@ pub const conditions = struct {
         return sha == null;
     }
 
-    pub fn commitHasTag(tagged: bool) bool {
-        return tagged;
+    pub fn commitHasTag(tagged: bool, open: bool) bool {
+        return open and tagged;
     }
 
     /// The diff of a file is shown in this view, and lines of its file it doesn't show can be shown
@@ -2274,8 +2315,13 @@ pub const conditions = struct {
         return !welcomeCompleted;
     }
 
-    pub fn noRepositories(hasRepositories: bool) bool {
-        return !hasRepositories;
+    pub fn noRepositoryOpen(open: bool) bool {
+        return !open;
+    }
+
+    /// GitDesk keeps a repository, open or not.
+    pub fn hasRepositories(value: bool) bool {
+        return value;
     }
 
     /// The commit takes a file the filter hides, and asks first
@@ -2413,8 +2459,8 @@ pub const conditions = struct {
         return open;
     }
 
-    pub fn openRepositoryHasAlias(aliases: t.KnownAliases) bool {
-        return aliases.openHasOne();
+    pub fn openRepositoryHasAlias(aliases: t.KnownAliases, open: bool) bool {
+        return open and aliases.openHasOne();
     }
 
     /// The repository the menu of a row names has an alias.
@@ -2441,8 +2487,9 @@ pub const conditions = struct {
         return can;
     }
 
-    pub fn shellChoosesProgram(can: bool) bool {
-        return can;
+    /// The shell chooses a program, and a repository is open to open with it.
+    pub fn shellChoosesProgram(can: bool, open: bool) bool {
+        return can and open;
     }
 };
 

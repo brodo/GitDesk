@@ -194,7 +194,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
 - **The macOS shell** (`shells/macos`) is a Swift package with AppKit views, drawn with Liquid
   Glass on macOS 26 and later
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
-  the onboarding, the blank slate, the changes view with the filter and its options and the file
+  the onboarding, the blank slate, shown while no repository is open, with a button that opens the
+  list of the repositories kept, the changes view with the filter and its options and the file
   list, the diff as a
   virtualized list whose gutter includes and discards lines and hunks, and the commit form with
   its hints and amend mode, which it says it is in and can leave, and the menu of the options of

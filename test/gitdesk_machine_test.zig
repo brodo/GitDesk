@@ -255,7 +255,7 @@ test "GitDesk's invariants hold on an empty state, except where a repository's v
     try invariants.check(state, .ChangesView, &problems);
     try std.testing.expectEqual(1, problems.list.items.len);
     try std.testing.expect(std.mem.startsWith(u8, problems.list.items[0], "RepositoryViewsNeedRepository"));
-    state.app.hasRepositories = true;
+    state.app.repositoryOpen = true;
     state.repo.conflictedFiles = 2;
     state.repo.branchPublished = true;
     try invariants.check(state, .ChangesView, &problems);

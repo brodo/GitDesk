@@ -33,7 +33,7 @@ pub fn check(state: gitdesk.types.State, view: g.View, problems: *uim.sim.Proble
         .ChangesView, .HistoryView, .StashView => true,
         else => false,
     };
-    if (of_repository and !state.app.hasRepositories) try problems.add(
+    if (of_repository and !state.app.repositoryOpen) try problems.add(
         "RepositoryViewsNeedRepository: the repository's main views are only shown while a repository is open",
         .{},
     );

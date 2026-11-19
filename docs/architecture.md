@@ -99,6 +99,18 @@ The cycle is the library's. What GitDesk adds:
   working tree that opened where the saved state named another, and a removal of the current
   repository forgets it once it is known which opens in its place
   ([ADR 0138](adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md)).
+- **With no repository open, the blank slate shows.** `App.Route` leads to `NoRepositoriesView`
+  while `app.repositoryOpen` doesn't hold: at a start where none of the repositories kept opens,
+  and after a removal after which none does. The repositories kept stay in the saved state, and
+  the blank slate offers their list, `RepositoryListFoldout`, while there is one
+  (`app.hasRepositories`), where one whose folder is gone is removed through its row's menu or
+  opens once its folder is back. The list and its row's menu are global views: over the blank
+  slate they offer the menu bar's actions but those that act on the repository open, whose
+  conditions read `app.repositoryOpen`. The app's own (the settings, About, Quit, installing the
+  command line tool, creating, cloning and adding a repository, the list, the help) and
+  `repository.remove.open`, which in the row's menu removes the row's repository, are offered
+  whether one is open or not
+  ([ADR 0191](adr/0191-with-no-repository-open-the-blank-slate-shows.md)).
 - **Changes from outside**, such as a terminal `git` command. The source `Folder.Watch` is on
   for the working tree open, and the executors watch it and its git folders
   ([ADR 0136](adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):

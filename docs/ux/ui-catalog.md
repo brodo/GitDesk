@@ -909,7 +909,9 @@ other tabs hold nothing of the core yet.
 ### 7.6 Other†
 
 `WelcomeConfigureGit` (the onboarding on the first run: the name and email of the Git author, with
-*Finish* and *Quit*), `NoRepositoriesView` (blank slate: Create / Clone / Add buttons),
+*Finish* and *Quit*), `NoRepositoriesView` (blank slate, while no repository is open: Create /
+Clone / Add buttons, and *Show Repository List* (`repositoryList.open`) while GitDesk keeps a
+repository, [ADR 0191](../adr/0191-with-no-repository-open-the-blank-slate-shows.md)),
 `AboutDialog` (version, *Check for Updates*, release notes; the title and the version are texts
 of the machine, and the version is the core's; its model, `AboutModel`, words the button where
 the shell can check for updates, and has no line about them where it can't),
@@ -1034,12 +1036,14 @@ conventions on top of it:
 * **Leaving a view.** Dialogs accept `dialog.cancel` → `back`. Foldouts, popovers and menus accept
   `dismiss` → `back` (Escape or a click outside), and foldouts also accept their toolbar toggle.
 * **Global actions.** The menu bar, toolbar and keyboard shortcuts are the top-level `global`
-  actions. Main views, foldouts and most menus accept them; dialogs don't.
+  actions. Main views, foldouts and most menus accept them; dialogs and the blank slate don't.
+  Those that act on the repository open are offered only while one is: their conditions read
+  `app.repositoryOpen` ([ADR 0191](../adr/0191-with-no-repository-open-the-blank-slate-shows.md)).
 * **Availability** is the condition an action names as its `when`, a function of `conditions`:
   `diff.expand` names `diffCanExpand`, which reads the top view and `selection.diffOf` and
   `selection.diffCanExpand` of the state, so a diff's actions are offered in the view that
   shows it ([ADR 0102](../adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)), and
-  `view.history` names `notInHistoryView`, which reads the top view.
+  `view.history` names `notInHistoryView`, which reads the top view and `app.repositoryOpen`.
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
   `repository`, `worktree`, or a line range. Shared shapes are types of `types.zig`
   (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
@@ -1079,7 +1083,7 @@ conventions on top of it:
   has `valid_form = true`. The commit form is `CommitMessageForm` on `ChangesView`. The rules live in the
   core (see the format spec, section 9).
 * **Live state** is the type `State` of `types.zig`:
-  * `app.{welcomeCompleted, hasRepositories}`
+  * `app.{welcomeCompleted, hasRepositories, repositoryOpen}`
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
     canUndoCommit, hasStash, operation, editing, patchNotApplied, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasRemote}`

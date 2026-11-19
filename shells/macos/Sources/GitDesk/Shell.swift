@@ -208,13 +208,14 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
     // ---- menus and foldouts ----
 
     /// Opens the menu of a menu view or a foldout: where the pointer is, or under the control of
-    /// the toolbar or of the main view that opened it. Closing it without a choice dismisses the
-    /// view.
+    /// the main view or of the toolbar that opened it; the main view's first, as the blank slate's
+    /// button opens the list of repositories where the toolbar has no controls. Closing it without
+    /// a choice dismisses the view.
     private func openMenu(_ shown: Shown) {
         if menuView == shown.view { return }
         let menu = Menus.make(shown, core: core)
         menuView = shown.view
-        let anchor = toolbar.anchor(for: shown.view) ?? screen?.screen.anchor(for: shown.view)
+        let anchor = screen?.screen.anchor(for: shown.view) ?? toolbar.anchor(for: shown.view)
         // The menu runs its own event loop until it closes. It is opened from the run loop, not
         // from a block of the main queue, which would hold up the core's events meanwhile.
         RunLoop.main.perform {
@@ -240,7 +241,7 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
             popover.content.render(shown)
             return
         }
-        guard let anchor = toolbar.anchor(for: shown.view) ?? screen?.screen.anchor(for: shown.view) else { return }
+        guard let anchor = screen?.screen.anchor(for: shown.view) ?? toolbar.anchor(for: shown.view) else { return }
         let content: PopoverContent = shown.view == GD_VIEW_ChangesFilterPopover
             ? ChangesFilterView(core: core) : DiffSettingsView(core: core)
         let controller = NSViewController()

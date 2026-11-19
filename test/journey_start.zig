@@ -535,11 +535,117 @@ test "a removal after which no repository opens saves none as current" {
     try expectEqual(0, j.unresolved());
     try expectEqual(null, j.app.current.get());
     try expectEqual(1, j.app.repositoryList().len);
-    // The toolbar names no repository, and its button opens the list all the same
-    // (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
-    try j.expectStack(&.{.ChangesView});
-    try expectEqual(null, (try j.shown()).top().view_model.ChangesView.repository);
-    try expect(try j.can(.@"repositoryList.toggle"));
+    // The blank slate shows while none is open, and offers the list of the one kept
+    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
+    try j.expectStack(&.{.NoRepositoriesView});
+    try expect(!j.state().app.repositoryOpen and j.state().app.hasRepositories);
+    try expect(try j.can(.@"repositoryList.open"));
+    try expect(!try j.can(.@"repositoryList.toggle")); // the blank slate is no global view
+}
+
+/// The global actions that act on the repository open.
+const of_the_repository_open = [_]journey.M.Action{
+    .@"app.activated",           .@"repository.settings.open", .@"repository.alias.edit",
+    .@"repository.alias.remove", .@"view.changes",             .@"view.history",
+    .@"branch.compare",          .@"stash.show",               .@"branchList.toggle",
+    .@"worktreeList.toggle",     .@"branchList.open",          .@"worktreeList.open",
+    .@"remoteMenu.toggle",       .@"remote.primary",           .@"remote.fetch",
+    .@"remote.pull",             .@"remote.push",              .@"remote.forcePush",
+    .@"branch.publish",          .@"branch.new.open",          .@"branch.rename.open",
+    .@"branch.delete.open",      .@"branch.merge.open",        .@"branch.squashMerge.open",
+    .@"branch.rebase.open",      .@"branch.updateFromDefault", .@"changes.discardAll",
+    .@"changes.stashAll",        .@"worktree.new.open",        .@"conflicts.view",
+    .@"repository.openInEditor", .@"repository.showInFinder",  .@"repository.openInTerminal",
+    .@"repository.openWith",     .@"repository.copyName",      .@"repository.copyPath",
+    .@"branch.copyName",         .@"diff.copy",
+};
+
+/// The global actions offered whether a repository is open or not: the app's own, the list, the
+/// help and the removal of a repository.
+const of_the_app = [_]journey.M.Action{
+    .@"app.settings.open",      .@"app.about.open",        .@"app.quit",
+    .@"repository.create.open", .@"repository.clone.open", .@"repository.addLocal.open",
+    .@"repositoryList.toggle",  .@"repositoryList.open",   .@"help.open",
+    .@"repository.remove.open",
+};
+
+test "a start where none of the saved repositories opens shows the blank slate" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", "/r/lost" };
+    saved.current = "/r/gone";
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try expectEqualStrings("/r/gone", (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try expectEqualStrings("/r/lost", (try j.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.NoRepositoriesView});
+    // Both stay in the saved state, and in the list the blank slate offers: one whose folder is
+    // back opens at the next start.
+    try expectEqual(2, j.app.repositoryList().len);
+    try expect(try j.can(.@"repositoryList.open"));
+}
+
+test "the blank slate opens the list, which removes a repository whose folder is gone" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+    saved.repositories = &.{"/r/gone"};
+    saved.current = "/r/gone";
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.LoadAppState", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.expectStack(&.{.NoRepositoriesView});
+
+    j.send(.@"repositoryList.open", {});
+    try j.expectStack(&.{ .NoRepositoriesView, .RepositoryListFoldout });
+    const list = try j.modelOf(.RepositoryListFoldout);
+    try expectEqual(null, list.current);
+    try expectEqualStrings("/r/gone", list.repositories.?[0].path);
+    // The list is global: over the blank slate, it offers the menu bar's actions but those that act
+    // on the repository open.
+    for (of_the_repository_open) |action| if (try j.can(action)) {
+        std.debug.print("offered over the blank slate: {t}\n", .{action});
+        return error.TestUnexpectedResult;
+    };
+    for (of_the_app) |action| if (!try j.can(action)) {
+        std.debug.print("not offered over the blank slate: {t}\n", .{action});
+        return error.TestUnexpectedResult;
+    };
+
+    // The row's menu is global too, and removes its repository.
+    j.send(.@"repository.contextMenu", .{ .repository = "/r/gone" });
+    try j.expectStack(&.{ .NoRepositoriesView, .RepositoryListFoldout, .RepositoryContextMenu });
+    try expect(!try j.can(.@"repository.copyPath") and !try j.can(.@"view.changes"));
+    j.send(.@"repository.remove.open", {});
+    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings("/r/gone", forget.repository);
+    try expectEqual(null, forget.current);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.NoRepositoriesView});
+    try expectEqual(0, j.app.repositoryList().len);
+    try expect(!try j.can(.@"repositoryList.open"));
+}
+
+test "with a repository open, the global actions that act on it are offered" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expect(j.state().app.repositoryOpen);
+    j.send(.@"repositoryList.toggle", {});
+    for ([_]journey.M.Action{
+        .@"app.activated",      .@"repository.settings.open", .@"repository.alias.edit",   .@"view.changes",
+        .@"view.history",       .@"branchList.open",          .@"remote.primary",          .@"branch.new.open",
+        .@"changes.discardAll", .@"repository.copyName",      .@"repository.openInEditor",
+    }) |action| if (!try j.can(action)) {
+        std.debug.print("not offered with a repository open: {t}\n", .{action});
+        return error.TestUnexpectedResult;
+    };
 }
 
 test "removing a repository that is not the current one leaves the current one" {

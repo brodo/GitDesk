@@ -242,10 +242,10 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   ([ADR 0164](docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
   Its two lines make it taller than its bezel, 31 points where the other buttons have 24. The
   list drawn as a menu has no item that adds a repository, which is the File menu's.
-- [ ] **A main view with no repository open.** After the open one is removed and no other
-  opens, the changes are shown with none open, under a toolbar whose repository button has its
-  caption alone. Decided, not built:
-  [ADR 0191](docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md)
+- [ ] **The menu of a repository's row.** The list of repositories, drawn as a menu, asks for no
+  `RepositoryContextMenu`, which the shell doesn't draw: from the blank slate, a repository whose
+  folder is gone can be picked, and fails, but not removed
+  ([ADR 0191](docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md)).
 - [ ] **The main view under a view over it.** It is drawn from its entry of every event
   ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), and its
   controls stay enabled as the last event that had it on top said: the event's `actions` are the

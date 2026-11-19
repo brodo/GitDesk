@@ -106,12 +106,17 @@ final class WelcomeScreen: Screen {
     }
 }
 
-/// `NoRepositoriesView`: the blank slate. Creating a repository, cloning one and adding one from
-/// the disk, and under them the settings, the about dialog and quitting, each enabled while
-/// offered. The settings are named as the platform names them (ADR 0098).
+/// `NoRepositoriesView`: the blank slate, while no repository is open. Creating a repository,
+/// cloning one and adding one from the disk; under them the button that opens the list of the
+/// repositories kept, shown while it is offered, under which the list is drawn as the menu it is
+/// under the toolbar's button
+/// (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md); and under it the settings,
+/// the about dialog and quitting, each enabled while offered. The settings are named as the
+/// platform names them (ADR 0098).
 final class NoRepositoriesScreen: Screen {
     let view: NSView
     private let buttons: [ActionButton]
+    private let list: ActionButton
 
     init(core: Core) {
         let add = ActionButton(GD_TEXT_add_local_repository_ellipsis, identifier: "blank.addLocal") {
@@ -128,6 +133,10 @@ final class NoRepositoriesScreen: Screen {
         }
         clone.stands = GD_ACTION_repository_clone_open
         for button in [create, clone, add] { button.controlSize = .large }
+        list = ActionButton(GD_TEXT_show_repository_list, identifier: "blank.repositoryList") {
+            core.send(gd_send_repositoryList_open)
+        }
+        list.stands = GD_ACTION_repositoryList_open
         let settings = ActionButton("Settings…", identifier: "blank.settings") {
             core.send(gd_send_app_settings_open)
         }
@@ -140,11 +149,12 @@ final class NoRepositoriesScreen: Screen {
             button.bezelStyle = .accessoryBarAction
             button.controlSize = .small
         }
-        buttons = [add, create, clone, settings, about, quit]
+        buttons = [add, create, clone, list, settings, about, quit]
         let stack = column([
             intro(symbol: "folder.badge.plus", title: GD_TEXT_no_repositories_title,
                   explanation: GD_TEXT_no_repositories_explanation),
             row([create, clone, add]),
+            list,
             row([settings, about, quit], spacing: 4),
         ], spacing: 24)
         stack.alignment = .centerX
@@ -153,6 +163,11 @@ final class NoRepositoriesScreen: Screen {
 
     func render(_ shown: Shown) {
         for button in buttons { button.enable(shown) }
+        list.isHidden = !list.isEnabled
+    }
+
+    func anchor(for view: gd_view_id) -> NSView? {
+        view == GD_VIEW_RepositoryListFoldout ? list : nil
     }
 }
 
