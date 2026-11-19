@@ -45,6 +45,11 @@ runs.
   The shell opens nothing in its place.
 - **A shell that lists none** answers two empty lists: the dialog then shows "Default" alone,
   and the requests carry no program.
+- **A read that fails opens the settings all the same,** with no program found: where
+  `External.Programs` fails, with any error but a cancel, the operation ends as done and the
+  dialog opens, each choice showing "Default", and a program the settings name listed and
+  chosen with no mark, since nothing says it is gone. No error is shown, and a save keeps the
+  program the settings name.
 
 ## Considered options
 
@@ -83,8 +88,10 @@ runs.
   `OpenRequest`, the fields of `AppSettingsFields`, `SettingsSection.integrations`.
   `src/machine.zig`: the effect `External.Programs`, the operation that reads it before
   `AppSettingsDialog`, the error `Program.Missing`. `src/app/`: the requests filled from the
-  settings, the form's choices and their words, the error's wording. `src/texts.zig`:
-  "Integrations", "External editor", "Terminal", "Default", and the mark of a program not found.
+  settings, the form's choices and their words, the error's wording. `src/texts.zig`: "Default",
+  and the mark of a program not found; "Integrations" is the text of
+  `SettingsSection.integrations`, and "External editor" and "Terminal" are the labels of the
+  fields, in `src/types.zig`, where a section's title and a field's label are declared.
 - The fake of the tests answers `External.Programs` with programs of its own and fails an open
   with `Program.Missing` now and then; the simulation's points change with the new operation,
   effect and error. The journeys choose a program, open with it, and meet one that is gone.

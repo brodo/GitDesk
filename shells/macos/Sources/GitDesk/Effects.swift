@@ -19,6 +19,9 @@ enum Effects {
         if let request = gd_effect_External_Open(effect.c)?.pointee {
             return open(request) { core.finish(effect, failure: $0, gd_resolve_External_Open) }
         }
+        if effect.c.pointee.effect_id == GD_EFFECT_External_Programs {
+            return listPrograms(effect, on: core)
+        }
         if let copy = gd_effect_Clipboard_Copy(effect.c)?.pointee {
             NSPasteboard.general.clearContents()
             let copied = NSPasteboard.general.setString(text(copy.text), forType: .string)
@@ -29,6 +32,60 @@ enum Effects {
             return trash(text(folder.path)) { core.finish(effect, failure: $0, gd_resolve_Folder_Trash) }
         }
         core.fail(effect, Failure(error: GD_ERROR_Shell_Unsupported))
+    }
+
+    /// The editors this shell knows, by their bundle identifiers, in the order the settings list
+    /// those installed (ADR 0207).
+    private static let editors = [
+        "com.apple.TextEdit",
+        "com.microsoft.VSCode",
+        "com.apple.dt.Xcode",
+        "com.sublimetext.4",
+        "dev.zed.Zed",
+        "com.barebones.bbedit",
+        "com.panic.Nova",
+    ]
+
+    /// The terminals this shell knows, by their bundle identifiers.
+    private static let terminals = [
+        "com.apple.Terminal",
+        "com.googlecode.iterm2",
+        "com.mitchellh.ghostty",
+        "net.kovidgoyal.kitty",
+        "com.github.wez.wezterm",
+        "dev.warp.Warp-Stable",
+    ]
+
+    /// Those of `known` that are installed, each by its bundle identifier and the name the system
+    /// calls it: the bundle's display name, else its name, else that of its file.
+    private static func installed(_ known: [String]) -> [(id: String, name: String)] {
+        known.compactMap { id in
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+            let bundle = Bundle(url: url)
+            let name = ["CFBundleDisplayName", "CFBundleName"].lazy
+                .compactMap { bundle?.object(forInfoDictionaryKey: $0) as? String }
+                .first { !$0.isEmpty }
+            return (id, name ?? url.deletingPathExtension().lastPathComponent)
+        }
+    }
+
+    /// Answers `External.Programs` with the editors and the terminals this shell knows that are
+    /// installed.
+    private static func listPrograms(_ effect: Effect, on core: Core) {
+        let (editors, terminals) = (installed(editors), installed(terminals))
+        CText.lend { text in
+            let programs: ([(id: String, name: String)]) -> [gd_Program] = { found in
+                found.map { gd_Program(id: text($0.id), name: text($0.name)) }
+            }
+            let (editorList, terminalList) = (programs(editors), programs(terminals))
+            editorList.withUnsafeBufferPointer { editorItems in
+                terminalList.withUnsafeBufferPointer { terminalItems in
+                    var result = gd_Programs(editors: editorItems.baseAddress, editors_len: editorItems.count,
+                                             terminals: terminalItems.baseAddress, terminals_len: terminalItems.count)
+                    core.finish(effect, result: &result, gd_resolve_External_Programs)
+                }
+            }
+        }
     }
 
     /// Moves the folder at `path` to the Trash, and calls `done` on the main thread with why it
@@ -62,15 +119,23 @@ enum Effects {
 
     /// Opens what `request` names, and calls `done` on the main thread with why it couldn't, or nil.
     /// The case its tag names holds the path; the others are NULL. Git's global config is opened
-    /// in the editor, from where git keeps it. A help topic is not opened: no place of the help
-    /// is known.
+    /// in the editor, from where git keeps it. An editor or a terminal is the one the request
+    /// names by its bundle identifier, or the system's default; one that is not installed opens
+    /// nothing. A help topic is not opened: no place of the help is known.
     private static func open(_ request: gd_OpenRequest, _ done: @escaping (Failure?) -> Void) {
         let named: String? = switch request.tag {
         case GD_OpenRequest_fileManager: request.fileManager.map { text($0) }
         case GD_OpenRequest_defaultProgram: request.defaultProgram.map { text($0) }
-        case GD_OpenRequest_editor: request.editor.map { text($0) }
-        case GD_OpenRequest_terminal: request.terminal.map { text($0) }
+        case GD_OpenRequest_editor: request.editor.map { text($0.pointee.path) }
+        case GD_OpenRequest_terminal: request.terminal.map { text($0.pointee.path) }
         case GD_OpenRequest_gitConfig: gitConfig()
+        default: nil
+        }
+        let program: String? = switch request.tag {
+        case GD_OpenRequest_editor: request.editor.flatMap { optional($0.pointee.has_program, $0.pointee.program) }
+        case GD_OpenRequest_terminal: request.terminal.flatMap { optional($0.pointee.has_program, $0.pointee.program) }
+        case GD_OpenRequest_gitConfig:
+            request.gitConfig.flatMap { optional($0.pointee.has_program, $0.pointee.program) }
         default: nil
         }
         guard let path = named else { return done(Failure(error: GD_ERROR_Shell_Unsupported)) }
@@ -89,14 +154,19 @@ enum Effects {
             done(nil)
         case GD_OpenRequest_defaultProgram:
             done(workspace.open(url) ? nil : refused)
-        case GD_OpenRequest_editor, GD_OpenRequest_gitConfig:
-            guard let editor = workspace.urlForApplication(toOpen: .plainText) else { return done(refused) }
-            open(url, with: editor, done)
-        case GD_OpenRequest_terminal:
-            guard let terminal = workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
-                return done(refused)
+        case GD_OpenRequest_editor, GD_OpenRequest_gitConfig, GD_OpenRequest_terminal:
+            if let program {
+                guard let chosen = workspace.urlForApplication(withBundleIdentifier: program) else {
+                    return done(Failure(error: GD_ERROR_Program_Missing))
+                }
+                return open(url, with: chosen, done)
             }
-            open(url, with: terminal, done)
+            // The default: the program the system opens plain text with, and the system's terminal.
+            let fallback = request.tag == GD_OpenRequest_terminal
+                ? workspace.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
+                : workspace.urlForApplication(toOpen: .plainText)
+            guard let application = fallback else { return done(refused) }
+            open(url, with: application, done)
         default:
             done(Failure(error: GD_ERROR_Shell_Unsupported))
         }

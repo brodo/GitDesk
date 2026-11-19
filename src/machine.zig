@@ -22,7 +22,9 @@ pub const machine: uim.Machine = .{
     // there or holds no repository; `Remote.Failed`, a command that talks to a remote failed. What
     // a shell fails an effect of the platform with (ADR 0065), which the app core words:
     // `Shell.Unsupported`, the shell doesn't run the effect; `Path.Missing`, what it is to open or
-    // show is not there; `Shell.Refused`, the platform was asked and didn't do it.
+    // show is not there; `Shell.Refused`, the platform was asked and didn't do it;
+    // `Program.Missing`, the editor or the terminal a request names is not there
+    // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
     .other_errors = &.{
         .@"Git.Failed",
         .@"Git.Missing",
@@ -32,6 +34,7 @@ pub const machine: uim.Machine = .{
         .@"Shell.Unsupported",
         .@"Path.Missing",
         .@"Shell.Refused",
+        .@"Program.Missing",
     },
     // Only the app core raises these. `Form.Invalid`: a submitted form is not valid;
     // `Input.Invalid`: a payload holds what its type can't rule out; `Result.Invalid`: a
@@ -225,7 +228,7 @@ pub const machine: uim.Machine = .{
     // whether a repository is open or not; those that act on the repository open, only while one is
     // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
     .global = &.{
-        .{ .name = .@"app.settings.open", .do = .to(.AppSettingsDialog) },
+        .{ .name = .@"app.settings.open", .do = .to(.@"Op.ListPrograms") },
         .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
         .{ .name = .@"app.cli.install", .do = .to(.@"Op.InstallCLI"), .when = .shellInstallsCLI },
         // Every way to quit: taken on every view, whatever is on top and whatever call blocks, and
@@ -348,7 +351,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
                 .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
                 .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout), .when = .hasRepositories },
-                .{ .name = .@"app.settings.open", .do = .to(.AppSettingsDialog) },
+                .{ .name = .@"app.settings.open", .do = .to(.@"Op.ListPrograms") },
                 .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
             },
         },
@@ -1305,6 +1308,14 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
+        // Read the editors and the terminals the shell finds installed, which the settings list
+        // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        .{
+            .name = .@"Op.ListPrograms",
+            .effects = &.{.@"External.Programs"},
+            .then = .to(.AppSettingsDialog),
+            .keeps = Kept,
+        },
         // Write git's global identity, and save the app's settings with the core's state (ADR 0119).
         .{
             .name = .@"Op.SaveAppSettings",
@@ -2024,6 +2035,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Updates.Check", .ends_call = true },
         .{ .name = .@"CLI.Install", .ends_call = true },
         .{ .name = .@"External.Open", .request = t.OpenRequest, .ends_call = true },
+        // The editors and the terminals installed (ADR 0207).
+        .{ .name = .@"External.Programs", .result = t.Programs, .ends_call = true },
         .{ .name = .@"Clipboard.Copy", .request = t.ClipboardText, .ends_call = true },
         // A repository's folder moved to the trash of the platform (ADR 0122).
         .{ .name = .@"Folder.Trash", .request = t.Path },

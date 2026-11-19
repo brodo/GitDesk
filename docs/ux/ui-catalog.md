@@ -890,12 +890,24 @@ The dialog has side tabs; Save writes all of them at once.
   me where I want the changes to go / ○ Always bring my changes to my new branch / ○ Always stash
   and leave my changes on the current branch. Commit Length: ☑ Show commit length warning
 
-GitDesk's form, `AppSettingsFields`, holds the Author's name and email, a box per setting key of
+GitDesk's form, `AppSettingsFields`, holds the editor and the terminal, the Author's name and
+email, a box per setting key of
 section 7.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
 `BranchSwitchBehavior.text`), and opens with what the core keeps. Save writes the identity to
 git's global config and the settings to the core's saved state (`State.Settings`)
 ([ADR 0119](../adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+`app.settings.open` first runs `Op.ListPrograms`, which asks the shell for the editors and the
+terminals installed (`External.Programs`; "Opening the settings…" while it runs), and the dialog
+opens once they are read. A read that fails opens it all the same, with no error: each choice
+shows "Default", and a program the settings name is listed and chosen without a mark.
 Its model lists its sections, `FormDialogModel.sections`, each titled by `SettingsSection.text`:
+"Integrations" over "External editor" and "Terminal", each a choice of `FormDialogModel.editors`
+or `.terminals`: "Default" first, the system's, then the programs the shell found by their
+names, and a program the settings name that the shell didn't find, by the name kept with it and
+marked "Not found". A choice of none of them says "GitDesk didn't find this program". An open in
+an editor or a terminal, and git's config, open with the program chosen; one that is gone fails
+with `Program.Missing`, which says to choose another in the settings
+([ADR 0207](../adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
 "Git" over the name and the email, "Notifications" over *Grant permission*
 (`notifications.grantPermission`) where the shell can notify, and "Prompts" over the boxes, which
 `GD_TEXT_show_confirmation_before` heads, and the branch switch. A shell that can't notify has no

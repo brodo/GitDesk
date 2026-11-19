@@ -200,12 +200,18 @@ pub const App = struct {
     /// The app's settings, as the saved state holds them: the defaults until it is read
     /// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
     settings: t.StateSettings = .{},
+    /// What the texts of `settings` point into: the settings as `keepSettings` was last handed them.
+    settings_held: Held(t.StateSettings) = .{},
     /// The box "Do not show this message again" of the confirmation shown is ticked. A
     /// confirmation opens with it clear.
     dont_show_again: bool = false,
     /// What the repository settings started with, as `Op.LoadRepositorySettings` read it
     /// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
     repository_settings: Held(t.RepositorySettings) = .{},
+    /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
+    /// settings opened
+    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    programs: Held(t.Programs) = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
@@ -291,6 +297,8 @@ pub const App = struct {
         app.open_worktrees.clear();
         app.identity.clear();
         app.repository_settings.clear();
+        app.programs.clear();
+        app.settings_held.clear();
         app.status.clear();
         app.excluded.clear();
         app.partial.clear();
@@ -732,6 +740,8 @@ pub const App = struct {
             .commits = app.loadedCommits(),
             .worktrees = s.worktrees,
             .remoteUrl = if (app.repository_settings.get()) |read| read.remoteUrl else null,
+            .programs = app.programs.get() orelse t.Programs{},
+            .settings = app.settings,
         };
     }
 
@@ -908,7 +918,11 @@ pub const App = struct {
             },
             // The settings the core keeps, and the identity (ADR 0119).
             .AppSettingsDialog => {
-                var fields: t.AppSettingsFields = .{ .branchSwitchBehavior = app.settings.branchSwitchBehavior };
+                var fields: t.AppSettingsFields = .{
+                    .editor = forms.choiceOf(app.settings.editor),
+                    .terminal = forms.choiceOf(app.settings.terminal),
+                    .branchSwitchBehavior = app.settings.branchSwitchBehavior,
+                };
                 if (app.identity.get()) |identity| {
                     fields.name = identity.name;
                     fields.email = identity.email;
@@ -1094,6 +1108,12 @@ pub const App = struct {
             // (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
             .minute => app.now = data.milliseconds,
         }
+    }
+
+    /// The app's settings are `settings` from now on, a copy of them.
+    pub fn keepSettings(app: *App, settings: t.StateSettings) void {
+        app.settings_held.set(app.gpa, settings);
+        app.settings = app.settings_held.get().?;
     }
 
     /// The confirmation of `prompt` is shown, or not, from now on.

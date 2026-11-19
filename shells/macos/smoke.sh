@@ -537,6 +537,13 @@ expect dialog.title Settings
 expect section:git Git
 expect section:prompts Prompts
 expect section:confirmations Show a confirmation dialog before
+# The editor and the terminal: the default, and the programs installed, TextEdit and Terminal among
+# them on every Mac. Nothing is opened with them.
+expect section:integrations Integrations
+expect field:editor Default
+expect field:terminal Default
+option field:editor TextEdit
+option field:terminal Terminal
 expect field:name Ada Lovelace
 # The button that opens git's global config in the editor, which is not clicked.
 expect settings.editGitConfig Edit your global Git config file

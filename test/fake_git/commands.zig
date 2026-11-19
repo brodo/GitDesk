@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const uim = @import("uim");
 const gitdesk_app = @import("gitdesk_app");
 const M = gitdesk_app.M;
 const t = gitdesk_app.t;
@@ -399,7 +400,7 @@ pub fn keepsStatus(effect: M.Effect) bool {
         .@"State.Read", .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => true,
         .@"State.ShowDiffs", .@"State.Settings", .@"State.PromptOff" => true,
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => true,
-        .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash" => true,
+        .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => true,
         else => false,
     };
 }
@@ -471,7 +472,7 @@ pub fn leaveWork(
         .@"Git.Diff", .@"Git.Log", .@"Git.Compare", .@"Git.TopLevel" => {},
         .@"Git.Version", .@"Git.RepositorySettings", .@"Git.Identity", .@"State.Read" => {},
         .@"Clipboard.Copy", .@"External.Open", .@"Notifications.RequestPermission" => {},
-        .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash" => {},
+        .@"Updates.Check", .@"CLI.Install", .@"Folder.Trash", .@"External.Programs" => {},
         // The saved state takes the place of the old one only once it is written whole, as
         // the store renames it into place: a write that failed leaves the old one.
         .@"State.Welcomed", .@"State.Open", .@"State.Forget", .@"State.Rename" => {},
@@ -711,7 +712,7 @@ pub fn run(
             });
         },
         .@"State.ShowDiffs" => world.diff = request,
-        .@"State.Settings" => world.settings = request,
+        .@"State.Settings" => world.settings = uim.typed.clone(world.w(), request),
         .@"State.PromptOff" => switch (request.prompt) {
             inline else => |prompt| @field(world.settings.prompts, @tagName(prompt)) = false,
         },
@@ -1650,10 +1651,22 @@ pub fn run(
         .@"Notifications.RequestPermission",
         .@"Updates.Check",
         .@"CLI.Install",
-        .@"External.Open",
         .@"Clipboard.Copy",
         .@"Folder.Trash",
         => {},
+        // The editors and the terminals installed; an editor or a terminal that is not opens
+        // nothing (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        .@"External.Programs" => return world.programs,
+        .@"External.Open" => {
+            const installed: []const t.Program, const id = switch (request) {
+                .editor => |in| .{ world.programs.editors, in.program orelse return },
+                .terminal => |in| .{ world.programs.terminals, in.program orelse return },
+                .gitConfig => |in| .{ world.programs.editors, in.program orelse return },
+                else => return,
+            };
+            for (installed) |program| if (eql(program.id, id)) return;
+            return world.failAs(.@"Program.Missing", "", .{});
+        },
     }
 }
 

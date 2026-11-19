@@ -195,6 +195,51 @@ enum FormFields {
                 select(fields[keyPath: has] != 0 ? cases.firstIndex(of: fields[keyPath: value]) : nil)
             })
         }
+
+        /// A program to open things with, of the choices the model lists, `items`: a popup of
+        /// their names, with the mark of one the shell didn't find under its name, and the one
+        /// the model says is chosen selected. Picking one sends its choice as an edit.
+        func program(_ name: String, _ field: Field, items: @escaping (Shown) -> [gd_ProgramItem],
+                     edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<gd_ProgramChoice>?) -> UInt64) -> Row {
+            let (id, core) = (self.id, self.core)
+            let popup = PopupButton(titles: [], identifier: "field:\(name)")
+            popup.controlSize = .large
+            popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true
+            // What each item stands for, the default (nil) or a program by its id, and what it shows.
+            var choices: [String?] = []
+            var drawn: [[String?]] = []
+            popup.picked = {
+                let index = popup.indexOfSelectedItem
+                guard index >= 0, index < choices.count else { return }
+                let program = choices[index]
+                CText.lend { text in
+                    let choice = gd_ProgramChoice(
+                        tag: program == nil ? GD_ProgramChoice_default : GD_ProgramChoice_program,
+                        program: program.map { text($0) })
+                    withUnsafePointer(to: choice) { core.edit(id, Optional($0), edit) }
+                }
+            }
+            return row(name, field, control: popup, show: { shown, current in
+                let listed = items(shown)
+                let programs: [String?] = listed.map {
+                    $0.choice.tag == GD_ProgramChoice_program ? GitDesk.text($0.choice.program) : nil
+                }
+                let items = listed.map { (name: GitDesk.text($0.name), mark: optional($0.has_mark, $0.mark)) }
+                let described = zip(programs, items).map { [$0, $1.name, $1.mark] }
+                if described != drawn {
+                    drawn = described
+                    choices = programs
+                    popup.removeAllItems()
+                    for item in items {
+                        let menuItem = NSMenuItem(title: item.name, action: nil, keyEquivalent: "")
+                        menuItem.subtitle = item.mark
+                        popup.menu?.addItem(menuItem)
+                    }
+                }
+                guard current else { return }
+                popup.selectItem(at: listed.firstIndex { $0.chosen != 0 } ?? -1)
+            })
+        }
     }
 
     /// Rows that belong together, closer to each other than to the rest of the form, each as wide
@@ -364,10 +409,29 @@ enum FormFields {
                        has: \.has_committingHiddenChanges, value: \.committingHiddenChanges,
                        edit: gd_edit_AppSettingsDialog_committingHiddenChanges),
             ]
-            // Two sections of the model's, with the core's titles: Git, and Prompts with the
-            // confirmations under a heading of their own and what a branch switch does. The shell
-            // can't notify, so the model has no section of notifications.
+            // The editor and the terminal, each of the choices the model lists (ADR 0207).
+            let model: (Shown) -> gd_FormDialogModel? = { gd_model_as_FormDialogModel($0.top)?.pointee }
+            let editors: (Shown) -> [gd_ProgramItem] = { shown in
+                guard let model = model(shown), model.has_editors != 0 else { return [] }
+                return Array(list(model.editors, model.editors_len))
+            }
+            let terminals: (Shown) -> [gd_ProgramItem] = { shown in
+                guard let model = model(shown), model.has_terminals != 0 else { return [] }
+                return Array(list(model.terminals, model.terminals_len))
+            }
+            // Three sections of the model's, with the core's titles: Integrations, Git, and Prompts
+            // with the confirmations under a heading of their own and what a branch switch does.
+            // The shell can't notify, so the model has no section of notifications.
             return [
+                heading(text(gd_SettingsSection_text(GD_SettingsSection_integrations)),
+                        identifier: "section:integrations"),
+                group([
+                    f.program("editor", GD_AppSettingsDialog_editor, items: editors,
+                              edit: gd_edit_AppSettingsDialog_editor),
+                    f.program("terminal", GD_AppSettingsDialog_terminal, items: terminals,
+                              edit: gd_edit_AppSettingsDialog_terminal),
+                ], spacing: 12),
+                divider(),
                 heading(text(gd_SettingsSection_text(GD_SettingsSection_git)), identifier: "section:git"),
                 group([
                     f.text("name", GD_AppSettingsDialog_name, has: \.has_name, value: \.name,

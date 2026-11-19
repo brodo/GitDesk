@@ -484,6 +484,13 @@ final class Core {
         fail(effect, failure)
     }
 
+    /// Reports that an effect is done with `result`, through `resolve`, the typed function of the
+    /// effect, which names the call and the step of it the effect was handed as.
+    func finish<Result>(_ effect: Effect, result: UnsafePointer<Result>,
+                        _ resolve: (OpaquePointer?, UInt64, UInt32, UnsafePointer<Result>?) -> UInt64) {
+        _ = resolve(core, effect.c.pointee.request_id, effect.c.pointee.step, result)
+    }
+
     /// Reports that an effect failed with the error of `failure`, and what the platform said.
     func fail(_ effect: Effect, _ failure: Failure) {
         guard !destroyed else { return }

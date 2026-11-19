@@ -23,7 +23,14 @@ const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 /// twice, as each has one run, nor of a report late for an effect that ends its call
 /// (docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
 /// Every other point is reached by a seed.
-const unreached = [_]Point{};
+const unreached = [_]Point{
+    // A round removes a repository other than the current one, so that `State.Forget` is not the
+    // call's last step: the status of the current one is read after it. Once the call went on to
+    // that read, a late result or failure of `State.Forget` comes, which the runtime refuses as
+    // stale. The journey "a report of the forgetting of a repository that comes
+    // once the removal went on is refused as stale" (test/journey_start.zig) holds it.
+    .{ .stale = .@"State.Forget" },
+};
 
 fn isAccepted(p: Point) bool {
     for (unreached) |a| if (std.meta.eql(a, p)) return true;

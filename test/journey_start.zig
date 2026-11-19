@@ -661,3 +661,34 @@ test "removing a repository that is not the current one leaves the current one" 
     try expectEqualStrings(demo, j.app.current.get().?);
     try expectEqual(.ahead, j.state().repo.remoteStatus);
 }
+
+test "a report of the forgetting of a repository that comes once the removal went on is refused as stale" {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.contextMenu", .{ .repository = "/r/gone" });
+    j.send(.@"repository.remove.open", {});
+    const id = try j.idOf(.@"Op.RemoveRepository");
+    _ = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    const forgetting = j.stepOf(id);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    // The removal reads the status of the current repository after it; a second report of the
+    // forgetting comes late, as an executor's may, and changes nothing.
+    _ = try j.step(.@"Op.RemoveRepository", .@"Git.Status");
+    j.resolveAt(id, forgetting, .{ .result = .{ .@"State.Forget" = {} } });
+    try j.expectRejected(.stale);
+    j.resolveAt(id, forgetting, .{ .failure = .{ .name = .@"Git.Failed", .cause = "late" } });
+    try j.expectRejected(.stale);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = j.status(.{ .ahead = 3 }) });
+    try expectEqual(null, (try j.shown()).@"error");
+    try expectEqual(0, j.unresolved());
+    try expectEqualStrings(demo, j.app.current.get().?);
+    try expect(!listed(j.app.repositoryList(), "/r/gone"));
+    try expectEqual(.ahead, j.state().repo.remoteStatus);
+}
+
+/// Whether `list` holds `path`.
+fn listed(list: []const []const u8, path: []const u8) bool {
+    for (list) |item| if (std.mem.eql(u8, item, path)) return true;
+    return false;
+}

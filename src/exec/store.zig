@@ -267,6 +267,22 @@ test "a file without settings has the defaults, and one with some has the rest b
     , options);
     try expect(!some.settings.prompts.undoCommit and some.settings.prompts.discardingStash);
     try expectEqual(.stash, some.settings.branchSwitchBehavior);
+    // Without the editor and the terminal, each is the default
+    // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    try expectEqual(null, some.settings.editor);
+    try expectEqual(null, some.settings.terminal);
+
+    // The editor and the terminal written, read back, and skipped by a GitDesk that doesn't know them.
+    const chosen: Saved = .{ .settings = .{ .editor = .{ .id = "dev.zed.Zed", .name = "Zed" } } };
+    const written = try std.json.Stringify.valueAlloc(arena, chosen, .{});
+    const back = try std.json.parseFromSliceLeaky(Saved, arena, written, options);
+    try expectEqualStrings("Zed", back.settings.editor.?.name);
+    try expectEqual(null, back.settings.terminal);
+    const Older = struct {
+        settings: struct { prompts: t.StatePrompts = .{}, branchSwitchBehavior: t.BranchSwitchBehavior = .ask } = .{},
+    };
+    const older_reads = try std.json.parseFromSliceLeaky(Older, arena, written, options);
+    try expectEqual(.ask, older_reads.settings.branchSwitchBehavior);
 
     var saved: Saved = .{};
     try promptOff(&saved, arena, .{ .prompt = .removingWorktrees });

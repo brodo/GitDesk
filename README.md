@@ -214,7 +214,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   offered over the diff of one commit
   ([ADR 0190](docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md)), the stashed
   changes, the worktrees with switching, adding and removing, a comparison of branches with a
-  merge from it, the settings, a
+  merge from it, the settings with the editor and the terminal chosen among those installed
+  ([ADR 0207](docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)), a
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
   (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the

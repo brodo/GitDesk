@@ -187,7 +187,13 @@ pub const about_version = "Version " ++ @import("gitdesk_options").version;
 pub const check_for_updates = "Check for Updates";
 
 // The settings, whose sections are titled by `SettingsSection.text`: the button of notifications,
-// the one that opens git's global config, and the heading of the confirmations' boxes.
+// the one that opens git's global config, and the heading of the confirmations' boxes. The choices
+// of the editor and the terminal are their model's (`FormDialogModel.editors`, `.terminals`): the
+// first is `default_program`, and a program the settings name that the shell didn't find is marked
+// `program_not_found`
+// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+pub const default_program = "Default";
+pub const program_not_found = "Not found";
 pub const grant_permission = "Grant permission";
 pub const edit_git_config = "Edit your global Git config file";
 pub const show_confirmation_before = "Show a confirmation dialog before";

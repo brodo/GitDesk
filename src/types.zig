@@ -736,9 +736,13 @@ pub const BranchSwitchBehavior = enum {
     }
 };
 
-/// The fields of the app's settings: the identity of git's global config, a checkbox per prompt
-/// and what a branch switch does with the changes. The form opens with what the core keeps.
+/// The fields of the app's settings: the editor and the terminal, the identity of git's global
+/// config, a checkbox per prompt and what a branch switch does with the changes. The form opens
+/// with what the core keeps.
 pub const AppSettingsFields = struct {
+    /// What things open in, of the choices `FormDialogModel.editors` and `.terminals` list.
+    editor: ?ProgramChoice = null,
+    terminal: ?ProgramChoice = null,
     name: ?[]const u8 = null,
     email: ?[]const u8 = null,
     removingRepositories: ?bool = null,
@@ -758,6 +762,8 @@ pub const AppSettingsFields = struct {
     /// (`BranchSwitchBehavior.text`).
     pub fn label(field: std.meta.FieldEnum(AppSettingsFields)) []const u8 {
         return switch (field) {
+            .editor => "External editor",
+            .terminal => "Terminal",
             .name => "Name",
             .email => "Email",
             .branchSwitchBehavior => "If I have changes and I switch branches\u{2026}",
@@ -943,6 +949,48 @@ pub const StatePrompts = struct {
 pub const StateSettings = struct {
     prompts: StatePrompts = .{},
     branchSwitchBehavior: BranchSwitchBehavior = .ask,
+    /// The editor and the terminal things open in, each with the name it had when it was chosen;
+    /// null for the system's default
+    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    editor: ?Program = null,
+    terminal: ?Program = null,
+};
+
+/// A program of the platform that a folder opens with, as the shell lists it.
+pub const Program = struct {
+    /// The platform's own identifier of it, such as a bundle identifier on macOS. The core keeps
+    /// it, hands it back in a request and compares it with those listed, and never reads into it.
+    id: []const u8,
+    /// What the system calls it.
+    name: []const u8,
+};
+
+/// The editors and the terminals the shell found installed, which it can open a folder with; a
+/// shell that lists none answers two empty lists.
+pub const Programs = struct {
+    editors: []const Program = &.{},
+    terminals: []const Program = &.{},
+};
+
+/// What the settings open something with: the system's default, or a program by its id.
+pub const ProgramChoice = union(enum) {
+    default,
+    program: []const u8,
+};
+
+/// A choice of the editor or the terminal, as the settings list it: "Default" first, then the
+/// programs the shell found, and a program the settings name that it didn't find.
+pub const ProgramItem = struct {
+    /// What picking it sets the field to.
+    choice: ProgramChoice,
+    /// "Default", or what the system calls the program; for one the shell didn't find, the name
+    /// the settings kept with it.
+    name: []const u8,
+    /// The mark of a program the settings name that the shell didn't find, "Not found"; null for
+    /// the others.
+    mark: ?[]const u8 = null,
+    /// The form holds it.
+    chosen: bool = false,
 };
 
 /// A prompt a confirmation turned off, with its box "Do not show this message again".
@@ -1756,10 +1804,17 @@ pub const FormDialogModel = struct {
     /// what the shell can't do is not among them
     /// (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
     sections: ?[]const SettingsSection = null,
+    /// The choices of the app's settings for the editor and for the terminal, "Default" first;
+    /// null for another dialog
+    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    editors: ?[]const ProgramItem = null,
+    terminals: ?[]const ProgramItem = null,
 };
 
 /// A section of the app's settings, with its title.
 pub const SettingsSection = enum {
+    /// The editor and the terminal things open in.
+    integrations,
     /// The identity of git's global config, and the button that opens the file.
     git,
     /// The button that asks the system to show notifications, while the shell can notify.
@@ -1769,6 +1824,7 @@ pub const SettingsSection = enum {
 
     pub fn text(section: SettingsSection) []const u8 {
         return switch (section) {
+            .integrations => "Integrations",
             .git => "Git",
             .notifications => "Notifications",
             .prompts => "Prompts",
@@ -2420,17 +2476,33 @@ pub const IgnoreRequest = struct {
 /// What is opened outside GitDesk, and with what: a case per target, with the
 /// value the target needs (docs/adr/0040-an-open-request-names-its-target.md).
 pub const OpenRequest = union(enum) {
-    /// The folder or file, absolute, in the editor, in a terminal, in the file manager (a file
-    /// is revealed), with the default program of its type, or with a program the user picks.
-    editor: []const u8,
-    terminal: []const u8,
+    /// The folder or file in the editor or in a terminal the settings name
+    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    editor: OpenIn,
+    terminal: OpenIn,
+    /// The folder or file, absolute, in the file manager (a file is revealed), with the default
+    /// program of its type, or with a program the user picks.
     fileManager: []const u8,
     defaultProgram: []const u8,
     chooser: []const u8,
     /// The help page or folder of the topic.
     help: HelpTopic,
-    /// The global git config file, in the editor.
-    gitConfig,
+    /// The global git config file, in the editor the settings name.
+    gitConfig: GitConfigIn,
+};
+
+/// What an editor or a terminal opens, and which one: the program the settings name, by the id the
+/// shell gave it, or null for the system's default.
+pub const OpenIn = struct {
+    /// The folder or file, absolute.
+    path: []const u8,
+    program: ?[]const u8 = null,
+};
+
+/// The editor git's global config opens in: the program the settings name, by the id the shell
+/// gave it, or null for the system's default.
+pub const GitConfigIn = struct {
+    program: ?[]const u8 = null,
 };
 
 /// What an open request opens something with.

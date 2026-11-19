@@ -32,7 +32,44 @@ pub const Facts = struct {
     worktrees: []const t.WorktreeInfo = &.{},
     /// The URL of `origin` as the repository settings read it; null where it has none.
     remoteUrl: ?[]const u8 = null,
+    /// The editors and the terminals the shell found as the settings opened, and the settings the
+    /// core keeps.
+    programs: t.Programs = .{},
+    settings: t.StateSettings = .{},
 };
+
+/// The two choices of a program the settings have
+/// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+pub const ProgramKind = enum { editor, terminal };
+
+/// The programs of `kind` the shell found.
+pub fn listed(programs: t.Programs, kind: ProgramKind) []const t.Program {
+    return switch (kind) {
+        .editor => programs.editors,
+        .terminal => programs.terminals,
+    };
+}
+
+/// The program of `kind` the settings name; null for the default.
+pub fn named(settings: t.StateSettings, kind: ProgramKind) ?t.Program {
+    return switch (kind) {
+        .editor => settings.editor,
+        .terminal => settings.terminal,
+    };
+}
+
+/// The choice the settings make with `program`: the default for none.
+pub fn choiceOf(program: ?t.Program) t.ProgramChoice {
+    return if (program) |p| .{ .program = p.id } else .default;
+}
+
+/// The program of `kind` whose id is `id`: one the shell found, else the one the settings name;
+/// null where it is neither.
+pub fn programOf(programs: t.Programs, settings: t.StateSettings, kind: ProgramKind, id: []const u8) ?t.Program {
+    for (listed(programs, kind)) |program| if (std.mem.eql(u8, program.id, id)) return program;
+    const kept = named(settings, kind) orelse return null;
+    return if (std.mem.eql(u8, kept.id, id)) kept else null;
+}
 
 /// The values of `form`, checked against `facts`: an error and a hint per
 /// field, allocated in `a`.
@@ -117,6 +154,15 @@ fn check(
             errors.email = required(v.email);
             if (errors.email == null and std.mem.findScalar(u8, v.email.?, '@') == null)
                 errors.email = "Not an email address";
+            // A program is one the shell found, or the one the settings name (ADR 0207).
+            if (form == .AppSettingsDialog) inline for (.{ ProgramKind.editor, ProgramKind.terminal }) |kind| {
+                if (@field(v, @tagName(kind))) |choice| switch (choice) {
+                    .default => {},
+                    .program => |id| if (programOf(facts.programs, facts.settings, kind, id) == null) {
+                        @field(errors, @tagName(kind)) = "GitDesk didn't find this program";
+                    },
+                };
+            };
         },
         .CreateRepositoryDialog => {
             errors.name = required(v.name);

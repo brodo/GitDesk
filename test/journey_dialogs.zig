@@ -244,7 +244,7 @@ test "the copy actions copy what they name" {
 test "the app settings start with git's identity and keep what is saved" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"app.settings.open", {});
+    try j.openSettings(.{});
     try expectEqualStrings("Ada", (try j.form(.AppSettingsDialog)).fields.name.?);
     j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace" } });
     j.send(.@"dialog.submit", {});
@@ -255,7 +255,7 @@ test "the app settings start with git's identity and keep what is saved" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("Ada Lovelace", j.app.identity.get().?.name);
 
-    j.send(.@"app.settings.open", {});
+    try j.openSettings(.{});
     try expectEqualStrings("Ada Lovelace", (try j.form(.AppSettingsDialog)).fields.name.?);
 }
 
@@ -698,13 +698,14 @@ test "the settings have a section of notifications, and ask for their permission
     for ([_]bool{ false, true }) |can| {
         const j = try startCan(if (can) &.{.notify} else &.{});
         defer j.destroy();
-        j.send(.@"app.settings.open", {});
+        try j.openSettings(.{});
         try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
         try expectEqual(can, try j.can(.@"notifications.grantPermission"));
         try expectEqual(null, try j.withheld(.@"notifications.grantPermission"));
         const sections = (try j.shown()).top().view_model.AppSettingsDialog.sections.?;
-        const all: []const t.SettingsSection = &.{ .git, .notifications, .prompts };
-        try std.testing.expectEqualSlices(t.SettingsSection, if (can) all else &.{ .git, .prompts }, sections);
+        const all: []const t.SettingsSection = &.{ .integrations, .git, .notifications, .prompts };
+        const without: []const t.SettingsSection = &.{ .integrations, .git, .prompts };
+        try std.testing.expectEqualSlices(t.SettingsSection, if (can) all else without, sections);
     }
     try expectEqualStrings("Notifications", t.SettingsSection.notifications.text());
 }
@@ -730,11 +731,15 @@ fn opened(j: *Journey) !t.OpenRequest {
     return kept;
 }
 
-/// Expects `request` to open `path` with `target`.
+/// Expects `request` to open `path` with `target`, and an editor or a terminal with the default.
 fn expectOpens(target: t.ExternalTarget, path: []const u8, request: t.OpenRequest) !void {
     try expectEqual(target, std.meta.activeTag(request));
     const opens = switch (request) {
         .help, .gitConfig => return error.TestExpectedPath,
+        .editor, .terminal => |in| in: {
+            try expectEqual(null, in.program);
+            break :in in.path;
+        },
         inline else => |at| at,
     };
     try expectEqualStrings(path, opens);
@@ -770,10 +775,10 @@ test "what is opened outside is named, with the path it is at" {
     try expectOpens(.editor, "/r/other", try opened(j));
     j.send(.dismiss, {});
 
-    j.send(.@"app.settings.open", {});
+    try j.openSettings(.{});
     j.send(.@"git.config.edit", {});
     // The case holds no path: the executor knows where git keeps it.
-    try expectEqual(@as(t.OpenRequest, .gitConfig), try opened(j));
+    try expectEqual(t.OpenRequest{ .gitConfig = .{} }, try opened(j));
     try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
 }
 
@@ -927,7 +932,7 @@ test "the repository settings start with what the repository has, and save what 
 test "the app settings hold the prompts and the branch switch, and save them with the core's state" {
     const j = try Journey.start(.{ .settings = .{ .prompts = .{ .undoCommit = false } } });
     defer j.destroy();
-    j.send(.@"app.settings.open", {});
+    try j.openSettings(.{});
     var form = try j.form(.AppSettingsDialog);
     try expect(!form.fields.undoCommit.? and form.fields.forcePushing.?);
     try expectEqual(.ask, form.fields.branchSwitchBehavior.?);
@@ -945,9 +950,142 @@ test "the app settings hold the prompts and the branch switch, and save them wit
     try j.expectStack(&.{.ChangesView});
     try expectEqual(.bring, j.state().settings.branchSwitchBehavior);
     try expect(!j.state().settings.prompts.forcePushing and j.state().settings.prompts.undoCommit);
-    j.send(.@"app.settings.open", {});
+    try j.openSettings(.{});
     form = try j.form(.AppSettingsDialog);
     try expect(!form.fields.forcePushing.?);
+}
+
+const write: t.Program = .{ .id = "org.example.Write", .name = "Write" };
+const code: t.Program = .{ .id = "org.example.Code", .name = "Code" };
+const shell: t.Program = .{ .id = "org.example.Shell", .name = "Shell" };
+const installed: t.Programs = .{ .editors = &.{ write, code }, .terminals = &.{shell} };
+
+/// The names of `items`, with the mark of each that has one after a slash, and a star on the one
+/// chosen.
+fn itemNames(j: *Journey, items: []const t.ProgramItem) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    const a = j.arena.allocator();
+    for (items, 0..) |item, i| {
+        if (i != 0) try out.appendSlice(a, ", ");
+        try out.appendSlice(a, item.name);
+        if (item.mark) |mark| try out.print(a, "/{s}", .{mark});
+        if (item.chosen) try out.append(a, '*');
+    }
+    return out.items;
+}
+
+test "the settings list the editors and the terminals the shell finds, and open with the ones chosen" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // The programs are read before the dialog opens
+    // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    j.send(.@"app.settings.open", {});
+    try expectEqual(.@"Op.ListPrograms", (try j.shown()).blocking().?.op);
+    try expectEqualStrings("Opening the settings\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = installed });
+    try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
+    var model = (try j.shown()).top().view_model.AppSettingsDialog;
+    try expectEqualStrings("Default*, Write, Code", try itemNames(j, model.editors.?));
+    try expectEqualStrings("Default*, Shell", try itemNames(j, model.terminals.?));
+    try expectEqual(.default, (try j.form(.AppSettingsDialog)).fields.editor.?);
+    try expectEqualStrings("External editor", M.labelOf(.AppSettingsDialog, .editor).?);
+    try expectEqualStrings("Terminal", M.labelOf(.AppSettingsDialog, .terminal).?);
+    try expectEqualStrings("Integrations", t.SettingsSection.integrations.text());
+    j.edit(.{ .AppSettingsDialog = .{ .editor = .{ .program = code.id }, .terminal = .{ .program = shell.id } } });
+    model = (try j.shown()).top().view_model.AppSettingsDialog;
+    try expectEqualStrings("Default, Write, Code*", try itemNames(j, model.editors.?));
+    j.send(.@"dialog.submit", {});
+    const saved = (try j.request(.@"Op.SaveAppSettings")).request.@"Op.SaveAppSettings";
+    try expectEqualStrings("Code", saved.settings.editor.?.name);
+    try expectEqualStrings(shell.id, saved.settings.terminal.?.id);
+    try j.finishEmpty(.@"Op.SaveAppSettings");
+    try expectEqualStrings(code.id, j.state().settings.editor.?.id);
+
+    // An open request carries the program the settings name.
+    j.send(.@"repository.openInEditor", {});
+    var request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
+    try expectEqualStrings(journey.demo, request.editor.path);
+    try expectEqualStrings(code.id, request.editor.program.?);
+    try j.finishEmpty(.@"Op.OpenExternal");
+    j.send(.@"repository.openInTerminal", {});
+    request = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal";
+    try expectEqualStrings(shell.id, request.terminal.program.?);
+    try j.finishEmpty(.@"Op.OpenExternal");
+
+    // A program that is gone fails the request, worded with its name and what to do.
+    j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
+    j.send(.@"file.openInEditor", {});
+    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Program.Missing" });
+    try expectFailure(
+        j,
+        .@"Program.Missing",
+        "Couldn't open /r/demo/notes.txt in Code: Code is not there any more. " ++
+            "Choose another editor in the settings.",
+    );
+
+    // Opened again without it, the settings list it by its name, marked, and keep it chosen.
+    try j.openSettings(.{ .editors = &.{write}, .terminals = &.{shell} });
+    model = (try j.shown()).top().view_model.AppSettingsDialog;
+    try expectEqualStrings("Default, Write, Code/Not found*", try itemNames(j, model.editors.?));
+    try expect(try j.can(.@"dialog.submit"));
+    j.send(.@"git.config.edit", {});
+    const config = (try j.request(.@"Op.OpenExternal")).request.@"Op.OpenExternal".gitConfig;
+    try expectEqualStrings(code.id, config.program.?);
+    try j.fail(.@"Op.OpenExternal", .{ .name = .@"Program.Missing" });
+    const shown = (try j.shown()).@"error".?;
+    try expectEqualStrings(
+        "Couldn't open git's config file in Code: Code is not there any more. Choose another editor in the settings.",
+        shown.cause,
+    );
+    try j.expectStack(&.{ .ChangesView, .AppSettingsDialog, .ErrorDialog });
+    j.send(.@"dialog.submit", {});
+    // A program neither found nor named is no choice.
+    j.edit(.{ .AppSettingsDialog = .{ .terminal = .{ .program = "org.example.Other" } } });
+    try expectEqualStrings("GitDesk didn't find this program", (try j.form(.AppSettingsDialog)).errors.terminal.?);
+    try expect(!try j.can(.@"dialog.submit"));
+    j.edit(.{ .AppSettingsDialog = .{ .editor = .default, .terminal = .{ .program = shell.id } } });
+    j.send(.@"dialog.submit", {});
+    const back = (try j.request(.@"Op.SaveAppSettings")).request.@"Op.SaveAppSettings";
+    try expectEqual(null, back.settings.editor);
+    try j.finishEmpty(.@"Op.SaveAppSettings");
+    j.send(.@"repository.openInEditor", {});
+    try expectOpens(.editor, journey.demo, try opened(j));
+}
+
+test "a read of the programs that fails opens the settings all the same, with none found" {
+    const j = try Journey.start(.{ .settings = .{ .editor = code } });
+    defer j.destroy();
+    // A list read before is not taken for this one.
+    try j.openSettings(installed);
+    j.send(.@"dialog.cancel", {});
+    j.send(.@"app.settings.open", {});
+    try j.fail(.@"Op.ListPrograms", .{ .name = .@"Shell.Refused", .cause = "No list." });
+    try j.expectStack(&.{ .ChangesView, .AppSettingsDialog });
+    try expectEqual(null, (try j.shown()).@"error");
+    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    // Nothing says the editor the settings name is gone: it is listed with no mark, and chosen.
+    try expectEqualStrings("Default, Code*", try itemNames(j, model.editors.?));
+    try expectEqualStrings("Default*", try itemNames(j, model.terminals.?));
+    j.send(.@"dialog.submit", {});
+    const saved = (try j.request(.@"Op.SaveAppSettings")).request.@"Op.SaveAppSettings";
+    try expectEqualStrings(code.id, saved.settings.editor.?.id);
+    try expectEqualStrings("Code", saved.settings.editor.?.name);
+    try j.finishEmpty(.@"Op.SaveAppSettings");
+}
+
+test "a shell that lists no program offers the default, and the program the settings name" {
+    const j = try Journey.start(.{ .settings = .{ .terminal = shell } });
+    defer j.destroy();
+    try j.openSettings(.{});
+    const model = (try j.shown()).top().view_model.AppSettingsDialog;
+    try expectEqualStrings("Default*", try itemNames(j, model.editors.?));
+    try expectEqualStrings("Default, Shell/Not found*", try itemNames(j, model.terminals.?));
+    // Saved unchanged, the settings keep it.
+    j.send(.@"dialog.submit", {});
+    const saved = (try j.request(.@"Op.SaveAppSettings")).request.@"Op.SaveAppSettings";
+    try expectEqualStrings("Shell", saved.settings.terminal.?.name);
+    try expectEqual(null, saved.settings.editor);
+    try j.finishEmpty(.@"Op.SaveAppSettings");
 }
 
 test "a confirmation ticked not to show again turns its prompt off once it is confirmed" {
@@ -983,7 +1121,7 @@ test "a confirmation ticked not to show again turns its prompt off once it is co
     j.send(.@"changes.file.discard", {});
     _ = try j.step(.@"Op.DiscardChanges", .@"Git.ResetIndex");
     try j.finishWith(.@"Op.DiscardChanges", j.status(.{}));
-    j.send(.@"app.settings.open", {});
+    try j.openSettings(.{});
     try expect(!(try j.form(.AppSettingsDialog)).fields.discardingChanges.?);
     j.edit(.{ .AppSettingsDialog = .{ .discardingChanges = true } });
     j.send(.@"dialog.submit", {});

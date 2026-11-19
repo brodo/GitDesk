@@ -57,6 +57,22 @@ const outside_file = @import("outside.zig");
 /// may turn the run off, so a time given may never reach the core (`holdTime`).
 pub const Session = enum { one_thread, through_host };
 
+/// The editors and the terminals of the platform, and an editor the settings may name that is no
+/// longer installed.
+pub const installed_editors = [_]t.Program{
+    .{ .id = "org.example.Write", .name = "Write" },
+    .{ .id = "org.example.Code", .name = "Code" },
+};
+pub const installed_terminals = [_]t.Program{.{ .id = "org.example.Shell", .name = "Shell" }};
+pub const gone_editor: t.Program = .{ .id = "org.example.Gone", .name = "Gone" };
+/// The ids of the programs a user could pick, of either kind.
+const program_ids = [_][]const u8{
+    gone_editor.id,
+    installed_editors[0].id,
+    installed_editors[1].id,
+    installed_terminals[0].id,
+};
+
 /// The fake git, with the app core it is checked against.
 pub const World = struct {
     /// Holds the repositories; freed with the world.
@@ -97,6 +113,8 @@ pub const World = struct {
     open_worktrees: std.ArrayList(t.RepositoryWorktree) = .empty,
     /// The app's settings, as the saved state keeps them.
     settings: t.StateSettings = .{},
+    /// The editors and the terminals the platform has installed, as the shell lists them.
+    programs: t.Programs = .{ .editors = &installed_editors, .terminals = &installed_terminals },
     welcome_completed: bool = true,
     /// The name and email of git's global config, if it has them.
     identity: ?t.Identity = .{ .name = "Ada Lovelace", .email = "ada@example.com" },
@@ -474,6 +492,19 @@ pub const World = struct {
             }
             world.settings.branchSwitchBehavior = @fromBackingInt(@intCast(r.uintLessThan(u8, 3)));
         }
+        // The editors and the terminals installed, or none where the shell lists none; the settings
+        // name one of them, or an editor that is gone since
+        // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        // They are drawn apart, so that what the seed draws of the rest stays as it was.
+        var programs_prng: std.Random.DefaultPrng = .init(world.seed ^ 0x9e3779b97f4a7c15);
+        const p = programs_prng.random();
+        if (one(p, 6)) world.programs = .{};
+        switch (p.uintLessThan(u8, 4)) {
+            0 => world.settings.editor = installed_editors[0],
+            1 => world.settings.editor = gone_editor,
+            else => {},
+        }
+        if (one(p, 3)) world.settings.terminal = installed_terminals[0];
         // The repository's own name and email.
         if (one(r, 4)) repo.local_identity = .{ .name = "Ada at work", .email = "ada@work.example.com" };
         // Now and then a cause that lasts is on from the start.
@@ -664,6 +695,8 @@ pub const World = struct {
             .WelcomeConfigureGit, .AppSettingsDialog => return .{ .bytes = &.{ "Ada Lovelace", "" } },
             else => {},
         };
+        // The editor or the terminal of the settings: those installed, and one that is gone (ADR 0207).
+        if (place == .form and eql(field, "program")) return .{ .bytes = &program_ids };
         // The text of the filter of the changed files: none, a text no path holds, and the start of
         // the name of a change, as it is and in capitals
         // (docs/adr/0153-the-app-core-filters-the-changed-files.md).

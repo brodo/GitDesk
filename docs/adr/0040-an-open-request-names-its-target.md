@@ -9,10 +9,13 @@ make, and not "the current one". Two kinds of request need more than that rule.
   `Op.OpenExternal` and `Op.OpenConflictExternally`, an `OpenRequest`, is a tagged union with a
   case per target, which holds the value that target needs
   ([ADR 0061](0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)):
-  - `editor`, `terminal`, `fileManager`, `defaultProgram` and `chooser` hold the absolute path
-    of the repository or of a file in it.
+  - `fileManager`, `defaultProgram` and `chooser` hold the absolute path of the repository or of
+    a file in it; `editor` and `terminal` hold it with the id of the program the settings name,
+    or none for the default
+    ([ADR 0207](0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
   - `help` holds the topic whose page or folder it opens, and `gitConfig`, the global git
-    config file, holds nothing. The request holds no URL and no path for them.
+    config file, holds the editor's id the same way. The request holds no URL and no path for
+    them.
 
   The app core picks the target from the action that led to the operation.
 - **The app core says which repository is current after one is removed.** The request of

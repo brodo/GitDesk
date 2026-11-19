@@ -207,11 +207,17 @@ pub fn formDialog(
             if (app.aliasOf(repository) == null) break :worded creates;
             break :worded .{ .title = texts.edit_alias, .primary = texts.save_alias };
         },
-        // A shell that can't notify has no section of notifications (ADR 0175).
+        // A shell that can't notify has no section of notifications (ADR 0175). The editor and the
+        // terminal list the programs the shell found (ADR 0207).
         .AppSettingsDialog => .{
             .title = title,
             .primary = primary,
-            .sections = if (app.can.contains(.notify)) &.{ .git, .notifications, .prompts } else &.{ .git, .prompts },
+            .sections = if (app.can.contains(.notify))
+                &.{ .integrations, .git, .notifications, .prompts }
+            else
+                &.{ .integrations, .git, .prompts },
+            .editors = programItems(a, app, .editor),
+            .terminals = programItems(a, app, .terminal),
         },
         else => .{ .title = title, .primary = primary },
     };
@@ -267,6 +273,48 @@ fn publishes(params: t.RepositorySettingsParams, app: *const App) bool {
     const s = app.st();
     return params.publishBranch == true and forms.contains(s.branches, s.branch) and
         !forms.contains(s.published, s.branch);
+}
+
+/// The choices of the settings for the program of `kind`: "Default", the programs the shell found,
+/// and the one the settings name where it found none of that id, by the name kept with it, and
+/// marked where the shell's list was read; the one the form holds is chosen
+/// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+fn programItems(a: Allocator, app: *const App, kind: forms.ProgramKind) []const t.ProgramItem {
+    const values = app.forms.get(.AppSettingsDialog) orelse uim.FormStore(M).initial(.AppSettingsDialog);
+    const held: ?t.ProgramChoice = switch (kind) {
+        .editor => values.editor,
+        .terminal => values.terminal,
+    };
+    // Null where the read of the programs failed: nothing says a program is gone.
+    const read = app.programs.get();
+    const found = forms.listed(read orelse t.Programs{}, kind);
+    var items: std.ArrayList(t.ProgramItem) = .empty;
+    const default_held = if (held) |choice| choice == .default else false;
+    must(items.append(a, .{ .choice = .default, .name = M.texts.default_program, .chosen = default_held }));
+    for (found) |program| must(items.append(a, .{
+        .choice = .{ .program = program.id },
+        .name = program.name,
+        .chosen = chosen(held, program.id),
+    }));
+    if (forms.named(app.settings, kind)) |kept| {
+        for (found) |program| if (core.eql(program.id, kept.id)) return items.items;
+        must(items.append(a, .{
+            .choice = .{ .program = kept.id },
+            .name = kept.name,
+            .mark = if (read != null) M.texts.program_not_found else null,
+            .chosen = chosen(held, kept.id),
+        }));
+    }
+    return items.items;
+}
+
+/// Whether the form holds the program `id`.
+fn chosen(held: ?t.ProgramChoice, id: []const u8) bool {
+    const choice = held orelse return false;
+    return switch (choice) {
+        .default => false,
+        .program => |program| core.eql(program, id),
+    };
 }
 
 /// The commit `sha` by its name, with its summary if the history or the comparison has it.

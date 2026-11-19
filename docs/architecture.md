@@ -171,12 +171,22 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     from on to off. No source is the shell's.
 - shell
   - Effects: `Clipboard.Copy`, `External.Open` (browser, editor, terminal or Finder),
-    `Notifications.RequestPermission`, `Updates.Check`, `CLI.Install`, and `Folder.Trash`, which
-    moves a repository's folder to the trash of the platform
+    `External.Programs`, the editors and the terminals installed, `Notifications.RequestPermission`,
+    `Updates.Check`, `CLI.Install`, and `Folder.Trash`, which moves a repository's folder to the
+    trash of the platform
     ([ADR 0122](adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md))
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, a help topic or the global git config.
-    It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md))
+    It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md)). An editor, a
+    terminal and git's config name the program the settings name, by the id the shell gave it, or
+    none for the system's default
+    ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md))
+  - Which programs a platform knows as editors and terminals, and how it finds those installed,
+    is the shell's. `External.Programs` answers those it finds, each as a `Program`, its id and
+    the name the system calls it; `app.settings.open` runs `Op.ListPrograms`, which asks for it
+    before `AppSettingsDialog` opens. A shell that lists none answers two empty lists; a read
+    that fails, with any error but a cancel, ends the call as done, and the dialog opens with no
+    program found and no error shown (ADR 0207)
   - An effect without an executor is the shell's: that is the host's rule.
   - What a shell can do of what a shell may lack is `can` in `gd_settings`, a set of
     `ShellCan`, and the core offers an action whose effect needs a case only while the shell
@@ -338,9 +348,15 @@ How an executor works:
     /r/demo/notes.txt: it is not there any more."
   - `Shell.Refused`, the platform was asked and didn't do it: "Couldn't copy to the clipboard:
     the system didn't do it."
+  - `Program.Missing`, the editor or the terminal the request names is not there, and nothing
+    opens in its place: "Couldn't open /r/demo in Zed: Zed is not there any more. Choose another
+    editor in the settings." The name is the one the settings keep with the program, or the
+    shell listed
+    ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
 
   What couldn't be done is "open *path*", "show *path*" (in the file manager), "open *path* in an
-  editor", "in a terminal" or "with another program", "open the help", "open git's config file",
+  editor", "in a terminal", "in *program*" where the request names one the model knows, or "with
+  another program", "open the help", "open git's config file" (with "in *program*" likewise),
   "copy to the clipboard", "ask to show notifications", "check for updates", "install the
   command-line tool", and "do this" for a command of git the shell is handed. The error goes its
   route like any other: to the error dialog, or for a concurrent call to a notice. The app
@@ -550,7 +566,11 @@ The library's rule, applied to GitDesk:
   - Owner: core, in its saved state. A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings dialog changes them as a form, and a confirmation's box "Do
     not show this message again" turns its prompt off
-    ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md))
+    ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+    The editor and the terminal are among them, each a program by the shell's id and its name, or
+    none for the default; which programs are installed is the shell's, which lists them each time
+    the settings open
+    ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md))
   - Why: They survive restarts, and conditions read them
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
@@ -870,7 +890,12 @@ from the calls the simulator hands it. GitDesk's part of it:
   hundreds of branches or of changed files, or GitDesk's current repository has no commit; and
   the saved state names a
   linked worktree open in it, or one whose folder is gone, and holds settings that turned one
-  prompt off, or each of them, with the way a branch switch treats changes.
+  prompt off, or each of them, with the way a branch switch treats changes. Apart from those
+  draws, the seed also picks the editors and the terminals installed, or none, and settings that
+  name an editor installed or one that is gone, and a terminal: an open with a program that is
+  not installed fails with `Program.Missing`, and the settings' form picks among the programs
+  installed and the one gone
+  ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
   revert, a reorder and a squash stop at a conflict one time in three, by the
   seed, what the command names and the commit HEAD names, so the same command
@@ -1076,9 +1101,11 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
 - **The app's state** is the file `state.json` (`src/exec/store.zig`): whether the onboarding
   is done, the repositories, the current one, their aliases, the worktree each has open in
   place of its own folder, how a diff is shown, and the app's settings: which confirmations
-  are shown and what a branch switch does with the changes. A file without the settings, or
-  without one of them, has the defaults: every confirmation shown, and a switch that asks
-  ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)). The
+  are shown, what a branch switch does with the changes, and the editor and the terminal. A file
+  without the settings, or without one of them, has the defaults: every confirmation shown, a
+  switch that asks, and the system's editor and terminal
+  ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md),
+  [ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)). The
   executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
   …), to a temporary file that is synced to the disk and then takes its place. It lives in the
   folder the shell names in
@@ -1308,9 +1335,13 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `gitdesk_options`
   ([ADR 0183](adr/0183-a-machines-header-is-generated-with-the-modules-its-build-names.md)); its
   button that checks for updates is drawn where its `AboutModel` words it, which it doesn't for this shell, and the settings have
-  the two sections their `FormDialogModel` lists for it, Git and Prompts, titled by
+  the three sections their `FormDialogModel` lists for it, Integrations, Git and Prompts, titled by
   `gd_SettingsSection_text`
   ([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
+  Integrations has a popup each for the editor and the terminal, of the choices the model lists
+  (`editors`, `terminals`): their names, the mark of one not found under its name, and the one
+  chosen selected
+  ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
   The shell keeps the words of its platform: the
   app, File, Edit, View, Window and Help menus by their names and their standard items (the
   Window menu's Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its
@@ -1328,15 +1359,22 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   refuses too. It reads the error of a field with `gd_<Form>_error`, and shows it where there
   is one: a field that is empty and untouched is quiet, and has none (ADR 0101).
 - **Effects.** The shell copies text to the clipboard (`Clipboard.Copy`) and opens a path in
-  Finder, the default program, the editor for plain text or Terminal (`External.Open`), git's
+  Finder, the default program, an editor or a terminal (`External.Open`), git's
   global config in that editor, from where git run with the `HOME` and `XDG_CONFIG_HOME` the
   bridge passes keeps it (`~/.gitconfig`, or `git/config` under the XDG config folder where
-  only that one is there; ADR 0040 leaves the place to the shell), and
+  only that one is there; ADR 0040 leaves the place to the shell). An editor or a terminal is
+  the application of the bundle identifier the request names, and without one the program for
+  plain text or Terminal. It lists the editors and the terminals it knows by their bundle
+  identifiers and finds installed with `NSWorkspace.urlForApplication(withBundleIdentifier:)`
+  (`External.Programs`), each named by its bundle's display name: TextEdit, Visual Studio Code,
+  Xcode, Sublime Text 4, Zed, BBEdit and Nova; Terminal, iTerm2, Ghostty, kitty, WezTerm and
+  Warp (ADR 0207). It
   resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the
   effect it was handed
   ([ADR 0161](adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). It fails one with
   `gd_fail`, under both too, and `Path.Missing` where
-  the path is not there, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
+  the path is not there, `Program.Missing` where no application has the bundle identifier the
+  request names, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
   failure, with the `localizedDescription` of the `NSError` it gave, if any, as the cause. It
   fails every other effect, and a case of `External.Open` it doesn't run (`help`, `chooser`), at
   once with
@@ -1510,7 +1548,11 @@ none crosses as JSON text.
     its effect needs of it, such as `Git.Commit {message}`.
   - `DiscardRequest`: all changes, a file, or the patch of lines of a file.
   - `OpenRequest`: everything opened outside GitDesk, a tagged union with a case per target
-    that holds what the target needs: a path, a help topic, or nothing for the global git config.
+    that holds what the target needs: a path, a help topic, or nothing for the global git config;
+    the editor's, the terminal's and the global git config's carry the id of the program the
+    settings name, or none for the default, which `prepare` reads from the settings as the call
+    starts
+    ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
   - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
     `CloneRequest` and `AddWorktreeRequest`. `CreateRepositoryRequest` holds the texts of the
     `.gitignore` and the license picked, from templates compiled into the core, the license
@@ -1534,7 +1576,11 @@ none crosses as JSON text.
   With the box that moves the folder to the trash ticked, it asks the shell for `Folder.Trash`
   first, and a folder that stays fails the call before anything is forgotten (ADR 0122).
   `Op.LoadRepositorySettings` keeps what it read for the repository settings, whose form opens
-  with it, and against which `prepare` finds what a save changes (ADR 0121).
+  with it, and against which `prepare` finds what a save changes (ADR 0121). `Op.ListPrograms`
+  keeps the editors and the terminals the shell found: the settings list them after "Default",
+  with a program the settings name that is not among them marked "Not found", a choice is one
+  of those, and a save keeps the program chosen with its name. Where the read failed, it keeps
+  none, and the program the settings name is listed without the mark (ADR 0207).
 - **The diff of a commit** is asked for with the commits that are selected: the request of a
   file of theirs, and of more context for a diff, carries their shas and says which diff it
   expands. Selecting commits asks for their diff without a file, whose `files` are those they

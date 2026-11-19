@@ -53,12 +53,15 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The branches to compare with carry no counts** of commits ahead and behind
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
-  rounds of 80 messages, and together reach every point but those no round can reach:
-  `unreached` in `test/simulation_test.zig` is empty. Some are reached by few of the four
-  (`zig build test -Dthin=4` lists them): the stale step of `State.Forget` by two seeds; and the
-  four points of `Git.Apply`, the end of `Op.AmendCommit`, `Git.TooOld` at start and
-  `Form.Invalid` of `Op.Commit` by three. Which of them a seed reaches
-  changes with any change to the app core, the machine, the simulator or the fake git; a point
+  rounds of 80 messages, and together reach every point but those no round can reach and one
+  that `unreached` in `test/simulation_test.zig` accepts: the stale step of `State.Forget`,
+  which a journey of `test/journey_start.zig` holds, and which one seed reaches now and then.
+  Some are reached by few of the four (`zig build test -Dthin=4` lists them):
+  `Git.MergeConflict` of `Op.ContinueOperation` by one seed; the result of `Git.Apply`,
+  `Git.Revert` and `Git.ResetMixed`, and the end of `Op.ResetToCommit` and `Op.RevertCommit`, by
+  two; `Git.Apply` asked, failed and stale, the result of `Git.TagDelete`, the end of
+  `Op.DeleteTag`, and removing an alias from a repository's menu by three. Which of them a seed
+  reaches changes with any change to the app core, the machine, the simulator or the fake git; a point
   every seed misses fails the test, to be looked into and added to `unreached` with what a round
   needs to reach it.
 - [ ] **A long list of changes, and a long comparison, cost each event what grows with them.**
@@ -291,7 +294,11 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   shortcuts the smoke test presses as keys the UI script posts, made from their codes on a US
   keyboard, ⌘1, ⌘2, ⌘3, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘U and ⌘⌫ were pressed on a real keyboard, and ⌘O;
   ⇧⌘E was not. While a text is edited ⌘⌫ is the text's, which was tried by hand; the smoke test
-  holds it by the dialog that doesn't open, not by the text deleted. No tooltip was seen on
+  holds it by the dialog that doesn't open, not by the text deleted. Of the section Integrations
+  of the settings no program was picked with a real mouse, and no editor or terminal it lists
+  was opened with, so whether kitty, WezTerm and Warp open a folder handed to them is not known,
+  and no program that is gone was met by the macOS shell. Alacritty is not among the terminals
+  it knows: its bundle identifier is not known for sure. No tooltip was seen on
   hover: the smoke test reads a control's help as text.
 - [ ] **The look on screen is not checked.** The PNGs of the smoke test come from
   `cacheDisplay`, which draws no glass
@@ -372,10 +379,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   ([ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md),
   [test/stop_git_test.zig](test/stop_git_test.zig)).
 - [ ] **Rules the shell holds.** The field of a comparison accepts a typed branch
-  only if the list has it. The editor is the default program for plain text and the terminal
-  Terminal.app, by the shell's choice. Decided, not built:
-  [ADR 0207](docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
-  Where git's global config is, which the settings' button
+  only if the list has it. Where git's global config is, which the settings' button
   opens, the shell works out as git does from `HOME` and `XDG_CONFIG_HOME`; a file that isn't
   there yet fails as `Path.Missing`. The blank slate's
   "Settings…", the Repository menu's "Show in Finder" and a conflicted file's "Reveal in Finder"

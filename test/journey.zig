@@ -189,6 +189,13 @@ pub const Journey = struct {
         j.collect();
     }
 
+    /// Opens the app's settings, which read the programs the shell finds first: `programs`
+    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    pub fn openSettings(j: *Journey, programs: t.Programs) !void {
+        j.send(.@"app.settings.open", {});
+        try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = programs });
+    }
+
     pub fn notify(j: *Journey, notification: M.Notification) void {
         j.ev = j.rt.notify(notification);
         j.collect();

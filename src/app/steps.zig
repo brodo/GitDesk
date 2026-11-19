@@ -66,7 +66,15 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
                     if (check.problem(result)) |why| return .{ .fail = .{ .name = .@"Result.Invalid", .cause = why } };
                     return succeeded(app, op, call, effect, result);
                 },
-                .failure => |err| return stepFailed(app, op, call, effect, err),
+                .failure => |err| {
+                    // A read of the programs that fails opens the settings all the same, which
+                    // then know of no program found (ADR 0207).
+                    if (op == .@"Op.ListPrograms" and err.name != .Cancelled) {
+                        app.programs.clear();
+                        return .done;
+                    }
+                    return stepFailed(app, op, call, effect, err);
+                },
             }
         },
     }
@@ -406,6 +414,25 @@ fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) 
     return uim.typed.clone(call.keep, asked);
 }
 
+/// The name of the editor or the terminal the request of an open names, as the settings keep it or
+/// the shell listed it; null for a request that names none, or one of an id the model doesn't know
+/// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+fn programName(app: *const App, request: M.Request) ?[]const u8 {
+    const open = switch (request) {
+        .@"External.Open" => |open| open,
+        else => return null,
+    };
+    const kind: forms.ProgramKind, const id = switch (open) {
+        .editor => |in| .{ .editor, in.program orelse return null },
+        .terminal => |in| .{ .terminal, in.program orelse return null },
+        .gitConfig => |in| .{ .editor, in.program orelse return null },
+        else => return null,
+    };
+    const programs: t.Programs = app.programs.get() orelse .{};
+    const program = forms.programOf(programs, app.settings, kind, id) orelse return null;
+    return program.name;
+}
+
 /// A step ended with `failed`. A command's error waits until the status it
 /// left is read, if the operation reads one. A failure of the platform is
 /// worded here, from the effect's request and what the platform said
@@ -421,9 +448,10 @@ fn stepFailed(
     failed: OpError,
 ) M.Next(op) {
     const kept = call.kept;
+    const asked = M.requestOf(op, call.step.?);
     const err: OpError = if (texts.byPlatform(failed.name)) .{
         .name = failed.name,
-        .cause = texts.shellFailure(call.keep, failed.name, M.requestOf(op, call.step.?), failed.cause),
+        .cause = texts.shellFailure(call.keep, failed.name, asked, programName(app, asked), failed.cause),
     } else if (texts.lasts(failed.name)) .{
         .name = failed.name,
         .cause = texts.lastingFailure(call.keep, failed.name, lastingOf(app, op, call), failed.cause),
@@ -582,6 +610,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.RequestNotificationPermission" => &.{.@"Notifications.RequestPermission"},
         .@"Op.CheckForUpdates" => &.{.@"Updates.Check"},
         .@"Op.InstallCLI" => &.{.@"CLI.Install"},
+        .@"Op.ListPrograms" => &.{.@"External.Programs"},
         .@"Op.OpenExternal", .@"Op.OpenConflictExternally" => &.{.{ .@"External.Open" = r }},
         .@"Op.CopyToClipboard" => &.{.{ .@"Clipboard.Copy" = r }},
 
@@ -787,7 +816,7 @@ fn fold(
             app.aliases.set(app.gpa, saved.aliases);
             app.layout = saved.diff.layout;
             app.hide_whitespace = saved.diff.hideWhitespace;
-            app.settings = saved.settings;
+            app.keepSettings(saved.settings);
             app.open_worktrees.set(app.gpa, saved.worktrees);
             // The repository that was current is tried first, then the others in their order.
             var candidates: std.ArrayList(t.OpenRepository) = .empty;
@@ -809,9 +838,10 @@ fn fold(
             app.hide_whitespace = call.request.hideWhitespace;
         },
         // The settings as they were saved (ADR 0119).
-        .@"State.Settings" => app.settings = call.step.?.@"State.Settings",
+        .@"State.Settings" => app.keepSettings(call.step.?.@"State.Settings"),
         .@"State.PromptOff" => app.setPrompt(call.step.?.@"State.PromptOff".prompt, false),
         .@"Git.RepositorySettings" => app.repository_settings.set(app.gpa, result),
+        .@"External.Programs" => app.programs.set(app.gpa, result),
         .@"Git.Diff" => if (op == .@"Op.LoadDiff") {
             diffLoaded(app, kept.diff_read, call.request, result);
         } else {
@@ -954,6 +984,7 @@ fn actsOnCurrent(comptime op: M.Operation) bool {
         .@"Op.LoadAppState",
         .@"Op.CompleteWelcome",
         .@"Op.SaveAppSettings",
+        .@"Op.ListPrograms",
         .@"Op.RequestNotificationPermission",
         .@"Op.CheckForUpdates",
         .@"Op.InstallCLI",

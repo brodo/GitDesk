@@ -11,7 +11,7 @@ const std = @import("std");
 
 /// Text fields that must not be empty where they are present.
 const texts = [_][]const u8{
-    "path", "sha", "branch", "defaultBranch", "repository", "worktree", "onto", "program",
+    "path", "sha", "branch", "defaultBranch", "repository", "worktree", "onto", "program", "id",
 };
 /// Lists of text whose items must not be empty.
 const text_lists = [_][]const u8{

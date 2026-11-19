@@ -256,10 +256,22 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 /// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
 fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
     const v = formValues(.AppSettingsDialog, app);
-    var settings = app.settings;
+    var settings = uim.typed.clone(a, app.settings);
     if (v.branchSwitchBehavior) |behavior| settings.branchSwitchBehavior = behavior;
     inline for (@typeInfo(t.StatePrompts).@"struct".field_names) |name| {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;
+    }
+    // A program chosen is kept with its name: the one the shell found, else the one the settings
+    // name (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    const programs: t.Programs = app.programs.get() orelse .{};
+    inline for (.{ forms.ProgramKind.editor, forms.ProgramKind.terminal }) |kind| {
+        if (@field(v, @tagName(kind))) |choice| @field(settings, @tagName(kind)) = switch (choice) {
+            .default => null,
+            .program => |id| if (forms.programOf(programs, app.settings, kind, id)) |program|
+                uim.typed.clone(a, program)
+            else
+                @field(settings, @tagName(kind)),
+        };
     }
     return .{ .name = text(a, v.name), .email = text(a, v.email), .settings = settings };
 }
@@ -364,7 +376,9 @@ fn external(
 ) Rt.Prepared(op) {
     switch (opened.target) {
         .help => return .{ .request = .{ .help = p.topic orelse return invalid(op, "no help topic is named") } },
-        .gitConfig => return .{ .request = .gitConfig },
+        // The editor and the terminal are those the settings name as the call starts
+        // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        .gitConfig => return .{ .request = .{ .gitConfig = .{ .program = programId(a, app, .editor) } } },
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
             // The repository or the worktree the params name, else the working tree that is open.
             const repository = p.repository orelse p.worktree orelse app.workTree() orelse
@@ -373,9 +387,22 @@ fn external(
                 must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
             else
                 dupe(a, repository);
-            return .{ .request = @unionInit(t.OpenRequest, @tagName(target), path) };
+            const value = switch (target) {
+                .editor, .terminal => t.OpenIn{
+                    .path = path,
+                    .program = programId(a, app, @field(forms.ProgramKind, @tagName(target))),
+                },
+                else => path,
+            };
+            return .{ .request = @unionInit(t.OpenRequest, @tagName(target), value) };
         },
     }
+}
+
+/// The id of the program of `kind` the settings name; null for the default.
+fn programId(a: Allocator, app: *const App, comptime kind: forms.ProgramKind) ?[]const u8 {
+    const program = forms.named(app.settings, kind) orelse return null;
+    return dupe(a, program.id);
 }
 
 /// What a copy action puts on the clipboard.

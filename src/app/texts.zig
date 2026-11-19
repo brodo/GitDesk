@@ -1059,32 +1059,45 @@ pub fn notice(a: Allocator, op: M.Operation, cause: []const u8) []const u8 {
 /// `shellFailure` words.
 pub fn byPlatform(err: M.Error) bool {
     return switch (err) {
-        .@"Shell.Unsupported", .@"Path.Missing", .@"Shell.Refused" => true,
+        .@"Shell.Unsupported", .@"Path.Missing", .@"Shell.Refused", .@"Program.Missing" => true,
         else => false,
     };
 }
 
 /// Why the effect `request` asked for failed with `err`, one that
 /// `byPlatform` names: what couldn't be done and why, then what the
-/// platform said, if `said` is not empty. The text is allocated in `a`.
-pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, said: []const u8) []const u8 {
+/// platform said, if `said` is not empty. `program` is the name of the editor or the terminal the
+/// request names, where the model knows it. The text is allocated in `a`.
+pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]const u8, said: []const u8) []const u8 {
     const why = switch (err) {
         // The shell named the case and fails it, or the effect needs no case and this shell
         // doesn't run it yet (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
         .@"Shell.Unsupported" => "this version of GitDesk can't do it.",
         .@"Path.Missing" => "it is not there any more.",
         .@"Shell.Refused" => "the system didn't do it.",
+        // The program the settings name is gone, and nothing opens in its place
+        // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        .@"Program.Missing" => programMissing(a, request, program),
         else => unreachable,
     };
     const what = switch (request) {
         .@"External.Open" => |open| switch (open) {
-            .editor => |path| must(a.print("open {s} in an editor", .{path})),
-            .terminal => |path| must(a.print("open {s} in a terminal", .{path})),
+            .editor => |in| if (program) |name|
+                must(a.print("open {s} in {s}", .{ in.path, name }))
+            else
+                must(a.print("open {s} in an editor", .{in.path})),
+            .terminal => |in| if (program) |name|
+                must(a.print("open {s} in {s}", .{ in.path, name }))
+            else
+                must(a.print("open {s} in a terminal", .{in.path})),
             .fileManager => |path| must(a.print("show {s}", .{path})),
             .defaultProgram => |path| must(a.print("open {s}", .{path})),
             .chooser => |path| must(a.print("open {s} with another program", .{path})),
             .help => "open the help",
-            .gitConfig => "open git's config file",
+            .gitConfig => if (program) |name|
+                must(a.print("open git's config file in {s}", .{name}))
+            else
+                "open git's config file",
         },
         .@"Clipboard.Copy" => "copy to the clipboard",
         // The trash is the platform's word (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
@@ -1096,6 +1109,21 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, said: []cons
     };
     if (said.len == 0) return must(a.print("Couldn't {s}: {s}", .{ what, why }));
     return must(a.print("Couldn't {s}: {s} {s}", .{ what, why, said }));
+}
+
+/// Why a request failed with `Program.Missing`: the program is not there, by its name where the
+/// model knows it, and another of its kind is chosen in the settings.
+fn programMissing(a: Allocator, request: M.Request, program: ?[]const u8) []const u8 {
+    const kind = switch (request) {
+        .@"External.Open" => |open| switch (open) {
+            .editor, .gitConfig => "editor",
+            .terminal => "terminal",
+            else => "program",
+        },
+        else => "program",
+    };
+    const name = program orelse "the program it opens with";
+    return must(a.print("{s} is not there any more. Choose another {s} in the settings.", .{ name, kind }));
 }
 
 /// Whether `err` is a failure whose cause lasts, which `lastingFailure` words
@@ -1211,6 +1239,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         else
             "Saving the repository settings\u{2026}",
         .@"Op.SaveAppSettings" => "Saving the settings\u{2026}",
+        .@"Op.ListPrograms" => "Opening the settings\u{2026}",
         else => "Working\u{2026}",
     };
 }
@@ -1242,18 +1271,32 @@ test "a failure of the platform says what couldn't be done, why, and what the pl
     const shown: M.Request = .{ .@"External.Open" = .{ .fileManager = "/r/demo/notes.txt" } };
     try expectEqualStrings(
         "Couldn't show /r/demo/notes.txt: it is not there any more.",
-        shellFailure(a, .@"Path.Missing", shown, ""),
+        shellFailure(a, .@"Path.Missing", shown, null, ""),
     );
     const copy: M.Request = .{ .@"Clipboard.Copy" = .{ .text = "main" } };
     try expectEqualStrings(
         "Couldn't copy to the clipboard: the system didn't do it. The pasteboard is locked.",
-        shellFailure(a, .@"Shell.Refused", copy, "The pasteboard is locked."),
+        shellFailure(a, .@"Shell.Refused", copy, null, "The pasteboard is locked."),
     );
     const help: M.Request = .{ .@"External.Open" = .{ .help = .logs } };
     try expectEqualStrings(
         "Couldn't open the help: this version of GitDesk can't do it.",
-        shellFailure(a, .@"Shell.Unsupported", help, ""),
+        shellFailure(a, .@"Shell.Unsupported", help, null, ""),
     );
+    // The editor or the terminal the settings name, by its name (ADR 0207).
+    const zed: M.Request = .{ .@"External.Open" = .{ .editor = .{ .path = "/r/demo", .program = "dev.zed.Zed" } } };
+    try expectEqualStrings(
+        "Couldn't open /r/demo in Zed: Zed is not there any more. Choose another editor in the settings.",
+        shellFailure(a, .@"Program.Missing", zed, "Zed", ""),
+    );
+    const config: M.Request = .{ .@"External.Open" = .{ .gitConfig = .{} } };
+    try expectEqualStrings("Couldn't open git's config file: it is not there any more.", shellFailure(
+        a,
+        .@"Path.Missing",
+        config,
+        null,
+        "",
+    ));
 }
 
 test "a git too old is named by its path and version, beside the version GitDesk needs" {
