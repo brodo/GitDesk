@@ -56,6 +56,11 @@ enum Menus {
             if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
         }
 
+        /// Takes away a separator at the end, where no item came after it.
+        func trim() {
+            if let last = menu.items.last, last.isSeparatorItem { menu.removeItem(last) }
+        }
+
         /// The header of a group of items.
         func header(_ title: String, id: String) {
             let item = NSMenuItem.sectionHeader(title: title)
@@ -116,12 +121,24 @@ enum Menus {
             commitItems(open, model, sha: gd_view_params_CommitContextMenu(top).map { text($0.pointee.sha) },
                         shown: shown, core: core)
         } else if gd_model_BranchContextMenu(top) != nil {
+            // Checking the branch out; renaming it and copying its name; deleting it. The global
+            // actions act on the branch of the menu while it is open.
+            open.add(GD_TEXT_check_out, id: "menu.checkOut", action: GD_ACTION_branch_checkoutSelected, in: shown) {
+                core.send(gd_send_branch_checkoutSelected)
+            }
             open.add(GD_TEXT_checkout_in_new_worktree_ellipsis, id: "menu.checkoutInWorktree",
                      action: GD_ACTION_branch_checkoutInWorktree, in: shown) {
                 core.send(gd_send_branch_checkoutInWorktree)
             }
+            open.separate()
+            open.add(GD_TEXT_rename_ellipsis, id: "menu.renameBranch", action: GD_ACTION_branch_rename_open,
+                     in: shown) { core.send(gd_send_branch_rename_open) }
             open.add(GD_TEXT_copy_branch_name, id: "menu.copyBranchName", action: GD_ACTION_branch_copyName,
                      in: shown) { core.send(gd_send_branch_copyName) }
+            open.separate()
+            open.add(GD_TEXT_delete_ellipsis, id: "menu.deleteBranch", action: GD_ACTION_branch_delete_open,
+                     in: shown) { core.send(gd_send_branch_delete_open) }
+            open.trim()
         } else if let model = gd_model_RemoteActionMenu(top)?.pointee {
             open.add(text(model.fetch.title), id: "menu.fetch", action: GD_ACTION_remote_fetch, in: shown,
                      subtitle: optional(model.fetch.has_description, model.fetch.description)) {
@@ -317,16 +334,26 @@ enum MainMenu {
         item.tag > 0 && item.tag <= entries.count ? entries[item.tag - 1] : nil
     }
 
+    /// Branch › Check Out, whose title the models of the main views give.
+    private static var checkOut: NSMenuItem?
+
     /// Words the items a model names: that of the main view at the bottom of every stack, from its
-    /// entry, under a view over it too. A main view without them hides the item.
+    /// entry, under a view over it too. A main view without them hides Update from {default}, and
+    /// leaves Check Out the core's word alone.
     static func render(_ shown: Shown) {
-        guard let item = updateFromDefault else { return }
         let main = shown.main
-        let title = gd_model_ChangesView(main).map { text($0.pointee.updateFromDefault) }
-            ?? gd_model_HistoryView(main).map { text($0.pointee.updateFromDefault) }
-            ?? gd_model_StashView(main).map { text($0.pointee.updateFromDefault) } ?? ""
-        item.title = title
-        item.isHidden = title.isEmpty
+        if let item = updateFromDefault {
+            let title = gd_model_ChangesView(main).map { text($0.pointee.updateFromDefault) }
+                ?? gd_model_HistoryView(main).map { text($0.pointee.updateFromDefault) }
+                ?? gd_model_StashView(main).map { text($0.pointee.updateFromDefault) } ?? ""
+            item.title = title
+            item.isHidden = title.isEmpty
+        }
+        if let item = checkOut {
+            item.title = gd_model_ChangesView(main).map { text($0.pointee.checkoutSelected) }
+                ?? gd_model_HistoryView(main).map { text($0.pointee.checkoutSelected) }
+                ?? gd_model_StashView(main).map { text($0.pointee.checkoutSelected) } ?? GD_TEXT_check_out
+        }
     }
 
     /// Whether the entry can be chosen in `shown`: the event offers its action, and the sidebar of
@@ -450,6 +477,12 @@ enum MainMenu {
                                 gd_send_repository_settings_open))
 
         let branch = NSMenu(title: GD_TEXT_branch_menu)
+        // Worded by the model of a main view: the branch of the row's menu, else the one shown.
+        let checkOutItem = item(GD_TEXT_check_out, GD_ACTION_branch_checkoutSelected, gd_send_branch_checkoutSelected,
+                                key: "k", modifiers: shifted)
+        checkOut = checkOutItem
+        branch.addItem(checkOutItem)
+        branch.addItem(.separator())
         branch.addItem(item(GD_TEXT_new_branch_ellipsis, GD_ACTION_branch_new_open, gd_send_branch_new_open,
                             key: "n", modifiers: shifted))
         branch.addItem(item(GD_TEXT_rename_ellipsis, GD_ACTION_branch_rename_open, gd_send_branch_rename_open,

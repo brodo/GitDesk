@@ -117,7 +117,11 @@ pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
 pub const edit_alias_ellipsis = "Edit Alias\u{2026}";
 pub const remove_alias = "Remove Alias";
-// The menu of a branch (`branch.checkoutInWorktree`).
+// The menu of a branch: checking the branch of the menu out (`branch.checkoutSelected`), which
+// Branch › Check Out does with the words of the main views' models (`checkoutSelected`), and
+// checking it out in a new worktree (`branch.checkoutInWorktree`)
+// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub const check_out = "Check Out";
 pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
 
 // The toolbar's repository button (`repositoryList.toggle`): its caption, over the name of the

@@ -72,7 +72,8 @@ MainWindow                      (titled by the repository open; the toolbar does
 │     RepositoryButton, WorktreeButton, BranchButton, flexible space, DiffSettingsButton,
 │     RemoteActionButton
 ├─ Sidebar                      (the window's full height: the rows of the model's `sidebar`)
-│  └─ Changes (count badge) | History | Stashed Changes (while there is a stash)
+│  ├─ Changes (count badge) | History | Stashed Changes (while there is a stash)
+│  └─ Branches                  (a group: the local branches, folders split at each `/`)
 ├─ List                         (ChangesSidebar | HistorySidebar | the stash's files)
 └─ Detail                       (the diff | CommitDetailsView over the files and the diff)
 ```
@@ -80,9 +81,14 @@ MainWindow                      (titled by the repository open; the toolbar does
 A row of the sidebar sends `area.select` with its area. The sidebar collapses in a window
 narrower than the three panes at their least, and a main view of no repository fills the window
 alone. The model's `sidebar.branches` holds the local branches as a tree under the title
-"Branches" (`GD_TEXT_branches`), whose rows send `branch.show`, `branch.checkout` and
-`branch.contextMenu`; the macOS shell doesn't draw them yet. The branch's button stays until the
-branches are rows of the sidebar
+"Branches" (`GD_TEXT_branches`): a click on a branch's row sends `branch.show`, which shows its
+history, titled by it (`HistoryModel.title`); a double click `branch.checkout`, and a right click
+`branch.contextMenu`. A folder's row opens and closes on a click and is never selected. A
+branch's row has its marks: a checkmark where it is checked out, "Default", "Not published" and
+the worktree that has it ("In wt-1"). In the macOS shell the worded marks show only while the
+row has room for the whole name beside them, giving way one by one from the last, and the name
+is cut in the middle only once none is left; the checkmark stays, and the row's help is the
+whole name. The branch's button of the toolbar is there too
 ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 
 ## 3. Toolbar
@@ -265,9 +271,14 @@ repository, *Show Worktrees*
   - Notes: "Choose a branch to merge into **{current}**", `BranchListModel.mergeInto`
   - Actions: `branch.merge.open`
 
-`BranchContextMenu`: *Rename…* (`branch.rename.open`), *Copy Branch Name* (`branch.copyName`),
-*Checkout in New Worktree…* (`branch.checkoutInWorktree`), *Delete…* (`branch.delete.open`).
-GitHub Desktop shows the same menu for the default branch.
+`BranchContextMenu`, of a row of this list or of the sidebar's Branches, in three groups:
+*Check Out* (`branch.checkoutSelected`, `GD_TEXT_check_out`; absent for the branch checked out)
+and *Checkout in New Worktree…* (`branch.checkoutInWorktree`); *Rename…* (`branch.rename.open`)
+and *Copy Branch Name* (`branch.copyName`); *Delete…* (`branch.delete.open`, absent for the
+default branch)
+([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+GitHub Desktop's has *Rename…*, *Copy Branch Name*, *Checkout in New Worktree…* and *Delete…*,
+for the default branch too.
 
 ### 4.3 `WorktreeListFoldout`
 
@@ -629,7 +640,8 @@ tags), the `files` of the selected commits with `filesLabel`
 changes…" while the files of the selected commits, or the diff of the file picked, are read
 ([ADR 0133](../adr/0133-the-diff-area-says-the-changes-load-while-a-call-reads-them.md)), as
 the changes view's and the stash's do. It also has the current `branch`, the remote's
-button and `commitsLabel`, the count of the commits in words.
+button and `commitsLabel`, the count of the commits in words, which the macOS shell draws over
+the commits after `title`, the name of the branch whose history is listed.
 
 `CompareEmptyView`: illustration with "No commit selected".
 
@@ -1043,7 +1055,10 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   (`repository.alias.remove`), Open in Terminal, Show in Finder ⌘⇧F, Open in {Editor} ⌘⇧A, Open
   With… (`repository.openWith`), New Worktree… (`worktree.new.open`), Repository Settings…
   (`repository.settings.open`)
-- Branch: New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Delete…
+- Branch: Check Out {branch} ⇧⌘K (`branch.checkoutSelected`, worded by the main views'
+  `checkoutSelected`, "Check Out Branch" while no branch is selected; GitDesk's own,
+  [ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
+  New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Delete…
   (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes
   (`changes.stashAll`), Update from {upstream/default} (`branch.updateFromDefault`), Compare to
   Branch (`branch.compare`), Merge into Current Branch… ⌘⇧M (`branch.merge.open`), Squash and Merge

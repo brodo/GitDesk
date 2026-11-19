@@ -9,8 +9,12 @@
 //   click <id>           a mouse click in the middle of the view
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
 //   rightclick <id>      a right click in the middle of the view
+//   doubleclick <id>     a double click in the middle of the view: two clicks 150 ms apart, the
+//                        second counted as the second of two
 //   select <id>          selects the row of a table or an outline that holds the view with this
 //                        identifier, as a click on it does, once the table is enabled
+//   rowselected <id>     until the row of a table or an outline that holds this view is selected
+//   rowunselected <id>   until that row is there and not selected
 //   menu <count>         until the open menu has this many items, separators too
 //   item <id> [<text>]   until the open menu has an item with this identifier, whose title, subtitle
 //                        or badge contains the text, if one is given
@@ -45,6 +49,8 @@
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
 //   width <points>       makes the main window this wide, as a drag of its trailing edge does
+//   sidebarwidth <points>  makes the sidebar this wide, within its least and greatest widths, as a
+//                        drag of its divider does
 //   title <text>         until the main window's title is this text
 //   activate             as if the app became active again
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
@@ -334,20 +340,39 @@ final class UIScript {
         case "send":
             guard let id = action(named: argument) else { fail("no action \(argument)") }
             core?.send(action: id)
-        case "click", "rightclick":
+        case "click", "rightclick", "doubleclick", "secondclick":
             guard let view = find(argument), let window = view.window else { fail("no view \(argument)") }
             if (view as? NSControl)?.isEnabled == false { fail("\(argument) is disabled") }
             // A sheet that is still closing takes the clicks of its window.
             if window.attachedSheet != nil { return retry("\(argument) is under a sheet") }
             let at = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-            let types: [NSEvent.EventType] =
-                command[0] == "click" ? [.leftMouseDown, .leftMouseUp] : [.rightMouseDown, .rightMouseUp]
-            for type in types {
+            let clicks: [(NSEvent.EventType, Int)] = switch command[0] {
+            case "click", "doubleclick": [(.leftMouseDown, 1), (.leftMouseUp, 1)]
+            case "secondclick": [(.leftMouseDown, 2), (.leftMouseUp, 2)]
+            default: [(.rightMouseDown, 1), (.rightMouseUp, 1)]
+            }
+            // The second click of a double click comes a moment after the first, as a hand's does:
+            // what the first sent is drawn by then.
+            if command[0] == "doubleclick" {
+                commands.insert(["secondclick", argument], at: 1)
+                pause = 0.15
+            }
+            for (type, count) in clicks {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)
                 else { fail("no event") }
                 NSApp.postEvent(event, atStart: false)
+            }
+        case "rowselected", "rowunselected":
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            var table = view.superview
+            while table != nil, !(table is NSTableView) { table = table?.superview }
+            guard let table = table as? NSTableView else { fail("\(argument) is in no table") }
+            let row = table.row(for: view)
+            let selected = row >= 0 && table.isRowSelected(row)
+            if selected != (command[0] == "rowselected") {
+                return retry("the row of \(argument) is \(selected ? "" : "not ")selected")
             }
         case "type":
             if let view = find(argument) as? NSTextView {
@@ -435,6 +460,12 @@ final class UIScript {
             let asked = NSSize(width: width, height: window.frame.height)
             let size = window.delegate?.windowWillResize?(window, to: asked) ?? asked
             window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
+        case "sidebarwidth":
+            guard let split = mainWindow?.contentViewController as? NSSplitViewController, let width = Double(argument)
+            else { fail("no split view, or no width") }
+            if split.splitViewItems.count != 3 || split.splitViewItems[0].isCollapsed { fail("no sidebar is shown") }
+            split.splitView.setPosition(width, ofDividerAt: 0)
+            split.splitView.layoutSubtreeIfNeeded()
         case "title":
             let title = mainWindow?.title ?? ""
             if title != command.dropFirst().joined(separator: " ") {

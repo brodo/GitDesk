@@ -258,8 +258,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   only.
 - [ ] **The window of a repository**
   ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
-  - The toolbar's button of the branch stays, after the worktree's, until the branches are rows
-    of the sidebar ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
+  - The toolbar's button of the branch stays, after the worktree's, beside the branches' rows of
+    the sidebar, until ADR 0215's fourth step takes it away ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
     and no item of the menu bar opens the list of branches meanwhile.
   - Show Sidebar in a window narrower than the three panes at their least shows the sidebar and
     AppKit widens the window to make room for it (from 800 to 1001 points in the smoke test, in
@@ -286,8 +286,18 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   (`Sidebar.branches`, `branch.show`, `Op.ShowBranch`, `branch.checkoutSelected`, and
   `Op.ShowHistory` of
   [ADR 0222](docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md));
-  left to build, from its third step on: the shell's Branches section. The step that checks out
-  a remote's branch adds the limit the ADR's consequences name to [docs/limits.md](docs/limits.md).
+  The macOS shell's Branches section, its menu, the double click and ⇧⌘K are there too. Left to
+  build, from its fourth step on: the foldout and the toolbar's button go, `branchLabel` is
+  drawn, and a drop of commits on a local branch's row; then the remotes' branches. The step that
+  checks out a remote's branch adds the limit the ADR's consequences name to
+  [docs/limits.md](docs/limits.md).
+  - The folders open are kept by the row's id while the app runs, not across launches with
+    `autosaveExpandedItems` for each repository, as the ADR has it: the main views' models name
+    the repository by its alias or the last part of its path, which is no key for it.
+  - The group Branches has no triangle and doesn't close, the marks of a row are secondary text
+    and a checkmark, and a branch's and a folder's rows have symbols: not decided.
+  - The keyboard in the tree is AppKit's, not looked at by a person: whether the arrows close a
+    folder from a branch in it, where a folder is never selected.
 - [ ] **Update from {default} is hidden in the Branch menu** until a model words it, where the
   guidelines of the menu bar say an item that is unavailable is disabled, not hidden.
 - [ ] **The window of no repository is titled "GitDesk",** the app's name, which the guidelines of
@@ -404,12 +414,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 56 views it draws 53, and
-  of its 149 actions a control or a key sends 134, `about.checkForUpdates` among them, whose button shows
+  of its 149 actions a control or a key sends 136, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
   - `branchList.open`: the View menu has items for the lists of repositories and of worktrees,
-    and none for the list of branches, which only the toolbar's button opens, until the branches
-    are rows of the sidebar
+    and none for the list of branches, which only the toolbar's button opens, until the list
+    goes with the button, the branches being rows of the sidebar
     ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md))
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person

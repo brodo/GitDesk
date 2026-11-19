@@ -12,7 +12,9 @@
 # diff side by side, as the saved state says; then a third in the history: its pages, a merge
 # marked, a selected commit, and the way back to the changes by the sidebar, and the window,
 # titled by the repository, wide and 800 points wide, in the changes and the history, the sidebar
-# hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window; then one with a
+# hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window; then one with the
+# sidebar's branches in folders, their marks, a branch's history shown by selecting its row and
+# History again, and checkouts by a double click, the row's menu, ⇧⌘K and the Branch menu; then one with a
 # linked worktree: the toolbar's worktree button, the list of worktrees, switching to one and
 # back, a worktree's menu, adding one with the dialog and removing it, and the list from the View
 # menu; then one that compares the current branch
@@ -412,6 +414,120 @@ wait sidebar.changes
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
+
+# ---- the branches of the sidebar ----
+# Branches with slashes, in folders of the tree: the folders start closed and open by a click,
+# the branch checked out is marked, a row's marks give way in a narrow sidebar, and selecting a
+# branch shows its history, titled by it, until History is selected again. The changed file comes along each checkout: by a double click, by
+# the row's menu, by ⇧⌘K and by Branch › Check Out, the last back to main.
+git branch -q feature/a HEAD~2
+git branch -q feature/b/c HEAD~1
+git branch -q release-next HEAD~3
+cat > "$tmp/script" <<SCRIPT
+rows changes.files 1
+expect sidebar.branches Branches
+wait sidebar.refs/heads/main.current
+expect sidebar.refs/heads/main.default Default
+expect sidebar.refs/heads/main.notPublished Not published
+help sidebar.refs/heads/main main
+# A row shows its marks while the sidebar has room for the whole name beside them, and none at
+# the sidebar's least width, where the name comes first; its help names it all the same.
+sidebarwidth 280
+wait sidebar.refs/heads/release-next.notPublished
+sidebarwidth 180
+gone sidebar.refs/heads/release-next.notPublished
+wait sidebar.refs/heads/release-next
+help sidebar.refs/heads/release-next release-next
+sidebarwidth 280
+wait sidebar.refs/heads/release-next.notPublished
+sidebarwidth 200
+wait sidebar.refs/heads/feature/
+gone sidebar.refs/heads/feature/a
+click sidebar.refs/heads/feature/
+wait sidebar.refs/heads/feature/a
+wait sidebar.refs/heads/feature/b/
+gone sidebar.refs/heads/feature/b/c
+click sidebar.refs/heads/feature/b/
+wait sidebar.refs/heads/feature/b/c
+help sidebar.refs/heads/feature/b/c feature/b/c
+gone sidebar.refs/heads/feature/a.current
+gone sidebar.refs/heads/feature/a.default
+rowunselected sidebar.refs/heads/feature/
+# Selecting a branch shows its history, and leaves the checkout as it is.
+click sidebar.refs/heads/feature/a
+rowselected sidebar.refs/heads/feature/a
+rowunselected sidebar.changes
+expect history.title feature/a
+expect commit:$(git rev-parse feature/a) Commit 58
+gone commit:$(git rev-parse HEAD)
+wait sidebar.refs/heads/main.current
+menubartitle menubar.branch.checkoutSelected Check Out feature/a
+sleep 600
+snapshot $tmp/8i-window-history-branch-1100.png
+select sidebar.history
+rowselected sidebar.history
+rowunselected sidebar.refs/heads/feature/a
+expect history.title main
+expect commit:$(git rev-parse HEAD) Commit 60
+menubartitle menubar.branch.checkoutSelected Check Out Branch
+select sidebar.changes
+wait changes.filesLabel
+sleep 600
+snapshot $tmp/8j-window-changes-branches-1100.png
+# A double click checks a branch out.
+doubleclick sidebar.refs/heads/feature/a
+expect dialog.title Switch Branch
+click choice:1
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/feature/a.current
+gone sidebar.refs/heads/main.current
+expect toolbar.branch feature/a
+# The row's menu checks its branch out; the default branch's has no Delete….
+rightclick sidebar.refs/heads/main
+item menu.checkOut Check Out
+item menu.checkoutInWorktree
+item menu.renameBranch Rename
+item menu.copyBranchName Copy Branch Name
+menu 5
+pick menu.checkOut
+expect dialog.title Switch Branch
+click choice:1
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/main.current
+expect toolbar.branch main
+rightclick sidebar.refs/heads/feature/b/c
+item menu.deleteBranch Delete
+menu 7
+closemenu
+# Branch › Check Out by its key checks out the branch shown, which stays selected.
+click sidebar.refs/heads/feature/b/c
+expect history.title feature/b/c
+menubartitle menubar.branch.checkoutSelected Check Out feature/b/c
+key cmd+shift+k
+expect dialog.title Switch Branch
+click choice:1
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/feature/b/c.current
+rowselected sidebar.refs/heads/feature/b/c
+expect history.title feature/b/c
+click sidebar.refs/heads/main
+expect history.title main
+menubar menubar.branch.checkoutSelected
+expect dialog.title Switch Branch
+click choice:1
+click dialog.submit
+gone dialog.title
+wait sidebar.refs/heads/main.current
+expect toolbar.branch main
+quit
+SCRIPT
+GITDESK_UI_SCRIPT="$tmp/script" "$app"
+test "$(git branch --show-current)" = "main"
+test "$(git status --porcelain)" = "?? new.txt"
+git branch -q -D feature/a feature/b/c release-next
 
 # ---- worktrees ----
 # A linked worktree made with git, on a branch of its own with a file of its own: the toolbar
@@ -1207,8 +1323,12 @@ expect toolbar.remote.fetched Last fetched just now
 # A branch's own menu, where the branches are listed; the default branch, published, has its badge.
 click toolbar.branch
 item branch:main Default
+# Check Out and Checkout in New Worktree…, Rename… and Copy Branch Name: no Delete… for the
+# default branch.
 rightpick branch:main
-menu 2
+menu 5
+item menu.checkOut Check Out
+item menu.renameBranch Rename
 closemenu
 # Branch › Rebase Current Branch, by its shortcut: the branch is published, so it asks first.
 key cmd+shift+e

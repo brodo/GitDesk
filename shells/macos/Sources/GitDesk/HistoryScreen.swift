@@ -1,5 +1,6 @@
-// `HistoryView`: the commits of the current branch, newest first, loaded a page at a time, of
-// which the user selects one or several; beside them the selected commit's details, the files
+// `HistoryView`: the commits of the current branch, or of the branch the sidebar shows, under a
+// header that names it and counts them, newest first, loaded a page at a time, of which the user
+// selects one or several; beside them the selected commit's details, the files
 // of the selected commits and the diff of the file picked. Over the commits the field that
 // compares the branch with another: while a comparison is shown, its tabs, the commits of the
 // tab shown, and under them a bar of glass with the button that merges the compared branch.
@@ -23,9 +24,20 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let scroll = NSScrollView()
     /// The commits. A right click on one asks for its menu.
     private let table = FileTable.MenuTable()
-    private let count = headerLabel("history.count")
-    /// The count of the commits of the history, which the tabs of a comparison take the place of.
-    private lazy var countHeader = paneHeader([count])
+    /// What the list is the history of: the branch shown, or the detached HEAD.
+    private let title: NSTextField = {
+        let title = headerLabel("history.title")
+        title.textColor = .labelColor
+        return title
+    }()
+    private let count: NSTextField = {
+        let count = headerLabel("history.count")
+        count.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return count
+    }()
+    /// The title and the count of the commits of the history, which the tabs of a comparison take
+    /// the place of.
+    private lazy var countHeader = paneHeader([title, count])
     private let comparison: CompareBar
     /// What commits moved by the keyboard are, with the buttons that drop them and end the move,
     /// which shows while a move goes on.
@@ -206,6 +218,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         ranges = [:]
         notice.stringValue = model.has_notice != 0 ? text(model.notice.text) : ""
         noticeBox?.isHidden = model.has_notice == 0
+        title.stringValue = text(model.title)
         count.stringValue = text(model.commitsLabel)
         let comparing = comparison.render(optional(model.has_compare, model.compare), of: shown)
         countHeader.isHidden = comparing

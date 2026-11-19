@@ -61,8 +61,9 @@ the repository's button names it. A main view of no repository shows none of the
 - **The leading pane of a split view is where one navigates;** the next pane shows what the
   selection holds, and a third what that holds. Each pane that leads to the detail keeps its
   selection highlighted.
-- **A sidebar's two levels are groups with a short label each;** a large hierarchy is grouped by
-  disclosure controls. Its icons are familiar symbols, in the accent color unless a color says
+- **A sidebar's two levels are groups with a short label each,** succinct and descriptive, without
+  needless words; a large hierarchy is grouped by disclosure controls, which keep the sidebar's
+  height manageable. Its icons are familiar symbols, in the accent color unless a color says
   something.
 - **A sidebar may float in the Liquid Glass layer,** with rich content extending beneath it.
 - **A sidebar's icons are in the app's accent color by default,** and follow the accent color
@@ -79,18 +80,25 @@ the repository's button names it. A main view of no repository shows none of the
   the thin one.
 - **Nothing critical is at the bottom of a sidebar:** a window is often moved so that its
   bottom is off the screen.
-- The pages don't say whether a sidebar runs the full height of the window, nor how wide it is.
-  In AppKit a sidebar item of an `NSSplitViewController` has the window's full height unless
-  told otherwise (`allowsFullHeightLayout`).
+- The pages don't say whether a sidebar runs the full height of the window, nor how wide it is,
+  nor whether a group can be closed by its label. In AppKit a sidebar item of an
+  `NSSplitViewController` has the window's full height unless told otherwise
+  (`allowsFullHeightLayout`).
 
 GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 (`shells/macos/Sources/GitDesk/Window.swift`,
 [ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)): the
 sidebar at the window's full height, the list and the detail. The sidebar lists the areas of the
-repository, Changes, History and Stashed Changes while there is a stash, one level and no
-groups, each row with a symbol in the accent color, its title, and the count of the changed
-files beside Changes; the row of the area shown is selected, and selecting a row shows its
-area. The list is content: the changed files, the commits or the stash's files, with the detail
+repository, Changes, History and Stashed Changes while there is a stash, each row with a symbol
+in the accent color, its title, and the count of the changed files beside Changes; the row of the
+area shown is selected, and selecting a row shows its area. Under the areas, the group
+"Branches" lists the local branches as a tree, a name split at each `/` into folders, as
+deep as the names go: a departure from the two levels, since a branch is a place the list shows
+the commits of and its folders are the user's own hierarchy, which disclosure triangles group
+([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+The group is always open, and is shown while the repository has a branch. Selecting a
+branch's row shows its history in the list; the row of the area shown or of the branch shown is
+selected, never both. The list is content: the changed files, the commits or the stash's files, with the detail
 beside it, the diff, or the commit's details over its files and diff, a split view of its own
 (`SplitView`). The sidebar is 180 to 280 points wide, 200 to begin with; the list 260 to 480
 (240 in the history), 320 to begin with; the detail at least 360 (520 in the history). Below
@@ -123,8 +131,19 @@ fills the window, with no sidebar and no panes.
   something else, such as opening the item; rows can be reordered, added and removed.
 - **Text that doesn't fit can be cut in the middle,** keeping its start and end, rather than
   clipped. A long outline can have a search field in the toolbar.
+- **A tooltip is brief, 60 to 75 characters at most, in sentence case,** says what the control
+  it is on does, and seldom repeats the control's name
+  ([Offering help](https://developer.apple.com/design/human-interface-guidelines/offering-help)).
+  The pages don't say whether what a narrow row leaves out must stay reachable.
+- **An outline view sits well at the leading side of a split view,** with what it leads to on
+  the other side.
+- AppKit: a table's or an outline's `clickedRow` is the row clicked, which its action and its
+  double action read, and which says the row a contextual menu is for; where that row is one of
+  those selected, the menu acts on all of them
+  ([NSTableView.clickedRow](https://developer.apple.com/documentation/appkit/nstableview/clickedrow)).
 - The pages don't say how tall a row is, how several rows are selected, which containers are
-  open to begin with, or what a list shows when it is empty.
+  open to begin with, what a list shows when it is empty, or what the keyboard does in an
+  outline.
 
 GitDesk: the changed files, the files of a commit and of a stash, and the commits are tables of
 one column, without a heading, in the inset style (`ChangesScreen.swift`, `HistoryScreen.swift`,
@@ -132,8 +151,21 @@ one column, without a heading, in the inset style (`ChangesScreen.swift`, `Histo
 points tall, one selected at most; the rows of commits 44 points, several selected at once. No
 row alternates its color. A file's name is cut in the middle and its folder at its head. A
 right click on a row asks the core for the row's menu. The sidebar is an outline view in the
-sidebar style, of one level (see [Sidebars and split views](#sidebars-and-split-views)). The
-lists of repositories, branches and worktrees are menus (see [Context menus](#context-menus)).
+sidebar style (`Window.swift`; see [Sidebars and split views](#sidebars-and-split-views)): the
+areas, then the group Branches, whose folders have disclosure triangles. A folder starts
+closed; one that holds the branch checked out or the branch shown opens as that row shows. A
+click on a folder's triangle or on its row opens or closes it, and Option opens or closes
+everything under it; a folder is never selected and has no menu. The folders open are the
+shell's, kept by the row's id between events while the app runs. A click on a branch shows its
+history, a double click checks it out, and a right click asks the core for the menu of the row
+clicked, whatever is selected; typing selects the row whose title starts with what is typed.
+A branch's row has a symbol, its title, the last part of its name, with the whole name as its
+help, the marks of the core, "Default", "Not published" and the worktree that has it, in
+secondary text, and a checkmark where it is checked out. The title comes first: a mark shows only
+while the row has room for the whole title and it, and as the sidebar narrows the marks give way
+one by one, the last first; the checkmark stays. Only once no mark is left is the title cut, in
+the middle, as the page advises over clipping. The lists of repositories, branches and
+worktrees of the toolbar are menus (see [Context menus](#context-menus)).
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
 ## Context menus
@@ -151,12 +183,17 @@ Where the diff has no rows, its pane shows a symbol and a sentence of the core t
 - **Groups are parted by separators, about three at most.** A submenu goes one level deep.
 - **The most used items are nearest to where the menu opens.**
 - **A context menu shows no keyboard shortcuts;** the menus of the menu bar show them.
+- **In macOS a context menu opens on a secondary click,** or a click with Control; it is also
+  called a contextual menu.
 
 GitDesk: the menus of a changed file, a file of a commit, a commit, a worktree, a branch and the
 gutter of a diff are `NSMenu`s the shell fills from the core's view (`Menus.swift`); an item is
 there while the event offers its action, and absent otherwise. The menu shows no keys. A
 commit's menu has up to four groups: what changes the branch, making a branch or a tag, cherry
-picking, and copying. Most of their items are in no menu of the menu bar. The lists of the
+picking, and copying. Most of their items are in no menu of the menu bar. A branch's menu, from
+its row in the sidebar or in the list of branches, has three groups: Check Out and Checkout in
+New Worktree…; Rename… and Copy Branch Name; Delete…, absent for the default branch. Check Out
+is absent for the branch checked out. The lists of the
 toolbar, of repositories, branches and worktrees, are menus too, whose row's menu replaces the
 list ([ADR 0209](../adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)).
 
@@ -199,9 +236,11 @@ GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitD
 (Undo, Redo, Cut, Copy, Paste, Select All), View (Show Sidebar or Hide Sidebar ⌃⌘S, as the
 sidebar is; Changes ⌘1, History ⌘2, Stashed Changes ⌘3; Show Repository List ⌘T, Show Worktrees
 List, Diff Settings…; View Conflicts), Repository, Branch, Window (Minimize, Zoom, Bring All to
-Front, and the windows AppKit lists) and Help, which AppKit gives its search. An item that sends
-an action is disabled while the event doesn't offer it, but Branch › Update from {default},
-which is hidden until a model words it. An item of an area is enabled while the sidebar lists
+Front, and the windows AppKit lists) and Help, which AppKit gives its search. Branch begins
+with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
+Branch" while none is), as the main views' models word it, and "Check Out" while no main view
+does. An item that sends an action is disabled while the event doesn't offer it, but Branch ›
+Update from {default}, which is hidden until a model words it. An item of an area is enabled while the sidebar lists
 the area, and stays enabled on the area shown; Show Sidebar is disabled while no repository is
 open. The toolbar's button of the branch has no item in the menu bar.
 
@@ -340,6 +379,10 @@ repository
 - **An action of the app's own that people use often gets a key of its own,** rather than one
   taken from a standard command; only the most used commands get keys.
 - **Control is avoided as a modifier:** the system uses it in many features of its own.
+- **Command is the main modifier of a key of the app's own, and Shift the second,** one that
+  goes with a related key. Option is for rarer commands. Modifiers are listed in the order
+  Control, Option, Shift, Command. A modifier added to a standard key doesn't make a key for an
+  unrelated command: ⇧⌘Z is Redo's because ⌘Z is Undo's.
 - The page doesn't mark which keys the system takes before the app, nor which edit text. In the
   table below, "system" is a key whose row is a feature of the system, "text" one whose row acts
   on selected text or characters, and "app" a command of the app's menus.
@@ -373,7 +416,7 @@ repository
 | ⌘. and Esc | Cancel | app | a sheet's Cancel |
 
 Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘⌫,
-⇧⌘⌫, ⇧⌘N, ⌥⌘N, ⇧⌘O, ⇧⌘T, ⇧⌘F, ⌃\` and ⌃⌘S.
+⇧⌘⌫, ⇧⌘N, ⌥⌘N, ⇧⌘O, ⇧⌘T, ⇧⌘F, ⇧⌘K, ⌃\` and ⌃⌘S. The table has no key with K.
 
 GitDesk: the shell takes no key that is available everywhere in macOS, such as ⌘Space, and
 none that edits text: a key the system gives to text editing, such as ⌘⌫, is the text's while
