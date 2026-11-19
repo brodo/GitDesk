@@ -256,19 +256,24 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only.
-- [ ] **The toolbar in a narrow window.** Its buttons after the tabs keep their widths and move
-  left over the pane of the files as the window gets narrower, where the Finder keeps its items
-  over the pane they act on and shows fewer or smaller ones: no item of the toolbar follows the
-  divider of the panes, and none says which gives way first. A tracking separator on the
-  divider was tried and draws a line in the toolbar, away from the divider, since the pane of
-  the files is no sidebar of the window's full height. How the toolbar is laid out is to be
-  chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided:
-  [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md). Left to
-  build, its shell's step: the conventions first, then the window of three panes, the sidebar
-  drawn from the models' `sidebar`, the toolbar of two sections without the tabs
-  ([ADR 0219](docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)), the View menu,
-  the stash's button over the commit form gone, the window's title, the smoke test's sessions and
-  the docs of the macOS shell.
+- [ ] **The window of a repository**
+  ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
+  - The toolbar's button of the branch stays, after the worktree's, until the branches are rows
+    of the sidebar ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
+    and no item of the menu bar opens the list of branches meanwhile.
+  - Show Sidebar in a window narrower than the three panes at their least shows the sidebar and
+    AppKit widens the window to make room for it (from 800 to 1001 points in the smoke test, in
+    the changes and in the history), where Mail's sidebar may float over the list instead: not
+    decided.
+  - The smoke test's snapshots, drawn off screen, leave the sidebar's glass blank, its rows too:
+    the rows are checked through the view tree. A hidden glass pill of the diff's notice and of
+    the calls that run shows as an empty shape in them.
+  - Not looked at on a screen: the toolbar's items in the overflow menu as the window narrows, a
+    list or the diff settings opened from an item there (they open where the pointer is), and a
+    drag of the window's edge or of a divider by a person; the UI script narrows the window as a
+    drag does, through the window's delegate.
+  - `GD_TEXT_show_stashed_changes` is a text of the core no view uses: the View menu says
+    Stashed Changes by `gd_Area_text`.
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
   [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), from
@@ -281,8 +286,10 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   step on: the local tree in the core.
 - [ ] **Update from {default} is hidden in the Branch menu** until a model words it, where the
   guidelines of the menu bar say an item that is unavailable is disabled, not hidden.
-- [ ] **The window's title is the app's name,** which the guidelines of a toolbar advise
-  against ([the conventions](docs/ux/macos-conventions.md#toolbars)).
+- [ ] **The window of no repository is titled "GitDesk",** the app's name, which the guidelines of
+  a toolbar advise against ([the conventions](docs/ux/macos-conventions.md#toolbars)): the core
+  has no text "No Repository" yet, which
+  [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md) gives it.
 - [ ] **Most items of the context menus are in no menu of the menu bar,** those of a changed
   file, a commit, a worktree and the diff's gutter among them
   ([the conventions](docs/ux/macos-conventions.md#context-menus)).
@@ -392,12 +399,13 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 56 views it draws 53, and
-  of its 149 actions a control or a key sends 133, `about.checkForUpdates` among them, whose button shows
+  of its 149 actions a control or a key sends 134, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
-  - `branchList.open` and `worktreeList.open`: the View menu has an item for the list of
-    repositories and none for the list of branches or of worktrees, which only their buttons of
-    the toolbar open
+  - `branchList.open`: the View menu has items for the lists of repositories and of worktrees,
+    and none for the list of branches, which only the toolbar's button opens, until the branches
+    are rows of the sidebar
+    ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md))
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the

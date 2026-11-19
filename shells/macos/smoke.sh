@@ -10,9 +10,12 @@
 # that discards a line from the gutter's menu, and one that allows an empty commit in the menu of
 # the commit options and makes it; then a session that shows a
 # diff side by side, as the saved state says; then a third in the history: its pages, a merge
-# marked, a selected commit, and the way back to the changes; then one with a linked worktree:
-# the toolbar's worktree button, the list of worktrees, switching to one and back, a worktree's
-# menu, adding one with the dialog and removing it; then one that compares the current branch
+# marked, a selected commit, and the way back to the changes by the sidebar, and the window,
+# titled by the repository, wide and 800 points wide, in the changes and the history, the sidebar
+# hidden and shown by the View menu and ⌃⌘S and collapsed by a narrow window; then one with a
+# linked worktree: the toolbar's worktree button, the list of worktrees, switching to one and
+# back, a worktree's menu, adding one with the dialog and removing it, and the list from the View
+# menu; then one that compares the current branch
 # with another in the history, its tabs, a commit of the comparison, the strategies of the merge,
 # and the merge; then one that turns a confirmation off with its box "Do not show this message
 # again" and on again in the settings, which also change what a branch switch does, and one that
@@ -42,7 +45,8 @@
 # rebasing a published branch from the Branch menu, a commit of the history with its details,
 # author, files and diff, the menu of a file of the commit, a tag made and offered for deletion
 # from a commit's menu, the commit's sha and tag copied from the menu of its diff's gutter (onto
-# the user's clipboard), the stash made, shown and restored from the menu bar, and a file in a
+# the user's clipboard), the stash made, shown from the menu bar and the sidebar's row, which
+# goes once it is restored, the badge of the changed files, and a file in a
 # folder, its folder and its name apart; then one that copies a changed file's paths, a branch's
 # name, a commit's sha and tag and a committed file's paths from their menus (onto the user's
 # clipboard), reads the help of a few controls and that of continuing a merge stopped on two
@@ -334,8 +338,8 @@ merge="$(git rev-parse HEAD)"
 for i in $(seq 1 60); do git commit -q --allow-empty -m "Commit $i"; done
 total="$(git rev-list --count HEAD)"
 cat > "$tmp/script" <<SCRIPT
-wait tab.history
-click tab.history
+wait sidebar.history
+select sidebar.history
 rows history.commits 50
 expect commit:$(git rev-parse HEAD) Commit 60
 gone merge:$(git rev-parse HEAD)
@@ -353,11 +357,58 @@ selected history.commits 1
 sleep 300
 selected history.commits 1
 snapshot $tmp/7-history.png
-wait tab.changes
-click tab.changes
+wait sidebar.changes
+select sidebar.changes
 wait changes.filesLabel
-wait tab.history
+wait sidebar.history
 snapshot $tmp/8-changes-again.png
+# The window is titled by the repository. Its snapshots, looked at before a change of its layout:
+# in a wide window and in one of 800 points, in the changes and in the history, with the sidebar
+# shown and hidden. View › Hide Sidebar and Show Sidebar say what they do; below the width of the
+# three panes the sidebar collapses, and showing it makes the window as wide as the three.
+title repo
+gone sidebar.stash
+snapshot $tmp/8a-window-changes-1100.png
+menubartitle menubar.view.sidebar Hide Sidebar
+menubar menubar.view.sidebar
+gone sidebar.changes
+menubartitle menubar.view.sidebar Show Sidebar
+sleep 600
+snapshot $tmp/8b-window-changes-1100-hidden.png
+menubar menubar.view.sidebar
+wait sidebar.history
+sleep 600
+select sidebar.history
+wait history.commits
+snapshot $tmp/8c-window-history-1100.png
+key ctrl+cmd+s
+gone sidebar.history
+sleep 600
+snapshot $tmp/8d-window-history-1100-hidden.png
+key ctrl+cmd+s
+wait sidebar.history
+sleep 600
+width 800
+gone sidebar.history
+menubartitle menubar.view.sidebar Show Sidebar
+sleep 600
+snapshot $tmp/8e-window-history-800-hidden.png
+menubar menubar.view.sidebar
+wait sidebar.history
+sleep 600
+snapshot $tmp/8f-window-history-800-shown.png
+width 800
+gone sidebar.history
+key cmd+1
+wait changes.filesLabel
+sleep 600
+snapshot $tmp/8g-window-changes-800-hidden.png
+menubar menubar.view.sidebar
+wait sidebar.changes
+sleep 600
+snapshot $tmp/8h-window-changes-800-shown.png
+width 1100
+wait sidebar.changes
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -425,6 +476,10 @@ expect toolbar.worktree repo
 expect toolbar.branch main
 rows changes.files 1
 wait file:new.txt
+# View › Show Worktrees List opens the same list.
+menubar menubar.worktreeList.open
+item worktree:$tmp/review review
+closemenu
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -449,7 +504,7 @@ alone="$(git rev-parse HEAD)"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 gone toolbar.worktree
-click tab.history
+select sidebar.history
 wait compare.field
 options compare.field 1
 gone compare.behind
@@ -722,7 +777,7 @@ head="$(git rev-parse HEAD)"
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 1
 menubartitle menubar.branch.updateFromDefault Update from main
-click tab.history
+select sidebar.history
 wait history.count
 rightclick commit:$head
 item menu.deleteTag Delete Tags v0.1 and v0.2
@@ -773,7 +828,7 @@ git tag -d v0.1 > /dev/null
 git commit -q --allow-empty -m "Newest"
 over="$(git rev-parse HEAD~1)"
 cat > "$tmp/script" <<SCRIPT
-click tab.history
+select sidebar.history
 wait history.count
 click commit:$over
 selected history.commits 1
@@ -975,7 +1030,7 @@ expect dialog.title About GitDesk
 click dialog.cancel
 gone dialog.title
 # Without a remote, the remote's button asks for one, and has no menu.
-help tab.history Show the history
+help sidebar.history Show the history
 help toolbar.remote Add the URL of a remote
 gone toolbar.remoteMenu
 click toolbar.remote
@@ -1173,7 +1228,7 @@ click toolbar.remoteMenu
 menu 2
 closemenu
 # The history: a commit selected, with its details, its files and the diff of one.
-click tab.history
+select sidebar.history
 expect toolbar.branch feature
 wait history.count
 click commit:$main
@@ -1222,14 +1277,24 @@ item menu.copyTag Copy Tag
 pick menu.copyTag
 sleep 300
 run test "\$(pbpaste)" = v1
-# Branch › Stash All Changes, View › Show Stashed Changes by its shortcut, and restoring them.
+# Branch › Stash All Changes, View › Stashed Changes by its shortcut and the sidebar's row, which
+# shows while there is a stash, and restoring them; the badge of Changes counts the changed files.
 run echo more >> $tmp/repo/moved.txt
 activate
 menubar menubar.area.select.changes
 rows changes.files 1
+expect sidebar.changes.badge 1
+gone sidebar.stash
 menubar menubar.changes.stashAll
 rows changes.files 0
+gone sidebar.changes.badge
+wait sidebar.stash
+help sidebar.stash Show the changes stashed on the current branch
 key cmd+3
+expect stash.title Stashed Changes
+select sidebar.changes
+rows changes.files 0
+select sidebar.stash
 expect stash.title Stashed Changes
 rows stash.files 1
 click stashFile:moved.txt
@@ -1237,6 +1302,7 @@ rows diff.lines 3
 snapshot $tmp/25-stash.png
 click stash.restore
 rows changes.files 1
+gone sidebar.stash
 # A file in a folder: the folder and the name apart.
 run mkdir $tmp/repo/docs && echo notes > $tmp/repo/docs/notes.txt
 activate
@@ -1282,7 +1348,7 @@ echo ours > clash-b.txt
 git commit -qm "Ours" clash-a.txt clash-b.txt
 cat > "$tmp/script" <<SCRIPT
 rows changes.files 2
-help tab.changes Show the changes of the working tree
+help sidebar.changes Show the changes of the working tree
 help toolbar.branch Switch to another branch, or create one
 help changes.filterOptions Show only some kinds of changed files
 # A changed file's menu copies its path and its path in the working tree.
@@ -1328,9 +1394,9 @@ gone dialog.title
 # Branch › Update from main, from the menu bar and then by its shortcut.
 menubartitle menubar.branch.updateFromDefault Update from main
 menubar menubar.branch.updateFromDefault
-# The tab is disabled while the merge runs.
-wait tab.history
-click tab.history
+# The sidebar is disabled while the merge runs.
+wait sidebar.history
+select sidebar.history
 expect commit:$up1 Upstream one
 run git -C $tmp/repo update-ref refs/heads/main $up2
 activate
@@ -1358,7 +1424,7 @@ pick menu.copyRelativePath
 sleep 300
 run test "\$(pbpaste)" = moved.txt
 # A merge that stops on two conflicts: continuing is withheld, and its help counts the files.
-click tab.changes
+select sidebar.changes
 run git -C $tmp/repo merge -q clash > /dev/null 2>&1 || true
 activate
 expect changes.banner Resolve 2 conflicted files to continue the merge
@@ -1564,10 +1630,10 @@ expect toolbar.repository.name two
 expect toolbar.branch trunk
 rows changes.files 2
 gone file:beta.txt
-click tab.history
+select sidebar.history
 rows history.commits 1
 expect commit:$first_two Two's first
-click tab.changes
+select sidebar.changes
 rows changes.files 2
 click file:gamma.txt
 expect diff.name:gamma.txt gamma.txt
@@ -1581,10 +1647,10 @@ expect toolbar.branch main
 rows changes.files 1
 gone diff.name:gamma.txt
 expect diff.placeholder Select a file to see its changes
-click tab.history
+select sidebar.history
 rows history.commits 2
 expect commit:$first_one One's first
-click tab.changes
+select sidebar.changes
 rows changes.files 1
 # An option ticked with the popover open: the list under it follows it while it is open.
 click changes.filterOptions

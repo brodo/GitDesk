@@ -31,12 +31,24 @@ words; "GitDesk:" starts what the shell does.
 - **Standard components are preferred,** and symbols over text where a symbol says it.
 - The page says nothing of a toolbar's items in relation to the panes of a split view under it.
 
-- In AppKit, `NSTrackingSeparatorToolbarItem` and the standard items `.toggleSidebar` and
-  `.sidebarTrackingSeparator` keep a toolbar's items over the pane they act on.
+- In AppKit, the standard items `.toggleSidebar` and `.sidebarTrackingSeparator` put the
+  sidebar's button over the sidebar and the items after them beside it, 8 points right of its
+  divider, at every width. A further `NSTrackingSeparatorToolbarItem` on another divider holds
+  only while the items before it fit the pane under them; where they don't, it is a plain
+  separator after them, with a line, away from its divider
+  ([ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)).
 
-GitDesk: the toolbar is an `NSToolbar` (`shells/macos/Sources/GitDesk/Toolbar.swift`) with the
-switcher of the main views, a flexible space, then the buttons of the repository, the
-worktree, the branch and the remote, and the diff settings.
+GitDesk: the toolbar is an `NSToolbar` (`shells/macos/Sources/GitDesk/Toolbar.swift`) of two
+sections. Over the sidebar, the button that shows and hides it, then the sidebar's tracking
+separator. Beside it, over the list and the detail, one section: the buttons of the repository,
+the worktree and the branch, a flexible space, the diff settings, then the remote's button, the
+primary action
+([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md),
+[ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)). As the window
+narrows the worktree goes to the system's overflow menu first, then the branch and the diff
+settings, then the repository; the remote's button stays. An item in the overflow menu is an
+entry there that does what its button does. The window's title is not shown in the toolbar, as
+the repository's button names it. A main view of no repository shows none of the items.
 
 ## Sidebars and split views
 
@@ -53,7 +65,13 @@ worktree, the branch and the remote, and the diff settings.
   disclosure controls. Its icons are familiar symbols, in the accent color unless a color says
   something.
 - **A sidebar may float in the Liquid Glass layer,** with rich content extending beneath it.
-- **In macOS a sidebar may hide itself as its window gets narrower,** as Mail's does.
+- **A sidebar's icons are in the app's accent color by default,** and follow the accent color
+  people choose in the system; a fixed color is for an icon whose color means something, used
+  sparingly.
+- **In macOS a sidebar's row height, text and symbols follow its size,** small, medium or large,
+  which people choose in General settings as the sidebar icon size.
+- **In macOS a sidebar may hide itself as its window gets narrower,** and show itself again as
+  it widens, as Mail's does.
 - **A sidebar can be hidden,** by a button or by Show Sidebar and Hide Sidebar in the View
   menu, whose title says which it does, and is not hidden to begin with. A pane that can be hidden has more than one way back:
   a toolbar button, a menu command, a shortcut.
@@ -65,9 +83,22 @@ worktree, the branch and the remote, and the diff settings.
   In AppKit a sidebar item of an `NSSplitViewController` has the window's full height unless
   told otherwise (`allowsFullHeightLayout`).
 
-GitDesk: the main views are split views of two panes (`SplitView`), a list on the leading side,
-of the changed files, the commits or the stashes, and what the selection holds beside it. The
-list is content, not navigation between areas: the switcher in the toolbar does that.
+GitDesk: the window of a repository is an `NSSplitViewController` of three panes
+(`shells/macos/Sources/GitDesk/Window.swift`,
+[ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)): the
+sidebar at the window's full height, the list and the detail. The sidebar lists the areas of the
+repository, Changes, History and Stashed Changes while there is a stash, one level and no
+groups, each row with a symbol in the accent color, its title, and the count of the changed
+files beside Changes; the row of the area shown is selected, and selecting a row shows its
+area. The list is content: the changed files, the commits or the stash's files, with the detail
+beside it, the diff, or the commit's details over its files and diff, a split view of its own
+(`SplitView`). The sidebar is 180 to 280 points wide, 200 to begin with; the list 260 to 480
+(240 in the history), 320 to begin with; the detail at least 360 (520 in the history). Below
+the width of the three at their least, the sidebar collapses, and it comes back as the window
+widens unless the user hid it. The toolbar's button, View › Show Sidebar / Hide Sidebar and ⌃⌘S
+hide and show it. Whether the user hid it and the widths of the sidebar and the list, one for
+every area, are kept in the user defaults as the user leaves them. A main view of no repository
+fills the window, with no sidebar and no panes.
 
 ## Outline views, lists and tables
 
@@ -100,7 +131,8 @@ one column, without a heading, in the inset style (`ChangesScreen.swift`, `Histo
 `CommittedFiles.swift`). The changed files and the commits have a header over them. The rows of files are 28
 points tall, one selected at most; the rows of commits 44 points, several selected at once. No
 row alternates its color. A file's name is cut in the middle and its folder at its head. A
-right click on a row asks the core for the row's menu. The shell draws no outline view: the
+right click on a row asks the core for the row's menu. The sidebar is an outline view in the
+sidebar style, of one level (see [Sidebars and split views](#sidebars-and-split-views)). The
 lists of repositories, branches and worktrees are menus (see [Context menus](#context-menus)).
 Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
 
@@ -164,11 +196,14 @@ list ([ADR 0209](../adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-p
 
 GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitDesk, Settings…
 ⌘, and Quit GitDesk ⌘Q), File (New Repository…, Add Local Repository…, Clone Repository…), Edit
-(Undo, Redo, Cut, Copy, Paste, Select All), View (Changes, History, Show Repository List, Show
-Stashed Changes, View Conflicts), Repository, Branch, Window (Minimize, Zoom, Bring All to
+(Undo, Redo, Cut, Copy, Paste, Select All), View (Show Sidebar or Hide Sidebar ⌃⌘S, as the
+sidebar is; Changes ⌘1, History ⌘2, Stashed Changes ⌘3; Show Repository List ⌘T, Show Worktrees
+List, Diff Settings…; View Conflicts), Repository, Branch, Window (Minimize, Zoom, Bring All to
 Front, and the windows AppKit lists) and Help, which AppKit gives its search. An item that sends
 an action is disabled while the event doesn't offer it, but Branch › Update from {default},
-which is hidden until a model words it.
+which is hidden until a model words it. An item of an area is enabled while the sidebar lists
+the area, and stays enabled on the area shown; Show Sidebar is disabled while no repository is
+open. The toolbar's button of the branch has no item in the menu bar.
 
 ## Windows
 
@@ -191,9 +226,10 @@ which is hidden until a model words it.
   [menu bar's](#the-menu-bar) lists their items), of a window's size or place, of closing it, or
   of restoring windows when the app starts again.
 
-GitDesk: one window, 1100 by 700 points, centred, at least 800 by 560, titled "GitDesk"
-(`Shell.swift`). Closing it asks the core to quit. The shell sets nothing of tabs or of
-restoring.
+GitDesk: one window, 1100 by 700 points, centred, at least 800 by 560 (`Shell.swift`), titled
+by the repository open, as the main view's model names it, and "GitDesk" while none is; the
+toolbar doesn't show the title. Closing it asks the core to quit. The shell sets nothing of tabs
+or of restoring.
 
 ## Settings
 
@@ -290,9 +326,9 @@ placeholders only (`ChangesScreen.swift`).
   labels are nouns in title case, of about the same width, five to seven at most.
 - **Each segment has a tooltip** where the app has tooltips.
 
-GitDesk: the switcher of the main views, *Changes* and *History*, is two buttons in the toolbar
-that stay pushed, not a segmented control
-([ADR 0087](../adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)).
+GitDesk: the shell has no segmented control. The sidebar's rows move between the areas of a
+repository
+([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
 
 ## Keyboard shortcuts
 
@@ -344,4 +380,5 @@ none that edits text: a key the system gives to text editing, such as ⌘⌫, is
 a text is edited. Any other key is free. Four keys of Apple's table of standard shortcuts
 name commands GitDesk doesn't have, and are GitDesk's: ⌘T (the Fonts
 window) shows the list of repositories, ⇧⌘A (Deselect All) opens the editor, ⇧⌘P (Page Setup)
-pulls, and ⇧⌘S (Save As) stashes all changes.
+pulls, and ⇧⌘S (Save As) stashes all changes. ⌃⌘S shows and hides the sidebar, the key of the
+Finder and Mail.

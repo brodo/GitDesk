@@ -47,6 +47,7 @@ private func fieldLabel(_ text: String) -> NSTextField {
 /// `WelcomeConfigureGit`: the name and the email of the git author.
 final class WelcomeScreen: Screen {
     let view: NSView
+    var content: ScreenContent { .whole(view) }
     private let core: Core
     private let name: FormField
     private let email: FormField
@@ -115,6 +116,7 @@ final class WelcomeScreen: Screen {
 /// platform names them (ADR 0098).
 final class NoRepositoriesScreen: Screen {
     let view: NSView
+    var content: ScreenContent { .whole(view) }
     private let buttons: [ActionButton]
     private let list: ActionButton
 
@@ -174,6 +176,7 @@ final class NoRepositoriesScreen: Screen {
 /// `StartErrorView`: the app's state could not be loaded.
 final class StartErrorScreen: Screen {
     let view: NSView
+    var content: ScreenContent { .whole(view) }
     private let cause = label()
     private let retry: ActionButton
     private let quit: ActionButton
@@ -206,6 +209,7 @@ final class StartErrorScreen: Screen {
 /// A main view this shell doesn't draw.
 final class UnbuiltScreen: Screen {
     let view: NSView
+    var content: ScreenContent { .whole(view) }
 
     init(view id: gd_view_id) {
         view = centered(column([label(text(gd_view_name(id)), size: 16, bold: true), label(GD_TEXT_view_not_built)]),

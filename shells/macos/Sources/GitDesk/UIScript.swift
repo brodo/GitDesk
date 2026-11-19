@@ -9,6 +9,8 @@
 //   click <id>           a mouse click in the middle of the view
 //   press <id>           the button's own click, as the space bar gives it, without a mouse event
 //   rightclick <id>      a right click in the middle of the view
+//   select <id>          selects the row of a table or an outline that holds the view with this
+//                        identifier, as a click on it does, once the table is enabled
 //   menu <count>         until the open menu has this many items, separators too
 //   item <id> [<text>]   until the open menu has an item with this identifier, whose title, subtitle
 //                        or badge contains the text, if one is given
@@ -42,6 +44,8 @@
 //   mark <id> <row> <state>  until the check column of the row of the diff's table is on, off,
 //                        mixed, or none where the row has no mark
 //   markhelp <id> <row> <text>  until the help of the mark of that row contains the text
+//   width <points>       makes the main window this wide, as a drag of its trailing edge does
+//   title <text>         until the main window's title is this text
 //   activate             as if the app became active again
 //   appearance <name>    draws the app light or dark, whatever the system's appearance is
 //   run <command>        a shell command, such as a change of the working tree from outside
@@ -84,6 +88,23 @@ final class UIScript {
             if let found = menuBarItem(id, in: item.submenu) { return found }
         }
         return nil
+    }
+
+    /// Whether the item of the menu bar is enabled, as AppKit validates it when its menu opens: by
+    /// the shell for an item that sends an action, else by the responder that takes its action,
+    /// which may word it too, as the window words Show Sidebar.
+    private func validate(_ item: NSMenuItem) -> Bool {
+        guard let action = item.action else { return false }
+        if item.target === shell { return shell?.validateMenuItem(item) == true }
+        let target = NSApp.target(forAction: action, to: item.target, from: item)
+        if target == nil { return false }
+        return (target as? NSUserInterfaceValidations)?.validateUserInterfaceItem(item)
+            ?? (target as? NSMenuItemValidation)?.validateMenuItem(item) ?? true
+    }
+
+    /// The main window, which has the toolbar.
+    private var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.toolbar != nil }
     }
 
     /// The action called `name`: the id whose name the header gives as `name`.
@@ -267,11 +288,12 @@ final class UIScript {
             if !owner.openContext(of: item) { fail("\(argument) has no menu") }
         case "menubar":
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
-            if shell?.validateMenuItem(item) != true { return retry("\(argument) is disabled") }
+            if !validate(item) { return retry("\(argument) is disabled") }
             guard let action = item.action else { fail("\(argument) does nothing") }
             NSApp.sendAction(action, to: item.target, from: item)
         case "menubartitle":
             guard let item = menuBarItem(argument, in: NSApp.mainMenu) else { fail("the menu bar has no \(argument)") }
+            _ = validate(item)
             if item.isHidden || !item.title.contains(rest) {
                 return retry("\(argument) says \"\(item.title)\"\(item.isHidden ? ", hidden" : ""), not \"\(rest)\"")
             }
@@ -398,6 +420,26 @@ final class UIScript {
             guard let cell = cell as? DiffCell else { return retry("\(argument) shows no row \(row)") }
             let help = cell.markHelp ?? ""
             if !help.contains(parts[1]) { return retry("row \(row) of \(argument) has the help \"\(help)\"") }
+        case "select":
+            guard let view = find(argument) else { return retry("no view \(argument)") }
+            var table = view.superview
+            while table != nil, !(table is NSTableView) { table = table?.superview }
+            guard let table = table as? NSTableView else { fail("\(argument) is in no table") }
+            if !table.isEnabled { return retry("the table of \(argument) is disabled") }
+            let row = table.row(for: view)
+            if row < 0 { fail("\(argument) is in no row") }
+            table.selectRowIndexes([row], byExtendingSelection: false)
+        case "width":
+            guard let window = mainWindow, let width = Double(argument) else { fail("no window, or no width") }
+            // As a drag of the edge: the window's delegate gets the size asked for first.
+            let asked = NSSize(width: width, height: window.frame.height)
+            let size = window.delegate?.windowWillResize?(window, to: asked) ?? asked
+            window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
+        case "title":
+            let title = mainWindow?.title ?? ""
+            if title != command.dropFirst().joined(separator: " ") {
+                return retry("the window is titled \"\(title)\"")
+            }
         case "activate":
             shell?.activated()
         case "appearance":

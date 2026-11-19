@@ -6,7 +6,8 @@ import AppKit
 import CGitDesk
 
 final class StashScreen: Screen {
-    let view = NSView()
+    /// The list: the title, the files and the buttons.
+    private let listPane = NSView()
     private let files: CommittedFileList
     private let diff: DiffPane
     private let notice = errorLabel(identifier: "stash.notice")
@@ -41,8 +42,8 @@ final class StashScreen: Screen {
         explanation.textColor = .secondaryLabelColor
         explanation.setAccessibilityIdentifier("stash.explanation")
 
-        // The left: the title and the files, which run under a bar of glass with the buttons.
-        let left = NSView()
+        // The list: the title and the files, which run under a bar of glass with the buttons.
+        let left = listPane
         // The title lines up with the names of the files under it.
         let header = paneHeader([symbol("archivebox", size: 12), title], spacing: 6, leading: 24)
         let noticeBox = column([notice], insets: Metrics.inset)
@@ -75,8 +76,10 @@ final class StashScreen: Screen {
         ])
         files.files.underBar = bar
         self.noticeBox = noticeBox
+    }
 
-        SplitView("stash", [left, diff.view], minimums: [260, 360], positions: [320]).pin(to: view)
+    var content: ScreenContent {
+        .panes(list: listPane, detail: diff.view)
     }
 
     func render(_ shown: Shown) {

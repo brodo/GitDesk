@@ -60,6 +60,28 @@ MainWindow
 All toolbar buttons are separated by `ToolbarResizeHandle`s. The toolbar items can be resized
 by dragging.
 
+The macOS shell's window of a repository has three panes, an `NSSplitViewController`
+([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)):
+
+```
+MainWindow                      (titled by the repository open; the toolbar doesn't show the title)
+├─ Toolbar
+│  ├─ ToggleSidebar             (over the sidebar; View › Show/Hide Sidebar, ⌃⌘S)
+│  ├─ SidebarTrackingSeparator
+│  └─ one section beside it ([ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)):
+│     RepositoryButton, WorktreeButton, BranchButton, flexible space, DiffSettingsButton,
+│     RemoteActionButton
+├─ Sidebar                      (the window's full height: the rows of the model's `sidebar`)
+│  └─ Changes (count badge) | History | Stashed Changes (while there is a stash)
+├─ List                         (ChangesSidebar | HistorySidebar | the stash's files)
+└─ Detail                       (the diff | CommitDetailsView over the files and the diff)
+```
+
+A row of the sidebar sends `area.select` with its area. The sidebar collapses in a window
+narrower than the three panes at their least, and a main view of no repository fills the window
+alone. The branch's button stays until the branches are rows of the sidebar
+([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+
 ## 3. Toolbar
 
 - `RepositoryButton`
@@ -296,7 +318,9 @@ items are texts of the machine (`GD_TEXT_main_worktree`, `GD_TEXT_linked_worktre
   - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`
 - `StashedChangesButton`
   - Kind: row button "Stashed Changes ›"
-  - Notes: Only when a stash exists for this branch, while the model's `sidebar` lists the stash
+  - Notes: Only when a stash exists for this branch. GitDesk has no such button: the sidebar's
+    row Stashed Changes, there while the model's `sidebar` lists the stash, shows it
+    ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md))
   - Actions: `area.select` with the area `stash`
 - `CommitMessageForm`
   - Kind: region
@@ -1034,11 +1058,15 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_new_repository_ellipsis`, and View › Show Repository List ⌘T,
 `GD_TEXT_show_repository_list`, which is there while the event offers `repositoryList.open`
 ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
-View › Changes ⌘1, History ⌘2 and Show Stashed Changes ⌘3, `GD_TEXT_changes`, `GD_TEXT_history`
-and `GD_TEXT_show_stashed_changes`, each send `area.select` with its area; each is enabled while
-the event offers `area.select` and the main view's `sidebar` lists its area, the stash's while
-there is one, and stays enabled on the area shown
-([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
+The macOS shell's View menu is: Show Sidebar or Hide Sidebar ⌃⌘S, the platform's item, as the
+sidebar is, disabled while no repository is open; Changes ⌘1, History ⌘2 and Stashed Changes ⌘3,
+worded by `gd_Area_text`, each sending `area.select` with its area, enabled while the event
+offers `area.select` and the main view's `sidebar` lists its area, the stash's while there is
+one, and enabled on the area shown; Show Repository List ⌘T; Show Worktrees List,
+`GD_TEXT_show_worktrees_list`, which sends `worktreeList.open`; Diff Settings…,
+`GD_TEXT_diff_settings_ellipsis`, which sends `diffSettings.open`; and View Conflicts
+([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)). No
+item opens the list of branches.
 Repository › Edit Alias…, `GD_TEXT_edit_alias_ellipsis`, offered while a repository is open,
 opens the alias dialog for it, its field starting with the alias the repository has, empty where
 it has none. The dialog's model words it: "Edit Alias" with the button "Save" for a repository

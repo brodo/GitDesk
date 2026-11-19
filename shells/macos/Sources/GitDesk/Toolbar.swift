@@ -1,15 +1,18 @@
-// The window's unified toolbar, whose controls take the glass of the platform: the tabs of the
-// main views, the repository open, which opens the list of repositories, the worktree open, which
-// opens the list of worktrees, the current branch, which opens the list of branches, the remote's
-// button with its menu, and the diff settings. A control is enabled while the event offers its
-// action. And the popover of the diff settings, which the toolbar's control anchors.
+// The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
+// the button that shows and hides it; beside it, one section
+// (docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md): the repository open, which
+// opens the list of repositories, the worktree open, which opens the list of worktrees, the
+// current branch, which opens the list of branches, a flexible space, the diff settings, and the
+// remote's button with its menu, the primary action. A control is enabled while the event offers
+// its action. As the window narrows, the worktree goes to the system's overflow menu first, then
+// the branch and the diff settings, then the repository; the remote's button stays. And the
+// popover of the diff settings, which the toolbar's control anchors.
 
 import AppKit
 import CGitDesk
 
 final class Toolbar: NSObject, NSToolbarDelegate {
     let toolbar = NSToolbar(identifier: "GitDesk")
-    private let tabs: ViewTabs
     private let repository: RepositoryButton
     private let worktree: ActionButton
     private let branch: ActionButton
@@ -24,15 +27,19 @@ final class Toolbar: NSObject, NSToolbarDelegate {
     /// draws around its items.
     static let inset: CGFloat = 6
 
-    private static let tabsItem = NSToolbarItem.Identifier("tabs")
     private static let repositoryItem = NSToolbarItem.Identifier("repository")
     private static let worktreeItem = NSToolbarItem.Identifier("worktree")
     private static let branchItem = NSToolbarItem.Identifier("branch")
     private static let remoteItem = NSToolbarItem.Identifier("remote")
     private static let diffSettingsItem = NSToolbarItem.Identifier("diffSettings")
 
+    /// How long an item stays in the toolbar as the window narrows: the lowest goes to the
+    /// overflow menu first. The diff settings have the standard priority.
+    private static let priorities: [NSToolbarItem.Identifier: NSToolbarItem.VisibilityPriority] = [
+        worktreeItem: .low, branchItem: .standard, repositoryItem: .high, remoteItem: .user,
+    ]
+
     init(core: Core) {
-        tabs = ViewTabs(core: core)
         repository = RepositoryButton(core: core)
         worktree = ActionButton("", identifier: "toolbar.worktree") { core.send(gd_send_worktreeList_toggle) }
         worktree.stands = GD_ACTION_worktreeList_toggle
@@ -65,9 +72,10 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         toolbar.allowsUserCustomization = false
     }
 
-    /// The control a menu or a popover of `view` opens under, if the toolbar has it.
+    /// The control a menu or a popover of `view` opens under, if the toolbar shows it: none while
+    /// it is in the overflow menu.
     func anchor(for view: gd_view_id) -> NSView? {
-        switch view {
+        let control: NSView? = switch view {
         case GD_VIEW_RepositoryListFoldout: repository.button
         case GD_VIEW_WorktreeListFoldout: worktree
         case GD_VIEW_BranchListFoldout: branch
@@ -75,12 +83,12 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         case GD_VIEW_DiffSettingsPopover: diffSettings
         default: nil
         }
+        return control?.window == nil || control?.isHiddenOrHasHiddenAncestor == true ? nil : control
     }
 
     /// Enables each control as `shown` offers its action, and words them from the entry of the main
     /// view `main` draws, under a dialog, a menu or a popover too.
     func render(_ shown: Shown, main: Shown) {
-        tabs.render(shown, main: main)
         for button in [worktree, branch, diffSettings] { button.enable(shown) }
         repository.enable(shown)
         remote.enable(shown)
@@ -106,15 +114,23 @@ final class Toolbar: NSObject, NSToolbarDelegate {
         branch.imagePosition = name == nil ? .imageOnly : .imageLeading
         // The worktree button shows while the repository has a linked worktree.
         worktree.title = open ?? ""
-        // A main view of no repository, such as the onboarding, has none of the controls.
+        // A main view of no repository, such as the onboarding, has none of the items, the
+        // sidebar's button included. Each item the overflow menu has is worded as its control is.
         for item in toolbar.items {
             item.isHidden = button == nil || (item.itemIdentifier == Toolbar.worktreeItem && open == nil)
+            let form = item.menuFormRepresentation
+            switch item.itemIdentifier {
+            case Toolbar.repositoryItem: form?.title = repositoryName ?? GD_TEXT_current_repository
+            case Toolbar.worktreeItem: form?.title = open ?? ""
+            case Toolbar.branchItem: form?.title = name ?? ""
+            default: break
+            }
         }
     }
 
     func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Toolbar.tabsItem, .flexibleSpace, Toolbar.repositoryItem, Toolbar.worktreeItem, Toolbar.branchItem,
-         Toolbar.remoteItem, Toolbar.diffSettingsItem]
+        [.toggleSidebar, .sidebarTrackingSeparator, Toolbar.repositoryItem, Toolbar.worktreeItem, Toolbar.branchItem,
+         .flexibleSpace, Toolbar.diffSettingsItem, Toolbar.remoteItem]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -125,16 +141,25 @@ final class Toolbar: NSObject, NSToolbarDelegate {
                  willBeInsertedIntoToolbar _: Bool) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: identifier)
         // Each control is in a view of its own: a control that is the item's view itself takes no
-        // clicks once a sheet of the window has closed.
+        // clicks once a sheet of the window has closed. The overflow menu stands for each that can
+        // go there by an item that does what a click does, worded by `render`.
         switch identifier {
-        case Toolbar.tabsItem: item.view = tabs.view
-        case Toolbar.repositoryItem: item.view = repositoryRow
-        case Toolbar.worktreeItem: item.view = worktreeRow
-        case Toolbar.branchItem: item.view = branchRow
+        case Toolbar.repositoryItem:
+            item.view = repositoryRow
+            item.menuFormRepresentation = repository.button.menuItem(GD_TEXT_current_repository)
+        case Toolbar.worktreeItem:
+            item.view = worktreeRow
+            item.menuFormRepresentation = worktree.menuItem("")
+        case Toolbar.branchItem:
+            item.view = branchRow
+            item.menuFormRepresentation = branch.menuItem("")
         case Toolbar.remoteItem: item.view = remote.view
-        case Toolbar.diffSettingsItem: item.view = diffSettingsRow
+        case Toolbar.diffSettingsItem:
+            item.view = diffSettingsRow
+            item.menuFormRepresentation = diffSettings.menuItem(GD_TEXT_diff_settings_ellipsis)
         default: return nil
         }
+        item.visibilityPriority = Toolbar.priorities[identifier] ?? .standard
         return item
     }
 }
@@ -285,58 +310,6 @@ final class RemoteControl {
         let said = optional(remote.has_badge, remote.badge)
         badge.text.stringValue = said ?? ""
         badge.isHidden = said == nil
-    }
-}
-
-/// The tabs of the main views: the changes and the history. A tab is enabled while the event
-/// offers `area.select`, and pressed while its view is shown.
-final class ViewTabs {
-    let view: NSStackView
-    private let changes: ActionButton
-    private let history: ActionButton
-    private var shown: Shown?
-
-    init(core: Core) {
-        changes = ActionButton(GD_TEXT_changes, identifier: "tab.changes") {}
-        history = ActionButton(GD_TEXT_history, identifier: "tab.history") {}
-        changes.stands = GD_ACTION_area_select
-        history.stands = GD_ACTION_area_select
-        changes.help = GD_TEXT_changes_help
-        history.help = GD_TEXT_history_help
-        view = row([changes, history], spacing: 2)
-        view.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
-        let tabs: [(ActionButton, gd_view_id, gd_Area)] = [
-            (changes, GD_VIEW_ChangesView, GD_Area_changes), (history, GD_VIEW_HistoryView, GD_Area_history),
-        ]
-        for (tab, shows, area) in tabs {
-            tab.setButtonType(.pushOnPushOff)
-            tab.bezelStyle = .toolbar
-            // A click on the tab of the view on top sends nothing, and leaves it pressed.
-            tab.run = { [unowned self, unowned tab] in
-                let onTop = shown?.kind == GD_KIND_MAIN && shown?.mainView == shows
-                if !onTop, let stands = tab.stands, shown?.can(stands) == true { core.select(area: area) }
-                ViewTabs.press(tab, shown?.mainView == shows, enabled: shown?.kind == GD_KIND_MAIN)
-            }
-        }
-    }
-
-    /// Enables each tab as `shown` offers its action, and presses that of the main view `main`
-    /// draws, under a dialog, a menu or a popover too.
-    func render(_ shown: Shown, main: Shown) {
-        self.shown = shown
-        changes.enable(shown)
-        history.enable(shown)
-        let onTop = shown.kind == GD_KIND_MAIN
-        ViewTabs.press(changes, main.mainView == GD_VIEW_ChangesView, enabled: onTop)
-        ViewTabs.press(history, main.mainView == GD_VIEW_HistoryView, enabled: onTop)
-    }
-
-    /// Presses the tab of the main view shown, which stays enabled while that view is on top: the
-    /// event doesn't offer to show the view again, but the tab is not unavailable. Under a view
-    /// over it, it is enabled as the event says.
-    private static func press(_ tab: ActionButton, _ on: Bool, enabled onTop: Bool) {
-        tab.state = on ? .on : .off
-        if on, onTop { tab.isEnabled = true }
     }
 }
 

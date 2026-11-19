@@ -226,7 +226,15 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0207](docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)), a
   confirmation's box that turns its prompt off, the settings of a repository, a file
   with its folder apart from its name, an author's initials, the dialogs
-  (confirmations, forms, the pick of a branch, conflicts, errors), a toolbar with the tabs, the
+  (confirmations, forms, the pick of a branch, conflicts, errors), a window of three panes titled
+  by the repository open: a sidebar of the repository's areas, Changes with the count of the
+  changed files, History and Stashed Changes while there is a stash, which collapses in a narrow
+  window and is hidden and shown by the toolbar's button, the View menu and ⌃⌘S, the list and
+  the detail
+  ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)); a
+  toolbar of one section beside the sidebar's
+  ([ADR 0219](docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)), whose items
+  give way to the system's overflow menu as the window narrows: the
   repository open, which opens the list of repositories, the branches, the default one and those
   not published marked
   ([ADR 0192](docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)),

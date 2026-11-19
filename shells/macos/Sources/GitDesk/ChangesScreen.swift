@@ -9,7 +9,8 @@ import AppKit
 import CGitDesk
 
 final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
-    let view: NSView
+    /// The list: the filter, the files and the commit form.
+    private let listPane = NSView()
     private let core: Core
     /// The last event: what the tables list and which actions are offered.
     private var shown: Shown?
@@ -50,8 +51,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let amendRow: NSStackView
     private let lastCommit = NSTextField(labelWithString: "")
     private let undo: ActionButton
-    /// The button to the stash, shown while the sidebar of the model lists it: there is a stash.
-    private let stash: ActionButton
     private let lastRow: NSStackView
     /// The top of the files: under the banner while it shows, under the header otherwise.
     private var filesUnderHeader: NSLayoutConstraint!
@@ -86,14 +85,11 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         conflicts.stands = GD_ACTION_conflicts_view
         lastRow = row([lastCommit, undo], spacing: 8)
-        stash = ActionButton(GD_TEXT_stashed_changes, identifier: "changes.stash") { core.select(area: GD_Area_stash) }
-        stash.stands = GD_ACTION_area_select
         cancelAmend = ActionButton(GD_TEXT_cancel_amend, identifier: "amend.stop") { core.send(gd_send_amend_stop) }
         cancelAmend.stands = GD_ACTION_amend_stop
         amendRow = row([amending, cancelAmend], spacing: 8)
         noticePill = GlassPanel(notice, shape: .capsule, padding: NSEdgeInsets(top: 8, left: 16, bottom: 8, right: 16))
         diff = DiffPane(core: core)
-        view = NSView()
         super.init()
 
         files.table.dataSource = self
@@ -165,8 +161,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         bannerFill.pin(to: bannerBox)
         bannerStack.pin(to: bannerBox)
 
-        // The left: the header and the files, which run under the commit form, a bar of glass.
-        let left = NSView()
+        // The list: the header and the files, which run under the commit form, a bar of glass.
+        let left = listPane
         // The checkbox that includes every file stands over those of the files.
         let header = paneHeader([includeAll, filesLabel],spacing: 8, leading: 20)
         // The filter over the files: its field, and the button of its options.
@@ -175,12 +171,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filter.setContentHuggingPriority(.init(1), for: .horizontal)
         // The commit button, and by it the button of the options of the next commit.
         let commitRow = row([commit, commitOptions], spacing: 6)
-        // Over the form, the button to the stash, while there is one.
-        stash.bezelStyle = .glass
-        stash.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
-        stash.imagePosition = .imageTrailing
-        stash.isHidden = true
-        let formBox = column([stash, amendRow, summary.field, details.view, formError, formHint, commitRow, lastRow],
+        let formBox = column([amendRow, summary.field, details.view, formError, formHint, commitRow, lastRow],
                              spacing: 8)
         for control in formBox.arrangedSubviews {
             control.widthAnchor.constraint(equalTo: formBox.widthAnchor).isActive = true
@@ -219,7 +210,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filesUnderHeader.isActive = true
         files.underBar = commitBar
 
-        // The right: the diff, with a notice floating over it.
+        // The detail: the diff, with a notice floating over it.
         noticePill.translatesAutoresizingMaskIntoConstraints = false
         diff.view.addSubview(noticePill)
         NSLayoutConstraint.activate([
@@ -227,8 +218,10 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             noticePill.widthAnchor.constraint(lessThanOrEqualTo: diff.view.widthAnchor, constant: -48),
             noticePill.topAnchor.constraint(equalTo: diff.top, constant: 12),
         ])
+    }
 
-        SplitView("changes", [left, diff.view], minimums: [260, 360], positions: [320]).pin(to: view)
+    var content: ScreenContent {
+        .panes(list: listPane, detail: diff.view)
     }
 
     func render(_ shown: Shown) {
@@ -257,8 +250,6 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         filesUnderBanner.isActive = !bannerBox.isHidden
         conflicts.enable(shown)
         conflicts.isHidden = !shown.can(GD_ACTION_conflicts_view)
-        stash.enable(shown)
-        stash.isHidden = !list(model.sidebar.areas, model.sidebar.areas_len).contains { $0.area == GD_Area_stash }
 
         applying = true
         files.table.reloadData()

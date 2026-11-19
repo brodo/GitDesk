@@ -394,14 +394,24 @@ enum MainMenu {
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
         let view = NSMenu(title: "View")
-        view.addItem(areaItem(GD_TEXT_changes, GD_Area_changes, name: "changes", key: "1"))
-        view.addItem(areaItem(GD_TEXT_history, GD_Area_history, name: "history", key: "2"))
+        // Showing and hiding the sidebar is the window's, in the platform's words, which the window
+        // gives as the sidebar is (`WindowContent`): the key of the Finder and Mail.
+        let sidebar = view.addItem(withTitle: "Hide Sidebar", action: #selector(NSSplitViewController.toggleSidebar(_:)),
+                                   keyEquivalent: "s")
+        sidebar.keyEquivalentModifierMask = [.control, .command]
+        sidebar.identifier = NSUserInterfaceItemIdentifier("menubar.view.sidebar")
+        view.addItem(.separator())
+        // The areas of the repository, as the sidebar lists them.
+        for (area, name, key) in [(GD_Area_changes, "changes", "1"), (GD_Area_history, "history", "2"),
+                                  (GD_Area_stash, "stash", "3")] {
+            view.addItem(areaItem(text(gd_Area_text(area)), area, name: name, key: key))
+        }
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_show_repository_list, GD_ACTION_repositoryList_open, gd_send_repositoryList_open,
                           key: "t"))
+        view.addItem(item(GD_TEXT_show_worktrees_list, GD_ACTION_worktreeList_open, gd_send_worktreeList_open))
+        view.addItem(item(GD_TEXT_diff_settings_ellipsis, GD_ACTION_diffSettings_open, gd_send_diffSettings_open))
         view.addItem(.separator())
-        // The third main view, after the changes and the history.
-        view.addItem(areaItem(GD_TEXT_show_stashed_changes, GD_Area_stash, name: "stash", key: "3"))
         view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
         let repository = NSMenu(title: GD_TEXT_repository_menu)

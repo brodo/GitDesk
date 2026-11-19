@@ -1245,8 +1245,12 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   long as they keep the event. Every message is a typed `gd_send_<action>` or
   `gd_edit_<Form>_<field>` with the revision of the `shown` delivered last.
   `gd_slice` is called on the main thread, and a range is kept like an event.
-- **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, drawn
-  with the toolbar from its entry in every event, under a dialog, a menu or a popover too
+- **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
+  and a detail beside the sidebar of the repository's areas, or the whole window where no
+  repository is open (`Window.swift`,
+  [ADR 0213](adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)), drawn
+  with the sidebar, the toolbar and the window's title from its entry in every event, under a
+  dialog, a menu or a popover too
   ([ADR 0169](adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), its controls
   enabled as the last event that had it on top says while a view over it takes the input; a
   sheet for a dialog, an `NSMenu` for the menu of a changed file, each drawn from the top

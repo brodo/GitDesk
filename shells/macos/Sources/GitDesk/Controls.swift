@@ -46,6 +46,24 @@ final class ActionButton: NSButton {
     @objc private func clicked() {
         run()
     }
+
+    /// An item of a menu that stands for the button, such as the toolbar's overflow menu draws for
+    /// an item it has no room for: choosing it does what a click does, while the button is enabled.
+    func menuItem(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(chosen), keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
+    @objc private func chosen(_: NSMenuItem) {
+        if isEnabled { run() }
+    }
+}
+
+extension ActionButton: NSMenuItemValidation {
+    func validateMenuItem(_: NSMenuItem) -> Bool {
+        isEnabled
+    }
 }
 
 /// A text field of a form the core holds. Each change is sent as an edit. The value of an event

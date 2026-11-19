@@ -1,16 +1,18 @@
-// The window and what it shows: the main view at the bottom of the `shown` event under a unified
-// toolbar, both drawn from the main view's entry in every event, a sheet for a dialog, a menu
-// for a menu or a foldout, a popover for the diff settings and the options of the filter of the
-// changed files, a glass
-// overlay while the core waits for a blocking call, and a glass pill with the calls that run
-// beside the user. The content runs under the toolbar; the chrome over it is glass.
+// The window and what it shows: the main view at the bottom of the `shown` event, beside the
+// sidebar of the repository's areas, under a unified toolbar, all drawn from the main view's entry
+// in every event, a sheet for a dialog, a menu for a menu or a foldout, a popover for the diff
+// settings and the options of the filter of the changed files, a glass overlay while the core
+// waits for a blocking call, and a glass pill with the calls that run beside the user. The window
+// is titled by the repository open. The content runs under the toolbar; the chrome over it is
+// glass.
 
 import AppKit
 import CGitDesk
 
 /// A main view of the machine.
 protocol Screen: AnyObject {
-    var view: NSView { get }
+    /// What it puts in the window: a list and a detail beside the sidebar, or the whole of it.
+    var content: ScreenContent { get }
     func render(_ shown: Shown)
     /// The control a menu of `view` opens under, if the screen has it.
     func anchor(for view: gd_view_id) -> NSView?
@@ -39,7 +41,7 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
     /// Called once the core has ended the session, or failed: the app destroys the core and ends.
     var ended: () -> Void = {}
     private let window: NSWindow
-    private let content = NSView()
+    private let content: WindowContent
     private let toolbar: Toolbar
     private let busy: BusyView
     private let activity: ActivityView
@@ -61,19 +63,23 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
         toolbar = Toolbar(core: core)
         busy = BusyView(core: core)
         activity = ActivityView(core: core)
+        content = WindowContent(core: core)
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1100, height: 700),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         super.init()
         window.title = "GitDesk"
-        // As small as the history's three panes at their minimum widths.
+        // The repository's button names the repository the window is titled by.
+        window.titleVisibility = .hidden
+        // Below the width of the three panes at their least, the sidebar collapses (`windowWillResize`).
         window.minSize = NSSize(width: 800, height: 560)
+        window.contentViewController = content
+        window.setContentSize(NSSize(width: 1100, height: 700))
         window.toolbar = toolbar.toolbar
         window.toolbarStyle = .unified
-        window.contentView = content
         window.delegate = self
-        activity.place(in: content)
+        activity.place(in: content.detailHost)
         window.center()
         window.makeKeyAndOrderFront(nil)
     }
@@ -93,6 +99,13 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
     func windowShouldClose(_: NSWindow) -> Bool {
         quit()
         return shown == nil
+    }
+
+    /// A drag of the window's edge, before AppKit holds the window to the least widths of its panes:
+    /// below the width of the three, the sidebar collapses, and it comes back as the window widens.
+    func windowWillResize(_: NSWindow, to frameSize: NSSize) -> NSSize {
+        content.fit(width: frameSize.width)
+        return frameSize
     }
 
     /// The core is done: AppKit doesn't end an app whose window has a sheet, so the sheet goes first.
@@ -171,26 +184,24 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
                 sheet?.sheet.render(shown)
             }
         }
-        busy.show(shown, over: sheet?.sheet.window.contentView ?? content)
+        busy.show(shown, over: sheet?.sheet.window.contentView ?? content.view)
     }
 
     /// Draws the main view at the bottom of the stack from its entry, making its screen if another
-    /// main view was on screen.
+    /// main view was on screen, and the sidebar and the window's title from its model.
     private func renderMain(_ main: Shown) {
         if screen?.view != main.mainView {
             let next = makeScreen(main.mainView)
-            screen?.screen.view.removeFromSuperview()
-            next.view.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(next.view, positioned: .below, relativeTo: nil)
-            NSLayoutConstraint.activate([
-                next.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-                next.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-                next.view.topAnchor.constraint(equalTo: content.topAnchor),
-                next.view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            ])
+            content.show(next.content)
             screen = (main.mainView, next)
         }
+        content.sidebar.render(main)
         screen?.screen.render(main)
+        let entry = main.main
+        let repository = gd_model_ChangesView(entry).flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
+            ?? gd_model_HistoryView(entry).flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
+            ?? gd_model_StashView(entry).flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
+        window.title = repository ?? "GitDesk"
     }
 
     private func closeSheet() {
@@ -215,7 +226,8 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
 
     /// Opens the menu of a menu view or a foldout: where the pointer is, or under the control of
     /// the main view or of the toolbar that opened it; the main view's first, as the blank slate's
-    /// button opens the list of repositories where the toolbar has no controls. Closing it without
+    /// button opens the list of repositories where the toolbar has no controls, and where the
+    /// pointer is while the toolbar's control is in its overflow menu. Closing it without
     /// a choice dismisses the view.
     private func openMenu(_ shown: Shown) {
         if menuView == shown.view { return }
@@ -229,8 +241,8 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
             if let anchor {
                 menu.menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 6), in: anchor)
             } else {
-                let at = self.content.convert(self.window.mouseLocationOutsideOfEventStream, from: nil)
-                menu.menu.popUp(positioning: nil, at: at, in: self.content)
+                let at = self.content.view.convert(self.window.mouseLocationOutsideOfEventStream, from: nil)
+                menu.menu.popUp(positioning: nil, at: at, in: self.content.view)
             }
             // A menu an item of this one asked for may be open already: it stays the one open.
             if self.openedMenu === menu.menu { self.openedMenu = nil }
@@ -247,7 +259,6 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
             popover.content.render(shown)
             return
         }
-        guard let anchor = screen?.screen.anchor(for: shown.view) ?? toolbar.anchor(for: shown.view) else { return }
         let content: PopoverContent = shown.view == GD_VIEW_ChangesFilterPopover
             ? ChangesFilterView(core: core) : DiffSettingsView(core: core)
         let controller = NSViewController()
@@ -260,7 +271,15 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
         content.render(shown)
         // The popover is as large as what it shows once it has its choices.
         controller.preferredContentSize = content.view.fittingSize
-        next.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        // Under its control, or where the pointer is while the control is in the toolbar's overflow
+        // menu.
+        if let anchor = screen?.screen.anchor(for: shown.view) ?? toolbar.anchor(for: shown.view) {
+            next.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        } else {
+            let window = self.content.view
+            let at = window.convert(self.window.mouseLocationOutsideOfEventStream, from: nil)
+            next.show(relativeTo: NSRect(origin: at, size: .zero), of: window, preferredEdge: .minY)
+        }
     }
 
     /// Closes the popover for an event that shows another view.
@@ -406,12 +425,12 @@ final class ActivityView {
         panel.setAccessibilityIdentifier("activity")
     }
 
-    /// Floats the pill at the bottom of `parent`, in the middle.
+    /// Floats the pill at the bottom of `parent`, the detail's pane, in the middle.
     func place(in parent: NSView) {
         panel.translatesAutoresizingMaskIntoConstraints = false
         parent.addSubview(panel)
         NSLayoutConstraint.activate([
-            panel.centerXAnchor.constraint(equalTo: parent.centerXAnchor, constant: 160),
+            panel.centerXAnchor.constraint(equalTo: parent.centerXAnchor),
             panel.bottomAnchor.constraint(equalTo: parent.bottomAnchor, constant: -14),
             panel.widthAnchor.constraint(lessThanOrEqualToConstant: 460),
         ])

@@ -13,7 +13,10 @@ import AppKit
 import CGitDesk
 
 final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewDelegate {
-    let view: NSView
+    /// The list: the comparison and the commits.
+    private let listPane = NSView()
+    /// The detail: the commit's details over its files and the diff.
+    private let detailPane = NSView()
     private let core: Core
     /// The last event: what the list shows and which actions are offered.
     private var shown: Shown?
@@ -86,7 +89,6 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         moveHint.textColor = .labelColor
         moveHint.setContentHuggingPriority(.init(1), for: .horizontal)
-        view = NSView()
         super.init()
         files.contextMenu = { [weak self] path in
             guard let shown = self?.shown, shown.can(GD_ACTION_commitFile_contextMenu) else { return }
@@ -123,10 +125,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         files.files.scroll.automaticallyAdjustsContentInsets = false
         files.files.scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
 
-        // The left: the field that compares, the count of the commits or the tabs of a comparison,
+        // The list: the field that compares, the count of the commits or the tabs of a comparison,
         // the hint of a move, over the commits, which run under the bar of the merge while a
         // comparison is shown.
-        let left = NSView()
+        let left = listPane
         let stack = column([comparison.field, countHeader, comparison.tabs, moveBar, scroll], spacing: 0)
         moveBar.isHidden = true
         for part in stack.arrangedSubviews {
@@ -170,7 +172,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
             files.files.scroll.bottomAnchor.constraint(equalTo: filesColumn.bottomAnchor),
         ])
 
-        // The right: the notice and the details over the files and the diff.
+        // The detail: the notice and the details over the files and the diff.
         let noticeBox = column([notice], insets: Metrics.inset)
         let right = column([noticeBox, details.view, detailsLine, bottom], spacing: 0)
         for part in right.arrangedSubviews {
@@ -178,7 +180,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         bottom.setContentHuggingPriority(.init(1), for: .vertical)
         details.view.setContentHuggingPriority(.required, for: .vertical)
-        let rightView = NSView()
+        let rightView = detailPane
         right.translatesAutoresizingMaskIntoConstraints = false
         rightView.addSubview(right)
         NSLayoutConstraint.activate([
@@ -189,8 +191,10 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         ])
         noticeBox.isHidden = true
         self.noticeBox = noticeBox
+    }
 
-        SplitView("history", [left, rightView], minimums: [240, 520], positions: [300]).pin(to: view)
+    var content: ScreenContent {
+        .panes(list: listPane, detail: detailPane, leastList: 240, leastDetail: 520)
     }
 
     func render(_ shown: Shown) {
@@ -345,7 +349,7 @@ final class HistoryScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         // The row the place went to shows; another event leaves the list where it is scrolled.
         if loaded != 0, started || row != placeRow { table.scrollRowToVisible(row) }
         placeRow = row
-        if started { view.window?.makeFirstResponder(table) }
+        if started { table.window?.makeFirstResponder(table) }
     }
 
     /// While commits are moved, the arrows send the place up or down, Return drops them there and
