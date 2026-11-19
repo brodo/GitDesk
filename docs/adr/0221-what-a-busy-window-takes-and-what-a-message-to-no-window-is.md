@@ -1,7 +1,7 @@
 # What a busy window takes, and what a message to no window is
 
-[ADR 0216](../0216-a-machine-has-windows-each-with-its-own-views-and-calls.md) with
-[ADR 0220](../0220-a-window-with-no-view-the-close-that-asks-and-the-steps-of-the-windows.md)
+[ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md) with
+[ADR 0220](0220-a-window-with-no-view-the-close-that-asks-and-the-steps-of-the-windows.md)
 says what a runtime with many windows does. Its fourth step meets nine cases they don't say:
 
 1. `.openAt(.Kind, target)` "goes on in that window at `target`, whether it opened or was open".

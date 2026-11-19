@@ -103,9 +103,12 @@ builds on it.
 - **Targets open, change and close windows:**
   - `.open(.Kind)`: the window of `Kind` with the params of the context; where one is open, it
     is brought to the front and nothing else changes; where none is, it opens and begins at its
-    kind's `start`.
+    kind's `start`, with its params as the context and nothing else (ADR 0221).
   - `.openAt(.Kind, target)`: as `.open`, and then the machine goes on in that window at
-    `target`, whether it opened or was open: a clone dialog in a window of no document.
+    `target`, whether it opened or was open: a clone dialog in a window of no document. Where a
+    blocking call holds the window's slot, the window comes to the front and the target is not
+    followed; the checker refuses a kind whose `start` can block before a view
+    ([ADR 0221](0221-what-a-busy-window-takes-and-what-a-message-to-no-window-is.md)).
   - `.openEach(.Kind)`: a window of `Kind` for each params the app core's reading hook
     `opens(arena, comptime kind)` gives, in its order, each that is not open beginning at the
     kind's `start`: the windows a session restores. The last is brought to the front last.
@@ -113,7 +116,8 @@ builds on it.
     keeping its id: its views close and it begins at the kind's `start`. Where another window has
     those params, that one is brought to the front and this one stays as it is. An action that
     leads to it is not offered while the window's slot is taken, as one that could start a
-    blocking call isn't, and one reached otherwise fails with `Busy`.
+    blocking call isn't, and one reached from an operation's `then` fails that operation with
+    `Busy`; the checker refuses it anywhere else (ADR 0221).
   - `.close`: closes the window it is reached in (below).
   - `.back`, `.home`, `.stay`, `.replace` and a view act in the window the machine is in, as
     they act on the one stack now. A call made in no window (below) goes on only to `.open`,
@@ -130,7 +134,8 @@ builds on it.
   item to the window in front where one is and the event lists it there: a `global` or a view's
   own action of the same name wins in its window, as a view's wins over a global one now. Sent
   to a window where no action of the window has its name, it is the app's, acting in no window.
-  The action whose `do` is `.quit` is one of `app`.
+  The action whose `do` is `.quit` is one of `app`, or of `global`, where it is offered in a
+  window only. An `app` action is checked against no revision (ADR 0221).
 - **A machine names the action that closes a window, once, among its `global` actions:** the
   one whose `do` is `.close`. Every view of every window takes it, one without `global`
   too, whatever is on top and whatever blocks in the window, as the quit is taken now. An app
@@ -141,7 +146,9 @@ builds on it.
   window closes at the message. With some, the window is `closing`: it takes no action, the
   driver tells each of its calls' effects to stop, as at a quit, and each call ends with the
   report of the effect it is at, taking no further step; the window closes when the last ends.
-  Its runs of sources are turned off at the close. The other windows go on meanwhile.
+  Its runs of sources are turned off at the close. The other windows go on meanwhile. A call a
+  newer one replaced, whose effect is still in flight, is waited for too, and a window with no
+  view offers the action that closes and the app's actions (ADR 0221).
 - **A window's live state is the app core's, of its kind's type; the app has one too.** The
   machine's `state` is the app's live state, read by `.state(.@"a.b")` as now; a kind's `state`
   is its windows', read by a new variable `.window(.@"a.b")` where a window is: a view's
@@ -203,6 +210,9 @@ builds on it.
   limit, revision)`, `startTask(window, task)` with `window` null for a task of the app;
   `top(window)`, `depth(window)`, `windows()`, `windowOf(id)`. `resolve`, `progress`,
   `cancel`, `post`, `post_task`, `end_run` and `notify` name a call, a run or a kind, as now.
+  A message to a window that closed is `stale`, to an id never handed out `unknown_request`,
+  and a `startTask` with a window for a task of the app, or none for one of a kind,
+  `not_available` (ADR 0221).
 - **Over the C ABI:** `app_window_id` is a `uint64_t`, 0 for no window. `app_send(core, window,
   revision, action, payload)`, `app_edit(core, window, revision, form, fields)` and
   `app_slice(core, window, revision, list, offset, limit)`; the typed `app_send_<action>` and
