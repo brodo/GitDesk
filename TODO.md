@@ -520,19 +520,22 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   namespaces in one walk are over it, so `test/layers_test.zig` walks them in two, and each walk
   is near it: a public function of a new type, such as a `CommitList.beforeMerge`, exceeds it,
   so `CommitList.before_merge` is a field the app core reads.
+  ([proposal](docs/adr/proposed/the-check-by-type-keeps-the-types-seen-in-a-table-and-raises-its-own-limit.md))
 - [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
   declarations only, so the private files of the app core are checked by type through an
   import of their copy beside the test
   ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)), whose
-  tests run there again.
+  tests run there again. The proposal on the check's budget leaves it, and says how it could go.
 - [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
   nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
   working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
   task again each second while no status read covers the change, by the reads it counts
   ([ADR 0157](docs/adr/0157-the-watcher-and-the-tick-are-sources.md)).
+  ([proposal](docs/adr/proposed/a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md))
 - [ ] **The runtime records a `post_task` that can't start** (open). A recorded session logs a
   `ReadChanges` of `Folder.Watch` per change from outside and one each second while the change
   stays uncovered, also those refused while `ReadChanges` runs, and a `minute` each minute.
+  ([proposal](docs/adr/proposed/a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md))
 - [ ] **A shell can't tell what led to a `shown` event** (open). The run of `Clock.Minute`
   posts as a working tree opens, so a test that drives the C functions an event at a time
   (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log
