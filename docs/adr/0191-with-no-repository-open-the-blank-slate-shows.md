@@ -14,6 +14,9 @@ which no repository opens saves none as current").
 list of repositories is `RepositoryListFoldout`, a foldout opened by the global actions
 `repositoryList.toggle` and `repositoryList.open`; it is global, and so is the menu of its row,
 `RepositoryContextMenu`, whose global `repository.remove.open` removes the row's repository.
+Five more global actions act on the row there, as their requests take the view's `repository`
+before the one open (`src/app/requests.zig`): `repository.copyName`, `repository.copyPath`,
+`repository.openInEditor`, `repository.showInFinder` and `repository.openInTerminal`.
 
 - **The blank slate shows while no repository is open,** as it does at a start with none:
   `App.Route`'s case is `noRepositoryOpen`, reading `app.repositoryOpen`, which the app core sets
