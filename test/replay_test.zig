@@ -200,7 +200,7 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expectEqual(.shown, replay.last.?);
 
     // The same view at the same revision, with the diff of the file the session selected.
-    try expectEqual(recorded.revision, replay.rt.revision);
+    try expectEqual(recorded.revision, replay.rt.window.revision);
     try expectEqual(1, replay.rt.depth());
     try expectEqual(.ChangesView, replay.rt.top().?.view);
     try expectEqual(null, replay.rt.waiting());

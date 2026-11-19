@@ -185,7 +185,7 @@ pub const Replay = struct {
         try w.writeAll("views:");
         if (replay.rt.depth() == 0) try w.writeAll(" none");
         for (0..replay.rt.depth()) |i| try w.print(" {t}", .{replay.rt.frameAt(i).view});
-        try w.print("\nrevision: {d}\n", .{replay.rt.revision});
+        try w.print("\nrevision: {d}\n", .{replay.rt.window.revision});
         if (replay.rt.waiting()) |request| try w.print("waits for: {t}\n", .{request.call.op});
     }
 };
