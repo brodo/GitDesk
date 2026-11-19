@@ -4,7 +4,7 @@ Six actions open something in an editor or a terminal: `repository.openInEditor`
 `file.openInEditor` and `git.config.edit`; `repository.openInTerminal`, `error.openInTerminal`
 and `conflict.openCommandLine`. Each ends in the shell's effect `External.Open`, whose request
 names its target and what to open
-([ADR 0040](../0040-an-open-request-names-its-target.md); `OpenRequest` in `src/types.zig`,
+([ADR 0040](0040-an-open-request-names-its-target.md); `OpenRequest` in `src/types.zig`,
 `openedBy` in `src/app/requests.zig`). Which program that is, the request doesn't say: the macOS
 shell opens the default program for plain text as the editor and Terminal.app as the terminal
 (`shells/macos/Sources/GitDesk/Effects.swift`), by its own choice, which TODO.md lists among
@@ -12,7 +12,7 @@ the rules the shell holds. A person who works in another editor or terminal can'
 
 The app's settings are the core's: `SavedState.settings` holds them, `AppSettingsDialog` reads
 and changes them as a form, and a shell holds none
-([ADR 0119](../0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+([ADR 0119](0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
 Which editors and terminals are installed is the platform's to know, and changes while the app
 runs.
 
@@ -29,7 +29,7 @@ runs.
   shell's, `External.Programs`, answers the editors and the terminals it can open a folder
   with. `app.settings.open` leads to an operation that reads them before the dialog opens, as
   the repository settings read what the repository has
-  ([ADR 0121](../0121-the-repository-settings-start-with-what-the-repository-has.md)). Which
+  ([ADR 0121](0121-the-repository-settings-start-with-what-the-repository-has.md)). Which
   programs a platform knows as editors and terminals, and how it finds those installed, is the
   shell's: it is what the platform knows.
 - **The settings dialog has a section "Integrations"** with two choices, "External editor" and
@@ -50,7 +50,7 @@ runs.
 
 - **The shell passes the programs in the settings it creates the core with** (`gd_settings`).
   It is what is the platform's
-  ([ADR 0056](../0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)), but it
+  ([ADR 0056](0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)), but it
   is read once: a terminal installed while GitDesk runs shows after a restart only, and every
   start pays for a search few sessions need.
 - **The core knows the editors and terminals of each platform,** as an enum per platform, and
