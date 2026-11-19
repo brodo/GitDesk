@@ -1757,7 +1757,7 @@ test "continuing at an edit stop goes on over an untracked file, and refuses a c
     // committed>`. Surprising: git goes on over an untracked file and keeps it untracked, and
     // amends the commit stopped at with a change added, a new file's too; only a change of a
     // tracked file not added is refused
-    // (docs/adr/proposed/continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+    // (docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
     const expected = [_]struct { EditStopChange, []const u8 }{
         .{ .untracked, "ok over Add c,Add b,Add a untracked" },
         .{ .modified, "fails waits Add b,Add a modified" },
