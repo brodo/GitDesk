@@ -1020,6 +1020,364 @@ test "a published branch is deleted on the remote too when asked, and renaming o
     try expectEqual(2, (try s.status(repo)).published.len);
 }
 
+// ---- the branches of the sidebar and of the remotes (ADR 0215) ----
+
+/// The value of `key` in the config of the repository `name`, which must be set.
+fn configOf(s: *Sandbox, name: []const u8, key: []const u8) ![]const u8 {
+    return std.mem.trimEnd(u8, try s.git(name, &.{ "config", "--get", key }), "\n");
+}
+
+/// The remote and the branch to merge that the config of the repository `name` gives `branch`.
+fn expectUpstream(s: *Sandbox, name: []const u8, branch: []const u8, remote: []const u8, merge: []const u8) !void {
+    try expectEqualStrings(remote, try configOf(s, name, try s.arena().print("branch.{s}.remote", .{branch})));
+    try expectEqualStrings(merge, try configOf(s, name, try s.arena().print("branch.{s}.merge", .{branch})));
+}
+
+/// The branch `branch` of the repository `name` has no upstream in its config.
+fn expectNoUpstream(s: *Sandbox, name: []const u8, branch: []const u8) !void {
+    try s.gitFails(name, &.{ "config", "--get", try s.arena().print("branch.{s}.remote", .{branch}) });
+    try s.gitFails(name, &.{ "config", "--get", try s.arena().print("branch.{s}.merge", .{branch}) });
+}
+
+/// A repository `seed` with a commit on `main` and on each of `branches` a commit of its own, a
+/// bare repository `origin.git` they are pushed to, and its clone `work`: the path of `work`.
+fn cloneOfOrigin(s: *Sandbox, branches: []const []const u8) ![]const u8 {
+    _ = try s.init("seed");
+    try s.commitFile("seed", "a.txt", "a\n", "Add a");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    const origin = try s.path("origin.git");
+    _ = try s.git("seed", &.{ "push", "--quiet", origin, "main" });
+    for (branches) |branch| {
+        _ = try s.git("seed", &.{ "switch", "--quiet", "--create", branch, "main" });
+        try s.commitFile("seed", "b.txt", try s.arena().print("{s}\n", .{branch}), branch);
+        _ = try s.git("seed", &.{ "push", "--quiet", origin, branch });
+    }
+    _ = try s.git("seed", &.{ "switch", "--quiet", "main" });
+    _ = try s.git("", &.{ "clone", "--quiet", origin, "work" });
+    try s.identify("work");
+    return s.path("work");
+}
+
+test "a branch `a` and a branch `a/b` can't both be made, either way" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try s.init("files");
+    // The reftable store, where the git of the test has it.
+    const reftable = if (s.git("", &.{ "init", "--quiet", "--ref-format=reftable", "reftable" })) |_|
+        true
+    else |e| switch (e) {
+        error.GitFailed => false,
+        else => return e,
+    };
+    if (reftable) {
+        try s.identify("reftable");
+        try expectEqualStrings("reftable\n", try s.git("reftable", &.{ "rev-parse", "--show-ref-format" }));
+    }
+    const stores = [_][]const u8{ "files", "reftable" };
+    for (stores[0 .. @as(usize, 1) + @intFromBool(reftable)]) |name| {
+        const repo = try s.path(name);
+        try s.commitFile(name, "a.txt", "a\n", "Add a");
+        // `a`, then `a/b`.
+        try s.call(.@"Git.Branch", repo, .{ .name = "a" });
+        _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "a/b" });
+        try s.gitFails(name, &.{ "switch", "--quiet", "--create", "a/b" });
+        try s.gitFails(name, &.{ "rev-parse", "--verify", "--quiet", "refs/heads/a/b" });
+        // `c/d`, then `c`.
+        try s.call(.@"Git.Branch", repo, .{ .name = "c/d" });
+        _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = "c" });
+        try s.gitFails(name, &.{ "switch", "--quiet", "--create", "c" });
+        try s.gitFails(name, &.{ "rev-parse", "--verify", "--quiet", "refs/heads/c" });
+        // A rename into either is refused too.
+        _ = try s.expectFailure(.@"Git.BranchRename", repo, .{ .branch = "a", .name = "c" });
+        _ = try s.expectFailure(.@"Git.BranchRename", repo, .{ .branch = "c/d", .name = "a/e" });
+        const status = try s.status(repo);
+        try expectEqual(3, status.branches.len);
+        try expectEqualStrings("main", status.branch);
+    }
+}
+
+test "no branch name git takes has an empty part between slashes" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    for ([_][]const u8{ "x//y", "x/", "/x", "x/y/", "//" }) |name| {
+        _ = try s.expectFailure(.@"Git.Branch", repo, .{ .name = name });
+        try s.gitFails("work", &.{ "switch", "--quiet", "--create", name });
+        try s.gitFails("work", &.{ "check-ref-format", "--branch", name });
+    }
+    try expectEqual(1, (try s.status(repo)).branches.len);
+}
+
+test "a page named by a branch's full ref reads the branch, not a tag of its name, and the next page continues it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "1\n", "First");
+    try s.commitFile("work", "a.txt", "2\n", "Second");
+    _ = try s.git("work", &.{ "switch", "--quiet", "--create", "topic" });
+    try s.commitFile("work", "a.txt", "3\n", "Third");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    _ = try s.git("work", &.{ "tag", "topic", "HEAD~1" });
+
+    // The short name is the tag's: git takes a tag before a branch.
+    const short = try s.call(.@"Git.Log", repo, .{ .from = "topic", .offset = 0, .limit = 50 });
+    try expectEqual(1, short.total);
+    try expectEqualStrings("First", short.commits[0].summary);
+    // The full ref is the branch's.
+    const page = try s.call(.@"Git.Log", repo, .{ .from = "refs/heads/topic", .offset = 0, .limit = 2 });
+    try expectEqual(3, page.total);
+    try expectEqual(2, page.commits.len);
+    try expectEqualStrings("Third", page.commits[0].summary);
+    try expectEqualStrings("Second", page.commits[1].summary);
+    const newest = page.commits[0].sha;
+
+    // The branch moves on, and then away; the next page from its newest sha loaded continues
+    // what was loaded.
+    const moves = [_][]const []const u8{
+        &.{ "commit", "--quiet", "--allow-empty", "-m", "Fourth" },
+        &.{ "reset", "--quiet", "--hard", "main~1" },
+    };
+    _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+    for (moves) |move| {
+        _ = try s.git("work", move);
+        const next = try s.call(.@"Git.Log", repo, .{ .from = newest, .offset = 2, .limit = 50 });
+        try expectEqual(3, next.total);
+        try expectEqual(1, next.commits.len);
+        try expectEqualStrings("First", next.commits[0].summary);
+    }
+    const moved = try s.call(.@"Git.Log", repo, .{ .from = "refs/heads/topic", .offset = 0, .limit = 50 });
+    try expectEqual(1, moved.total);
+}
+
+test "a page named by refs/remotes/<remote>/<name> reads the remote's branch, and the next page continues it" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{"topic"});
+    try s.commitFile("seed", "a.txt", "main 2\n", "Main 2");
+    _ = try s.git("seed", &.{ "switch", "--quiet", "topic" });
+    try s.commitFile("seed", "b.txt", "topic 2\n", "Topic 2");
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("origin.git"), "main", "topic" });
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+    // A local branch named as the remote's, at another commit.
+    _ = try s.git("work", &.{ "branch", "origin/topic", "main" });
+
+    // The short name is the local branch's: git takes a local branch before a remote's.
+    const short = try s.call(.@"Git.Log", repo, .{ .from = "origin/topic", .offset = 0, .limit = 50 });
+    try expectEqual(1, short.total);
+    try expectEqualStrings("Add a", short.commits[0].summary);
+    // The full ref is the remote's.
+    const page = try s.call(.@"Git.Log", repo, .{ .from = "refs/remotes/origin/topic", .offset = 0, .limit = 1 });
+    try expectEqual(3, page.total);
+    try expectEqualStrings("Topic 2", page.commits[0].summary);
+    const newest = page.commits[0].sha;
+
+    // The remote's branch moves on, and is fetched.
+    try s.commitFile("seed", "b.txt", "topic 3\n", "Topic 3");
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("origin.git"), "topic" });
+    _ = try s.git("work", &.{ "fetch", "--quiet", "origin" });
+    const moved = try s.call(.@"Git.Log", repo, .{ .from = "refs/remotes/origin/topic", .offset = 0, .limit = 1 });
+    try expectEqual(4, moved.total);
+    try expectEqualStrings("Topic 3", moved.commits[0].summary);
+    const next = try s.call(.@"Git.Log", repo, .{ .from = newest, .offset = 1, .limit = 50 });
+    try expectEqual(3, next.total);
+    try expectEqual(2, next.commits.len);
+    try expectEqualStrings("topic", next.commits[0].summary);
+    try expectEqualStrings("Add a", next.commits[1].summary);
+}
+
+test "a switch to a branch another worktree has checked out is refused, and changes nothing" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("work", &.{ "worktree", "add", "--quiet", "-b", "side", try s.path("wt-1") });
+    try s.write("work/a.txt", "a, changed\n");
+
+    const refused = try s.expectFailure(.@"Git.Switch", repo, .{ .branch = "side" });
+    // git's words name the worktree.
+    try expect(std.mem.find(u8, refused, try s.path("wt-1")) != null);
+    const stayed = try s.status(repo);
+    try expectEqualStrings("main", stayed.branch);
+    try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, stayed.changes);
+    try expectEqualStrings("side", (try s.status(try s.path("wt-1"))).branch);
+}
+
+test "for-each-ref lists a remote's branches, its HEAD as a symref, and a local branch's upstream as a full ref" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try cloneOfOrigin(s, &.{"feature/x"});
+    _ = try s.git("work", &.{ "branch", "--quiet", "--track", "mine", "origin/feature/x" });
+    // Names that sort around a folder: `-` and `0` are on either side of `/`.
+    for ([_][]const u8{ "loose", "a-b", "a/c", "a0" }) |branch| _ = try s.git("work", &.{ "branch", branch });
+
+    const refs = try s.git("work", &.{
+        "for-each-ref", "--format=%(refname)%00%(symref)%00%(upstream)", "refs/heads", "refs/remotes",
+    });
+    try expectEqualStrings(
+        "refs/heads/a-b\x00\x00\n" ++
+            "refs/heads/a/c\x00\x00\n" ++
+            "refs/heads/a0\x00\x00\n" ++
+            "refs/heads/loose\x00\x00\n" ++
+            "refs/heads/main\x00\x00refs/remotes/origin/main\n" ++
+            "refs/heads/mine\x00\x00refs/remotes/origin/feature/x\n" ++
+            "refs/remotes/origin/HEAD\x00refs/remotes/origin/main\x00\n" ++
+            "refs/remotes/origin/feature/x\x00\x00\n" ++
+            "refs/remotes/origin/main\x00\x00\n",
+        refs,
+    );
+}
+
+test "a remote's name may hold a slash, and its branches' refs are cut by the remotes `git remote` lists" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    _ = try cloneOfOrigin(s, &.{});
+    // A second bare repository with a branch `side`.
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "one.git" });
+    _ = try s.git("seed", &.{ "switch", "--quiet", "--create", "side" });
+    try s.commitFile("seed", "b.txt", "side\n", "Side");
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("one.git"), "main", "side" });
+
+    // `team/one`: its branches are under refs/remotes/team/one/, and a branch made to track one
+    // has it as its remote.
+    _ = try s.git("work", &.{ "remote", "add", "team/one", try s.path("one.git") });
+    try expectEqualStrings("origin\nteam/one\n", try s.git("work", &.{"remote"}));
+    _ = try s.git("work", &.{ "fetch", "--quiet", "team/one" });
+    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/team/one/main"));
+    try expectEqualStrings(try revParse(s, "seed", "side"), try revParse(s, "work", "refs/remotes/team/one/side"));
+    _ = try switchTrack(s, "side", "refs/remotes/team/one/side");
+    try expectUpstream(s, "work", "side", "team/one", "refs/heads/side");
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+
+    // `git remote add` refuses a remote whose refs would share a folder with another's, but the
+    // config can name one: `team`, whose refs start with refs/remotes/team/ as team/one's do.
+    try s.gitFails("work", &.{ "remote", "add", "team", try s.path("origin.git") });
+    _ = try s.git("work", &.{ "config", "remote.team.url", try s.path("origin.git") });
+    _ = try s.git("work", &.{ "config", "remote.team.fetch", "+refs/heads/*:refs/remotes/team/*" });
+    try expectEqualStrings("origin\nteam\nteam/one\n", try s.git("work", &.{"remote"}));
+    _ = try s.git("work", &.{ "fetch", "--quiet", "team" });
+    // team's branches and team/one's: each is cut right by the longest remote that starts it.
+    try expectEqualStrings(
+        "refs/remotes/team/HEAD\nrefs/remotes/team/main\n" ++
+            "refs/remotes/team/one/HEAD\nrefs/remotes/team/one/main\nrefs/remotes/team/one/side\n",
+        try s.git("work", &.{ "for-each-ref", "--format=%(refname)", "refs/remotes/team" }),
+    );
+    try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/team/main"));
+    // Both remotes' refspecs map team/one's branches: git makes the branch, sets no upstream,
+    // refuses the rest as ambiguous and leaves the branch behind, unswitched.
+    try switchTrackFails(s, "both", "refs/remotes/team/one/main");
+    try expect(try hasBranch(s, "work", "both"));
+    try expectNoUpstream(s, "work", "both");
+    try expectEqualStrings("main", (try s.status(try s.path("work"))).branch);
+}
+
+test "a fetch with `--prune` drops the remote's branch the remote no longer has" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{ "feature/x", "kept" });
+    try expectEqual(1, (try s.status(repo)).published.len);
+    try expect((try s.git("work", &.{ "rev-parse", "--verify", "--quiet", "refs/remotes/origin/feature/x" })).len != 0);
+    _ = try s.git("origin.git", &.{ "branch", "--delete", "--force", "feature/x" });
+
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "main" });
+    try s.gitFails("work", &.{ "rev-parse", "--verify", "--quiet", "refs/remotes/origin/feature/x" });
+    try expect((try s.git("work", &.{ "rev-parse", "--verify", "--quiet", "refs/remotes/origin/kept" })).len != 0);
+    try expectEqualStrings(
+        "refs/remotes/origin/main\n",
+        try s.git("work", &.{ "symbolic-ref", "refs/remotes/origin/HEAD" }),
+    );
+}
+
+const switch_create = [_][]const u8{ "switch", "--quiet", "--create" };
+
+/// `git switch --quiet --create <branch> --track <ref>` in `work`, as GitDesk runs it.
+fn switchTrack(s: *Sandbox, branch: []const u8, ref: []const u8) ![]const u8 {
+    return s.git("work", &(switch_create ++ [_][]const u8{ branch, "--track", ref }));
+}
+
+/// The same, which git refuses.
+fn switchTrackFails(s: *Sandbox, branch: []const u8, ref: []const u8) !void {
+    try s.gitFails("work", &(switch_create ++ [_][]const u8{ branch, "--track", ref }));
+}
+
+test "a switch --create --track makes the branch with that upstream, checks it out and brings the changes along" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{"topic/x"});
+    try s.write("work/a.txt", "a, changed\n");
+    try s.write("work/new.txt", "new\n");
+
+    _ = try switchTrack(s, "topic/x", "refs/remotes/origin/topic/x");
+    const status = try s.status(repo);
+    try expectEqualStrings("topic/x", status.branch);
+    try expectEqualStrings(try revParse(s, "work", "refs/remotes/origin/topic/x"), try revParse(s, "work", "HEAD"));
+    try expectUpstream(s, "work", "topic/x", "origin", "refs/heads/topic/x");
+    try expectEqualStrings(
+        "refs/remotes/origin/topic/x\n",
+        try s.git("work", &.{ "for-each-ref", "--format=%(upstream)", "refs/heads/topic/x" }),
+    );
+    try expectChanges(&.{
+        .{ .path = "a.txt", .kind = .modified },
+        .{ .path = "new.txt", .kind = .untracked },
+    }, status.changes);
+    try expectEqualStrings("a, changed\n", try s.read("work/a.txt"));
+    try expectEqualStrings("topic/x\n", try s.read("work/b.txt"));
+}
+
+test "a switch --create --track is refused where the name is taken or the remote's branch is not, and changes nothing" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{ "loose", "elsewhere", "busy" });
+    const main = try revParse(s, "work", "main");
+    // A local branch of the remote's name that tracks nothing, and one that tracks another.
+    _ = try s.git("work", &.{ "branch", "--no-track", "loose", "main" });
+    _ = try s.git("work", &.{ "branch", "--track", "elsewhere", "origin/main" });
+    try s.write("work/new.txt", "new\n");
+
+    try switchTrackFails(s, "loose", "refs/remotes/origin/loose");
+    try expectEqualStrings(main, try revParse(s, "work", "loose"));
+    try expectNoUpstream(s, "work", "loose");
+    try switchTrackFails(s, "elsewhere", "refs/remotes/origin/elsewhere");
+    try expectEqualStrings(main, try revParse(s, "work", "elsewhere"));
+    try expectUpstream(s, "work", "elsewhere", "origin", "refs/heads/main");
+    // A remote's branch that is not there.
+    try switchTrackFails(s, "gone", "refs/remotes/origin/gone");
+    try expect(!try hasBranch(s, "work", "gone"));
+    // A change the switch would overwrite: no branch is made either.
+    try s.write("work/b.txt", "b, here\n");
+    _ = try s.git("work", &.{ "add", "--", "b.txt" });
+    try switchTrackFails(s, "busy", "refs/remotes/origin/busy");
+    try expect(!try hasBranch(s, "work", "busy"));
+    try s.gitFails("work", &.{ "config", "--get", "branch.busy.remote" });
+
+    const stayed = try s.status(repo);
+    try expectEqualStrings("main", stayed.branch);
+    try expectEqualStrings(main, try revParse(s, "work", "HEAD"));
+    try expectChanges(&.{
+        .{ .path = "b.txt", .kind = .added },
+        .{ .path = "new.txt", .kind = .untracked },
+    }, stayed.changes);
+    try expectEqualStrings("b, here\n", try s.read("work/b.txt"));
+}
+
+test "a switch --create --track makes that upstream whatever branch.autoSetupMerge and checkout.defaultRemote say" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const settings = [_][]const u8{ "false", "true", "always", "inherit", "simple" };
+    _ = try cloneOfOrigin(s, &settings);
+    // A second remote with the same branches, which `checkout.defaultRemote` names.
+    _ = try s.git("work", &.{ "remote", "add", "upstream", try s.path("origin.git") });
+    _ = try s.git("work", &.{ "fetch", "--quiet", "upstream" });
+    _ = try s.git("work", &.{ "config", "checkout.defaultRemote", "upstream" });
+
+    for (settings) |setting| {
+        _ = try s.git("work", &.{ "config", "branch.autoSetupMerge", setting });
+        _ = try switchTrack(s, setting, try s.arena().print("refs/remotes/origin/{s}", .{setting}));
+        try expectUpstream(s, "work", setting, "origin", try s.arena().print("refs/heads/{s}", .{setting}));
+        _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    }
+}
+
 // ---- merging, rebasing, cherry-picking and resetting ----
 
 /// How many parents the commit `rev` of the repository `name` has.

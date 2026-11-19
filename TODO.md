@@ -275,8 +275,10 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   its step 4 on (the format, the runtime with many windows, the host, the C ABI, the log and the
   simulator with windows); then
   [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
-- [ ] **The branches in the sidebar.** Decided, not built:
+- [ ] **The branches in the sidebar.** Decided:
   [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+  Its tests against git and its spike of the library are there; left to build, from its second
+  step on: the local tree in the core.
 - [ ] **Update from {default} is hidden in the Branch menu** until a model words it, where the
   guidelines of the menu bar say an item that is unavailable is disabled, not hidden.
 - [ ] **The window's title is the app's name,** which the guidelines of a toolbar advise

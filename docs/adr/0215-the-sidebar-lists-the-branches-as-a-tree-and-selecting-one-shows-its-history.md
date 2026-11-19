@@ -409,7 +409,8 @@ deeper than two levels.
   `unreached` without the user.
 - What the library relies on is tried first on a small machine in `uim/test/`: a route reached by
   two actions whose payloads differ, `Branch` and `RemoteBranch`, hands the operations and the
-  dialog after it the params each payload fills.
+  dialog after it the params each payload fills
+  ([`uim/test/two_payloads_spike_test.zig`](../../uim/test/two_payloads_spike_test.zig)).
 - `shells/macos/Sources/GitDesk/`: the sidebar view of ADR 0213 gains the two sections, an
   `NSOutlineView` whose items are made once per `id` and kept between events; a click sends the
   row's show, a double click its checkout, a right click its menu at its row, a drop of commits on
@@ -444,17 +445,19 @@ deeper than two levels.
   listing them; last the section Remote Branches in the shell, its menu, its checkout, and its
   sessions of the smoke test.
 
-Unproven, and tried first, in [`test/exec_test.zig`](../../test/exec_test.zig): "a branch `a`
-and a branch `a/b` can't both be made, either way", with the ref store git makes by default and
-with `--ref-format=reftable` where the git of the test has it; "no branch name git takes has an
-empty part between slashes"; "a page of the history named by a branch's full ref reads the
-branch where a tag has its name, and the next page from its newest sha continues it after the
-branch moved"; the same "for a remote's branch by `refs/remotes/<remote>/<name>`"; "a switch to a
-branch another worktree has checked out is refused, and changes nothing"; "`git for-each-ref`
-lists a remote's branches and its HEAD as a symref, and gives each local branch's upstream as a
-full ref"; "a remote's name may hold a slash, and its branches' refs are cut by the remotes `git
-remote` lists"; "a fetch with `--prune` drops the remote's branch the remote no longer has";
-"`git switch --create <name> --track refs/remotes/<remote>/<name>` makes the branch with that
-upstream and checks it out, bringing changes that are not in its way"; "it is refused where a
-branch of the name is there, and where the remote's branch is not, and changes nothing"; and "it
-makes the upstream whatever `branch.autoSetupMerge` and `checkout.defaultRemote` say".
+Tried against git, in [`test/exec_test.zig`](../../test/exec_test.zig): "a branch `a` and a
+branch `a/b` can't both be made, either way", with the ref store git makes by default and with
+`--ref-format=reftable` where the git of the test has it; "no branch name git takes has an empty
+part between slashes"; "a page named by a branch's full ref reads the branch, not a tag of its
+name, and the next page continues it", after the branch moved; "a page named by
+refs/remotes/<remote>/<name> reads the remote's branch, and the next page continues it"; "a
+switch to a branch another worktree has checked out is refused, and changes nothing"; "for-each-ref
+lists a remote's branches, its HEAD as a symref, and a local branch's upstream as a full ref",
+in the order of their full refs, byte by byte; "a remote's name may hold a slash, and its
+branches' refs are cut by the remotes `git remote` lists"; "a fetch with `--prune` drops the
+remote's branch the remote no longer has"; "a switch --create --track makes the branch with that
+upstream, checks it out and brings the changes along", run as `git switch --quiet --create <name>
+--track refs/remotes/<remote>/<name>`; "a switch --create --track is refused where the name is
+taken or the remote's branch is not, and changes nothing", nor where a change is in its way; and
+"a switch --create --track makes that upstream whatever branch.autoSetupMerge and
+checkout.defaultRemote say".
