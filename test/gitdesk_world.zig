@@ -121,7 +121,8 @@ pub const Core = struct {
     }
 
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
-        return core.git.check(sim.quiet(), sim.settled(), shown, core.runtime.calls(problems.arena), problems);
+        const state = core.runtime.state();
+        return core.git.check(sim.quiet(), sim.settled(), shown, state, core.runtime.calls(problems.arena), problems);
     }
 };
 

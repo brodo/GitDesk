@@ -427,10 +427,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   core is destroyed: the shell stops its own runs. Nor is a shell told of an effect of its own
   still in flight then. Decided, not built, for the runs:
   [ADR 0206](docs/adr/0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md).
-- [ ] **The entries of a `Shown` event carry no record of their call**
-  ([ADR 0131](docs/adr/0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)):
-  a driver that hands them to `state` or `viewModel` gets no `call(op)`. Decided, not built:
-  [ADR 0203](docs/adr/0203-a-driver-has-the-calls-in-flight-from-the-runtime-and-an-event-hands-none-to-a-hook.md).
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function

@@ -796,18 +796,20 @@ pub const World = struct {
     }
 
     /// `quiet` says that nothing is in flight, `settled` that the core got every message the
-    /// simulator sent, the time a run posted among them, and `calls` are the calls the runtime
-    /// holds, with the requests they were made with.
+    /// simulator sent, the time a run posted among them, `state` is the live state as the runtime
+    /// publishes it, and `calls` are the calls the runtime holds, with the requests they were made
+    /// with.
     pub fn check(
         world: *World,
         quiet: bool,
         settled: bool,
         shown: *const Rt.Shown,
+        state: *const Rt.State,
         calls: []const Rt.InTurn,
         problems: *uim.sim.Problems,
     ) !void {
         const app = world.app;
-        try invariants.check(app.state(problems.arena, shown.calls(problems.arena)), shown.top().view, problems);
+        try invariants.check(state.*, shown.top().view, problems);
 
         const shown_status = app.status.get();
         if (shown_status) |s| {

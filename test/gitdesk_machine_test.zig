@@ -272,12 +272,12 @@ const World = struct {
     }
 
     pub fn check(
-        w: *World,
-        _: *const uim.sim.Simulation(g).Simulator,
+        _: *World,
+        sim: *const uim.sim.Simulation(g).Simulator,
         shown: *const EmptyApp.R.Shown,
         problems: *uim.sim.Problems,
     ) !void {
-        try invariants.check(w.app.state(problems.arena, shown.calls(problems.arena)), shown.top().view, problems);
+        try invariants.check(sim.rt.state().*, shown.top().view, problems);
     }
 };
 

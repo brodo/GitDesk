@@ -19,8 +19,9 @@ so the model can't say it either.
   app core reads it where it names the operation, so every value has the type of that one.
 - **It reads the runtime's record of the call.** A `Running` the runtime hands a hook holds a
   pointer to its call, `made`, which `call` reads; what it reads lives as long as the call, so
-  for the hook it was handed to, as every value a hook is handed. A `Running` a driver builds
-  itself has none, and `call` is null.
+  for the hook it was handed to, as every value a hook is handed. Only the runtime makes a
+  `Running`, and every one has the record; a driver has the list from the runtime
+  ([ADR 0203](0203-a-driver-has-the-calls-in-flight-from-the-runtime-and-an-event-hands-none-to-a-hook.md)).
 - **A call waiting for its turn has all of it but a step.** It was prepared when it was made,
   so its request is there before its first step: `call.request` is set for every call in
   `running`, and `call.step` and `call.effect` are null until its turn comes.
@@ -31,9 +32,11 @@ so the model can't say it either.
   past the hook. The runtime stays the one table of calls.
 - **The event holds no record.** An entry of the `shown` event's `running` has the fields of a
   `Running` but `made`, and what the call is doing: an event is data a driver copies whole,
-  such as the simulator, and it outlives the calls it lists. `Entry.data()` is a `Running`
-  whose `call` is null. Nothing of it crosses the C ABI: the request of an operation stays in
-  the core ([ADR 0017](0017-how-a-value-crosses-the-c-abi.md)).
+  such as the simulator, and it outlives the calls it lists. An entry is not handed to a hook:
+  a driver that wants what a hook says of the calls asks the runtime
+  ([ADR 0203](0203-a-driver-has-the-calls-in-flight-from-the-runtime-and-an-event-hands-none-to-a-hook.md)).
+  Nothing of it crosses the C ABI: the request of an operation stays in the core
+  ([ADR 0017](0017-how-a-value-crosses-the-c-abi.md)).
 
 In GitDesk:
 
@@ -77,8 +80,7 @@ In GitDesk:
   `Running` but `made`; the function that makes a `Call(op)` of a call is the runtime's, which
   `App.of` and `Running.call` share.
 - `uim/test/steps_test.zig` reads, in `state`, what a save that waits for its turn was made with
-  and what a pull in flight was, and that an entry of the event and a `Running` a test builds
-  have none.
+  and what a pull in flight was, and that an entry of the event has none (ADR 0203).
 - `uim/docs/architecture.md` §7.1 and `uim/docs/ui-machine-format.md` §10 say what a reading
   hook reads of a call in flight.
 - ADR 0063 says what a call keeps is no field of `running` and a reading hook reads it through
