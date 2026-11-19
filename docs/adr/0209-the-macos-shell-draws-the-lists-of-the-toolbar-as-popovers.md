@@ -91,6 +91,6 @@ with each branch's marks and the words of the button that merges
   TODO.md's entries "A row's menu of a list drawn as a menu", "The menu of a repository's row"
   (what is the shell's of it), "Worktrees and comparing branches", and the sentence on the
   list without an item that adds a repository go.
-- The proposal on the actions of a repository's row
-  ([proposed](proposed/the-menu-of-a-repositorys-row-has-the-actions-of-its-row.md)) decides what that
-  menu offers over the blank slate; this one only draws it.
+- The list of repositories is not drawn so: its rows have no menu, and it stays a menu
+  ([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)). What this decides of
+  it, the row's menu and the button that adds, holds for no list.

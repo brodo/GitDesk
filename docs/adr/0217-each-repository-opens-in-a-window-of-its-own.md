@@ -108,8 +108,8 @@ for the app. It is built on
 - **Opening a repository replaces the one in the window, unless a new window is asked for.** A
   row of the list of repositories sends `repository.select`, which `.reopen`s the window with
   the row's repository; a row of a repository open in another window brings that window to the
-  front. The row's menu has Open in New Window (`repository.openInNewWindow`, `.open`), and so
-  has ⌘-click on a row, which sends it. Creating, cloning and adding open the repository in the
+  front. A ⌘-click on a row sends Open in New Window (`repository.openInNewWindow`, `.open`);
+  a row has no menu ([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)). Creating, cloning and adding open the repository in the
   window they were asked in, in place of the one it showed. The list of repositories stays the toolbar's popover
   ([ADR 0209](0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)); its rows
   mark one open in another window.
@@ -344,8 +344,8 @@ for the app. It is built on
   window's) and
   [ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)
   (the sections of branches, which folders are open and the branch shown are each window's).
-  [The proposal on the menu of a repository's row](proposed/the-menu-of-a-repositorys-row-has-the-actions-of-its-row.md)
-  changes nothing but that what it shows is a window's.
+  The list of repositories has no menu of its rows
+  ([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
 - `docs/architecture.md` sections 2, 4, 6 and 6.6, `docs/ux/ui-catalog.md` sections 2 and 9 and
   `docs/ux/macos-conventions.md` (a section on windows, from the pages above, and the keys of the
   File menu) say the windows.

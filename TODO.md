@@ -244,9 +244,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   `RepositoryContextMenu`, which the shell doesn't draw: from the blank slate, a repository whose
   folder is gone can be picked, and fails, but not removed
   ([ADR 0191](docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md)). Over the blank
-  slate the menu offers none of the five global actions that act on its row. Proposed, waiting
-  for the user:
-  [the menu has the actions of its row](docs/adr/proposed/the-menu-of-a-repositorys-row-has-the-actions-of-its-row.md).
+  slate the menu offers none of the five global actions that act on its row. Decided, not built:
+  [ADR 0223](docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md), the row's menu
+  gone from the machine and a repository whose folder is gone asking to be removed.
 - [ ] **The main view under a view over it.** It is drawn from its entry of every event
   ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), and its
   controls stay enabled as the last event that had it on top said: the event's `actions` are the
