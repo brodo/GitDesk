@@ -132,9 +132,11 @@ builds on it.
   to a window where no action of the window has its name, it is the app's, acting in no window.
   The action whose `do` is `.quit` is one of `app`.
 - **A machine names the action that closes a window, once, among its `global` actions:** the
-  one whose `do` leads to `.close`. Every view of every window takes it, one without `global`
+  one whose `do` is `.close`. Every view of every window takes it, one without `global`
   too, whatever is on top and whatever blocks in the window, as the quit is taken now. An app
-  that asks before a window closes gives that action a route to its question.
+  that asks before a window closes gives its shell another action for the close, with a route to
+  its question, which a blocking call keeps out
+  ([ADR 0220](0220-a-window-with-no-view-the-close-that-asks-and-the-steps-of-the-windows.md)).
 - **A close waits for the calls of its window,** as a quit waits for every call. With none, the
   window closes at the message. With some, the window is `closing`: it takes no action, the
   driver tells each of its calls' effects to stop, as at a quit, and each call ends with the
@@ -172,9 +174,11 @@ builds on it.
   once per window at most: a run of a window starts it there, and `start_task(window, task)`
   names the window. A source and a task of the app read the app's state, and are on and start
   with no window open: the app stays in the menu bar with its clock going.
-- **No window is a normal state.** The event then lists no window and the app's actions; the
-  runtime fails with `no_view` no more, and the event `waiting` goes: a start that waits is a
-  shown event with no window and its call in `running`. What a platform whose apps end with
+- **No window is a normal state.** The event then lists no window and the app's actions, and
+  the event `waiting` goes: a start that waits is a shown event with no window and its call in
+  `running`, and a window whose own blocking call runs before its first view is listed with an
+  empty stack. A window with no view and no blocking call of its own fails the machine with
+  `no_view` (ADR 0220). What a platform whose apps end with
   their last window does is its shell's: it sends the action that quits where the user closes
   the last window, as ADR 0200 has it.
 - **One shown event holds every open window,** in the order they opened, each an `OpenWindow`:
@@ -340,8 +344,9 @@ builds on it.
   3. The runtime keeps its one stack, revision, error, form and slot in one `Window`, a machine
      without `windows` having its one kind, and its API, events, log and header as they are.
   4. `windows`, `app`, the new targets and `.window` in the format and the checker, the runtime
-     with many windows and their API, every machine with one kind behaving as today's.
-  5. The host, the C ABI, the header and the log with windows; the C header's readers of a
+     with many windows, their API and their event, and the log with the window; the host and the
+     C ABI hand a machine of one kind the event they hand it now (ADR 0220).
+  5. The host, the C ABI and the header with windows; the C header's readers of a
      window; GitDesk passes its one window's id.
   6. The simulator with windows, its points and invariants; the worlds' hooks with the window.
 

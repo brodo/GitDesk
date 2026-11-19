@@ -1,6 +1,6 @@
 # A window with no view, the close that asks, and the steps of the windows
 
-[ADR 0216](../0216-a-machine-has-windows-each-with-its-own-views-and-calls.md) is built in six
+[ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md) is built in six
 steps; the first three are built. Its fourth, the format and the runtime with many windows, meets
 four things it doesn't say:
 
@@ -14,7 +14,7 @@ four things it doesn't say:
    whose `do` leads to `.close`", taken "whatever is on top and whatever blocks in the window",
    and "an app that asks before a window closes gives that action a route to its question". So a
    close that asks would open its question over a window whose blocking call keeps out every
-   action of the question. [ADR 0200](../0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)
+   action of the question. [ADR 0200](0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)
    has it the other way for the quit: the action that quits is the one whose `do` is `.quit`, and
    an app that asks has another action with a route, "no action that quits", which a blocking
    call keeps out. How far "leads to" follows is not said either.
