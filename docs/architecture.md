@@ -1474,14 +1474,17 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   event's `running`, beside what the call is doing, the same for every view; a view model lists
   no calls
   ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
-- **Cancellable operations**: clone, fetch, pull, push, force push and publishing a branch.
+- **Cancellable operations**: clone, fetch, pull, push, force push, publishing a branch, and
+  saving the repository settings, which publishes the branch where a remote was set.
   Cancelling tells the executor of the effect in flight; the status is read after it, and the
   operation ends with `Cancelled`. A pull whose merge or rebase began runs it to its end, and
   reports what it did.
 - **A quit** waits for the calls that run: each ends with the report of its effect and reads no
   status after it, and the session ends after the last (section 3, ADR 0200).
-- **`Cancelled`** is routed to `stay`, so a cancelled clone leaves the dialog open with its
-  input, and a cancelled fetch is silent.
+- **`Cancelled`** is routed to `stay` by a quiet route, so a cancelled clone leaves the dialog
+  open with its input and no error, and a cancelled fetch is silent. The event after a cancel
+  carries no error, and a dialog draws none; the app core is handed `Cancelled` as any error
+  ([ADR 0208](adr/0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md)).
 
 ### 7.3 Typed requests, effects and results
 

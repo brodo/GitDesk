@@ -189,7 +189,12 @@ pub const machine: uim.Machine = .{
         } },
     },
     .holds = conditions,
-    .errors = &.{ .{ .name = .Cancelled, .do = .stay }, .{ .name = .any, .do = .to(.ErrorDialog) } },
+    // A cancel shows no error: the view the call was made from comes back as it was
+    // (docs/adr/0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md).
+    .errors = &.{
+        .{ .name = .Cancelled, .do = .stay, .quiet = true },
+        .{ .name = .any, .do = .to(.ErrorDialog) },
+    },
     // A status from outside, which needs no call. The settings are the core's: they
     // come with its saved state (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
     .notifications = &.{

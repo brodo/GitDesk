@@ -48,9 +48,9 @@
 # clipboard), reads the help of a few controls and that of continuing a merge stopped on two
 # conflicts, then on one, presses ⌘T, ⇧⌘O and ⌘⌫, the last also while the summary is typed, and
 # updates the branch from main from the Branch menu and by ⇧⌘U; then one that cancels a clone a
-# hook holds from the overlay's Cancel, and fails to move a repository to the Trash from a folder
-# that can't be written; then a last one with two repositories more: the filter
-# with a selected file, the box that includes all and a commit of a file it hides, an option
+# hook holds from the overlay's Cancel, back to its dialog with no error, and fails to move a
+# repository to the Trash from a folder that can't be written; then a last one with two
+# repositories more: the filter with a selected file, the box that includes all and a commit of a file it hides, an option
 # ticked with its popover open, and switching between the repositories from their list, which the
 # toolbar's repository button, naming the one open, and the View menu open, and an alias the
 # Repository menu gives the one open and removes, which the toolbar names it by. It runs
@@ -1397,6 +1397,8 @@ run git config --global --unset core.hooksPath
 run test ! -e $tmp/cloned/remote.git
 expect dialog.title Clone a Repository
 expect field:source $tmp/remote.git
+# A cancel shows no error: the dialog comes back without its error box.
+gone dialog.error
 snapshot $tmp/31-clone-cancelled.png
 click dialog.cancel
 gone dialog.title

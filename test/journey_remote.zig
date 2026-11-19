@@ -320,6 +320,7 @@ test "a cancelled clone leaves the dialog open with its input" {
     // A clone that stopped has no status to read either; the operation ends as cancelled.
     try j.fail(.@"Op.CloneRepository", .{ .name = .@"Git.Failed", .cause = "not a git repository" });
     try j.expectStack(&.{ .ChangesView, .CloneRepositoryDialog });
+    try expectEqual(null, (try j.shown()).@"error"); // a cancel shows no error
     const form = try j.form(.CloneRepositoryDialog);
     try expectEqualStrings("https://example.com/ada/engine.git", form.fields.source.?);
 
@@ -331,6 +332,76 @@ test "a cancelled clone leaves the dialog open with its input" {
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("/r/engine.git", j.app.current.get().?);
     try expectEqual(2, j.app.repositoryList().len);
+}
+
+/// The newest call of `op` runs up to `effect`, each step before it ending without a result, and
+/// is cancelled there: that step fails with `Cancelled`, and what is left of the call reads `left`.
+fn cancelAt(j: *Journey, op: journey.M.Operation, effect: journey.M.Effect, left: t.Status) !void {
+    const id = try j.idOf(op);
+    while (true) {
+        const r = j.rt.request(id) orelse return error.TestCallNotInFlight;
+        const waits = r.waitsFor().?;
+        if (waits == effect) break;
+        switch (waits) {
+            inline else => |e| if (journey.M.ResultOf(e) == void)
+                j.resolve(id, .{ .result = @unionInit(journey.M.Result, @tagName(e), {}) })
+            else
+                return error.TestStepHasAResult,
+        }
+    }
+    j.cancel(id);
+    try j.fail(op, .{ .name = .Cancelled, .cause = "" });
+    if (j.rt.awaits(id)) try j.finishWith(op, left);
+    try j.expectRunning(&.{});
+}
+
+test "a cancelled push, force push, publish, fetch, pull or save of the settings shows no error" {
+    const branches: []const []const u8 = &.{ "main", "feature-y" };
+    const Case = struct { over: journey.Over, action: journey.M.Action, op: journey.M.Operation };
+    const cases = [_]Case{
+        .{ .over = .{}, .action = .@"remote.fetch", .op = .@"Op.Fetch" },
+        .{ .over = .{ .behind = 1 }, .action = .@"remote.pull", .op = .@"Op.Pull" },
+        .{ .over = .{ .ahead = 1 }, .action = .@"remote.push", .op = .@"Op.Push" },
+        .{ .over = .{ .ahead = 1, .behind = 1 }, .action = .@"remote.forcePush", .op = .@"Op.ForcePush" },
+        .{
+            .over = .{ .branch = "feature-y", .branches = branches, .published = &.{"main"} },
+            .action = .@"branch.publish",
+            .op = .@"Op.PublishBranch",
+        },
+    };
+    inline for (cases) |case| {
+        const j = try Journey.start(.{});
+        defer j.destroy();
+        j.notify(.{ .status = j.status(case.over) });
+        j.send(case.action, {});
+        if (case.op == .@"Op.ForcePush") {
+            try j.expectStack(&.{ .ChangesView, .ConfirmForcePushDialog });
+            j.send(.@"dialog.submit", {});
+        }
+        const effect: journey.M.Effect = switch (case.op) {
+            .@"Op.Fetch" => .@"Git.Fetch",
+            .@"Op.Pull" => .@"Git.Pull",
+            else => .@"Git.Push",
+        };
+        try cancelAt(j, case.op, effect, j.status(case.over));
+        try j.expectStack(&.{.ChangesView});
+        try expectEqual(null, (try j.shown()).@"error");
+    }
+
+    // Saving the settings publishes the branch where a remote was set: the dialog stays, with its URL.
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    const no_remote: journey.Over = .{ .remote = false, .published = &.{} };
+    j.notify(.{ .status = j.status(no_remote) });
+    j.send(.@"remote.push", {});
+    try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
+    j.edit(.{ .RepositorySettingsDialog = .{ .remoteUrl = "https://example.com/ada/demo.git" } });
+    j.send(.@"dialog.submit", {});
+    try cancelAt(j, .@"Op.SaveRepositorySettings", .@"Git.Push", j.status(.{ .published = &.{} }));
+    try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
+    try expectEqual(null, (try j.shown()).@"error");
+    const form = try j.form(.RepositorySettingsDialog);
+    try expectEqualStrings("https://example.com/ada/demo.git", form.fields.remoteUrl.?);
 }
 
 test "the remote's button says what a click does, as the route takes it, and counts the commits" {

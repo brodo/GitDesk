@@ -1067,6 +1067,9 @@ conventions on top of it:
     place of the merge, rebase or cherry-pick dialog that caused it
   * `Git.PushRejected` → `PushRejectedDialog`, of a push and of a publish
   * `Form.Invalid` → `.stay`
+  * `Cancelled` → `.stay`, quiet: the view a cancelled call was made from comes back as it was,
+    and its event carries no error, so a dialog shows what it held and no error box
+    ([ADR 0208](../adr/0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md))
   * `Git.TooOld` → `StartErrorView`, of `Op.LoadAppState`, beside its `.any` → `StartErrorView`
 * **Error data.** `Git.TooOld` carries the git the start found, a `GitVersion`: its program and
   its version, declared in `error_data`

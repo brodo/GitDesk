@@ -12,7 +12,7 @@ error of its event in a box (`DialogFrame.show` in `shells/macos/Sources/GitDesk
 after a clone is cancelled, the clone dialog comes back with an empty red box, which
 `shells/macos/smoke.sh` reaches and holds nothing of. Seven operations of GitDesk can be
 cancelled: the clone, the fetch, the pull, the push, the force push, publishing a branch, and
-the push a rejected one led to.
+saving the repository settings, which publishes the branch where a remote was set.
 
 The app core takes a cancel as no failure where it decides: a concurrent call that was cancelled
 sets no notice (`App.failed` in `src/app.zig`). What an event carries is the runtime's, by the
