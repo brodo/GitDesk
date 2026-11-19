@@ -1,7 +1,7 @@
 # What a place with no window reads, and what a reopen leaves
 
 The runtime with many windows
-([ADR 0216](../0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), its step 4)
+([ADR 0216](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), its step 4)
 is built, and met eight cases the ADRs don't say. Built one way each:
 
 1. A projection can't be read in a place reached in no window: `project` is handed a window.

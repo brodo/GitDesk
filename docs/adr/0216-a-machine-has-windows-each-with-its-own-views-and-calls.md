@@ -158,6 +158,10 @@ builds on it.
   action or a source of the app, doesn't compile. The app core gives a window's live state with
   `windowState(arena, comptime kind, window, running)`; the runtime builds it once per message
   for each window a condition reads it in, and forgets it with the app's.
+- **What a place with no window reads, what a `.reopen` leaves, and the app's error in the
+  event** are in [ADR 0224](0224-what-a-place-with-no-window-reads-and-what-a-reopen-leaves.md):
+  `project` is handed the window or none, a `Busy` of a `.reopen` met while an error is routed
+  is not routed again, and a cancel of a call of a closing window is refused.
 - **Each hook of the app core is handed the window it is about, or none:** `viewModel`,
   `validate`, `edit`, `onRefused`, `onOpen`, `onClose`, `whyNot`, `project` and `slice` get the
   `M.WindowRef` of the view's window; a call has `call.window`, the window it was made in or
