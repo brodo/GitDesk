@@ -47,18 +47,24 @@ test)
 smoke)
     # The display is woken once the slot is this command's, and kept awake for the run, with no
     # screen saver. Behind a locked screen, or a screen saver, no app comes to the front and the
-    # smoke test fails at its first item of the menu bar that the window answers, so the command
-    # is not run there: 69.
+    # smoke test fails at its first item of the menu bar that the window answers. So the screen
+    # is woken again, ten times a second apart, while the login window is in front, and the
+    # command is not run where it stays there: 69.
     exec lockf -k -s -t "$wait" "$slots/smoke" sh -c '
         caffeinate -d -u -t 900 &
-        sleep 1
-        case $(lsappinfo info -only name "$(lsappinfo front)") in
-        *loginwindow*)
-            echo "slot.sh: the screen is locked or shows its screen saver; that is the user'"'"'s" >&2
-            exit 69
-            ;;
-        esac
-        exec "$@"' sh "$@"
+        tries=0
+        while :; do
+            sleep 1
+            case $(lsappinfo info -only name "$(lsappinfo front)") in
+            *loginwindow*) ;;
+            *) exec "$@" ;;
+            esac
+            tries=$((tries + 1))
+            [ "$tries" -lt 10 ] || break
+            caffeinate -u -t 1
+        done
+        echo "slot.sh: the screen is locked; unlocking it is the user'"'"'s" >&2
+        exit 69' sh "$@"
     ;;
 *)
     usage
