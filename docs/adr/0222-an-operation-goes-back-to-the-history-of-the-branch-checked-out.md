@@ -1,6 +1,6 @@
 # An operation goes back to the history of the branch checked out
 
-[ADR 0215](../0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)
+[ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)
 shows the history of a branch that is not checked out by `Op.ShowBranch`, and says no branch is
 shown "after `area.select` of History, after `branch.compare`". It doesn't say how the app core
 hears of those two actions:

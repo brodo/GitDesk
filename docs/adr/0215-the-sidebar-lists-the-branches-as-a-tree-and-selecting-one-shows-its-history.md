@@ -212,7 +212,8 @@ deeper than two levels.
 - **History is HEAD's; a branch's row is that branch's; Changes is always the working tree's.**
   `App.history` gains the branch shown, local or of a remote, and its own loaded commits; none is
   shown after `area.select` of History, after `branch.compare`, and when a repository or a
-  worktree opens. The row selected in the sidebar is the area History or the branch shown, never
+  worktree opens. The two actions go through `Op.ShowHistory`, which clears the branch shown
+  ([ADR 0222](0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md)). The row selected in the sidebar is the area History or the branch shown, never
   both. The checked-out branch's row shows what History shows, with its row selected. The state
   gains `history.showsOther`: a branch is shown that is not checked out, which a remote's branch
   always is.
