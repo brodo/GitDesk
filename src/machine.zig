@@ -1639,11 +1639,13 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Stash changes on the current branch, then switch.
+        // Stash changes on the current branch, then switch. A switch that fails restores them, and
+        // a restore that conflicts shows its conflicts (ADR 0218).
         .{
             .name = .@"Op.StashAndCheckout",
-            .effects = &.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.Status", .@"Git.Diff" },
+            .effects = &.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.StashPop", .@"Git.Status", .@"Git.Diff" },
             .then = .back,
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.MaybeBranch,
             .request = t.Branch,
             .keeps = Kept,
@@ -1701,7 +1703,9 @@ pub const machine: uim.Machine = .{
         },
         // Stash the changes, rebase the current branch onto the base of the rebase dialog or onto the
         // compared branch, and restore them. A rebase that stops keeps the stash: the pop is not run
-        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md). The pop runs only after
+        // a push that stashed, and also after a rebase that fails without stopping
+        // (docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
         .{
             .name = .@"Op.StashAndRebase",
             .effects = &.{
@@ -2129,7 +2133,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.CherryPick", .request = t.CherryPickRequest },
         .{ .name = .@"Git.ResetMixed", .request = t.Commit },
         // ---- the stash, and tags ----
-        .{ .name = .@"Git.StashPush" },
+        .{ .name = .@"Git.StashPush", .result = t.Stashed },
         .{ .name = .@"Git.StashDrop" },
         .{ .name = .@"Git.Tag", .request = t.TagRequest },
         .{ .name = .@"Git.TagDelete", .request = t.Tags },
@@ -2224,6 +2228,11 @@ pub const Kept = struct {
     /// The status of the working tree an operation of `isRepositoryOp` opens, held while the saved
     /// state is made to name it: the model takes it once that is done.
     held: ?t.Status = null,
+    /// The call's `Git.StashPush` made a stash: only then is it restored (ADR 0218).
+    stashed: bool = false,
+    /// The command after the push failed without stopping, or was refused, and the stash it made
+    /// is restored before the status is read again (ADR 0218).
+    restoring: bool = false,
 };
 
 /// The functions of the machine's conditions (`machine.conditions`). Each

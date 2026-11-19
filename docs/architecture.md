@@ -505,11 +505,16 @@ How an executor works:
   `Op.StashAndSquash`, which stash as a switch does (`Git.StashPush`), run the command of the
   operation they stand for with its request and its errors, and restore the changes
   (`Git.StashPop`). A rebase's base is the one of the rebase dialog under the question, or the
-  compared branch; a reorder's commits are the drag's, or those moved by the keyboard. A
-  command that fails or stops at a conflict ends the commands: the stash stays on git's stack,
-  and the user restores it from the stash view once the rebase is done; GitDesk restores no
-  stash by itself later. A restore that conflicts ends the call with `Git.MergeConflict`, the
-  conflicts left and the stash kept. Cancelling goes back to what asked, and ends a move by the
+  compared branch; a reorder's commits are the drag's, or those moved by the keyboard. The pop
+  runs only after a push that stashed (`Kept.stashed`). A command that stops at a conflict ends
+  the commands: the stash stays on git's stack, and the user restores it from the stash view
+  once the rebase is done; GitDesk restores no stash by itself later. One that fails without
+  stopping, or a refusal between the push and it, leaves nothing waiting: the status is read,
+  the stash is restored, and the status is read again, and the call fails with the command's
+  error, whose cause has the pop's words too where the pop fails as well
+  ([ADR 0218](adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md)).
+  A restore that conflicts ends the call with `Git.MergeConflict`, the conflicts left and the
+  stash kept. Cancelling goes back to what asked, and ends a move by the
   keyboard. Neither a cherry-pick nor a pull that rebases asks; the setting of a switch of
   branches is not read
   ([ADR 0210](adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md)).
@@ -520,7 +525,12 @@ How an executor works:
   it the working tree the calls act on, as a switch of repositories does, and saves it with the
   repository ([ADR 0115](adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)).
 - **The stash and tags.** Stashing takes every change, untracked files too, and leaves ignored
-  ones; git stacks stashes, and dropping or restoring takes the newest. A tag is annotated,
+  ones; git stacks stashes, and dropping or restoring takes the newest. `Git.StashPush` says
+  whether it made a stash (`Stashed`): `refs/stash`, read with `git rev-parse --verify --quiet`
+  before and after the push, is there after and not before, or names another commit; a stash
+  another git pushes between the two reads is taken for its own. A switch that stashed the
+  changes and then fails restores them (`Op.StashAndCheckout`), as a rewrite does
+  ([ADR 0218](adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md)). A tag is annotated,
   with an empty message, so a push takes it along; deleting a tag deletes it here, not on the
   remote.
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the

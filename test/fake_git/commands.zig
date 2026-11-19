@@ -1563,10 +1563,13 @@ pub fn run(
         },
 
         // ---- the stash and tags ----
+        // As the executor finds it from `refs/stash`: a stash is made where there is a change (ADR 0218).
         .@"Git.StashPush" => {
             const repo = try world.subjectRepo(subject);
             try world.merged(repo);
+            const made = repo.changes.items.len != 0;
             try world.stashChanges(repo);
+            return .{ .stashed = made };
         },
         // As in git, the stash's changes of tracked files are merged, and its untracked files
         // restored, each on its own. The merge is refused where the working tree changed a

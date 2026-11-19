@@ -585,7 +585,7 @@ test "the status lists the files of the newest stash, its untracked ones as new"
     try s.write("work/staged.txt", "staged\n");
     _ = try s.git("work", &.{ "add", "staged.txt" });
     try s.write("work/notes/new file.txt", "new\n");
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     const stashed = try s.status(repo);
     try expect(stashed.stash);
     try expectFiles(&.{
@@ -599,7 +599,7 @@ test "the status lists the files of the newest stash, its untracked ones as new"
 
     // The newest stash, of untracked files alone; then one without untracked files.
     try s.write("work/only.txt", "only\n");
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     try expectFiles(&.{.{ .path = "only.txt", .kind = .new }}, (try s.status(repo)).stashFiles);
     try s.call(.@"Git.StashDrop", repo, {});
     try s.call(.@"Git.StashDrop", repo, {});
@@ -1373,7 +1373,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
 
     // Stashed as a switch stashes, the rebase stops at the conflict, and the stash is on the stack.
     try stashedChanges(s);
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
@@ -1396,7 +1396,7 @@ test "a stash made before a rebase stays while it stops, and pops after an abort
     try expectEqualStrings("new\n", try s.read("work/new.txt"));
 
     // Again, resolved and continued: the branch is rebased, and the pop brings the changes back on it.
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "main" });
     try expect((try s.status(repo)).stash);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
@@ -1481,7 +1481,7 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     // A rebase onto a base that is gone: nothing waits, HEAD is where it was, and the pop restores.
     try s.write("work/a.txt", "a, changed\n");
     try s.write("work/new.txt", "new\n");
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     _ = try s.expectFailure(.@"Git.Rebase", repo, .{ .branch = "gone" });
     const refused = try s.status(repo);
     try expectEqual(null, refused.operation);
@@ -1494,7 +1494,7 @@ test "a rebase and a reorder git refuses before they begin leave nothing waiting
     try expectEqualStrings("new\n", try s.read("work/new.txt"));
 
     // A reorder over an index another git locked: the same.
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     try s.write("work/.git/index.lock", "");
     _ = try s.expectError(.@"Git.Reorder", .@"Repository.Locked", repo, .{ .shas = &.{d}, .onto = a });
     try s.remove("work/.git/index.lock");
@@ -3293,7 +3293,7 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try s.write("work/new.txt", "new\n");
     try s.write("work/build.log", "ignored\n");
 
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     const stashed = try s.status(repo);
     try expect(stashed.stash);
     try expectEqual(0, stashed.changes.len);
@@ -3312,9 +3312,9 @@ test "stashing puts every change away, untracked files too, and restoring or dro
         .{ .path = "new.txt", .kind = .untracked },
     }, restored.changes);
 
-    // Without a change, stashing makes no stash.
-    try s.call(.@"Git.StashPush", repo, {});
-    try s.call(.@"Git.StashPush", repo, {});
+    // Without a change, stashing makes no stash, and says so (ADR 0218).
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
+    try expect(!(try s.call(.@"Git.StashPush", repo, {})).stashed);
     try expectEqual(1, try stashCount(s, "work"));
 
     // Dropped, the changes are gone; once there is no stash, there is nothing to drop.
@@ -3336,7 +3336,7 @@ test "the diff of a file of the stash shows it changed, added to the index, or u
     try s.write("work/staged.txt", "staged\n");
     _ = try s.git("work", &.{ "add", "staged.txt" });
     try s.write("work/notes/new file.txt", "one\ntwo\n");
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
 
     const Expected = struct { path: []const u8, lines: []const t.DiffLineKind };
     const files = [_]Expected{
@@ -3372,9 +3372,9 @@ test "git keeps the stashes one above the other, and dropping one leaves those b
     const repo = try s.init("work");
     try s.commitFile("work", "a.txt", "a\n", "Add a");
     try s.write("work/a.txt", "first\n");
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     try s.write("work/a.txt", "second\n");
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     try expectEqual(2, try stashCount(s, "work"));
 
     try s.call(.@"Git.StashDrop", repo, {});

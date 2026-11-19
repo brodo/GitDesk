@@ -18,8 +18,8 @@ const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 
 /// Points few rounds reach, and every seed of this budget may miss, though nothing found keeps the
 /// fake git from them, each with what a round needs to reach it and the journey that holds it.
-/// `zig build test -Dthin=4` says which seeds reach them: the stale step of `State.Forget` two of
-/// four, the conflict of a continue none. Which of them a budget reaches changes with the app core,
+/// `zig build test -Dthin=4` says which seeds reach them: the stale step of `State.Forget` all four,
+/// the conflict of a continue two, the conflicts of a stash restored after a switch none. Which of them a budget reaches changes with the app core,
 /// the machine, the simulator and the fake git. The
 /// points no round can reach are the maker's `never`; the machine makes no point of a source on
 /// twice, as each has one run, nor of a report late for an effect that ends its call
@@ -39,6 +39,12 @@ const unreached = [_]Point{
     // its own step, over a file conflicted again, shows the conflict it left"
     // (test/journey_branches.zig) holds it.
     .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
+    // A switch that stashed the changes fails with nothing waiting, and the restore of the stash
+    // after it conflicts (ADR 0218): a round needs a stash-and-switch whose push stashed, a switch git refuses, and a pop that
+    // stops at a conflict with what the refused switch left. The journey "a switch that fails and
+    // whose restore conflicts shows the conflicts, and keeps the stash" (test/journey_branches.zig)
+    // holds it.
+    .{ .op_error = .{ .op = .@"Op.StashAndCheckout", .@"error" = .@"Git.MergeConflict" } },
 };
 
 fn isAccepted(p: Point) bool {

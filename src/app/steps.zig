@@ -269,6 +269,8 @@ fn succeeded(
         };
         return taken(app, op, call, result);
     }
+    // Whether the push made a stash is the call's, whatever repository is shown (ADR 0218).
+    if (comptime effect == .@"Git.StashPush") kept.stashed = result.stashed;
     // A prompt turned off is the app's, whatever repository is shown.
     if (!dropped or effect == .@"State.PromptOff") fold(app, op, call, effect, result);
     if (op == .@"Op.LoadAppState" and effect == .@"Git.Identity") return status(op, call) orelse .done;
@@ -294,8 +296,33 @@ fn taken(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), result: t.S
     kept.held = null;
     kept.status_read = true;
     if (!app.dropped(op, call.subject)) takeStatus(app, op, call, result);
-    if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result);
+    if (comptime restoresStash(op)) if (restoresAfter(kept, result)) {
+        kept.restoring = true;
+        kept.status_read = false;
+        return .@"Git.StashPop";
+    };
+    if (kept.failure) |failure| kept.failure = conflictOr(op, failure, result, kept.restoring);
     return readAfter(app, op, call, .@"Git.Status");
+}
+
+/// Whether a call of an operation that stashes before its command restores the stash once the
+/// status `after` is read: the push stashed, the command after it failed or was refused, and
+/// nothing waits, so nothing was rewritten or switched
+/// (docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
+/// A command that stopped leaves the stash, as ADR 0210 decides.
+fn restoresAfter(kept: *const Kept, after: t.Status) bool {
+    if (kept.failure == null or !kept.stashed or kept.restoring) return false;
+    // The push ended, and the command after it did not.
+    if (kept.taken != 1) return false;
+    return after.operation == null and after.conflicts.len == 0 and !after.patchNotApplied;
+}
+
+/// The operations that stash the changes before a command, and restore them where it did nothing.
+fn restoresStash(comptime op: M.Operation) bool {
+    return switch (op) {
+        .@"Op.StashAndCheckout", .@"Op.StashAndRebase", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => true,
+        else => false,
+    };
 }
 
 /// The error a call of `op` fails with once git's version is `found`: `Git.TooOld`, with the git
@@ -514,6 +541,13 @@ fn stepFailed(
     // A command of a commit that fills the index failed: the index is set back before the status
     // is read. If that fails too, the call fails with the first error.
     const setting_back = effect == .@"Git.ResetIndex" and kept.failure != null;
+    // A restore after a command that failed fails too: the call ends with the command's error, and
+    // its cause says both (ADR 0218).
+    if (kept.restoring) if (kept.failure) |command_failed| {
+        const both = must(call.keep.print("{s}\n{s}", .{ command_failed.cause, err.cause }));
+        kept.failure = .{ .name = command_failed.name, .cause = both };
+        return status(op, call) orelse .{ .fail = kept.failure.? };
+    };
     if (!setting_back) kept.failure = .{ .name = err.name, .cause = keep(op, call, err.cause) };
     if (effect != .@"Git.ResetIndex") if (indexSetBack(op, call)) |reset| return reset;
     return status(op, call) orelse .{ .fail = kept.failure.? };
@@ -577,9 +611,10 @@ fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 
 /// The error a call fails with after the status `after` was read: a conflict
 /// if the command stopped at one, or at a patch that is not applied, and the operation can
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
-fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status) OpError {
-    if (comptime !canConflict(op)) return failure;
+/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md), or a stash restored
+/// after a command that failed left conflicts (`restored`, ADR 0218).
+fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status, restored: bool) OpError {
+    if (!canConflict(op) and !restored) return failure;
     if (failure.name != .@"Git.Failed") return failure;
     if (after.conflicts.len == 0 and !after.patchNotApplied) return failure;
     return .{ .name = .@"Git.MergeConflict", .cause = failure.cause };
@@ -742,10 +777,11 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
         // The changes are stashed, the branch written again, and the changes restored: a rewrite
         // that fails, or stops at a conflict, ends the commands, and the stash stays
-        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
-        .@"Op.StashAndRebase" => &.{ .@"Git.StashPush", .{ .@"Git.Rebase" = r }, .@"Git.StashPop" },
-        .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, .@"Git.StashPop" },
-        .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, .@"Git.StashPop" },
+        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md); restored only where
+        // the push made a stash (ADR 0218).
+        .@"Op.StashAndRebase" => &.{ .@"Git.StashPush", .{ .@"Git.Rebase" = r }, popped(op, kept) },
+        .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, popped(op, kept) },
+        .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, popped(op, kept) },
         .@"Op.CreateTag" => &.{.{ .@"Git.Tag" = r }},
         .@"Op.DeleteTag" => &.{.{ .@"Git.TagDelete" = r }},
         // The app core does these itself.
@@ -768,6 +804,11 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         at += 1;
     };
     return null;
+}
+
+/// The pop that restores what the call's own push stashed: null where it stashed nothing.
+fn popped(comptime op: M.Operation, kept: *const Kept) ?M.Next(op) {
+    return if (kept.stashed) .@"Git.StashPop" else null;
 }
 
 /// The status that ends a call of `op`, once its commands ended: of the

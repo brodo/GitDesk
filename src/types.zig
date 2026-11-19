@@ -1558,6 +1558,13 @@ pub const StashBeforeRebaseParams = struct {
     dropTarget: ?DropTarget = null,
 };
 
+/// What `Git.StashPush` did: it made a stash, where `refs/stash` names another commit after it
+/// than before, ADR 0218
+/// (docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
+pub const Stashed = struct {
+    stashed: bool,
+};
+
 /// The params of `Op.StashAndRebase`: whether its base is the rebase dialog's or the compared branch.
 pub const StashForParams = struct {
     stashFor: StashFor,

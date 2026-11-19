@@ -53,14 +53,15 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The branches to compare with carry no counts** of commits ahead and behind
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
-  rounds of 80 messages, and together reach every point but those no round can reach and two
+  rounds of 80 messages, and together reach every point but those no round can reach and three
   that `unreached` in `test/simulation_test.zig` accepts: the stale step of `State.Forget`,
-  which a journey of `test/journey_start.zig` holds, and which two seeds reach; and
+  which a journey of `test/journey_start.zig` holds, and which all four seeds reach;
   `Git.MergeConflict` of `Op.ContinueOperation`, which a journey of `test/journey_branches.zig`
-  holds, and which no seed reaches. Some are reached by few of the four
-  (`zig build test -Dthin=4` lists them): the comparison's rebase over changes
-  (`CompareMerge.Route`) by two; `Git.TooOld` at start, and removing an alias from a branch's
-  menu, by three. Which of them a seed
+  holds, and which two seeds reach; and `Git.MergeConflict` of `Op.StashAndCheckout`, a restore
+  after a failed switch that conflicts, which a journey of `test/journey_branches.zig` holds, and
+  which no seed reaches. Some are reached by few of the four (`zig build test -Dthin=4` lists
+  them): the comparison's rebase over changes (`CompareMerge.Route`) by one, and the end of
+  `Op.AmendCommit` by two. Which of them a seed
   reaches changes with any change to the app core, the machine, the simulator or the fake git; a point
   every seed misses fails the test, to be looked into and added to `unreached` with what a round
   needs to reach it.
@@ -263,9 +264,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   the files is no sidebar of the window's full height. How the toolbar is laid out is to be
   chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided, not built:
   [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
-- [ ] **A stash made for a rebase.** What a stash push that stashes nothing means for the pop
-  after it, and what becomes of the stash where the rewrite fails outright. Decided, not built:
-  [ADR 0218](docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
   [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), then

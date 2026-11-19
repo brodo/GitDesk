@@ -181,16 +181,16 @@ test "stashes lie one above the other, list their tracked files first, and a dro
     defer f.destroy();
 
     try s.write("work/b.txt", "first\n");
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     try f.change(&.{.{ .path = "b.txt", .kind = .modified }});
-    try f.call(.@"Git.StashPush", {});
+    try expect((try f.call(.@"Git.StashPush", {})).stashed);
 
     // An untracked file whose path comes first is listed after the tracked one.
     try s.write("work/b.txt", "second\n");
     try s.write("work/a.txt", "a\n");
-    try s.call(.@"Git.StashPush", repo, {});
+    try expect((try s.call(.@"Git.StashPush", repo, {})).stashed);
     try f.change(&.{ .{ .path = "a.txt", .kind = .new }, .{ .path = "b.txt", .kind = .modified } });
-    try f.call(.@"Git.StashPush", {});
+    try expect((try f.call(.@"Git.StashPush", {})).stashed);
     const listed: []const t.ChangedFile = &.{
         .{ .path = "b.txt", .kind = .modified },
         .{ .path = "a.txt", .kind = .new },
@@ -624,9 +624,9 @@ test "worktrees share commits, branches and the stash, and a branch another has 
     try inTree(f, .@"Git.Add", .{ .paths = &.{"b.txt"} });
     try inTree(f, .@"Git.Commit", message("Add b"));
     try s.write("trees/topic/a.txt", "a, changed\n");
-    try s.call(.@"Git.StashPush", tree, {});
+    try expect((try s.call(.@"Git.StashPush", tree, {})).stashed);
     try inTree(f, .@"File.Write", .{ .path = "a.txt", .text = "a, changed\n" });
-    try inTree(f, .@"Git.StashPush", {});
+    try expect((try inTree(f, .@"Git.StashPush", {})).stashed);
     for ([_]t.Status{ try s.status(repo), try f.status() }) |main| {
         try expect(main.stash);
         try std.testing.expectEqualStrings("main", main.branch);

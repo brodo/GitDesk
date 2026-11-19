@@ -1248,7 +1248,12 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.Pull" => "Pulling\u{2026}",
         .@"Op.Push", .@"Op.ForcePush" => "Pushing\u{2026}",
         .@"Op.PublishBranch" => "Publishing the branch\u{2026}",
-        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => "Switching branches\u{2026}",
+        .@"Op.CheckoutBranch" => "Switching branches\u{2026}",
+        // A switch that failed restores the changes it stashed (ADR 0218).
+        .@"Op.StashAndCheckout" => if (waits_for == .@"Git.StashPop")
+            "Restoring the stashed changes\u{2026}"
+        else
+            "Switching branches\u{2026}",
         .@"Op.Merge" => "Merging\u{2026}",
         .@"Op.Rebase" => "Rebasing\u{2026}",
         // docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md

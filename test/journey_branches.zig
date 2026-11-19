@@ -12,6 +12,9 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 
 const no_changes: []const t.Change = &.{};
 
+/// What `Git.StashPush` answers where it made a stash.
+const made_stash: t.Stashed = .{ .stashed = true };
+
 test "the branch list shows what each branch is" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -118,7 +121,7 @@ test "a new branch with uncommitted changes asks what to do with them" {
     try expectEqualStrings("topic", checkout.branch);
     // The changes go to the stash first, then the branch is checked out.
     try j.expectSteps(&.{ .@"Git.Branch", .@"Git.Status", .@"Git.StashPush" });
-    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
     try expectEqualStrings("topic", (try j.step(.@"Op.StashAndCheckout", .@"Git.Switch")).branch);
     try j.finishWith(.@"Op.StashAndCheckout", j.status(.{ .branch = "topic", .changes = no_changes, .stash = true }));
     try j.expectStack(&.{.ChangesView});
@@ -685,7 +688,7 @@ test "a rebase over changes asks to stash them, then stashes, rebases and restor
     // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
     try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
     try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
-    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = made_stash });
     try expectEqualStrings("feature-x", (try j.step(.@"Op.StashAndRebase", .@"Git.Rebase")).branch);
     try expectEqualStrings("Rebasing\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
@@ -726,7 +729,7 @@ test "a rebase over changes that stops at a conflict keeps the stash, and one wh
     defer j.destroy();
     try openStashQuestion(j);
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = made_stash });
     // The rebase stops: the restore is not run, and the stash stays on git's stack.
     const stopped = j.status(.{
         .published = main_unpublished,
@@ -750,7 +753,7 @@ test "a rebase over changes that stops at a conflict keeps the stash, and one wh
     j.notify(.{ .status = j.status(.{ .published = main_unpublished }) });
     j.send(.@"dialog.submit", {});
     j.send(.@"dialog.submit", {});
-    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = made_stash });
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
     const left = j.status(.{
         .published = main_unpublished,
@@ -776,6 +779,141 @@ test "a base deleted while the question of the stash is open fails the rebase be
     try j.expectStack(&.{ .ChangesView, .RebaseDialog });
     try expectEqual(.@"Form.Invalid", (try j.shown()).@"error".?.name);
     try expectEqualStrings("Branch feature-x no longer exists", (try j.form(.RebaseDialog)).errors.branch.?);
+}
+
+// ---- a stash push says whether it stashed, and a stash is restored where nothing was rewritten ----
+// docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md
+
+test "a question of the stash confirmed after the changes are gone rewrites, and pops nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openStashQuestion(j);
+    j.send(.@"dialog.submit", {});
+    // Committed in a terminal meanwhile: the push makes no stash, and the rebase is not followed by
+    // a pop, which would take an older stash.
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = .{ .stashed = false } });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
+    _ = try j.step(.@"Op.StashAndRebase", .@"Git.Status");
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Status" = j.status(.{
+        .published = main_unpublished,
+        .changes = no_changes,
+        .stash = true,
+        .ahead = 1,
+    }) });
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Rebase", .@"Git.Status" });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, (try j.shown()).@"error");
+}
+
+test "a rebase that fails without stopping restores the stash, and fails with its error" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openStashQuestion(j);
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = made_stash });
+    // git refuses the base, and nothing waits: the stash is restored before the call ends.
+    const gone = "fatal: invalid upstream 'feature-x'";
+    try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = gone }, j.status(.{
+        .published = main_unpublished,
+        .changes = no_changes,
+        .stash = true,
+    }));
+    _ = try j.step(.@"Op.StashAndRebase", .@"Git.StashPop");
+    try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Status" = j.status(.{ .published = main_unpublished }) });
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Rebase", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.Failed", failure.name);
+    try expectEqualStrings(gone, failure.cause);
+    try expect(!j.state().repo.hasStash);
+    try expect(j.state().repo.hasChanges);
+}
+
+test "a rebase and its restore that both fail end with the rebase's error, and a restore that conflicts shows it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openStashQuestion(j);
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = made_stash });
+    const locked = "fatal: Unable to create '.git/index.lock': File exists.";
+    const nothing_waits = j.status(.{ .published = main_unpublished, .changes = no_changes, .stash = true });
+    try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = locked }, nothing_waits);
+    // The restore fails too: the error is the rebase's, and its cause says both.
+    const kept = "error: could not restore untracked files from stash";
+    try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = kept }, nothing_waits);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Rebase", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.Failed", failure.name);
+    try expectEqualStrings(locked ++ "\n" ++ kept, failure.cause);
+    try expect(j.state().repo.hasStash);
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog, .ErrorDialog });
+    j.send(.@"dialog.cancel", {});
+
+    // Again, the restore conflicts: the conflicts dialog shows them, and the stash is kept.
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = made_stash });
+    try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = locked }, nothing_waits);
+    const left = j.status(.{
+        .published = main_unpublished,
+        .stash = true,
+        .operation = .conflictsLeft,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
+    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expect(j.state().repo.hasStash);
+}
+
+test "a switch that fails restores the changes it stashed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branchList.toggle", {});
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    try j.expectStack(&.{ .ChangesView, .SwitchBranchDialog });
+    j.send(.@"branch.switch.submit", .{ .changes = .leave });
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
+    const refused = "error: Your local changes to the following files would be overwritten by checkout";
+    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = refused }, j.status(.{
+        .changes = no_changes,
+        .stash = true,
+    }));
+    _ = try j.step(.@"Op.StashAndCheckout", .@"Git.StashPop");
+    try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.Status" = j.status(.{}) });
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
+    try expectEqual(.@"Git.Failed", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("main", j.app.st().branch);
+    try expect(!j.state().repo.hasStash);
+    try expect(j.state().repo.hasChanges);
+}
+
+test "a switch that fails and whose restore conflicts shows the conflicts, and keeps the stash" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branchList.toggle", {});
+    j.send(.@"branch.checkout", .{ .branch = "feature-x" });
+    j.send(.@"branch.switch.submit", .{ .changes = .leave });
+    try j.answer(.@"Op.StashAndCheckout", .{ .@"Git.StashPush" = made_stash });
+    const refused = "error: Your local changes to the following files would be overwritten by checkout";
+    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = refused }, j.status(.{
+        .changes = no_changes,
+        .stash = true,
+    }));
+    // The restore conflicts: git keeps the stash, and the conflicts are left.
+    const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
+    try j.failWith(.@"Op.StashAndCheckout", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Switch", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.MergeConflict", failure.name);
+    try expectEqualStrings(refused ++ "\nCONFLICT in app.js", failure.cause);
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expectEqualStrings("main", j.app.st().branch);
+    try expect(j.state().repo.hasStash);
 }
 
 test "a cherry-pick that conflicts shows the conflicts over the history" {
@@ -915,6 +1053,7 @@ test "changes go to the stash and come back" {
     try expect(!try j.can(.@"stash.show"));
     j.send(.@"changes.stashAll", {});
     _ = try j.request(.@"Op.StashAll");
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = made_stash });
     try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true }));
     try j.expectStack(&.{.ChangesView});
 

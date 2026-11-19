@@ -1139,7 +1139,7 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     try expectEqualStrings("b2", reorder.request.@"Op.StashAndReorder".shas[0]);
     try expectEqualStrings("a1", reorder.request.@"Op.StashAndReorder".onto.?);
     try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
-    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try expectEqualStrings("a1", (try j.step(.@"Op.StashAndReorder", .@"Git.Reorder")).onto.?);
     try expectEqualStrings("Rebasing\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Reorder" = {} });
@@ -1164,7 +1164,7 @@ test "a reorder and a squash dragged over changes ask to stash them first, and r
     const squash = (try j.request(.@"Op.StashAndSquash")).request.@"Op.StashAndSquash";
     try expectEqualStrings("b2", squash.shas[0]);
     try expectEqualStrings("a1", squash.onto);
-    try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = .{ .stashed = true } });
     const stopped = j.status(.{
         .changes = no_changes,
         .stash = true,
@@ -1211,6 +1211,7 @@ test "commits moved by the keyboard over changes ask to stash them first, and ca
     try expectEqualStrings("a1", reorder.onto.?);
     try expect(!j.state().history.moving);
     const moved: []const t.CommitInfo = &.{ four[0], four[2], four[1], four[3] };
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try j.finishWith(.@"Op.StashAndReorder", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = moved }));
     try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reorder", .@"Git.StashPop", .@"Git.Status" });
     try j.expectStack(&.{.HistoryView});
@@ -1239,7 +1240,7 @@ test "the comparison's rebase over changes asks to stash them first, and its mer
     j.send(.@"dialog.submit", {});
     // The base is the compared branch.
     try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
-    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try expectEqualStrings("feature-x", (try j.step(.@"Op.StashAndRebase", .@"Git.Rebase")).branch);
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPop" = {} });
@@ -1250,6 +1251,42 @@ test "the comparison's rebase over changes asks to stash them first, and its mer
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Compare" = rebased });
     try j.expectRunning(&.{});
     try j.expectStack(&.{.HistoryView});
+}
+
+test "a reorder refused once the changes are stashed restores them, and fails with the refusal" {
+    // docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const merged: []const t.CommitInfo = &.{
+        .{ .sha = "d4", .summary = "Work", .pushed = false, .tags = &.{} },
+        .{ .sha = "c3", .summary = "More work", .pushed = false, .tags = &.{} },
+        .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
+        .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
+    };
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "c3" } } });
+    j.send(.@"dialog.submit", {});
+    _ = try j.step(.@"Op.StashAndReorder", .@"Git.StashPush");
+    // While the changes are stashed, a read beside the call finds c3 gone from the history: moved
+    // after it, the merge would be written again, and the reorder is refused.
+    const without_c3: []const t.CommitInfo = &.{ merged[0], merged[2], merged[3] };
+    j.notify(.{ .status = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = without_c3 }) });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = .{ .stashed = true } });
+    const stashed_status = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = without_c3, .changes = no_changes });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Status" = stashed_status });
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndReorder", .{
+        .@"Git.Status" = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = without_c3 }),
+    });
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Status", .@"Git.StashPop", .@"Git.Status" });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.Failed", failure.name);
+    try expectEqualStrings(
+        "a merge is among the commits this would write again, and a rebase leaves merges out",
+        failure.cause,
+    );
+    try expect(j.state().repo.hasChanges);
 }
 
 test "a cherry-pick over changes is not asked about them" {

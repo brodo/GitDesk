@@ -504,7 +504,7 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     // Stashing again makes another stash the newest: its file is read again.
     j.send(.@"view.changes", {});
     j.send(.@"changes.stashAll", {});
-    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
     try expectEqualStrings("app.js", (try j.step(.@"Op.StashAll", .@"Git.Diff")).plain.stash.path);
     try j.answer(.@"Op.StashAll", .{ .@"Git.Diff" = pulled() });
