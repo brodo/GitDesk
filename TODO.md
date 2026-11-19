@@ -427,6 +427,11 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   over all of them when the machine is compiled
   ([ADR 0077](docs/adr/0077-a-condition-names-the-variables-it-reads.md)), so a condition
   that can't run then doesn't compile, with Zig's error and none of the library's.
+- [ ] **The simulator's check that a task ran once more misreads a call that ends at its first
+  step.** After a message that ends a marked call it expects a call of the task to run
+  ([ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)):
+  a task whose new call ends in that same message, with no effect, is reported as a violation.
+  Fix the check and add such a task to `uim/test/once_more_test.zig`.
 - [ ] **A way of a route that no round can take keeps its action first.** An exploration
   sends an action again while a case of the route it leads to was never taken
   ([ADR 0095](docs/adr/0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md));
