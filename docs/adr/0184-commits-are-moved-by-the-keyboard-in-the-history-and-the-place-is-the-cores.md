@@ -1,8 +1,8 @@
 # Commits are moved by the keyboard in the history, and the place is the core's
 
 Commits are reordered by a drag in the history: `commit.drag` with a drop into the list
-([ADR 0090](../0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md),
-[ADR 0108](../0108-the-core-sends-no-reorder-or-squash-git-refuses.md)). A commit's menu has
+([ADR 0090](0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md),
+[ADR 0108](0108-the-core-sends-no-reorder-or-squash-git-refuses.md)). A commit's menu has
 "Reorder Commit", `commit.reorder`, which opens a main view of its own, `ReorderMode`, with
 `reorder.drag` and `reorder.cancel`. Its model is a `ViewModel` and holds no commits, so a
 shell shows a notice and a way back, nothing sends `reorder.drag`, and someone who can't drag

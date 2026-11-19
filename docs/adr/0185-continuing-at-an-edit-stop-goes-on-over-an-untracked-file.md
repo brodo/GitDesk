@@ -1,7 +1,7 @@
 # Continuing at an edit stop goes on over an untracked file
 
 A rebase stopped at an `edit` step offers continuing once the working tree has no change
-([ADR 0168](../0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)):
+([ADR 0168](0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)):
 the condition `canContinue` reads `repo.hasChanges`, and while it is set gives the reason
 `changesAtEditStop`, "Commit or discard your changes to continue the rebase". ADR 0168 says why:
 GitDesk leaves nothing in the index between its calls, so a change at that stop is one git would

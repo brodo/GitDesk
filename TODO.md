@@ -140,8 +140,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **A rebase stopped at an `edit` step, and a `git am` that stopped**
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)):
   - continuing at an `edit` step waits for every change to be committed or discarded, an
-    untracked file's too, though git goes on over one and keeps it untracked (`test/exec_test.zig`;
-    [docs/adr/proposed](docs/adr/proposed/continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md))
+    untracked file's too, though git goes on over one and keeps it untracked (`test/exec_test.zig`); decided, not built:
+    [ADR 0185](docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md)
   - the conflicts dialog, which the banner's *View Conflicts* opens, says "All conflicted files
     have been resolved" at an `edit` step, where no file was conflicted
   - the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step
@@ -158,9 +158,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   - the random test runs no `git am` with `--3way`, so only `test/fake_git_test.zig` holds the
     fake to git there: the files resolved kept past a continue where the next patch is not
     applied
-  - the words of the reason `patchNotApplied` are shown nowhere in the macOS shell: the
-    conflicts dialog draws no continue button while the patch is not applied, so nothing carries
-    them as its help
   - the macOS shell's conflicts dialog says "Resolve the files with your tool of choice, or close
     this dialog to resolve them later" (`GD_TEXT_resolve_elsewhere`, drawn always) at a patch that
     is not applied and at an `edit` stop, where no file is to be resolved
@@ -351,8 +348,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     [docs/adr/proposed](docs/adr/proposed/the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md);
     the shortcuts could be a view the core fills from the machine's actions
   - `reorder.drag`: the model of `ReorderMode` is a `ViewModel` and holds no commits to drag;
-    a proposal that moves commits by the keyboard in the history is in
-    [docs/adr/proposed](docs/adr/proposed/commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)
+    decided, not built:
+    [ADR 0184](docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)
 - [ ] **What the macOS shell can't do, so the core doesn't offer it.** The shell names no case
   of `can`
   ([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
