@@ -30,29 +30,29 @@ with each branch's marks and the words of the button that merges
 
 ## Decision
 
-- **The macOS shell draws the three lists as popovers,** each under the button of the toolbar
-  that stands for it, or under the blank slate's button for the list of repositories: a list of
-  rows from the view's model, the row that is open or checked out marked. A click on a row
-  sends the view's action for it, a click outside or Escape sends `dismiss`, and the button
-  sends its toggle, as now.
+- **The macOS shell draws the lists of the repositories and of the worktrees as popovers,** each
+  under the button of the toolbar that stands for it, or under the blank slate's button for the
+  list of repositories: a list of rows from the view's model, the row that is open marked. The
+  list of branches is no list of the toolbar: its rows are in the sidebar, with their menu, their
+  marks and the drop of commits on a row
+  ([ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+  A click on a row sends the view's action for it, a click outside or Escape sends `dismiss`, and
+  the button sends its toggle, as now.
 - **A right click on a row opens the row's menu beside the row,** and the list stays: the
   shell sends the list's `contextMenu` action, draws the menu the event has on top at the row,
   and keeps the popover open, drawn from its entry of the event
   ([ADR 0169](0169-a-shown-event-carries-the-model-of-every-open-view.md)). The row stays
   highlighted while its menu is open. Closing the menu without a choice sends its `dismiss`,
   and the list is on top again.
-- **The shell draws `RepositoryContextMenu`,** from its model, as it draws the menus of a
-  branch and a worktree.
-- **A row shows all its marks:** a worktree its lock and its missing folder, a branch that it is
-  the default and that it is not published.
+- **The shell draws `RepositoryContextMenu`,** from its model, as it draws the menu of a
+  worktree.
+- **A row shows all its marks:** a worktree its lock and its missing folder.
 - **The list of repositories has a button that sends `addRepositoryMenu.open`,** and the shell
-  draws the menu it leads to; the list of branches has the button that merges, worded by its
-  model, where the menu has an item.
-- **A drag of commits from the history can end on a row of the list of branches,** which sends
-  the drop the machine has for a branch.
+  draws the menu it leads to.
 - **The keyboard works in a list:** the arrows move, Return picks the row as a click does, and
   typing goes to the row whose name starts with it.
-- **The core is as it is.** No view, model, action or text changes; the C header is the same.
+- **The core is as it is.** No view, model, action or text changes for the two popovers; the C
+  header is the same.
 
 ## Considered options
 
@@ -71,22 +71,21 @@ with each branch's marks and the words of the button that merges
 
 ## Consequences
 
-- To undo: the shell draws the three views as menus again, and its smoke test's sessions go
+- To undo: the shell draws the two views as menus again, and its smoke test's sessions go
   back. Not hard: the C header, the format of a log, the settings a shell passes and the
   machine don't change.
-- `shells/macos/Sources/GitDesk/`: the three popovers and their rows, the row's menu anchored
-  at a row, `RepositoryContextMenu` among the menus drawn, the drop on a branch;
-  `Menus.draws` loses the three foldouts. `Shell.swift` keeps a popover open under a menu that
-  is on top, and closes it when its view leaves the event.
-- `shells/macos/UIScript.swift` and `smoke.sh`: the sessions that pick a repository, a worktree
-  and a branch, and that ask for a row's menu, drive the popovers; a session removes a
-  repository whose folder is gone from the blank slate; one drops commits on a branch if the
-  UI script can make the drag, and TODO.md says so if it can't.
+- `shells/macos/Sources/GitDesk/`: the two popovers and their rows, the row's menu anchored
+  at a row, `RepositoryContextMenu` among the menus drawn; `Menus.draws` loses the two foldouts.
+  `Shell.swift` keeps a popover open under a menu that is on top, and closes it when its view
+  leaves the event.
+- `shells/macos/UIScript.swift` and `smoke.sh`: the sessions that pick a repository and a
+  worktree, and that ask for a row's menu, drive the popovers; a session removes a repository
+  whose folder is gone from the blank slate.
 - `docs/architecture.md` and `docs/ux/ui-catalog.md` say how the macOS shell draws the lists.
   ADR 0164's bullet on a shell that draws the list as a menu stays true of a shell that does.
   TODO.md's entries "A row's menu of a list drawn as a menu", "The menu of a repository's row"
-  (what is the shell's of it), "Worktrees and comparing branches", and the sentences on the
-  list without an item that adds a repository and on the drop on a branch go.
+  (what is the shell's of it), "Worktrees and comparing branches", and the sentence on the
+  list without an item that adds a repository go.
 - The proposal on the actions of a repository's row
   ([proposed](proposed/the-menu-of-a-repositorys-row-has-the-actions-of-its-row.md)) decides what that
   menu offers over the blank slate; this one only draws it.

@@ -263,17 +263,17 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   the files is no sidebar of the window's full height. How the toolbar is laid out is to be
   chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided, not built:
   [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
-- [ ] **The branches in the sidebar.** Proposed, waiting for the user:
-  [the sidebar lists the branches as a tree](docs/adr/proposed/the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+- [ ] **The branches in the sidebar.** Decided, not built:
+  [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
 - [ ] **Update from {default} is hidden in the Branch menu** until a model words it, where the
   guidelines of the menu bar say an item that is unavailable is disabled, not hidden.
 - [ ] **The window's title is the app's name,** which the guidelines of a toolbar advise
   against ([the conventions](docs/ux/macos-conventions.md#toolbars)).
 - [ ] **The conventions lack the components** the shell draws besides the toolbar, the panes and
   the switcher: sheets, popovers, menus and the menu of a row, lists, buttons and text fields.
-- [ ] **A row's menu of a list drawn as a menu.** A right click on a branch or a worktree in its
-  list closes the list and opens the row's menu where the pointer is, with the row gone from
-  the screen: a menu of AppKit shows no menu over itself. Decided, not built:
+- [ ] **A row's menu of a list drawn as a menu.** A right click on a worktree in its list closes
+  the list and opens the row's menu where the pointer is, with the row gone from the screen: a
+  menu of AppKit shows no menu over itself. Decided, not built:
   [ADR 0209](docs/adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md).
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. Nothing drops on

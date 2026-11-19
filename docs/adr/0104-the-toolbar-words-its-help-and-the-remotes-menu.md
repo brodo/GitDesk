@@ -7,8 +7,10 @@ button of the remote's menu had none. The remote's menu holds fetching and force
 neither of which is offered without a remote, but its button was there all the same.
 
 - **A button whose help never changes has a text of the machine:** `GD_TEXT_changes_help`,
-  `GD_TEXT_history_help`, `GD_TEXT_current_branch_help`, `GD_TEXT_remote_menu_help` and
+  `GD_TEXT_history_help`, `GD_TEXT_remote_menu_help` and
   `GD_TEXT_diff_settings_help` ([ADR 0058](0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
+  The toolbar has no button of the branch
+  ([ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 - **The remote's button words its help in its model:** `RemoteButton.help`, what a click does
   with the commits it moves and the remote it names: "Push 2 commits to origin", "Pull 1 commit
   from origin", "Publish this branch to origin", "Fetch the latest changes from origin". It

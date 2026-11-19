@@ -17,9 +17,9 @@ the row's bools
 - **A branch that is not published is marked, and a published one is not:** "Not published"
   shows where the row's `published` is false. Most branches of a repository with a remote are
   published, so a mark of the few that are not says more.
-- **A shell shows them,** each where its row says so. The macOS shell's menu item has a badge and
-  a subtitle: the default branch has the badge "Default", a branch not published the subtitle
-  "Not published".
+- **A shell shows them,** each where its row says so. The branches are rows of the sidebar, whose
+  `BranchRow` carries the same marks, "Default" also on the branch a remote's HEAD names
+  ([ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 
 ## Considered options
 

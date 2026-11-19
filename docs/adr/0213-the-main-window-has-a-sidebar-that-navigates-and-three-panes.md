@@ -92,13 +92,13 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
   Changes is there while the current branch has a stash (`repo.hasStash`), as GitHub Desktop's
   button is. The row of the main view shown is selected. Changes has a badge, the count of the
   changed files; the others have none.
-- **Branches, worktrees and repositories are not in the sidebar.** Picking a branch checks it
-  out, which runs git, may ask to stash or bring the changes, and can fail: an action, not a place
-  to go to. The worktrees and the repositories change what the whole window shows, the areas
-  included; under the areas they would be a third level, over them every area would be a child of
-  each. They stay the toolbar's lists, drawn as popovers as
-  [ADR 0209](0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md) decided, which
-  this changes nothing of.
+- **Worktrees and repositories are not in the sidebar.** They change what the whole window shows,
+  the areas included; under the areas they would be a third level, over them every area would be
+  a child of each. They stay the toolbar's lists, drawn as popovers as
+  [ADR 0209](0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md) decided. The
+  branches are in the sidebar, in sections of their own under the areas, where selecting one
+  shows its history and checking one out is an act of its own
+  ([ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 - **The core owns the rows, in the model of each main view of a repository.** As the toolbar is
   (ADR 0096), `ChangesModel`, `HistoryModel` and `StashModel` gain `sidebar: Sidebar`, which one
   function of `src/app/view_models.zig` fills for the three:
@@ -154,19 +154,20 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
   them, and neither kept nor read while a UI script drives the app (ADR 0154). The list's width
   is one for the three areas.
 - **The toolbar follows the panes, by tracking separators.** Over the sidebar: `.toggleSidebar`,
-  then `.sidebarTrackingSeparator`. Over the list: the repository, the worktree and the branch,
-  the common controls; a second tracking separator on the divider of the list and the detail.
-  Over the detail: a flexible space, the diff settings, then the remote's button at the trailing
-  edge, the primary action, which stays at every width. The tabs leave the toolbar. As the window
-  narrows the worktree gives way first (`visibilityPriority` low), then the branch, then the
-  repository (high), into the system's overflow menu.
+  then `.sidebarTrackingSeparator`. Over the list: the repository and the worktree, the common
+  controls; a second tracking separator on the divider of the list and the detail. Over the
+  detail: a flexible space, the diff settings, then the remote's button at the trailing edge, the
+  primary action, which stays at every width. The tabs and the branch's button leave the toolbar
+  (ADR 0215). As the window narrows the worktree gives way first (`visibilityPriority` low), then
+  the repository (high), into the system's overflow menu.
 - **The window's title is the repository open,** by `repository` of the main view's model, and
   empty where none is. The toolbar doesn't show it (`titleVisibility` hidden), since the
   repository's button names it; the Window menu, Mission Control and the accessibility read it.
 - **Every item of the toolbar is a command of the menu bar.** The View menu is: Show/Hide
   Sidebar; Changes ‚åò1, History ‚åò2, Stashed Changes ‚åò3, each sending `area.select` with its area;
-  Show Repository List, Show Branches List (`branchList.open`) and Show Worktrees List
-  (`worktreeList.open`), new texts of the machine; Diff Settings‚Ä¶ (`diffSettings.open`); View
+  Show Repository List and Show Worktrees List (`worktreeList.open`), a new text of the machine;
+  the branches have no entry, as they are rows of the sidebar (ADR 0215); Diff Settings‚Ä¶
+  (`diffSettings.open`); View
   Conflicts. Whether an action is offered doesn't depend on its payload, so an entry of an area
   is enabled while `area.select` is offered and the model's `sidebar` lists its area: Stashed
   Changes only while there is a stash. The entry of the area shown stays enabled and stays on
@@ -180,8 +181,7 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
   the toolbar. Two ways to move between areas, and the sidebar would hold actions.
 - **A section of branches, a click checking one out.** A click on a row of a sidebar goes
   somewhere; here it would run git, ask to stash and fail at times. A click that shows the
-  branch's history and checks out nothing needs a history of any branch, which the machine has
-  not.
+  branch's history and checks out nothing is what ADR 0215 decided.
 - **A section of worktrees, a click switching to one.** Switching changes the areas themselves;
   as a group over them it is a level above, as a group under them a sibling of what it contains.
 - **The repositories as the sidebar's top level, the areas under the one open,** as Mail's
@@ -210,8 +210,8 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
   do, not what the user chose.
 - **The repository's button over the sidebar,** under the toggle. Over the sidebar is the
   toggle's place, which can't be customized; and the button would leave with a hidden sidebar.
-- **The branch as the window's subtitle.** The branch's button names it already, and a subtitle
-  is a second line the toolbar's items would share their height with.
+- **The branch as the window's subtitle.** The sidebar marks the current branch's row (ADR 0215),
+  and a subtitle is a second line the toolbar's items would share their height with.
 - **The window's title shown in the toolbar,** beside the repository's button. It would say the
   same name twice.
 
@@ -231,7 +231,7 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
   `area.select` among the global actions, `Area.Route`, and the conditions it reads (the payload
   and the view); `view.changes`, `view.history`, `stash.show`, `notInChangesView`,
   `notInHistoryView` and `hasStashAndNotInStashView` go. `src/texts.zig`: the help of the
-  stash's row, `show_branches_list`, `show_worktrees_list` and the item of the diff settings; the
+  stash's row, `show_worktrees_list` and the item of the diff settings; the
   comments that name the tabs' actions and `stash.show` name `area.select`.
   `src/app/view_models.zig`: one function that fills the sidebar for the three models, the badge
   from the count of the changed files.
@@ -263,7 +263,7 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
   selects a row of a table by its id, where a posted click doesn't); `menubar menubar.view.changes`
   becomes `menubar menubar.area.select.changes`; the session of the stash reaches it by its row
   too, and reads the badge of Changes; one session hides and shows the sidebar from the View menu
-  and opens the lists of branches and worktrees from it. The window's snapshots are looked at,
+  and opens the list of worktrees from it. The window's snapshots are looked at,
   and shown to the user, in a wide window and in one of 800 points, before the shell's part is
   merged.
 - `docs/ux/macos-conventions.md` first gains what this relies on, from the pages above: the
@@ -279,7 +279,8 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
   sidebar is a pane of navigation, and its refused "sidebar of the split view" is the list,
   which stays content without glass); ADR 0096's first sentence (the toolbar has no tabs, and
   the models carry the sidebar too); ADR 0154 (the window's three panes and the hidden sidebar
-  are kept as the dividers are). ADR 0209 is unchanged.
+  are kept as the dividers are). ADR 0209's popovers of the repositories and the worktrees are as
+  it decided; the list of branches is the sidebar's (ADR 0215).
 - TODO.md: "The toolbar in a narrow window", "The window's title is the app's name", and the item
   on `branchList.open` and `worktreeList.open` go; the count of what a control or a key reaches
   changes.

@@ -13,7 +13,9 @@ sees neither which one is open nor a way to the other.
   while a repository is open, whether the list holds one or several.
 - **While none is open it is null,** as after the open one was removed and until another
   opens. The button shows its caption alone then, and opens the list as ever.
-- **The toolbar has a button of the repository,** before the worktree's and the branch's. It
+- **The toolbar has a button of the repository,** before the worktree's; the toolbar has no
+  button of the branch
+  ([ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)). It
   shows the caption "Current Repository" and the name, and a click sends
   `repositoryList.toggle`. Its help says what it does, a text of the core as the help of the
   other buttons is
@@ -25,8 +27,8 @@ sees neither which one is open nor a way to the other.
   name, the path, which tells two of one name apart, and `current`. A shell that draws the list
   as a menu draws an item for each. Adding a repository is the File menu's, and what is done to
   the open one the Repository menu's.
-- **The button stands for the list while it is open,** as the worktree's and the branch's do
-  for theirs: a shell that anchors the list anchors it there.
+- **The button stands for the list while it is open,** as the worktree's does for its own: a
+  shell that anchors the list anchors it there.
 
 ## Considered options
 

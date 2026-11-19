@@ -13,7 +13,10 @@ values in it ([ADR 0058](0058-the-apps-wording-lives-in-the-core-and-the-core-fo
   ([ADR 0164](0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)),
   the `worktree` open while the repository has a linked one
   ([ADR 0117](0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)), the
-  current `branch` and the remote's button, `remote`, a `RemoteButton`. A main view that shows
+  current `branch` and the remote's button, `remote`, a `RemoteButton`. The toolbar shows no
+  branch: the sidebar marks the current one's row
+  ([ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+  A main view that shows
   no repository, the onboarding, the blank slate and a start that failed, has no toolbar to
   word. Under a dialog, a menu or a popover the toolbar is worded by the main view's entry of
   the event, which carries its model as it is now

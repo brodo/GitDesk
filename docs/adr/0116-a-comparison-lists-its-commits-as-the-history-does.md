@@ -20,7 +20,7 @@ in a row, nothing that said what the button does.
   its menu offers what the history offers for it: one the history hasn't loaded is written again
   by no reorder.
 - **The model words the comparison** (`Compare`): the `branches` to compare with, every one but
-  the current, as the branch list has them; the `placeholder` of the field, "Select Branch to
+  the current, as `BranchItem`s; the `placeholder` of the field, "Select Branch to
   Compare…", or "No Branches to Compare" without another branch; the tabs with their counts,
   "Ahead (1)" and "Behind (2)"; what the tab shown says while it lists no commit, "Your branch is
   up to date with the compared branch (main)"; and the button, worded by the strategy picked

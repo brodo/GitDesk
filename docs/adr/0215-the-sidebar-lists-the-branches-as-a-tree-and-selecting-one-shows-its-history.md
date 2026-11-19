@@ -1,11 +1,10 @@
 # The sidebar lists the branches as a tree, and selecting one shows its history
 
-This builds on [ADR 0213](../0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md):
+This builds on [ADR 0213](0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md):
 a sidebar of the areas Changes, History and Stashed Changes (`Sidebar`, `AreaItem`), each picked by
 the one action `area.select`, which the View menu's entries send too; the list of the area as the
 second pane, its detail as the third. It is built after ADR 0213, and changes of it the toolbar's
-branch button, View › Show Branches List, and its bullet that keeps the branches out of the
-sidebar.
+branch button and View › Show Branches List, which go, and the branches, which are in the sidebar.
 
 The list of branches is a foldout of the toolbar: `BranchListFoldout` in `src/machine.zig`, opened
 by `branchList.toggle` (the toolbar's branch button, `Toolbar.swift`) and `branchList.open`, with a
@@ -24,9 +23,9 @@ branch, checked if current, "Default" as its badge, "Not published" as its subti
 then *New Branch…* and the item that merges; a right click on a row asks for its menu, which
 shows *Check Out in New Worktree…* and *Copy Branch Name*. The machine has no filter of the
 branches; no branch carries counts ahead and behind: only the current branch's are read
-(`Status.ahead`, `behind`). [ADR 0209](../0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)
-decided to draw the list as a popover, with a row's menu beside its row and a drop of commits on
-a row; it is not built.
+(`Status.ahead`, `behind`). [ADR 0209](0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)
+draws the lists of the toolbar as popovers, with a row's menu beside its row and a drop of
+commits on a row.
 
 The core lists no branch of a remote. The status's `git for-each-ref` reads `refs/heads` and
 `refs/remotes` with `%(refname)`, `%(symref)`, `%(upstream:short)` and `%(upstream:track)`
@@ -362,7 +361,7 @@ deeper than two levels.
 
 ## Consequences
 
-- To undo: hard, in two parts, each put to the user by itself. The local tree: the machine gains
+- To undo: hard, in two parts. The local tree: the machine gains
   `branch.show`, `branch.checkoutSelected`, `Op.ShowBranch`, the state `history.showsOther` and
   `repo.selectedIsCurrent`, the conditions and the case of `Drag.Route`, and loses
   `BranchListFoldout` and its actions; the C header changes, and the machine's digest changes, so
@@ -429,8 +428,8 @@ deeper than two levels.
   departure; `docs/ux/ui-catalog.md` sections 4.2, 6 and 9; `docs/architecture.md` the trees'
   model, the remotes' branches of the status, and the history of a branch. Accepted ADRs brought
   in line: ADR 0209 (the branch list leaves it), ADR 0192 (the marks are a row's of the sidebar),
-  ADR 0096 and ADR 0164 (the toolbar names no branch), and ADR 0213's bullets on branches and on
-  the View menu.
+  ADR 0096, ADR 0104 and ADR 0164 (the toolbar names no branch), ADR 0116 (the comparison's
+  branches are `BranchItem`s), and ADR 0213's bullets on branches, the toolbar and the View menu.
 - TODO.md: "A row's menu of a list drawn as a menu" keeps the worktrees; "The history" loses the
   sentence on dropping on a branch; the item on `branchList.open` goes; the counts of what a
   control or a key reaches change.
@@ -442,7 +441,7 @@ deeper than two levels.
   listing them; last the section Remote Branches in the shell, its menu, its checkout, and its
   sessions of the smoke test.
 
-Unproven, and tried first, in [`test/exec_test.zig`](../../../test/exec_test.zig): "a branch `a`
+Unproven, and tried first, in [`test/exec_test.zig`](../../test/exec_test.zig): "a branch `a`
 and a branch `a/b` can't both be made, either way", with the ref store git makes by default and
 with `--ref-format=reftable` where the git of the test has it; "no branch name git takes has an
 empty part between slashes"; "a page of the history named by a branch's full ref reads the
