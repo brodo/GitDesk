@@ -29,14 +29,14 @@ test "the user can go on while pushing" {
 
     j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" }); // needs no request
     try expectEqual(.none, (try j.shown()).top().view_model.ChangesView.files.?[1].inclusion);
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     try j.expectView(.HistoryView);
 
     try j.finishWith(.@"Op.Push", j.status(.{}));
     try j.expectStack(&.{.HistoryView}); // the push ends without navigating
     try j.expectRunning(&.{});
     try expectEqual(.upToDate, j.state().repo.remoteStatus);
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     try expect(try j.can(.@"changes.stashAll"));
 }
 
@@ -45,7 +45,7 @@ test "a push that is rejected late opens over the current view, and offers to fe
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1 }) });
     j.send(.@"remote.push", {});
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     const push = try j.step(.@"Op.Push", .@"Git.Push");
     try expectEqualStrings("main", push.branch);
     try expectEqual(.plain, push.kind);
@@ -501,7 +501,7 @@ test "while a call of the remote runs, the button says which, in every main view
     try expectEqual(.push, button.action); // what a click does once the push is over
     try expect(!try j.can(.@"remote.primary"));
 
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     try expectEqualStrings("Pushing to origin", (try j.shown()).top().view_model.HistoryView.remote.title);
     try j.finishWith(.@"Op.Push", j.status(.{}));
     button = (try j.shown()).top().view_model.HistoryView.remote;
@@ -509,7 +509,7 @@ test "while a call of the remote runs, the button says which, in every main view
     try expectEqualStrings("Fetch origin", button.title);
 
     j.notify(.{ .status = j.status(.{ .stash = true }) });
-    j.send(.@"stash.show", {});
+    j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"remote.fetch", {});
     try expectEqualStrings("Fetching origin", (try j.shown()).top().view_model.StashView.remote.title);
 }

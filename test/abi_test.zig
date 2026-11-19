@@ -48,8 +48,11 @@ const Seen = struct {
     form_edits: u64 = 0,
     /// Of the changes view: an option of the filter is on.
     filter_option_on: bool = false,
+    /// Of the changes view: the rows of the sidebar.
+    areas: []const AreaItem = &.{},
 
     const File = struct { path: []const u8, kind: u32, selected: bool };
+    const AreaItem = struct { area: u32, selected: bool, badge: ?[]const u8 };
     const Row = struct { kind: u32, text: []const u8, old: ?u32, new: ?u32 };
 
     fn row(a: Allocator, from: h.gd_DiffRow) !Row {
@@ -136,6 +139,16 @@ const Shell = struct {
         // it from.
         const model: *const h.gd_ChangesModel = h.gd_shown_ChangesView(event) orelse return seen;
         seen.filter_option_on = model.filterOptionOn != 0;
+        const areas = try a.alloc(Seen.AreaItem, model.sidebar.areas_len);
+        for (areas, 0..) |*item, i| {
+            const row = model.sidebar.areas[i];
+            item.* = .{
+                .area = row.area,
+                .selected = row.selected != 0,
+                .badge = if (row.has_badge != 0) try a.dupe(u8, std.mem.span(row.badge)) else null,
+            };
+        }
+        seen.areas = areas;
         if (model.has_branch != 0) seen.branch = try a.dupe(u8, std.mem.span(model.branch));
         if (model.has_files != 0) {
             const files = try a.alloc(Seen.File, model.files_len);
@@ -265,6 +278,21 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqual(@as(u32, h.GD_ChangeKind_new), seen.files[1].kind);
     try expectEqual(null, seen.diff);
     try expectEqual(@as(u32, h.GD_DiffArea_nothingSelected), seen.diff_area);
+
+    // The sidebar lists the areas, the changes selected with the count of the changed files, and
+    // `area.select` goes to one with the area its payload names.
+    try expectEqual(2, seen.areas.len);
+    try expectEqual(@as(u32, h.GD_Area_changes), seen.areas[0].area);
+    try expect(seen.areas[0].selected and !seen.areas[1].selected);
+    try expectEqualStrings("2", seen.areas[0].badge.?);
+    try expectEqual(null, seen.areas[1].badge);
+    try expectEqualStrings("History", std.mem.span(h.gd_Area_text(h.GD_Area_history)));
+    const history: h.gd_AreaChoice = .{ .area = h.GD_Area_history };
+    seen = try shell.after(h.gd_send_area_select(gd, seen.revision, &history));
+    try expectEqual(@as(u32, h.GD_VIEW_HistoryView), seen.view);
+    const changes: h.gd_AreaChoice = .{ .area = h.GD_Area_changes };
+    seen = try shell.after(h.gd_send_area_select(gd, seen.revision, &changes));
+    try expectEqual(@as(u32, h.GD_VIEW_ChangesView), seen.view);
 
     // Selecting a file loads its diff.
     const file: h.gd_Path = .{ .path = "a.txt" };

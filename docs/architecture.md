@@ -646,6 +646,19 @@ The library's rule, applied to GitDesk:
     off and closes `CommitOptionsMenu`, whose model has an item for each, in the order of
     `CommitOption`, with its words and whether it is on; `ChangesModel.commitOptions` names those
     on in that order, and counts them while one is: "1 option"
+- The area of the repository shown: the changes, the history or the stash
+  - Owner: core, as the main view at the bottom of the stack: `ChangesView`, `HistoryView` or
+    `StashView`
+  - Why: The sidebar lists the areas, and the model of each of the three main views carries its
+    rows as it carries the toolbar
+    ([ADR 0213](adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)):
+    `sidebar.areas`, Changes and History while a repository is open and Stashed Changes while
+    the current branch has a stash (`repo.hasStash`), none while no repository is open, each an
+    `Area` worded by `Area.text`, the one shown `selected`, and Changes with the count of the
+    changed files as its `badge`. `area.select` goes to the area its payload `AreaChoice` names,
+    global and offered while a repository is open, whichever area it names: `Area.Route` stays
+    on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
+    without one shows the changes
 - Expanded or collapsed sections
   - Owner: shell
   - Why: Nothing reads them; they move to the core as soon as a rule does
@@ -790,9 +803,9 @@ The library tries the ways of each route from each place it is reached from, and
 takes has no point; each way of GitDesk's routes is taken from some place
 ([ADR 0205](adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
 The machine has no point for an action whose condition can't hold in a view: one on a file or
-a commit, whose condition reads a `path` or a `sha` the view doesn't hold, and one that opens
-the view it is in, whose condition reads the view and, as `stash.show`'s does, a flag of the
-state, and holds there for no value of the flag
+a commit, whose condition reads a `path` or a `sha` the view doesn't hold, and one whose
+condition reads the view and a flag of the state, and holds there for no value of the flag, as
+`diffSelectable` would in a view but the changes view
 ([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)); nor a source on twice,
 as each of GitDesk's three sources has one run, for which the app core answers one request or
 none; nor a report late for a step of an effect that ends every call that asks for it

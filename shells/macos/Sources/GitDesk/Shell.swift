@@ -286,14 +286,16 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
 
     // ---- the menu bar ----
 
-    /// An item of the menu bar is enabled while the event offers its action. One whose key the
+    /// An item of the menu bar is enabled while the event offers its action, and one of an area while
+    /// the model's sidebar lists that area too (`MainMenu.enabled`). One whose key the
     /// system's text editing uses is not while a text is being edited: a disabled item lets its key
     /// through, so ⌘⌫ deletes to the start of the line there, as the Finder's does while a name is
     /// edited.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let entry = MainMenu.entry(of: item) else { return true }
         if Shell.editsText(item), NSApp.keyWindow?.firstResponder is NSTextView { return false }
-        return shown?.can(entry.action) == true
+        guard let shown else { return false }
+        return MainMenu.enabled(entry, in: shown)
     }
 
     /// Whether the key of `item` is one the system's text editing uses: Delete with Command alone.
@@ -302,8 +304,8 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
     }
 
     @objc func menuBarItem(_ item: NSMenuItem) {
-        guard let entry = MainMenu.entry(of: item), shown?.can(entry.action) == true else { return }
-        core.send(entry.send)
+        guard let entry = MainMenu.entry(of: item), let shown, MainMenu.enabled(entry, in: shown) else { return }
+        entry.send(core)
     }
 }
 

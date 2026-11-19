@@ -268,7 +268,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expect(committed.can(.@"commit.undo"));
 
         // The commit is in the history.
-        const history = try c.send(.@"view.history", {});
+        const history = try c.send(.@"area.select", .{ .area = .history });
         try expectEqual(.HistoryView, history.view);
         const commits = history.view_model.HistoryView.commits.?;
         try expectEqual(.{ 2, 2 }, .{ commits.total, commits.loaded });
@@ -288,7 +288,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqualStrings("M\ta.txt\n", try s.git("work", &.{ "show", "--format=", "--name-status", "HEAD" }));
 
         // Undoing it brings the change and the message back.
-        _ = try c.send(.@"view.changes", {});
+        _ = try c.send(.@"area.select", .{ .area = .changes });
         const asked = try c.send(.@"commit.undo", {});
         const undone = if (asked.view == .ChangesView) asked else try c.send(.@"dialog.submit", {});
         try expectEqual(.ChangesView, undone.view);
@@ -349,7 +349,7 @@ test "a failed operation shows what git said, and a concurrent one leaves a noti
     try expectEqual(null, gone.view_model.ChangesView.notice);
 
     // No dialog shows the failure of a concurrent operation: it is a notice of the view.
-    _ = try c.send(.@"view.history", {});
+    _ = try c.send(.@"area.select", .{ .area = .history });
     const no_commit: []const []const u8 = &.{"0000000000000000000000000000000000000000"};
     const unknown = try c.send(.@"commit.select", .{ .shas = no_commit });
     try expectEqual(.HistoryView, unknown.view);
@@ -573,7 +573,7 @@ test "a restored stash that conflicts opens its conflicts, which are given up, a
     _ = try c.start();
     const added = try c.addRepository(repo);
     try expect(added.status.stash);
-    _ = try c.send(.@"stash.show", {});
+    _ = try c.send(.@"area.select", .{ .area = .stash });
     const restored = try c.send(.@"stash.restore", {});
     try expectEqual(.ConflictsDialog, restored.view);
     try expectEqualStrings("Git.MergeConflict", restored.failed.?);
@@ -1027,7 +1027,7 @@ test "the changes are stashed and the stash dropped; a commit is tagged and its 
     try expect(!try s.exists("work/new.txt"));
 
     // The stash view lists its files, the untracked one as new.
-    const shown = try c.send(.@"stash.show", {});
+    const shown = try c.send(.@"area.select", .{ .area = .stash });
     try expectEqual(.StashView, shown.view);
     const files = shown.view_model.StashView.files.?;
     try expectEqual(2, files.len);
@@ -1045,7 +1045,7 @@ test "the changes are stashed and the stash dropped; a commit is tagged and its 
     try expectEqualStrings("", try s.git("work", &.{ "stash", "list" }));
 
     // Tagged from the commit's menu in the history, and the tag deleted there.
-    const sha = (try c.send(.@"view.history", {})).status.commits[0].sha;
+    const sha = (try c.send(.@"area.select", .{ .area = .history })).status.commits[0].sha;
     _ = try c.send(.@"commit.contextMenu", .{ .sha = sha });
     try expectEqual(.CreateTagDialog, (try c.send(.@"commit.createTag", {})).view);
     _ = try c.edit(.{ .CreateTagDialog = .{ .name = "v1.0" } });

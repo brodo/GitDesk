@@ -121,7 +121,9 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
 
   `Area.text` words each row ("Changes", "History", "Stashed Changes") and `Area.help` its help
   (`texts.changes_help`, `history_help`, and one for the stash), so the header has
-  `gd_Area_text` and `gd_Area_help` as it has `gd_Layout_text`. The shell picks a symbol by the
+  `gd_Area_text` as it has `gd_Layout_text`, and the help as the texts `GD_TEXT_changes_help`,
+  `GD_TEXT_history_help` and `GD_TEXT_stash_help`: the header exports an enum's `text` and no
+  other function of it (TODO.md, "Library friction"). The shell picks a symbol by the
   area, as it picks the remote's by `RemoteAction`. Nothing of it is in `uim/`: the areas are
   GitDesk's, and a model per main view is what the library has.
 - **One action goes to an area: `area.select`,** global, offered while a repository is open

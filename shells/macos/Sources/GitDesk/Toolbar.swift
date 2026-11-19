@@ -289,7 +289,7 @@ final class RemoteControl {
 }
 
 /// The tabs of the main views: the changes and the history. A tab is enabled while the event
-/// offers its action, and pressed while its view is shown.
+/// offers `area.select`, and pressed while its view is shown.
 final class ViewTabs {
     let view: NSStackView
     private let changes: ActionButton
@@ -299,21 +299,22 @@ final class ViewTabs {
     init(core: Core) {
         changes = ActionButton(GD_TEXT_changes, identifier: "tab.changes") {}
         history = ActionButton(GD_TEXT_history, identifier: "tab.history") {}
-        changes.stands = GD_ACTION_view_changes
-        history.stands = GD_ACTION_view_history
+        changes.stands = GD_ACTION_area_select
+        history.stands = GD_ACTION_area_select
         changes.help = GD_TEXT_changes_help
         history.help = GD_TEXT_history_help
         view = row([changes, history], spacing: 2)
         view.edgeInsets = NSEdgeInsets(top: 0, left: Toolbar.inset, bottom: 0, right: Toolbar.inset)
-        let tabs: [(ActionButton, gd_view_id, Send)] = [
-            (changes, GD_VIEW_ChangesView, gd_send_view_changes), (history, GD_VIEW_HistoryView, gd_send_view_history),
+        let tabs: [(ActionButton, gd_view_id, gd_Area)] = [
+            (changes, GD_VIEW_ChangesView, GD_Area_changes), (history, GD_VIEW_HistoryView, GD_Area_history),
         ]
-        for (tab, shows, send) in tabs {
+        for (tab, shows, area) in tabs {
             tab.setButtonType(.pushOnPushOff)
             tab.bezelStyle = .toolbar
-            // A click on the tab of the view shown sends nothing, and leaves it pressed.
+            // A click on the tab of the view on top sends nothing, and leaves it pressed.
             tab.run = { [unowned self, unowned tab] in
-                if let stands = tab.stands, shown?.can(stands) == true { core.send(send) }
+                let onTop = shown?.kind == GD_KIND_MAIN && shown?.mainView == shows
+                if !onTop, let stands = tab.stands, shown?.can(stands) == true { core.select(area: area) }
                 ViewTabs.press(tab, shown?.mainView == shows, enabled: shown?.kind == GD_KIND_MAIN)
             }
         }

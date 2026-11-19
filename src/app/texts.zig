@@ -777,6 +777,12 @@ pub fn remoteBadge(a: Allocator, ahead: u32, behind: u32) ?[]const u8 {
     return must(a.print("{d}\u{2191} {d}\u{2193}", .{ ahead, behind }));
 }
 
+/// The count beside the title of a row of the sidebar: "12"; null for 0.
+pub fn areaBadge(a: Allocator, count: usize) ?[]const u8 {
+    if (count == 0) return null;
+    return must(a.print("{d}", .{count}));
+}
+
 /// The items of the menu under the remote's button, which name `remote` where it is known.
 pub fn remoteMenu(a: Allocator, remote: ?[]const u8) struct { t.MenuItem, t.MenuItem } {
     const name = remote orelse "the remote";

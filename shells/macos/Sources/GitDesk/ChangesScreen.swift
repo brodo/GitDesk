@@ -50,7 +50,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let amendRow: NSStackView
     private let lastCommit = NSTextField(labelWithString: "")
     private let undo: ActionButton
-    /// The button to the stash, shown while the core offers it: there is a stash.
+    /// The button to the stash, shown while the sidebar of the model lists it: there is a stash.
     private let stash: ActionButton
     private let lastRow: NSStackView
     /// The top of the files: under the banner while it shows, under the header otherwise.
@@ -86,8 +86,8 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         }
         conflicts.stands = GD_ACTION_conflicts_view
         lastRow = row([lastCommit, undo], spacing: 8)
-        stash = ActionButton(GD_TEXT_stashed_changes, identifier: "changes.stash") { core.send(gd_send_stash_show) }
-        stash.stands = GD_ACTION_stash_show
+        stash = ActionButton(GD_TEXT_stashed_changes, identifier: "changes.stash") { core.select(area: GD_Area_stash) }
+        stash.stands = GD_ACTION_area_select
         cancelAmend = ActionButton(GD_TEXT_cancel_amend, identifier: "amend.stop") { core.send(gd_send_amend_stop) }
         cancelAmend.stands = GD_ACTION_amend_stop
         amendRow = row([amending, cancelAmend], spacing: 8)
@@ -258,7 +258,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
         conflicts.enable(shown)
         conflicts.isHidden = !shown.can(GD_ACTION_conflicts_view)
         stash.enable(shown)
-        stash.isHidden = !shown.can(GD_ACTION_stash_show)
+        stash.isHidden = !list(model.sidebar.areas, model.sidebar.areas_len).contains { $0.area == GD_Area_stash }
 
         applying = true
         files.table.reloadData()

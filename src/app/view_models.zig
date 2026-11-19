@@ -109,6 +109,25 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
     };
 }
 
+/// The rows of the sidebar, which a main view's model carries, `shown` the area of that view:
+/// Changes, with the count of the changed files, and History while a repository is open, and
+/// Stashed Changes while the current branch has a stash
+/// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
+    if (app.workTree() == null) return .{ .areas = &.{} };
+    const s = app.st();
+    var areas: std.ArrayList(t.AreaItem) = .empty;
+    for (std.enums.values(t.Area)) |area| {
+        if (area == .stash and !s.stash) continue;
+        must(areas.append(a, .{
+            .area = area,
+            .selected = area == shown,
+            .badge = if (area == .changes) texts.areaBadge(a, s.changes.len) else null,
+        }));
+    }
+    return .{ .areas = areas.items };
+}
+
 /// The remote the branch's fetch, pull and push use, by its name, if the status names it.
 fn remoteName(app: *const App) ?[]const u8 {
     const s = app.st();
@@ -290,6 +309,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
     const included = app.includedCount();
     const hides_all = s.changes.len != 0 and shown.len == 0;
     return .{
+        .sidebar = sidebar(a, app, .changes),
         .repository = repositoryButton(app),
         .branch = s.branch,
         .worktree = worktreeButton(app),
@@ -336,6 +356,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
     // While a comparison is shown, the list holds the commits of its tab, all of them.
     const total = if (h.comparing) shown.len else h.total;
     return .{
+        .sidebar = sidebar(a, app, .history),
         .repository = repositoryButton(app),
         .branch = app.st().branch,
         .worktree = worktreeButton(app),
@@ -441,6 +462,7 @@ fn details(a: Allocator, app: *const App, sha: []const u8) ?t.CommitDetails {
 fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashModel {
     const s = app.st();
     return .{
+        .sidebar = sidebar(a, app, .stash),
         .repository = repositoryButton(app),
         .branch = s.branch,
         .worktree = worktreeButton(app),

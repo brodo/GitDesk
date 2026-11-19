@@ -404,7 +404,7 @@ test "a pull reads no diff when none is shown, or its file is no change any more
     try expectEqual(.nothingSelected, (try j.shown()).top().view_model.ChangesView.diff);
 
     // The diff of a commit names it by its sha: it is not read again.
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2"} });
     try showDiff(j, diffOf(null, false));
     pull(j);
@@ -448,7 +448,7 @@ test "the diff area says the changes load while the call made for the selected f
     // The history doesn't say the diff of a file of the changes loads.
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try expectEqual(.loading, (try j.shown()).top().view_model.ChangesView.diff);
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     try expectEqual(.noCommitSelected, std.meta.activeTag((try j.shown()).top().view_model.HistoryView.diff));
 }
 
@@ -492,7 +492,7 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .stash = true }) });
-    j.send(.@"stash.show", {});
+    j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stashFile.select", .{ .path = "app.js" });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = two_hunks });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
@@ -502,7 +502,7 @@ test "a stash that is gone takes the file of it shown with it; one that is there
     try expect(!try j.can(.@"diff.expand"));
 
     // Stashing again makes another stash the newest: its file is read again.
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"changes.stashAll", {});
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = .{ .stashed = true } });
     try j.answer(.@"Op.StashAll", .{ .@"Git.Status" = j.status(.{ .stash = true }) });
@@ -1248,7 +1248,7 @@ test "amending starts with the message of the last commit" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 1, .commits = &.{head}, .totalCommits = 1 }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     try expect(try j.can(.@"commit.amend")); // the menu's commit is HEAD
     j.send(.@"commit.amend", {});
@@ -1278,7 +1278,7 @@ test "amending starts with the message of the last commit" {
 test "amending a pushed commit warns first, and can be left" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.amend", {});
     try j.expectStack(&.{ .HistoryView, .AmendRequiresForcePushDialog });
@@ -1625,7 +1625,7 @@ test "an amend takes picked lines too, and a failed apply sets the index back" {
     j.send(.@"diff.hunk.toggleInclude", .{ .path = "app.js", .hunk = 0 });
     j.send(.@"commitOptions.open", {});
     j.send(.@"commitOptions.toggle", .{ .option = .signedOffBy });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     j.send(.@"commit.amend", {});
     try j.expectStack(&.{.ChangesView});
@@ -1745,11 +1745,11 @@ test "the menu of the gutter of a change names no commit, after the menu of a ta
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     };
     j.notify(.{ .status = j.status(.{ .commits = tagged }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     try expect(try j.can(.@"commit.copyTag"));
     j.send(.dismiss, {});
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = picked_diff });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .commits = tagged }) });

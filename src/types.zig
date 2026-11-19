@@ -8,6 +8,7 @@
 //! checks.
 
 const std = @import("std");
+const texts = @import("texts.zig");
 
 pub const Path = struct {
     path: []const u8,
@@ -1307,8 +1308,57 @@ pub const FilterParams = struct {
     filterOption: ?FilterOption = null,
 };
 
+/// An area of the repository open, a row of the sidebar. Its title is `text`
+/// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+pub const Area = enum {
+    changes,
+    history,
+    stash,
+
+    /// The title of its row and of its item of the View menu.
+    pub fn text(area: Area) []const u8 {
+        return switch (area) {
+            .changes => texts.changes,
+            .history => texts.history,
+            .stash => texts.stashed_changes,
+        };
+    }
+
+    /// The help of its row.
+    pub fn help(area: Area) []const u8 {
+        return switch (area) {
+            .changes => texts.changes_help,
+            .history => texts.history_help,
+            .stash => texts.stash_help,
+        };
+    }
+};
+
+/// The area `area.select` goes to.
+pub const AreaChoice = struct {
+    area: Area,
+};
+
+/// A row of the sidebar.
+pub const AreaItem = struct {
+    area: Area,
+    /// The main view shown is this area's.
+    selected: bool,
+    /// The count beside the title, in words: "12" changed files; null for none.
+    badge: ?[]const u8 = null,
+};
+
+/// The rows of the sidebar, in order; an area that is not listed has no row. A main view's model
+/// carries it as it carries the toolbar: Changes and History while a repository is open, Stashed
+/// Changes while the current branch has a stash, and none while no repository is open.
+pub const Sidebar = struct {
+    areas: []const AreaItem,
+};
+
 pub const ChangesModel = struct {
     notice: ?Notice = null,
+    /// The rows of the sidebar.
+    sidebar: Sidebar,
     /// The repository that is open, by the name the list of repositories gives it: its alias, or
     /// the last part of its path. The toolbar's repository button shows it
     /// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
@@ -1404,6 +1454,8 @@ pub const Compare = struct {
 
 pub const HistoryModel = struct {
     notice: ?Notice = null,
+    /// The rows of the sidebar, as `ChangesModel.sidebar`.
+    sidebar: Sidebar,
     /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
     repository: ?[]const u8 = null,
     /// The current branch, whose history is listed.
@@ -1579,6 +1631,8 @@ pub const StashedDrop = struct {
 
 pub const StashModel = struct {
     notice: ?Notice = null,
+    /// The rows of the sidebar, as `ChangesModel.sidebar`.
+    sidebar: Sidebar,
     /// The repository that is open, for the toolbar, as `ChangesModel.repository`.
     repository: ?[]const u8 = null,
     branch: ?[]const u8 = null,

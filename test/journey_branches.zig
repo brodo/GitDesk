@@ -70,7 +70,7 @@ test "a branch created from a commit starts at it" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.createBranch", .{ .startPoint = "a1" });
     try j.expectStack(&.{ .HistoryView, .CreateBranchDialog });
@@ -84,7 +84,7 @@ test "a branch created from a commit starts at it" {
 test "a branch created from the cherry-pick dialog starts at the current branch, not at the picked commit" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.cherryPick", {});
     j.send(.@"branch.new.open", {});
@@ -244,9 +244,9 @@ test "updating from the default branch merges it" {
     j.notify(.{ .status = j.status(.{ .branch = "feature-x", .defaultBranch = "trunk" }) });
     // The item of the Branch menu names the default branch, which the main view's model words.
     try expectEqualStrings("Update from trunk", (try j.shown()).top().view_model.ChangesView.updateFromDefault);
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     try expectEqualStrings("Update from trunk", (try j.shown()).top().view_model.HistoryView.updateFromDefault);
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     j.notify(.{ .status = j.status(.{ .branch = "feature-x" }) });
     j.send(.@"branch.updateFromDefault", {});
     const request = (try j.request(.@"Op.Merge")).request.@"Op.Merge";
@@ -919,7 +919,7 @@ test "a switch that fails and whose restore conflicts shows the conflicts, and k
 test "a cherry-pick that conflicts shows the conflicts over the history" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.cherryPick", {});
     try j.expectStack(&.{ .HistoryView, .CherryPickDialog });
@@ -946,7 +946,7 @@ test "a cherry-pick that conflicts shows the conflicts over the history" {
 test "a revert that stops at a conflict shows its conflicts, and is continued or aborted" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     j.send(.@"commit.revert", {});
     try expectEqualStrings("b2", (try j.request(.@"Op.RevertCommit")).request.@"Op.RevertCommit".sha);
@@ -973,7 +973,7 @@ test "a revert that stops at a conflict shows its conflicts, and is continued or
     try expectEqual(null, j.state().repo.operation);
 
     // Stopped again, and aborted from the banner of the changes view.
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     j.notify(.{ .status = j.status(.{ .operation = .revert, .conflicts = journey.app_js_conflicted }) });
     const stopped = (try j.shown()).top().view_model.ChangesView.banner.?;
     try expectEqual(.revert, stopped.operation);
@@ -992,7 +992,7 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .stash = true }) });
-    j.send(.@"stash.show", {});
+    j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stash.restore", {});
     // git keeps nothing of the pop: the status names the conflicts it left, and the stash is kept.
     const left = j.status(.{ .stash = true, .operation = .conflictsLeft, .conflicts = journey.app_js_conflicted });
@@ -1023,7 +1023,7 @@ test "a restored stash that conflicts leaves conflicts, which end with the last 
     try j.expectStack(&.{.StashView});
     try expect(!try j.can(.@"conflicts.view"));
     try expect(j.state().repo.hasStash);
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     try expectEqual(null, (try j.shown()).top().view_model.ChangesView.banner);
 }
 
@@ -1050,14 +1050,15 @@ test "the conflicts a restored stash left are given up, and the stash stays" {
 test "changes go to the stash and come back" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    try expect(!try j.can(.@"stash.show"));
+    try expect(!listsArea((try j.modelOf(.ChangesView)).sidebar, .stash));
     j.send(.@"changes.stashAll", {});
     _ = try j.request(.@"Op.StashAll");
     try j.answer(.@"Op.StashAll", .{ .@"Git.StashPush" = made_stash });
     try j.finishWith(.@"Op.StashAll", j.status(.{ .changes = no_changes, .stash = true }));
     try j.expectStack(&.{.ChangesView});
+    try expect(listsArea((try j.modelOf(.ChangesView)).sidebar, .stash));
 
-    j.send(.@"stash.show", {});
+    j.send(.@"area.select", .{ .area = .stash });
     const model = (try j.shown()).top().view_model.StashView;
     try expectEqualStrings("main", model.branch.?);
     try expect(model.hasStash.?);
@@ -1074,6 +1075,90 @@ test "changes go to the stash and come back" {
     try j.finishWith(.@"Op.RestoreStash", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     try expect(!j.state().repo.hasStash);
+    try expect(!listsArea((try j.modelOf(.ChangesView)).sidebar, .stash));
+}
+
+/// Whether `sidebar` has a row of `area`.
+fn listsArea(sidebar: t.Sidebar, area: t.Area) bool {
+    for (sidebar.areas) |item| if (item.area == area) return true;
+    return false;
+}
+
+/// The areas `sidebar` lists, in order, and the one selected.
+fn expectAreas(sidebar: t.Sidebar, areas: []const t.Area, selected: t.Area) !void {
+    try expectEqual(areas.len, sidebar.areas.len);
+    for (sidebar.areas, areas) |item, area| {
+        try expectEqual(area, item.area);
+        try expectEqual(area == selected, item.selected);
+    }
+}
+
+test "the sidebar lists the areas of the repository open, the one shown selected" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expectAreas((try j.modelOf(.ChangesView)).sidebar, &.{ .changes, .history }, .changes);
+    j.send(.@"area.select", .{ .area = .history });
+    try expectAreas((try j.modelOf(.HistoryView)).sidebar, &.{ .changes, .history }, .history);
+
+    // Stashed Changes is listed while the current branch has a stash.
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    try expectAreas((try j.modelOf(.HistoryView)).sidebar, &.{ .changes, .history, .stash }, .history);
+    j.send(.@"area.select", .{ .area = .stash });
+    try expectAreas((try j.modelOf(.StashView)).sidebar, &.{ .changes, .history, .stash }, .stash);
+    j.send(.@"area.select", .{ .area = .changes });
+    try expectAreas((try j.modelOf(.ChangesView)).sidebar, &.{ .changes, .history, .stash }, .changes);
+
+    // Each row is worded by the core.
+    try expectEqualStrings("Stashed Changes", t.Area.stash.text());
+    try expectEqualStrings("Show the history of the current branch", t.Area.history.help());
+}
+
+test "the sidebar's row of the changes counts the changed files, in every area" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try expectEqualStrings("2", (try j.modelOf(.ChangesView)).sidebar.areas[0].badge.?);
+    try expectEqual(null, (try j.modelOf(.ChangesView)).sidebar.areas[1].badge);
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"area.select", .{ .area = .history });
+    try expectEqualStrings("2", (try j.modelOf(.HistoryView)).sidebar.areas[0].badge.?);
+    j.send(.@"area.select", .{ .area = .stash });
+    try expectEqualStrings("2", (try j.modelOf(.StashView)).sidebar.areas[0].badge.?);
+    try expectEqual(null, (try j.modelOf(.StashView)).sidebar.areas[2].badge);
+    // Without a changed file, the row has no count.
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .stash = true }) });
+    try expectEqual(null, (try j.modelOf(.StashView)).sidebar.areas[0].badge);
+}
+
+test "area.select goes to each area, stays on the one shown, and shows the changes for a stash that is gone" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    // Offered on the area shown too, where it stays: the selection is kept.
+    try expect(try j.can(.@"area.select"));
+    j.send(.@"changes.file.select", .{ .path = "app.js" });
+    j.send(.@"area.select", .{ .area = .changes });
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings("app.js", j.state().selection.file.?);
+
+    j.send(.@"area.select", .{ .area = .history });
+    try j.expectStack(&.{.HistoryView});
+    j.send(.@"area.select", .{ .area = .history });
+    try j.expectStack(&.{.HistoryView});
+
+    // The stash's area without a stash, as a row drawn before it was gone sends it.
+    try expect(!j.state().repo.hasStash);
+    j.send(.@"area.select", .{ .area = .stash });
+    try j.expectStack(&.{.ChangesView});
+
+    j.notify(.{ .status = j.status(.{ .stash = true }) });
+    j.send(.@"area.select", .{ .area = .stash });
+    try j.expectStack(&.{.StashView});
+    j.send(.@"area.select", .{ .area = .stash });
+    try j.expectStack(&.{.StashView});
+
+    // Over a foldout the area is shown, and the foldout closes.
+    j.send(.@"branchList.toggle", {});
+    j.send(.@"area.select", .{ .area = .history });
+    try j.expectStack(&.{.HistoryView});
 }
 
 test "the stash view lists the files of the stash and shows the diff of the one picked" {
@@ -1084,7 +1169,7 @@ test "the stash view lists the files of the stash and shows the diff of the one 
         .{ .path = "new.txt", .kind = .new },
     };
     j.notify(.{ .status = j.status(.{ .changes = no_changes, .stash = true, .stashFiles = stashed }) });
-    j.send(.@"stash.show", {});
+    j.send(.@"area.select", .{ .area = .stash });
     var model = (try j.shown()).top().view_model.StashView;
     try expectEqual(2, model.files.?.len);
     try expectEqual(.new, model.files.?[1].kind);
@@ -1109,7 +1194,7 @@ test "the stash view lists the files of the stash and shows the diff of the one 
     try expectEqual(2, model.diff.lines.lines.total);
     try expectEqual(2, j.rt.slice(j.arena.allocator(), .diffLines, 0, 10, null).?.len);
     // A diff of the stash is not the changes view's.
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     try expectEqual(.noChanges, std.meta.activeTag((try j.shown()).top().view_model.ChangesView.diff));
 }
 
@@ -1117,7 +1202,7 @@ test "the stash view closes when the stash is gone" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .stash = true }) });
-    j.send(.@"stash.show", {});
+    j.send(.@"area.select", .{ .area = .stash });
     j.send(.@"stash.discard", {});
     try j.expectStack(&.{ .StashView, .ConfirmDiscardStashDialog });
     j.send(.@"dialog.cancel", {});
@@ -1157,8 +1242,8 @@ test "the items of the Branch menu open their dialogs from every main view, in t
     j.refresh();
     for (0..3) |round| {
         // The changes view, the history, the stash.
-        if (round == 1) j.send(.@"view.history", {});
-        if (round == 2) j.send(.@"stash.show", {});
+        if (round == 1) j.send(.@"area.select", .{ .area = .history });
+        if (round == 2) j.send(.@"area.select", .{ .area = .stash });
         const under = (try j.top()).view;
         inline for (items) |item| {
             try expect(try j.can(item[0]));

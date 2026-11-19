@@ -117,7 +117,7 @@ test "the minute comes from its source while a working tree is open, and words t
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = &.{written}, .totalCommits = 1, .lastFetched = at }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     // The minute asks for the time as its run is turned on, and every minute after.
     const minute = j.runOf(.@"Clock.Minute").?;
     try expectEqual(60_000, minute.request.@"Clock.Minute".milliseconds);

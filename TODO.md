@@ -262,8 +262,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   divider of the panes, and none says which gives way first. A tracking separator on the
   divider was tried and draws a line in the toolbar, away from the divider, since the pane of
   the files is no sidebar of the window's full height. How the toolbar is laid out is to be
-  chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided, not built:
-  [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+  chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided:
+  [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md). Left to
+  build, its shell's step: the conventions first, then the window of three panes, the sidebar
+  drawn from the models' `sidebar`, the toolbar over the panes without the tabs, the View menu,
+  the stash's button over the commit form gone, the window's title, the smoke test's sessions and
+  the docs of the macOS shell.
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
   [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), from
@@ -504,5 +508,10 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- None.
+- **The header exports an enum's `text` and no other of its words.** `Area.help` words the help
+  of a row of the sidebar
+  ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)),
+  and the header has `gd_Area_text` but no `gd_Area_help`: a shell reads the help of a row from
+  the machine's texts (`GD_TEXT_changes_help`, `GD_TEXT_history_help`, `GD_TEXT_stash_help`),
+  picked by the area, as it picks the symbol.
 

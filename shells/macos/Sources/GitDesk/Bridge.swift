@@ -371,6 +371,13 @@ final class Core {
         gd_send_repository_remove_submit(core, revision, &payload)
     }
 
+    /// `area.select`: the area of the repository open to show.
+    func select(area: gd_Area) {
+        guard let revision else { return }
+        var payload = gd_AreaChoice(area: area)
+        gd_send_area_select(core, revision, &payload)
+    }
+
     /// `diffSettings.layout.set`.
     func setLayout(_ layout: gd_Layout) {
         guard let revision else { return }

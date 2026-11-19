@@ -44,7 +44,7 @@ fn inLongHistory() !*Journey {
     const j = try Journey.start(.{});
     errdefer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70 }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     return j;
 }
 
@@ -66,7 +66,7 @@ test "a commit no remote holds is marked as not pushed, and none is without a re
     const mixed = std.mem.concat(a, t.CommitInfo, &.{ listOf(j, &.{"n1"}), commits(j, 1, 1) }) catch
         @panic("out of memory");
     j.notify(.{ .status = j.status(.{ .commits = mixed, .totalCommits = 2 }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     var items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(items[0].unpushed and !items[1].unpushed);
     // Without a remote, there is nowhere to push it
@@ -120,7 +120,7 @@ test "the history loads in pages, and a window reads what is loaded" {
     const under = j.rt.slice(a, .commits, 45, 10, (try j.shown()).revision).?;
     try expectEqualStrings("c25", under[0].commits.sha);
     j.send(.dismiss, {});
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     try expectEqual(null, j.rt.slice(a, .commits, 0, 10, null)); // the view has no such list
 }
 
@@ -289,7 +289,7 @@ test "a page that fails after the history started over ends quietly, and its sta
 test "a comparison that fails after the user switched away and back ends quietly" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const id = try j.idOf(.@"Op.LoadCompare");
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
@@ -436,7 +436,7 @@ test "a merge that fails reads the comparison again, one that fails to read keep
 test "a commit and a refresh read the comparison again, and a call without one reads none" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     // No comparison is asked for: a refresh ends with its status.
     j.send(.@"app.activated", {});
     try j.finishWith(.@"Op.RefreshStatus", j.status(.{}));
@@ -447,7 +447,7 @@ test "a commit and a refresh read the comparison again, and a call without one r
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
 
     // A commit from the changes view makes the current branch one ahead.
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
     j.send(.@"commit.submit", {});
     try j.answer(.@"Op.Commit", .{ .@"Git.ResetIndex" = {} });
@@ -474,7 +474,7 @@ test "a commit and a refresh read the comparison again, and a call without one r
 test "a comparison that is still loading doesn't come back after it was cleared" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const first: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, j.status(.{}));
@@ -495,7 +495,7 @@ test "a comparison that is still loading doesn't come back after it was cleared"
 test "a tab picked while a comparison loads leaves the comparison loading" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const first: t.Compared = .{ .ahead = &.{}, .behind = listOf(j, &.{"f1"}) };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = first }, j.status(.{}));
@@ -515,7 +515,7 @@ test "a tab picked while a comparison loads leaves the comparison loading" {
 test "a comparison that loads while the user switches away and back is not shown" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
     const id = try j.idOf(.@"Op.LoadCompare");
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .changes = &.{} }));
@@ -540,7 +540,7 @@ test "a page that loads while the user switches away and back is added if it con
     // The switch back loads the first page of the same history: the page names its newest commit
     // and continues it, as it would have before the switch.
     try j.switchTo(journey.demo, longStatus(j));
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     j.resolve(id, .{ .result = .{ .@"Git.Log" = page } });
     j.resolve(id, .{ .result = .{ .@"Git.Status" = longStatus(j) } });
@@ -553,7 +553,7 @@ test "a page that loads while the user switches away and back is added if it con
 test "selecting commits and a file of a commit loads their diffs" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{ "b2", "a1" } });
     var request = (try j.request(.@"Op.LoadDiff")).request.@"Op.LoadDiff";
     try expectEqualStrings("a1", request.plain.commits.shas[1]);
@@ -600,7 +600,7 @@ test "what a commit's menu offers depends on the commit" {
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     };
     j.notify(.{ .status = j.status(.{ .ahead = 1, .totalCommits = 3, .commits = tagged }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     try expect(try j.can(.@"commit.amend") and try j.can(.@"commit.reset"));
     try expect(!try j.can(.@"commit.checkout") and !try j.can(.@"tag.delete"));
@@ -650,7 +650,7 @@ test "a commit with several tags offers to delete each one" {
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{"v0"} },
     };
     j.notify(.{ .status = j.status(.{ .commits = tagged }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     var menu = (try j.shown()).top().view_model.CommitContextMenu;
     try expectEqualStrings("Delete Tag v0", menu.deleteTag.?);
@@ -689,7 +689,7 @@ test "a dialog acts on the commit of its own menu, after another's menu and as t
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     };
     j.notify(.{ .status = j.status(.{ .commits = tagged }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     // The menu of the tagged commit opened and closed leaves nothing of it to the next menu
     // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
@@ -734,7 +734,7 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     // No diff of a file is shown: there is no gutter.
     try expect(!try j.can(.@"commitDiff.gutter.contextMenu"));
     j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
@@ -780,7 +780,7 @@ test "the menu of the gutter of a commit's diff is offered over the diff of one 
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
     const diff: t.LoadedDiff = .{
         .path = "app.js",
@@ -832,7 +832,7 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
     const squash = try j.request(.@"Op.SquashCommits");
     try expectEqualStrings("b2", squash.call.params.@"Op.SquashCommits".shas[0]);
@@ -867,7 +867,7 @@ test "commits dropped next to or onto themselves stay where they are" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
     try j.expectStack(&.{.HistoryView});
     j.send(.@"commit.drag", .{ .shas = &.{ "b2", "a1" }, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
@@ -892,7 +892,7 @@ fn inFour() !*Journey {
     const j = try Journey.start(.{});
     errdefer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     return j;
 }
 
@@ -1053,7 +1053,7 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     };
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged, .changes = no_changes }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     const items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(items[0].rewritable and items[1].rewritable);
     try expect(!items[2].rewritable and !items[3].rewritable);
@@ -1102,7 +1102,7 @@ test "a commit dropped on a commit without a sha can't be squashed" {
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "" } } });
     try j.expectStack(&.{ .HistoryView, .ErrorDialog });
     try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
@@ -1121,7 +1121,7 @@ fn stashAsked(j: *Journey) !t.Confirmation {
 test "a reorder and a squash dragged over changes ask to stash them first, and restore them after" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     // A reorder: asked, the commits move, and the changes come back.
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
     try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
@@ -1182,7 +1182,7 @@ test "commits moved by the keyboard over changes ask to stash them first, and ca
     const j = try Journey.start(.{});
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     j.send(.@"commit.reorder", {});
     j.send(.@"reorder.down", {});
@@ -1264,7 +1264,7 @@ test "a reorder refused once the changes are stashed restores them, and fails wi
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     };
     j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"d4"}, .dropTarget = .{ .commitList = .{ .sha = "c3" } } });
     j.send(.@"dialog.submit", {});
     _ = try j.step(.@"Op.StashAndReorder", .@"Git.StashPush");
@@ -1292,7 +1292,7 @@ test "a reorder refused once the changes are stashed restores them, and fails wi
 test "a cherry-pick over changes is not asked about them" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
     try expectEqualStrings("feature-x", (try j.request(.@"Op.CherryPick")).request.@"Op.CherryPick".branch);
     try j.finishWith(.@"Op.CherryPick", j.status(.{}));
@@ -1313,7 +1313,7 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
         .{ .sha = "b2", .summary = "Add app.js", .pushed = true, .tags = &.{} },
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     } }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "c3" });
     j.send(.@"commit.reset", {});
     try j.expectStack(&.{ .HistoryView, .ConfirmResetToCommitDialog });
@@ -1322,7 +1322,7 @@ test "resetting to, checking out and reverting a commit name it by its sha" {
     try j.finishWith(.@"Op.ResetToCommit", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
 
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.revert", {});
     try expectEqualStrings("a1", (try j.request(.@"Op.RevertCommit")).request.@"Op.RevertCommit".sha);
@@ -1361,7 +1361,7 @@ test "the history names its branch, counts its commits and says who wrote each h
     j.notify(.{ .status = j.status(.{ .branch = "feature-x", .commits = authored }) });
     // Three hours after Ada wrote them.
     try j.post(.{ .minute = .{ .milliseconds = (ada.time + 3 * std.time.s_per_hour) * std.time.ms_per_s } });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     const model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("feature-x", model.branch.?);
     try expectEqualStrings("2 commits", model.commitsLabel);
@@ -1380,7 +1380,7 @@ test "a commit says whether it is selected, by its sha, as the history changes u
     defer j.destroy();
     try j.post(.{ .minute = .{ .milliseconds = week_after } });
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"a1"} });
     var items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(!items[0].selected and items[1].selected); // at once, before the diff arrives
@@ -1401,7 +1401,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
     try j.post(.{ .minute = .{ .milliseconds = (ada.time + 5 * std.time.s_per_min) * std.time.ms_per_s } });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
     var model = (try j.shown()).top().view_model.HistoryView;
     // The row says how old, the details say when.
@@ -1472,7 +1472,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
 
     // The changes view shows the diffs of its own files only, and offers no action of another's
     // (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
     try expectEqual(.nothingSelected, std.meta.activeTag((try j.shown()).top().view_model.ChangesView.diff));
     try expectEqual(null, j.rt.slice(j.arena.allocator(), .diffLines, 0, 5, null));
     inline for (.{
@@ -1485,7 +1485,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     }) |action| try expect(!try j.can(action));
 
     // Two commits selected have no details of one, and their files come with their diff.
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.select", .{ .shas = &.{ "b2c3d4e5f6", "a1" } });
     model = (try j.shown()).top().view_model.HistoryView;
     try expectEqual(null, model.commit);
@@ -1500,7 +1500,7 @@ test "the items of a commit's menu that name its tags are its model's" {
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     };
     j.notify(.{ .status = j.status(.{ .commits = &tagged }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     try expectEqualStrings("Delete Tags v1 and stable", (try j.shown()).top().view_model.CommitContextMenu.deleteTag.?);
     j.send(.dismiss, {});
@@ -1512,7 +1512,7 @@ test "amending and undoing a commit bring back its description too" {
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = authored, .ahead = 1 }) });
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "b2c3d4e5f6" });
     j.send(.@"commit.amend", {});
     try j.expectStack(&.{ .HistoryView, .AmendRequiresForcePushDialog }); // it is pushed

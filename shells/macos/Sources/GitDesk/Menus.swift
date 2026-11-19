@@ -295,11 +295,15 @@ enum Menus {
 
 /// The menu bar. Its items send actions through the shell, which enables each while the event
 /// offers its action; the keyboard shortcuts are those of GitHub Desktop on macOS. Each item that
-/// sends an action has the identifier `menubar.<action>`, for the script that drives the app.
+/// sends an action has the identifier `menubar.<action>`, for the script that drives the app; an
+/// item of an area adds the area: `menubar.area.select.changes`.
 enum MainMenu {
     struct Entry {
         let action: gd_action_id
-        let send: Send
+        /// Sends the action, with the payload it builds.
+        let send: (Core) -> Void
+        /// The area `area.select` goes to: the item is enabled while the model's sidebar lists it.
+        var area: gd_Area?
     }
 
     /// The items that send an action, by their tag, which is the index here plus one.
@@ -325,15 +329,37 @@ enum MainMenu {
         item.isHidden = title.isEmpty
     }
 
+    /// Whether the entry can be chosen in `shown`: the event offers its action, and the sidebar of
+    /// the model of the main view lists its area.
+    static func enabled(_ entry: Entry, in shown: Shown) -> Bool {
+        guard shown.can(entry.action) else { return false }
+        guard let area = entry.area else { return true }
+        let main = shown.main
+        let sidebar = gd_model_ChangesView(main)?.pointee.sidebar ?? gd_model_HistoryView(main)?.pointee.sidebar
+            ?? gd_model_StashView(main)?.pointee.sidebar
+        guard let sidebar else { return false }
+        return list(sidebar.areas, sidebar.areas_len).contains { $0.area == area }
+    }
+
     static func make(shell: Shell, quit: Selector, target: AnyObject) -> NSMenu {
         func item(_ title: String, _ action: gd_action_id, _ send: @escaping Send, key: String = "",
                   modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
-            entries.append(Entry(action: action, send: send))
+            add(title, Entry(action: action, send: { $0.send(send) }), id: text(gd_action_name(action)), key: key,
+                modifiers: modifiers)
+        }
+        // An item of an area, which sends `area.select` with it.
+        func areaItem(_ title: String, _ area: gd_Area, name: String, key: String) -> NSMenuItem {
+            add(title, Entry(action: GD_ACTION_area_select, send: { $0.select(area: area) }, area: area),
+                id: "\(text(gd_action_name(GD_ACTION_area_select))).\(name)", key: key, modifiers: .command)
+        }
+        func add(_ title: String, _ entry: Entry, id: String, key: String,
+                 modifiers: NSEvent.ModifierFlags) -> NSMenuItem {
+            entries.append(entry)
             let item = NSMenuItem(title: title, action: #selector(Shell.menuBarItem(_:)), keyEquivalent: key)
             item.keyEquivalentModifierMask = modifiers
             item.target = shell
             item.tag = entries.count
-            item.identifier = NSUserInterfaceItemIdentifier("menubar.\(text(gd_action_name(action)))")
+            item.identifier = NSUserInterfaceItemIdentifier("menubar.\(id)")
             return item
         }
         let shifted: NSEvent.ModifierFlags = [.command, .shift]
@@ -368,14 +394,14 @@ enum MainMenu {
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
 
         let view = NSMenu(title: "View")
-        view.addItem(item(GD_TEXT_changes, GD_ACTION_view_changes, gd_send_view_changes, key: "1"))
-        view.addItem(item(GD_TEXT_history, GD_ACTION_view_history, gd_send_view_history, key: "2"))
+        view.addItem(areaItem(GD_TEXT_changes, GD_Area_changes, name: "changes", key: "1"))
+        view.addItem(areaItem(GD_TEXT_history, GD_Area_history, name: "history", key: "2"))
         view.addItem(.separator())
         view.addItem(item(GD_TEXT_show_repository_list, GD_ACTION_repositoryList_open, gd_send_repositoryList_open,
                           key: "t"))
         view.addItem(.separator())
         // The third main view, after the changes and the history.
-        view.addItem(item(GD_TEXT_show_stashed_changes, GD_ACTION_stash_show, gd_send_stash_show, key: "3"))
+        view.addItem(areaItem(GD_TEXT_show_stashed_changes, GD_Area_stash, name: "stash", key: "3"))
         view.addItem(item(GD_TEXT_view_conflicts, GD_ACTION_conflicts_view, gd_send_conflicts_view))
 
         let repository = NSMenu(title: GD_TEXT_repository_menu)

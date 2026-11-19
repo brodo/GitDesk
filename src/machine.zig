@@ -68,13 +68,11 @@ pub const machine: uim.Machine = .{
     // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
     .conditions = &.{
         .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
-        .{ .name = .notInChangesView, .reads = &.{ .view, .state(.@"app.repositoryOpen") } },
-        .{ .name = .notInHistoryView, .reads = &.{ .view, .state(.@"app.repositoryOpen") } },
-        .{ .name = .hasStashAndNotInStashView, .reads = &.{
-            .state(.@"repo.hasStash"),
-            .view,
-            .state(.@"app.repositoryOpen"),
-        } },
+        // The area `area.select` names is the main view shown, and which area it names
+        // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+        .{ .name = .areaShown, .reads = &.{ .payload, .view } },
+        .{ .name = .areaIsHistory, .reads = &.{.payload} },
+        .{ .name = .areaIsStash, .reads = &.{.payload} },
         .{ .name = .remoteIdle, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
         .{ .name = .canFetch, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
         .{ .name = .canPull, .reads = &.{ .state(.@"repo.remoteStatus"), .state(.@"app.repositoryOpen") } },
@@ -258,10 +256,10 @@ pub const machine: uim.Machine = .{
         // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
         .{ .name = .@"repository.alias.edit", .do = .to(.CreateAliasDialog), .when = .repositoryOpen },
         .{ .name = .@"repository.alias.remove", .do = .to(.@"Op.RemoveAlias"), .when = .openRepositoryHasAlias },
-        .{ .name = .@"view.changes", .do = .to(.ChangesView), .when = .notInChangesView },
-        .{ .name = .@"view.history", .do = .to(.HistoryView), .when = .notInHistoryView },
+        // A row of the sidebar, or its item of the View menu: the area it names
+        // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+        .{ .name = .@"area.select", .do = .to(.@"Area.Route"), .when = .repositoryOpen, .payload = t.AreaChoice },
         .{ .name = .@"branch.compare", .do = .to(.HistoryView), .when = .repositoryOpen },
-        .{ .name = .@"stash.show", .do = .to(.StashView), .when = .hasStashAndNotInStashView },
         .{ .name = .@"repositoryList.toggle", .do = .to(.RepositoryListFoldout) },
         .{ .name = .@"branchList.toggle", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
         .{ .name = .@"worktreeList.toggle", .do = .to(.WorktreeListFoldout), .when = .repositoryOpen },
@@ -1199,6 +1197,14 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"App.Route", .cases = &.{
             .{ .when = .welcomePending, .do = .to(.WelcomeConfigureGit) },
             .{ .when = .noRepositoryOpen, .do = .to(.NoRepositoriesView) },
+        }, .otherwise = .to(.ChangesView) },
+        // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
+        // stash, and shows the changes without one
+        // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+        .{ .name = .@"Area.Route", .cases = &.{
+            .{ .when = .areaShown, .do = .stay },
+            .{ .when = .areaIsHistory, .do = .to(.HistoryView) },
+            .{ .when = .areaIsStash, .do = .to(.StashView) },
         }, .otherwise = .to(.ChangesView) },
         // Amend mode, a commit that takes files the filter hides, or a normal commit.
         .{ .name = .@"Commit.Route", .cases = &.{
@@ -2245,16 +2251,22 @@ pub const conditions = struct {
     // The conditions of the global actions that act on the repository open hold only while one is
     // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
 
-    pub fn notInChangesView(view: View, open: bool) bool {
-        return open and view != .ChangesView;
+    /// The area `area.select` names is the one whose main view is on top.
+    pub fn areaShown(payload: Payload, view: ?View) bool {
+        const area = areaOf(payload) orelse return false;
+        return view == @as(View, switch (area) {
+            .changes => .ChangesView,
+            .history => .HistoryView,
+            .stash => .StashView,
+        });
     }
 
-    pub fn notInHistoryView(view: View, open: bool) bool {
-        return open and view != .HistoryView;
+    pub fn areaIsHistory(payload: Payload) bool {
+        return areaOf(payload) == .history;
     }
 
-    pub fn hasStashAndNotInStashView(stashed: bool, view: View, open: bool) bool {
-        return open and stashed and view != .StashView;
+    pub fn areaIsStash(payload: Payload) bool {
+        return areaOf(payload) == .stash;
     }
 
     pub fn remoteIdle(remoteStatus: t.RemoteStatus, open: bool) bool {
@@ -2653,6 +2665,14 @@ fn eql(a: []const u8, b: []const u8) bool {
 fn contains(list: []const []const u8, wanted: []const u8) bool {
     for (list) |item| if (eql(item, wanted)) return true;
     return false;
+}
+
+/// The area a payload of `area.select` names; null for another payload.
+fn areaOf(payload: Payload) ?t.Area {
+    return switch (payload) {
+        .AreaChoice => |choice| choice.area,
+        else => null,
+    };
 }
 
 /// Whether `view` is the main view that shows the diff of a file of the kind `of`.

@@ -119,7 +119,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   words a commit's time, and when the repository was last fetched, by how long before the time
   the model keeps it was, which `minute` posts each minute
   ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
-  [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). The commit
+  [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). The model
+  of each main view of a repository carries the rows of the sidebar, its areas, the one shown
+  selected and the changes with their count, and the stash while there is one; `area.select`
+  goes to the area its payload names, and stays on the one shown
+  ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)). The commit
   or the worktree a menu was opened on is in the params of the menu and of what it opens, which
   act on it whatever opened since
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)),

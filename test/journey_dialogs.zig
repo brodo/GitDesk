@@ -42,9 +42,9 @@ test "a repository is shown under its alias" {
     try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("Demo app", (try j.shown()).top().view_model.ChangesView.repository.?);
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     try expectEqualStrings("Demo app", (try j.shown()).top().view_model.HistoryView.repository.?);
-    j.send(.@"view.changes", {});
+    j.send(.@"area.select", .{ .area = .changes });
 
     j.send(.@"repositoryList.toggle", {});
     list = (try j.shown()).top().view_model.RepositoryListFoldout;
@@ -117,7 +117,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
 
     // Removed, the repository is named by the last part of its path, and the saved state holds no
     // alias of it.
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"repository.alias.remove", {});
     try expectEqualStrings(journey.demo, (try j.request(.@"Op.RemoveAlias")).request.@"Op.RemoveAlias".repository);
     const removed = try j.step(.@"Op.RemoveAlias", .@"State.Rename");
@@ -194,9 +194,9 @@ test "the toolbar names the repository open, after a switch by its alias" {
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other", .stash = true }));
     try j.expectStack(&.{.ChangesView});
     try expectEqualStrings("Other app", (try j.shown()).top().view_model.ChangesView.repository.?);
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     try expectEqualStrings("Other app", (try j.shown()).top().view_model.HistoryView.repository.?);
-    j.send(.@"stash.show", {});
+    j.send(.@"area.select", .{ .area = .stash });
     try expectEqualStrings("Other app", (try j.shown()).top().view_model.StashView.repository.?);
     j.send(.@"repositoryList.open", {});
     const list = (try j.shown()).top().view_model.RepositoryListFoldout;
@@ -634,7 +634,7 @@ test "a dialog with a form says what its fields can't: where a branch starts, wh
     try expectEqualStrings(based, model.explanation.?);
     j.send(.@"dialog.cancel", {});
 
-    j.send(.@"view.history", {});
+    j.send(.@"area.select", .{ .area = .history });
     j.send(.@"commit.contextMenu", .{ .sha = "a1" });
     j.send(.@"commit.createBranch", .{ .startPoint = "a1" });
     model = (try j.shown()).top().view_model.CreateBranchDialog;

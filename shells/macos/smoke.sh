@@ -1225,7 +1225,7 @@ run test "\$(pbpaste)" = v1
 # Branch › Stash All Changes, View › Show Stashed Changes by its shortcut, and restoring them.
 run echo more >> $tmp/repo/moved.txt
 activate
-menubar menubar.view.changes
+menubar menubar.area.select.changes
 rows changes.files 1
 menubar menubar.changes.stashAll
 rows changes.files 0

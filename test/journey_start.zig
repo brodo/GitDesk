@@ -545,19 +545,18 @@ test "a removal after which no repository opens saves none as current" {
 
 /// The global actions that act on the repository open.
 const of_the_repository_open = [_]journey.M.Action{
-    .@"app.activated",           .@"repository.settings.open", .@"repository.alias.edit",
-    .@"repository.alias.remove", .@"view.changes",             .@"view.history",
-    .@"branch.compare",          .@"stash.show",               .@"branchList.toggle",
-    .@"worktreeList.toggle",     .@"branchList.open",          .@"worktreeList.open",
-    .@"remoteMenu.toggle",       .@"remote.primary",           .@"remote.fetch",
-    .@"remote.pull",             .@"remote.push",              .@"remote.forcePush",
-    .@"branch.publish",          .@"branch.new.open",          .@"branch.rename.open",
-    .@"branch.delete.open",      .@"branch.merge.open",        .@"branch.squashMerge.open",
-    .@"branch.rebase.open",      .@"branch.updateFromDefault", .@"changes.discardAll",
-    .@"changes.stashAll",        .@"worktree.new.open",        .@"conflicts.view",
-    .@"repository.openInEditor", .@"repository.showInFinder",  .@"repository.openInTerminal",
-    .@"repository.openWith",     .@"repository.copyName",      .@"repository.copyPath",
-    .@"branch.copyName",         .@"diff.copy",
+    .@"app.activated",             .@"repository.settings.open", .@"repository.alias.edit",
+    .@"repository.alias.remove",   .@"area.select",              .@"branch.compare",
+    .@"branchList.toggle",         .@"worktreeList.toggle",      .@"branchList.open",
+    .@"worktreeList.open",         .@"remoteMenu.toggle",        .@"remote.primary",
+    .@"remote.fetch",              .@"remote.pull",              .@"remote.push",
+    .@"remote.forcePush",          .@"branch.publish",           .@"branch.new.open",
+    .@"branch.rename.open",        .@"branch.delete.open",       .@"branch.merge.open",
+    .@"branch.squashMerge.open",   .@"branch.rebase.open",       .@"branch.updateFromDefault",
+    .@"changes.discardAll",        .@"changes.stashAll",         .@"worktree.new.open",
+    .@"conflicts.view",            .@"repository.openInEditor",  .@"repository.showInFinder",
+    .@"repository.openInTerminal", .@"repository.openWith",      .@"repository.copyName",
+    .@"repository.copyPath",       .@"branch.copyName",          .@"diff.copy",
 };
 
 /// The global actions offered whether a repository is open or not: the app's own, the list, the
@@ -621,7 +620,7 @@ test "the blank slate opens the list, which removes a repository whose folder is
     // The row's menu is global too, and removes its repository.
     j.send(.@"repository.contextMenu", .{ .repository = "/r/gone" });
     try j.expectStack(&.{ .NoRepositoriesView, .RepositoryListFoldout, .RepositoryContextMenu });
-    try expect(!try j.can(.@"repository.copyPath") and !try j.can(.@"view.changes"));
+    try expect(!try j.can(.@"repository.copyPath") and !try j.can(.@"area.select"));
     j.send(.@"repository.remove.open", {});
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);
@@ -639,9 +638,9 @@ test "with a repository open, the global actions that act on it are offered" {
     try expect(j.state().app.repositoryOpen);
     j.send(.@"repositoryList.toggle", {});
     for ([_]journey.M.Action{
-        .@"app.activated",      .@"repository.settings.open", .@"repository.alias.edit",   .@"view.changes",
-        .@"view.history",       .@"branchList.open",          .@"remote.primary",          .@"branch.new.open",
-        .@"changes.discardAll", .@"repository.copyName",      .@"repository.openInEditor",
+        .@"app.activated",       .@"repository.settings.open", .@"repository.alias.edit", .@"area.select",
+        .@"branchList.open",     .@"remote.primary",           .@"branch.new.open",       .@"changes.discardAll",
+        .@"repository.copyName", .@"repository.openInEditor",
     }) |action| if (!try j.can(action)) {
         std.debug.print("not offered with a repository open: {t}\n", .{action});
         return error.TestUnexpectedResult;

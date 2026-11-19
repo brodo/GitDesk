@@ -296,8 +296,8 @@ items are texts of the machine (`GD_TEXT_main_worktree`, `GD_TEXT_linked_worktre
   - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`
 - `StashedChangesButton`
   - Kind: row button "Stashed Changes ›"
-  - Notes: Only when a stash exists for this branch
-  - Actions: `stash.show`
+  - Notes: Only when a stash exists for this branch, while the model's `sidebar` lists the stash
+  - Actions: `area.select` with the area `stash`
 - `CommitMessageForm`
   - Kind: region
 - `CommitAuthorAvatar`
@@ -386,7 +386,7 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Shortcut hint: ⌘⇧P
 - `ViewStashCard`
   - Shown when: stash exists
-  - Button → action: View stash → `stash.show`
+  - Button → action: View stash → `area.select` with the area `stash`
 - `OpenInEditorCard`
   - Shown when: always
   - Button → action: Open in {Editor} → `repository.openInEditor`. "Select your editor in
@@ -1003,10 +1003,10 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
 - File: New Repository… (`repository.create.open`), Add Local Repository…
   (`repository.addLocal.open`), Clone Repository… (`repository.clone.open`)
 - Edit: Standard text editing items (no app-specific actions)
-- View: Show Changes ⌘1 (`view.changes`), Show History ⌘2 (`view.history`), Show Repository List
-  (`repositoryList.open`), Show Branches List (`branchList.open`), Show Worktrees List
-  (`worktreeList.open`), Go to Summary (`commit.summary.focus`), Show Stashed Changes
-  (`stash.show`), Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full
+- View: Show Changes ⌘1 and Show History ⌘2 (`area.select` with the area `changes`, `history`),
+  Show Repository List (`repositoryList.open`), Show Branches List (`branchList.open`), Show
+  Worktrees List (`worktreeList.open`), Go to Summary (`commit.summary.focus`), Show Stashed
+  Changes (`area.select` with the area `stash`), Hide / Show Changes Filter (`changesFilter.visibility.toggle`), Toggle Full
   Screen, Reset Zoom / Zoom In / Zoom Out (`view.zoom`), Expand / Contract Active Resizable
   (`view.resize`), Toggle Developer Tools
 - Repository: Push ⌘P (`remote.push`), Pull ⌘⇧P (`remote.pull`), Fetch (`remote.fetch`), Remove…
@@ -1034,6 +1034,11 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_new_repository_ellipsis`, and View › Show Repository List ⌘T,
 `GD_TEXT_show_repository_list`, which is there while the event offers `repositoryList.open`
 ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
+View › Changes ⌘1, History ⌘2 and Show Stashed Changes ⌘3, `GD_TEXT_changes`, `GD_TEXT_history`
+and `GD_TEXT_show_stashed_changes`, each send `area.select` with its area; each is enabled while
+the event offers `area.select` and the main view's `sidebar` lists its area, the stash's while
+there is one, and stays enabled on the area shown
+([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
 Repository › Edit Alias…, `GD_TEXT_edit_alias_ellipsis`, offered while a repository is open,
 opens the alias dialog for it, its field starting with the alias the repository has, empty where
 it has none. The dialog's model words it: "Edit Alias" with the button "Save" for a repository
@@ -1065,8 +1070,10 @@ conventions on top of it:
 * **Availability** is the condition an action names as its `when`, a function of `conditions`:
   `diff.expand` names `diffCanExpand`, which reads the top view and `selection.diffOf` and
   `selection.diffCanExpand` of the state, so a diff's actions are offered in the view that
-  shows it ([ADR 0102](../adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)), and
-  `view.history` names `notInHistoryView`, which reads the top view and `app.repositoryOpen`.
+  shows it ([ADR 0102](../adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)). A
+  route reads the view too: `area.select` goes to `Area.Route`, whose case `areaShown` reads its
+  payload and the top view, and stays on the area shown
+  ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
   `repository`, `worktree`, or a line range. Shared shapes are types of `types.zig`
   (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to

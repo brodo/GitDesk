@@ -51,16 +51,20 @@ pub const filter = "Filter";
 pub const filter_options_help = "Show only some kinds of changed files";
 pub const clear_filter = "Clear Filter";
 
-// The tabs of the main window (`view.changes`, `view.history`).
+// The areas of the repository open, which `area.select` goes to: the titles of the rows of the
+// sidebar and of the View menu's items, and the help of the rows (`Area.text`, `Area.help`)
+// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md). The stash's
+// title is `stashed_changes`.
 pub const changes = "Changes";
 pub const history = "History";
-
-// The help of the toolbar's buttons: the tabs, the current repository (`repositoryList.toggle`),
-// the current branch (`branchList.toggle`), the button of the remote's menu (`remoteMenu.toggle`)
-// and the diff settings (`diffSettings.open`). The help of the remote's button names the remote and
-// is its model's (`RemoteButton.help`).
 pub const changes_help = "Show the changes of the working tree";
 pub const history_help = "Show the history of the current branch";
+pub const stash_help = "Show the changes stashed on the current branch";
+
+// The help of the toolbar's buttons: the current repository (`repositoryList.toggle`), the current
+// branch (`branchList.toggle`), the button of the remote's menu (`remoteMenu.toggle`) and the diff
+// settings (`diffSettings.open`). The help of the remote's button names the remote and is its
+// model's (`RemoteButton.help`).
 pub const current_repository_help = "Switch to another repository, or add one";
 pub const current_branch_help = "Switch to another branch, or create one";
 pub const remote_menu_help = "More actions of the remote";
@@ -149,8 +153,11 @@ pub const copy_branch_name = "Copy Branch Name";
 // item that shows its folder names the platform's file manager (`repository.showInFinder`).
 pub const copy_repository_name = "Copy Repository Name";
 pub const copy_repository_path = "Copy Repository Path";
-// View › … (`repositoryList.open`, `stash.show`).
+// View › … (`repositoryList.open`, `worktreeList.open`, `diffSettings.open`, and `area.select`
+// with the stash).
 pub const show_repository_list = "Show Repository List";
+pub const show_worktrees_list = "Show Worktrees List";
+pub const diff_settings_ellipsis = "Diff Settings\u{2026}";
 pub const show_stashed_changes = "Show Stashed Changes";
 
 // The menu of a commit. The item that deletes its tags names them and is its model's, and so is
