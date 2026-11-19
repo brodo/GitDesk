@@ -1,11 +1,11 @@
 # The sidebar lists the worktrees
 
-[ADR 0213](../0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md) kept the
+[ADR 0213](0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md) kept the
 worktrees out of the sidebar: switching to one changes what the areas show, so a group of them
 under the areas is "a sibling of what it contains". They are a list behind a button of the
-toolbar, which [ADR 0209](../0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)
+toolbar, which [ADR 0209](0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)
 draws as a popover. Since then the sidebar has a group of branches under the areas
-([ADR 0215](../0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
+([ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
 where a click shows a branch's history and a double click checks it out: a group whose rows
 change what the areas show is there already. A popover of worktrees needs a reading of Apple's
 rule that nothing is shown over a popover, for its rows' menus, and a place for "New Worktree…".
@@ -32,7 +32,7 @@ dialog of a new one.
 - **The toolbar's worktree button, `WorktreeListFoldout` and its actions go,** and View › Show
   Worktrees List with them. No list is drawn as ADR 0209's popover then: the list of
   repositories stays a menu
-  ([ADR 0223](../0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
+  ([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
 
 ## Considered options
 

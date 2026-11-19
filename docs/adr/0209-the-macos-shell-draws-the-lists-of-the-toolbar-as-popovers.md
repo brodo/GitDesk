@@ -94,3 +94,5 @@ with each branch's marks and the words of the button that merges
 - The list of repositories is not drawn so: its rows have no menu, and it stays a menu
   ([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)). What this decides of
   it, the row's menu and the button that adds, holds for no list.
+- The list of worktrees is a group of the sidebar
+  ([ADR 0225](0225-the-sidebar-lists-the-worktrees.md)), so no list is drawn as a popover.

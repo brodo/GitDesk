@@ -330,8 +330,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   against ([the conventions](docs/ux/macos-conventions.md#keyboard-shortcuts)).
 - [ ] **A row's menu of a list drawn as a menu.** A right click on a worktree in its list closes
   the list and opens the row's menu where the pointer is, with the row gone from the screen: a
-  menu of AppKit shows no menu over itself. Decided, not built:
-  [ADR 0209](docs/adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md).
+  menu of AppKit shows no menu over itself. Decided, not built: the worktrees are a group of
+  the sidebar, its core's step first, then the shell's
+  ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md)).
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. Nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded

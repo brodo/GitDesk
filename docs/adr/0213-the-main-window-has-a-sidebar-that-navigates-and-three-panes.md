@@ -92,10 +92,12 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with ‚å
   Changes is there while the current branch has a stash (`repo.hasStash`), as GitHub Desktop's
   button is. The row of the main view shown is selected. Changes has a badge, the count of the
   changed files; the others have none.
-- **Worktrees and repositories are not in the sidebar.** They change what the whole window shows,
-  the areas included; under the areas they would be a third level, over them every area would be
-  a child of each. They stay the toolbar's lists, drawn as popovers as
-  [ADR 0209](0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md) decided. The
+- **The repositories are not in the sidebar.** They change what the whole window shows, the
+  areas included; under the areas they would be a third level, over them every area would be
+  a child of each. Their list stays the toolbar's, a menu
+  ([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)). The worktrees are a
+  group of the sidebar under the branches, where a double click switches to one
+  ([ADR 0225](0225-the-sidebar-lists-the-worktrees.md)). The
   branches are in the sidebar, in sections of their own under the areas, where selecting one
   shows its history and checking one out is an act of its own
   ([ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
