@@ -428,12 +428,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
   holds none. Proposed, waiting for the user:
   [a simulated run ends by itself](docs/adr/proposed/a-simulated-run-of-a-source-ends-by-itself-now-and-then.md).
-- [ ] **A session through the host doesn't hold that a task ran once more.** The simulator
-  checks it where it resolves a call itself (`endedMarked`,
-  [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)),
-  and where it sends a start itself, that it is not refused as running; in a hosted session the
-  executors resolve the calls through the host, and a start is queued with any answer taken, so
-  neither is held there.
+- [ ] **A call marked to run once more that ends without a resolve keeps its mark.** The
+  simulator checks a marked call where a resolve ends it (`endedMarked`,
+  [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md));
+  one that ends another way, such as cancelled while it waits for its turn, is checked at the
+  next resolve, by that message. And that a start of such a task is not refused as running has
+  no test that fails: a runtime that refuses one was not made.
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function
