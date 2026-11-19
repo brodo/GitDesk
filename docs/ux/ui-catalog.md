@@ -740,7 +740,11 @@ the model section 7.4 names.
     (`conflict.undo`), which makes the file conflicted again and moves it back up; a file resolved
     outside GitDesk is listed too
     ([ADR 0173](../adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
-    Footer note "*Open in command line*, your tool of choice, or close to resolve manually."
+    Footer note "Resolve the files with your tool of choice, or close this dialog to resolve them
+    later." while a file is conflicted. Where no file was conflicted, at an `edit` step of a rebase
+    and at a pick of a cherry-pick that brings nothing, the dialog has neither the summary nor the
+    note, and its title stays "Resolve conflicts before Rebase" or "… before Cherry-pick"
+    ([ADR 0188](../adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)).
   - Primary: Continue Merge (enabled when 0 conflicts), plus *Abort Merge*
   - The same for a revert, and for a `git am` that stopped (`am`), whose sides are the current
     branch and "the patch". For the conflicts a command left that is over, such as a stash pop
@@ -775,12 +779,14 @@ the model section 7.4 names.
     file"
     ([ADR 0167](../adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md))
   - Model: `ConflictsModel`, the operation and the conflicted files, and the words that name
-    them: `title`, `summary` ("1 conflicted file"), `abortButton`, `continueButton`, which is
-    null where nothing waits to be continued. A row (`ConflictedFile`) has `conflict`, what each side did, and
+    them: `title`, `summary` ("1 conflicted file"), null where no file was conflicted and no
+    patch is not applied, `elsewhere`, the footer note, null where no file is conflicted,
+    `abortButton`, `continueButton`, which is null where nothing waits to be continued. A row
+    (`ConflictedFile`) has `conflict`, what each side did, and
     `useOurs` and `useTheirs`, the words of its choices; `useTheirs` is null where both sides
     deleted the file and `useOurs` is the one choice. `resolved` are the rows of the files
     resolved (`ResolvedFile`), each with its path, folder and name and `resolution`, "Resolved".
-    *Undo*, *Open in command line* and the footer note are texts of the machine
+    *Undo* and *Open in command line* are texts of the machine
 - `ConflictedFileMenu`
   - Fields / widgets: *Open with Default Program*, *Reveal in Finder*, and the row's choices of a
     side

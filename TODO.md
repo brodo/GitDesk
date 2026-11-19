@@ -139,11 +139,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   sandbox needs 2.28 (`init.defaultBranch`).
 - [ ] **A rebase stopped at an `edit` step, and a `git am` that stopped**
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)):
-  - the conflicts dialog, which the banner's *View Conflicts* opens, says "All conflicted files
-    have been resolved" at an `edit` step, where no file was conflicted; decided, not built:
-    [ADR 0188](docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)
-  - the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step
-    of `done`, as git 2.54 writes them; no older git was tried
+  the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step of
+  `done`, as git 2.54 writes them; no older git was tried
 - [ ] **A patch that is not applied**
   ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
   [ADR 0181](docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)):
@@ -156,10 +153,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   - the random test runs no `git am` with `--3way`, so only `test/fake_git_test.zig` holds the
     fake to git there: the files resolved kept past a continue where the next patch is not
     applied
-  - the macOS shell's conflicts dialog says "Resolve the files with your tool of choice, or close
-    this dialog to resolve them later" (`GD_TEXT_resolve_elsewhere`, drawn always) at a patch that
-    is not applied and at an `edit` stop, where no file is to be resolved; decided, not built:
-    [ADR 0188](docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)
   - `shells/macos/smoke.sh` skips patches of a `git am`, one whose next patch doesn't apply
     either, and a commit of a rebase that applies patches at the change of the mode of a file the
     base deleted; it clicks neither abort, and makes neither the whitespace stops nor the

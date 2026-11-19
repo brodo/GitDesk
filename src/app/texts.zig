@@ -526,6 +526,9 @@ pub fn cherryPickStatus(a: Allocator, commit: []const u8, branch: []const u8) []
     return must(a.print("This will apply {s} to {s}", .{ commit, branch }));
 }
 
+/// What the conflicts dialog says under its rows while a file is conflicted.
+pub const resolve_elsewhere = "Resolve the files with your tool of choice, or close this dialog to resolve them later.";
+
 /// How the conflicts dialog names a side of an operation: by `name` in the choices of a row,
 /// "Use the modified file from main", and with `where` before the name in what the conflict is,
 /// "deleted on main".
@@ -559,10 +562,15 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     const resolved = s.resolved;
     const left = conflicted.len;
     const current: SideName = .{ .where = "on", .name = branch };
-    const summary = if (left == 0)
+    // Nothing is said of resolving where no file was conflicted: at an `edit` step, and at a pick
+    // that brings nothing
+    // (docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md).
+    const summary: ?[]const u8 = if (left > 0)
+        must(a.print("{d} conflicted {s}", .{ left, plural(left, "file", "files") }))
+    else if (resolved.len > 0)
         "All conflicted files have been resolved"
     else
-        must(a.print("{d} conflicted {s}", .{ left, plural(left, "file", "files") }));
+        null;
     const words: struct { []const u8, SideName, SideName, []const u8, ?[]const u8 } =
         switch (operation orelse .conflictsLeft) {
             .merge => .{
@@ -637,6 +645,7 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
         .resolved = done,
         .title = words[0],
         .summary = summary,
+        .elsewhere = if (left > 0) resolve_elsewhere else null,
         .abortButton = words[3],
         .continueButton = words[4],
     };
@@ -1490,7 +1499,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     try expectEqualStrings(
         "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
-        model.summary,
+        model.summary.?,
     );
     try std.testing.expectEqual(0, model.conflicts.?.len);
     try std.testing.expectEqual(0, model.resolved.len);
@@ -1501,7 +1510,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     try expectEqualStrings(
         "None of the changes of the current patch are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
-        conflictsDialog(a, s).summary,
+        conflictsDialog(a, s).summary.?,
     );
     // A `git am` with a conflict continues, and skips nothing.
     s.patchNotApplied = false;
@@ -1509,6 +1518,55 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
     const conflicted = conflictsDialog(a, s);
     try expectEqualStrings("Continue Applying Patches", conflicted.continueButton.?);
     try std.testing.expectEqual(null, conflicted.skipButton);
+}
+
+test "the conflicts dialog speaks of resolving only where a file was conflicted" {
+    // docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const expectEqualStrings = std.testing.expectEqualStrings;
+    const expectEqual = std.testing.expectEqual;
+    var s: t.Status = .{
+        .version = 1,
+        .branch = "main",
+        .defaultBranch = "main",
+        .branches = &.{"main"},
+        .published = &.{},
+        .remote = false,
+        .ahead = 0,
+        .behind = 0,
+        .unpushedTags = 0,
+        .changes = &.{},
+        .stash = false,
+        .operation = .cherryPick,
+        .conflicts = &.{.{ .path = "a.txt", .ours = .modified, .theirs = .modified }},
+        .resolved = &.{"b.txt"},
+        .commits = &.{},
+        .totalCommits = 0,
+    };
+    // A file conflicted: the count, and the line on resolving elsewhere.
+    var model = conflictsDialog(a, s);
+    try expectEqualStrings("1 conflicted file", model.summary.?);
+    try expectEqualStrings(resolve_elsewhere, model.elsewhere.?);
+    // Every file resolved: the summary says so, and the line goes.
+    s.conflicts = &.{};
+    model = conflictsDialog(a, s);
+    try expectEqualStrings("All conflicted files have been resolved", model.summary.?);
+    try expectEqual(null, model.elsewhere);
+    // A pick that brings nothing, where no file was conflicted: neither, and the title stays.
+    s.resolved = &.{};
+    model = conflictsDialog(a, s);
+    try expectEqual(null, model.summary);
+    try expectEqual(null, model.elsewhere);
+    try expectEqualStrings("Resolve conflicts before Cherry-pick", model.title);
+    // An `edit` step of a rebase: the same.
+    s.operation = .rebase;
+    s.editing = true;
+    model = conflictsDialog(a, s);
+    try expectEqual(null, model.summary);
+    try expectEqual(null, model.elsewhere);
+    try expectEqualStrings("Resolve conflicts before Rebase", model.title);
 }
 
 test "the conflicts dialog of a rebase stopped at a commit not applied names the commit and the base" {
@@ -1540,7 +1598,7 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
     try expectEqualStrings(
         "None of the changes of \u{201c}Make a executable\u{201d} are in the base: they don't apply to its " ++
             "files, or each conflict was resolved to the base's side.",
-        model.summary,
+        model.summary.?,
     );
     try std.testing.expectEqual(0, model.conflicts.?.len);
     try expectEqualStrings("Skip Commit", model.skipButton.?);
@@ -1550,7 +1608,7 @@ test "the conflicts dialog of a rebase stopped at a commit not applied names the
     try expectEqualStrings(
         "None of the changes of the current commit are in the base: they don't apply to its files, " ++
             "or each conflict was resolved to the base's side.",
-        conflictsDialog(a, s).summary,
+        conflictsDialog(a, s).summary.?,
     );
 }
 

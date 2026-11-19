@@ -287,7 +287,13 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expect(!try j.can(.@"operation.continue"));
     // Its words name the operation, and a row the sides by what each did.
     try expectEqualStrings("Resolve conflicts before Merge", model.title);
-    try expectEqualStrings("1 conflicted file", model.summary);
+    try expectEqualStrings("1 conflicted file", model.summary.?);
+    // While a file is conflicted, the dialog says it can be resolved elsewhere
+    // (docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md).
+    try expectEqualStrings(
+        "Resolve the files with your tool of choice, or close this dialog to resolve them later.",
+        model.elsewhere.?,
+    );
     const row = model.conflicts.?[0];
     try expectEqualStrings("Modified on main and on the merged branch", row.conflict);
     try expectEqualStrings("Use the modified file from main", row.useOurs);
@@ -299,10 +305,12 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     const resolve = (try j.request(.@"Op.ResolveConflictedFile")).request.@"Op.ResolveConflictedFile";
     try expectEqualStrings("app.js", resolve.path);
     try expectEqual(.theirs, resolve.choice);
-    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .merge }));
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .operation = .merge, .resolved = &.{"app.js"} }));
     try expect(try j.can(.@"operation.continue"));
-    const resolved = "All conflicted files have been resolved";
-    try expectEqualStrings(resolved, (try j.shown()).top().view_model.ConflictsDialog.summary);
+    // Every file resolved: the summary says so, and nothing is left to resolve elsewhere.
+    const all_resolved = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqualStrings("All conflicted files have been resolved", all_resolved.summary.?);
+    try expectEqual(null, all_resolved.elsewhere);
 
     // Closing the dialog leaves the merge in progress, with a banner.
     j.send(.@"dialog.cancel", {});
@@ -434,7 +442,7 @@ test "the conflicts dialog lists the files resolved under the conflicted ones, a
     try expectEqualStrings("notes.txt", row.name);
     try expectEqualStrings("Resolved", row.resolution);
     // The summary counts the files still conflicted.
-    try expectEqualStrings("1 conflicted file", model.summary);
+    try expectEqualStrings("1 conflicted file", model.summary.?);
 
     // Undone, it is conflicted again, a row with what each side did, and no longer resolved.
     j.send(.@"conflict.undo", .{ .path = "src/notes.txt" });
@@ -448,7 +456,7 @@ test "the conflicts dialog lists the files resolved under the conflicted ones, a
     try expectEqual(0, model.resolved.len);
     try expectEqual(2, model.conflicts.?.len);
     try expectEqualStrings("Deleted on main, modified on the merged branch", model.conflicts.?[1].conflict);
-    try expectEqualStrings("2 conflicted files", model.summary);
+    try expectEqualStrings("2 conflicted files", model.summary.?);
 
     // Both resolved: the dialog lists them under no conflicted file, and offers to continue.
     j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
@@ -460,7 +468,7 @@ test "the conflicts dialog lists the files resolved under the conflicted ones, a
     try expectEqual(0, model.conflicts.?.len);
     try expectEqual(2, model.resolved.len);
     try expectEqual(null, model.resolved[0].folder);
-    try expectEqualStrings("All conflicted files have been resolved", model.summary);
+    try expectEqualStrings("All conflicted files have been resolved", model.summary.?);
     try expect(try j.can(.@"operation.continue"));
     try expect(try j.can(.@"conflict.undo"));
 }

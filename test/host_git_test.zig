@@ -812,9 +812,10 @@ test "a git am stopped in a terminal at a patch that doesn't apply says so, with
     try expectEqualStrings(
         "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
-        model.summary,
+        model.summary.?,
     );
     try expectEqual(0, model.conflicts.?.len);
+    try expectEqual(null, model.elsewhere);
     try expectEqualStrings("Skip Patch", model.skipButton.?);
     try expectEqual(null, model.continueButton);
     try expectEqualStrings("Abort Applying Patches", model.abortButton);

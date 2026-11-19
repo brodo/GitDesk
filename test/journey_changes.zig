@@ -932,7 +932,13 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
     j.send(.@"conflicts.view", {});
     try expect(!try j.can(.@"operation.continue"));
     try expect(try j.can(.@"operation.abort"));
-    try expectEqualStrings("Continue Rebase", (try j.top()).view_model.ConflictsDialog.continueButton.?);
+    const dialog = (try j.top()).view_model.ConflictsDialog;
+    try expectEqualStrings("Continue Rebase", dialog.continueButton.?);
+    try expectEqualStrings("Resolve conflicts before Rebase", dialog.title);
+    // No file was conflicted: the dialog says nothing of resolving
+    // (docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md).
+    try expectEqual(null, dialog.summary);
+    try expectEqual(null, dialog.elsewhere);
     // Continuing is withheld for the changes, and says so in the app core's words.
     const held = (try j.withheld(.@"operation.continue")).?;
     try expectEqual(journey.M.reasonOf(.canContinue, .changesAtEditStop), held.reason);
@@ -1025,9 +1031,10 @@ test "a git am stopped at a patch that is not applied says so, withholds continu
     try expectEqualStrings(
         "None of the changes of \u{201c}Change a on topic\u{201d} are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
-        model.summary,
+        model.summary.?,
     );
-    // No rows: neither a conflicted file nor one resolved.
+    // No rows: neither a conflicted file nor one resolved, and nothing to resolve elsewhere.
+    try expectEqual(null, model.elsewhere);
     try expectEqual(0, model.conflicts.?.len);
     try expectEqual(0, model.resolved.len);
     try expectEqualStrings("Skip Patch", model.skipButton.?);
@@ -1054,7 +1061,7 @@ test "a git am stopped at a patch that is not applied says so, withholds continu
     try expectEqualStrings(
         "None of the changes of \u{201c}Add e on topic\u{201d} are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
-        (try j.top()).view_model.ConflictsDialog.summary,
+        (try j.top()).view_model.ConflictsDialog.summary.?,
     );
 
     // Skipped again, the `git am` is over.
@@ -1090,8 +1097,9 @@ test "a rebase that applies patches stopped at a commit not applied names the co
     try expectEqualStrings(
         "None of the changes of \u{201c}Make a executable\u{201d} are in the base: they don't apply to its " ++
             "files, or each conflict was resolved to the base's side.",
-        model.summary,
+        model.summary.?,
     );
+    try expectEqual(null, model.elsewhere);
     try expectEqual(0, model.conflicts.?.len);
     try expectEqualStrings("Skip Commit", model.skipButton.?);
     try expectEqualStrings("Abort Rebase", model.abortButton);
@@ -1133,7 +1141,7 @@ test "a patch not applied whose subject can't be read is the current patch, and 
     try expectEqualStrings(
         "None of the changes of the current patch are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",
-        (try j.top()).view_model.ConflictsDialog.summary,
+        (try j.top()).view_model.ConflictsDialog.summary.?,
     );
     // A `git am` at a conflict offers no skip, and has no such button.
     const conflicted = j.status(.{ .operation = .am, .patch = "Change a", .conflicts = journey.app_js_conflicted });

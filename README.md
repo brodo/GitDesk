@@ -160,6 +160,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   once no file git tracks is changed, over an untracked file
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md),
   [ADR 0185](docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md)).
+  The conflicts dialog speaks of resolving only where a file was conflicted
+  ([ADR 0188](docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)).
   A patch a `git am` stopped at that is not applied is said to be so, by its subject, and is
   skipped by an action of its own, not by continuing
   ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)), and

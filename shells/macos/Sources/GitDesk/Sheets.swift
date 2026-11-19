@@ -446,6 +446,8 @@ final class ConflictsSheet: DialogFrame {
     private let commandLine: ActionButton
     private let abort: ActionButton
     private let skip: ActionButton
+    /// The line under the rows, which says the files can be resolved elsewhere, while the model has it.
+    private let elsewhere: NSTextField
     /// The rows of the event drawn: each conflicted file's path, what its conflict is and the words
     /// of its choices, then each resolved file's path and what it is.
     private var rows: [[String?]] = []
@@ -465,7 +467,9 @@ final class ConflictsSheet: DialogFrame {
         let box = NSView()
         Fill(.quaternarySystemFill, radius: Metrics.radius).pin(to: box)
         files.pin(to: box)
-        let elsewhere = label(GD_TEXT_resolve_elsewhere, size: NSFont.smallSystemFontSize)
+        let elsewhere = label(size: NSFont.smallSystemFontSize)
+        self.elsewhere = elsewhere
+        elsewhere.setAccessibilityIdentifier("conflicts.elsewhere")
         elsewhere.textColor = .secondaryLabelColor
         elsewhere.preferredMaxLayoutWidth = DialogFrame.wide - 40
         for button in [commandLine, abort, skip] { button.controlSize = .large }
@@ -504,8 +508,11 @@ final class ConflictsSheet: DialogFrame {
         skip.title = skipping ?? ""
         skip.isHidden = skipping == nil
         skip.enable(shown)
+        let resolveElsewhere = optional(model.has_elsewhere, model.elsewhere)
+        elsewhere.stringValue = resolveElsewhere ?? ""
+        elsewhere.isHidden = resolveElsewhere == nil
         let next = optional(model.has_continueButton, model.continueButton)
-        show(shown, title: text(model.title), message: text(model.summary),
+        show(shown, title: text(model.title), message: optional(model.has_summary, model.summary),
              notice: optional(model.has_notice, model.notice), primary: next,
              canSubmit: shown.can(GD_ACTION_operation_continue))
     }

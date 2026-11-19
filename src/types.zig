@@ -1899,9 +1899,15 @@ pub const ConflictsModel = struct {
     resolved: []const ResolvedFile = &.{},
     /// "Resolve conflicts before Merge".
     title: []const u8,
-    /// How many files are left: "2 conflicted files", "All conflicted files
-    /// have been resolved".
-    summary: []const u8,
+    /// How many files are left: "2 conflicted files", "All conflicted files have been resolved"
+    /// where files were and all are, as `resolved` lists them; what a patch not applied is. Null
+    /// where no file was conflicted and no patch is not applied: at an `edit` step, and at a pick
+    /// that brings nothing
+    /// (docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md).
+    summary: ?[]const u8 = null,
+    /// "Resolve the files with your tool of choice, or close this dialog to resolve them later.",
+    /// while `conflicts` has a row; null otherwise.
+    elsewhere: ?[]const u8 = null,
     /// The button that aborts: "Abort Merge".
     abortButton: []const u8,
     /// The button that continues: "Continue Merge"; null where nothing waits

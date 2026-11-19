@@ -806,6 +806,7 @@ expect dialog.message None of the changes of “Spell three” are in main
 expect conflicts.abort Abort Applying Patches
 expect conflicts.skip Skip Patch
 gone dialog.submit
+gone conflicts.elsewhere
 snapshot $tmp/14k-patch-not-applied
 click conflicts.skip
 # The next patch doesn't apply either: the dialog stays, and it and the banner name that patch.
@@ -837,6 +838,9 @@ expect dialog.title Resolve conflicts before Rebase
 expect dialog.submit Continue Rebase
 disabled dialog.submit
 help dialog.submit Commit or discard your changes to tracked files to continue the rebase
+# No file was conflicted: the dialog says nothing of resolving.
+gone dialog.message
+gone conflicts.elsewhere
 snapshot $tmp/14l-edit-stop
 click dialog.cancel
 gone dialog.title
@@ -874,6 +878,7 @@ expect dialog.message None of the changes of “Make numbers executable” are i
 expect conflicts.abort Abort Rebase
 expect conflicts.skip Skip Commit
 gone dialog.submit
+gone conflicts.elsewhere
 snapshot $tmp/14m-commit-not-applied
 click conflicts.skip
 gone changes.banner
@@ -947,6 +952,7 @@ wait conflict:numbers.txt
 expect conflict.sides:numbers.txt Modified on main and on the merged branch
 expect conflict.ours:numbers.txt Use the modified file from main
 expect conflict.theirs:numbers.txt Use the modified file from the merged branch
+expect conflicts.elsewhere Resolve the files with your tool of choice
 # Continuing is withheld while the file is conflicted, and its button's help says why.
 help dialog.submit Resolve 1 conflicted file first
 wait conflict.openDefault:numbers.txt
@@ -959,6 +965,8 @@ wait resolved:numbers.txt
 expect resolved.state:numbers.txt Resolved
 expect resolved.undo:numbers.txt Undo
 gone conflict.ours:numbers.txt
+expect dialog.message All conflicted files have been resolved
+gone conflicts.elsewhere
 snapshot $tmp/11b-resolved
 click resolved.undo:numbers.txt
 wait conflict.ours:numbers.txt

@@ -1225,7 +1225,11 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   ([ADR 0076](adr/0076-a-form-labels-its-fields-as-an-enum-words-its-cases.md)). `ConflictsModel` words the title, the count of the files, the
   items that take one side and the buttons, by the operation and the branch, and says what a
   row of a file resolved is, "Resolved", whose undo is `undo`
-  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)). The version the
+  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  It carries the line on resolving the files elsewhere, `elsewhere`, while a file is conflicted,
+  and the summary only where a file was conflicted or a patch is not applied: where a field is
+  null, the shell hides what draws it
+  ([ADR 0188](adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)). The version the
   about dialog shows is the core's text `about_version`, the version `build.zig.zon` states,
   which the build hands the machine, and the header's generator, in the module of options
   `gitdesk_options`

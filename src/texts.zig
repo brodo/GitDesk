@@ -170,10 +170,9 @@ pub const restore_explanation = "Restore will move your stashed files to the Cha
 // The banner of an operation that waits, or of conflicted files a command left.
 pub const view_conflicts = "View Conflicts";
 
-// The conflicts dialog. Its title, the count of the files, the items that take one side and its
-// buttons name the operation and are its model's; undoing a choice is `undo`.
+// The conflicts dialog. Its title, the count of the files, the items that take one side, its
+// buttons and the line under its rows are its model's; undoing a choice is `undo`.
 pub const open_in_command_line = "Open in command line";
-pub const resolve_elsewhere = "Resolve the files with your tool of choice, or close this dialog to resolve them later.";
 
 // The about dialog. The version is the package's, as `build.zig.zon` states it, which the build
 // hands the machine as an option.
