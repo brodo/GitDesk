@@ -85,8 +85,9 @@ that stay pushed, not a segmented control
 
 ## Keyboard shortcuts
 
-GitDesk: the shell takes no key that macOS itself acts on. A key the system gives to text
-editing, such as ⌘⌫, is the text's while a text is edited. Four keys of Apple's table of
-standard shortcuts name commands GitDesk doesn't have, and are GitDesk's: ⌘T (the Fonts
+GitDesk: the shell takes no key that is available everywhere in macOS, such as ⌘Space, and
+none that edits text: a key the system gives to text editing, such as ⌘⌫, is the text's while
+a text is edited. Any other key is free. Four keys of Apple's table of standard shortcuts
+name commands GitDesk doesn't have, and are GitDesk's: ⌘T (the Fonts
 window) shows the list of repositories, ⇧⌘A (Deselect All) opens the editor, ⇧⌘P (Page Setup)
 pulls, and ⇧⌘S (Save As) stashes all changes.
