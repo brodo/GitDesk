@@ -437,11 +437,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   and where it sends a start itself, that it is not refused as running; in a hosted session the
   executors resolve the calls through the host, and a start is queued with any answer taken, so
   neither is held there.
-- [ ] **A shell's effects at `destroy`.** A shell is told nothing of an effect of its own still
-  in flight when the core is destroyed, as it is told of each run on
-  ([ADR 0206](docs/adr/0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md)).
-  Decided, not built:
-  [ADR 0212](docs/adr/0212-a-shell-is-told-to-stop-an-effect-of-its-own-where-an-executor-is-told-to-stop.md).
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function

@@ -234,7 +234,7 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     defer h.gd_destroy(gd);
 
     // The first start: the onboarding, whose form the shell fills.
-    var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, &shell));
+    var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, null, &shell));
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
     try expect(!seen.form_valid);
     seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace"));

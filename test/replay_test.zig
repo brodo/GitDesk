@@ -147,7 +147,7 @@ fn record(s: *Sandbox) !Recorded {
     const gd = h.gd_create(&settings) orelse return error.NoCore;
     defer h.gd_destroy(gd);
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
-    var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, &shell));
+    var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, null, &shell));
     try expectEqual(@as(u32, h.GD_VIEW_WelcomeConfigureGit), seen.view);
     seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace"));
     seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.revision, "ada@example.com"));
@@ -322,7 +322,7 @@ test "a change from outside a session recorded replays without its watcher" {
     defer h.gd_destroy(gd);
     h.gd_record(gd, sandbox.Recording.onLine, &recording);
 
-    var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, &shell));
+    var seen = try shell.after(h.gd_start(gd, Shell.onEvent, null, null, null, &shell));
     seen = try shell.after(h.gd_edit_WelcomeConfigureGit_name(gd, seen.revision, "Ada Lovelace"));
     seen = try shell.after(h.gd_edit_WelcomeConfigureGit_email(gd, seen.revision, "ada@example.com"));
     seen = try shell.after(h.gd_send_dialog_submit(gd, seen.revision));

@@ -1190,7 +1190,11 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `SSH_AUTH_SOCK` and `XDG_CONFIG_HOME` for git, each left out if it is not set. It names no
   case of `can`: the core offers neither checking for updates, nor installing the command-line
   tool, nor notifications, nor opening a folder with another program. It passes
-  itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`. Each callback puts its event or effect into an
+  itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
+  It passes no stop of an effect: none of its effects can be cancelled or replaced, and none of
+  the platform's calls can be stopped, so it runs each to its end
+  ([ADR 0212](adr/0212-a-shell-is-told-to-stop-an-effect-of-its-own-where-an-executor-is-told-to-stop.md)).
+  Each callback puts its event or effect into an
   object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
   the main thread; of the `shown` events that wait, the newest is kept. The views read the C
   structs through the header's typed functions (`gd_shown_ChangesView`, `gd_form_…`) for as

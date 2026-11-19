@@ -189,6 +189,9 @@ final class Core {
                 guard let context, let effect else { return }
                 Unmanaged<Core>.fromOpaque(context).takeUnretainedValue().post(.effect(Effect(effect)))
             },
+            // No effect of the shell's can be cancelled or replaced, and none of the platform's calls
+            // can be stopped: the shell runs each effect to its end, and hears of no stop.
+            nil,
             // Every source of the machine runs in the core: the shell runs none.
             nil,
             bridge.toOpaque()
