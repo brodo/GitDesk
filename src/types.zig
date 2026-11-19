@@ -888,9 +888,6 @@ pub const Repo = struct {
     /// The status after a command couldn't be read: what is shown is from before it
     /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
     statusUnread: bool = false,
-    /// The worktrees a view can name by their path, which the condition of removing one looks the
-    /// path of its view up in.
-    worktrees: KnownWorktrees = .{},
 };
 
 pub const Selection = struct {
@@ -912,9 +909,6 @@ pub const History = struct {
     /// A comparison is shown, and the compared branch has commits the current one hasn't: a merge
     /// of it brings something.
     compareBehind: bool = false,
-    /// The commits a view can name by their sha, which the conditions of a commit's actions look
-    /// the sha of their view up in.
-    commits: KnownCommits = .{},
     /// Commits are moved by the keyboard: `reorder.drop` and `reorder.cancel` are offered, and
     /// neither a drag nor a commit's menu is
     /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
@@ -925,62 +919,6 @@ pub const History = struct {
     placeDown: bool = false,
     /// The place of the move is just after one of the commits moved: a drop there moves nothing.
     placeByMoved: bool = false,
-};
-
-/// The commits the history has loaded and those of the comparison shown, as the conditions read
-/// them. A view that acts on a commit names it in its params, and a condition looks it up here
-/// (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
-pub const KnownCommits = struct {
-    /// The commits loaded, newest first.
-    loaded: []const CommitInfo = &.{},
-    /// The commits of the comparison shown, of each side.
-    ahead: []const CommitInfo = &.{},
-    behind: []const CommitInfo = &.{},
-    /// The sha of HEAD; null on a branch without a commit.
-    head: ?[]const u8 = null,
-    /// How many of the loaded commits, from HEAD, a reorder or a squash can write again: those
-    /// newer than the newest merge
-    /// (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
-    rewritableCount: u32 = 0,
-
-    /// The commit `sha`, of the history loaded or of the comparison shown; null if neither has it.
-    pub fn of(known: KnownCommits, sha: []const u8) ?CommitInfo {
-        for ([_][]const CommitInfo{ known.loaded, known.ahead, known.behind }) |list| {
-            for (list) |commit| if (std.mem.eql(u8, commit.sha, sha)) return commit;
-        }
-        return null;
-    }
-
-    /// Whether the commit `sha` is known and is HEAD.
-    pub fn isHead(known: KnownCommits, sha: []const u8) bool {
-        const head = known.head orelse return false;
-        return known.of(sha) != null and std.mem.eql(u8, head, sha);
-    }
-
-    /// Whether a reorder can write the commit `sha` again: it is loaded, and neither it nor one
-    /// after it up to HEAD is a merge. A commit of the comparison the history hasn't loaded is
-    /// written again by none.
-    pub fn canRewrite(known: KnownCommits, sha: []const u8) bool {
-        for (known.loaded, 0..) |commit, i| if (std.mem.eql(u8, commit.sha, sha)) return i < known.rewritableCount;
-        return false;
-    }
-};
-
-/// The worktrees of the current repository, as the conditions read them by the path a view names
-/// (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
-pub const KnownWorktrees = struct {
-    /// The working tree that is open: the repository's folder, or another of its worktrees.
-    open: ?[]const u8 = null,
-    /// The worktrees the status lists.
-    listed: []const WorktreeInfo = &.{},
-
-    /// Whether the worktree at `path` can be removed: one the status lists, linked, and not the
-    /// one that is open. git removes neither the main worktree nor the one it runs in.
-    pub fn removable(known: KnownWorktrees, path: []const u8) bool {
-        if (known.open) |open| if (std.mem.eql(u8, open, path)) return false;
-        for (known.listed) |listed| if (std.mem.eql(u8, listed.path, path)) return !listed.main;
-        return false;
-    }
 };
 
 /// Which confirmations are shown, a field per `Prompt`: each is, until it is turned off.

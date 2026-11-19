@@ -348,24 +348,19 @@ pub const App = struct {
         };
     }
 
-    /// The commit `sha`, of the history loaded or of the comparison shown; null if neither has it.
-    /// It is the one `KnownCommits.of` finds: the history's first, then each side's.
+    /// The commit `sha`, of the history loaded or of the comparison shown; null if neither has it:
+    /// the history's first, then each side's. A view names a commit by its sha
+    /// (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
     pub fn commitOf(app: *const App, sha: []const u8) ?t.CommitInfo {
         const h = &app.history;
         return h.commits.of(sha) orelse h.ahead.of(sha) orelse h.behind.of(sha);
     }
 
-    /// The commits the history has loaded and those of the comparison shown, which a view names
-    /// by their sha (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
-    pub fn knownCommits(app: *const App) t.KnownCommits {
+    /// Whether the commit `sha` is loaded or of the comparison shown, and is HEAD.
+    pub fn commitIsHead(app: *const App, sha: []const u8) bool {
         const commits = app.st().commits;
-        return .{
-            .loaded = app.loadedCommits(),
-            .ahead = app.history.ahead.get() orelse &.{},
-            .behind = app.history.behind.get() orelse &.{},
-            .head = if (commits.len != 0) commits[0].sha else null,
-            .rewritableCount = @intCast(app.rewritableCount()),
-        };
+        if (commits.len == 0 or !eql(commits[0].sha, sha)) return false;
+        return app.commitOf(sha) != null;
     }
 
     /// The working tree the calls act on: the worktree open in the current repository, or its own
@@ -380,15 +375,12 @@ pub const App = struct {
         return null;
     }
 
-    /// The worktrees of the current repository, which a view names by their path, and the one open.
-    pub fn knownWorktrees(app: *const App) t.KnownWorktrees {
-        return .{ .open = app.workTree(), .listed = app.st().worktrees };
-    }
-
     /// Whether the worktree at `path` can be removed: one the status lists, linked, and not the
     /// one that is open. git removes neither the main worktree nor the one it runs in.
     pub fn worktreeRemovable(app: *const App, path: []const u8) bool {
-        return app.knownWorktrees().removable(path);
+        if (app.workTree()) |open| if (eql(open, path)) return false;
+        for (app.st().worktrees) |listed| if (eql(listed.path, path)) return !listed.main;
+        return false;
     }
 
     /// Whether the commits loaded and those of each side of the comparison are found where they are,
@@ -793,7 +785,6 @@ pub const App = struct {
                 .patchNotApplied = s.patchNotApplied,
                 .conflictedFiles = @intCast(s.conflicts.len),
                 .statusUnread = app.status_unread,
-                .worktrees = app.knownWorktrees(),
             },
             .selection = .{
                 .file = app.selection.file.get(),
@@ -808,13 +799,31 @@ pub const App = struct {
                 .hasMore = !app.history.comparing and app.loadedCommits().len < app.history.total,
                 .compareBehind = app.history.comparing and app.history.behind.get() != null and
                     app.history.behind.get().?.len != 0,
-                .commits = app.knownCommits(),
                 .moving = app.moved() != null,
                 .placeUp = app.placeUp(),
                 .placeDown = app.placeDown(),
                 .placeByMoved = app.placeByMoved(),
             },
             .settings = app.settings,
+        };
+    }
+
+    /// What the model says of the commit or the worktree the top view names, as the conditions
+    /// read it (docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md).
+    /// A commit is found by its sha in the index of each list, as `commitOf` finds it.
+    pub fn project(
+        app: *const App,
+        _: Allocator,
+        comptime projection: M.Projection,
+        argument: M.ArgumentOf(projection),
+        _: []const Running,
+    ) M.AnswerOf(projection) {
+        return switch (projection) {
+            .commitPushed => if (app.commitOf(argument)) |commit| commit.pushed else false,
+            .commitTagged => if (app.commitOf(argument)) |commit| commit.tags.len != 0 else false,
+            .commitIsHead => app.commitIsHead(argument),
+            .commitRewritable => app.rewritable(argument),
+            .worktreeRemovable => app.worktreeRemovable(argument),
         };
     }
 
@@ -1426,25 +1435,58 @@ test "a comparison cleared and another repository opened leave no commit to find
     try std.testing.expectEqual(null, app.commitIndex("c1"));
 }
 
-test "a commit is found among those loaded first, then those ahead, then those behind" {
+test "a commit is found among those loaded first, then those ahead, then those behind, as the hook answers" {
     var loaded = testCommit("x");
     loaded.summary = "loaded";
     var ahead = testCommit("x");
     ahead.summary = "ahead";
+    ahead.pushed = true;
+    ahead.tags = &.{"v1"};
     var behind = testCommit("y");
     behind.summary = "behind";
-    const app = testApp(&.{loaded}, 1);
+    behind.pushed = true;
+    behind.tags = &.{"v2"};
+    var pushed = testCommit("w");
+    pushed.pushed = true;
+    pushed.tags = &.{"v0"};
+    const app = testApp(&.{ loaded, pushed }, 2);
     defer app.destroy();
     app.history.comparing = true;
     app.history.ahead.set(app.gpa, &.{ ahead, testCommit("y") });
     app.history.behind.set(app.gpa, &.{behind});
-    const known = app.knownCommits();
-    for ([_][]const u8{ "x", "y", "z" }) |sha| {
-        try std.testing.expectEqual(known.of(sha) == null, app.commitOf(sha) == null);
-        if (known.of(sha)) |commit| try std.testing.expectEqualStrings(commit.summary, app.commitOf(sha).?.summary);
-    }
     try std.testing.expectEqualStrings("loaded", app.commitOf("x").?.summary);
     try std.testing.expectEqualStrings("y", app.commitOf("y").?.summary);
+    try std.testing.expectEqual(null, app.commitOf("z"));
+    // The answers are those of the commit found: of "x" the history's, of "y" the side ahead's.
+    const a = std.testing.allocator;
+    try std.testing.expect(!app.project(a, .commitPushed, "x", &.{}) and !app.project(a, .commitTagged, "x", &.{}));
+    try std.testing.expect(!app.project(a, .commitPushed, "y", &.{}) and !app.project(a, .commitTagged, "y", &.{}));
+    try std.testing.expect(app.project(a, .commitPushed, "w", &.{}) and app.project(a, .commitTagged, "w", &.{}));
+    // HEAD is the status's first commit; a reorder writes again the loaded ones before a merge.
+    try std.testing.expect(app.project(a, .commitIsHead, "x", &.{}) and !app.project(a, .commitIsHead, "w", &.{}));
+    try std.testing.expect(app.project(a, .commitRewritable, "w", &.{}));
+    try std.testing.expect(!app.project(a, .commitRewritable, "y", &.{}));
+    // A commit nothing has loaded is none of them.
+    inline for (.{ .commitPushed, .commitTagged, .commitIsHead, .commitRewritable }) |p|
+        try std.testing.expect(!app.project(a, p, "z", &.{}));
+}
+
+test "a worktree can be removed where the status lists it, linked, and it is not the one open" {
+    const app = testApp(&.{testCommit("c1")}, 1);
+    defer app.destroy();
+    var status = testStatus(2, &.{testCommit("c1")}, 1);
+    status.worktrees = &.{ .{ .path = "/r", .main = true }, .{ .path = "/r-fix" }, .{ .path = "/r-open" } };
+    app.takeStatus(status);
+    const a = std.testing.allocator;
+    try std.testing.expect(!app.project(a, .worktreeRemovable, "/r", &.{}));
+    try std.testing.expect(app.project(a, .worktreeRemovable, "/r-fix", &.{}));
+    try std.testing.expect(!app.project(a, .worktreeRemovable, "/elsewhere", &.{}));
+    // The worktree open is the working tree the status is of.
+    app.setCurrent("/r", "/r-open");
+    status.repository = "/r-open";
+    app.takeStatus(status);
+    try std.testing.expect(!app.project(a, .worktreeRemovable, "/r-open", &.{}));
+    try std.testing.expect(app.project(a, .worktreeRemovable, "/r-fix", &.{}));
 }
 
 test {

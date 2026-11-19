@@ -505,9 +505,12 @@ The library's rule, applied to GitDesk:
   - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its
     `sha`, the menu of a worktree its `worktree`, and the dialogs and operations reached from
     them declare the same param, so each acts on the commit or the worktree of its own menu,
-    whichever menu opened before and however the list changed since. The model of a menu and
-    the conditions of its actions read the param, and look it up in what the live state lists:
-    `history.commits` (`KnownCommits`) and `repo.worktrees` (`KnownWorktrees`)
+    whichever menu opened before and however the list changed since. The model of a menu reads
+    the param, and the conditions of its actions read the projections of it, which the app core
+    answers from the index of each list of commits and from the worktrees of the status:
+    `commitPushed`, `commitTagged`, `commitIsHead` and `commitRewritable` of `sha`, and
+    `worktreeRemovable` of `worktree`
+    ([ADR 0196](adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md))
     ([ADR 0166](adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md))
 - Settings, last repository, the worktree each repository has open, recent branches
   - Owner: core, in its saved state. A shell holds no setting and sends none: the settings come

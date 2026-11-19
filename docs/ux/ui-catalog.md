@@ -253,7 +253,7 @@ model, `WorktreeListModel`, has the name of the worktree open and a `WorktreeIte
 the main one first: its `path` as its `folder` and `name`, its `branch`, what it has checked out in
 words (`checkedOut`, "Detached at 4e99f16"), and whether it is `current`, the `main` one,
 `locked`, `prunable` (its folder is gone) and `removable`. *Remove…* is offered for a linked
-worktree that is not the one open (`selection.worktreeRemovable`). The groups, the marks and the
+worktree that is not the one open (the projection `worktreeRemovable` of its `worktree`). The groups, the marks and the
 items are texts of the machine (`GD_TEXT_main_worktree`, `GD_TEXT_linked_worktrees`,
 `GD_TEXT_locked`, `GD_TEXT_folder_missing`, `GD_TEXT_new_worktree_ellipsis`,
 `GD_TEXT_remove_ellipsis`)
@@ -1058,12 +1058,15 @@ conventions on top of it:
   * `repo.{remoteStatus, hasChanges, hasIncludedChanges, allowEmptyCommit, amending,
     canUndoCommit, hasStash, operation, editing, patchNotApplied, conflictedFiles, branchIsDefault, actsOnDefaultBranch, branchPublished,
     hasRemote}`
-  * `selection.{file, diffOf, diffCanExpand, diffSelectable, commitIsHead, commitPushed, commitHasTag,
-    commitRewritable, worktreeRemovable}`
+  * `selection.{file, diffOf, diffCanExpand, diffSelectable}`
   * `history.{comparing, hasMore, compareBehind}`
   * `filter.{optionOn, hidesEveryFile, hidesIncluded}`
   * `settings.{prompts.*, branchSwitchBehavior}`
   * `forms.<FormId>`
+* **Projections** of the model that take a param, which the conditions of a commit's or a
+  worktree's actions read for the param of their view: `commitPushed`, `commitTagged`,
+  `commitIsHead` and `commitRewritable` of `sha`, and `worktreeRemovable` of `worktree`
+  ([ADR 0196](../adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md)).
 * **Numbers.** A count, a line number and a page offset are `u32`,
   and the version of a status snapshot and the id of a request `u64`: none is ever negative.
 * **Out of scope.** Background fetch, window chrome, and view-local state such as the text of a

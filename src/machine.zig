@@ -48,6 +48,18 @@ pub const machine: uim.Machine = .{
     },
     // `Git.TooOld` comes with the git found: its program and its version.
     .error_data = &.{.{ .name = .@"Git.TooOld", .type = t.GitVersion }},
+    // What the model says of the commit or the worktree a view names, which the app core answers
+    // for the param of the top view: a remote holds the commit, a tag points at it, it is HEAD, a
+    // reorder can write it again; the worktree can be removed. A commit neither the history nor
+    // the comparison shown has loaded is none of them
+    // (docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md).
+    .projections = &.{
+        .{ .name = .commitPushed, .of = .param(.sha), .type = bool },
+        .{ .name = .commitTagged, .of = .param(.sha), .type = bool },
+        .{ .name = .commitIsHead, .of = .param(.sha), .type = bool },
+        .{ .name = .commitRewritable, .of = .param(.sha), .type = bool },
+        .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
+    },
     .conditions = &.{
         .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
         .{ .name = .notInChangesView, .reads = &.{.view} },
@@ -66,11 +78,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .hasPath, .reads = &.{.param(.path)} },
         .{ .name = .pathHasExtension, .reads = &.{.param(.path)} },
         .{ .name = .branchPublished, .reads = &.{.state(.@"repo.branchPublished")} },
-        // A commit's conditions read the commit its view names (ADR 0166).
-        .{ .name = .commitPushed, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
+        // A commit's conditions read the commit its view names (ADR 0166), by the projections of it.
+        .{ .name = .commitPushed, .reads = &.{.projection(.commitPushed)} },
         .{ .name = .hasSha, .reads = &.{.param(.sha)} },
         .{ .name = .linesOfWorkingTree, .reads = &.{.param(.sha)} },
-        .{ .name = .commitHasTag, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
+        .{ .name = .commitHasTag, .reads = &.{.projection(.commitTagged)} },
         .{ .name = .diffCanExpand, .reads = &.{
             .view,
             .state(.@"selection.diffOf"),
@@ -88,12 +100,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .amending, .reads = &.{.state(.@"repo.amending")} },
         .{ .name = .comparing, .reads = &.{.state(.@"history.comparing")} },
         .{ .name = .canMergeCompared, .reads = &.{ .state(.@"history.comparing"), .state(.@"history.compareBehind") } },
-        .{ .name = .worktreeRemovable, .reads = &.{ .param(.worktree), .state(.@"repo.worktrees") } },
+        .{ .name = .worktreeRemovable, .reads = &.{.projection(.worktreeRemovable)} },
         .{ .name = .historyHasMore, .reads = &.{.state(.@"history.hasMore")} },
         .{ .name = .hasStash, .reads = &.{.state(.@"repo.hasStash")} },
-        .{ .name = .commitIsHead, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
-        .{ .name = .commitNotPushed, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
-        .{ .name = .commitIsNotHead, .reads = &.{ .param(.sha), .state(.@"history.commits") } },
+        .{ .name = .commitIsHead, .reads = &.{.projection(.commitIsHead)} },
+        .{ .name = .commitNotPushed, .reads = &.{.projection(.commitPushed)} },
+        .{ .name = .commitIsNotHead, .reads = &.{.projection(.commitIsHead)} },
         .{ .name = .canContinue, .reads = &.{
             .state(.@"repo.operation"),
             .state(.@"repo.conflictedFiles"),
@@ -115,8 +127,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .droppedOnCommit, .reads = &.{.payload} },
         .{ .name = .droppedOnItself, .reads = &.{.payload} },
         .{ .name = .commitReorderable, .reads = &.{
-            .param(.sha),
-            .state(.@"history.commits"),
+            .projection(.commitRewritable),
             .state(.@"history.comparing"),
         } },
         // Commits moved by the keyboard (ADR 0184).
@@ -2107,9 +2118,9 @@ pub const conditions = struct {
         return value;
     }
 
-    /// A remote holds the commit `sha`.
-    pub fn commitPushed(sha: []const u8, commits: t.KnownCommits) bool {
-        return if (commits.of(sha)) |commit| commit.pushed else false;
+    /// A remote holds the commit of the view.
+    pub fn commitPushed(pushed: bool) bool {
+        return pushed;
     }
 
     /// The top view holds a commit's sha: one that holds none doesn't call it.
@@ -2122,8 +2133,8 @@ pub const conditions = struct {
         return sha == null;
     }
 
-    pub fn commitHasTag(sha: []const u8, commits: t.KnownCommits) bool {
-        return if (commits.of(sha)) |commit| commit.tags.len != 0 else false;
+    pub fn commitHasTag(tagged: bool) bool {
+        return tagged;
     }
 
     /// The diff of a file is shown in this view, and lines of its file it doesn't show can be shown
@@ -2169,8 +2180,8 @@ pub const conditions = struct {
         return isComparing and compareBehind;
     }
 
-    pub fn worktreeRemovable(worktree: []const u8, worktrees: t.KnownWorktrees) bool {
-        return worktrees.removable(worktree);
+    pub fn worktreeRemovable(removable: bool) bool {
+        return removable;
     }
 
     pub fn historyHasMore(hasMore: bool) bool {
@@ -2181,16 +2192,16 @@ pub const conditions = struct {
         return value;
     }
 
-    pub fn commitIsHead(sha: []const u8, commits: t.KnownCommits) bool {
-        return commits.isHead(sha);
+    pub fn commitIsHead(head: bool) bool {
+        return head;
     }
 
-    pub fn commitNotPushed(sha: []const u8, commits: t.KnownCommits) bool {
-        return !commitPushed(sha, commits);
+    pub fn commitNotPushed(pushed: bool) bool {
+        return !pushed;
     }
 
-    pub fn commitIsNotHead(sha: []const u8, commits: t.KnownCommits) bool {
-        return !commits.isHead(sha);
+    pub fn commitIsNotHead(head: bool) bool {
+        return !head;
     }
 
     /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted; a rebase
@@ -2280,12 +2291,12 @@ pub const conditions = struct {
         };
     }
 
-    /// A reorder can write the commit `sha` again: it is no merge and none comes after it up to
-    /// HEAD. Commits are moved by the keyboard in the history, and not in a comparison, whose list
-    /// is not the history the place moves in
+    /// A reorder can write the commit of the view again: it is no merge and none comes after it up
+    /// to HEAD. Commits are moved by the keyboard in the history, and not in a comparison, whose
+    /// list is not the history the place moves in
     /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
-    pub fn commitReorderable(sha: []const u8, commits: t.KnownCommits, isComparing: bool) bool {
-        return !isComparing and commits.canRewrite(sha);
+    pub fn commitReorderable(rewritable: bool, isComparing: bool) bool {
+        return !isComparing and rewritable;
     }
 
     pub fn moving(value: bool) bool {

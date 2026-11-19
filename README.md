@@ -114,7 +114,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   [ADR 0158](docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)). The commit
   or the worktree a menu was opened on is in the params of the menu and of what it opens, which
   act on it whatever opened since
-  ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). A
+  ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)),
+  and the conditions of its actions read what the app core answers of that commit or worktree,
+  found by its index
+  ([ADR 0196](docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md)). A
   request holds everything its steps need
   ([ADR 0040](docs/adr/0040-an-open-request-names-its-target.md)). Journey tests drive it through
   the runtime without a host and state the steps of each call, and the simulator explores it

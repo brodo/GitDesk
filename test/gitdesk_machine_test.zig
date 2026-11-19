@@ -199,6 +199,13 @@ fn expectCType(comptime Case: type) !void {
     }
 }
 
+/// Answers every projection with zeroes, as an empty model would.
+const Zeroes = struct {
+    pub fn answer(_: Zeroes, comptime p: g.Projection, _: g.ArgumentOf(p)) g.AnswerOf(p) {
+        return std.mem.zeroes(g.AnswerOf(p));
+    }
+};
+
 test "every condition compiles on the machine's types and runs on an empty state" {
     @setEvalBranchQuota(1_000_000);
     const state = std.mem.zeroes(types.State);
@@ -210,7 +217,7 @@ test "every condition compiles on the machine's types and runs on an empty state
     inline for (@typeInfo(g.View).@"enum".field_names, 0..) |name, i| {
         const at: g.View = @field(g.View, name);
         const params = @unionInit(g.ViewParams, name, std.mem.zeroes(@FieldType(g.ViewParams, name)));
-        const cx = .{ .state = &state, .view = @as(?g.View, at), .params = params, .answers = {} };
+        const cx = .{ .state = &state, .view = @as(?g.View, at), .params = params, .answers = Zeroes{} };
         for (0..mach.views[i].actions.len) |a| held += @intFromBool(c.when(at, a, cx));
         for (0..mach.global.len) |a| held += @intFromBool(c.when(null, a, cx));
         held += @intFromBool(c.requires(at, cx));
@@ -224,7 +231,7 @@ test "every condition compiles on the machine's types and runs on an empty state
             .context = g.Context{},
             .payload = @as(g.Payload, .none),
             .@"error" = err,
-            .answers = {},
+            .answers = Zeroes{},
         };
         held += @intFromBool(c.routeCase(@fromBackingInt(@intCast(i)), k, cx));
     };
@@ -276,6 +283,16 @@ const EmptyApp = struct {
 
     pub fn state(_: *const EmptyApp, _: std.mem.Allocator, _: []const R.Running) R.State {
         return std.mem.zeroes(R.State);
+    }
+
+    pub fn project(
+        _: *const EmptyApp,
+        _: std.mem.Allocator,
+        comptime p: g.Projection,
+        _: g.ArgumentOf(p),
+        _: []const R.Running,
+    ) g.AnswerOf(p) {
+        return std.mem.zeroes(g.AnswerOf(p));
     }
 
     pub fn prepare(_: *const EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) R.Prepared(op) {

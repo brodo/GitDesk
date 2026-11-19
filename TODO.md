@@ -86,8 +86,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   the comparison (`Compare.ahead`, `Compare.behind`): 0.09 ms in a release build and 0.6 ms in
   Debug with 50 000 behind; the history alone takes 4 µs and 0.1 ms however many commits are
   loaded. What is left of the history is the check of a tag's name against the tags of every
-  commit loaded (`forms.hasTag`). The conditions
-  of a commit's menu look its sha up in the live state's `KnownCommits` one commit at a time.
+  commit loaded (`forms.hasTag`).
 
 ### Open questions
 
@@ -500,15 +499,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **A condition looks a param up in lists the live state carries** (open). A condition
-  reads the live state and the params, not the model, so the conditions of a commit's menu and
-  of a worktree's read the sha or the path of their view and search the model's lists, which
-  the state carries for them: `history.commits` (`KnownCommits`) and `repo.worktrees`
-  (`KnownWorktrees`)
-  ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
-  The simulator takes such a condition as able to hold, and keeps no prefix by its values.
-  Decided, not built:
-  [ADR 0196](docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md).
 - [ ] **A run of a source hears nothing of the task it starts** (open). `Run.start` returns
   nothing, and the host drops the refusal of a task that can't start now, so the watcher of the
   working tree can't tell a start refused while `ReadChanges` runs from one taken: it starts the
