@@ -379,8 +379,11 @@ How an executor works:
   ([ADR 0177](adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
   [ADR 0181](adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
   The conflicts dialog offers to continue only while an operation other than `conflictsLeft`
-  waits with no conflicted file, at an `edit` step of a rebase once the working tree has no
-  change, and at a `git am` or a rebase that applies patches once its patch is applied. While
+  waits with no conflicted file, at an `edit` step of a rebase once no file git tracks is
+  changed (`repo.hasTrackedChanges`, set while the status has a change whose kind is not
+  `untracked`: git goes on over an untracked file and keeps it untracked,
+  [ADR 0185](adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md)), and at a
+  `git am` or a rebase that applies patches once its patch is applied. While
   it doesn't, the condition `canContinue`
   says why by a reason, `ContinueWithheld`: nothing waits, the conflicts a command left, files
   still conflicted, changes at an `edit` stop, or a patch not applied; the event lists
@@ -895,8 +898,9 @@ messages. GitDesk's part of it:
   unread (ADR 0137); the conflicts dialog then has a row for each conflicted file and one for
   each file resolved that the repository holds, in its order, none of them both (ADR 0173), and
   continuing is withheld for the changes at an `edit` stop, in the app core's words, exactly
-  while the repository is a rebase stopped at an `edit` step with a change and no conflicted
-  file (ADR 0178), beside the simulator's own check of `withheld`; the saved state names the current repository and the worktree open in it,
+  while the repository is a rebase stopped at an `edit` step with a change of a tracked file
+  and no conflicted file (ADR 0178, ADR 0185), beside the simulator's own check of `withheld`;
+  the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none, one that is gone, or one whose last status read failed,
   which the core can't tell from one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
   refused. The model's time is the one the world gave last, and none before it gave one. A row

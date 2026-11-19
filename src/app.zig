@@ -776,6 +776,9 @@ pub const App = struct {
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,
+                .hasTrackedChanges = for (s.changes) |change| {
+                    if (change.kind != .untracked) break true;
+                } else false,
                 .hasIncludedChanges = app.includedCount() != 0,
                 .allowEmptyCommit = app.commit_options.contains(.allowEmpty),
                 .amending = app.amending,

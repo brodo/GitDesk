@@ -147,11 +147,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   sandbox needs 2.28 (`init.defaultBranch`).
 - [ ] **A rebase stopped at an `edit` step, and a `git am` that stopped**
   ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)):
-  - continuing at an `edit` step waits for every change to be committed or discarded, an
-    untracked file's too, though git goes on over one and keeps it untracked (`test/exec_test.zig`); decided, not built:
-    [ADR 0185](docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md), on
-    the status's kind of
-    [ADR 0186](docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md)
   - the conflicts dialog, which the banner's *View Conflicts* opens, says "All conflicted files
     have been resolved" at an `edit` step, where no file was conflicted; decided, not built:
     [ADR 0188](docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)

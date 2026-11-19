@@ -888,7 +888,8 @@ test "a rebase stopped to edit in a terminal says what it waits for, and is cont
     try expectEqual(.rebase, added.status.operation.?);
     try expect(added.status.editing);
     try expectEqualStrings(
-        "The rebase stopped so that you can change a commit. Commit or discard your changes, then continue.",
+        "The rebase stopped so that you can change a commit. " ++
+            "Commit or discard your changes to tracked files, then continue.",
         added.view_model.ChangesView.banner.?.text,
     );
 
@@ -898,7 +899,7 @@ test "a rebase stopped to edit in a terminal says what it waits for, and is cont
     try expectEqualStrings("Continue Rebase", dialog.view_model.ConflictsDialog.continueButton.?);
     const held = dialog.withheldOf(.@"operation.continue").?;
     try expectEqual(M.reasonOf(.canContinue, .changesAtEditStop), held.reason);
-    try expectEqualStrings("Commit or discard your changes to continue the rebase", held.why);
+    try expectEqualStrings("Commit or discard your changes to tracked files to continue the rebase", held.why);
 
     // Discarded, it is offered, and continued, the rebase is done.
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });

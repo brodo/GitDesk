@@ -827,7 +827,7 @@ click banner.conflicts
 expect dialog.title Resolve conflicts before Rebase
 expect dialog.submit Continue Rebase
 disabled dialog.submit
-help dialog.submit Commit or discard your changes to continue the rebase
+help dialog.submit Commit or discard your changes to tracked files to continue the rebase
 snapshot $tmp/14l-edit-stop
 click dialog.cancel
 gone dialog.title

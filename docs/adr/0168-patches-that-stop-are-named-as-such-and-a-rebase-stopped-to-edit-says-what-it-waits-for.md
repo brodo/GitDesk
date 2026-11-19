@@ -16,10 +16,12 @@ are not there.
   waits and the step it stopped at is an `edit`, which the files of `rebase-merge` say. It is
   not an operation of its own: it is continued and given up as a rebase.
 - **While it is set, the banner says what to do:** "The rebase stopped so that you can change
-  a commit. Commit or discard your changes, then continue."
-- **Continuing is offered once the working tree has no change.** GitDesk leaves nothing in the
-  index between its calls, so a change at that stop is one git would refuse: the user commits
-  it or discards it first. While it is not offered, the condition says why by a reason of its
+  a commit. Commit or discard your changes to tracked files, then continue." (ADR 0185)
+- **Continuing is offered once no file git tracks is changed**
+  ([ADR 0185](0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md)). GitDesk
+  leaves nothing in the index between its calls, so a change of a tracked file at that stop is
+  one git would refuse: the user commits it or discards it first. git goes on over an
+  untracked file and keeps it untracked. While it is not offered, the condition says why by a reason of its
   own, changes at an `edit` stop, which the event lists continuing as withheld for and the app
   core words, the help of the disabled control
   ([ADR 0178](0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).

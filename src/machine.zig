@@ -98,7 +98,7 @@ pub const machine: uim.Machine = .{
             .state(.@"repo.operation"),
             .state(.@"repo.conflictedFiles"),
             .state(.@"repo.editing"),
-            .state(.@"repo.hasChanges"),
+            .state(.@"repo.hasTrackedChanges"),
             .state(.@"repo.patchNotApplied"),
         }, .why = t.ContinueWithheld },
         .{ .name = .patchNotApplied, .reads = &.{.state(.@"repo.patchNotApplied")} },
@@ -2194,8 +2194,10 @@ pub const conditions = struct {
     }
 
     /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted; a rebase
-    /// stopped at an `edit` step, once the working tree has no change
-    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md);
+    /// stopped at an `edit` step, once no file git tracks is changed: an untracked file stays
+    /// untracked past the continue
+    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md,
+    /// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md);
     /// a `git am` or a rebase that applies patches, once the patch it stopped at is applied
     /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
     /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
@@ -2205,13 +2207,13 @@ pub const conditions = struct {
         operation: ?t.Operation,
         conflictedFiles: u32,
         editing: bool,
-        changes: bool,
+        trackedChanges: bool,
         notApplied: bool,
     ) uim.Holds(t.ContinueWithheld) {
         const waiting = operation orelse return .{ .no = .nothingWaits };
         if (waiting == .conflictsLeft) return .{ .no = .conflictsLeft };
         if (conflictedFiles != 0) return .{ .no = .conflicted };
-        if (editing and changes) return .{ .no = .changesAtEditStop };
+        if (editing and trackedChanges) return .{ .no = .changesAtEditStop };
         if (notApplied) return .{ .no = .patchNotApplied };
         return .yes;
     }

@@ -61,9 +61,10 @@ pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32, editing: boo
 }
 
 /// The banner of a rebase stopped at an `edit` step
-/// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+/// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md,
+/// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
 pub const edit_stop = "The rebase stopped so that you can change a commit. " ++
-    "Commit or discard your changes, then continue.";
+    "Commit or discard your changes to tracked files, then continue.";
 
 /// The banner of a `git am` or a rebase that applies patches, `operation`, stopped at a patch that
 /// is not applied, named by its `subject` where it is known: for a rebase, the commit picked
@@ -94,7 +95,7 @@ pub fn continueWithheld(
         .conflicted => must(a.print("Resolve {d} conflicted {s} first", .{
             conflicted, plural(conflicted, "file", "files"),
         })),
-        .changesAtEditStop => "Commit or discard your changes to continue the rebase",
+        .changesAtEditStop => "Commit or discard your changes to tracked files to continue the rebase",
         .patchNotApplied => if (operation == .rebase)
             "None of the commit's changes are applied: skip it instead"
         else
@@ -1437,7 +1438,8 @@ test "a banner names what waits and counts the conflicted files" {
     try expectEqualStrings("Resolve 1 conflicted file to continue applying patches", banner(a, .am, 1, false));
     try expectEqualStrings("All conflicts are resolved: continue applying patches", banner(a, .am, 0, false));
     try expectEqualStrings(
-        "The rebase stopped so that you can change a commit. Commit or discard your changes, then continue.",
+        "The rebase stopped so that you can change a commit. " ++
+            "Commit or discard your changes to tracked files, then continue.",
         banner(a, .rebase, 0, true),
     );
     try expectEqualStrings(
@@ -1565,7 +1567,7 @@ test "why continuing is not offered is worded for each reason, with the files st
     try expectEqualStrings("Resolve 1 conflicted file first", continueWithheld(a, .conflicted, .merge, 1));
     try expectEqualStrings("Resolve 3 conflicted files first", continueWithheld(a, .conflicted, .merge, 3));
     try expectEqualStrings(
-        "Commit or discard your changes to continue the rebase",
+        "Commit or discard your changes to tracked files to continue the rebase",
         continueWithheld(a, .changesAtEditStop, .rebase, 0),
     );
     try expectEqualStrings(

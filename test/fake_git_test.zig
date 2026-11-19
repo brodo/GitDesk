@@ -191,7 +191,10 @@ test "stashes lie one above the other, list their tracked files first, and a dro
     try s.call(.@"Git.StashPush", repo, {});
     try f.change(&.{ .{ .path = "a.txt", .kind = .new }, .{ .path = "b.txt", .kind = .modified } });
     try f.call(.@"Git.StashPush", {});
-    const listed: []const t.ChangedFile = &.{ .{ .path = "b.txt", .kind = .modified }, .{ .path = "a.txt", .kind = .new } };
+    const listed: []const t.ChangedFile = &.{
+        .{ .path = "b.txt", .kind = .modified },
+        .{ .path = "a.txt", .kind = .new },
+    };
     try expectFiles(listed, (try s.status(repo)).stashFiles);
     try expectFiles(listed, (try f.status()).stashFiles);
 

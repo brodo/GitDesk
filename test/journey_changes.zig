@@ -923,7 +923,8 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
     const banner = (try j.top()).view_model.ChangesView.banner.?;
     try expectEqual(.rebase, banner.operation);
     try expectEqualStrings(
-        "The rebase stopped so that you can change a commit. Commit or discard your changes, then continue.",
+        "The rebase stopped so that you can change a commit. " ++
+            "Commit or discard your changes to tracked files, then continue.",
         banner.text,
     );
     j.send(.@"conflicts.view", {});
@@ -933,7 +934,7 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
     // Continuing is withheld for the changes, and says so in the app core's words.
     const held = (try j.withheld(.@"operation.continue")).?;
     try expectEqual(journey.M.reasonOf(.canContinue, .changesAtEditStop), held.reason);
-    try expectEqualStrings("Commit or discard your changes to continue the rebase", held.why);
+    try expectEqualStrings("Commit or discard your changes to tracked files to continue the rebase", held.why);
     // Sent all the same, it is refused, and the refusal names the reason.
     j.send(.@"operation.continue", {});
     try j.expectRejected(.not_available);
@@ -943,6 +944,37 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
     j.notify(.{ .status = j.status(.{ .operation = .rebase, .editing = true, .changes = &.{} }) });
     try expect(try j.can(.@"operation.continue"));
     try expectEqual(null, try j.withheld(.@"operation.continue"));
+}
+
+test "at an edit stop, an untracked file alone doesn't withhold continuing; a tracked file changed or one added does" {
+    // git goes on over an untracked file and keeps it untracked; it refuses a change of a tracked
+    // file, and amends the commit with one added
+    // (docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const untracked: []const t.Change = &.{.{ .path = "notes.txt", .kind = .untracked }};
+    j.notify(.{ .status = j.status(.{ .operation = .rebase, .editing = true, .changes = untracked }) });
+    j.send(.@"conflicts.view", {});
+    try expect(try j.can(.@"operation.continue"));
+    try expectEqual(null, try j.withheld(.@"operation.continue"));
+
+    const changed = [_][]const t.Change{
+        &.{ .{ .path = "app.js", .kind = .modified }, .{ .path = "notes.txt", .kind = .untracked } },
+        &.{ .{ .path = "gone.js", .kind = .deleted }, .{ .path = "notes.txt", .kind = .untracked } },
+        &.{.{ .path = "notes.txt", .kind = .added }},
+    };
+    for (changed) |changes| {
+        j.notify(.{ .status = j.status(.{ .operation = .rebase, .editing = true, .changes = changes }) });
+        try expect(!try j.can(.@"operation.continue"));
+        const held = (try j.withheld(.@"operation.continue")).?;
+        try expectEqual(journey.M.reasonOf(.canContinue, .changesAtEditStop), held.reason);
+    }
+
+    // Continued over the untracked file: the rebase goes on, and the file is still a change.
+    j.notify(.{ .status = j.status(.{ .operation = .rebase, .editing = true, .changes = untracked }) });
+    j.send(.@"operation.continue", {});
+    try j.finishWith(.@"Op.ContinueOperation", j.status(.{ .changes = untracked }));
+    try expectEqual(1, (try j.top()).view_model.ChangesView.files.?.len);
 }
 
 test "a git am that stopped is worded as applying patches, its sides as a cherry-pick's" {

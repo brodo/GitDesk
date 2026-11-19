@@ -187,9 +187,10 @@ pub const ContinueWithheld = enum {
     conflictsLeft,
     /// Files are still conflicted.
     conflicted,
-    /// A rebase stopped at an `edit` step, and the working tree has a change, which git would
-    /// refuse to continue with
-    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+    /// A rebase stopped at an `edit` step, and a file git tracks is changed, which git would
+    /// refuse to continue with, or amend the commit with
+    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md,
+    /// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
     changesAtEditStop,
     /// A `git am` or a rebase that applies patches stopped at a patch that is not applied: there
     /// is nothing to commit, and the patch is skipped by its own action
@@ -863,6 +864,9 @@ pub const RemoteMenuModel = struct {
 pub const Repo = struct {
     remoteStatus: RemoteStatus,
     hasChanges: bool,
+    /// The status has a change of a file git tracks: one whose kind is not `untracked`
+    /// (docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+    hasTrackedChanges: bool,
     hasIncludedChanges: bool,
     allowEmptyCommit: bool,
     amending: bool,

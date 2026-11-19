@@ -923,23 +923,28 @@ fn checkPatchNotApplied(shown: *const Rt.Shown, status: t.Status, problems: *uim
 }
 
 /// Continuing is withheld for the changes at an `edit` stop, in the app core's words, while the
-/// repository, whose status is `status`, is a rebase stopped at an `edit` step with a change in the
-/// working tree and no file conflicted, and for that reason at no other time
-/// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+/// repository, whose status is `status`, is a rebase stopped at an `edit` step with a change of a
+/// file git tracks and no file conflicted, and for that reason at no other time
+/// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md,
+/// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
 fn checkContinueAtEdit(shown: *const Rt.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
-    const at_edit = status.editing and status.changes.len != 0 and status.conflicts.len == 0;
+    const tracked = for (status.changes) |change| {
+        if (change.kind != .untracked) break true;
+    } else false;
+    const at_edit = status.editing and tracked and status.conflicts.len == 0;
     const changes_at_edit = M.reasonOf(.canContinue, .changesAtEditStop);
     const entry: ?Rt.Withheld = for (shown.withheld) |held| {
         if (held.action == .@"operation.continue") break held;
     } else null;
     const held = entry orelse {
-        if (at_edit) try problems.add("a rebase stopped to edit has a change, and continuing is not withheld", .{});
+        if (at_edit) try problems.add("a rebase stopped to edit has a tracked file changed, and continuing " ++
+            "is not withheld", .{});
         return;
     };
     const for_changes = uim.typed.eql(held.reason, changes_at_edit);
     if (for_changes != at_edit) return problems.add("continuing is withheld for {s}, and the repository {s}", .{
         M.reason_names[M.reasonId(held.reason)],
-        if (at_edit) "stopped to edit with a change" else "has no change at an edit stop",
+        if (at_edit) "stopped to edit with a tracked file changed" else "has no tracked file changed at an edit stop",
     });
     const words = gitdesk_app.texts.continueWithheld(problems.arena, .changesAtEditStop, status.operation, 0);
     if (for_changes and !eql(held.why, words))
