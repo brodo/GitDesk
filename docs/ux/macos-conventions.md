@@ -69,6 +69,217 @@ GitDesk: the main views are split views of two panes (`SplitView`), a list on th
 of the changed files, the commits or the stashes, and what the selection holds beside it. The
 list is content, not navigation between areas: the switcher in the toolbar does that.
 
+## Outline views, lists and tables
+
+[Outline views](https://developer.apple.com/design/human-interface-guidelines/outline-views),
+[Lists and tables](https://developer.apple.com/design/human-interface-guidelines/lists-and-tables),
+[Disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls)
+
+- **Data that has a hierarchy is an outline view; data that has none is a table.** The hierarchy
+  is in the first column only.
+- **A disclosure triangle points to the trailing side while what it holds is hidden, and down
+  while it shows;** a click switches the two.
+- **A click on a triangle opens that container alone; Option-click opens everything under it,**
+  as in the Finder.
+- **The containers people opened are kept,** and shown open again next time, so they don't have
+  to find their way back.
+- **A list that leads through a hierarchy keeps its selected row highlighted;** a list of options
+  highlights a row only briefly and then marks it, with a checkmark for instance.
+- **A single-column list without a column heading has a label or a header that says what it
+  lists.** Column headings are nouns in title case without punctuation.
+- **Alternating row colors are for tables and outlines of several columns,** wide ones above all.
+- **Where editing makes sense, a single click on a cell edits it,** and a double click can do
+  something else, such as opening the item; rows can be reordered, added and removed.
+- **Text that doesn't fit can be cut in the middle,** keeping its start and end, rather than
+  clipped. A long outline can have a search field in the toolbar.
+- The pages don't say how tall a row is, how several rows are selected, which containers are
+  open to begin with, or what a list shows when it is empty.
+
+GitDesk: the changed files, the files of a commit and of a stash, and the commits are tables of
+one column, without a heading, in the inset style (`ChangesScreen.swift`, `HistoryScreen.swift`,
+`CommittedFiles.swift`). The changed files and the commits have a header over them. The rows of files are 28
+points tall, one selected at most; the rows of commits 44 points, several selected at once. No
+row alternates its color. A file's name is cut in the middle and its folder at its head. A
+right click on a row asks the core for the row's menu. The shell draws no outline view: the
+lists of repositories, branches and worktrees are menus (see [Context menus](#context-menus)).
+Where the diff has no rows, its pane shows a symbol and a sentence of the core that says why.
+
+## Context menus
+
+[Context menus](https://developer.apple.com/design/human-interface-guidelines/context-menus)
+
+- **A context menu holds the commands most likely needed for what it is on,** not advanced or
+  rare ones, and few of them.
+- **Context menus are everywhere or nowhere:** an item that has one where its like has none
+  looks broken.
+- **Every item of a context menu is in the main interface too;** in macOS the menu bar lists
+  every command of the app, those of the context menus with them.
+- **An item that doesn't apply is hidden, not dimmed,** but for Cut, Copy and Paste, which may
+  show dimmed.
+- **Groups are parted by separators, about three at most.** A submenu goes one level deep.
+- **The most used items are nearest to where the menu opens.**
+- **A context menu shows no keyboard shortcuts;** the menus of the menu bar show them.
+
+GitDesk: the menus of a changed file, a file of a commit, a commit, a worktree, a branch and the
+gutter of a diff are `NSMenu`s the shell fills from the core's view (`Menus.swift`); an item is
+there while the event offers its action, and absent otherwise. The menu shows no keys. A
+commit's menu has up to four groups: what changes the branch, making a branch or a tag, cherry
+picking, and copying. Most of their items are in no menu of the menu bar. The lists of the
+toolbar, of repositories, branches and worktrees, are menus too, whose row's menu replaces the
+list ([ADR 0209](../adr/0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)).
+
+## The menu bar
+
+[The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar),
+[Menus](https://developer.apple.com/design/human-interface-guidelines/menus)
+
+- **The standard menus, in their order:** the App menu, File, Edit, Format, View, the app's own
+  menus, Window, Help. Format is left out by an app that edits no formatted text.
+- **The App menu:** About *App* alone in its first group; Settings…, then the app's own items of
+  the whole app; Services; Hide *App*, Hide Others, Show All; Quit *App*.
+- **File:** New *Item* (a document, a file or a window), Open, Open Recent, Close (Close Tab in a
+  window of tabs), Save and the others of a document, Page Setup…, Print…. An app that handles no
+  files may rename the menu or leave it out.
+- **Edit:** Undo and Redo, which say what they undo; Cut, Copy, Paste, Paste and Match Style,
+  Delete, Select All; the submenus Find, Spelling and Grammar, Substitutions, Transformations
+  and Speech. Find may go in File where what is found is files or objects.
+- **View** changes how every window looks, and has no items that move between windows: Show/Hide
+  Tab Bar, Show All Tabs, Show/Hide Toolbar, Customize Toolbar, Show/Hide Sidebar, Enter/Exit
+  Full Screen. An app has a View menu even where it has only some of these.
+- **The app's own menus** go between View and Window, from the most general or used to the
+  least, and list every command the app has, the rare ones too.
+- **Window:** Minimize and Zoom, which every app has, for Full Keyboard Access; with tabs, Show
+  Previous Tab, Show Next Tab, Move Tab to New Window and Merge All Windows; Bring All to Front;
+  then the open windows by name, in alphabetical order, without panels or modal views.
+- **Help:** *App* Help, which opens the help book, to which the system adds a search field; few
+  other items, after a separator.
+- **A menu always shows the same items.** An item that can't act is disabled, not hidden, so
+  people learn what the app can do; a menu whose items are all disabled still opens.
+- **An item that shows or hides something says which it does now:** Show Toolbar while the
+  toolbar is hidden, Hide Toolbar while it shows. A checkmark marks an attribute in effect.
+- **An item that needs more input before it acts ends with an ellipsis.** Labels are verbs or
+  verb phrases in title case, without articles.
+- **Standard items keep their standard keys;** the app adds keys of its own only where needed.
+  An item with Option as an alternate is never the only way to do something.
+
+GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitDesk, Settings…
+⌘, and Quit GitDesk ⌘Q), File (New Repository…, Add Local Repository…, Clone Repository…), Edit
+(Undo, Redo, Cut, Copy, Paste, Select All), View (Changes, History, Show Repository List, Show
+Stashed Changes, View Conflicts), Repository, Branch, Window (Minimize, Zoom, Bring All to
+Front, and the windows AppKit lists) and Help, which AppKit gives its search. An item that sends
+an action is disabled while the event doesn't offer it, but Branch › Update from {default},
+which is hidden until a model words it.
+
+## Windows
+
+[Windows](https://developer.apple.com/design/human-interface-guidelines/windows)
+
+- **A primary window holds the app's main navigation and content;** an auxiliary window is for
+  one task or area, leads nowhere else, and usually has a button that closes it.
+- **A new window opens where it helps,** as Mail's for a new message, but not by default unless
+  it makes sense for the app; opening content in a new window can be offered by a command of a
+  context menu or of the File menu.
+- **A window is main, key or inactive.** The main window is the front one, one per app; the key
+  window takes input, one on the screen, usually the main window but sometimes a panel over it;
+  the others are inactive. The system draws each state differently, as long as the window uses
+  its components.
+- **Windows are the system's,** with no frames or controls of the app's own, and are called
+  windows in what the app says.
+- **Nothing critical goes in a bottom bar,** since a window is often moved with its bottom off
+  the screen.
+- The page doesn't speak of a window's title (the [toolbar's page](#toolbars) does), of tabs (the
+  [menu bar's](#the-menu-bar) lists their items), of a window's size or place, of closing it, or
+  of restoring windows when the app starts again.
+
+GitDesk: one window, 1100 by 700 points, centred, at least 800 by 560, titled "GitDesk"
+(`Shell.swift`). Closing it asks the core to quit. The shell sets nothing of tabs or of
+restoring.
+
+## Settings
+
+[Settings](https://developer.apple.com/design/human-interface-guidelines/settings)
+
+- **Settings are a window,** opened by the Settings… item of the App menu and by ⌘,; no button
+  of a window's toolbar opens them.
+- **The window has a toolbar of panes,** each a group of related settings, which can't be
+  customized, always shows, and marks the pane shown.
+- **The window is titled by the pane shown,** or *App* Settings where there is one pane, and opens
+  at the pane used last. Its minimize and zoom buttons are dimmed: the window takes the size of
+  its pane.
+- **Settings of a document are reached from the File menu,** not, or not only, from the App menu.
+- **Settings are few, with defaults that suit most people,** and repeat none of the system's.
+- The page doesn't say whether a change applies at once or waits for a button.
+
+GitDesk: App › Settings… ⌘, opens the settings as a sheet of the window, a form in sections
+with Cancel and a button that saves them. The repository's settings are a sheet too, from
+Repository › Repository Settings….
+
+## Sheets, popovers and alerts
+
+[Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets),
+[Popovers](https://developer.apple.com/design/human-interface-guidelines/popovers),
+[Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts)
+
+- **A sheet asks for what a task needs, or holds a short task,** before people go back to the
+  window; a long flow wants something else. In macOS the window under it is dimmed, and the
+  app's other windows can still be used. A sheet opens at a size that suits it; one people may
+  want larger can be resized.
+- **One sheet at a time.** A sheet that leads to another closes before the other opens.
+- **A sheet's buttons:** Cancel (or Close) leaves without saving; Done finishes, and goes with a
+  Cancel or a Back. The page doesn't say where the buttons go or which is the default.
+- **A popover holds a little information or a few related tasks,** with its arrow at what opened
+  it. It closes on a click outside or on a choice, and stays open while several choices can be
+  made. Closed by a click outside, it keeps what was done in it; only Cancel throws it away.
+- **One popover at a time,** none opened from another, and nothing over a popover but an alert.
+  A popover warns of nothing: that is an alert's.
+- **An alert is rare,** for what needs acting on, not for information alone, nor for a common
+  action that can be undone. Its title says what happened, never just "Error".
+- **An alert has up to three buttons,** titled by what they do, with OK only where the alert
+  just informs. The default button is on the trailing side, Cancel on the leading side. Cancel
+  is never the default; to make people read, no button is.
+- **The destructive style marks an action people didn't choose.** One they chose, as Empty
+  Trash, is not styled destructive, and Return confirms it. The
+  [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons) page adds that
+  a destructive button is not given the default role.
+- **Escape and ⌘. cancel an alert.** A macOS alert may have a box that stops it coming back.
+
+GitDesk: every dialog is a sheet of the window (`Sheets.swift`), 480 points wide or 640 with a
+list of files, as tall as what it holds, not resizable; a new dialog closes the one before.
+Escape sends Cancel. Its buttons are at the trailing end, Cancel then the primary one, any other
+at the leading end. The primary button is the default; where the action is destructive, its
+title is red and Cancel is the default. A confirmation is such a sheet, with "Do not show this
+message again" where a setting turns it off; an error is one titled "Error", with git's words
+and OK. The diff settings and the options of the filter of the files are transient popovers
+under their control (`Shell.swift`); a click outside closes them, and each change in them is
+sent as it is made.
+
+## Buttons, text fields, pop-up buttons and toggles
+
+[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons),
+[Text fields](https://developer.apple.com/design/human-interface-guidelines/text-fields),
+[Pop-up buttons](https://developer.apple.com/design/human-interface-guidelines/pop-up-buttons),
+[Toggles](https://developer.apple.com/design/human-interface-guidelines/toggles)
+
+- **A push button that opens another window, view or app ends with an ellipsis.** Its title is
+  a few words in title case, best begun by a verb.
+- **The most likely action has the prominent style,** one or two per view; style, not size,
+  sets it apart.
+- **A text field's placeholder disappears as people type,** so a separate label can say what the
+  field is for. A field is about as wide as what it takes. When a value is checked depends on
+  it: an email when people leave the field, a user name before they do.
+- **A pop-up button is for a flat list of exclusive choices,** with a useful default and a label
+  that lets people guess its choices.
+- **Checkboxes, switches and radio buttons are in the window's body,** never in its toolbar. A
+  checkbox is for one setting on or off; radio buttons for two to about five exclusive choices,
+  a pop-up button for more. A switch is for a setting to stress, and doesn't replace a checkbox.
+- The pages don't say whether a choice in a form applies at once.
+
+GitDesk: a form's field has its label over it and its error and hint under it (`Forms.swift`),
+large controls, a text field at least 300 points wide; a folder's field has Choose…. A flag is a
+checkbox, an enum a pop-up button or radio buttons. The core checks a field at each edit and
+says when its error shows. The commit's summary and description show their names as
+placeholders only (`ChangesScreen.swift`).
+
 ## Segmented controls
 
 [Segmented controls](https://developer.apple.com/design/human-interface-guidelines/segmented-controls)
@@ -84,6 +295,49 @@ that stay pushed, not a segmented control
 ([ADR 0087](../adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)).
 
 ## Keyboard shortcuts
+
+[Keyboards](https://developer.apple.com/design/human-interface-guidelines/keyboards)
+
+- **People expect each standard shortcut to do what Apple's table says,** across the system and
+  most apps. A standard shortcut is not given to another action, unless its own makes no sense
+  in the app, as ⌘I may be Get Info in an app that styles no text.
+- **An action of the app's own that people use often gets a key of its own,** rather than one
+  taken from a standard command; only the most used commands get keys.
+- **Control is avoided as a modifier:** the system uses it in many features of its own.
+- The page doesn't mark which keys the system takes before the app, nor which edit text. In the
+  table below, "system" is a key whose row is a feature of the system, "text" one whose row acts
+  on selected text or characters, and "app" a command of the app's menus.
+
+| Key | The table's command | Kind | In GitDesk's menus |
+|---|---|---|---|
+| ⌘Space | Spotlight | system | — |
+| ⌘Tab | Next app | system | — |
+| ⌘\` | Next window of the app | system | — |
+| ⌘N | New document | app | File › New Repository… |
+| ⌘O | Open a document | app | File › Add Local Repository… |
+| ⌘W | Close the window | app | — |
+| ⇧⌘W | Close a file and its windows | app | — |
+| ⌥⌘W | Close all windows | app | — |
+| ⌘T | Fonts window | app | View › Show Repository List |
+| ⌘, | Settings | app | GitDesk › Settings… |
+| ⌘Q | Quit | app | GitDesk › Quit GitDesk |
+| ⌘H, ⌥⌘H | Hide the app, hide the others | app | — |
+| ⌘M | Minimize | app | Window › Minimize |
+| ⌃⌘F | Full screen | app | — |
+| ⌘P | Print | app | Repository › Push |
+| ⇧⌘P | Page Setup | app | Repository › Pull |
+| ⌘S | Save | app | — |
+| ⇧⌘S | Duplicate or Save As | app | Branch › Stash All Changes |
+| ⌘A | Select all | text | Edit › Select All |
+| ⇧⌘A | Deselect all | app | Repository › Open in Editor |
+| ⌘Z, ⇧⌘Z | Undo, Redo | text | Edit › Undo, Redo |
+| ⌘X, ⌘C, ⌘V | Cut, Copy, Paste | text | Edit › Cut, Copy, Paste |
+| ⌘F | Find window | app | — |
+| ⌘? | Help menu | app | — |
+| ⌘. and Esc | Cancel | app | a sheet's Cancel |
+
+Keys GitDesk's menus use or the decided ADRs name that the table doesn't list: ⌘1, ⌘2, ⌘3, ⌘⌫,
+⇧⌘⌫, ⇧⌘N, ⌥⌘N, ⇧⌘O, ⇧⌘T, ⇧⌘F, ⌃\` and ⌃⌘S.
 
 GitDesk: the shell takes no key that is available everywhere in macOS, such as ⌘Space, and
 none that edits text: a key the system gives to text editing, such as ⌘⌫, is the text's while

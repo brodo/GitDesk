@@ -277,8 +277,40 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   guidelines of the menu bar say an item that is unavailable is disabled, not hidden.
 - [ ] **The window's title is the app's name,** which the guidelines of a toolbar advise
   against ([the conventions](docs/ux/macos-conventions.md#toolbars)).
-- [ ] **The conventions lack the components** the shell draws besides the toolbar, the panes and
-  the switcher: sheets, popovers, menus and the menu of a row, lists, buttons and text fields.
+- [ ] **Most items of the context menus are in no menu of the menu bar,** those of a changed
+  file, a commit, a worktree and the diff's gutter among them
+  ([the conventions](docs/ux/macos-conventions.md#context-menus)).
+- [ ] **A commit's menu has four groups,** where the guidelines give about three
+  ([the conventions](docs/ux/macos-conventions.md#context-menus)).
+- [ ] **The App menu has no Services, Hide GitDesk, Hide Others or Show All**
+  ([the conventions](docs/ux/macos-conventions.md#the-menu-bar)).
+- [ ] **The File menu has no Close,** and ⌘W closes nothing
+  ([the conventions](docs/ux/macos-conventions.md#the-menu-bar)).
+- [ ] **The Edit menu has no Delete and no Find**
+  ([the conventions](docs/ux/macos-conventions.md#the-menu-bar)).
+- [ ] **The View menu has no Show/Hide Toolbar**
+  ([the conventions](docs/ux/macos-conventions.md#the-menu-bar)).
+- [ ] **The Help menu has no GitDesk Help**
+  ([the conventions](docs/ux/macos-conventions.md#the-menu-bar)).
+- [ ] **Create Branch from Commit and View Conflicts open a dialog without an ellipsis,** in the
+  menus and on the banner's button
+  ([the conventions](docs/ux/macos-conventions.md#the-menu-bar),
+  [buttons](docs/ux/macos-conventions.md#buttons-text-fields-pop-up-buttons-and-toggles)).
+- [ ] **About and Settings are sheets of the window,** where the guidelines of the menu bar and
+  of settings make each a window of its own
+  ([the conventions](docs/ux/macos-conventions.md#settings)). Decided, not built:
+  [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
+- [ ] **A confirmation of a destructive action makes Cancel its default button** and the action's
+  title red, where the guidelines of an alert never make Cancel the default, and style an action
+  the user chose as no destructive one
+  ([the conventions](docs/ux/macos-conventions.md#sheets-popovers-and-alerts)).
+- [ ] **The error dialog is titled "Error"** and its button OK, a title the guidelines of an alert
+  advise against ([the conventions](docs/ux/macos-conventions.md#sheets-popovers-and-alerts)).
+- [ ] **⌘P pushes,** a key Apple's table gives Print and which is not one of the four keys the
+  conventions name as GitDesk's
+  ([the conventions](docs/ux/macos-conventions.md#keyboard-shortcuts)).
+- [ ] **Open in Terminal is ⌃\`,** with Control, a modifier the guidelines of the keyboard advise
+  against ([the conventions](docs/ux/macos-conventions.md#keyboard-shortcuts)).
 - [ ] **A row's menu of a list drawn as a menu.** A right click on a worktree in its list closes
   the list and opens the row's menu where the pointer is, with the row gone from the screen: a
   menu of AppKit shows no menu over itself. Decided, not built:
