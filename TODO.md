@@ -405,8 +405,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
   the lookups by name, the lists of names built again and the checks in pairs of
   `uim/src/compile.zig` and `uim/src/check.zig`, and `reaching`, which walks the graph from
-  each action. They cost compile time. `compile.actionConstants` and
-  `compile.routeConstants` raise no limit of branches, which about a thousand actions pass.
+  each action. They cost compile time. A machine of 1100 actions in a view and 1100 cases in
+  a route compiles and runs (`uim/test/many_actions_test.zig`); its header, its log and its
+  simulation are not tried at that size.
 - [ ] **No run of an exploration ends by itself**
   ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)). A
   world says what a run posts, the time an interval posts among it, and any other interval
