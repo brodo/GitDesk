@@ -307,7 +307,7 @@ const EmptyApp = struct {
         _: *const EmptyApp,
         _: std.mem.Allocator,
         comptime p: g.Projection,
-        _: g.WindowRef,
+        _: ?g.WindowRef,
         _: g.ArgumentOf(p),
         _: []const R.Running,
     ) g.AnswerOf(p) {

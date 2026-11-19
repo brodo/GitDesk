@@ -908,7 +908,7 @@ pub const App = struct {
         app: *const App,
         _: Allocator,
         comptime projection: M.Projection,
-        _: M.WindowRef,
+        _: ?M.WindowRef,
         argument: M.ArgumentOf(projection),
         _: []const Running,
     ) M.AnswerOf(projection) {
