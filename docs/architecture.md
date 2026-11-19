@@ -630,7 +630,11 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `test/host_git_test.zig`: `Host` with the real executors and the test as the shell
 - C ABI
   - What: A shell reaches the changes of a real repository through the `gd_` functions
-  - Uses: `test/abi_test.zig`, which calls them through the header as a C compiler reads it
+  - Uses: `test/abi_test.zig`, which calls them through the header as a C compiler reads it.
+    Its shell, and that of `test/replay_test.zig`, reads on from the view shown with nothing in
+    flight that answers the number its message was returned, or a later one, and passes over an
+    event that answers a runner's message, such as the time `Clock.Minute` posts, whenever it
+    comes ([ADR 0199](adr/0199-an-event-names-the-message-it-answers.md))
 - Shell
   - What: The macOS app through a first session: the onboarding, a repository, a diff, a commit
   - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script and records

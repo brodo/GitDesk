@@ -88,8 +88,9 @@ final class CText {
     }
 }
 
-/// A typed send of the header, for an action without a payload.
-typealias Send = (OpaquePointer?, UInt64) -> Void
+/// A typed send of the header, for an action without a payload. It returns the number of its
+/// message, which this shell has no use for.
+typealias Send = (OpaquePointer?, UInt64) -> UInt64
 
 final class Core {
     private let core: OpaquePointer
@@ -241,51 +242,51 @@ final class Core {
     /// Sends an action of the view shown with `send`, the typed function of the action.
     func send(_ send: Send) {
         guard let revision else { return }
-        send(core, revision)
+        _ = send(core, revision)
     }
 
     /// An action whose payload is a `gd_Path`.
-    func send(path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Path>?) -> Void) {
+    func send(path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Path>?) -> UInt64) {
         guard let revision else { return }
         CText.lend { text in
             var payload = gd_Path(path: text(path))
-            send(core, revision, &payload)
+            _ = send(core, revision, &payload)
         }
     }
 
     /// An action whose payload is a `gd_Branch`.
-    func send(branch: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Branch>?) -> Void) {
+    func send(branch: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Branch>?) -> UInt64) {
         guard let revision else { return }
         CText.lend { text in
             var payload = gd_Branch(branch: text(branch))
-            send(core, revision, &payload)
+            _ = send(core, revision, &payload)
         }
     }
 
     /// An action whose payload is a `gd_Repository`.
-    func send(repository: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Repository>?) -> Void) {
+    func send(repository: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Repository>?) -> UInt64) {
         guard let revision else { return }
         CText.lend { text in
             var payload = gd_Repository(repository: text(repository))
-            send(core, revision, &payload)
+            _ = send(core, revision, &payload)
         }
     }
 
     /// An action whose payload is a `gd_Tag`.
-    func send(tag: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Tag>?) -> Void) {
+    func send(tag: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Tag>?) -> UInt64) {
         guard let revision else { return }
         CText.lend { text in
             var payload = gd_Tag(tag: text(tag))
-            send(core, revision, &payload)
+            _ = send(core, revision, &payload)
         }
     }
 
     /// An action whose payload is a `gd_Worktree`: the absolute path of its folder.
-    func send(worktree path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Worktree>?) -> Void) {
+    func send(worktree path: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Worktree>?) -> UInt64) {
         guard let revision else { return }
         CText.lend { text in
             var payload = gd_Worktree(worktree: text(path))
-            send(core, revision, &payload)
+            _ = send(core, revision, &payload)
         }
     }
 
@@ -297,11 +298,11 @@ final class Core {
     }
 
     /// An action whose payload is a `gd_Commit`.
-    func send(commit sha: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Commit>?) -> Void) {
+    func send(commit sha: String, _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_Commit>?) -> UInt64) {
         guard let revision else { return }
         CText.lend { text in
             var payload = gd_Commit(sha: text(sha))
-            send(core, revision, &payload)
+            _ = send(core, revision, &payload)
         }
     }
 
@@ -388,11 +389,11 @@ final class Core {
     /// An action whose payload is a `gd_LineRange`: the rows `from` to `to` of the diff of the file
     /// at `path`, the first row being 1.
     func send(lines path: String, from: Int, to: Int,
-              _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_LineRange>?) -> Void) {
+              _ send: (OpaquePointer?, UInt64, UnsafePointer<gd_LineRange>?) -> UInt64) {
         guard let revision else { return }
         CText.lend { text in
             var payload = gd_LineRange(path: text(path), from: UInt32(from), to: UInt32(to))
-            send(core, revision, &payload)
+            _ = send(core, revision, &payload)
         }
     }
 
@@ -451,17 +452,17 @@ final class Core {
     }
 
     /// An edit of one text field of `form` with `edit`, the typed function of the field.
-    func edit(_ form: gd_form_id, _ value: String, _ edit: (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) {
+    func edit(_ form: gd_form_id, _ value: String, _ edit: (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> UInt64) {
         guard let revision else { return }
         edits[form.rawValue, default: 0] += 1
-        CText.lend { text in edit(core, revision, text(value)) }
+        CText.lend { text in _ = edit(core, revision, text(value)) }
     }
 
     /// An edit of one field of `form` that is not a text, such as a flag or an enum, with `edit`.
-    func edit<Value>(_ form: gd_form_id, _ value: Value, _ edit: (OpaquePointer?, UInt64, Value) -> Void) {
+    func edit<Value>(_ form: gd_form_id, _ value: Value, _ edit: (OpaquePointer?, UInt64, Value) -> UInt64) {
         guard let revision else { return }
         edits[form.rawValue, default: 0] += 1
-        edit(core, revision, value)
+        _ = edit(core, revision, value)
     }
 
     /// Whether `form` includes every edit sent, so its values are those to show.
@@ -472,15 +473,18 @@ final class Core {
     /// Reports that an effect is done with `resolve`, the typed function of the effect, which
     /// has no result; or that it failed with `failure`. Each names the call and the step of it
     /// the effect was handed as.
-    func finish(_ effect: Effect, failure: Failure?, _ resolve: (OpaquePointer?, UInt64, UInt32) -> Void) {
-        guard let failure else { return resolve(core, effect.c.pointee.request_id, effect.c.pointee.step) }
+    func finish(_ effect: Effect, failure: Failure?, _ resolve: (OpaquePointer?, UInt64, UInt32) -> UInt64) {
+        guard let failure else {
+            _ = resolve(core, effect.c.pointee.request_id, effect.c.pointee.step)
+            return
+        }
         fail(effect, failure)
     }
 
     /// Reports that an effect failed with the error of `failure`, and what the platform said.
     func fail(_ effect: Effect, _ failure: Failure) {
         let call = effect.c.pointee
-        CText.lend { text in gd_fail(core, call.request_id, call.step, failure.error, text(failure.said)) }
+        CText.lend { text in _ = gd_fail(core, call.request_id, call.step, failure.error, text(failure.said)) }
     }
 
     // ---- queries ----

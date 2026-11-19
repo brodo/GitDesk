@@ -81,7 +81,7 @@ enum FormFields {
         func text(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                   value: KeyPath<Fields, UnsafePointer<CChar>?>, folder: Bool = false,
                   editable: ((Shown) -> Bool)? = nil,
-                  edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) -> Row {
+                  edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormField(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
             input.field.controlSize = .large
@@ -112,7 +112,7 @@ enum FormFields {
         /// picking one of its list are edits alike.
         func combo(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                    value: KeyPath<Fields, UnsafePointer<CChar>?>, choices: @escaping (Shown) -> [String],
-                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) -> Row {
+                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormCombo(identifier: "field:\(name)") { core.edit(id, $0, edit) }
             input.box.controlSize = .large
@@ -126,7 +126,7 @@ enum FormFields {
 
         /// A checkbox, whose title is the label.
         func flag(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, UInt8>,
-                  edit: @escaping (OpaquePointer?, UInt64, UInt8) -> Void) -> Row {
+                  edit: @escaping (OpaquePointer?, UInt64, UInt8) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let box = CheckBox(title: GitDesk.text(label(field)), identifier: "field:\(name)")
             box.toggled = { core.edit(id, $0 ? 1 : 0, edit) }
@@ -143,7 +143,7 @@ enum FormFields {
         /// A text of several lines.
         func lines(_ name: String, _ field: Field, has: KeyPath<Fields, UInt8>,
                    value: KeyPath<Fields, UnsafePointer<CChar>?>,
-                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> Void) -> Row {
+                   edit: @escaping (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> UInt64) -> Row {
             let (id, core) = (self.id, self.core)
             let input = FormTextView(placeholder: "", identifier: "field:\(name)") { core.edit(id, $0, edit) }
             input.text.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
@@ -160,7 +160,7 @@ enum FormFields {
         func choice<Case: RawRepresentable & Equatable>(
             _ name: String, _ field: Field, title: (Case) -> UnsafePointer<CChar>?, radios: Bool = false,
             has: KeyPath<Fields, UInt8>, value: KeyPath<Fields, Case>,
-            edit: @escaping (OpaquePointer?, UInt64, Case) -> Void
+            edit: @escaping (OpaquePointer?, UInt64, Case) -> UInt64
         ) -> Row where Case.RawValue == UInt32 {
             let (id, core) = (self.id, self.core)
             // The cases are the values from 0 that the header words; it words no other value.

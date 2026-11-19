@@ -64,6 +64,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
   that read and send each value as its struct; a shell keeps each event until it releases it
   ([ADR 0046](docs/adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
+  The host numbers each message, a message function returns its number, and each event names
+  the message it answers, with who sent it and what it was about
+  ([ADR 0199](docs/adr/0199-an-event-names-the-message-it-answers.md)).
   A tagged union crosses as a tag and a pointer per case, NULL but for the case the tag names
   ([ADR 0061](docs/adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)),
   as GitDesk's diff area and the request to open something outside do.

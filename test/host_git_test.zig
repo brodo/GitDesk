@@ -69,7 +69,7 @@ const Recorder = struct {
     const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
 
     /// On the core thread, which may read the app core.
-    fn onEvent(ctx: ?*anyopaque, event: Rt.Event) void {
+    fn onEvent(ctx: ?*anyopaque, event: Rt.Event, _: Host.Answers) void {
         const r: *Recorder = @ptrCast(@alignCast(ctx.?));
         r.mutex.lockUncancelable(r.io);
         defer {
@@ -167,24 +167,24 @@ const Core = struct {
     }
 
     fn start(c: *Core) !Seen {
-        c.host.start();
+        _ = c.host.start();
         return c.recorder.settle();
     }
 
     /// Sends `action` and returns what is shown once nothing is in flight.
     fn send(c: *Core, comptime action: M.Action, payload: M.PayloadOf(action)) !Seen {
-        c.host.send(action, payload, null);
+        _ = c.host.send(action, payload, null);
         return c.recorder.settle();
     }
 
     fn edit(c: *Core, fields: M.Fields) !Seen {
-        c.host.edit(fields, null);
+        _ = c.host.edit(fields, null);
         return c.recorder.settle();
     }
 
     /// Reports the status of `repository` as it is now, as a file watcher does.
     fn refresh(c: *Core, repository: []const u8) !Seen {
-        c.host.notify(.{ .status = try c.s.status(repository) });
+        _ = c.host.notify(.{ .status = try c.s.status(repository) });
         return c.recorder.settle();
     }
 

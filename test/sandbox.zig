@@ -72,20 +72,6 @@ pub const Recording = struct {
     }
 };
 
-/// Waits until the core `gd`, through the C functions of the header `h`, recording to
-/// `recording` since before `gd_start`, handled the time the run of `Clock.Minute` posts at once
-/// as a working tree opens, and sent its event: a shell's next event comes after it
-/// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
-pub fn awaitMinute(comptime h: type, gd: anytype, recording: *Recording, io: Io) !void {
-    var tries: usize = 0;
-    while (!recording.holds("\"minute\"")) : (tries += 1) {
-        if (tries == 2000) return error.TestNoMinute;
-        try io.sleep(.fromMilliseconds(10), .awake);
-    }
-    // A query is answered on the core thread after the messages before it, and their events.
-    if (h.gd_slice(gd, 0, h.GD_LIST_diffLines, 0, 0)) |window| h.gd_release_window(window);
-}
-
 pub const Sandbox = struct {
     gpa: Allocator,
     io: Io,

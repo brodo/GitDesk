@@ -447,12 +447,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **A shell can't tell what led to a `shown` event** (open). The run of `Clock.Minute`
-  posts as a working tree opens, so a test that drives the C functions an event at a time
-  (`test/abi_test.zig`, `test/replay_test.zig`) records the session and waits until the log
-  holds the minute, then for a query, before it reads on (`sandbox.awaitMinute`); a minute
-  after it, in a session that lasts a minute, would come between two of its events again.
-  Decided, not built: [ADR 0199](docs/adr/0199-an-event-names-the-message-it-answers.md).
 - [ ] **The simulator can't drive a host** (open). It chooses messages, makes payloads and
   edits, and checks its generic invariants on a runtime it drives itself, all privately, so a
   test that runs random sessions through `uim.Host` would write them again. Its world's

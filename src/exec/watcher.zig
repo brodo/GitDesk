@@ -182,7 +182,7 @@ const Watch = struct {
             since_last = if (seen == last) since_last + 1 else 0;
             last = seen;
             if (since_last < settled_after and since_first < reported_after) continue;
-            r.start(.ReadChanges);
+            _ = r.start(.ReadChanges);
             started = seen;
         }
     }

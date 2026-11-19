@@ -453,7 +453,7 @@ test "the C ABI runs the machine: the shell is asked for git's version" {
     const settings = try uim.cabi.write(arena.allocator(), nowhere);
     const core = C.create(&settings).?;
     defer C.destroy(core);
-    C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, null, &first);
+    _ = C.start(core, FirstEffect.onEvent, FirstEffect.onEffect, null, &first);
     try first.seen.waitTimeout(first.io, .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } });
     // Without routes, every effect is the shell's: the first is the first step of loading the app's state.
     try std.testing.expectEqual(@backingInt(g.Effect.@"Git.Version"), first.effect_id.load(.acquire));

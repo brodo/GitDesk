@@ -66,16 +66,17 @@ const Watching = struct {
         };
     }
 
-    fn posted(ptr: ?*anyopaque, _: *Run, what: Run.Posted) void {
+    /// What the run posts, numbered as a host numbers its messages: the count of what it posted.
+    fn posted(ptr: ?*anyopaque, _: *Run, what: Run.Posted) u64 {
         const w: *Watching = @ptrCast(@alignCast(ptr.?));
         switch (what) {
             .task => |task| if (task == .ReadChanges) {
-                _ = w.starts.fetchAdd(1, .seq_cst);
-                return;
+                return w.starts.fetchAdd(1, .seq_cst) + 1;
             },
             .notification => {},
         }
         w.wrong.store(true, .seq_cst);
+        return w.starts.load(.seq_cst) + 1;
     }
 
     /// Turns the run off, as the host does when another working tree opens, and waits until its
@@ -332,7 +333,8 @@ test "a run turned off for another working tree starts nothing, and the run of t
     try expect(!try opened.startedBy(opened.starts.load(.seq_cst) + 1, a_while));
     try expectEqual(told, left.starts.load(.seq_cst));
     // Nor does a post of it once it is off reach anyone.
-    left.run.start(.ReadChanges);
+    // Nothing is sent, so the start has no number.
+    try expectEqual(0, left.run.start(.ReadChanges));
     try expectEqual(told, left.starts.load(.seq_cst));
 }
 
