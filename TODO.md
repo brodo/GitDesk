@@ -360,7 +360,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   [test/stop_git_test.zig](test/stop_git_test.zig)).
 - [ ] **Rules the shell holds.** The field of a comparison accepts a typed branch
   only if the list has it. The editor is the default program for plain text and the terminal
-  Terminal.app, by the shell's choice. Where git's global config is, which the settings' button
+  Terminal.app, by the shell's choice; proposed, waiting for the user:
+  [the settings name both](docs/adr/proposed/the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+  Where git's global config is, which the settings' button
   opens, the shell works out as git does from `HOME` and `XDG_CONFIG_HOME`; a file that isn't
   there yet fails as `Path.Missing`. The blank slate's
   "Settings…", the Repository menu's "Show in Finder" and a conflicted file's "Reveal in Finder"
