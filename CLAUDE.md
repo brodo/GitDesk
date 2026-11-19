@@ -110,4 +110,7 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   waits for a line that is never printed, or matches its own command line, runs for hours. Run
   a command that takes long in the background and wait for its notification, or in the
   foreground with a timeout. A sub-agent's brief says so.
+- Wake the screen before a run of the smoke test: `caffeinate -u -t 900 &` wakes the display
+  and keeps it awake for the run. A locked screen is the user's to unlock: say so and wait. A
+  sub-agent's brief says so.
 - Commands the user runs are for nushell: `;` between commands, not `&&`.
