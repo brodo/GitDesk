@@ -19,7 +19,8 @@ it is. The fake git already goes on over one, as git does.
 
 - **Continuing is offered at an `edit` stop once no file git tracks is changed:** the condition
   reads a value of the live state of its own, `repo.hasTrackedChanges`, set where the status
-  has a change other than an untracked file, in the working tree or in the index, and gives
+  has a change whose kind is not `untracked`
+  ([ADR 0186](0186-the-status-says-of-a-new-file-whether-git-tracks-it.md)), and gives
   `changesAtEditStop` for it. An untracked file stays untracked past the continue.
 - **A change added stays one that withholds continuing,** as ADR 0168 has it: git would amend
   the commit with it, which is one of three things the user may mean.
@@ -41,9 +42,9 @@ it is. The fake git already goes on over one, as git does.
 ## Consequences
 
 - To undo: easy. A value of the live state and the condition's reads go back to
-  `repo.hasChanges`, and the words to what they are; the C header, the settings and the log's
-  format don't change. The machine's digest changes, so a log recorded with one does not
-  replay on the other.
+  `repo.hasChanges`, and the words to what they are; the C header and the settings don't
+  change. The machine's digest changes, so a log recorded with one does not replay on the
+  other. The kind of the status it reads is ADR 0186's, which is undone by itself.
 - `src/types.zig`: `Repo` of the live state gains `hasTrackedChanges`; `src/app.zig` sets it
   from the status; `src/machine.zig`: `canContinue` reads it in place of `repo.hasChanges`.
 - `src/app/texts.zig` words the reason and the banner anew; the journeys and

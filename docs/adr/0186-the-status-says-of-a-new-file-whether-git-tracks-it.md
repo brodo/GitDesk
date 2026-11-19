@@ -9,7 +9,7 @@ shell draws.
 Git goes on over an untracked file where it stops at, or takes, a file in the index: a rebase
 continued at an `edit` stop leaves an untracked file alone and amends the commit with a new
 file that was added
-([ADR 0185](../0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md),
+([ADR 0185](0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md),
 `test/exec_test.zig`). The app core can't tell the two apart, so ADR 0185 can't be built on
 the status as it is.
 
@@ -52,8 +52,7 @@ the status as it is.
 - `test/fake_git/` reports `untracked` and `added`; the test that compares it with git holds
   both, and a test against git holds what the executor reports for a file untracked, added,
   and added with intent only (`git add -N`).
-- ADR 0185's consequences name the status, the executor and the fake git, and its "To undo"
-  says that a log changes; `docs/architecture.md` describes the status's kinds.
+- ADR 0185 reads the status's kind; `docs/architecture.md` describes the status's kinds.
 
 Unproven, and tried first by a test against git: what git's status says of a file added with
 intent only, which GitDesk leaves in the index where a patch of picked lines failed.
