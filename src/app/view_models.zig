@@ -281,7 +281,6 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
             .folder = named.folder(),
             .name = named.name(),
             .kind = change.kind.seen(),
-            .included = !app.isExcluded(change.path),
             .inclusion = app.inclusionOf(change.path),
             .selected = if (selected) |path| core.eql(path, change.path) else false,
         };

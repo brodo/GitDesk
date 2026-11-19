@@ -989,10 +989,9 @@ pub const FileChange = struct {
     /// Its name without the folder: `notes.txt`.
     name: []const u8,
     kind: ChangeKind,
-    /// The next commit includes some or all of its changes: `inclusion` is not `none`.
-    included: bool,
     /// How much of its changes the next commit includes, as its checkbox shows it: all, some
-    /// lines, or none (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    /// lines, or none (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md,
+    /// docs/adr/0194-a-changed-file-says-how-much-is-included-once.md).
     inclusion: Inclusion = .all,
     selected: bool,
 };

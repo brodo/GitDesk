@@ -14,8 +14,9 @@ space is hidden.
   in two. A pick that comes to all lines or none makes the file whole again, included or left
   out (`App.pickLines`).
 - **A file, a hunk and a row say how much is included,** as `Inclusion`: `all`, `some` or
-  `none`. `FileChange.inclusion` is the file's checkbox, beside `included`, which says that some
-  or all of it is. A `DiffRow` of the changes view has `inclusion`, `all` or `none` for an added
+  `none`. `FileChange.inclusion` is the file's checkbox, and says whether the next commit
+  includes any of it
+  ([ADR 0194](0194-a-changed-file-says-how-much-is-included-once.md)). A `DiffRow` of the changes view has `inclusion`, `all` or `none` for an added
   or a removed line, how many of its changed lines for the header of a hunk, and null for a line
   of context; and `toggles`, whether a click in its gutter toggles it. A diff of the history or
   the stash says nothing of the commit: null and false. `ChangesModel.includeAll` is `on` only

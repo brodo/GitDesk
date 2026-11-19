@@ -28,7 +28,7 @@ test "the user can go on while pushing" {
     try j.expectRejected(.busy);
 
     j.send(.@"changes.file.toggleInclude", .{ .path = "notes.txt" }); // needs no request
-    try expect(!(try j.shown()).top().view_model.ChangesView.files.?[1].included);
+    try expectEqual(.none, (try j.shown()).top().view_model.ChangesView.files.?[1].inclusion);
     j.send(.@"view.history", {});
     try j.expectView(.HistoryView);
 

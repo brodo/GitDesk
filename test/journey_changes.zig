@@ -642,7 +642,8 @@ test "leaving a file out needs no request and shapes the commit" {
     try expectEqual(0, j.unresolved());
     const model = (try j.shown()).top().view_model.ChangesView;
     try expectEqualStrings("Commit 1 file to main", model.commitButton);
-    try expect(model.files.?[0].included and !model.files.?[1].included);
+    try expectEqual(.all, model.files.?[0].inclusion);
+    try expectEqual(.none, model.files.?[1].inclusion);
 
     try expect(!try j.can(.@"commit.submit")); // no summary yet
     j.edit(.{ .CommitMessageForm = .{ .summary = "Update app.js" } });
@@ -677,7 +678,7 @@ test "leaving a file out needs no request and shapes the commit" {
     const after = (try j.shown()).top().view_model.ChangesView;
     try expectEqualStrings("", (try j.form(.CommitMessageForm)).fields.summary.?); // the form is cleared
     try expectEqualStrings("Committed: Update app.js", after.lastCommit.?); // the words of the label
-    try expect(after.files.?[0].included); // what was left out is forgotten
+    try expectEqual(.all, after.files.?[0].inclusion); // what was left out is forgotten
     try expect(try j.can(.@"commit.undo"));
     try expectEqual(.ahead, j.state().repo.remoteStatus);
 }
@@ -689,7 +690,8 @@ test "a file that goes away is no longer left out when it comes back" {
     j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "app.js", .kind = .modified }} }) });
     j.notify(.{ .status = j.status(.{}) });
     const files = (try j.shown()).top().view_model.ChangesView.files.?;
-    try expect(files[0].included and files[1].included);
+    try expectEqual(.all, files[0].inclusion);
+    try expectEqual(.all, files[1].inclusion);
 }
 
 test "including all toggles between every file and none" {
@@ -1475,7 +1477,7 @@ test "a click in the gutter leaves a line out, and the hunk, the file and all fi
     try expectEqual(.some, try inclusionOf(j, "app.js"));
     try expectEqual(.all, try inclusionOf(j, "notes.txt"));
     const model = (try j.shown()).top().view_model.ChangesView;
-    try expect(model.files.?[0].included); // some of it
+    try expectEqual(.some, model.files.?[0].inclusion);
     try expectEqual(.mixed, model.includeAll);
     try expectEqualStrings("Commit 2 files to main", model.commitButton);
     // The window `slice` reads says the same.

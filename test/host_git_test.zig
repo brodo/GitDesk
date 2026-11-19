@@ -239,7 +239,7 @@ test "from the first start to a commit: the onboarding, a repository, its change
         try expectEqual(2, changes.files.?.len);
         try expectEqual(.modified, fileNamed(changes.files.?, "a.txt").?.kind);
         try expectEqual(.new, fileNamed(changes.files.?, "b.txt").?.kind);
-        try expect(fileNamed(changes.files.?, "a.txt").?.included);
+        try expectEqual(.all, fileNamed(changes.files.?, "a.txt").?.inclusion);
         try expectEqual(.nothingSelected, changes.diff);
 
         // Selecting a file loads its diff.
@@ -255,14 +255,14 @@ test "from the first start to a commit: the onboarding, a repository, its change
 
         // A commit of one of the two files: the other stays a change.
         const excluded = try c.send(.@"changes.file.toggleInclude", .{ .path = "b.txt" });
-        try expect(!fileNamed(excluded.view_model.ChangesView.files.?, "b.txt").?.included);
+        try expectEqual(.none, fileNamed(excluded.view_model.ChangesView.files.?, "b.txt").?.inclusion);
         const committed = try c.commit("Change line six");
         try expectEqual(.ChangesView, committed.view);
         try expectEqual(null, committed.failed);
         const left = committed.view_model.ChangesView.files.?;
         try expectEqual(1, left.len);
         try expectEqualStrings("b.txt", left[0].path);
-        try expect(left[0].included);
+        try expectEqual(.all, left[0].inclusion);
         try expectEqual(.nothingSelected, committed.view_model.ChangesView.diff);
         try expectEqualStrings("", committed.form.?.checked.CommitMessageForm.fields.summary.?);
         try expect(committed.can(.@"commit.undo"));

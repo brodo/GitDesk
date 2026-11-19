@@ -1517,7 +1517,8 @@ none crosses as JSON text.
   lines, which `diff.content` says.
 - **Picking lines.** Why: [ADR 0112](adr/0112-the-next-commit-includes-lines-of-a-file.md).
   The next commit includes a file whole, none of it, or some of its changed lines, which
-  `FileChange.inclusion` says (`all`, `some`, `none`). The app core keeps the files included in
+  `FileChange.inclusion` says (`all`, `some`, `none`), and nothing else of the row
+  ([ADR 0194](adr/0194-a-changed-file-says-how-much-is-included-once.md)). The app core keeps the files included in
   part with the hunks of their diff as read last and whether each line is picked
   (`App.partial`, `src/app/lines.zig`). A row of the diff of a change says how much of it is
   included (`inclusion`: of a line `all` or `none`, of a hunk's header how many of its changed

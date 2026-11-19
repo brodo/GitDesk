@@ -203,8 +203,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   - a discard confirmed in its dialog names rows of the diff shown when it is confirmed
   - a new file whose patch fails keeps its intent-to-add entry until the commit's
     `Git.ResetIndex`
-  - `FileChange.included` says what `inclusion` says, for a shell that reads no `inclusion`;
-    decided, not built: [ADR 0194](docs/adr/0194-a-changed-file-says-how-much-is-included-once.md)
 - [ ] **Discarding.** What is discarded is gone, not moved to the trash. A removed
   repository's folder goes there through the shell's `Folder.Trash`
   ([ADR 0122](docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)),
