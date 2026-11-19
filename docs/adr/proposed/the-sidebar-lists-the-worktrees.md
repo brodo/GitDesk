@@ -30,7 +30,9 @@ dialog of a new one.
 - **The core owns the rows:** `Sidebar.worktrees` in the three main models, of `WorktreeItem`.
   `worktree.select` and `worktree.contextMenu` are global, as the branches' are.
 - **The toolbar's worktree button, `WorktreeListFoldout` and its actions go,** and View › Show
-  Worktrees List with them. ADR 0209's popover is the list of repositories alone.
+  Worktrees List with them. No list is drawn as ADR 0209's popover then: the list of
+  repositories stays a menu
+  ([ADR 0223](../0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
 
 ## Considered options
 
@@ -47,8 +49,8 @@ dialog of a new one.
 
 - To undo: hard for the core's part, as ADR 0215's local tree: the models, the header and the
   machine's digest change. No log's format, no setting and no effect of a world changes.
-- ADR 0213's bullet on what is not in the sidebar, ADR 0209 and the proposal on what opens from
-  a popover say the list of repositories alone.
+- ADR 0213's bullet on what is not in the sidebar says the repositories alone, and ADR 0209
+  that no list is drawn so.
 - `docs/ux/macos-conventions.md` first: a group's header with a button, from Apple's pages.
 - Built in two steps: the core with the foldout still there, then the shell's group, and the
   foldout, the button and the menu item gone.
