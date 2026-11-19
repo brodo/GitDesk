@@ -163,6 +163,11 @@ fn check(
                 else
                     must(a.print("Checked out in {s}", .{at}));
             };
+            // Where every branch is checked out, the list of the branches to choose from is empty.
+            const none_free = facts.branches.len != 0 and for (facts.branches) |branch| {
+                if (checkedOutIn(facts.worktrees, facts.branch, branch) == null) break false;
+            } else true;
+            if (none_free) hints.branch = "Every branch is checked out in a worktree. Create a branch first.";
         },
         .CreateBranchDialog => refName(a, facts, v, errors, hints, .{ .kind = "branch", .verb = "created" }),
         .RenameBranchDialog => {
@@ -278,6 +283,29 @@ test "a ref name is cleaned the way GitHub Desktop does" {
     try std.testing.expectEqualStrings("demo", lastPart("demo"));
     try std.testing.expectEqualStrings("/r/demo", inFolder(a, " /r/ ", "demo"));
     try std.testing.expectEqualStrings("/demo", inFolder(a, "/", "demo"));
+}
+
+test "a new worktree's branch says so where every branch is checked out" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const values: t.WorktreeFields = .{ .name = "fix", .path = "/r", .branch = "" };
+    // One branch is free: nothing to say.
+    try std.testing.expectEqual(null, validate(a, .AddWorktreeDialog, no_facts, values).hints.branch);
+    // Each is checked out, here or in a linked worktree.
+    var all_out = no_facts;
+    all_out.worktrees = &.{
+        .{ .path = "/r/demo", .branch = "main", .main = true },
+        .{ .path = "/r/demo-review", .branch = "feature-x" },
+    };
+    try std.testing.expectEqualStrings(
+        "Every branch is checked out in a worktree. Create a branch first.",
+        validate(a, .AddWorktreeDialog, all_out, values).hints.branch.?,
+    );
+    // A repository without a branch has none to be checked out.
+    var unborn = no_facts;
+    unborn.branches = &.{};
+    try std.testing.expectEqual(null, validate(a, .AddWorktreeDialog, unborn, values).hints.branch);
 }
 
 test "an empty field that is not touched is quiet: it says nothing, and keeps the form invalid" {
