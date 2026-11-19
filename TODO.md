@@ -266,7 +266,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
-  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), then
+  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), from
+  its step 2 on (the part of a list as a range, the window in the runtime, the format, the
+  host, the C ABI, the log and the simulator with windows); then
   [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
 - [ ] **The branches in the sidebar.** Decided, not built:
   [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
