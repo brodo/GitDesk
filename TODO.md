@@ -1,7 +1,7 @@
 # To do
 
 Everything that is known and not done: small tasks as checkboxes, larger open questions
-below them.
+below them. What is not done and accepted as it is, is in [docs/limits.md](docs/limits.md).
 
 ## GitDesk app core
 
@@ -16,8 +16,6 @@ below them.
   ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)):
   - the text matches whatever the case of letters of ASCII only: a letter beyond them matches in
     its own case alone
-  - a renamed file is a deleted and a new one in the status, so `new` and `deleted` hold for its
-    two halves, not `modified` as the ADR has it
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
   ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
@@ -100,9 +98,6 @@ below them.
   `SquashRequest` has no message a dialog could edit.
 - [ ] **A commit can't be moved below the oldest one**: `CommitsOnto.onto` is the commit that
   becomes the parent of the moved ones.
-- [ ] **A full disk is worded as git's.** It ends an effect with `Git.Failed` and git's words,
-  as any git that failed: nothing but those words tells it from another failure
-  ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
 - [ ] **Any command of git that fails while another git holds the lock is `Repository.Locked`**,
   as the executor finds the lock after the failure: a rebase onto a branch that is not there, or
   a squash of a commit that is not there, is worded as a lock while one is held. The fake git
@@ -178,8 +173,6 @@ below them.
     `git am --continue`, which GitDesk does not offer there
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does.
-- [ ] **A merge, rebase, cherry-pick or reset can't be cancelled**: killed halfway, git would
-  leave the repository between two states.
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are, and the conflicts
   dialog words whichever side git names
   ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)): in a
@@ -197,10 +190,6 @@ below them.
     undo of a conflict of that patch resolved to the branch's side by mistake
   - the simulation's changes from outside resolve no file: a file resolved outside GitDesk is
     held only against git
-- [ ] **Giving up the conflicts a stash pop left** is `git reset --merge`: a change that was in
-  the index before the pop is lost, and a file the stash had untracked stays
-  ([ADR 0071](docs/adr/0071-the-status-names-why-files-are-conflicted.md)). GitDesk leaves
-  nothing in the index between its calls, so only a change added outside it is lost.
 - [ ] **The watcher of the working tree**
   ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):
   - the patch of the copy of nightwatch
@@ -209,9 +198,6 @@ below them.
   - an ignored file that changes costs a status read
 - [ ] **Picked lines**
   ([ADR 0113](docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)):
-  - a commit takes the lines as their diff was last read: the patch fails if the last commit
-    or the file's lines changed since
-  - while white space is hidden, no line can be picked: hidden white space is in no request
   - a discard confirmed in its dialog names rows of the diff shown when it is confirmed
   - a new file whose patch fails keeps its intent-to-add entry until the commit's
     `Git.ResetIndex`
@@ -229,11 +215,6 @@ below them.
 - [ ] **Credentials.** git never asks on a terminal (`GIT_TERMINAL_PROMPT=0`), and GitDesk has no
   askpass helper: a remote that needs a password works only through a credential helper or an
   SSH agent.
-- [ ] **The cost of a status.** A snapshot is up to seven git commands after every operation, run
-  in three rounds that each wait for their slowest command.
-- [ ] **Pushed commits and clock skew.** `git name-rev` marks the commits of a page that a branch
-  of a remote holds, and walks only the commits less than a day older than the oldest of them:
-  a commit whose date is more than a day after a commit made later shows as unpushed.
 - [ ] **Windows.** The executors are written for it and have only run on macOS. Not run there:
   - the variables of `gitEnvironment` and the names `USERNAME`, `TEMP` and `TMP`
     (`src/exec/git.zig:42`), which are cross-compiled
@@ -261,18 +242,6 @@ below them.
   closed. It draws neither `ChangesModel.branchLabel` nor `RemoteButton.subtitle`: the toolbar
   names the branch, and the remote's button has one line. ⌘N and ⌘T were not pressed on a real
   keyboard.
-- [ ] **A click on the abort's confirmation did nothing** in `shells/macos/smoke.sh`, twice, right
-  after a side of `numbers.txt` was taken and undone in the conflicts dialog: the script closed
-  the dialog, opened it again from the banner, clicked *Abort Merge*, found the title "Abort
-  merge" and clicked its submit, and the sheet stayed, with the merge and its conflict as they
-  were. The core gives up such a merge (`test/host_git_test.zig`). Neither a stale revision nor
-  a sheet built again explains it: a status read changes no revision (the runtime counts it up
-  only when a view opens or closes), and the shell keeps the sheet of a view that stays on top
-  and draws it again (`Shell.render`); a `busy` or `not available` refusal would be logged, and
-  the output of those runs was not kept. The same step failed twice more without the undo
-  before it, and passed with the display kept awake (`caffeinate -u`), so the sleeping display
-  is the likely cause, as for the other sheets listed under the smoke test. The script waits for
-  nothing after the undo, and passes with the display awake.
 - [ ] **The help of a withheld action, beyond a button**
   ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
   An `ActionButton` that stands for an action, and a dialog's primary button whose `stands` is
@@ -289,7 +258,6 @@ below them.
 - [ ] **A main view with no repository open.** After the open one is removed and no other
   opens, the changes are shown with none open, under a toolbar whose repository button has its
   caption alone. Whether the blank slate belongs there is not decided.
-- [ ] **The layout.** Menu items have no symbols: none drew on the system they were tried on.
 - [ ] **The main view under a view over it.** It is drawn from its entry of every event
   ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), and its
   controls stay enabled as the last event that had it on top said: the event's `actions` are the

@@ -65,7 +65,11 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   dropped, in docs, READMEs and code comments. A decision goes in an ADR, and the doc links it.
   When a decision changes, write a new ADR and bring the older ADRs and the docs in line.
 - **Keep README.md and TODO.md current** in the same commit as the change: tick or remove what
-  is done, and add what you found and left.
+  is done, and add what you found and left. TODO.md is for what is to be done: a finding that
+  needs a choice is a proposal in `docs/adr/proposed/`, and a sentence on what was built
+  belongs in the docs.
+- **`docs/limits.md` holds the limits the user accepted,** and nothing else goes there. A limit
+  is put to the user, who accepts it where GitHub Desktop has it too.
 
 ## Decisions
 

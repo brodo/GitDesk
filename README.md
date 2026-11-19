@@ -210,7 +210,8 @@ Not there yet:
   actions have no control, and reordering commits shows no commits to drag. The Windows and the
   Linux shell don't exist.
 
-[TODO.md](TODO.md) lists everything that is known and not done, with the open questions.
+[TODO.md](TODO.md) lists everything that is known and not done, with the open questions, and
+[docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 
 ## Repository layout
 
