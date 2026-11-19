@@ -22,8 +22,9 @@ is built, and met eight cases the ADRs don't say. Built one way each:
 
 - **A projection is read with no window too.** `project` is handed the window, or none in a
   place reached in no window; the runtime keeps the answers per window and once for the app. A
-  projection whose type takes a window is refused by the checker in a place with none; any
-  other is read anywhere.
+  projection is of a param, and is read wherever that param is in the context: one of a param
+  that only a window's params give is refused in a place with no window, as any read of that
+  param is, and no other rule is added.
 - **A `Busy` of a `.reopen` met while an error is routed is not routed again.** The routing
   ends there: the window stays as it is, with the error that was being routed.
 - **An error of the app's that no window shows is in the event.** The shown event gains the
