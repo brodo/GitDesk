@@ -54,10 +54,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Simulate through the host.** The simulation drives the runtime. The host runs GitDesk's
   app core with the real executors (`test/host_git_test.zig`), but nothing runs random sessions
-  through `uim.Host` with the fake git on threads yet. What such a session promises, how its
-  failure is reproduced and what a world's `execute` may read are proposed in
-  [docs/adr/proposed](docs/adr/proposed/a-random-session-runs-through-the-host-with-the-world-on-its-threads.md),
-  which waits for the user. Under `-Dsanitize-thread` the thread sanitizer reports no data race
+  through `uim.Host` with the fake git on threads yet. Decided, not built:
+  [ADR 0201](docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md).
+  Under `-Dsanitize-thread` the thread sanitizer reports no data race
   in the library's tests of the host and its sources, nor in the core's tests of the host with
   the real executors, the C ABI, the watcher on nightwatch and the replay, each run several
   times; but those tests follow a few fixed courses, and the sanitizer sees only the
@@ -447,7 +446,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 Where the library's API got in the way of GitDesk's app core, its executors, its simulation and
 the macOS shell. A case is open where no ADR decides it yet; where one does, it is not built.
 
-- [ ] **The simulator can't drive a host** (open). It chooses messages, makes payloads and
+- [ ] **The simulator can't drive a host** (decided). It chooses messages, makes payloads and
   edits, and checks its generic invariants on a runtime it drives itself, all privately, so a
   test that runs random sessions through `uim.Host` would write them again. Its world's
   `execute` takes the runtime's request of the call, where a host's job carries only the
@@ -455,4 +454,4 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   through `opening`) and the app core in `disturb`, `candidates` and `check`, which no thread
   but the host's core thread may. A session through a host doesn't replay from its seed, and
   its log replays no world
-  ([proposal](docs/adr/proposed/a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)).
+  ([ADR 0201](docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)).

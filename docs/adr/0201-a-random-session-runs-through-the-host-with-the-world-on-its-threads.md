@@ -3,8 +3,8 @@
 The simulator drives a runtime from one thread: it chooses each message, runs the world's
 `execute` when it resolves an effect, and checks the invariants after every message, so a seed
 replays to the same course and a violation is shrunk
-([ADR 0069](../0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md),
-[ADR 0180](../0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)).
+([ADR 0069](0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md),
+[ADR 0180](0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md)).
 `uim.Host` runs GitDesk's app core with the real executors in `test/host_git_test.zig`, in
 journeys a test writes. Nothing runs random sessions through a host, where the executors run on
 threads of their own and their outcomes reach the core in the order the threads give.
@@ -23,7 +23,7 @@ Three things keep a test of GitDesk from doing it without a choice of the user's
 - **A session through a host does not replay from its seed.** When an executor runs, and when
   its outcome is handled, goes by the threads, and the fake's repositories change as `execute`
   runs, not when its result is handled. A log
-  ([ADR 0160](../0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md))
+  ([ADR 0160](0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md))
   replays the app core's course without a world, so an invariant that holds the app core to the
   world can't be checked on its replay.
 
@@ -37,19 +37,30 @@ Three things keep a test of GitDesk from doing it without a choice of the user's
   payloads and edits, changes from outside and posts; it fails an effect now and then instead
   of executing it, with `fail` and `left` as the simulator does. It chooses on the core thread,
   in the host's event callback, where it may read the runtime and the app core, and queues the
-  message it chose; after a message the host drops without an event, it chooses again.
+  message it chose. It knows the event that answers its message by the number the event names
+  ([ADR 0199](0199-an-event-names-the-message-it-answers.md)), and chooses again at once where
+  the host drops the message and returns 0.
+- **A session ends with a quit, and needs no clock.** It chooses `quit` as `simulate` does,
+  like any action of the view, and the session ends there; a session whose budget of messages
+  is sent sends a quit of its own. The quit waits for the calls that run
+  ([ADR 0200](0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)), so the
+  session ends when the host finishes, and a call that never ends hangs the test, not a limit
+  of time that a loaded machine would miss. A machine where no action quits ends when its
+  budget is sent and the runtime holds no call.
 - **One lock holds the world.** The session takes it around every hook of the world: `execute`
   on an executor's thread, and `candidates`, `disturb`, `post`, `fail`, `left` and `check` on
-  the core thread. A world needs no lock of its own.
+  the core thread. A world needs no lock of its own. So one `execute` runs in the world at a
+  time: a session tests the order in which the host's threads start executors and hand in
+  their outcomes, not two executors that work at once.
 - **A world's `execute` reads the effect's request and subject and the world, and nothing
   else**, as a host's executor does: not the runtime, not the app core. GitDesk's fake reads
   what a switch is opening from what the core thread saw last: the session hands the world the
   calls the runtime holds as each message ends, under the lock, and `opening` reads those.
 - **What a hosted session promises:** after each event, the generic invariants that hold in any
   order and the world's `check`, with `quiet` true while the runtime holds no call; no `failed`
-  event; once its budget of messages is sent, every call ends within a time it is given; nothing
-  leaks; and under `-Dsanitize-thread`, no data race. It does not promise the same course twice,
-  and it reaches no `Point`, keeps no prefix and shrinks nothing.
+  event; the quit that ends it finishes, with every call ended; nothing leaks; and under
+  `-Dsanitize-thread`, no data race. It does not promise the same course twice, nor that two
+  executors may work at once, and it reaches no `Point`, keeps no prefix and shrinks nothing.
 - **A failure is reproduced by its history, which is serial at the lock.** Every change of the
   world happens under the lock, and every message of the runtime on the core thread, so the
   session records one sequence: each message the core handled, as the log has it, and each hook
@@ -76,6 +87,11 @@ Three things keep a test of GitDesk from doing it without a choice of the user's
 - **A lock of the fake git's own, per repository.** A command of the fake touches several: a
   remote, the worktrees that share one git folder. And the session would not know the order the
   world changed in.
+- **A limit of time for the calls to end** once the budget is sent. It fails on a machine
+  under load, and the quit says the same without a clock.
+- **Keeping `quit` for the end of a session,** never chosen among the actions. A quit while
+  calls run on threads is what the host's quit is for, and a session would send it only when
+  most calls have ended.
 - **A change midway spares every linked worktree** while a session runs through a host, in place
   of what the core thread saw last: no session through a host would remove a worktree from
   outside while a command runs, which the simulation finds faults by.
