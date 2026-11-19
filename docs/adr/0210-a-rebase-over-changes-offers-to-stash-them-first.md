@@ -8,7 +8,7 @@ dialog. The comparison's `compare.merge` with the strategy `rebase` runs the sam
 `Op.Merge`.
 
 Reordering and squashing commits in the history is a rebase too, whose steps GitDesk writes
-([ADR 0090](../0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)):
+([ADR 0090](0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)):
 `Op.ReorderCommits` (`Git.Reorder`) and `Op.SquashCommits` (`Git.Squash`), which a drag reaches
 through `Drag.Route` and a move by the keyboard through `Drop.Route`. git refuses them over a
 change the same way. Dragging a commit in the macOS shell with a file changed ends in the error
@@ -36,7 +36,8 @@ What git does was tried by hand with git 2.54.0:
   `--continue` ("Applied autostash."). Where that apply conflicts, git puts it on the stack
   as an entry of its own.
 - A pop that conflicts keeps the stash
-  ([the proposal of the branch's stash](a-stash-is-of-the-branch-it-was-made-on.md) relies on the same).
+  ([the proposal of the branch's stash](proposed/a-stash-is-of-the-branch-it-was-made-on.md)
+  relies on the same).
 
 ## Decision
 
@@ -49,15 +50,20 @@ What git does was tried by hand with git 2.54.0:
   confirmed once for each.
 - **`Op.StashAndRebase` stashes, rebases, and restores:** `Git.StashPush`, `Git.Rebase`,
   `Git.StashPop`, `Git.Status`, `Git.Diff`, `Git.Compare`, with the errors of `Op.Rebase`. The
-  stash is the one a switch makes, of the current branch. Untracked files are stashed with the
+  stash is the one a switch makes. Untracked files are stashed with the
   rest, so none is in the way.
 - **A rebase that ends restores the changes** in the same call. Where the pop conflicts, the
   call ends with `Git.MergeConflict`, as `Op.RestoreStash` does, the files are conflicts left
   and the stash is kept.
 - **A rebase that stops keeps the stash.** The call ends at the conflict, and the pop is not
-  run. The stash is the branch's, on git's stack; the conflicts dialog and the banner are as for
-  any rebase. Continuing to the end, or giving up, leaves it there, and the user restores it
-  from the stash view of the branch, as after a switch that left changes.
+  run. The stash is on git's stack; the conflicts dialog and the banner are as for any rebase.
+  Continuing to the end, or giving up, leaves it there, and the user restores it from the
+  stash view, as after a switch that left changes. GitDesk restores no stash by itself then, as
+  `--autostash` would.
+- **The setting of a switch of branches is not asked.** `branchSwitchBehavior = stash` skips no
+  question here: the setting is about a switch, and the dialog has no box that turns it off.
+- **A pull that rebases is as it is.** `pull.rebase` over changes fails as git words it; whether
+  it is offered the same is a decision of its own.
 - **The same holds for every rebase of the current branch GitDesk starts:** `compare.merge`
   with the strategy `rebase` asks the same, and leads to `Op.StashAndRebase` with the compared
   branch.
@@ -116,15 +122,7 @@ survives a stop, an abort and a continue, and pops after either; and that the re
 writes for a reorder and for a squash refuses over a change as `git rebase` does, and goes on
 over an untracked file alone.
 
-Open for the user:
-
-- Whether `branchSwitchBehavior = stash` skips the question for a rebase too. Recommended: no,
-  the setting is about a switch; the dialog has no box to turn it off.
-- Whether GitDesk restores the stash itself when it continues the rebase to its end or aborts
-  it, as `--autostash` would. Recommended: no, as above.
-- Whether a pull that rebases (`pull.rebase`) over changes is offered the same. It fails now as
-  a rebase does; recommended: a decision of its own.
-- While the rebase waits HEAD is detached, so by the branch's stash its stash view shows the
-  stashes of `(no branch)`, not the one made for the rebase. Whether the status takes the
-  branch `rebase-merge/head-name` names as the stash's branch while a rebase waits.
-  Recommended: yes, with the branch's stash.
+Left to the proposal of the branch's stash: while a rebase waits HEAD is detached, so a stash
+view of the branch would show the stashes of no branch, not the one made for the rebase. Where
+a stash is of its branch, the status takes the branch `rebase-merge/head-name` names as the
+stash's while a rebase waits.
