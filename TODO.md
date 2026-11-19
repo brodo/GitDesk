@@ -350,7 +350,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     place to report an issue to. A proposal for where pages would be is in
     [docs/adr/proposed](docs/adr/proposed/the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md);
     the shortcuts could be a view the core fills from the machine's actions
-  - `reorder.drag`: the model of `ReorderMode` is a `ViewModel` and holds no commits to drag
+  - `reorder.drag`: the model of `ReorderMode` is a `ViewModel` and holds no commits to drag;
+    a proposal that moves commits by the keyboard in the history is in
+    [docs/adr/proposed](docs/adr/proposed/commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)
 - [ ] **What the macOS shell can't do, so the core doesn't offer it.** The shell names no case
   of `can`
   ([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
