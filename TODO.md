@@ -418,14 +418,19 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   refused message.
 - [ ] **Compile-time work that grows faster than the machine**
   ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
-  the lookups by name, the lists of names built again and the checks in pairs of
-  `uim/src/compile.zig` and `uim/src/check.zig`, `reaching`, which walks the graph from
-  each action, and the trial of the ways of the routes, which tries each route from each place
-  it is reached from
-  ([ADR 0205](docs/adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
-  They cost compile time. A machine of 1100 actions in a view and 1100 cases in a route
-  compiles, runs, writes its header, replays its log and has its points
-  (`uim/test/many_actions_test.zig`); an exploration of it is not tried at that size.
+  `reaching` and the check of the params (`follow` in `uim/src/check.zig`), which each walk
+  the graph from each action; the trial of the ways of the routes, which tries each route
+  from each place it is reached from
+  ([ADR 0205](docs/adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md));
+  the names compared in pairs on short lists (the views, routes and operations, the effects,
+  the conditions a `when` names) and the lists grown by a copy per item. Analysed alone on a
+  clean cache without code (`zig test -fno-emit-bin`), GitDesk's machine takes about 2.4 s
+  for its tables and checks, 0.9 s of them in the check of the params, 0.55 s in the parts and
+  0.3 s in the reachability, and its digest, a byte at a time, about 1 s more; the machine of
+  1100 actions takes about 4 s, 1 s of them in the check of the params. A machine of 1100
+  actions in a view and 1100 cases in a route compiles, runs, writes its header, replays its
+  log and has its points (`uim/test/many_actions_test.zig`); an exploration of it is not tried
+  at that size.
 - [ ] **No run of an exploration ends by itself**
   ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)). A
   world says what a run posts, the time an interval posts among it, and any other interval

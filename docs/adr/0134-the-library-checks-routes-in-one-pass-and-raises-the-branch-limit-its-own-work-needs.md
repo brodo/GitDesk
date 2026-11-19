@@ -44,9 +44,11 @@ which a machine of about a thousand actions passes.
   such as one effect written where another was meant.
 - **One large limit for every function of the library, as the tables use.** A limit sized to
   the work says what the work is, and a loop that goes wrong still stops early.
-- **Turn every search by name in the tables into a lookup by index now.** The names are
-  strings until the enums are built from them, so it needs a map at compile time, and it
-  changes the tables and the checks for compile time alone; the list above says where.
+- **Turn every search by name in the tables into a lookup by index.** The names are strings
+  until the enums are built from them, so it needs a map at compile time. The searches that
+  cost most use one
+  ([ADR 0214](0214-a-name-among-many-is-found-at-compile-time-by-a-hash-of-its-bytes.md)); the
+  rest stay searches.
 
 ## Consequences
 
