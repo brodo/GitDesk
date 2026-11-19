@@ -7,7 +7,7 @@ The machine has three main views of a repository: `ChangesView` (`ChangesModel`)
 main views show no repository: `WelcomeConfigureGit`, `NoRepositoriesView` and `StartErrorView`.
 
 Each model of a repository's main view carries what the toolbar shows
-([ADR 0096](../0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)): `repository`,
+([ADR 0096](0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)): `repository`,
 `branch`, `worktree`, `remote` (a `RemoteButton`) and `updateFromDefault`, which
 `src/app/view_models.zig` fills (`remoteButton`, `repositoryButton`, `worktreeButton`). The lists
 behind the toolbar's buttons are foldouts: `RepositoryListFoldout` (`repositoryList.toggle`,
@@ -29,8 +29,10 @@ Discard) and the detail on the right (the diff; the commit's details, its files 
 commit form (`changes.stash`), shown while `stash.show` is offered, and by View › Show Stashed
 Changes ⌘3. The View menu (`MainMenu.make` in `Menus.swift`) has Changes ⌘1, History ⌘2, Show
 Repository List ⌘T, Show Stashed Changes ⌘3 and View Conflicts; nothing in it opens the list of
-branches or of worktrees. Each `SplitView` keeps its dividers in the user defaults when a drag
-ends ([ADR 0154](../0154-a-shell-remembers-where-the-user-left-its-dividers.md)).
+branches or of worktrees. A menu entry sends its action through a closure, which can build a
+payload as the sends of `Bridge.swift` do, and its identifier is its action's name. Each
+`SplitView` keeps its dividers in the user defaults when a drag ends
+([ADR 0154](0154-a-shell-remembers-where-the-user-left-its-dividers.md)).
 
 So the toolbar does the navigating between the app's areas, and the leading pane is a list of
 content. In a narrow window the items after the flexible space keep their widths and slide over
@@ -95,7 +97,7 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   to go to. The worktrees and the repositories change what the whole window shows, the areas
   included; under the areas they would be a third level, over them every area would be a child of
   each. They stay the toolbar's lists, drawn as popovers as
-  [ADR 0209](../0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md) decided, which
+  [ADR 0209](0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md) decided, which
   this changes nothing of.
 - **The core owns the rows, in the model of each main view of a repository.** As the toolbar is
   (ADR 0096), `ChangesModel`, `HistoryModel` and `StashModel` gain `sidebar: Sidebar`, which one
@@ -122,11 +124,13 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   `gd_Area_text` and `gd_Area_help` as it has `gd_Layout_text`. The shell picks a symbol by the
   area, as it picks the remote's by `RemoteAction`. Nothing of it is in `uim/`: the areas are
   GitDesk's, and a model per main view is what the library has.
-- **A row is picked by one action that names its area:** `area.select`, global, offered while a
-  repository is open, with the payload `AreaChoice { area: Area }`, as `worktree.select` names its
-  row. It goes to `Area.Route`: `stay` where the area is the one shown, else the area's view
-  (`StashView` keeps its `requires`). `view.changes`, `view.history` and `stash.show` stay, for
-  the View menu and its keys.
+- **One action goes to an area: `area.select`,** global, offered while a repository is open
+  (`repositoryOpen`), with the payload `AreaChoice { area: Area }`, as `worktree.select` names its
+  row. The sidebar's rows and the View menu's entries both send it. It goes to `Area.Route`:
+  `stay` where the area is the one shown, else the area's view. `StashView` keeps its `requires`,
+  so an `area.select` of the stash sent once the stash is gone shows `ChangesView`.
+  `view.changes`, `view.history` and `stash.show` leave the machine, and with them their
+  conditions `notInChangesView`, `notInHistoryView` and `hasStashAndNotInStashView`.
 - **The window is an `NSSplitViewController` of three items:** a sidebar item at the window's
   full height (`allowsFullHeightLayout`), a content list item, and the detail. A `Screen` of a
   repository gives two views, its list and its detail, and the controller puts them in the second
@@ -135,9 +139,9 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   keeps its own split of the files and the diff. The button "Stashed Changes ›" over the commit
   form goes: the sidebar's row is the way to the stash.
 - **A main view of no repository has no sidebar and no panes:** the onboarding, the blank slate
-  and a start that failed fill the window as now, the toolbar shows none of its items, and Show
-  Sidebar is disabled. A main view of a repository whose model has no `sidebar` is not drawn
-  with one either.
+  and a start that failed fill the window, the toolbar shows none of its items, and Show Sidebar
+  is disabled. A main view of a repository whose model has no `sidebar` is not drawn with one
+  either.
 - **Widths, the shell's choice, as the pages give none:** the sidebar at least 180 points, at
   most 280, 200 to begin with; the list at least 260 (240 in the history), at most 480; the
   detail at least 360 (520 in the history, for its files and diff). The window keeps its least
@@ -160,10 +164,13 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   empty where none is. The toolbar doesn't show it (`titleVisibility` hidden), since the
   repository's button names it; the Window menu, Mission Control and the accessibility read it.
 - **Every item of the toolbar is a command of the menu bar.** The View menu is: Show/Hide
-  Sidebar; Changes ⌘1, History ⌘2, Stashed Changes ⌘3; Show Repository List, Show Branches List
-  (`branchList.open`) and Show Worktrees List (`worktreeList.open`), new texts of the machine;
-  Diff Settings… (`diffSettings.open`); View Conflicts. The remote's button has Repository › Push,
-  Pull and Fetch.
+  Sidebar; Changes ⌘1, History ⌘2, Stashed Changes ⌘3, each sending `area.select` with its area;
+  Show Repository List, Show Branches List (`branchList.open`) and Show Worktrees List
+  (`worktreeList.open`), new texts of the machine; Diff Settings… (`diffSettings.open`); View
+  Conflicts. Whether an action is offered doesn't depend on its payload, so an entry of an area
+  is enabled while `area.select` is offered and the model's `sidebar` lists its area: Stashed
+  Changes only while there is a stash. The entry of the area shown stays enabled and stays on
+  it, as its row does. The remote's button has Repository › Push, Pull and Fetch.
 
 ## Considered options
 
@@ -174,7 +181,7 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
 - **A section of branches, a click checking one out.** A click on a row of a sidebar goes
   somewhere; here it would run git, ask to stash and fail at times. A click that shows the
   branch's history and checks out nothing needs a history of any branch, which the machine has
-  not; it can be proposed apart, and a section would then have a place to go.
+  not.
 - **A section of worktrees, a click switching to one.** Switching changes the areas themselves;
   as a group over them it is a level above, as a group under them a sibling of what it contains.
 - **The repositories as the sidebar's top level, the areas under the one open,** as Mail's
@@ -183,13 +190,16 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   list of repositories, its menu and its button that adds would leave ADR 0209's popover for a
   sidebar of their own. It is the larger change for a choice made once in a while; it can follow
   in an ADR of its own.
-- **The shell lists the rows itself,** the three areas fixed, enabled as `view.changes`,
-  `view.history` and `stash.show` are offered. Which rows exist would be the shell's; the
-  selected row's action is never offered, so the shell would keep `ViewTabs`'s exception for it;
-  and the count of the changed files is in no model of the history or the stash.
-- **The rows send the View menu's actions,** the shell mapping an area to one of three. A table
-  of the shell's, and a row whose action is withheld while it is selected; one action whose
-  payload names the row is how the machine's other lists are picked from.
+- **The shell lists the rows itself,** the three areas fixed. Which rows exist would be the
+  shell's, and it couldn't tell whether there is a stash, since `area.select` is offered whatever
+  area it names; and the count of the changed files is in no model of the history or the stash.
+- **Four actions: `area.select` for the rows, and `view.changes`, `view.history` and
+  `stash.show` kept for the View menu and its keys.** Two ways to say the same thing: a journey,
+  a log and a shell would have two names for going to one area, and the menu's entries would be
+  enabled by conditions the rows don't read.
+- **Three actions, the rows sending the View menu's,** the shell mapping an area to one of them.
+  A table of the shell's, and a row whose action is withheld while it is selected; one action
+  whose payload names the row is how the machine's other lists are picked from.
 - **A model of the window beside the stack, in `uim`,** filled once for every event, for the
   sidebar and the toolbar alike. It would change the event of the library and every shell's
   reading of it, which ADR 0096 refused for the toolbar; the three models carry it as they carry
@@ -207,54 +217,72 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
 
 ## Consequences
 
-- To undo: hard for the core's part. The three models gain `sidebar`, and the machine
-  `area.select`, `Area.Route`, its conditions and the texts of the View menu: the C header grows
-  (`gd_Area`, `gd_AreaItem`, `gd_Sidebar`, `gd_AreaChoice`, the action, the texts), and the
-  machine's digest changes, so a log recorded before replays no more, nor one recorded after once
-  it is undone. No settings a shell passes, no saved state and no effect any world of the
-  simulator implements change. Put to the user by itself. The shell's part, undone alone, is not
+- To undo: hard for the core's part. The three models gain `sidebar`, and the machine gains
+  `area.select`, `Area.Route`, its conditions and the texts of the View menu, and loses
+  `view.changes`, `view.history` and `stash.show` with their conditions: the C header grows
+  (`gd_Area`, `gd_AreaItem`, `gd_Sidebar`, `gd_AreaChoice`, the action, the texts) and loses
+  `GD_ACTION_view_changes`, `GD_ACTION_view_history`, `GD_ACTION_stash_show` and their
+  `gd_send_` functions, and the machine's digest changes, so a log recorded before replays no
+  more, nor one recorded after once it is undone. No settings a shell passes, no saved state and
+  no effect any world of the simulator implements change. The shell's part, undone alone, is not
   hard: the window goes back to one screen under the toolbar.
 - `src/types.zig`: `Area` with `text` and `help`, `AreaItem`, `Sidebar`, `AreaChoice`, and the
   field `sidebar` of `ChangesModel`, `HistoryModel` and `StashModel`. `src/machine.zig`:
   `area.select` among the global actions, `Area.Route`, and the conditions it reads (the payload
-  and the view). `src/texts.zig`: the help of the stash's row, `show_branches_list`,
-  `show_worktrees_list` and the item of the diff settings. `src/app/view_models.zig`: one
-  function that fills the sidebar for the three models, the badge from the count of the changed
-  files.
+  and the view); `view.changes`, `view.history`, `stash.show`, `notInChangesView`,
+  `notInHistoryView` and `hasStashAndNotInStashView` go. `src/texts.zig`: the help of the
+  stash's row, `show_branches_list`, `show_worktrees_list` and the item of the diff settings; the
+  comments that name the tabs' actions and `stash.show` name `area.select`.
+  `src/app/view_models.zig`: one function that fills the sidebar for the three models, the badge
+  from the count of the changed files.
 - The journeys: the sidebar of each area lists Changes and History, and Stashed Changes while a
   stash is there and not after it is restored; the row of the view shown is selected;
-  `area.select` goes to each area and stays on the one shown; the badge counts the changed files,
-  and is null without one. `test/abi_test.zig` reads the new types. The simulation's points grow
-  by the action and the route.
+  `area.select` goes to each area and stays on the one shown, and one of the stash with no stash
+  shows the changes; the badge counts the changed files, and is null without one. Every send of
+  `view.changes`, `view.history` and `stash.show` in `test/journey_*.zig` and
+  `test/host_git_test.zig` sends `area.select` with its area; the lists of actions in
+  `test/journey_start.zig` name `area.select`; where a journey checks that `stash.show` is not
+  offered, it checks that the sidebar has no row of the stash. `test/abi_test.zig` reads the new
+  types. The simulation's points change by the actions and the route.
 - `shells/macos/Sources/GitDesk/`: `Shell.swift` makes the window's content an
   `NSSplitViewController` of three items, puts a screen's list and detail in the second and the
   third, and sets the window's title; `Screen` gives a list and a detail, and the three screens
   of a repository give up their outer `SplitView`; a new sidebar view, an `NSOutlineView` in the
   sidebar style, draws the rows of `sidebar` and sends `area.select`; `Toolbar.swift` loses
   `ViewTabs` and gains the toggle, the two tracking separators and the priorities;
-  `ChangesScreen.swift` loses the stash's button; `Menus.swift` has the View menu above. What the
-  sidebar relies on of AppKit, its full height under the unified toolbar, the separators lining
-  up with the dividers, and the collapse on a narrow window, is tried first in the shell, and the
-  build stops and reports where it fails.
+  `ChangesScreen.swift` loses the stash's button. `Menus.swift` has the View menu above: its
+  entries Changes, History and Stashed Changes keep ⌘1, ⌘2 and ⌘3, and each sends `area.select`
+  with `AreaChoice` from its closure; since an entry's identifier is its action's name, the three
+  add their area to it (`menubar.area.select.changes`), and they are enabled by the rows of the
+  model's `sidebar`. What the sidebar relies on of AppKit, its full height under the unified
+  toolbar, the separators lining up with the dividers, and the collapse on a narrow window, is
+  tried first in the shell, and the build stops and reports where it fails.
 - `shells/macos/smoke.sh` and `UIScript.swift`: the clicks on `tab.changes` and `tab.history`,
-  and `help tab.history`, become clicks on the rows `sidebar.changes`, `sidebar.history` and
-  `sidebar.stash` (the UI script gains a command that selects a row of a table by its id, where a
-  posted click doesn't); the session of the stash reaches it by its row too, and reads the badge
-  of Changes; one session hides and shows the sidebar from the View menu and opens the lists of
-  branches and worktrees from it. The window's snapshots are looked at, and shown to the user,
-  in a wide window and in one of 800 points, before the shell's part is merged.
+  and `help tab.changes` and `help tab.history`, become clicks on the rows `sidebar.changes`,
+  `sidebar.history` and `sidebar.stash` and help of them (the UI script gains a command that
+  selects a row of a table by its id, where a posted click doesn't); `menubar menubar.view.changes`
+  becomes `menubar menubar.area.select.changes`; the session of the stash reaches it by its row
+  too, and reads the badge of Changes; one session hides and shows the sidebar from the View menu
+  and opens the lists of branches and worktrees from it. The window's snapshots are looked at,
+  and shown to the user, in a wide window and in one of 800 points, before the shell's part is
+  merged.
 - `docs/ux/macos-conventions.md` first gains what this relies on, from the pages above: the
   sidebar's symbols and color, its collapse with a narrow window, the View menu's Show/Hide
   Sidebar, the standard keys (Command-T is the Fonts window); then its "GitDesk:" lines say the
   three panes and the toolbar over them. `docs/ux/ui-catalog.md` section 2 says the macOS shell's
-  window, and section 9 its View menu; `docs/architecture.md` says the sidebar's model.
-- Accepted ADRs brought in line when this is accepted: ADR 0087's first bullet (the toolbar holds
-  no tabs; the sidebar is a pane of navigation, and its refused "sidebar of the split view" is
-  the list, which stays content without glass); ADR 0096's first sentence (the toolbar has no
-  tabs, and the models carry the sidebar too); ADR 0154 (the window's three panes and the hidden
-  sidebar are kept as the dividers are). ADR 0209 is unchanged.
+  window; sections 5 and 5.2 lose `stash.show` and the stash's button; section 9 says the View
+  menu with `area.select`, and its example of a condition that reads the view names
+  `area.select`'s route instead of `notInHistoryView`. `docs/architecture.md` says the sidebar's
+  model, and its example of a condition that reads a flag beside the view takes one the machine
+  has in place of `stash.show`'s.
+- The accepted ADRs this changes say so: ADR 0087's first bullet (the toolbar holds no tabs; the
+  sidebar is a pane of navigation, and its refused "sidebar of the split view" is the list,
+  which stays content without glass); ADR 0096's first sentence (the toolbar has no tabs, and
+  the models carry the sidebar too); ADR 0154 (the window's three panes and the hidden sidebar
+  are kept as the dividers are). ADR 0209 is unchanged.
 - TODO.md: "The toolbar in a narrow window", "The window's title is the app's name", and the item
   on `branchList.open` and `worktreeList.open` go; the count of what a control or a key reaches
   changes.
 - Built in two steps, each leaving the app working: first the core, with the shell drawing its
-  tabs as now; then the shell's window, toolbar, View menu, smoke test and docs.
+  tabs, the stash's button and its View menu by `area.select`; then the shell's window, toolbar, View menu, smoke
+  test and docs.

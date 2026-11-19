@@ -6,8 +6,10 @@ has it, and runs on no older system.
 
 - **The window has a unified toolbar over a full-size content view.** Each pane begins below the
   toolbar with a header row, and its list or diff scrolls under that row. The toolbar holds
-  the tabs of the main views, the current branch, the remote's button and the diff settings,
-  each a standard control, which takes the glass of the toolbar.
+  the current branch, the remote's button and the diff settings, each a standard control, which
+  takes the glass of the toolbar. The main views are reached by a sidebar, a pane of navigation
+  at the window's full height
+  ([ADR 0213](0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
 - **Floating chrome is an `NSGlassEffectView`, content is not.** The commit form is a bar of glass
   over the bottom of the file list, which scrolls under it; the overlay of a blocking call, the
   pill of the calls that run beside the user and a notice are glass too. The lists and the diff
@@ -27,8 +29,10 @@ has it, and runs on no older system.
   looks to keep and to test, for a system the core isn't built for anyway.
 - **A fixed deployment target of macOS 26.** The static core is built for the system it is built
   on; a shell with an older target than its core links an object built for a newer system.
-- **A sidebar of the split view, which is glass as a whole.** The commit form at the bottom of the
-  file list would be glass on glass, and the file list is content of the changes view.
+- **The list of a main view as a sidebar of the split view, which is glass as a whole.** The
+  commit form at the bottom of the file list would be glass on glass, and the file list is
+  content of the changes view: the list is the content list, without glass, beside the sidebar
+  of the areas (ADR 0213).
 - **Glass behind the lists and the diff,** for a uniform look. Glass is for what floats over
   content; content under glass loses the contrast it needs to be read.
 - **A segmented control for the tabs.** Its segments have no accessibility identifier of their own,

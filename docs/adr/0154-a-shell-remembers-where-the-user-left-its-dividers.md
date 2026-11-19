@@ -5,7 +5,9 @@ shell's: the core says what a view holds, not where on the screen it is.
 
 - **A shell keeps the dividers of each split view**, where its platform keeps what belongs to
   an app's windows. The macOS shell keeps them in the user defaults, under a name per split
-  view, when a drag of a divider ends.
+  view, when a drag of a divider ends. The main window's three panes, the sidebar, the list and
+  the detail, and whether the user hid the sidebar, are kept the same way
+  ([ADR 0213](0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
 - **A split view starts where the user left it**, and at its fixed widths until they drag. The
   minimum width of a pane holds over what was kept.
 - **While a UI script drives the app, nothing is kept or read.** A session starts at the same

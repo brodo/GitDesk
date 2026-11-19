@@ -1,6 +1,8 @@
 # The toolbar is worded by the model of each main view
 
-The toolbar stands over every main view: the tabs, the current branch and the remote's button.
+The toolbar stands over every main view: the current branch and the remote's button; the
+sidebar of the areas stands beside it, and the models carry its rows as they carry the toolbar
+([ADR 0213](0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
 A shell only draws views and reports what the user does, so the words of the remote's button,
 which name the remote and the commits it lacks or has, and what a click does, come from the
 core. A shell can't work them out: the event carries no live state, and the button's title has

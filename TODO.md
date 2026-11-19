@@ -261,9 +261,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   divider of the panes, and none says which gives way first. A tracking separator on the
   divider was tried and draws a line in the toolbar, away from the divider, since the pane of
   the files is no sidebar of the window's full height. How the toolbar is laid out is to be
-  chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Proposed, waiting for the
-  user:
-  [a sidebar that navigates, and three panes](docs/adr/proposed/the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+  chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided, not built:
+  [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
 - [ ] **View › Show Repository List has ⌘T,** which macOS gives to the Fonts window: a key of
   the system's, against the shell's own rule.
 - [ ] **The window's title is the app's name,** which the guidelines of a toolbar advise
