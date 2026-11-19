@@ -2,13 +2,13 @@
 
 `Internal` is the error of a bug: a crash in an executor, a result of the wrong effect, a step
 asked for after an effect that ends its call
-([ADR 0204](../0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md)).
+([ADR 0204](0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md)).
 The simulator holds, for every machine, that no operation ends in it. It reads that from the
 event: `Simulator.generic` (`uim/src/sim.zig`) reports where the `shown` event's error is named
 `Internal`.
 
 An error route can be quiet: the event it leads to carries no error
-([ADR 0208](../0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md)).
+([ADR 0208](0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md)).
 A machine whose route for `Internal`, or whose `.any` route, is quiet hides every such failure
 from the check, and an exploration of it passes over a bug it reached. The event is also where
 an error stays until the next accepted action, so the check reads the same failure in each
