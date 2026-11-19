@@ -69,6 +69,27 @@ the whole app, which opens a window per document and many at once. This is the l
   of blocking and detached calls. A blocking call keeps out the actions of its window and of no
   other, so two windows each run a blocking or detached call at once. The calls of one subject
   still run one at a time across every window: the turn is the subject's, not the window's.
+- **An effect may take a turn of its own,** for what many calls of different subjects touch for
+  one step, such as a file of the app's that calls of several documents write. A call has one
+  subject (`subject`, compared by `sameSubject`), held from its first step to its end; with one
+  slot per window, the calls that touch such a thing no longer wait for each other. The machine
+  names its `turns`, and an effect names the one it takes, `Effect.turn`:
+
+  ```zig
+  .turns = &.{.Library},
+  .effects = &.{.{ .name = .@"Library.Save", .request = Library, .turn = .Library }},
+  ```
+
+  A step that asks for an effect of a turn waits until no effect of that turn asked for before
+  it is in flight, in the order the steps asked, across every call and window; it holds the turn
+  while its effect runs, and no longer. A call that waits so is at its step with no effect
+  handed out, as one that waits for its subject is before its first: `takeStarted` hands the
+  effect out when the turn is its, `running` lists the call with no effect, and its `doing` is
+  worded by the step it waits to take. The turn of a call's subject is unchanged, and the two
+  never wait for each other: a step holds a turn only while its effect is in flight, when it
+  waits for nothing, so no two calls wait on each other through them. A quit and a close end a
+  call that waits for a turn at once, as they end one that waits for its subject. A cancel of
+  such a call ends it at its step with `Cancelled`, its effect never asked of an executor.
 - **A window's params are the bottom of every context in it.** An action's context is the
   window's params, then the top view's, then the action's constants, then its payload. A view or
   an operation takes from it the params it declares, so an operation of a window gets the
@@ -205,7 +226,10 @@ the whole app, which opens a window per document and many at once. This is the l
   and a reason stay points of a view, whichever window shows it. Its generic invariants hold per
   window: a window's actions are its top view's and the app's, a blocking call keeps out the
   actions of its window only, a closing window takes none and closes when its calls end, no two
-  windows of a kind have equal params, and no call outlives its window.
+  windows of a kind have equal params, and no call outlives its window. Of the turns of effects:
+  no two effects of one turn are in flight at once, a step waits for its turn only behind steps
+  of the turn that asked before it, and every one is handed out once the turn is its. A step
+  that waited for its turn is a point of the turn (`turn_waited`).
 - **A machine that names no `windows` has one kind,** `main`, without params or state of its
   own, opened at the start at the machine's `start` and never closed; its `global` action that
   quits is taken as now. Its runtime, events and log are those of a machine of one kind and one
@@ -248,6 +272,20 @@ the whole app, which opens a window per document and many at once. This is the l
   it.
 - **The kinds a view is shown in, declared by each view.** Every dialog would list its kinds,
   and a new one that forgets one is not offered there; the checker follows the targets already.
+- **A lock in the executor of what many calls touch.** The order of their effects would be the
+  threads': no test, simulation or log could say it, and executors would order what the
+  runtime orders for every other subject.
+- **Several subjects per call,** the turns taken by calls whose subjects share one. Waiting only
+  for calls made before it, no two would wait on each other; but a call would hold every subject
+  from its first step to its end, so one that touches the shared thing at its last step would
+  keep it from every other call for as long as it runs.
+- **The subject of a step, any value of `M.Subject`,** each step taking the turn of the subject
+  its effect names, beside the call's. A step's subject equal to a call's would have to wait for
+  the whole call, and two calls could each hold a subject the other's step waits for. A turn the
+  machine names, which only effects take, can't meet a call's subject.
+- **Each effect that touches the shared thing as an operation of its own,** queued after the
+  call. An operation's `then` follows success alone, the call and its write would be two calls
+  with others between them, and the operation queued needs a turn all the same.
 - **Keep `app_window` for a part of a list, and call a window something else** (`app_frame`,
   `app_pane`). A window is what every platform and Apple's pages call it; a part of a list is
   the library's own word, and "range" says what it is.
@@ -260,15 +298,19 @@ the whole app, which opens a window per document and many at once. This is the l
   and built only after a yes.
 - `uim/src/def.zig`: `Machine.windows` and `Machine.app`; `Window` (`name`, `params`, `state`,
   `start`); `Target.open`, `openAt`, `openEach`, `reopen` and `close`; `Read.window`;
-  `Source.window` and `Task.window`. `uim/src/machine.zig`: the tables of the kinds, the
-  targets, and per view the kinds it is shown in. `uim/src/compile.zig` and `uim/src/check.zig`:
+  `Source.window` and `Task.window`; `Machine.turns` and `Effect.turn`. `uim/src/machine.zig`:
+  the tables of the kinds, the targets, per view the kinds it is shown in, and per effect its
+  turn. `uim/src/compile.zig` and `uim/src/check.zig`:
   `M.WindowKind`, `M.Window`, `M.WindowRef`, `M.WindowParamsOf`, `M.WindowStateOf`,
   `M.kindsOf`, the reach from each kind, the checks above, and the default kind of a machine
   without `windows`; the digest takes in the kinds.
 - `uim/src/runtime.zig`: a `Window` struct with what a window has; `windows`, the app's slot,
   `closing` per window; the hooks with their window; `Shown` with `OpenWindow`s, `app_actions`,
   `front`; `Event.waiting` goes; `Running`, `Entry`, `OpCall` and `Run` gain `window`; `Input`
-  gains it on `send`, `edit` and `start_task`; `Probe` and `Way` gain the window points.
+  gains it on `send`, `edit` and `start_task`; `Probe` and `Way` gain the window points. A call
+  that waits at a step for the turn of its effect, beside `Turn.waiting` for its subject, and
+  `beginWaiting` handing out the effects whose turn came; `calls()` says which turn each waits
+  for, which the simulator checks. `M.Turn`, the enum of the turns, is in the digest.
 - `uim/src/host.zig`: messages that name a window; at a close, it tells the jobs and the shell
   effects of that window's calls to stop. `uim/src/abi.zig`, `uim/src/cabi.zig`,
   `uim/src/header.zig`: the C side above, `Range` for the part of a list.
@@ -278,6 +320,9 @@ the whole app, which opens a window per document and many at once. This is the l
   reopen and close windows, a blocking call in each of two windows at once, a writer of one
   subject in one window waiting for one in another, a close that waits, an `app` action with no
   window, a source and a task per window and of the app, and a start with nothing restored;
+  steps of one turn in calls of two subjects and two windows, which wait in the order asked, a
+  call that waits for a turn quit, closed and cancelled, and a call holding its subject while
+  its step waits for a turn another call's step holds;
   `test/refused/` gains the checks above; `test/header/` reads windows in C and C++; the logs,
   the large machine and the many actions keep compiling and replaying. The machines of the
   library's tests that name no windows don't change.
@@ -291,11 +336,13 @@ the whole app, which opens a window per document and many at once. This is the l
      machine changes.
   2. The runtime keeps its one stack, revision, error, form and slot in one `Window`, a machine
      without `windows` having its one kind, and its API, events, log and header as they are.
-  3. `windows`, `app`, the new targets and `.window` in the format and the checker, the runtime
+  3. The turns of effects, in the format, the checker, the runtime and the simulator, on the
+     one window of today; it needs no window, and changes the digest but not the header.
+  4. `windows`, `app`, the new targets and `.window` in the format and the checker, the runtime
      with many windows and their API, every machine with one kind behaving as today's.
-  4. The host, the C ABI, the header and the log with windows; the C header's readers of a
+  5. The host, the C ABI, the header and the log with windows; the C header's readers of a
      window; GitDesk passes its one window's id.
-  5. The simulator with windows, its points and invariants; the worlds' hooks with the window.
+  6. The simulator with windows, its points and invariants; the worlds' hooks with the window.
 
 Unproven, and tried first: on a spike machine in `uim/test/` of three kinds and some sixty
 views, that the reach from each kind and the check of `.window(…)` against each kind's state
@@ -304,5 +351,8 @@ the bottom of the context, and `typed.eql` of an `M.Window`, keep the rule of on
 that the subject's turn holds across windows and a close that waits hands a waiting writer of
 another window its turn; that a source of a kind turns a window's runs off at its close and its
 `.reopen`; that a replay hands out the same window ids; that `front` survives events a shell
-drops; and the cost of building every window's view models with each event, measured on GitDesk
-with three windows of a repository.
+drops; that a step's turn of an effect never waits on a call's subject or on another step that
+waits, held by an exploration of a spike machine whose calls of two subjects each ask for
+effects of one turn at several steps, with quits, cancels and replaced calls among them, where
+no session ends with a call left waiting; and the cost of building every window's view models
+with each event, measured on GitDesk with three windows of a repository.

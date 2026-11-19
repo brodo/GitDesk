@@ -10,7 +10,23 @@ repository open. The saved state, `state.json` (`src/exec/store.zig`), names the
 the current one, the worktree each has open in place of its own folder
 ([ADR 0115](../0115-a-worktree-is-the-working-tree-a-repository-has-open.md),
 [ADR 0138](../0138-the-saved-state-names-the-working-tree-the-core-shows.md)), and the settings;
-the executors read it once and write it whole after each change. The live state, `t.State`
+the executors read it once and write it whole after each change. `Store` holds an `Io.Mutex`
+around each read and each change (`read`, `update`), so two effects of the state that run at once
+each read the file and write it whole in turn; which comes first is the threads'.
+
+Eight effects read or write it, `State.Read`, `State.Welcomed`, `State.Open`, `State.Forget`,
+`State.Rename`, `State.ShowDiffs`, `State.Settings` and `State.PromptOff`, in eighteen
+operations. Each has one subject, the one `t.Subject` the `subject` hook gives
+(`src/app.zig`): `{globalConfig}` for `Op.LoadAppState` (which `reads`, and saves the working
+tree it opens), `Op.CompleteWelcome` and `Op.SaveAppSettings`; the repository it acts on for
+`Op.CreateRepository`, `Op.AddLocalRepository`, `Op.CloneRepository`, `Op.SwitchRepository`,
+`Op.SwitchWorktree`, `Op.RemoveRepository`, `Op.SetRepositoryAlias`, `Op.RemoveAlias` and
+`Op.SaveDiffSettings`, and for those that turn a confirmation off with `State.PromptOff`:
+`Op.RemoveWorktree`, `Op.ForcePush`, `Op.DiscardChanges`, `Op.Commit`, `Op.UndoCommit`,
+`Op.DiscardStash` and `Op.CheckoutCommit`. The runtime compares one subject with another for
+equality (`sameSubject` in `uim/src/runtime.zig`): a call has one subject, held from its first
+step to its end. Today the one slot keeps the blocking ones among these calls apart, and the
+mutex the others. The live state, `t.State`
 (`src/types.zig`), is `app`, `repo`, `selection`, `history`, `filter` and `settings`; the app
 core (`src/app.zig`) keeps one repository's status, selection, filter, history and forms.
 
@@ -116,6 +132,24 @@ core and one machine for the app. It is built on
   in any window and whatever blocks. The start's operation, `Op.LoadAppState`, goes on to
   `.openEach(.Repository)` with the windows saved, or with the window of no repository where none
   is saved or none of them opens. Where each window was and how large is the shell's.
+- **The saved state takes turns of its own, the runtime's.** With a slot per window, calls of
+  two windows ask for effects of the state at once. The machine names the saved state as a turn,
+  `SavedState`, and each effect that reads or writes it, `State.Read`, `State.Welcomed`,
+  `State.Open`, `State.Forget`, `State.Rename`, `State.ShowDiffs`, `State.Settings`,
+  `State.PromptOff` and `State.Windows`, names that turn: the library's turn of an effect (the
+  library's proposal). A step that asks for one waits until no step of the turn asked before it
+  is in flight, and holds the turn while its effect runs and no longer. Each operation keeps its
+  subject as it is, the repository it acts on or `{globalConfig}`, held for the whole call: a
+  clone takes the state's turn for its `State.Open` alone, not while git clones, and a removal
+  for its `State.PromptOff` and its `State.Forget`, each at its step. `Store` loses its mutex,
+  and the executors hold no lock, as `docs/architecture.md` says: the order of the writes is the
+  runtime's, which the simulator checks and a log records.
+- **While a write waits for its turn, every window shows what the model holds.** The app
+  core's model takes a change of the state where the step of its effect ends, as it does now:
+  until then each window shows the list, the aliases and the settings as before the write, and
+  the window whose call waits shows that call as it shows any call in flight, its `doing` worded
+  by the step it waits to take. The file is read once, at the start, by `State.Read`, which takes
+  the turn too: no read sees half a write.
 - **Closing a window closes it, and the app stays.** `window.close`, the global action that
   closes, is sent by the window's close button and File › Close ⌘W; Close All is the system's,
   closing each. A close waits for the window's calls, which are told to stop as at a quit, and
@@ -171,6 +205,21 @@ core and one machine for the app. It is built on
   the app, where the watchers already report changes.
 - **A removal leaves the window with the blank slate.** A window of a repository that no longer
   is in the list, when no other is asked for.
+- **A lock in the store executor,** the `Io.Mutex` `Store` holds now. Which write comes first
+  would be the threads', not the machine's: the simulator could not hold the order, a log would
+  not say it, and "the executors hold no lock" would hold for every executor but one.
+- **The saved state as a second subject of each call that writes it,** taken for the whole
+  call. A clone would hold the state from its first step, and every other window could open no
+  repository and save no setting until git had cloned; a commit with its prompt turned off would
+  hold it while it commits.
+- **The saved state as the one subject of those calls.** A call that writes the state also
+  writes its repository, whose turn it would then not take: a removal and a commit of one
+  repository could interleave.
+- **Each write as an operation of its own, queued after the call.** Eighteen operations would
+  each gain one; an operation's `then` follows success only, so a prompt turned off before a
+  force push that fails would not be saved; the status read before `State.Open` and the save
+  after it (ADR 0138) would be two calls, with another window's call between them; and the
+  operation queued would need the state as its subject all the same.
 
 ## Consequences
 
@@ -186,13 +235,15 @@ core and one machine for the app. It is built on
   route. `src/types.zig`: `RepositoryWindow`, the window's state type split from `State`, a mark
   of a row open elsewhere. `src/app.zig` and `src/app/`: the model per window, `windowState`,
   `opens`, `onOpenWindow` and `onCloseWindow`, the hooks with their window. `src/exec/store.zig`:
-  `windows` and `State.Windows`; the saved state is written by calls of several windows at once,
-  so its writes are ordered in the executor. `src/texts.zig`: the new items and titles.
+  `windows` and `State.Windows`, and `Store` without its mutex; the effects of the state name the
+  turn `SavedState` in `src/machine.zig`. `src/texts.zig`: the new items and titles.
 - Tests: `test/journey.zig` sends to a window; journeys open two repositories in two windows, run
   a blocking call in one while the other acts, fetch in both at once, open a repository open in
   another window and find that window in front, reopen a window with another repository, close
   one with a push running and find the push told to stop, remove a repository open in another
-  window, quit with two windows and start with them again, and start with nothing saved;
+  window, quit with two windows and start with them again, and start with nothing saved; one
+  window adds a repository while another saves the settings, the second write waiting at its
+  step for the first and the file holding both;
   `test/host_git_test.zig` runs two repositories through the host at once; the fake git serves
   two repositories in one session; `test/gitdesk_world.zig` and `test/gitdesk_invariants.zig`
   hold per window that its views need its repository, and that no two windows show one
@@ -210,12 +261,19 @@ core and one machine for the app. It is built on
   windows; the quit is the app's), ADR 0191 (the blank slate is the window of no repository),
   ADR 0138 (the saved state names the windows), ADR 0119 (the settings are a window), ADR 0044
   (`window.activated`), ADR 0156 and ADR 0157 (the sources of a window), ADR 0154 (the frames),
-  ADR 0209 (the row's mark and its menu's Open in New Window) and ADR 0213 (the sidebar and the
-  title are each window's; nothing else). The proposals on the branches in the sidebar and on
-  the menu of a repository's row change nothing but that what they show is a window's.
+  ADR 0209 (the row's mark and its menu's Open in New Window), ADR 0213 (the sidebar and the
+  title are each window's; nothing else) and
+  [ADR 0215](../0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)
+  (the sections of branches, which folders are open and the branch shown are each window's;
+  nothing else). The proposal on the menu of a repository's row changes nothing but that what
+  it shows is a window's.
 - `docs/architecture.md` sections 2, 4, 6 and 6.6, `docs/ux/ui-catalog.md` sections 2 and 9 and
   `docs/ux/macos-conventions.md` (a section on windows, from the pages above) say the windows.
   TODO.md lists this ADR as decided and not built, after the library's.
+- The turn of the saved state is built with the library's turns of effects, before its
+  windows: the effects of the state name it, and `Store` loses its mutex, on one window. A test
+  against the executors runs two writes of the state from two calls of different repositories,
+  through a host, and reads both in the file.
 - Built after the library's steps, each step leaving the app working: the app core's model per
   window with the one window of today; the kinds, the sources and the app's actions in the
   machine, the shell still drawing one window; the saved windows; the shell's windows, tabs,
