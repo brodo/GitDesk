@@ -29,7 +29,7 @@
 # the keys in the history, a move ended by Escape first; then one with a `git am` stopped at a patch that is not applied, which it skips, and at
 # the next, which it skips too, one with a rebase stopped at an `edit` step, where the help of
 # continuing says why it is withheld, and one with a rebase that applies patches stopped at a
-# commit not applied, which it skips; then a
+# commit not applied, which it skips, and at the next, which it skips too; then a
 # session with the menu bar's shortcuts,
 # the settings, the about dialog without a button that checks for updates, with the toolbar under
 # it following a branch git switches to, the
@@ -816,10 +816,12 @@ gone dialog.submit
 gone conflicts.elsewhere
 snapshot $tmp/14k-patch-not-applied
 click conflicts.skip
-# The next patch doesn't apply either: the dialog stays, and it and the banner name that patch.
+# The next patch doesn't apply either: the skip is done, with no failure, the dialog stays, and it
+# and the banner name that patch (ADR 0187).
 expect dialog.message None of the changes of “Spell one hundred” are in main
 expect dialog.title Patch not applied
 expect changes.banner The patch “Spell one hundred” is not applied: skip it, or abort applying patches
+gone dialog.error
 gone dialog.submit
 snapshot $tmp/14k-next-patch-not-applied
 run test "\$(cat $tmp/repo/.git/rebase-apply/next)" = 2
@@ -860,11 +862,16 @@ git reset -q --hard "$before"
 test "$(git status --porcelain)" = "?? new.txt"
 # A rebase that applies patches, stopped at a commit it can't apply with no file conflicted: the
 # commit makes numbers.txt executable, and main deleted it. The banner and the dialog name the
-# commit, the dialog offers no continue, and skipping it applies the next commit, which ends the
+# commit, and the dialog offers no continue. Skipping it stops at the next commit, which makes
+# the file not executable again and can't be applied either: the skip is done, with no failure,
+# and the dialog names that commit (ADR 0187). Skipping that one applies the last, which ends the
 # rebase as `git rebase --skip` does.
 git checkout -q -b executable
 git update-index --chmod=+x -- numbers.txt
 git commit -qm "Make numbers executable"
+git checkout -q -- numbers.txt
+git update-index --chmod=-x -- numbers.txt
+git commit -qm "Make numbers not executable"
 git checkout -q -- numbers.txt
 echo e > e.txt
 git add e.txt
@@ -887,6 +894,14 @@ expect conflicts.skip Skip Commit
 gone dialog.submit
 gone conflicts.elsewhere
 snapshot $tmp/14m-commit-not-applied
+click conflicts.skip
+expect dialog.message None of the changes of “Make numbers not executable” are in the base
+expect dialog.title Commit not applied
+expect changes.banner The commit “Make numbers not executable” is not applied: skip it, or abort the rebase
+gone dialog.error
+gone dialog.submit
+snapshot $tmp/14m-next-commit-not-applied
+run test "\$(cat $tmp/repo/.git/rebase-apply/next)" = 2
 click conflicts.skip
 gone changes.banner
 gone dialog.title

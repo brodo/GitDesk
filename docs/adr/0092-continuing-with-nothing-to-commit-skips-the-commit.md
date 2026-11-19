@@ -28,7 +28,8 @@ for a commit that brings nothing, and the conflicts dialog offers continuing and
   ([ADR 0100](0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)).
 - **The question comes before the command.** A `--continue` that fails is not followed by a
   `--skip`: it may have committed the commit that stopped and stopped at the next one, which the
-  user hasn't seen.
+  user hasn't seen. Such a continue has done what it was asked
+  ([ADR 0187](0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)).
 
 ## Considered options
 

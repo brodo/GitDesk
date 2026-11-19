@@ -325,7 +325,8 @@ test "git forgets the conflicts it keeps of the files resolved when a command st
         try s.gitFails(repo_name, &.{ "rebase", "main" });
         try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .theirs });
         try result.print(a, "resolved:{s}", .{try resolvedPaths(s)});
-        _ = try s.expectFailure(.@"Git.Continue", repo, {});
+        // Continued, git stops at the next commit's conflict: the continue is done (ADR 0187).
+        try s.call(.@"Git.Continue", repo, {});
         try result.print(a, " next:{s}", .{try resolvedPaths(s)});
         try s.call(.@"Git.ResolveFile", repo, .{ .path = "g.txt", .choice = .theirs });
         try result.print(a, " next-resolved:{s}", .{try resolvedPaths(s)});

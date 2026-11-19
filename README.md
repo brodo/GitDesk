@@ -168,6 +168,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)), and
   so is a commit a rebase that applies patches stopped at
   ([ADR 0181](docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
+  A skip or a continue that goes past its step and stops at the next one has done what it was
+  asked: no failure is shown, and the conflicts dialog stays with the next stop
+  ([ADR 0187](docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)).
   While continuing is not offered, its button's help says why, by a reason of its condition
   that the app core words
   ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
@@ -291,7 +294,8 @@ of its changes, a diff and a commit; an empty commit allowed in the menu of the 
 a diff side by side; the history; a `git am` stopped at a patch that is not applied, which is
 skipped, and then at the next one, which is skipped too; the help of continuing withheld at a
 rebase's `edit` stop;
-a rebase that applies patches stopped at a commit not applied, which is skipped;
+a rebase that applies patches stopped at a commit not applied, which is skipped, and then at the
+next one, which is skipped too;
 the menus, the dialogs, a merge with a conflict, branches and a push that is cancelled; and
 the remote's button and menu, a rebase from the Branch menu, a commit with its files, diff and
 menu, its sha and tag copied from the menu of its diff's gutter, and the stash; and two

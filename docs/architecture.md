@@ -381,6 +381,17 @@ How an executor works:
   the index back and would drop what was added
   ([ADR 0177](adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
   [ADR 0181](adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
+  A continue or a skip that goes past its step and stops at the next one, conflicted or not
+  applied, has done what it was asked, though git exits non-zero: `Git.Continue` and `Git.Skip`
+  read the place of what waits before their command, and again after one that fails, and return
+  where it moved on. The place is `rebase-apply/next` for a `git am` and a rebase that applies
+  patches, `rebase-merge/msgnum` for a rebase by the sequencer, and the commit `CHERRY_PICK_HEAD`
+  or `REVERT_HEAD` names for a cherry-pick or a revert, none while commits are left after one
+  committed by hand; a merge and a squash merge have none. Where the place is the same, as at a
+  hook or a lock that refuses the step itself, the command fails with git's words. After either,
+  the route `Stopped.Route` keeps the conflicts dialog with the next stop where a file is
+  conflicted or a patch is not applied (`stoppedAtConflict`), and goes home otherwise
+  ([ADR 0187](adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)).
   The conflicts dialog offers to continue only while an operation other than `conflictsLeft`
   waits with no conflicted file, at an `edit` step of a rebase once no file git tracks is
   changed (`repo.hasTrackedChanges`, set while the status has a change whose kind is not
@@ -825,7 +836,10 @@ messages. GitDesk's part of it:
   seed, what the command names and the commit HEAD names, so the same command
   stops again until the history changes. The repository is then in the middle of a merge,
   rebase, cherry-pick or revert with a conflicted file, and a rebase or a cherry-pick may stop
-  once more when it is continued. A rebase stopped at an `edit` step, which only a session's
+  once more when it is continued: the continue is done, as a skip or a continue that stops at the
+  next patch of a series is
+  ([ADR 0187](adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)).
+  A rebase stopped at an `edit` step, which only a session's
   start and a change from outside make, refuses to go on while a change git tracks is not
   added. A stash pop is refused, and keeps the stash, when it would
   overwrite a change of the working tree to a file the stash holds, or an untracked file in

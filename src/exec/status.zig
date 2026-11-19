@@ -581,6 +581,77 @@ pub fn waiting(r: *Run) git.Error!?Waiting {
     return waitingAt(r, try r.out(&operation_args));
 }
 
+/// What waits to be continued in the repository `r` runs in, with the paths of what git keeps for
+/// it; null if git keeps nothing.
+pub fn found(r: *Run) git.Error!?Found {
+    const paths = try r.out(&operation_args);
+    return .{ .waiting = try waitingAt(r, paths) orelse return null, .paths = paths };
+}
+
+/// What waits, and the paths `operation_args` printed, which name the file of its place.
+pub const Found = struct {
+    waiting: Waiting,
+    paths: []const u8,
+
+    /// Where what waits stands in its series, read from the file git keeps of it: one read of a
+    /// file. Null for a merge and a squash merge, which have no next step, and where the file
+    /// can't be read or doesn't say a step
+    /// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    pub fn place(f: Found, r: *Run) Allocator.Error!?Place {
+        // The place of each, by its line in `paths`, and the file inside a folder.
+        const line: usize, const inside: ?[]const u8 = switch (f.waiting) {
+            .rebase_merge, .rebase_edit => .{ 0, "msgnum" },
+            .rebase_apply, .am => .{ 1, "next" },
+            .cherry_pick, .picks_left => .{ 2, null },
+            .revert, .reverts_left => .{ 4, null },
+            .merge, .squash_merge => return null,
+        };
+        var paths = std.mem.tokenizeAny(u8, f.paths, "\r\n");
+        for (0..line) |_| _ = paths.next();
+        const path = try absoluteIn(r, paths.next() orelse return null);
+        const file = if (inside) |name| try std.fs.path.join(r.arena, &.{ path, name }) else path;
+        const text = Io.Dir.cwd().readFileAlloc(r.io, file, r.arena, .limited(4096)) catch |e| switch (e) {
+            // No commit is picked while commits are left after one committed by hand.
+            error.FileNotFound => return if (inside == null) .none else null,
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return null,
+        };
+        const said = std.mem.trim(u8, text, " \t\r\n");
+        if (inside == null) return if (said.len == 0) null else .{ .commit = said };
+        return .{ .step = std.fmt.parseInt(u32, said, 10) catch return null };
+    }
+};
+
+/// Where what waits stands in its series
+/// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+pub const Place = union(enum) {
+    /// The number of the step it waits at: of the patch of a `git am` or a rebase that applies
+    /// patches, `rebase-apply/next`, or of the step of a rebase by git's sequencer,
+    /// `rebase-merge/msgnum`.
+    step: u32,
+    /// The commit a cherry-pick or a revert picks, as `CHERRY_PICK_HEAD` or `REVERT_HEAD` names it.
+    commit: []const u8,
+    /// A cherry-pick or a revert with commits left after one committed by hand picks none.
+    none,
+
+    /// Whether `now`, read once a command failed, is past `then`, read before it: a greater step,
+    /// or a commit picked other than the one before, or than none.
+    pub fn past(now: Place, then: Place) bool {
+        return switch (now) {
+            .step => |n| switch (then) {
+                .step => |was| n > was,
+                else => false,
+            },
+            .commit => |sha| switch (then) {
+                .commit => |was| !std.mem.eql(u8, sha, was),
+                .none => true,
+                .step => false,
+            },
+            .none => false,
+        };
+    }
+};
+
 /// What waits to be continued; `text` is what `operation_args` printed, the
 /// paths of what git keeps for it.
 fn waitingAt(r: *Run, text: []const u8) git.Error!?Waiting {
@@ -919,6 +990,20 @@ test "the list of git's sequencer picks or reverts, and an empty one has nothing
     try expectEqual(t.Operation.cherryPick, sequencerKind("p 97d3840 t2\n").?.operation());
     try expectEqual(null, sequencerKind(""));
     try expectEqual(null, sequencerKind("exec make\n"));
+}
+
+test "a place is past another by a greater step, or by another commit picked" {
+    const one: Place = .{ .step = 1 };
+    const two: Place = .{ .step = 2 };
+    try expect(two.past(one));
+    try expect(!one.past(one) and !one.past(two));
+    const first: Place = .{ .commit = "97d3840" };
+    const second: Place = .{ .commit = "9419577" };
+    try expect(second.past(first) and second.past(.none));
+    try expect(!first.past(first));
+    const none: Place = .none;
+    try expect(!none.past(first) and !none.past(.none));
+    try expect(!first.past(one) and !two.past(first));
 }
 
 test "a rebase stopped to edit where the last step it did is an edit" {

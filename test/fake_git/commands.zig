@@ -167,11 +167,13 @@ pub fn stopNotApplied(
 }
 
 /// The `git am` or the rebase that applies patches of `repo` goes on past the patch it stopped at,
-/// committed or skipped: each patch left comes in turn and is applied, until one stops, which
-/// fails as git does, or none is left and the operation is over. A patch that adds a file HEAD or
-/// the working tree has doesn't apply. The files resolved at the patch before are kept where the
-/// next stops not applied, as git keeps them, and forgotten where it stops at a conflict or none is
-/// left, where the status names none
+/// committed or skipped: each patch left comes in turn and is applied, until one stops, or none is
+/// left and the operation is over. git stops at a patch that conflicts or is not applied, and the
+/// command that went on to it has done what it was asked
+/// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md). A patch that
+/// adds a file HEAD or the working tree has doesn't apply. The files resolved at the patch before
+/// are kept where the next stops not applied, as git keeps them, and forgotten where it stops at a
+/// conflict or none is left, where the status names none
 /// (`test/fake_git_test.zig`, "a series continued past a conflict resolved").
 fn nextPatches(world: *World, repo: *Repo) Error!void {
     const operation = repo.operation.?;
@@ -183,13 +185,13 @@ fn nextPatches(world: *World, repo: *Repo) Error!void {
         repo.pending -= 1;
         repo.patch = next.subject;
         const applies = switch (next.does) {
-            .conflicts => return world.stop(repo, operation, repo.pending),
+            .conflicts => return world.stopAt(repo, operation, repo.pending),
             .notApplied => false,
             .adds => !changed(repo, next.path) and !world.inHead(repo, next.path),
         };
         if (!applies) {
             repo.applied.clearRetainingCapacity();
-            return world.fail("error: patch failed: {s}\nPatch failed at {s}", .{ next.path, next.subject });
+            return;
         }
         _ = try world.commitOn(repo, next.subject, &.{next.path}, world.madeBy(repo));
     }
@@ -1417,8 +1419,9 @@ pub fn run(
             }
             // The next patches of a `git am` or a rebase that applies patches are applied until one
             // stops; the next commit of a rebase or a cherry-pick stops at a conflict of its own.
+            // Either way the continue went past its step, and has done what it was asked (ADR 0187).
             if (patches) return nextPatches(world, repo);
-            if (repo.pending != 0) return world.stop(repo, operation, repo.pending - 1);
+            if (repo.pending != 0) return world.stopAt(repo, operation, repo.pending - 1);
             repo.operation = null;
             repo.pulling = false;
             repo.squashing = false;
@@ -1428,9 +1431,10 @@ pub fn run(
         // `git am --skip` and `git rebase --skip` do, once the executor asked whether the index
         // holds what HEAD has: the index and the files it holds are set back to HEAD, which leaves
         // the working tree as it is, and git forgets the files resolved. The next patches come as
-        // after a continue
+        // after a continue, and one that stops ends the skip as done
         // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-        // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+        // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md,
+        // docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
         .@"Git.Skip" => {
             const repo = try world.subjectRepo(subject);
             if (!patchesWait(repo))

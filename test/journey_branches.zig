@@ -326,6 +326,45 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expect(!try j.can(.@"conflicts.view"));
 }
 
+test "a rebase continued to the next commit's conflict is done, and the dialog shows that conflict" {
+    // docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const first: t.Conflict = .{ .path = "app.js", .ours = .modified, .theirs = .modified };
+    const second: t.Conflict = .{ .path = "README.md", .ours = .modified, .theirs = .modified };
+    j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = &.{first} }) });
+    j.send(.@"conflicts.view", {});
+    j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{
+        .branch = "HEAD",
+        .operation = .rebase,
+        .resolved = &.{"app.js"},
+    }));
+    // git commits the commit that stopped, goes on, and stops at the next one's conflict: the call
+    // is done, no failure is shown, and the dialog stays with the next conflict's row.
+    j.send(.@"operation.continue", {});
+    try j.finishWith(.@"Op.ContinueOperation", j.status(.{
+        .branch = "HEAD",
+        .operation = .rebase,
+        .conflicts = &.{second},
+    }));
+    try j.expectSteps(&.{ .@"Git.ResolveFile", .@"Git.Status", .@"Git.Continue", .@"Git.Status" });
+    try expectEqual(null, (try j.shown()).@"error");
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    const model = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqualStrings("README.md", model.conflicts.?[0].path);
+    try expectEqual(0, model.resolved.len);
+    try expect(!try j.can(.@"operation.continue"));
+
+    // Resolved and continued once more, the rebase is over, and everything closes.
+    j.send(.@"conflict.useOurs", .{ .path = "README.md" });
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{ .branch = "HEAD", .operation = .rebase }));
+    j.send(.@"operation.continue", {});
+    try j.finishWith(.@"Op.ContinueOperation", j.status(.{ .ahead = 2 }));
+    try j.expectStack(&.{.ChangesView});
+    try expectEqual(null, j.state().repo.operation);
+}
+
 test "a row of the conflicts dialog says what each side did, and words its choices by it" {
     // docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md
     // An operation, what ours and theirs did, and the row's words: what the conflict is, the

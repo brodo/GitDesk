@@ -778,6 +778,10 @@ the model section 7.4 names.
     commit" without a subject), *Skip Commit*, continuing withheld with "None of the commit's
     changes are applied: skip it instead", and *Abort Rebase*
     ([ADR 0181](../adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md))
+  - After *Skip* or *Continue*, the dialog stays where the next step stops with a file conflicted
+    or a patch not applied, and shows that stop, with no failure: the skip or the continue did what
+    it was asked. Where nothing is left to resolve or skip, it closes (`Stopped.Route`,
+    [ADR 0187](../adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md))
   - Each row says what each side did to the file, "Modified on main, deleted on the merged
     branch", and words the choice of a side by it: "Use the modified file from {side}", "Use the
     added file from {side}", "Delete the file, as {side} did". A side is named by the operation:

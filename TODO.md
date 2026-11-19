@@ -154,14 +154,10 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     fake to git there: the files resolved kept past a continue where the next patch is not
     applied
   - `shells/macos/smoke.sh` skips patches of a `git am`, one whose next patch doesn't apply
-    either, and a commit of a rebase that applies patches at the change of the mode of a file the
-    base deleted; it clicks neither abort, and makes neither the whitespace stops nor the
+    either, and commits of a rebase that applies patches at the changes of the mode of a file the
+    base deleted, one whose next commit doesn't apply either; it continues no series to the next
+    patch's conflict; it clicks neither abort, and makes neither the whitespace stops nor the
     untracked file in the way
-  - after a skip that stops at the next patch, the conflicts dialog shows the output of
-    `git am --skip` as the failure's cause, git's hints with it, among them to run
-    `git am --continue`, which GitDesk does not offer there; a continue that stops at the next
-    conflict shows git's output the same way. Decided, not built:
-    [ADR 0187](docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does. Proposed, waiting for the user:
   [stash, rebase, restore](docs/adr/proposed/a-rebase-over-changes-offers-to-stash-them-first.md).

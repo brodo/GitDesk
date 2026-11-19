@@ -358,6 +358,22 @@ test "a skip whose next commit stops too exits non-zero, and the place is the ne
     }
 }
 
+test "GitDesk's skip whose next commit stops too is done, and the status names the next commit" {
+    // docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try prepare(s);
+    try s.commitFile(repo_name, "a.txt", linesWith("trailing "), "Change a with a trailing space");
+    try s.commitFile(repo_name, "z.txt", "topic\n", "Add z on topic");
+    try onMain(s, "z.txt", "z\n", "Add z");
+    try s.gitFails(repo_name, &.{ "rebase", "--quiet", "--apply", "--whitespace=error", "main" });
+    try s.call(.@"Git.Skip", repo, {});
+    try expectEqualStrings("2", trimmed(try s.read(folder ++ "/next")));
+    const status = try s.status(repo);
+    try expectEqualStrings("z.txt", status.conflicts[0].path);
+    try expectEqualStrings("Add z on topic", status.patch.?);
+}
+
 /// A way a patch of a rebase that applies patches meets the branch rebased onto, which git merges.
 const Merged = enum {
     /// `am.threeWay = false`: a rebase falls back to a merge all the same.

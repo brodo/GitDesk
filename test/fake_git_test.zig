@@ -896,11 +896,8 @@ test "a series continued past a conflict resolved keeps it resolved where the ne
         defer s.destroy();
         const repo = try stopAtFirstPatch(s, series, next);
         try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .theirs });
-        if (next == .applies) {
-            try s.call(.@"Git.Continue", repo, {});
-        } else {
-            _ = try s.expectFailure(.@"Git.Continue", repo, {});
-        }
+        // The continue commits the first patch, and is done wherever the next stops (ADR 0187).
+        try s.call(.@"Git.Continue", repo, {});
         const real = try seriesState(s.arena(), try s.status(repo));
         try std.testing.expectEqualStrings(state, real);
         // What git holds, whether the status names it or not.
@@ -921,16 +918,12 @@ test "a series continued past a conflict resolved keeps it resolved where the ne
             },
         };
         try f.world.stopNotApplied(f.repo, if (series == .am) .am else .rebase, "Skipped", &left);
-        try f.fails(.@"Git.Skip", {});
+        try f.call(.@"Git.Skip", {});
         const conflict = f.repo.conflicts.items[0].path;
         f.repo.conflicts.items[0].ours = .modified;
         f.repo.conflicts.items[0].theirs = .modified;
         try f.call(.@"Git.ResolveFile", .{ .path = conflict, .choice = .theirs });
-        if (next == .applies) {
-            try f.call(.@"Git.Continue", {});
-        } else {
-            try f.fails(.@"Git.Continue", {});
-        }
+        try f.call(.@"Git.Continue", {});
         try std.testing.expectEqualStrings(real, try seriesState(f.arena(), try f.status()));
     }
 }

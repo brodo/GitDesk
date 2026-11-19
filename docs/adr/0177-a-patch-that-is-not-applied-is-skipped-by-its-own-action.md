@@ -51,7 +51,9 @@ patch is dropped, and nothing told the user that continuing meant that.
   `git am`: where it finds the patch not applied, it fails and runs nothing.
 - **Giving up is offered as it is,** `git am --abort`, with its confirmation.
 - **A patch skipped next stops as any.** The next patch may conflict, or not apply either; the
-  status read after the skip says which, and the dialog shows it, as after continuing.
+  status read after the skip says which, and the dialog shows it, as after continuing. The skip
+  has then done what it was asked
+  ([ADR 0187](0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)).
 
 ## Considered options
 

@@ -119,6 +119,10 @@ pub const machine: uim.Machine = .{
             .state(.@"repo.patchNotApplied"),
         }, .why = t.ContinueWithheld },
         .{ .name = .patchNotApplied, .reads = &.{.state(.@"repo.patchNotApplied")} },
+        .{ .name = .stoppedAtConflict, .reads = &.{
+            .state(.@"repo.conflictedFiles"),
+            .state(.@"repo.patchNotApplied"),
+        } },
         .{ .name = .welcomePending, .reads = &.{.state(.@"app.welcomeCompleted")} },
         .{ .name = .noRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
@@ -1189,6 +1193,12 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Rebase.Route", .cases = &.{
             .{ .when = .branchPublished, .do = .to(.ConfirmRebaseForcePushDialog) },
         }, .otherwise = .to(.@"Op.Rebase") },
+        // After a continue or a skip: the conflicts dialog shows the next stop where something is
+        // left to resolve or skip; otherwise everything closes, as when the operation is over or
+        // a rebase stopped to edit (ADR 0187).
+        .{ .name = .@"Stopped.Route", .cases = &.{
+            .{ .when = .stoppedAtConflict, .do = .replace(.ConflictsDialog) },
+        }, .otherwise = .home },
         // Settings › Prompts › discardingChanges: confirm first, or run straight away.
         .{ .name = .@"Prompt.DiscardChanges", .cases = &.{
             .{ .when = .promptsDiscardingChanges, .do = .to(.ConfirmDiscardChangesDialog) },
@@ -1625,11 +1635,12 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .reads = true,
         },
-        // Commit the merge / continue the rebase, cherry-pick or revert.
+        // Commit the merge / continue the rebase, cherry-pick or revert; one that stops at the
+        // next step has done what it was asked (ADR 0187).
         .{
             .name = .@"Op.ContinueOperation",
             .effects = &.{ .@"Git.Continue", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
-            .then = .home,
+            .then = .to(.@"Stopped.Route"),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .keeps = Kept,
             .subject = true,
@@ -1637,11 +1648,12 @@ pub const machine: uim.Machine = .{
         // Leave out the patch a `git am` or a rebase that applies patches stopped at, which is not
         // applied: the next one is applied, or stops, or the operation is over
         // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-        // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+        // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md,
+        // docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
         .{
             .name = .@"Op.SkipPatch",
             .effects = &.{ .@"Git.Skip", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
-            .then = .home,
+            .then = .to(.@"Stopped.Route"),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .keeps = Kept,
             .subject = true,
@@ -2249,6 +2261,13 @@ pub const conditions = struct {
     /// it is offered.
     pub fn patchNotApplied(notApplied: bool) bool {
         return notApplied;
+    }
+
+    /// What waits stopped where something is left to resolve or skip: a file is conflicted, or a
+    /// patch is not applied
+    /// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    pub fn stoppedAtConflict(conflictedFiles: u32, notApplied: bool) bool {
+        return conflictedFiles != 0 or notApplied;
     }
 
     pub fn welcomePending(welcomeCompleted: bool) bool {

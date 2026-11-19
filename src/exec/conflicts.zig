@@ -4,7 +4,9 @@
 //! (docs/adr/0071-the-status-names-why-files-are-conflicted.md). Each runs
 //! in the working tree of the call's subject. A command that stops at a
 //! conflict fails with what git said; what the status says after it is the
-//! app core's to read.
+//! app core's to read. A continue or a skip that goes past its step and stops at
+//! the next one has not failed
+//! (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
 
 const std = @import("std");
 const executors = @import("executors.zig");
@@ -116,18 +118,20 @@ fn command(waiting: status.Waiting) ?[]const u8 {
 /// continuing fails and runs nothing, and the patch is skipped by its own action
 /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
 /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// One that goes past the step it waited at and stops at the next one has done what it was asked
+/// (`goOn`).
 pub fn continueWaiting(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
-    const waiting = try status.waiting(r) orelse return r.fail("nothing waits to be continued", .{});
+    const found = try status.found(r) orelse return r.fail("nothing waits to be continued", .{});
+    const waiting = found.waiting;
     switch (waiting) {
         // A rebase by the sequencer drops a commit that a resolution left empty itself; a merge
         // commit may bring nothing; commits left after one committed by hand have none stopped;
         // at an `edit` step, git goes on from the commit that is there.
         .merge, .rebase_merge, .rebase_edit, .picks_left, .reverts_left => {},
         .cherry_pick, .revert => if (try nothingToCommit(r)) {
-            _ = try r.out(&.{ command(waiting).?, "--skip" });
-            return;
+            return goOn(r, found, &.{ command(waiting).?, "--skip" });
         },
         .am => if (try nothingToCommit(r)) return r.fail(not_applied, .{"git am"}),
         .rebase_apply => if (try nothingToCommit(r)) return r.fail(not_applied, .{"the rebase"}),
@@ -142,7 +146,24 @@ pub fn continueWaiting(work: *Work) !void {
             return;
         },
     }
-    _ = try r.out(&.{ command(waiting).?, "--continue" });
+    return goOn(r, found, &.{ command(waiting).?, "--continue" });
+}
+
+/// Runs `args`, which goes on past the step `found` waits at. Where git goes on and stops at the
+/// next step, conflicted or not applied, it exits non-zero, and the place of what waits is past the
+/// one read before the command: the command did what it was asked, and returns; the status read
+/// after it says where the series stands. Where the place is the same, or either can't be read, it
+/// fails with git's words: at the step itself, by a hook or a lock
+/// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md,
+/// `test/exec_test.zig`, "a continue that commits its step and stops at the next one's conflict").
+fn goOn(r: *git.Run, found: status.Found, args: []const []const u8) git.Error!void {
+    const before = try found.place(r);
+    _ = r.out(args) catch |e| {
+        if (e != error.GitFailed) return e;
+        const was = before orelse return e;
+        const now = try found.place(r) orelse return e;
+        if (!now.past(was)) return e;
+    };
 }
 
 /// Why continuing a `git am` or a rebase that applies patches, named by the argument, fails where
@@ -156,18 +177,19 @@ const not_applied = "the patch {s} stopped at is not applied: there is nothing t
 /// fails and runs nothing, as a skip would drop what was added
 /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
 /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// A skip that leaves out its patch and stops at the next one has done what it was asked (`goOn`).
 pub fn skipPatch(work: *Work) !void {
     try work.inSubject();
     const r = &work.run;
-    const waiting = try status.waiting(r) orelse return r.fail(no_patch, .{});
-    const what = switch (waiting) {
+    const found = try status.found(r) orelse return r.fail(no_patch, .{});
+    const what = switch (found.waiting) {
         .am => "git am",
         .rebase_apply => "the rebase",
         else => return r.fail(no_patch, .{}),
     };
     if (!try nothingToCommit(r))
         return r.fail("the patch {s} stopped at is applied, or a change was added: a skip would drop it", .{what});
-    _ = try r.out(&.{ command(waiting).?, "--skip" });
+    return goOn(r, found, &.{ command(found.waiting).?, "--skip" });
 }
 
 /// Why a skip fails where nothing waits at a patch.

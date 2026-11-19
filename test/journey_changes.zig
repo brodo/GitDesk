@@ -1050,14 +1050,16 @@ test "a git am stopped at a patch that is not applied says so, withholds continu
     try j.expectRejected(.not_available);
     try expectEqual(0, j.unresolved());
 
-    // Skipped, the next patch doesn't apply either: the dialog says so of it.
+    // Skipped, the next patch doesn't apply either: the skip is done, with no failure shown, and the
+    // dialog stays, saying so of the next patch (ADR 0187).
     j.send(.@"operation.skip", {});
     var next = not_applied;
     next.patch = "Add e on topic";
-    try j.failWith(.@"Op.SkipPatch", .{ .name = .@"Git.Failed", .cause = "Patch failed at 0002" }, j.status(next));
+    try j.finishWith(.@"Op.SkipPatch", j.status(next));
     try j.expectSteps(&.{ .@"Git.Skip", .@"Git.Status" });
-    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try expectEqual(null, (try j.shown()).@"error");
     try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    try expect(try j.can(.@"operation.skip"));
     try expectEqualStrings(
         "None of the changes of \u{201c}Add e on topic\u{201d} are in main: they don't apply to its files, " ++
             "or each conflict was resolved to main's side.",

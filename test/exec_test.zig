@@ -1260,7 +1260,7 @@ test "a rebase writes the commits of the branch again on top of another, and one
     _ = try s.git("work", &.{ "checkout", "--quiet", "--", "b.txt" });
 
     // Two commits that conflict: the rebase stops at the first and waits as a rebase; continued, it
-    // stops at the second, and continued once more, it is done.
+    // stops at the second, which is done as asked (ADR 0187), and continued once more, it is done.
     try commitOn(s, "work", "main", "a.txt", "main 1\n", "Change a on main");
     try s.commitFile("work", "a.txt", "topic 1\n", "First change of a on topic");
     try s.commitFile("work", "a.txt", "topic 2\n", "Second change of a on topic");
@@ -1270,7 +1270,7 @@ test "a rebase writes the commits of the branch again on top of another, and one
     try expectEqualStrings("a.txt", first.conflicts[0].path);
     try s.write("work/a.txt", "main 1, topic 1\n");
     _ = try s.git("work", &.{ "add", "a.txt" });
-    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    try s.call(.@"Git.Continue", repo, {});
     const second = try s.status(repo);
     try expectEqual(.rebase, second.operation.?);
     try expectEqualStrings("a.txt", second.conflicts[0].path);
@@ -2034,14 +2034,15 @@ test "a git am resolved to the branch's side is not applied either, and a skip f
     try expectEqualStrings("the user's\n", try s.read("work/o.txt"));
 }
 
-test "a patch skipped whose next one doesn't apply either stops there, and the status names it" {
+test "a patch skipped whose next one doesn't apply either stops there, done, and the status names it" {
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try patchesOfTopic(s);
-    // The first patch twice: the second time it doesn't apply either.
+    // The first patch twice: the second time it doesn't apply either. git exits non-zero, and the
+    // skip, which left out its patch, is done (ADR 0187).
     try s.gitFails("work", &.{ "am", "--quiet", topic_patches[0], topic_patches[0] });
     try expectEqualStrings("1", std.mem.trimEnd(u8, try s.read("work/.git/rebase-apply/next"), "\n"));
-    _ = try s.expectFailure(.@"Git.Skip", repo, {});
+    try s.call(.@"Git.Skip", repo, {});
     const next = try s.status(repo);
     try expectEqual(.am, next.operation.?);
     try expect(next.patchNotApplied);
@@ -2275,6 +2276,60 @@ test "a pick or a revert of several with commits left and none picked, continued
         _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
         try expect(try s.exists("work/.git/sequencer"));
         try expectEqualStrings(expected, try goOnInSeries(s, series, "--continue"));
+    }
+}
+
+test "a continue is done where it goes past its step, and fails with git's words where it stops at it" {
+    // As git does it in the tests above: past the first step to the second's conflict, the
+    // continue did what it was asked; refused at the first step, by a hook or a lock, it fails
+    // (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    const cases = [_]struct { Series, Hindrance, bool }{
+        .{ .rebase_merge, .none, true },
+        .{ .rebase_merge, .index_lock, false },
+        .{ .rebase_apply, .none, true },
+        .{ .rebase_apply, .@"pre-applypatch", false },
+        .{ .am, .none, true },
+        .{ .am, .@"pre-applypatch", false },
+        .{ .am, .index_lock, false },
+        .{ .cherry_pick, .none, true },
+        .{ .cherry_pick, .@"pre-commit", false },
+        .{ .revert, .none, true },
+        .{ .revert, .@"commit-msg", false },
+    };
+    for (cases) |case| {
+        const series, const hindrance, const done = case;
+        errdefer std.debug.print("{t} {t}\n", .{ series, hindrance });
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try resolvedInSeries(s, series, "resolved\n", hindrance);
+        const before = try placeIn(s, series);
+        if (done) {
+            try s.call(.@"Git.Continue", repo, {});
+            const next = try s.status(repo);
+            try expectEqualStrings("b.txt", next.conflicts[0].path);
+            try expect(!std.mem.eql(u8, before, try placeIn(s, series)));
+        } else {
+            const name: sandbox.M.Error = if (hindrance == .index_lock) .@"Repository.Locked" else .@"Git.Failed";
+            _ = try s.expectError(.@"Git.Continue", name, repo, {});
+            try expectEqualStrings(before, try placeIn(s, series));
+        }
+    }
+    // A step that brings nothing, skipped (ADR 0092), and commits left with none picked, go on as
+    // a continue does.
+    for ([_]Series{ .cherry_pick, .revert }) |series| {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const skipped = try resolvedInSeries(s, series, "ours\n", .none);
+        try s.call(.@"Git.Continue", skipped, {});
+        try expectEqualStrings("b.txt", (try s.status(skipped)).conflicts[0].path);
+    }
+    for ([_]Series{ .cherry_pick, .revert }) |series| {
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try stopInSeries(s, series);
+        _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
+        try s.call(.@"Git.Continue", repo, {});
+        try expectEqualStrings("b.txt", (try s.status(repo)).conflicts[0].path);
     }
 }
 
@@ -3586,10 +3641,11 @@ test "a squash is refused over changes, and one that conflicts waits as a rebase
     const stopped = try s.status(repo);
     try expectEqual(.rebase, stopped.operation.?);
     try expectEqualStrings("f.txt", stopped.conflicts[0].path);
-    // Resolved and continued, the squash and the rest of the rebase are done.
+    // Resolved and continued, the rebase stops at the next commit's conflict, and the continue is
+    // done (ADR 0187); resolved and continued once more, the squash and the rest of the rebase are.
     try s.write("work/f.txt", "2\n");
     _ = try s.git("work", &.{ "add", "--", "f.txt" });
-    _ = try s.expectFailure(.@"Git.Continue", repo, {});
+    try s.call(.@"Git.Continue", repo, {});
     const again = try s.status(repo);
     try expectEqual(.rebase, again.operation.?);
     try s.call(.@"Git.ResolveFile", repo, .{ .path = "f.txt", .choice = .theirs });

@@ -866,6 +866,67 @@ test "a patch whose conflict is resolved to the branch's side in the dialog is n
     try expectEqualStrings("Change a on main", skipped.status.commits[0].summary);
 }
 
+test "a skip or a continue that stops at the next patch is done, and the dialog shows the next stop" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.write("work/a.txt", "base\n");
+    try s.write("work/b.txt", "base\n");
+    _ = try s.git("work", &.{ "add", "." });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add a and b" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    try s.commitFile("work", "b.txt", "theirs\n", "Change b on topic");
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.write("work/a.txt", "ours\n");
+    try s.write("work/b.txt", "ours\n");
+    _ = try s.git("work", &.{ "commit", "--quiet", "-a", "-m", "Change a and b on main" });
+    const first = "../patches/0001-Change-a-on-topic.patch";
+    const second = "../patches/0002-Change-b-on-topic.patch";
+    // Without three-way merges, neither patch applies: the first is skipped, and git stops at the
+    // second. The skip is done, with no failure, and the dialog stays with the next stop
+    // (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    try s.gitFails("work", &.{ "am", "--quiet", first, second });
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    _ = try c.addRepository(repo);
+    _ = try c.send(.@"conflicts.view", {});
+    const skipped = try c.send(.@"operation.skip", {});
+    try expectEqual(null, skipped.failed);
+    try expectEqual(.ConflictsDialog, skipped.view);
+    try expect(skipped.status.patchNotApplied);
+    try expectEqualStrings("Change b on topic", skipped.status.patch.?);
+    try expectEqualStrings("Skip Patch", skipped.view_model.ConflictsDialog.skipButton.?);
+    const over = try c.send(.@"operation.skip", {});
+    try expectEqual(null, over.failed);
+    try expectEqual(.ChangesView, over.view);
+    try expectEqual(null, over.status.operation);
+
+    // With three-way merges, both conflict: the first resolved and continued, git commits it and
+    // stops at the second's conflict, which the dialog shows.
+    try s.gitFails("work", &.{ "am", "--quiet", "--3way", first, second });
+    _ = try c.refresh(repo);
+    _ = try c.send(.@"conflicts.view", {});
+    _ = try c.send(.@"conflict.useTheirs", .{ .path = "a.txt" });
+    const continued = try c.send(.@"operation.continue", {});
+    try expectEqual(null, continued.failed);
+    try expectEqual(.ConflictsDialog, continued.view);
+    try expectEqual(.am, continued.status.operation.?);
+    try expectEqualStrings("Change a on topic", continued.status.commits[0].summary);
+    try expectEqualStrings("b.txt", continued.view_model.ConflictsDialog.conflicts.?[0].path);
+    try expect(!continued.can(.@"operation.continue"));
+    _ = try c.send(.@"conflict.useTheirs", .{ .path = "b.txt" });
+    const done = try c.send(.@"operation.continue", {});
+    try expectEqual(null, done.failed);
+    try expectEqual(.ChangesView, done.view);
+    try expectEqual(null, done.status.operation);
+    try expectEqualStrings("Change b on topic", done.status.commits[0].summary);
+}
+
 test "a rebase stopped to edit in a terminal says what it waits for, and is continued once nothing is changed" {
     const s = try Sandbox.create();
     defer s.destroy();
