@@ -364,37 +364,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     `NoRepositoriesView`, `StartErrorView`, `ErrorDialog` and `AboutDialog`
   - the buttons of a conflicted file that open it with the default program and reveal it in the
     Finder were not clicked: their effects reach outside the app
-- [ ] **Rules the shell holds.** Quitting ends the app without `app.quit`; decided, not built:
-  a quit waits for the calls that run, and says what it waits for
-  ([ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)).
-  What a probe against real git found, which ADR 0200 decides on:
-  - destroying the core kills the git it runs and waits for none: a clone, fetch, push or pull
-    at the quit message, since the host cancels every job then, and any other command at
-    `destroy`, with `SIGTERM`; a hook git runs outlives it. A rebase killed in a hook stays in
-    progress with picks left, and a commit killed in a hook leaves no commit and no lock
-    ([test/stop_git_test.zig](test/stop_git_test.zig))
-  - an executor that doesn't watch its job and runs under `Io.swapCancelProtection(.blocked)`
-    runs its git to the end through `app.quit` and `destroy`, which returns once git ended: the
-    commit is made, the rebase applies every pick. The test wraps the app's executor so; none of
-    the app's executors is shielded (test/stop_git_test.zig)
-  - a read of the status takes no lock of the index (`GIT_OPTIONAL_LOCKS=0`): it leaves a stale
-    index unwritten and a lock another command holds as it is, so one killed halfway leaves none;
-    and git killed with `SIGTERM` removes an `index.lock` it holds. The kill at the right moment
-    of a read is not tried: it can't be timed (test/stop_git_test.zig)
-  - a pull told to stop is killed where it is: in its fetch it fetched nothing; between its fetch
-    and its merge (the commands that read `FETCH_HEAD` and `pull.rebase`) the remote's branch is
-    fetched and nothing merged, as after a fetch; in its merge (a `pre-merge-commit` hook) the
-    remote's files are staged with no `MERGE_HEAD`, which the status shows as changes with no
-    operation; in its rebase the rebase stays in progress with its picks left. None leaves
-    `index.lock` (test/stop_git_test.zig)
-  - `app.quit` is refused while a dialog is on top, a rebase or a merge started from its dialog
-    among them (`rejected busy`): a dialog takes no global action
-  - no event reaches the shell after `finished`, so it can't say what it waits for (under
-    "Library friction")
-  - the word of the Quit item is the platform's by
-    [ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md) and the core's by ADR 0174
-  - a pull is one effect that is cancelled as a whole, its merge or rebase too
-  The field of a comparison accepts a typed branch
+- [ ] **What a quit leaves that is not tried against git.** A kill in the middle of a read of the
+  status (it can't be timed), a push or a clone killed in a hook, and whether a task a shielded
+  executor starts is shielded with it
+  ([ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md),
+  [test/stop_git_test.zig](test/stop_git_test.zig)).
+- [ ] **Rules the shell holds.** The field of a comparison accepts a typed branch
   only if the list has it. The editor is the default program for plain text and the terminal
   Terminal.app, by the shell's choice. Where git's global config is, which the settings' button
   opens, the shell works out as git does from `HOME` and `XDG_CONFIG_HOME`; a file that isn't
@@ -491,9 +466,3 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   but the host's core thread may. A session through a host doesn't replay from its seed, and
   its log replays no world
   ([proposal](docs/adr/proposed/a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)).
-- [ ] **The host hands the shell no event after `quit`** (open). `finished` carries no running
-  calls or their words, and the outcomes after it are dropped, so a shell can't say what it
-  waits for while `destroy` lets a command end
-  ([ADR 0174](docs/adr/0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md)).
-  Decided, not built:
-  [ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).

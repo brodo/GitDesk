@@ -59,7 +59,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
 - **The uim library in Zig** is written and tested: the machine as Zig data and its checks at
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
   effects, the runs of sources, each on a thread of its own, `uim.host.every` for an interval,
-  and cancelling) and the C ABI. `uim-gen` writes a C header with a struct for
+  and cancelling, and a quit that waits for the calls that run and says what it waits for) and
+  the C ABI. `uim-gen` writes a C header with a struct for
   every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
   that read and send each value as its struct; a shell keeps each event until it releases it
   ([ADR 0046](docs/adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
@@ -211,7 +212,11 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the Repository menu's items that copy the name and path of the repository open, open it in
   an editor, a terminal or the Finder, and give it an alias or remove its alias, the
   state of a blocking operation with its progress, and the calls that run beside the user,
-  which can be cancelled. One file
+  which can be cancelled. Every way to quit asks the core, which takes it on every view and
+  waits for the calls that run, a command that writes the repository run to its end, while the
+  shell says what it waits for
+  ([ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)).
+  One file
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md)). It tells
   the core when the app becomes active, so a change made elsewhere shows, and records a

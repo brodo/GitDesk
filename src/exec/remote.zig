@@ -165,7 +165,11 @@ fn fetchRemote(work: *Work, branch: []const u8) ![]const u8 {
 /// does, in two commands: the fetch, then the merge of what the fetch marked for the current branch
 /// in `FETCH_HEAD`, or a rebase onto its upstream where git's config asks for one. The fetch is
 /// apart, so a remote that fails is told from a merge that does
-/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md). Told to stop, by its
+/// Cancel or a quit, it kills its fetch, and stops between the fetch and the merge, leaving what a
+/// fetch leaves; once git merges or rebases, it runs to its end, shielded from the cancel of its
+/// task, and reports what it did
+/// (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
 pub fn pull(work: *Work, request: t.Branch) !void {
     try work.inSubject();
     work.watch();
@@ -187,6 +191,10 @@ pub fn pull(work: *Work, request: t.Branch) !void {
         .rebase_merges => try args.appendSlice(work.arena, &.{ "rebase", "--rebase-merges" }),
         .interactive => try args.appendSlice(work.arena, &.{ "rebase", "--interactive" }),
     }
+    if (work.job.isCancelled()) return error.Canceled;
+    r.stop = null;
+    const was = work.io.swapCancelProtection(.blocked);
+    defer _ = work.io.swapCancelProtection(was);
     _ = try r.out(args.items);
 }
 

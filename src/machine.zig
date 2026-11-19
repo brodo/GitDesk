@@ -198,6 +198,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"app.settings.open", .do = .to(.AppSettingsDialog) },
         .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
         .{ .name = .@"app.cli.install", .do = .to(.@"Op.InstallCLI"), .when = .shellInstallsCLI },
+        // Every way to quit: taken on every view, whatever is on top and whatever call blocks, and
+        // waits for the calls that run
+        // (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
         .{ .name = .@"app.quit", .do = .quit },
         // The app became active again: the working tree may have changed behind its back.
         .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus") },
@@ -280,7 +283,6 @@ pub const machine: uim.Machine = .{
             .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.CompleteWelcome"), .valid_form = true },
-                .{ .name = .@"app.quit", .do = .quit },
             },
         },
         // GitDesk's own: the app's state could not be loaded at start. Shows the error; the user
@@ -291,7 +293,6 @@ pub const machine: uim.Machine = .{
             .view_model = t.ViewModel,
             .actions = &.{
                 .{ .name = .@"start.retry", .do = .to(.@"Op.LoadAppState") },
-                .{ .name = .@"app.quit", .do = .quit },
             },
         },
         // † Blank slate: create, clone or add a repository.
@@ -305,7 +306,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
                 .{ .name = .@"app.settings.open", .do = .to(.AppSettingsDialog) },
                 .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
-                .{ .name = .@"app.quit", .do = .quit },
             },
         },
         // ChangesTab active. Main pane shows NoChangesView (with SuggestionCards) or

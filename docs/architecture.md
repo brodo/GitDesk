@@ -468,6 +468,14 @@ How an executor works:
   says. Lines and a hunk are a patch of the diff shown that `Git.Apply` takes back out of the
   working tree with `git apply --reverse`, leaving the index; rows that hold every changed line
   of a file discard the file (ADR 0113).
+- **Told to stop**, by a cancel or a quit, an executor kills the git of an effect that only reads
+  or talks to a remote, and runs one that writes the repository, the saved state or a file to
+  its end, shielded from the cancel of its task (`Io.swapCancelProtection`), so that a merge, a
+  rebase, a cherry-pick, a revert, a reset, a commit, a stash, a checkout or a rewrite of the
+  history never stops halfway (`executors.stoppingOf`,
+  [ADR 0200](adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)). A pull
+  kills its fetch, stops between the fetch and the merge, leaving what a fetch leaves, and runs
+  its merge or rebase to its end once git begins it.
 - **The remote effects** run git with `--progress`, report the phase and the percentage it
   prints, and kill git when their call is cancelled. Fetching, pulling and pushing use the remote
   the branch's config names, else `origin`, else the first there is (ADR 0148). A clone makes its folder and the folders on the way
@@ -1275,6 +1283,15 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `Shell.Unsupported` and no cause.
 - **Becoming active.** The shell sends `app.activated` when the app becomes active and the
   event lists the action.
+- **Quitting** ([ADR 0200](adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)).
+  The Quit item, its key, closing the window and the system asking the app to end
+  (`applicationShouldTerminate`, answered later) each send `app.quit`, which every view takes;
+  the shell ends nothing by itself, and only before the first view is shown does the app end at
+  once. While the core waits for the calls that run, the event says `quitting`, and the shell
+  draws it as the overlay of a blocking call with what each call is doing, its `doing`, and no
+  Cancel. At `finished` it closes the sheet, destroys the core, outside the callback, and the
+  app ends. The Quit item's word is the platform's
+  ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)).
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
 - **Recording** ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
   When `GITDESK_RECORD` names a file, the bridge makes it and calls `gd_record` before
@@ -1399,7 +1416,10 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
 - **Cancellable operations**: clone, fetch, pull, push, force push and publishing a branch.
   Cancelling tells the executor of the effect in flight; the status is read after it, and the
-  operation ends with `Cancelled`.
+  operation ends with `Cancelled`. A pull whose merge or rebase began runs it to its end, and
+  reports what it did.
+- **A quit** waits for the calls that run: each ends with the report of its effect and reads no
+  status after it, and the session ends after the last (section 3, ADR 0200).
 - **`Cancelled`** is routed to `stay`, so a cancelled clone leaves the dialog open with its
   input, and a cancelled fetch is silent.
 

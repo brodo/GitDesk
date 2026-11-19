@@ -7,7 +7,9 @@
 //! core's (src/app/steps.zig), and the runtime runs the calls that change one
 //! repository one at a time, and those that only read it beside them
 //! (docs/adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md). git
-//! runs with `GIT_OPTIONAL_LOCKS=0`, and a read takes no lock of the repository.
+//! runs with `GIT_OPTIONAL_LOCKS=0`, and a read takes no lock of the repository. Told to stop, by
+//! a cancel or a quit, an executor kills a read and a command that talks to a remote, and runs a
+//! command that writes to its end (`stoppingOf`).
 //!
 //! An effect that acts on a repository runs in the working tree of the
 //! call's subject; `Git.Status`, `Git.TopLevel`, `Git.Init` and `Git.Clone`
@@ -174,7 +176,9 @@ pub const Executors = struct {
         return x.version.fetchAdd(1, .monotonic) + 1;
     }
 
-    /// The executor of `effect`.
+    /// The executor of `effect`. Told to stop, by a cancel or a quit, it kills the git of an
+    /// effect that only reads or talks to a remote, and runs one that writes to its end, shielded
+    /// from the cancel of its task (`stoppingOf`).
     pub fn run(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
         var work: Work = .{
             .x = x,
@@ -182,6 +186,13 @@ pub const Executors = struct {
             .io = job.io,
             .arena = job.arena,
             .run = .{ .git = &x.git, .io = job.io, .arena = job.arena, .cwd = x.store.dir },
+        };
+        const stopping = comptime stoppingOf(effect);
+        if (stopping == .killed) work.run.stop = .{ .ctx = job, .ask = Work.isCancelled };
+        const was: Io.CancelProtection =
+            if (stopping == .shielded) job.io.swapCancelProtection(.blocked) else .unblocked;
+        defer if (stopping == .shielded) {
+            _ = job.io.swapCancelProtection(was);
         };
         return perform(effect, &work, request) catch |e| switch (e) {
             error.GitNotFound => job.fail(.@"Git.Missing", work.run.cause),
@@ -193,6 +204,38 @@ pub const Executors = struct {
         };
     }
 };
+
+/// What becomes of the work of an effect whose job is told to stop, by a cancel or a quit
+/// (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
+pub const Stopping = enum {
+    /// Its git is killed: a read, which leaves nothing half done, and a command that talks to a
+    /// remote, which may wait for it for long. A pull kills its fetch only, and shields its merge
+    /// or rebase (`remote.pull`).
+    killed,
+    /// It runs to its end, shielded from the cancel of its task: a command that writes the
+    /// repository, the saved state or a file, killed halfway, would leave it between two states.
+    shielded,
+};
+
+pub fn stoppingOf(comptime effect: M.Effect) Stopping {
+    return switch (effect) {
+        .@"State.Read",
+        .@"Git.Version",
+        .@"Git.Identity",
+        .@"Git.Status",
+        .@"Git.TopLevel",
+        .@"Git.Diff",
+        .@"Git.Log",
+        .@"Git.Compare",
+        .@"Git.RepositorySettings",
+        .@"Git.Clone",
+        .@"Git.Fetch",
+        .@"Git.Push",
+        .@"Git.Pull",
+        => .killed,
+        else => .shielded,
+    };
+}
 
 /// The git folder of the working tree at `tree`, as its `.git` says: that folder, or the one a
 /// `.git` file names, as a linked worktree's does (`gitdir: <path>`). Null where there is none.

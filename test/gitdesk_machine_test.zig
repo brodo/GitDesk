@@ -23,12 +23,16 @@ test "enums and tables have the same order" {
         try std.testing.expectEqual(names.len, pair[1].len);
         inline for (names, 0..) |name, i| try std.testing.expectEqualStrings(name, pair[1][i].name);
     }
-    // What a view accepts is its own actions and the global ones it doesn't replace.
+    // What a view accepts is its own actions and the global ones it doesn't replace: every view
+    // takes the one that quits, and one with `global` the others too.
     for (mach.views) |v| {
         var own: usize = 0;
+        var quits = false;
         for (v.accepts) |a| {
-            if (a.source == null) try std.testing.expect(v.global) else own += 1;
+            quits = quits or a.def.do == .quit;
+            if (a.source == null) try std.testing.expect(v.global or a.def.do == .quit) else own += 1;
         }
+        try std.testing.expect(quits);
         try std.testing.expectEqual(v.actions.len, own);
     }
 }
