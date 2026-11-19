@@ -520,7 +520,8 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   namespaces in one walk are over it, so `test/layers_test.zig` walks them in two, and each walk
   is near it: a public function of a new type, such as a `CommitList.beforeMerge`, exceeds it,
   so `CommitList.before_merge` is a field the app core reads.
-  ([proposal](docs/adr/proposed/the-check-by-type-keeps-the-types-seen-in-a-table-and-raises-its-own-limit.md))
+  Decided, not built:
+  [ADR 0195](docs/adr/0195-the-check-by-type-keeps-the-types-seen-in-a-table-and-raises-its-own-limit.md).
 - [ ] **The layers test compiles the app core a second time** (open). Zig reflects public
   declarations only, so the private files of the app core are checked by type through an
   import of their copy beside the test

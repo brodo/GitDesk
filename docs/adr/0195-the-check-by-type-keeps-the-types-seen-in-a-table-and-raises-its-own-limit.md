@@ -2,8 +2,8 @@
 
 `Layering(Layer).typeViolationsKnowing` in `uim/src/layers.zig` walks at compile time what the
 public declarations of the namespaces it is handed hold, take and return
-([ADR 0073](../0073-the-layers-check-follows-names-across-files-and-checks-types.md),
-[ADR 0129](../0129-the-check-by-type-knows-the-modules-a-project-names.md)). Its `TypeWalk`:
+([ADR 0073](0073-the-layers-check-follows-names-across-files-and-checks-types.md),
+[ADR 0129](0129-the-check-by-type-knows-the-modules-a-project-names.md)). Its `TypeWalk`:
 
 - keeps the types it has seen in a slice, `seen`, which `value` scans for each type it reaches,
   at every place it reaches it, and copies to add one (`w.seen ++ .{T}`): its work grows with the
@@ -61,7 +61,7 @@ Tried on Zig 0.17.1, with copies of the walk in scratch files outside the reposi
   for a type that breaks the rule, from its chain of parents, once.
 - **The walk raises the limit by its own work,** before it looks at each place: by a fixed
   allowance, and one per character of the type's name. As
-  [ADR 0134](../0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)
+  [ADR 0134](0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)
   has it, a function of the library raises the limit its own work needs, sized to that work, so
   a walk that went wrong still stops. The caller raises none for it. The allowances are
   constants of `uim/src/layers.zig`, with room over what the test below needs.
@@ -110,18 +110,6 @@ Tried on Zig 0.17.1, with copies of the walk in scratch files outside the reposi
 - TODO.md's entry "The check by type has a fixed budget at compile time" goes. The entry "The
   layers test compiles the app core a second time" stays: it is about which instance of the
   files the walk sees, not what the walk costs.
-
-Open for the user:
-
-- The API is kept. While `layers.zig` is open, `typeViolationsKnowing` could fold into
-  `typeViolations` with a struct, `.{ .namespaces = …, .modules = &.{} }`, and so the two
-  `expect…` functions: two functions fewer, and every caller changes.
-- The test's chain is 2000 types, which compiled in about 5 s in the spike. The recursive walk
-  crashed on a chain of 1000, so a shorter chain may not tell the two apart.
-- The second compile of the app core is left. GitDesk could end it by checking its types from
-  a test inside the app core's module, a file of a layer of its own that may use `uim.layers`,
-  which sees the namespaces the root imports privately in the instance the module compiles.
-  Not proposed here.
 
 Unproven, and tried first: the spikes ran copies of the walk, with the rules cut down to
 `std.Io` and the refused paths of GitDesk's app core. The build is to show, in
