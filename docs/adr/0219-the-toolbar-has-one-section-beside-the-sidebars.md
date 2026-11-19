@@ -1,6 +1,6 @@
 # The toolbar has one section beside the sidebar's
 
-[ADR 0213](../0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md) puts the
+[ADR 0213](0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md) puts the
 toolbar's items over the panes by two tracking separators: `.sidebarTrackingSeparator` after the
 toggle, and an `NSTrackingSeparatorToolbarItem` on the divider of the list and the detail, with
 the repository and the worktree over the list, and the diff settings and the remote over the

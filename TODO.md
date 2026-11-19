@@ -265,7 +265,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided:
   [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md). Left to
   build, its shell's step: the conventions first, then the window of three panes, the sidebar
-  drawn from the models' `sidebar`, the toolbar over the panes without the tabs, the View menu,
+  drawn from the models' `sidebar`, the toolbar of two sections without the tabs
+  ([ADR 0219](docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)), the View menu,
   the stash's button over the commit form gone, the window's title, the smoke test's sessions and
   the docs of the macOS shell.
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.

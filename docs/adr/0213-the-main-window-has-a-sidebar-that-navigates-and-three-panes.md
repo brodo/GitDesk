@@ -147,21 +147,25 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
 - **Widths, the shell's choice, as the pages give none:** the sidebar at least 180 points, at
   most 280, 200 to begin with; the list at least 260 (240 in the history), at most 480; the
   detail at least 360 (520 in the history, for its files and diff). The window keeps its least
-  width of 800: below the width of the three, the sidebar collapses by itself, as Mail's does,
-  and comes back as the window widens unless the user hid it.
+  width of 800: below the width of the three, the sidebar collapses, as Mail's does, and comes
+  back as the window widens unless the user hid it. The shell collapses it: asked for a frame
+  narrower than its panes' least widths, AppKit kept the window at their sum (801 points, 941 in
+  the history) with the sidebar shown. The shell sets the widths the panes begin with after the
+  first layout, where AppKit begins with the least.
 - **Hiding the sidebar is the shell's, as the dividers are.** The toolbar's `.toggleSidebar`
   item, View › Show Sidebar / Hide Sidebar, worded by its state, and ⌃⌘S, the key of the
   system's own apps, all send `toggleSidebar(_:)`; none is an action of the core. Whether it is
   hidden and the widths of the three panes are kept in the user defaults when the user changes
   them, and neither kept nor read while a UI script drives the app (ADR 0154). The list's width
   is one for the three areas.
-- **The toolbar follows the panes, by tracking separators.** Over the sidebar: `.toggleSidebar`,
-  then `.sidebarTrackingSeparator`. Over the list: the repository and the worktree, the common
-  controls; a second tracking separator on the divider of the list and the detail. Over the
-  detail: a flexible space, the diff settings, then the remote's button at the trailing edge, the
-  primary action, which stays at every width. The tabs and the branch's button leave the toolbar
-  (ADR 0215). As the window narrows the worktree gives way first (`visibilityPriority` low), then
-  the repository (high), into the system's overflow menu.
+- **The toolbar has the sidebar's section and one more**
+  ([ADR 0219](0219-the-toolbar-has-one-section-beside-the-sidebars.md)). Over the sidebar:
+  `.toggleSidebar`, then `.sidebarTrackingSeparator`. Over the list and the detail: the
+  repository and the worktree, the common controls, a flexible space, the diff settings, then the
+  remote's button, the primary action, which stays at every width; once an item has given way,
+  the system's overflow button is at the trailing edge, after it. The tabs and the branch's
+  button leave the toolbar (ADR 0215). As the window narrows the worktree gives way first
+  (`visibilityPriority` low), then the repository (high), into the system's overflow menu.
 - **The window's title is the repository open,** by `repository` of the main view's model; the
   window of no repository is titled "No Repository", a text of the core
   ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)). The toolbar doesn't show
@@ -256,13 +260,13 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   third, and sets the window's title; `Screen` gives a list and a detail, and the three screens
   of a repository give up their outer `SplitView`; a new sidebar view, an `NSOutlineView` in the
   sidebar style, draws the rows of `sidebar` and sends `area.select`; `Toolbar.swift` loses
-  `ViewTabs` and gains the toggle, the two tracking separators and the priorities;
+  `ViewTabs` and gains the toggle, the sidebar's tracking separator and the priorities;
   `ChangesScreen.swift` loses the stash's button. `Menus.swift` has the View menu above: its
   entries Changes, History and Stashed Changes keep ⌘1, ⌘2 and ⌘3, and each sends `area.select`
   with `AreaChoice` from its closure; since an entry's identifier is its action's name, the three
   add their area to it (`menubar.area.select.changes`), and they are enabled by the rows of the
   model's `sidebar`. What the sidebar relies on of AppKit, its full height under the unified
-  toolbar, the separators lining up with the dividers, and the collapse on a narrow window, is
+  toolbar, the separator lining up with the sidebar's divider, and the collapse on a narrow window, is
   tried first in the shell, and the build stops and reports where it fails.
 - `shells/macos/smoke.sh` and `UIScript.swift`: the clicks on `tab.changes` and `tab.history`,
   and `help tab.changes` and `help tab.history`, become clicks on the rows `sidebar.changes`,

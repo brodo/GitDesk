@@ -349,8 +349,10 @@ for the app. It is built on
 - `docs/architecture.md` sections 2, 4, 6 and 6.6, `docs/ux/ui-catalog.md` sections 2 and 9 and
   `docs/ux/macos-conventions.md` (a section on windows, from the pages above, and the keys of the
   File menu) say the windows.
-- The turn of the saved state is built with the library's turns of effects, before its
-  windows: the effects of the state name it, and `Store` loses its mutex, on one window. A test
+- The turn of the saved state is built with the machine's kinds of windows: the effects of the
+  state name it, and `Store` loses its mutex. On one window no two effects of the state are in
+  flight at once, since every operation that asks for one holds the window's slot, so no step
+  waits for the turn there and the simulation doesn't reach that point. A test
   against the executors runs two writes of the state from two calls of different repositories,
   through a host, and reads both in the file.
 - Built after the library's steps, each step leaving the app working: the app core's model per
