@@ -155,10 +155,6 @@ test "the types of the machine and the app core hold no IO" {
         @import("src/app/held.zig"),
         @import("src/app/lines.zig"),
         @import("src/app/path_index.zig"),
-    });
-    // In a walk of its own: one walk of every namespace of the app core outgrows the library's
-    // budget of branches at compile time (TODO.md, "Library friction").
-    try check.expectTypesKnowing(rules.app, &library, &.{
         @import("src/app/requests.zig"),
         @import("src/app/steps.zig"),
         @import("src/app/templates.zig"),

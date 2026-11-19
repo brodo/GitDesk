@@ -40,6 +40,14 @@ Tried on Zig 0.17.1, with copies of the walk in scratch files outside the reposi
   alone is not enough: the hash and `pathIn` read the type's name, and the name of a generic
   instance runs to hundreds of characters. 50 for each place and 2 for each character of the
   name passed GitDesk's app core, 1 did not.
+- **In `uim/src/layers.zig` itself**, GitDesk's app core in one walk is 911 types at 3002
+  places. Looking a type up costs several branches for each character of its name, once for
+  `std` and once for each module the walk knows types by: 50 for each place and 4 for each
+  character and path passed the app core, and the chain of 2000 types needed 6.
+- **One count for a function**: the compiler counts the branches of all the compile-time work
+  of one function together, so a test that calls the check twice ran out in the second call. A
+  declaration of a generic type is evaluated with a count of its own, and once for its
+  arguments.
 - **What Zig allows**: `std.hash.autoHash` refuses a `type`, and `std` has no allocator at
   compile time. A `var` array of a function run at compile time can be pointed at after the
   function returns, by the rest of the evaluation, so a table and a stack in the walk double
@@ -60,7 +68,9 @@ Tried on Zig 0.17.1, with copies of the walk in scratch files outside the reposi
   The words of a place, such as `Context.files.items` or `open, parameter 1,`, are built only
   for a type that breaks the rule, from its chain of parents, once.
 - **The walk raises the limit by its own work,** before it looks at each place: by a fixed
-  allowance, and one per character of the type's name. As
+  allowance, and one per character of the type's name for each path it tries the name against.
+  Each walk runs in a declaration of its own, so its limit is its own however often a test
+  calls the check. As
   [ADR 0134](0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)
   has it, a function of the library raises the limit its own work needs, sized to that work, so
   a walk that went wrong still stops. The caller raises none for it. The allowances are
