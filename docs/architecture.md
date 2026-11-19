@@ -1543,7 +1543,11 @@ none crosses as JSON text.
   condition `diffSelectable` offers the toggles and the gutter's menu. Over the diff of a
   commit's file the history offers the gutter's menu too, `commitDiff.gutter.contextMenu`, whose
   params name the commit: it discards nothing there, and copies the commit's sha and its tag
-  ([ADR 0166](adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). A diff read again keeps
+  ([ADR 0166](adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). It is
+  offered over the diff of a file of one commit only, as the state's `selection.diffOfOneCommit`
+  says and the condition `diffOfOneCommitShown` reads; the diff's other actions are offered over
+  the diff of several commits too
+  ([ADR 0190](adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md)). A diff read again keeps
   each changed line's pick by its kind, its text and its place among lines of the same text; a
   file that is no change, deleted or conflicted, or a status that names an operation, includes
   the file whole, and so does a commit for every file.

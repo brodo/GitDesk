@@ -262,13 +262,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Worktrees and comparing branches.** The list of worktrees is a menu, whose item has
   one mark: a worktree that is locked and whose folder is missing shows the missing folder
   only.
-- [ ] **The gutter of a commit's diff.** The history offers `commitDiff.gutter.contextMenu`
-  over the diff of the selected commits' file while several are selected, and its payload names
-  one commit: `HistoryModel.commit` is null then, and the shell, which sends the sha it names,
-  asks for no menu
-  ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
-  Decided, not built:
-  [ADR 0190](docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md)
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. Nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded

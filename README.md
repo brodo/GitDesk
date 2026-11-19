@@ -194,7 +194,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   its buttons, Return moves them there and Escape ends the move
   ([ADR 0184](docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)),
   cloning a repository, the details, files and
-  diff of a commit and the menus of a commit, of its files and of its diff's gutter, the stashed
+  diff of a commit and the menus of a commit, of its files and of its diff's gutter, which is
+  offered over the diff of one commit
+  ([ADR 0190](docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md)), the stashed
   changes, the worktrees with switching, adding and removing, a comparison of branches with a
   merge from it, the settings, a
   confirmation's box that turns its prompt off, the settings of a repository, a file

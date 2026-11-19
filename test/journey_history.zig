@@ -771,6 +771,59 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
     j.send(.dismiss, {});
 }
 
+test "the menu of the gutter of a commit's diff is offered over the diff of one commit only" {
+    // docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md
+    const j = try Journey.start(.{ .status = null });
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .commits = authored }) });
+    j.send(.@"view.history", {});
+    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
+    const diff: t.LoadedDiff = .{
+        .path = "app.js",
+        .canExpand = false,
+        .hunks = &.{.{
+            .header = "@@ -0,0 +1 @@",
+            .oldStart = 0,
+            .oldLines = 0,
+            .newStart = 1,
+            .newLines = 1,
+            .lines = &.{.{ .kind = .added, .newLine = 1, .text = "let app;" }},
+        }},
+    };
+    // Two commits and a file of theirs: no commit is the one, and the menu is not offered; the
+    // diff's other actions are.
+    j.send(.@"commit.select", .{ .shas = &.{ "b2c3d4e5f6", "a1" } });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
+        .commits = authored,
+    }));
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{ .commits = authored }));
+    try expectEqual(.commit, j.state().selection.diffOf.?);
+    try expect(!j.state().selection.diffOfOneCommit);
+    try expectEqual(null, (try j.shown()).top().view_model.HistoryView.commit);
+    try expect(!try j.can(.@"commitDiff.gutter.contextMenu"));
+    try expect(try j.can(.@"diff.text.contextMenu"));
+    try expect(try j.can(.@"diffSettings.open"));
+    j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "a1", .path = "app.js", .from = 2, .to = 2 });
+    try j.expectRejected(.not_available);
+
+    // One commit and a file: the menu is offered, and names that commit.
+    j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
+    try expect(!j.state().selection.diffOfOneCommit); // no file's diff is shown yet
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
+        .commits = authored,
+    }));
+    j.send(.@"commitFile.select", .{ .path = "app.js" });
+    try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = diff }, j.status(.{ .commits = authored }));
+    try expect(j.state().selection.diffOfOneCommit);
+    try expectEqualStrings("b2c3d4e5f6", (try j.shown()).top().view_model.HistoryView.commit.?.sha);
+    try expect(try j.can(.@"commitDiff.gutter.contextMenu"));
+    j.send(.@"commitDiff.gutter.contextMenu", .{ .sha = "b2c3d4e5f6", .path = "app.js", .from = 2, .to = 2 });
+    try j.expectStack(&.{ .HistoryView, .DiffGutterContextMenu });
+    try expectEqualStrings("b2c3d4e5f6", (try j.shown()).top().params.DiffGutterContextMenu.sha.?);
+    j.send(.dismiss, {});
+}
+
 test "a dragged commit is squashed, cherry-picked or reordered by where it lands" {
     const j = try Journey.start(.{});
     defer j.destroy();

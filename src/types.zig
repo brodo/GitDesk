@@ -901,6 +901,10 @@ pub const Selection = struct {
     /// The lines of the diff shown can be picked: included one by one, and discarded. Only of a
     /// change of the working tree (`DiffView.selectable`).
     diffSelectable: bool = false,
+    /// The diff shown is of a file of one commit (`DiffOf.commit` with one sha): the menu of its
+    /// gutter names that commit
+    /// (docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md).
+    diffOfOneCommit: bool = false,
 };
 
 pub const History = struct {

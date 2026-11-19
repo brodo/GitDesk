@@ -791,6 +791,8 @@ pub const App = struct {
                 .diffOf = app.diffShownOf(),
                 .diffCanExpand = app.diffShownOf() != null and app.selection.diff_can_expand,
                 .diffSelectable = app.selectableDiff() != null,
+                .diffOfOneCommit = app.diffShownOf() == .commit and
+                    if (app.selection.commits.get()) |shas| shas.len == 1 else false,
             },
             .filter = app.filterState(),
             .history = .{

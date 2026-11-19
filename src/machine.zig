@@ -89,6 +89,11 @@ pub const machine: uim.Machine = .{
             .state(.@"selection.diffCanExpand"),
         } },
         .{ .name = .diffShown, .reads = &.{ .view, .state(.@"selection.diffOf") } },
+        .{ .name = .diffOfOneCommitShown, .reads = &.{
+            .view,
+            .state(.@"selection.diffOf"),
+            .state(.@"selection.diffOfOneCommit"),
+        } },
         .{ .name = .diffSelectable, .reads = &.{ .view, .state(.@"selection.diffSelectable") } },
         .{ .name = .canCommit, .reads = &.{
             .state(.@"repo.amending"),
@@ -408,11 +413,12 @@ pub const machine: uim.Machine = .{
                     .payload = t.Commit,
                 },
                 .{ .name = .@"commitFile.contextMenu", .do = .to(.CommittedFileContextMenu), .payload = t.Path },
-                // The menu of the gutter of a commit's diff, which names the commit (ADR 0166).
+                // The menu of the gutter of a commit's diff, which names the commit (ADR 0166), over
+                // the diff of one commit only (ADR 0190).
                 .{
                     .name = .@"commitDiff.gutter.contextMenu",
                     .do = .to(.DiffGutterContextMenu),
-                    .when = .diffShown,
+                    .when = .diffOfOneCommitShown,
                     .payload = t.CommitLines,
                 },
                 .{ .name = .@"diff.text.contextMenu", .do = .to(.DiffTextContextMenu), .when = .diffShown },
@@ -2152,6 +2158,13 @@ pub const conditions = struct {
     /// The diff of a file is shown in this view, the one of the file's kind.
     pub fn diffShown(view: View, of: ?t.FileOf) bool {
         return showsDiffOf(view, of orelse return false);
+    }
+
+    /// The diff of a file of one commit is shown in this view, the history: the menu of its gutter
+    /// names that commit
+    /// (docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md).
+    pub fn diffOfOneCommitShown(view: View, of: ?t.FileOf, oneCommit: bool) bool {
+        return oneCommit and of == .commit and showsDiffOf(view, .commit);
     }
 
     /// The lines of the diff of a change can be picked, and the changes view shows it

@@ -431,7 +431,10 @@ this repository. Here are some friendly suggestions for what to do next." It hol
     Over the diff of a commit's file in the history, `commitDiff.gutter.contextMenu` opens it
     with the commit in its params: it discards nothing, `discardLines` is null, and it copies the
     commit's sha and tag
-    ([ADR 0166](../adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md))
+    ([ADR 0166](../adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)),
+    while the diff shown is of a file of one commit; over the diff of several commits' file it is
+    not offered
+    ([ADR 0190](../adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md))
   - Actions: `diff.line.discard`, `diff.hunk.discard`, `commit.copySha`, `commit.copyTag`
 - `DiffTextContextMenu`
   - Kind: menu
