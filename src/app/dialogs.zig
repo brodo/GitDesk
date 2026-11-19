@@ -184,6 +184,13 @@ pub fn formDialog(
             model.identityEditable = values.gitConfig == .local;
             break :settings model;
         },
+        // The year's field applies where the license picked names one (ADR 0193).
+        .CreateRepositoryDialog => {
+            const form = comptime M.formOf(view).?;
+            const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
+            const license: t.License = values.license orelse .none;
+            return .{ .title = title, .primary = primary, .licenseNamesYear = license.namesHolder() };
+        },
         // git checks a branch out in one worktree at a time.
         .AddWorktreeDialog => free: {
             var free: std.ArrayList([]const u8) = .empty;

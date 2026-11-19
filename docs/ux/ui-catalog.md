@@ -634,6 +634,9 @@ the model section 7.4 names.
     no one. The first commit takes the README, `.gitignore` and `LICENSE` written
     ([ADR 0120](../adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md),
     [ADR 0163](../adr/0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md))
+  - Year of the License is shown only while the license picked names a year, as
+    `FormDialogModel.licenseNamesYear` says; hidden, it keeps what was typed
+    ([ADR 0193](../adr/0193-the-create-repository-dialog-says-whether-the-license-names-a-year.md))
 - `AddLocalRepositoryDialog`
   - Title: Add Local Repository
   - Fields / widgets: Local Path + *Choose…*, plus an inline warning when the folder is not a repo

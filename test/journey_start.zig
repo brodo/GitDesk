@@ -385,11 +385,19 @@ test "a license without a line of copyright asks for no year, and is written as 
         "Mozilla Public License 2.0",
     };
     for (std.enums.values(t.License), offered) |which, name| try expectEqualStrings(name, which.text());
+    // The model says whether the license picked names a year, which the year's field asks for, and
+    // the form keeps the year while it names none
+    // (docs/adr/0193-the-create-repository-dialog-says-whether-the-license-names-a-year.md).
+    try expectEqual(false, (try j.shown()).top().view_model.CreateRepositoryDialog.licenseNamesYear);
+    j.edit(.{ .CreateRepositoryDialog = .{ .license = .mit, .year = "2026" } });
+    try expectEqual(true, (try j.shown()).top().view_model.CreateRepositoryDialog.licenseNamesYear);
     for ([_]t.License{ .apache2, .gpl3, .mpl2 }) |which| {
         j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r", .license = which } });
         const form = try j.form(.CreateRepositoryDialog);
         try expectEqual(null, form.errors.license);
         try expect(try j.can(.@"dialog.submit"));
+        try expectEqual(false, (try j.shown()).top().view_model.CreateRepositoryDialog.licenseNamesYear);
+        try expectEqualStrings("2026", form.fields.year.?);
     }
     j.send(.@"dialog.submit", {});
     try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });

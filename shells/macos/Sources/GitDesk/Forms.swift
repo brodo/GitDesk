@@ -5,7 +5,8 @@
 // whose values the model offers is a combo box, which sends a choice picked as an edit too. A
 // flag is a checkbox, a text of several lines a text view, and an enum a popup or radio buttons,
 // each case worded by its `text`. Fields that belong together are a group, and a line parts the
-// groups of a long form. The settings have sections, whose titles are texts of the machine.
+// groups of a long form. A field that applies only where the model says so, such as the year of a
+// license, is hidden while it doesn't. The settings have sections, whose titles are texts of the machine.
 
 import AppKit
 import CGitDesk
@@ -31,6 +32,15 @@ enum FormFields {
         /// The sheet the folder picker opens over.
         func attach(to window: NSWindow) {
             attach(window)
+        }
+
+        /// The row, shown only while the model says `applies`; hidden, the field keeps its value.
+        func shown(while applies: @escaping (Shown) -> Bool) -> Row {
+            let view = self.view
+            return Row(view: view, render: { shown, current in
+                view.isHidden = !applies(shown)
+                self.render(shown, current)
+            }, attach: attach)
         }
     }
 
@@ -229,6 +239,11 @@ enum FormFields {
             let f = Form(id: form, core: core, label: gd_CreateRepositoryDialog_label,
                          error: gd_CreateRepositoryDialog_error, hint: gd_CreateRepositoryDialog_hint,
                          fields: gd_form_CreateRepositoryDialog)
+            // The year applies while the license picked names one (ADR 0193).
+            let namesYear: (Shown) -> Bool = { shown in
+                guard let model = gd_model_as_FormDialogModel(shown.top)?.pointee else { return true }
+                return optional(model.has_licenseNamesYear, model.licenseNamesYear).map { $0 != 0 } ?? true
+            }
             return [
                 f.text("name", GD_CreateRepositoryDialog_name, has: \.has_name, value: \.name,
                        edit: gd_edit_CreateRepositoryDialog_name),
@@ -243,7 +258,7 @@ enum FormFields {
                 f.choice("license", GD_CreateRepositoryDialog_license, title: gd_License_text,
                          has: \.has_license, value: \.license, edit: gd_edit_CreateRepositoryDialog_license),
                 f.text("year", GD_CreateRepositoryDialog_year, has: \.has_year, value: \.year,
-                       edit: gd_edit_CreateRepositoryDialog_year),
+                       edit: gd_edit_CreateRepositoryDialog_year).shown(while: namesYear),
             ]
         case GD_FORM_AddLocalRepositoryDialog:
             let f = Form(id: form, core: core, label: gd_AddLocalRepositoryDialog_label,

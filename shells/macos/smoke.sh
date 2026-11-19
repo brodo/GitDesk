@@ -603,10 +603,19 @@ type field:path $tmp
 options field:gitIgnore 6
 choose field:gitIgnore Zig
 expect field:gitIgnore Zig
+# The year's field is there while the license picked names a year, and keeps what was typed while
+# it is hidden.
+gone field:year
 choose field:license MIT License
 expect field:license MIT License
 expect field:license.error Enter the year the license names
+wait field:year
 type field:year 2026
+gone field:license.error
+choose field:license Apache License 2.0
+gone field:year
+choose field:license MIT License
+expect field:year 2026
 gone field:license.error
 wait dialog.submit
 snapshot $tmp/14c-create

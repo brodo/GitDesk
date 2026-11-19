@@ -1736,6 +1736,11 @@ pub const FormDialogModel = struct {
     /// read-only. Null for a dialog without them
     /// (docs/adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md).
     identityEditable: ?bool = null,
+    /// Where the form picks the license of a new repository, whether the license picked names a
+    /// year (`License.namesHolder`): a shell shows the field `year` only while it is true. Null for
+    /// a dialog without a license
+    /// (docs/adr/0193-the-create-repository-dialog-says-whether-the-license-names-a-year.md).
+    licenseNamesYear: ?bool = null,
     /// The sections of the app's settings, in their order; null for another dialog. A section of
     /// what the shell can't do is not among them
     /// (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
