@@ -388,7 +388,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **A way of a route that no round can take keeps its action first.** An exploration
   sends an action again while a case of the route it leads to was never taken
   ([ADR 0095](docs/adr/0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md));
-  nothing tells it that a case can't be taken.
+  nothing tells it that a case can't be taken. Proposed, waiting for the user:
+  [the ways of a route are tried](docs/adr/proposed/the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md).
 - [ ] **The digest names the machine, not the code that runs on it** (open). `M.digest` hashes
   the machine's names, types and tables
   ([ADR 0160](docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)),
@@ -401,7 +402,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). An effect
   that is the last step of every call that asks for it, as the one effect of an operation is,
   has a point no round can reach: a step is late only while its call is at a later one.
-  GitDesk's simulation test lists nine such points among those no round can reach.
+  GitDesk's simulation test lists nine such points among those no round can reach. Proposed,
+  waiting for the user:
+  [an effect says whether it ends its call](docs/adr/proposed/a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
 - [ ] **Compile-time work that grows faster than the machine**
   ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
   the lookups by name, the lists of names built again and the checks in pairs of
@@ -414,15 +417,21 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   world says what a run posts, the time an interval posts among it, and any other interval
   posts by itself, but the simulator sends no
   `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
-  holds none.
+  holds none. Proposed, waiting for the user:
+  [a simulated run ends by itself](docs/adr/proposed/a-simulated-run-of-a-source-ends-by-itself-now-and-then.md).
 - [ ] **A source on twice is a point of every source with a type of request.** An app core
   that gives one request, as one of an interval does, has a point no round can reach, which
-  its simulation test accepts.
+  its simulation test accepts. Proposed, waiting for the user:
+  [a source says how many runs it has](docs/adr/proposed/a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
 - [ ] **A shell's runs at `destroy`.** The C ABI tells the shell of no run turned off when the
-  core is destroyed: the shell stops its own runs.
+  core is destroyed: the shell stops its own runs. Nor is a shell told of an effect of its own
+  still in flight then. Proposed, waiting for the user:
+  [destroy turns off every run](docs/adr/proposed/destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md).
 - [ ] **The entries of a `Shown` event carry no record of their call**
   ([ADR 0131](docs/adr/0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)):
-  a driver that hands them to `state` or `viewModel` gets no `call(op)`.
+  a driver that hands them to `state` or `viewModel` gets no `call(op)`. Proposed, waiting for
+  the user:
+  [a driver has the calls from the runtime](docs/adr/proposed/a-driver-has-the-calls-in-flight-from-the-runtime-and-an-event-hands-none-to-a-hook.md).
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function
