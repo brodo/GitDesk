@@ -54,7 +54,7 @@ pub const Commit = struct {
     tree: []const Entry = &.{},
     /// What it changed against its first parent, by path: what undoing it sets back, and what
     /// picking it brings.
-    files: []const t.Change = &.{},
+    files: []const t.ChangedFile = &.{},
 
     pub fn merge(c: *const Commit) bool {
         return c.parents.len > 1;
@@ -118,7 +118,7 @@ pub const Lines = struct {
 /// The changes of the working tree put away by a stash push.
 pub const Stash = struct {
     /// As git lists them: the tracked files by path, then the untracked ones by path.
-    files: std.ArrayList(t.Change) = .empty,
+    files: std.ArrayList(t.ChangedFile) = .empty,
     /// The commit it was made on. A pop merges the stash's changes of the files the last commit
     /// changed since with those.
     base: []const u8,
@@ -150,7 +150,7 @@ pub const Repo = struct {
     branch: []const u8 = "main",
     /// The commit HEAD names while it names no branch.
     detached_at: []const u8 = "",
-    changes: std.ArrayList(t.Change) = .empty,
+    changes: std.ArrayList(t.ChangedFile) = .empty,
     /// The changed paths in the index.
     staged: std.ArrayList([]const u8) = .empty,
     /// Which lines a change of a file has changed, where a partial commit or discard left other
@@ -200,7 +200,7 @@ pub const Repo = struct {
     /// What `.gitignore` at the top of its working tree holds.
     ignored: []const u8 = "",
     /// The files git doesn't track that `.gitignore` leaves out: no changes while it does.
-    hidden: std.ArrayList(t.Change) = .empty,
+    hidden: std.ArrayList(t.ChangedFile) = .empty,
     /// The name and email of its own git config, which its commits have; null for git's global one.
     local_identity: ?t.Identity = null,
     /// The linked worktrees, by their paths: of a main worktree, each a repository of the world
@@ -520,9 +520,9 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         .behind = behind,
         .unpushedTags = world.unpushedTags(repo, link, mine),
         .lastFetched = repo.fetched,
-        .changes = try a.dupe(t.Change, repo.changes.items),
+        .changes = try statusChanges(world, a, repo),
         .stash = repo.git.stashes.items.len != 0,
-        .stashFiles = if (newestStash(repo)) |s| try a.dupe(t.Change, s.files.items) else &.{},
+        .stashFiles = if (newestStash(repo)) |s| try a.dupe(t.ChangedFile, s.files.items) else &.{},
         .operation = operationOf(repo),
         .editing = repo.editing and repo.operation == .rebase,
         .patchNotApplied = patchNotApplied(repo),
@@ -533,6 +533,19 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         .totalCommits = mine.count(),
         .worktrees = try world.worktreesOf(a, repo),
     };
+}
+
+/// The changes of `repo` as its status lists them: a new file is added where its index holds it,
+/// whole or some of its lines, and untracked where not
+/// (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+fn statusChanges(world: *const World, a: Allocator, repo: *const Repo) ![]const t.Change {
+    const changes = try a.alloc(t.Change, repo.changes.items.len);
+    for (changes, repo.changes.items) |*change, file| change.* = .{ .path = file.path, .kind = switch (file.kind) {
+        .new => if (world.inIndex(repo, file.path)) .added else .untracked,
+        .modified => .modified,
+        .deleted => .deleted,
+    } };
+    return changes;
 }
 
 /// A `git am` of `repo` waits, or a rebase that applies patches: each stops at a patch, and goes on
@@ -730,7 +743,7 @@ pub fn commitOn(world: *World, repo: *Repo, summary: []const u8, paths: []const 
 
 /// What a commit of `repo` holds whose changes are `committed`: the last commit's files, with
 /// each changed one taken out or given a new content.
-pub fn committedTree(world: *World, a: Allocator, repo: *Repo, committed: []const t.Change) ![]const Entry {
+pub fn committedTree(world: *World, a: Allocator, repo: *Repo, committed: []const t.ChangedFile) ![]const Entry {
     const edits = try a.alloc(Edit, committed.len);
     for (edits, committed) |*e, change| e.* = .{ .path = change.path, .blob = switch (change.kind) {
         .deleted => null,
@@ -747,7 +760,7 @@ pub fn record(
     repo: *Repo,
     summary: []const u8,
     description: []const u8,
-    committed: []const t.Change,
+    committed: []const t.ChangedFile,
     merged_from: ?[]const u8,
 ) !*Commit {
     var parents: std.ArrayList([]const u8) = .empty;
@@ -1033,7 +1046,7 @@ pub fn dropStash(world: *World, repo: *Repo) Failed!void {
 
 /// `changes` are put away on a new stash of `repo`, as git lists them: those git tracks by
 /// path, then the untracked ones by path.
-pub fn putAway(world: *World, repo: *Repo, changes: []const t.Change) !void {
+pub fn putAway(world: *World, repo: *Repo, changes: []const t.ChangedFile) !void {
     const a = world.w();
     var stash: Stash = .{ .ignored = repo.ignored, .base = tipOf(repo) orelse "" };
     for ([_]bool{ false, true }) |untracked_part| for (changes) |file| {
@@ -1044,8 +1057,8 @@ pub fn putAway(world: *World, repo: *Repo, changes: []const t.Change) !void {
         if (file.kind == .new and !world.inIndex(repo, file.path)) break i;
     } else stash.files.items.len;
     for (stash.files.items[0..tracked]) |file| if (file.kind == .new) try stash.added.append(a, file.path);
-    std.mem.sort(t.Change, stash.files.items[0..tracked], {}, byPath);
-    std.mem.sort(t.Change, stash.files.items[tracked..], {}, byPath);
+    std.mem.sort(t.ChangedFile, stash.files.items[0..tracked], {}, byPath);
+    std.mem.sort(t.ChangedFile, stash.files.items[tracked..], {}, byPath);
     try repo.git.stashes.append(a, stash);
 }
 
@@ -1089,7 +1102,7 @@ pub fn writeFile(world: *World, repo: *Repo, path: []const u8) !void {
         return;
     }
     if (hasChange(repo.hidden.items, path)) return;
-    const change: t.Change = .{ .path = try world.keep(path), .kind = world.written(repo, path) };
+    const change: t.ChangedFile = .{ .path = try world.keep(path), .kind = world.written(repo, path) };
     try (if (change.kind == .new and ignoredBy(repo.ignored, path)) &repo.hidden else &repo.changes)
         .append(world.w(), change);
 }
@@ -1136,7 +1149,7 @@ pub fn inIndex(world: *const World, repo: *const Repo, path: []const u8) bool {
     return world.inHead(repo, path) or has(repo.staged.items, path) or linesIn(repo.partly.items, path) != null;
 }
 
-pub fn changeOf(repo: *const Repo, path: []const u8) ?t.Change {
+pub fn changeOf(repo: *const Repo, path: []const u8) ?t.ChangedFile {
     for (repo.changes.items) |change| if (eql(change.path, path)) return change;
     return null;
 }
@@ -1361,13 +1374,13 @@ pub fn sameTree(x: []const Entry, y: []const Entry) bool {
 }
 
 /// The files that differ from `from` in `to`, as changes, by path.
-pub fn diffTrees(a: Allocator, from: []const Entry, to: []const Entry) ![]const t.Change {
-    var out: std.ArrayList(t.Change) = .empty;
+pub fn diffTrees(a: Allocator, from: []const Entry, to: []const Entry) ![]const t.ChangedFile {
+    var out: std.ArrayList(t.ChangedFile) = .empty;
     for (from) |entry| if (blobIn(to, entry.path)) |b| {
         if (b != entry.blob) try out.append(a, .{ .path = entry.path, .kind = .modified });
     } else try out.append(a, .{ .path = entry.path, .kind = .deleted });
     for (to) |entry| if (blobIn(from, entry.path) == null) try out.append(a, .{ .path = entry.path, .kind = .new });
-    std.mem.sort(t.Change, out.items, {}, byPath);
+    std.mem.sort(t.ChangedFile, out.items, {}, byPath);
     return out.items;
 }
 
@@ -1384,17 +1397,17 @@ pub fn lessThan(_: void, x: []const u8, y: []const u8) bool {
     return std.mem.lessThan(u8, x, y);
 }
 
-pub fn byPath(_: void, x: t.Change, y: t.Change) bool {
+pub fn byPath(_: void, x: t.ChangedFile, y: t.ChangedFile) bool {
     return std.mem.lessThan(u8, x.path, y.path);
 }
 
-pub fn pathsOf(a: Allocator, changes: []const t.Change) ![]const []const u8 {
+pub fn pathsOf(a: Allocator, changes: []const t.ChangedFile) ![]const []const u8 {
     const paths = try a.alloc([]const u8, changes.len);
     for (paths, changes) |*path, change| path.* = change.path;
     return paths;
 }
 
-pub fn hasChange(list: []const t.Change, path: []const u8) bool {
+pub fn hasChange(list: []const t.ChangedFile, path: []const u8) bool {
     for (list) |c| if (eql(c.path, path)) return true;
     return false;
 }

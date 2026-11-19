@@ -15,6 +15,7 @@ const t = sandbox.t;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectChanges = sandbox.expectChanges;
+const expectFiles = sandbox.expectFiles;
 
 /// A commit with `summary` and nothing else to it.
 fn message(summary: []const u8) t.CommitMessage {
@@ -66,12 +67,12 @@ const Fake = struct {
     }
 
     /// The working tree has `changes`.
-    fn change(f: *Fake, changes: []const t.Change) !void {
+    fn change(f: *Fake, changes: []const t.ChangedFile) !void {
         for (changes) |c| try f.repo.changes.append(f.arena(), c);
     }
 
     /// `changes` are made and committed, as the app core asks for a commit of them.
-    fn commit(f: *Fake, summary: []const u8, changes: []const t.Change) !void {
+    fn commit(f: *Fake, summary: []const u8, changes: []const t.ChangedFile) !void {
         try f.change(changes);
         const paths = try f.arena().alloc([]const u8, changes.len);
         for (paths, changes) |*p, c| p.* = c.path;
@@ -118,7 +119,7 @@ test "the files of several commits are those from before the oldest to the newes
     });
     const faked = [_][]const u8{ f.head(0), f.head(1), f.head(2) };
 
-    const Case = struct { span: [2]usize, files: []const t.Change };
+    const Case = struct { span: [2]usize, files: []const t.ChangedFile };
     const cases = [_]Case{
         // c.txt is added and deleted between them: it is absent.
         .{ .span = .{ 0, 3 }, .files = &.{
@@ -138,10 +139,10 @@ test "the files of several commits are those from before the oldest to the newes
     for (cases) |case| {
         const shas = real[case.span[0]..case.span[1]];
         const of_real = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = shas } } });
-        try expectChanges(case.files, of_real.files);
+        try expectFiles(case.files, of_real.files);
         const fake_shas = faked[case.span[0]..case.span[1]];
         const of_fake = try f.call(.@"Git.Diff", .{ .plain = .{ .commits = .{ .shas = fake_shas } } });
-        try expectChanges(case.files, of_fake.files);
+        try expectFiles(case.files, of_fake.files);
     }
 }
 
@@ -190,16 +191,16 @@ test "stashes lie one above the other, list their tracked files first, and a dro
     try s.call(.@"Git.StashPush", repo, {});
     try f.change(&.{ .{ .path = "a.txt", .kind = .new }, .{ .path = "b.txt", .kind = .modified } });
     try f.call(.@"Git.StashPush", {});
-    const listed: []const t.Change = &.{ .{ .path = "b.txt", .kind = .modified }, .{ .path = "a.txt", .kind = .new } };
-    try expectChanges(listed, (try s.status(repo)).stashFiles);
-    try expectChanges(listed, (try f.status()).stashFiles);
+    const listed: []const t.ChangedFile = &.{ .{ .path = "b.txt", .kind = .modified }, .{ .path = "a.txt", .kind = .new } };
+    try expectFiles(listed, (try s.status(repo)).stashFiles);
+    try expectFiles(listed, (try f.status()).stashFiles);
 
     // A drop leaves the stash below it.
     try s.call(.@"Git.StashDrop", repo, {});
     try f.call(.@"Git.StashDrop", {});
     for ([_]t.Status{ try s.status(repo), try f.status() }) |after| {
         try expect(after.stash);
-        try expectChanges(&.{.{ .path = "b.txt", .kind = .modified }}, after.stashFiles);
+        try expectFiles(&.{.{ .path = "b.txt", .kind = .modified }}, after.stashFiles);
     }
 
     try s.call(.@"Git.StashPop", repo, {});
@@ -498,7 +499,7 @@ test "an add of no path adds every change, a new file and the rest of one partly
 
     const real = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{try revParse(s, "HEAD")} } } });
     const faked = try f.call(.@"Git.Diff", .{ .plain = .{ .commits = .{ .shas = &.{f.head(0)} } } });
-    for ([_][]const t.Change{ real.files, faked.files }) |files| try expectChanges(&.{
+    for ([_][]const t.ChangedFile{ real.files, faked.files }) |files| try expectFiles(&.{
         .{ .path = ".gitignore", .kind = .new },
         .{ .path = "a.txt", .kind = .modified },
         .{ .path = "b.txt", .kind = .deleted },

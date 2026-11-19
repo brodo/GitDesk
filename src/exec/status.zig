@@ -349,13 +349,14 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
                 try changes.append(a, .{ .path = path, .kind = kindOf(entry[2], entry[3]) });
             },
             // A renamed or copied file: `2 XY sub mH mI mW hH hI Xscore path`, then the path it had.
+            // The index has the path it has now, whole or added with intent only.
             '2' => {
                 const was = entries.next();
                 const path = after(entry, 9) orelse continue;
                 if (entry[2] == 'R' or entry[3] == 'R') if (was) |old| if (old.len != 0) {
                     try changes.append(a, .{ .path = old, .kind = .deleted });
                 };
-                try changes.append(a, .{ .path = path, .kind = .new });
+                try changes.append(a, .{ .path = path, .kind = .added });
             },
             // A file with a conflict: `u XY sub m1 m2 m3 mW h1 h2 h3 path`.
             'u' => {
@@ -364,7 +365,7 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
                 try conflicts.append(a, .{ .path = path, .ours = ours, .theirs = theirs });
                 try changes.append(a, .{ .path = path, .kind = .modified });
             },
-            '?' => try changes.append(a, .{ .path = entry[2..], .kind = .new }),
+            '?' => try changes.append(a, .{ .path = entry[2..], .kind = .untracked }),
             else => {},
         }
     }
@@ -398,10 +399,12 @@ fn after(entry: []const u8, fields: usize) ?[]const u8 {
     return if (at < entry.len) entry[at..] else null;
 }
 
-/// The kind of a change from its state in the index, `x`, and in the working tree, `y`.
-fn kindOf(x: u8, y: u8) t.ChangeKind {
+/// The kind of a change from its state in the index, `x`, and in the working tree, `y`
+/// (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md). A file added with
+/// intent only (`git add -N`) is `.A`: the index has it, with no lines, and the last commit has not.
+fn kindOf(x: u8, y: u8) t.StatusKind {
     if (y == 'D' or (x == 'D' and y == '.')) return .deleted;
-    if (x == 'A') return .new;
+    if (x == 'A' or y == 'A') return .added;
     return .modified;
 }
 
@@ -460,8 +463,8 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
 /// Reads the output of `stash_files_args`: the changes of the stash, and the untracked files it
 /// took, which are new. A record of a commit is `P` and its parents, then a status and a path for
 /// each file; the commit of the untracked files has no parent.
-pub fn parseStashFiles(a: Allocator, text: []const u8) Allocator.Error![]const t.Change {
-    var changes: std.ArrayList(t.Change) = .empty;
+pub fn parseStashFiles(a: Allocator, text: []const u8) Allocator.Error![]const t.ChangedFile {
+    var changes: std.ArrayList(t.ChangedFile) = .empty;
     var untracked = false;
     var fields = std.mem.splitScalar(u8, text, 0);
     while (fields.next()) |raw| {
@@ -794,6 +797,7 @@ test "a porcelain status has a branch, its distance to the upstream, the stash a
         "# branch.ab +3 -2\x00# stash 1\x00" ++
         "1 .M N... 100644 100644 100644 aaa bbb src/main.zig\x00" ++
         "1 A. N... 000000 100644 100644 000 bbb new file.txt\x00" ++
+        "1 .A N... 000000 000000 100644 000 000 intent.txt\x00" ++
         "1 .D N... 100644 100644 000000 aaa aaa gone.txt\x00" ++
         "1 D. N... 100644 000000 000000 aaa 000 staged gone.txt\x00" ++
         "2 R. N... 100644 100644 100644 aaa aaa R100 after.txt\x00before.txt\x00" ++
@@ -805,13 +809,14 @@ test "a porcelain status has a branch, its distance to the upstream, the stash a
     try expectEqual(.{ 3, 2, 1 }, .{ tree.ahead, tree.behind, tree.stashes });
     const expected = [_]t.Change{
         .{ .path = "src/main.zig", .kind = .modified },
-        .{ .path = "new file.txt", .kind = .new },
+        .{ .path = "new file.txt", .kind = .added },
+        .{ .path = "intent.txt", .kind = .added },
         .{ .path = "gone.txt", .kind = .deleted },
         .{ .path = "staged gone.txt", .kind = .deleted },
         .{ .path = "before.txt", .kind = .deleted },
-        .{ .path = "after.txt", .kind = .new },
+        .{ .path = "after.txt", .kind = .added },
         .{ .path = "both.txt", .kind = .modified },
-        .{ .path = "notes/to do.txt", .kind = .new },
+        .{ .path = "notes/to do.txt", .kind = .untracked },
     };
     try expectEqual(expected.len, tree.changes.len);
     for (expected, tree.changes) |want, got| {
@@ -995,7 +1000,7 @@ test "the files of a stash are its changes and the untracked files it took" {
     defer arena.deinit();
     const text = "Pc309 1143 c5ce\x00\nM\x00a\x00D\x00c\x00A\x00d\x00\x00P\x00\nA\x00u/x y\x00";
     const files = try parseStashFiles(arena.allocator(), text);
-    const expected = [_]t.Change{
+    const expected = [_]t.ChangedFile{
         .{ .path = "a", .kind = .modified },
         .{ .path = "c", .kind = .deleted },
         .{ .path = "d", .kind = .new },

@@ -120,7 +120,7 @@ pub const Selection = struct {
     /// The commits selected in the history: the diff of a file of theirs is asked for with them.
     commits: Held([]const []const u8) = .{},
     /// The files the selected commits change, once their diff without a file arrived.
-    commit_files: Held([]const t.Change) = .{},
+    commit_files: Held([]const t.ChangedFile) = .{},
 };
 
 /// The filter of the changed files of the working tree open: a text and the options that are on.
@@ -623,14 +623,15 @@ pub const App = struct {
         return app.filterText().len != 0 or app.filter.options.count() != 0;
     }
 
-    /// Whether `option` holds for the changed file `change`, whatever the filter.
+    /// Whether `option` holds for the changed file `change`, whatever the filter. The options of
+    /// a kind read the kind a person sees.
     pub fn optionHolds(app: *const App, option: t.FilterOption, change: t.Change) bool {
         return switch (option) {
             .included => app.inclusionOf(change.path) != .none,
             .excluded => app.inclusionOf(change.path) == .none,
-            .new => change.kind == .new,
-            .modified => change.kind == .modified,
-            .deleted => change.kind == .deleted,
+            .new => change.kind.seen() == .new,
+            .modified => change.kind.seen() == .modified,
+            .deleted => change.kind.seen() == .deleted,
         };
     }
 

@@ -10,6 +10,7 @@ const app_lines = @import("gitdesk_app").lines;
 const Sandbox = sandbox.Sandbox;
 const t = sandbox.t;
 const expectChanges = sandbox.expectChanges;
+const expectFiles = sandbox.expectFiles;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -44,14 +45,14 @@ test "a repository without a commit has a branch, its changes and no history" {
     try expectEqual(.{ 0, 0, 0, 0 }, .{ status.ahead, status.behind, status.commits.len, status.totalCommits });
     try expectEqual(null, status.operation);
     try expectChanges(&.{
-        .{ .path = "notes.txt", .kind = .new },
-        .{ .path = "src/main.zig", .kind = .new },
+        .{ .path = "notes.txt", .kind = .untracked },
+        .{ .path = "src/main.zig", .kind = .untracked },
     }, status.changes);
 
     // The first commit of a repository: the index is emptied, the file added and committed.
     const committed = try s.commit(repo, message("Add notes"), &.{"notes.txt"});
     try expectEqual(2, committed.version);
-    try expectChanges(&.{.{ .path = "src/main.zig", .kind = .new }}, committed.changes);
+    try expectChanges(&.{.{ .path = "src/main.zig", .kind = .untracked }}, committed.changes);
     try expectEqual(1, committed.totalCommits);
     try expectEqualStrings("Add notes", committed.commits[0].summary);
     try expect(!committed.commits[0].pushed);
@@ -91,7 +92,7 @@ test "a commit holds the files it names, and only those" {
         .{ .path = "a.txt", .kind = .modified },
         .{ .path = "b.txt", .kind = .modified },
         .{ .path = "old name.txt", .kind = .deleted },
-        .{ .path = "new file.txt", .kind = .new },
+        .{ .path = "new file.txt", .kind = .untracked },
     }, before.changes);
 
     var request = message("Change a, add and delete a file");
@@ -157,8 +158,8 @@ test "amending replaces the last commit, and undoing a commit brings its changes
     try expectEqual(1, undone.totalCommits);
     try expectEqualStrings("Add a", undone.commits[0].summary);
     try expectChanges(&.{
-        .{ .path = "b.txt", .kind = .new },
-        .{ .path = "c.txt", .kind = .new },
+        .{ .path = "b.txt", .kind = .added },
+        .{ .path = "c.txt", .kind = .added },
     }, undone.changes);
 
     // The first commit has nothing before it to go back to.
@@ -343,7 +344,7 @@ test "discarding throws the changes of a file away, or all of them" {
     try s.call(.@"Git.ResetIndex", repo, .{ .path = "new.txt" });
     try s.call(.@"Git.Clean", repo, .{ .path = "new.txt" });
     try expect(!try s.exists("work/new.txt"));
-    try expectChanges(&.{.{ .path = "staged.txt", .kind = .new }}, (try s.status(repo)).changes);
+    try expectChanges(&.{.{ .path = "staged.txt", .kind = .added }}, (try s.status(repo)).changes);
     try s.call(.@"Git.ResetIndex", repo, .{ .path = "staged.txt" });
     try s.call(.@"Git.Clean", repo, .{ .path = "staged.txt" });
     try expect(!try s.exists("work/staged.txt"));
@@ -387,7 +388,7 @@ test "a line is added to a file of the working tree, and a file is written" {
     try s.write("work/.gitignore", "build/out.o");
     try s.call(.@"File.AppendLine", repo, .{ .path = ".gitignore", .line = "*.log" });
     try expectEqualStrings("build/out.o\n*.log\n", try s.read("work/.gitignore"));
-    try expectChanges(&.{.{ .path = ".gitignore", .kind = .new }}, (try s.status(repo)).changes);
+    try expectChanges(&.{.{ .path = ".gitignore", .kind = .untracked }}, (try s.status(repo)).changes);
 
     try s.call(.@"File.Write", repo, .{ .path = "NOTES.md", .text = "# Notes\n" });
     try expectEqualStrings("# Notes\n", try s.read("work/NOTES.md"));
@@ -587,7 +588,7 @@ test "the status lists the files of the newest stash, its untracked ones as new"
     try s.call(.@"Git.StashPush", repo, {});
     const stashed = try s.status(repo);
     try expect(stashed.stash);
-    try expectChanges(&.{
+    try expectFiles(&.{
         .{ .path = "a.txt", .kind = .modified },
         .{ .path = "b.txt", .kind = .deleted },
         .{ .path = "gone.txt", .kind = .deleted },
@@ -599,12 +600,12 @@ test "the status lists the files of the newest stash, its untracked ones as new"
     // The newest stash, of untracked files alone; then one without untracked files.
     try s.write("work/only.txt", "only\n");
     try s.call(.@"Git.StashPush", repo, {});
-    try expectChanges(&.{.{ .path = "only.txt", .kind = .new }}, (try s.status(repo)).stashFiles);
+    try expectFiles(&.{.{ .path = "only.txt", .kind = .new }}, (try s.status(repo)).stashFiles);
     try s.call(.@"Git.StashDrop", repo, {});
     try s.call(.@"Git.StashDrop", repo, {});
     try s.write("work/a.txt", "a, again\n");
     _ = try s.git("work", &.{ "stash", "--quiet" });
-    try expectChanges(&.{.{ .path = "a.txt", .kind = .modified }}, (try s.status(repo)).stashFiles);
+    try expectFiles(&.{.{ .path = "a.txt", .kind = .modified }}, (try s.status(repo)).stashFiles);
     try s.call(.@"Git.StashDrop", repo, {});
     const none = try s.status(repo);
     try expect(!none.stash);
@@ -649,7 +650,7 @@ test "the diff of commits without a file lists the files they change, the first 
         try revParse(s, "work", "HEAD"), try revParse(s, "work", "HEAD~1"), try revParse(s, "work", "HEAD~2"),
     };
 
-    const Case = struct { shas: []const []const u8, files: []const t.Change };
+    const Case = struct { shas: []const []const u8, files: []const t.ChangedFile };
     const cases = [_]Case{
         .{ .shas = shas[2..], .files = &.{
             .{ .path = "a.txt", .kind = .new },
@@ -677,7 +678,7 @@ test "the diff of commits without a file lists the files they change, the first 
         const diff = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = case.shas } } });
         try expectEqual(null, diff.path);
         try expectEqual(0, diff.hunks.len);
-        try expectChanges(case.files, diff.files);
+        try expectFiles(case.files, diff.files);
     }
     // A file of the commits from the first on is new, against nothing.
     const from_first = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = &shas, .path = "e.txt" } } });
@@ -691,7 +692,7 @@ test "the diff of commits without a file lists the files they change, the first 
     _ = try s.git("work", &.{ "merge", "--quiet", "--no-ff", "-m", "Merge side", "side" });
     const merge = try revParse(s, "work", "HEAD");
     const merged = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commits = .{ .shas = &.{merge} } } });
-    try expectChanges(&.{.{ .path = "side.txt", .kind = .new }}, merged.files);
+    try expectFiles(&.{.{ .path = "side.txt", .kind = .new }}, merged.files);
     // The diff of a file it brought is against its first parent too.
     const of_merge: t.DiffRequest = .{ .plain = .{ .commit = .{ .shas = &.{merge}, .path = "side.txt" } } };
     const brought = try s.call(.@"Git.Diff", repo, of_merge);
@@ -705,6 +706,36 @@ test "the diff of commits without a file lists the files they change, the first 
     const one = try s.call(.@"Git.Diff", repo, .{ .plain = .{ .commit = .{ .shas = shas[1..2], .path = "a.txt" } } });
     try expectEqual(0, one.files.len);
     try expectEqual(1, one.hunks.len);
+}
+
+test "the status says of a new file whether git tracks it: untracked, added, or added with intent only" {
+    // git writes `?` of a file it doesn't track, `A.` of one added, and `.A` of one added with
+    // intent only (`git add -N`), as a patch of picked lines that failed leaves it: the index has
+    // it, with no lines, and the last commit has not
+    // (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/untracked.txt", "u\n");
+    try s.write("work/added.txt", "a\n");
+    _ = try s.git("work", &.{ "add", "--", "added.txt" });
+    try s.write("work/intent.txt", "i\n");
+    _ = try s.git("work", &.{ "add", "--intent-to-add", "--", "intent.txt" });
+    try expectEqualStrings("A  added.txt\n A intent.txt\n?? untracked.txt\n", try s.git("work", &.{
+        "status", "--porcelain",
+    }));
+    try expectChanges(&.{
+        .{ .path = "added.txt", .kind = .added },
+        .{ .path = "intent.txt", .kind = .added },
+        .{ .path = "untracked.txt", .kind = .untracked },
+    }, (try s.status(repo)).changes);
+
+    // A file added, then changed again, is added.
+    try s.write("work/intent.txt", "i\nj\n");
+    _ = try s.git("work", &.{ "add", "--", "intent.txt" });
+    try s.write("work/intent.txt", "i\nj\nk\n");
+    try expectEqual(.added, (try s.status(repo)).changes[1].kind);
 }
 
 test "the status knows a stash, a detached HEAD, a merge that waits and its conflicts" {
@@ -860,7 +891,7 @@ test "a commit is checked out without a branch, with the changes along" {
     try expectEqualStrings("HEAD", detached.branch);
     try expectEqual(1, detached.totalCommits);
     try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
-    try expectChanges(&.{.{ .path = "new.txt", .kind = .new }}, detached.changes);
+    try expectChanges(&.{.{ .path = "new.txt", .kind = .untracked }}, detached.changes);
     try expectEqual(1, detached.branches.len);
 
     _ = try s.expectFailure(.@"Git.CheckoutDetached", repo, .{ .sha = "0000000000000000000000000000000000000000" });
@@ -914,7 +945,7 @@ test "a branch is deleted merged or not, the current one after a switch to the d
     const left = try s.status(repo);
     try expectEqualStrings("main", left.branch);
     try expectEqual(1, left.branches.len);
-    try expectChanges(&.{.{ .path = "new.txt", .kind = .new }}, left.changes);
+    try expectChanges(&.{.{ .path = "new.txt", .kind = .untracked }}, left.changes);
 
     // A current branch whose changes the switch would overwrite stays, and so does the change.
     _ = try s.git("work", &.{ "switch", "--quiet", "-c", "busy" });
@@ -1045,7 +1076,7 @@ test "a merge fast-forwards or makes a merge commit, and one that stops at a con
     for (merged.commits[1..]) |commit| try expect(!commit.merge);
     const page = try s.call(.@"Git.Log", repo, .{ .from = merged.commits[0].sha, .offset = 0, .limit = 2 });
     try expect(page.commits[0].merge and !page.commits[1].merge);
-    try expectChanges(&.{.{ .path = "notes.txt", .kind = .new }}, merged.changes);
+    try expectChanges(&.{.{ .path = "notes.txt", .kind = .untracked }}, merged.changes);
     try expectEqualStrings("d\n", try s.read("work/d.txt"));
     try s.remove("work/notes.txt");
 
@@ -2130,7 +2161,7 @@ test "a reset sets the branch back to a commit, and what the commits after it ch
     try expectEqualStrings(first, try revParse(s, "work", "HEAD"));
     try expectChanges(&.{
         .{ .path = "a.txt", .kind = .modified },
-        .{ .path = "b.txt", .kind = .new },
+        .{ .path = "b.txt", .kind = .untracked },
     }, reset.changes);
     try expectEqualStrings("2\n", try s.read("work/a.txt"));
     // Nothing is in the index.
@@ -2584,7 +2615,7 @@ test "giving up the conflicts a stash pop left loses what was in the index befor
     try expect(given_up.stash);
     // The change in the index is gone, and the file the stash had untracked stays.
     try expectEqualStrings("c\n", try s.read("work/c.txt"));
-    try expectChanges(&.{.{ .path = "new.txt", .kind = .new }}, given_up.changes);
+    try expectChanges(&.{.{ .path = "new.txt", .kind = .untracked }}, given_up.changes);
 }
 
 // ---- reads beside a write ----
@@ -2640,7 +2671,7 @@ test "the reads succeed while a command holds the lock of the index, and leave t
     const status = try s.status(repo);
     try expectChanges(&.{
         .{ .path = "a.txt", .kind = .modified },
-        .{ .path = "new.txt", .kind = .new },
+        .{ .path = "new.txt", .kind = .untracked },
     }, status.changes);
     const working: t.DiffOf = .{ .working = .{ .path = "a.txt" } };
     const plain = try s.call(.@"Git.Diff", repo, .{ .plain = working });
@@ -2656,7 +2687,7 @@ test "the reads succeed while a command holds the lock of the index, and leave t
     try expectEqual(2, page.commits.len);
 
     const fresh_status = try s.status(fresh);
-    try expectChanges(&.{.{ .path = "c.txt", .kind = .new }}, fresh_status.changes);
+    try expectChanges(&.{.{ .path = "c.txt", .kind = .added }}, fresh_status.changes);
     const staged = try s.call(.@"Git.Diff", fresh, .{ .plain = .{ .working = .{ .path = "c.txt" } } });
     try expectEqual(1, staged.hunks.len);
     try expectEqual(2, staged.hunks[0].lines.len);
@@ -2788,7 +2819,7 @@ test "stashing puts every change away, untracked files too, and restoring or dro
     try expectChanges(&.{
         .{ .path = "a.txt", .kind = .modified },
         .{ .path = "b.txt", .kind = .modified },
-        .{ .path = "new.txt", .kind = .new },
+        .{ .path = "new.txt", .kind = .untracked },
     }, restored.changes);
 
     // Without a change, stashing makes no stash.
@@ -3059,7 +3090,7 @@ test "the repository settings read the URL of origin, .gitignore and the reposit
     try expectEqualStrings("Ada at work", read.identity.?.name);
     try expectEqualStrings("ada@work.example", read.identity.?.email);
     try s.write("work/build.log", "x\n");
-    try expectChanges(&.{.{ .path = ".gitignore", .kind = .new }}, (try s.status(repo)).changes);
+    try expectChanges(&.{.{ .path = ".gitignore", .kind = .untracked }}, (try s.status(repo)).changes);
 
     // Unset, git's global config names the author again; unsetting twice is once.
     try s.call(.@"Git.SetLocalConfig", repo, .{});
@@ -3477,7 +3508,7 @@ test "a discard takes picked lines back out of the working tree, and leaves the 
     try expectEqualStrings("", try s.git("work", &.{ "diff", "--cached" }));
     try expectChanges(&.{
         .{ .path = "a.txt", .kind = .modified },
-        .{ .path = "new.txt", .kind = .new },
+        .{ .path = "new.txt", .kind = .untracked },
     }, (try s.status(repo)).changes);
 
     // A file without its last line break: the added last line goes, and the line before it keeps

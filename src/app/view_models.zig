@@ -194,7 +194,7 @@ fn committedFiles(
     a: Allocator,
     app: *const App,
     kind: core.FileOf,
-    changed: []const t.Change,
+    changed: []const t.ChangedFile,
 ) []const t.CommittedFile {
     const selection = &app.selection;
     const selected: ?[]const u8 = if (selection.file_of == kind) selection.file.get() else null;
@@ -280,7 +280,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
             .path = change.path,
             .folder = named.folder(),
             .name = named.name(),
-            .kind = change.kind,
+            .kind = change.kind.seen(),
             .included = !app.isExcluded(change.path),
             .inclusion = app.inclusionOf(change.path),
             .selected = if (selected) |path| core.eql(path, change.path) else false,

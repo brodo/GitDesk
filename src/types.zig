@@ -125,9 +125,40 @@ pub const Author = struct {
     offset: i16 = 0,
 };
 
+/// The kind of a change a person sees: of a row of the changes view, and of a file of a commit or
+/// of the stash
+/// (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
 pub const ChangeKind = enum { new, modified, deleted };
 
+/// What git's status says of a changed path against the last commit and the index
+/// (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+pub const StatusKind = enum {
+    /// A file git doesn't track.
+    untracked,
+    /// A file the index has and the last commit has not: added whole or some of its lines, or
+    /// with intent only (`git add -N`).
+    added,
+    modified,
+    deleted,
+
+    /// The kind a person sees of it: a file untracked or added is new.
+    pub fn seen(kind: StatusKind) ChangeKind {
+        return switch (kind) {
+            .untracked, .added => .new,
+            .modified => .modified,
+            .deleted => .deleted,
+        };
+    }
+};
+
+/// A change of the working tree, as the status lists it.
 pub const Change = struct {
+    path: []const u8,
+    kind: StatusKind,
+};
+
+/// A file of a commit or of the stash, and how it was changed.
+pub const ChangedFile = struct {
     path: []const u8,
     kind: ChangeKind,
 };
@@ -197,7 +228,7 @@ pub const Status = struct {
     changes: []const Change,
     stash: bool,
     /// The files the newest stash holds, its untracked ones among them; empty without a stash.
-    stashFiles: []const Change = &.{},
+    stashFiles: []const ChangedFile = &.{},
     operation: ?Operation = null,
     /// A rebase waits, and the step it stopped at is an `edit`: it waits for the commit to be
     /// changed, and is continued and given up as a rebase
@@ -2193,7 +2224,7 @@ pub const LoadedDiff = struct {
     hunks: []const DiffHunk = &.{},
     /// The files a diff of commits without a file changes, in the order git lists them; empty for
     /// the diff of a file.
-    files: []const Change = &.{},
+    files: []const ChangedFile = &.{},
     /// A line of it is not UTF-8: its text has U+FFFD in place of the bytes that are not, so its
     /// lines are no patch git applies, and none of them can be picked
     /// (docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).

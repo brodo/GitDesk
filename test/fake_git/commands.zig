@@ -201,7 +201,7 @@ fn nextPatches(world: *World, repo: *Repo) Error!void {
 /// Does a pop of `stash` stop at a conflict in `file` of it? One time in three where the
 /// index or the commits since the stash, which changed `since`, changed the file too, if git
 /// tracks it.
-pub fn popConflicts(world: *const World, repo: *const Repo, since: []const t.Change, file: t.Change) bool {
+pub fn popConflicts(world: *const World, repo: *const Repo, since: []const t.ChangedFile, file: t.ChangedFile) bool {
     if (file.kind == .new) return false;
     if (!has(repo.staged.items, file.path) and !hasChange(since, file.path)) return false;
     return world.conflicts(repo, .@"Git.StashPop", file.path);
@@ -210,11 +210,11 @@ pub fn popConflicts(world: *const World, repo: *const Repo, since: []const t.Cha
 /// The conflict a pop of the stash leaves in its `file`, which the index of `repo` or the
 /// commits since the stash, which changed `since`, changed too: ours is what they did, theirs
 /// what the stash did, each a deletion or a change.
-fn popConflict(repo: *const Repo, since: []const t.Change, file: t.Change) t.Conflict {
+fn popConflict(repo: *const Repo, since: []const t.ChangedFile, file: t.ChangedFile) t.Conflict {
     const index_change = if (has(repo.staged.items, file.path)) changeOf(repo, file.path) else null;
     const ours = index_change orelse for (since) |c| {
         if (eql(c.path, file.path)) break c;
-    } else t.Change{ .path = file.path, .kind = .modified };
+    } else t.ChangedFile{ .path = file.path, .kind = .modified };
     return .{
         .path = file.path,
         .ours = if (ours.kind == .deleted) .deleted else .modified,
@@ -744,7 +744,7 @@ pub fn run(
         .@"Git.Diff" => {
             const repo = try world.subjectRepo(subject);
             // The diff of commits without a file names the files they changed, by path.
-            const touched: []const t.Change = switch (request.of()) {
+            const touched: []const t.ChangedFile = switch (request.of()) {
                 .commits => |picked| try world.filesBetween(a, picked.shas),
                 .working, .commit, .stash => &.{},
             };
@@ -995,7 +995,7 @@ pub fn run(
                 // after the one that stopped.
                 .rebase, .am, .conflictsLeft => {},
             };
-            var committed: std.ArrayList(t.Change) = .empty;
+            var committed: std.ArrayList(t.ChangedFile) = .empty;
             var i: usize = 0;
             while (i < repo.changes.items.len) {
                 const change = repo.changes.items[i];
@@ -1394,7 +1394,7 @@ pub fn run(
             const merging = operation == .merge and !repo.squashing;
             const staged_any = repo.staged.items.len != 0 or repo.partly.items.len != 0;
             if (merging or staged_any) try world.identified(repo);
-            var committed: std.ArrayList(t.Change) = .empty;
+            var committed: std.ArrayList(t.ChangedFile) = .empty;
             var i: usize = 0;
             while (i < repo.changes.items.len) {
                 if (has(repo.staged.items, repo.changes.items[i].path)) {
@@ -1847,7 +1847,7 @@ pub fn giveUp(repo: *Repo) void {
 /// The files the commits `shas`, newest first, change, as git lists them: from before the
 /// oldest to the newest, by path, so a file added and deleted between them is absent. Commits
 /// of different lines of history list the files of each.
-pub fn filesBetween(world: *World, a: Allocator, shas: []const []const u8) ![]const t.Change {
+pub fn filesBetween(world: *World, a: Allocator, shas: []const []const u8) ![]const t.ChangedFile {
     if (shas.len == 0) return world.fail("no commit is named", .{});
     for (shas) |named| if (world.commitOf(named) == null) return world.fail("fatal: bad revision '{s}'", .{named});
     const history = try world.firstParents(a, shas[0]);
@@ -1860,7 +1860,7 @@ pub fn filesBetween(world: *World, a: Allocator, shas: []const []const u8) ![]co
         try commits.append(a, world.commitOf(named).?);
     }
     // Whether each path was there before the oldest, and is after the newest.
-    var listed: std.ArrayList(t.Change) = .empty;
+    var listed: std.ArrayList(t.ChangedFile) = .empty;
     var before: std.ArrayList(bool) = .empty;
     var i = commits.items.len;
     while (i > 0) {
@@ -1876,12 +1876,12 @@ pub fn filesBetween(world: *World, a: Allocator, shas: []const []const u8) ![]co
             listed.items[at_].kind = file.kind;
         }
     }
-    var changes: std.ArrayList(t.Change) = .empty;
+    var changes: std.ArrayList(t.ChangedFile) = .empty;
     for (listed.items, before.items) |file, was| {
         const is = file.kind != .deleted;
         if (!was and !is) continue;
         try changes.append(a, .{ .path = file.path, .kind = if (!was) .new else if (!is) .deleted else .modified });
     }
-    std.mem.sort(t.Change, changes.items, {}, byPath);
+    std.mem.sort(t.ChangedFile, changes.items, {}, byPath);
     return changes.items;
 }

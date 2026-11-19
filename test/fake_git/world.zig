@@ -642,7 +642,7 @@ pub const World = struct {
         if (eql(field, "filter")) {
             var texts: std.ArrayList([]const u8) = .empty;
             try texts.appendSlice(a, &.{ "", "no path holds this" });
-            const changes: []const t.Change = if (world.shownRepo()) |repo| repo.changes.items else &.{};
+            const changes: []const t.ChangedFile = if (world.shownRepo()) |repo| repo.changes.items else &.{};
             for (changes[0..@min(changes.len, 3)]) |change| {
                 const name = std.fs.path.basename(change.path);
                 const part = name[0..@min(name.len, 3)];
@@ -763,7 +763,7 @@ pub const World = struct {
             const by_inclusion = !(on.contains(.included) or on.contains(.excluded)) or
                 on.contains(if (included) .included else .excluded);
             const of_kind: t.FilterOption = switch (change.kind) {
-                .new => .new,
+                .untracked, .added => .new,
                 .modified => .modified,
                 .deleted => .deleted,
             };

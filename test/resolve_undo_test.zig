@@ -550,10 +550,10 @@ test "git resolves a conflicted file added, or set to the last commit, and keeps
         .{ .both_added, .reset_all, " M modified 0 f.txt 23 markers ok/AA" },
         // The last commit has no file: added, it is new; set to the last commit, git doesn't
         // track it.
-        .{ .deleted_by_us, .add, "A  new 0 f.txt 13 theirs ok/DU" },
-        .{ .deleted_by_us, .add_all, "A  new 0 f.txt 13 theirs ok/DU" },
-        .{ .deleted_by_us, .reset, "?? new 0 f.txt 13 theirs ok/DU" },
-        .{ .deleted_by_us, .reset_all, "?? new 0 f.txt 13 theirs ok/DU" },
+        .{ .deleted_by_us, .add, "A  added 0 f.txt 13 theirs ok/DU" },
+        .{ .deleted_by_us, .add_all, "A  added 0 f.txt 13 theirs ok/DU" },
+        .{ .deleted_by_us, .reset, "?? untracked 0 f.txt 13 theirs ok/DU" },
+        .{ .deleted_by_us, .reset_all, "?? untracked 0 f.txt 13 theirs ok/DU" },
         // The working tree holds our side, the last commit's file: no change either way.
         .{ .deleted_by_them, .add, "- - 0 f.txt 12 ours ok/UD" },
         .{ .deleted_by_them, .add_all, "- - 0 f.txt 12 ours ok/UD" },

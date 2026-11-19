@@ -247,8 +247,8 @@ test "the app became active: the status is read again, and the diff that is show
     try expectEqualStrings(journey.demo, request.subject.?.repository.?);
     const more: []const t.Change = &.{
         .{ .path = "app.js", .kind = .modified },
-        .{ .path = "notes.txt", .kind = .new },
-        .{ .path = "todo.md", .kind = .new },
+        .{ .path = "notes.txt", .kind = .untracked },
+        .{ .path = "todo.md", .kind = .untracked },
     };
     try refreshWith(j, j.status(.{ .changes = more }), null);
     try j.expectSteps(&.{.@"Git.Status"});
@@ -398,7 +398,7 @@ test "a pull reads no diff when none is shown, or its file is no change any more
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, two_hunks);
     pull(j);
-    try j.finishWith(.@"Op.Pull", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .new }} }));
+    try j.finishWith(.@"Op.Pull", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .untracked }} }));
     try j.expectSteps(&.{ .@"Git.Diff", .@"Git.Status", .@"Git.Pull", .@"Git.Status" });
     try expectEqual(null, j.state().selection.file);
     try expectEqual(.nothingSelected, (try j.shown()).top().view_model.ChangesView.diff);
@@ -533,7 +533,7 @@ test "a diff that comes with a status in which its file is no change is not show
     defer j.destroy();
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     // The change was taken back outside the app; the status read after the diff says so.
-    const only_notes: []const t.Change = &.{.{ .path = "notes.txt", .kind = .new }};
+    const only_notes: []const t.Change = &.{.{ .path = "notes.txt", .kind = .untracked }};
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .path = "app.js", .canExpand = false } });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .changes = only_notes }) });
     const model = (try j.shown()).top().view_model.ChangesView;
@@ -670,7 +670,7 @@ test "leaving a file out needs no request and shapes the commit" {
     try expectEqualStrings("Reading the changes\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.Commit", .{ .@"Git.Status" = j.status(.{
         .ahead = 1,
-        .changes = &.{.{ .path = "notes.txt", .kind = .new }},
+        .changes = &.{.{ .path = "notes.txt", .kind = .untracked }},
         .commits = &.{.{ .sha = "c3", .summary = "Update app.js", .pushed = false, .tags = &.{} }},
     }) });
     try j.expectSteps(&.{ .@"Git.ResetIndex", .@"Git.Add", .@"Git.Commit", .@"Git.Status" });
@@ -1155,7 +1155,7 @@ test "a file row has its folder and its name, and the list counts the files" {
     defer j.destroy();
     const nested: []const t.Change = &.{
         .{ .path = "src/app/main.zig", .kind = .modified },
-        .{ .path = "README.md", .kind = .new },
+        .{ .path = "README.md", .kind = .untracked },
     };
     j.notify(.{ .status = j.status(.{ .changes = nested }) });
     const model = (try j.shown()).top().view_model.ChangesView;
@@ -1635,7 +1635,7 @@ test "a diff read again keeps what each line was, and a file that is no change f
     try expectEqual(.some, try inclusionOf(j, "app.js"));
 
     // The file is no change any more: when it is one again, it is included whole.
-    j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .new }} }) });
+    j.notify(.{ .status = j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .untracked }} }) });
     j.notify(.{ .status = j.status(.{}) });
     try expectEqual(.all, try inclusionOf(j, "app.js"));
 }
@@ -1770,7 +1770,7 @@ test "a discard of lines takes their patch back out of the working tree, and of 
     j.send(.@"diff.line.discard", {});
     j.send(.@"dialog.submit", {});
     try expect((try j.request(.@"Op.DiscardChanges")).request.@"Op.DiscardChanges".file.committed);
-    try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .new }} }));
+    try j.finishWith(.@"Op.DiscardChanges", j.status(.{ .changes = &.{.{ .path = "notes.txt", .kind = .untracked }} }));
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try showDiff(j, diffOf("notes.txt", false));
     try expect(!try j.can(.@"diff.gutter.contextMenu")); // no changed line to pick
@@ -1858,7 +1858,7 @@ fn listed(j: *Journey) ![]const u8 {
 
 /// Three files, one of each kind, in a folder or not.
 const one_of_each: []const t.Change = &.{
-    .{ .path = "src/App.js", .kind = .new },
+    .{ .path = "src/App.js", .kind = .untracked },
     .{ .path = "notes.txt", .kind = .modified },
     .{ .path = "docs/old.md", .kind = .deleted },
 };

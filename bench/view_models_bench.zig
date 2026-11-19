@@ -41,7 +41,7 @@ fn commitsOf(a: Allocator, side: u8, count: usize) []const t.CommitInfo {
 /// `count` changed files, in folders of 100.
 fn changesOf(a: Allocator, count: usize) []const t.Change {
     const out = must(a.alloc(t.Change, count));
-    const kinds = [_]t.ChangeKind{ .new, .modified, .deleted };
+    const kinds = [_]t.StatusKind{ .untracked, .modified, .deleted };
     for (out, 0..) |*change, i| change.* = .{
         .path = must(a.print("src/folder{d}/file{d}.zig", .{ i / 100, i })),
         .kind = kinds[i % kinds.len],

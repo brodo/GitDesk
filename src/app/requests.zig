@@ -239,11 +239,11 @@ fn cannot(comptime op: M.Operation, cause: []const u8) Rt.Prepared(op) {
 }
 
 /// Whether the last commit has the file at `path`, as the status the model
-/// holds says: a new file is in none.
+/// holds says: a new file, untracked or added, is in none.
 fn committed(app: *const App, path: []const u8) bool {
     const s = app.st();
     if (s.totalCommits == 0) return false;
-    for (s.changes) |change| if (core.eql(change.path, path)) return change.kind != .new;
+    for (s.changes) |change| if (core.eql(change.path, path)) return change.kind.seen() != .new;
     return true;
 }
 

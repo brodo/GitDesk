@@ -421,6 +421,33 @@ test "a call that changes the repository shows the diff of the selected file as 
     try expectEqualStrings(twenty, try s.read("work/a.txt"));
 }
 
+test "a file added with intent only is new, and discarding it deletes it and its entry of the index" {
+    // As a patch of picked lines that failed leaves it
+    // (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    try s.write("work/n.txt", "n\n");
+    _ = try s.git("work", &.{ "add", "--intent-to-add", "--", "n.txt" });
+
+    try s.welcome("Ada Lovelace", "ada@example.com");
+    const c = try Core.create(s);
+    defer c.destroy();
+    _ = try c.start();
+    const added = try c.addRepository(repo);
+    try expectEqual(.added, added.status.changes[0].kind);
+    try expectEqual(.new, fileNamed(added.view_model.ChangesView.files.?, "n.txt").?.kind);
+
+    _ = try c.send(.@"changes.file.contextMenu", .{ .path = "n.txt" });
+    const confirm = try c.send(.@"changes.file.discard", {});
+    const discarded = if (confirm.view == .ChangesView) confirm else try c.send(.@"dialog.submit", {});
+    try expectEqual(null, discarded.failed);
+    try expectEqual(0, discarded.status.changes.len);
+    try expect(!try s.exists("work/n.txt"));
+    try expectEqualStrings("", try s.git("work", &.{ "ls-files", "--", "n.txt" }));
+}
+
 fn makeExecutable(s: *Sandbox, sub: []const u8) !void {
     var file = try Io.Dir.cwd().openFile(s.io, try s.path(sub), .{ .mode = .read_write });
     defer file.close(s.io);

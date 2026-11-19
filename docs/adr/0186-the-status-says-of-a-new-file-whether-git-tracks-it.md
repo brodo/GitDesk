@@ -17,10 +17,16 @@ the status as it is.
   `modified` or `deleted`, which is what git says of a path against the last commit and the
   index. `untracked` is a file git doesn't track; `added` is one the index has and the last
   commit has not.
+- **A file added with intent only (`git add -N`) is `added`:** git writes `.A` of it, as a
+  patch of picked lines that failed leaves it; the index has it, with no lines. Its row shows
+  it new, and discarding it deletes the file and its entry of the index.
 - **`ChangeKind` stays the kind a person sees:** `new`, `modified` or `deleted`, of a row of
   the changes view and of a file of a commit or the stash. The app core makes a row's kind
   from the status's: `untracked` and `added` are both `new`. A file of a commit is never
   untracked, and its type can't say so.
+- **The status's change and a file of a commit are two types:** `Change`, a path and a
+  `StatusKind`, is a change of the status; `ChangedFile`, a path and a `ChangeKind`, is a file
+  of commits or of the stash, which the status and a diff of commits list.
 - **What depends on git tracking a file reads the status's kind:** continuing at an `edit`
   stop, by ADR 0185. The filter of the changed files and the words of a row read the kind a
   person sees, as now.
@@ -41,18 +47,26 @@ the status as it is.
 
 ## Consequences
 
-- To undo: `StatusKind` goes and the status's changes have `ChangeKind` again; the executor,
-  the fake git and what reads the status's kind follow. Hard to undo: the status is recorded
-  in a log, so a log recorded with one doesn't replay on the other, and every world of the
-  simulator reports the kind. The C header does not change: a shell sees a row's kind.
-- `src/types.zig`: `StatusKind`, and `Change.kind` is one; `src/exec/status.zig` reports it;
-  `src/app/` makes the kind of a row from it where it builds the changes view, and the code
-  that asks whether a file is new, as picking lines of a new file does
-  (`src/app/lines.zig`), asks for either.
+- To undo: `StatusKind` and `ChangedFile` go, and the status's changes and the files of
+  commits have `ChangeKind` again; the executor, the fake git and what reads the status's kind
+  follow. Hard to undo: the C header changes, as the status and the diff of commits are in it
+  (`gd_Change.kind` is a `gd_StatusKind`; `gd_Status.stashFiles` and `gd_LoadedDiff.files` are
+  of `gd_ChangedFile`); the machine's digest changes, so a log recorded with one machine is
+  refused by the other; and every world of the simulator reports the kind. The macOS shell
+  reads none of the changed types: it draws a row's kind.
+- `src/types.zig`: `StatusKind`, and `Change.kind` is one; a file of commits or of the stash
+  is a `ChangedFile`, of a `ChangeKind`; `src/exec/status.zig` reports the kind, `.A` as
+  `added`; `src/app/` makes the kind of a row from it where it builds the changes view, and
+  the code that asks whether a file is new, as discarding a file does
+  (`src/app/requests.zig`), asks for either.
 - `test/fake_git/` reports `untracked` and `added`; the test that compares it with git holds
   both, and a test against git holds what the executor reports for a file untracked, added,
-  and added with intent only (`git add -N`).
+  and added with intent only (`git add -N`); `test/host_git_test.zig` discards a file added
+  with intent only.
 - ADR 0185 reads the status's kind; `docs/architecture.md` describes the status's kinds.
 
-Unproven, and tried first by a test against git: what git's status says of a file added with
-intent only, which GitDesk leaves in the index where a patch of picked lines failed.
+Tried against git (`test/exec_test.zig`, "the status says of a new file whether git tracks it:
+untracked, added, or added with intent only"): git writes `?` of a file it doesn't track, `A.`
+of one added, and `.A` of one added with intent only, which GitDesk leaves in the index where a
+patch of picked lines failed. The index has that file, with no lines, and the last commit has
+not: it is `added`. The executor read `.A` as a modified file before.

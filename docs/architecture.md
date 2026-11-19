@@ -219,7 +219,15 @@ How an executor works:
   `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
   first there is, [ADR 0148](adr/0148-the-remote-of-a-branch-is-the-one-its-config-names.md)),
   the distance to the upstream, the changes, the files of the newest stash, the operation in progress and its conflicts, and the first page of
-  commits. The files of the stash are its changes against the commit it was made on, and the
+  commits. A change has a kind of the status's own, `StatusKind`, which is what git says of the
+  path against the last commit and the index: `untracked` (`?`), `added` (the index has it and
+  the last commit has not: `A` in the index, or `A` in the working tree of a file added with
+  intent only, as a patch of picked lines that failed leaves it), `modified` or `deleted`. A row
+  of the changes view, the filter of the changed files, and a file of a commit or of the stash
+  have the kind a person sees, `ChangeKind`: `new`, `modified` or `deleted`, where untracked and
+  added are both new; what depends on git tracking a file reads the status's kind
+  ([ADR 0186](adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md)). The files of
+  the stash are its changes against the commit it was made on, and the
   untracked files it took, which are new. The operation is the merge, rebase, cherry-pick,
   revert or `git am` git keeps a file or folder of: a squash merge that waits for its commit
   (`SQUASH_MSG`) is a merge, a cherry-pick or a revert of several commits is named while git's
@@ -721,7 +729,9 @@ messages. GitDesk's part of it:
   another commit there, and takes the tags of its commits along; a fetch brings the remote's
   branches, tags and HEAD
   ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
-  `git init` makes a repository on a branch without a commit. A conflicted file holds what each
+  `git init` makes a repository on a branch without a commit. Its status says a new file is
+  added where its index holds it, whole or some of its lines, and untracked where not
+  ([ADR 0186](adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md)). A conflicted file holds what each
   side did to it, as git names the conflict: modified by both, added by both, deleted by one
   side, or by both, as after a rename on each; a stash pop's is what the index or the commits
   since and the stash did, a change or a deletion. A side that deleted the file, taken, removes

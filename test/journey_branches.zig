@@ -731,7 +731,7 @@ test "changes go to the stash and come back" {
 test "the stash view lists the files of the stash and shows the diff of the one picked" {
     const j = try Journey.start(.{});
     defer j.destroy();
-    const stashed: []const t.Change = &.{
+    const stashed: []const t.ChangedFile = &.{
         .{ .path = "app.js", .kind = .modified },
         .{ .path = "new.txt", .kind = .new },
     };

@@ -156,7 +156,7 @@ fn filesOf(r: *git.Run, shas: []const []const u8) !t.LoadedDiff {
         else => |other| return other,
     };
     if (listing.code != 0) return r.failed(args.items, listing);
-    var files: std.ArrayList(t.Change) = .empty;
+    var files: std.ArrayList(t.ChangedFile) = .empty;
     var fields = std.mem.splitScalar(u8, listing.stdout, 0);
     while (fields.next()) |status| {
         if (status.len == 0) continue;

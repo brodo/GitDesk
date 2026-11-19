@@ -353,7 +353,17 @@ pub const Sandbox = struct {
 };
 
 /// The paths of `changes`, in the order git lists them.
+/// The changes of a status are `expected`.
 pub fn expectChanges(expected: []const t.Change, changes: []const t.Change) !void {
+    return expectPaths(t.Change, expected, changes);
+}
+
+/// The files of commits or of the stash are `expected`.
+pub fn expectFiles(expected: []const t.ChangedFile, files: []const t.ChangedFile) !void {
+    return expectPaths(t.ChangedFile, expected, files);
+}
+
+fn expectPaths(comptime T: type, expected: []const T, changes: []const T) !void {
     errdefer for (changes) |change| std.debug.print("  {t} {s}\n", .{ change.kind, change.path });
     try std.testing.expectEqual(expected.len, changes.len);
     for (expected, changes) |want, got| {

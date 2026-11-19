@@ -734,7 +734,7 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
     // No diff of a file is shown: there is no gutter.
     try expect(!try j.can(.@"commitDiff.gutter.contextMenu"));
     j.send(.@"commit.select", .{ .shas = &.{"b2c3d4e5f6"} });
-    const files: []const t.Change = &.{.{ .path = "app.js", .kind = .new }};
+    const files: []const t.ChangedFile = &.{.{ .path = "app.js", .kind = .new }};
     try j.finishRead(.@"Op.LoadDiff", .{ .@"Git.Diff" = .{ .canExpand = false, .files = files } }, j.status(.{
         .commits = authored,
     }));
@@ -1166,7 +1166,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     // The call that reads them is in flight, and the diff area says so.
     try expectEqual(.loading, std.meta.activeTag(model.diff));
 
-    const files: []const t.Change = &.{
+    const files: []const t.ChangedFile = &.{
         .{ .path = "app.js", .kind = .new },
         .{ .path = "notes.txt", .kind = .modified },
     };
