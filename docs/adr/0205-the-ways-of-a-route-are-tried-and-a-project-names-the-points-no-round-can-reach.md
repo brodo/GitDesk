@@ -1,7 +1,7 @@
 # The ways of a route are tried, and a project names the points no round can reach
 
 An action that leads to a route counts as never sent while a way of the route was never taken
-([ADR 0095](../0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md)).
+([ADR 0095](0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md)).
 In `uim/src/sim.zig`, `leads_to` holds for each action point the cases and the `otherwise` of
 every route its `do` goes through before a view is shown or an operation runs (`routePoints`,
 through `.route` and `.replace`). While one of them is a point no round reached,
@@ -30,7 +30,7 @@ What the machine says:
 - **From an action of a view,** the route sees that view on top, where no `replace` on the way
   popped it, and the constants set on the way. Each case's condition can be tried in order over
   the values of the rest of what it reads, as ADR 0077 tries an action's condition
-  ([ADR 0077](../0077-a-condition-names-the-variables-it-reads.md)): a way is taken from there
+  ([ADR 0077](0077-a-condition-names-the-variables-it-reads.md)): a way is taken from there
   where some combination makes it the first that holds, the `otherwise` where none holds. A
   spike outside the repository tries a route of four cases over a three-valued enum, a flag and
   the view, at compile time: the case after one that always holds, and the `otherwise`, are
@@ -73,14 +73,13 @@ after the exploration.
   named out. A round that reaches one is a violation, with its steps, which `shrink` shortens.
 - **One mechanism for what no round can reach, in two places.** What the machine says makes no
   point: an action whose condition can't hold in a view, a way no place takes, and, in
-  [the proposal on sources and effects](a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md),
+  [ADR 0204](0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md),
   a source of one run on twice and a report late for an effect that ends its call. What only
   the app core keeps out, the project names in `never`.
 
 In GitDesk:
 
-- **Its maker names `Form.Invalid` of `Op.Merge` and `Op.CherryPick`.** Without the proposal on
-  sources and effects, it names the 12 points of the sources on twice and the late reports too,
+- **Its maker names `Form.Invalid` of `Op.Merge` and `Op.CherryPick`.** Without ADR 0204, it names the 12 points of the sources on twice and the late reports too,
   14 in all.
 - **`test/simulation_test.zig` keeps its list of the points its budget leaves out,** with no
   list of those no round can reach, no test that they are points of the machine and no replay of
@@ -121,7 +120,7 @@ In GitDesk:
   project's test.
 - `uim/src/compile.zig`: the ways each place of a route takes, from `trial`'s values, with its
   own limit of branches
-  ([ADR 0134](../0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md));
+  ([ADR 0134](0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md));
   the work grows with the places, the cases and the combinations, beside TODO.md's entry on
   compile-time work that grows faster than the machine.
 - `uim/src/sim.zig`: `layout`, `points` and `pointIndex` leave out a way no place takes;

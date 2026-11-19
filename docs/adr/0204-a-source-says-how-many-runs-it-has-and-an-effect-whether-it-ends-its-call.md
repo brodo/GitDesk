@@ -18,7 +18,7 @@ the machine's tables (`uim/src/sim.zig`, `twice_places` and `layout.stale`).
   runtime no longer holds, and `resolve` takes the report as late and shows the top view again.
   What a call asks for next is what `step` answers (`advance`), an `M.Next(op)`, a union of
   every effect the operation lists, whatever ended
-  ([ADR 0060](../0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+  ([ADR 0060](0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
   An operation that lists one effect may ask for it again, as a page after a page.
 
 The library can't tell either from the machine. Both depend on a hook of the app core, which
@@ -66,10 +66,10 @@ of `Op.Merge` and `Op.CherryPick`, which neither is.
   in an exploration. An effect that ends its call has no `stale` point.
 - **What no round can reach is said in two places.** What the machine says makes no point: an
   action whose condition can't hold in a view
-  ([ADR 0077](../0077-a-condition-names-the-variables-it-reads.md)), a source of one run on twice,
+  ([ADR 0077](0077-a-condition-names-the-variables-it-reads.md)), a source of one run on twice,
   a report late for an effect that ends its call, and a way of a route no place can take
-  ([the ways of a route are tried](the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
-  What only the app core keeps out, the project names to the exploration, as that proposal
+  ([ADR 0205](0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
+  What only the app core keeps out, the project names to the exploration, as ADR 0205
   says. A runtime holds what the machine says in every session; what a project names, an
   exploration holds as far as its rounds go.
 
@@ -85,7 +85,7 @@ In GitDesk:
 
 - **As it is.** The project lists a point the machine could rule out, with why, and an
   exploration with such a point runs every round of its budget.
-- **The project names them all,** as the proposal on the ways of a route lets it, and the
+- **The project names them all,** as ADR 0205 lets it, and the
   machine says nothing. That a call ends after an effect holds then as far as an exploration's
   rounds reach, where the runtime holds it in every session once the machine says so; and that a
   source has one run is the type of what its hook answers, which a list can't make it.

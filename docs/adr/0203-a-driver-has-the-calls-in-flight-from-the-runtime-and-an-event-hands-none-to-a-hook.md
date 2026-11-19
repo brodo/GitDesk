@@ -3,7 +3,7 @@
 The reading hooks `state`, `viewModel` and `project` are handed `running`, the calls in flight,
 and read what a call was made with through `Running.call(op)`, which reads the runtime's record
 of the call, `made`
-([ADR 0131](../0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)). The runtime
+([ADR 0131](0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md)). The runtime
 builds the list with the records (`runningList`, `runningOf` in `uim/src/runtime.zig`) for each
 hook it calls: the live state (`liveState`), each view model of an event (ADR 0169) and each
 projection (`answer`).

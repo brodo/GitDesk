@@ -1,7 +1,7 @@
 # Destroy turns off every run through the callback that turned it on
 
 A run of a source without a route is the shell's
-([ADR 0156](../0156-the-machine-names-its-sources-and-the-host-runs-them.md)): the host hands it
+([ADR 0156](0156-the-machine-names-its-sources-and-the-host-runs-them.md)): the host hands it
 to `onRun` as the runtime turns it on and off, and the C ABI to `on_run`, an `app_run` with `on`
 1 or 0, on the core thread (`Host.switchRun` in `uim/src/host.zig`, `Abi.onRun` in
 `uim/src/abi.zig`). The shell runs it from on to off.
@@ -14,7 +14,7 @@ While the core lives, a shell is told of every run turned off:
 - **By a quit and a failure.** A run is on only while the session runs (`updateSources` reads
   `status == .running`), so the quit message turns every run off, whether the quit finishes at
   once or waits for its calls
-  ([ADR 0200](../0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)), and
+  ([ADR 0200](0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)), and
   so does the message the runtime fails at. The shell hears each off before the event that
   says `quitting`, `finished` or `failed`: `uim/test/typed_test.zig`, "a shell runs the sources
   without a route", reads `run Tick off 2` before `finished`.
