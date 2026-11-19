@@ -423,7 +423,7 @@ pub fn post(
             return .{ .task = .ReadChanges };
         },
         .@"Clock.Minute" => {
-            world.tick(random);
+            try world.tick(random);
             return .{ .notification = .{ .minute = .{ .milliseconds = world.now } } };
         },
         .@"Fetch.Due" => return error.AskedForAnInterval,
@@ -439,9 +439,24 @@ const time_step_weights = [_]u8{ 8, 8, 6, 4, 2, 1 };
 const time_back = 12;
 
 /// The world's time moves on, by a drawn amount of up to one of `time_steps`, and back in
-/// one move of `time_back`.
-pub fn tick(world: *World, random: std.Random) void {
-    world.told = true;
+/// one move of `time_back`, and is kept among the times given.
+pub fn tick(world: *World, random: std.Random) Allocator.Error!void {
     const by = random.intRangeAtMost(i64, 0, time_steps[random.weightedIndex(u8, &time_step_weights)]);
     world.now = if (random.uintLessThan(u8, time_back) == 0) world.now - by else world.now + by;
+    try world.given_times.append(world.w(), world.now);
+}
+
+/// Is `now`, the model's time, one the core may hold in `session`: on one thread the last time
+/// the world gave, none before it gave one, and through a host also the time the model held when
+/// the check last saw it or any the world gave since (`world_file.Session`)? Then the model holds
+/// it, and the times given before it are let go of: they can't reach the core after it.
+pub fn holdTime(world: *World, session: world_file.Session, now: ?i64) bool {
+    const last: ?i64 = if (world.given_times.getLastOrNull()) |time| time else world.held_time;
+    if (session == .one_thread and now != last) return false;
+    if (now == world.held_time) return true;
+    const time = now orelse return false;
+    const at = std.mem.findScalar(i64, world.given_times.items, time) orelse return false;
+    world.held_time = time;
+    world.given_times.replaceRangeAssumeCapacity(0, at + 1, &.{});
+    return true;
 }

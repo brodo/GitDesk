@@ -42,6 +42,7 @@ const world_file = @import("fake_git/world.zig");
 const repo_file = @import("fake_git/repository.zig");
 pub const S = world_file.S;
 pub const World = world_file.World;
+pub const Session = world_file.Session;
 pub const Repo = repo_file.Repo;
 pub const Commit = repo_file.Commit;
 pub const Remote = repo_file.Remote;
@@ -122,7 +123,16 @@ pub const Core = struct {
 
     pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
         const state = core.runtime.state();
-        return core.git.check(sim.quiet(), sim.settled(), shown, state, core.runtime.calls(problems.arena), problems);
+        const session: world_file.Session = if (sim.hosted) .through_host else .one_thread;
+        return core.git.check(
+            session,
+            sim.quiet(),
+            sim.settled(),
+            shown,
+            state,
+            core.runtime.calls(problems.arena),
+            problems,
+        );
     }
 };
 

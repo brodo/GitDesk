@@ -811,6 +811,39 @@ fn conflictedFile(a: Allocator, st: t.Status) ![]const u8 {
     return a.print("{s} conflicted:{} resolved:{} {?t}", .{ change, st.conflicted("f.txt"), resolved, st.operation });
 }
 
+test "through a host the model's time is the one it held or one the world gave since, on one thread the last" {
+    // Of the fake alone: the time a run of `Clock.Minute` posts is the world's.
+    const f = try Fake.create();
+    defer f.destroy();
+    var prng: std.Random.DefaultPrng = .init(1);
+    try expect(f.world.holdTime(.one_thread, null));
+    try expect(f.world.holdTime(.through_host, null));
+    try f.world.tick(prng.random());
+    const first = f.world.now;
+    // Given and not delivered, and none after it: through a host the model holds no time still;
+    // on one thread every time given is delivered.
+    try expect(!f.world.holdTime(.one_thread, null));
+    try expect(f.world.holdTime(.through_host, null));
+    try f.world.tick(prng.random());
+    const second = f.world.now;
+    try expect(first != second);
+    // The second reaches the core, and the first can't any more.
+    try expect(f.world.holdTime(.through_host, second));
+    try expect(!f.world.holdTime(.through_host, first));
+    try expect(!f.world.holdTime(.through_host, null));
+    // A time the world never gave is not the model's.
+    try expect(!f.world.holdTime(.through_host, second + 1));
+    try expect(!f.world.holdTime(.one_thread, second + 1));
+    try expect(f.world.holdTime(.one_thread, second));
+    // Once the world gave a later time, the one held is refused on one thread, and accepted
+    // through a host.
+    try f.world.tick(prng.random());
+    try expect(f.world.now != second);
+    try expect(!f.world.holdTime(.one_thread, second));
+    try expect(f.world.holdTime(.through_host, second));
+    try expect(f.world.holdTime(.one_thread, f.world.now));
+}
+
 /// What a series of patches does after its first, which conflicted, was resolved to its side and
 /// continued: the next patch doesn't apply, conflicts, or applies and ends the series.
 const NextPatch = enum { not_applied, conflicts, applies };

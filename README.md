@@ -135,6 +135,8 @@ core, a library with a C ABI that a shell links, is further along than the shell
   on the host's threads, and check the same invariants in the orders the threads take; a
   violation prints the session's history, which replays to it
   ([ADR 0201](docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)).
+  A session of a few hundred messages quits now and then, with calls in flight or none
+  ([ADR 0202](docs/adr/0202-a-session-through-the-host-quits-now-and-then.md)).
   Random sequences of effects hold the fake against real git, and fail on a difference the test
   doesn't name
   ([ADR 0159](docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).

@@ -755,9 +755,11 @@ messages.
 Beside it, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
 fake git as the executor of every effect on the host's threads
 ([ADR 0201](adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)):
-the seeds 1 to 512, each with a budget of 300 messages, on the same allocator. A session chooses
-on the core thread as the exploration does, `app.quit` among the actions of its view, and ends at
-the quit, most within a few dozen messages; it checks the simulator's invariants and GitDesk's
+the seeds 1 to 128, each with a budget of 400 messages, on the same allocator. A session chooses
+on the core thread as the exploration does, and `app.quit` once in `quit_weight` sends of an
+action ([ADR 0202](adr/0202-a-session-through-the-host-quits-now-and-then.md)): it runs a few
+hundred messages, and ends at a quit of its choosing, with calls in flight or none, or at its own
+once its budget is sent; it checks the simulator's invariants and GitDesk's
 after every event, in the order the threads hand in the executors' outcomes. A violation prints
 the session's history, which replays to it on one thread. The fake reads neither the runtime nor
 the app core as it executes: what a switch opens, which a change from outside spares, it reads
@@ -966,9 +968,13 @@ from the calls the simulator hands it. GitDesk's part of it:
   the saved state names the current repository and the worktree open in it,
   or, while the core shows none, none, one that is gone, or one whose last status read failed,
   which the core can't tell from one that is gone (ADR 0138). No notice and no error view reports `Internal` or a result that was
-  refused. The model's time is the one the world gave last, and none before it gave one, once
-  the core got every message the simulator sent (`settled`): through a host, the time a run of
-  `Clock.Minute` posts reaches the core after the world gave it. A row
+  refused. Once the core got every message the simulator sent (`settled`), the model's time is
+  the one the world gave last, and none before it gave one. Through a host it may also be the one
+  the check last saw or any the world gave since, and those given before it are let go of: there
+  the time a run of `Clock.Minute` posts reaches the core after the world gave it, or never, where
+  a message queued before the post turned the run off and the runtime refuses the post. So in a
+  session through a host only, the check does not catch a core that ignores a minute it got.
+  A row
   of the history shown says how long before the model's time its commit was written, and the
   remote's button when the repository was last fetched, as its status says: "just now" under a
   minute and for a time after it, the whole minutes, hours or days below seven days, a date from

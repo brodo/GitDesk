@@ -51,6 +51,12 @@ const GitTrouble = causes_file.GitTrouble;
 const causes = causes_file.causes;
 const outside_file = @import("outside.zig");
 
+/// How the session the world is checked in drives the core. On one thread the simulator hands
+/// each time the world gives to the core as it gives it, so the model's time is the last one
+/// given. Through a host the post waits in the host's mailbox, and a message queued before it
+/// may turn the run off, so a time given may never reach the core (`holdTime`).
+pub const Session = enum { one_thread, through_host };
+
 /// The fake git, with the app core it is checked against.
 pub const World = struct {
     /// Holds the repositories; freed with the world.
@@ -109,8 +115,14 @@ pub const World = struct {
     /// does each time a run of `Clock.Minute` asks for it, which posts it (`post`)
     /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
     now: i64,
-    /// Whether a run of `Clock.Minute` was given the time yet.
-    told: bool = false,
+    /// The model's time as the check last saw it, and the times the world gave a run of
+    /// `Clock.Minute` since, oldest first, in `arena`. Once the core got every message, the
+    /// model's time is the last one given on one thread, and through a host the one it held or
+    /// one of those given (`holdTime`): there a time given may never reach the core, as where a
+    /// message queued before the post turned the run off, and the runtime refuses a post for a
+    /// run that is off.
+    held_time: ?i64 = null,
+    given_times: std.ArrayList(i64) = .empty,
     /// An effect the simulator asked for runs: something outside may change between its stages
     /// (`midway`).
     in_flight: bool = false,
@@ -233,6 +245,7 @@ pub const World = struct {
     pub const changeOutside = outside_file.changeOutside;
     pub const post = outside_file.post;
     pub const tick = outside_file.tick;
+    pub const holdTime = outside_file.holdTime;
 
     /// The ordinary state: two repositories, both known, the first with a
     /// history long enough to page. `begin` replaces it with the state of a seed.
@@ -795,12 +808,13 @@ pub const World = struct {
         };
     }
 
-    /// `quiet` says that nothing is in flight, `settled` that the core got every message the
-    /// simulator sent, the time a run posted among them, `state` is the live state as the runtime
-    /// publishes it, and `calls` are the calls the runtime holds, with the requests they were made
-    /// with.
+    /// `session` says how the core is driven, `quiet` that nothing is in flight, `settled` that
+    /// the core got every message the simulator sent, the time a run posted among them, `state`
+    /// is the live state as the runtime publishes it, and `calls` are the calls the runtime holds,
+    /// with the requests they were made with.
     pub fn check(
         world: *World,
+        session: Session,
         quiet: bool,
         settled: bool,
         shown: *const Rt.Shown,
@@ -854,11 +868,12 @@ pub const World = struct {
         // A shell's busy overlay says what the event says a call is doing.
         for (shown.running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
-        // The model's time is the one the world gave last, set by `minute` and by nothing else, once
-        // the core got it.
-        const given: ?i64 = if (world.told) world.now else null;
-        if (settled and !uim.typed.eql(app.now, given))
-            try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, given });
+        // The model's time is set by `minute` and by nothing else: once the core got every message,
+        // it is the last one the world gave, or through a host the one it held or one given since.
+        if (settled and !world.holdTime(session, app.now)) {
+            const last: ?i64 = if (world.given_times.getLastOrNull()) |time| time else world.held_time;
+            try problems.add("the model's time is {?d} ms, and the world gave {?d} ms last", .{ app.now, last });
+        }
         // Each open view is held to the world, a main view under a dialog, a popover or a menu as
         // the top one: it is on screen, and its entry is what a shell draws it from.
         for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.now, problems);
