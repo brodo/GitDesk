@@ -285,8 +285,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   whose text stays. No tooltip was seen on hover: the smoke test reads a control's help as text.
 - [ ] **Activity.** A clone cancelled from the overlay goes back to its dialog, which shows a red
   box with no words: the event carries the error `Cancelled` with an empty cause, and the dialog
-  draws any error its event carries. Whether a cancel is an error that a dialog shows, and in
-  which words, is not decided.
+  draws any error its event carries. Proposed, waiting for the user:
+  [a cancel shows none](docs/adr/proposed/an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md).
 - [ ] **The look on screen is not checked.** The PNGs of the smoke test come from
   `cacheDisplay`, which draws no glass
   ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
