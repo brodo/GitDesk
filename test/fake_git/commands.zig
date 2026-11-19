@@ -728,9 +728,16 @@ pub fn run(
 
         // ---- reads ----
         .@"Git.Status" => {
+            // A folder the world has no repository at is gone: git can't be started in it, which the
+            // executor finds as `Repository.Missing` (test/exec_test.zig, "a repository whose folder
+            // is gone, or holds no repository, is Repository.Missing").
             const repo = world.find(request.repository) orelse {
                 try world.unread(request.repository);
-                return world.fail("{s} is not a repository", .{request.repository});
+                return world.failAs(
+                    .@"Repository.Missing",
+                    "git could not be started in {s}: it doesn't exist",
+                    .{request.repository},
+                );
             };
             remove(&world.unreadable, request.repository);
             return world.status(a, repo);

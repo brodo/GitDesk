@@ -557,15 +557,15 @@ const of_the_repository_open = [_]journey.M.Action{
     .@"conflicts.view",            .@"repository.openInEditor",  .@"repository.showInFinder",
     .@"repository.openInTerminal", .@"repository.openWith",      .@"repository.copyName",
     .@"repository.copyPath",       .@"branch.copyName",          .@"diff.copy",
+    .@"repository.remove.open",
 };
 
-/// The global actions offered whether a repository is open or not: the app's own, the list, the
-/// help and the removal of a repository.
+/// The global actions offered whether a repository is open or not: the app's own, the list and the
+/// help.
 const of_the_app = [_]journey.M.Action{
     .@"app.settings.open",      .@"app.about.open",        .@"app.quit",
     .@"repository.create.open", .@"repository.clone.open", .@"repository.addLocal.open",
     .@"repositoryList.toggle",  .@"repositoryList.open",   .@"help.open",
-    .@"repository.remove.open",
 };
 
 test "a start where none of the saved repositories opens shows the blank slate" {
@@ -589,10 +589,31 @@ test "a start where none of the saved repositories opens shows the blank slate" 
     try expect(try j.can(.@"repositoryList.open"));
 }
 
-test "the blank slate opens the list, which removes a repository whose folder is gone" {
+/// The repository at `path` is picked from the list open, and its status fails as one whose folder
+/// is gone: the dialog that asks whether to remove it is on top
+/// (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+fn pickGone(j: *Journey, path: []const u8) !void {
+    j.send(.@"repository.select", .{ .repository = path });
+    try expectEqualStrings(path, (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
+    try j.fail(.@"Op.SwitchRepository", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    try j.expectView(.RemoveMissingRepositoryDialog);
+    // The route is quiet: the dialog says what failed, and the event carries no error (ADR 0208).
+    try expectEqual(null, (try j.shown()).@"error");
+    const asked = (try j.modelOf(.RemoveMissingRepositoryDialog)).confirmation;
+    try expectEqualStrings("Repository Not Found", asked.title);
+    const message = try std.fmt.allocPrint(j.arena.allocator(), "{s} can't be opened: its folder {s} is not " ++
+        "there any more, or holds no repository. Do you want to remove it from GitDesk?", .{
+        std.fs.path.basename(path), path,
+    });
+    try expectEqualStrings(message, asked.message);
+    try expectEqualStrings("Remove", asked.primary);
+    try expect(try j.can(.@"dialog.submit") and try j.can(.@"dialog.cancel"));
+}
+
+test "the blank slate opens the list, where a repository whose folder is gone asks to be removed" {
     const j = try Journey.begin();
     defer j.destroy();
-    var saved = j.saved(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+    var saved = j.saved(.{});
     saved.repositories = &.{"/r/gone"};
     saved.current = "/r/gone";
     try j.gitFound(journey.new_git);
@@ -617,11 +638,12 @@ test "the blank slate opens the list, which removes a repository whose folder is
         return error.TestUnexpectedResult;
     };
 
-    // The row's menu is global too, and removes its repository.
-    j.send(.@"repository.contextMenu", .{ .repository = "/r/gone" });
-    try j.expectStack(&.{ .NoRepositoriesView, .RepositoryListFoldout, .RepositoryContextMenu });
+    // Picked, it fails to open, and asks; Remove forgets it, with nothing to move to the trash.
+    try pickGone(j, "/r/gone");
     try expect(!try j.can(.@"repository.copyPath") and !try j.can(.@"area.select"));
-    j.send(.@"repository.remove.open", {});
+    j.send(.@"dialog.submit", {});
+    const removing = (try j.request(.@"Op.RemoveRepository")).request.@"Op.RemoveRepository";
+    try expect(!removing.moveToTrash);
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);
     try expectEqual(null, forget.current);
@@ -630,6 +652,27 @@ test "the blank slate opens the list, which removes a repository whose folder is
     try j.expectStack(&.{.NoRepositoriesView});
     try expectEqual(0, j.app.repositoryList().len);
     try expect(!try j.can(.@"repositoryList.open"));
+}
+
+test "a repository whose folder is gone is kept by Cancel, and the one open stays" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ demo, "/r/gone" };
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });
+    try j.expectStack(&.{.ChangesView});
+    j.send(.@"repositoryList.toggle", {});
+    try pickGone(j, "/r/gone");
+    j.send(.@"dialog.cancel", {});
+    try expectEqual(0, j.unresolved());
+    try j.expectStack(&.{.ChangesView});
+    try expectEqualStrings(demo, j.app.current.get().?);
+    try expectEqual(.ahead, j.state().repo.remoteStatus);
+    try expectEqual(2, j.app.repositoryList().len);
+    try expect(listed(j.app.repositoryList(), "/r/gone"));
 }
 
 test "with a repository open, the global actions that act on it are offered" {
@@ -647,12 +690,12 @@ test "with a repository open, the global actions that act on it are offered" {
     };
 }
 
-test "removing a repository that is not the current one leaves the current one" {
-    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+test "removing a repository whose folder is gone leaves the current one" {
+    const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.contextMenu", .{ .repository = "/r/gone" });
-    j.send(.@"repository.remove.open", {});
+    try pickGone(j, "/r/gone");
+    j.send(.@"dialog.submit", {});
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/gone", forget.repository);
     try expectEqualStrings(demo, forget.current.?);
@@ -662,11 +705,11 @@ test "removing a repository that is not the current one leaves the current one" 
 }
 
 test "a report of the forgetting of a repository that comes once the removal went on is refused as stale" {
-    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+    const j = try Journey.start(.{});
     defer j.destroy();
     j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.contextMenu", .{ .repository = "/r/gone" });
-    j.send(.@"repository.remove.open", {});
+    try pickGone(j, "/r/gone");
+    j.send(.@"dialog.submit", {});
     const id = try j.idOf(.@"Op.RemoveRepository");
     _ = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     const forgetting = j.stepOf(id);

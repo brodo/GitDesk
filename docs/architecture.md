@@ -103,14 +103,21 @@ The cycle is the library's. What GitDesk adds:
   while `app.repositoryOpen` doesn't hold: at a start where none of the repositories kept opens,
   and after a removal after which none does. The repositories kept stay in the saved state, and
   the blank slate offers their list, `RepositoryListFoldout`, while there is one
-  (`app.hasRepositories`), where one whose folder is gone is removed through its row's menu or
-  opens once its folder is back. The list and its row's menu are global views: over the blank
-  slate they offer the menu bar's actions but those that act on the repository open, whose
-  conditions read `app.repositoryOpen`. The app's own (the settings, About, Quit, installing the
-  command line tool, creating, cloning and adding a repository, the list, the help) and
-  `repository.remove.open`, which in the row's menu removes the row's repository, are offered
-  whether one is open or not
+  (`app.hasRepositories`), where one whose folder is gone asks to be removed or opens once its
+  folder is back. The list is a global view: over the blank slate it offers the menu bar's
+  actions but those that act on the repository open, whose conditions read
+  `app.repositoryOpen`, `repository.remove.open` among them. The app's own (the settings, About,
+  Quit, installing the command line tool, creating, cloning and adding a repository, the list,
+  the help) are offered whether one is open or not
   ([ADR 0191](adr/0191-with-no-repository-open-the-blank-slate-shows.md)).
+- **A row of the list of repositories has no menu.** The list switches to a repository and adds
+  one; what is done to a repository is done to the one open, from the Repository menu. A
+  repository picked whose folder is gone, or holds no repository, fails `Op.SwitchRepository`
+  with `Repository.Missing`, whose quiet error route goes to `RemoveMissingRepositoryDialog`, so
+  the event carries no error beside it: a `ConfirmModel` that names the folder, whose Remove
+  runs `Op.RemoveRepository` for it, with no folder to move to the trash, and whose Cancel keeps
+  it
+  ([ADR 0223](adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
 - **Changes from outside**, such as a terminal `git` command. The source `Folder.Watch` is on
   for the working tree open, and the executors watch it and its git folders
   ([ADR 0136](adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):
@@ -1330,8 +1337,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   with the alias the repository has, its `FormDialogModel` titled "Edit Alias" with the button
   "Save" for a repository that has one and "Create Alias" for one without, and Repository ›
   Remove Alias, offered while it has one,
-  names it by the last part of its path again; the menu of a row of the list has both for the
-  row's repository
+  names it by the last part of its path again
   ([ADR 0172](adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md)),
   the help of the remote's button
   ([ADR 0104](adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)) and when the

@@ -30,7 +30,7 @@ test "a repository is shown under its alias" {
     try expectEqualStrings("demo", list.repositories.?[0].name); // the last part of its path
     try expectEqualStrings(journey.demo, list.current.?);
 
-    j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
+    j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.alias.edit", {});
     try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
     try expect(!try j.can(.@"dialog.submit"));
@@ -55,8 +55,6 @@ test "a repository is shown under its alias" {
     try expectEqualStrings("Demo app", try copied(j));
 
     // Renamed, the repository has the new name in the toolbar too.
-    j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
     j.send(.@"repository.alias.edit", {});
     // The field starts with the alias the repository has (ADR 0172).
     try expectEqualStrings("Demo app", (try j.form(.CreateAliasDialog)).fields.alias.?);
@@ -137,52 +135,24 @@ test "the Repository menu gives the repository open an alias, and removes it" {
     try expectAliasWords(j, "Create Alias", "Create Alias");
 }
 
-test "the menu of a row gives its own repository an alias, and removes it" {
-    // docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md
+test "a row of the list of repositories has no menu, and what acts on a repository acts on the one open" {
+    // docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/other", .alias = "Other app" }} });
     defer j.destroy();
-    try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
-    try j.switchTo(journey.demo, j.status(.{}));
-    try expectEqualStrings("demo", try toolbarName(j));
-    // The repository open has none: the menu bar offers no removal, the menu of the other's row does.
-    try expect(!try j.can(.@"repository.alias.remove"));
     j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.contextMenu", .{ .repository = journey.demo });
-    try expect(!try j.can(.@"repository.alias.remove"));
-    // The row of the one without an alias creates one.
+    try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
+    // The list switches and adds; its rows open no menu.
+    try expect(try j.can(.@"repository.select") and try j.can(.@"addRepositoryMenu.open"));
+    // The menu bar's actions over it act on the repository open, which has no alias, whatever
+    // alias another repository of the list has.
+    try expect(try j.can(.@"repository.alias.edit") and !try j.can(.@"repository.alias.remove"));
     j.send(.@"repository.alias.edit", {});
     try expectAliasWords(j, "Create Alias", "Create Alias");
+    try expectEqualStrings("", (try j.form(.CreateAliasDialog)).fields.alias.?);
     j.send(.@"dialog.cancel", {});
-    j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
-    try expect(try j.can(.@"repository.alias.remove"));
-
-    // Its dialog starts with the other's alias and edits it, though the one open has none, and
-    // renames the other.
-    j.send(.@"repository.alias.edit", {});
-    try j.expectStack(&.{ .ChangesView, .CreateAliasDialog });
-    try expectEqualStrings("Other app", (try j.form(.CreateAliasDialog)).fields.alias.?);
-    try expectAliasWords(j, "Edit Alias", "Save");
-    j.edit(.{ .CreateAliasDialog = .{ .alias = "Second" } });
-    j.send(.@"dialog.submit", {});
-    try expectEqualStrings("/r/other", (try j.step(.@"Op.SetRepositoryAlias", .@"State.Rename")).repository);
-    try j.finishWith(.@"Op.SetRepositoryAlias", j.status(.{}));
-    try expectEqualStrings("demo", try toolbarName(j));
-    try expectEqualStrings("Second", j.app.repositoryName("/r/other"));
-
-    // Removed from its row's menu, the other is named by its folder; the one open is untouched.
-    j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
-    j.send(.@"repository.alias.remove", {});
-    const removed = try j.step(.@"Op.RemoveAlias", .@"State.Rename");
-    try expectEqualStrings("/r/other", removed.repository);
-    try expectEqual(null, removed.alias);
-    try j.finishWith(.@"Op.RemoveAlias", j.status(.{}));
-    try j.expectStack(&.{ .ChangesView, .RepositoryListFoldout });
-    for ((try j.modelOf(.RepositoryListFoldout)).repositories.?) |item| if (std.mem.eql(u8, item.path, "/r/other"))
-        try expectEqualStrings("other", item.name);
-    try expectEqualStrings("demo", try toolbarName(j));
-    try expectEqual(0, j.app.aliases.get().?.len);
+    j.send(.@"repository.copyPath", {});
+    try expectEqualStrings(journey.demo, try copied(j));
+    try expectEqualStrings("Other app", j.app.repositoryName("/r/other"));
 }
 
 test "the toolbar names the repository open, after a switch by its alias" {
@@ -528,9 +498,15 @@ test "every confirmation says what it asks, names what it acts on and whether it
             "The remote has commits that main doesn't have. Fetch them, then push again.",
             "Fetch",
         }, false) },
-        .{ .RemoveRepositoryDialog, asks(.RemoveRepositoryDialog, .{}, .{
+        .{ .RemoveRepositoryDialog, asks(.RemoveRepositoryDialog, {}, .{
             "Remove Repository", "Are you sure you want to remove demo (/r/demo) from GitDesk?", "Remove",
         }, true) },
+        .{ .RemoveMissingRepositoryDialog, asks(.RemoveMissingRepositoryDialog, .{ .repository = "/r/gone" }, .{
+            "Repository Not Found",
+            "gone can't be opened: its folder /r/gone is not there any more, or holds no repository. Do you want " ++
+                "to remove it from GitDesk?",
+            "Remove",
+        }, false) },
         .{ .ConfirmAbortOperationDialog, asks(.ConfirmAbortOperationDialog, {}, .{
             "Abort merge",
             "Aborting the merge puts the branch and its files back as they were before it. What you resolved is lost.",
@@ -728,10 +704,6 @@ test "a folder is opened with a program the user chooses while the shell has a c
         defer j.destroy();
         try expectEqual(can, try j.can(.@"repository.openWith"));
         try expectEqual(null, try j.withheld(.@"repository.openWith"));
-        // The menu of a repository offers it as the main view does.
-        j.send(.@"repositoryList.toggle", {});
-        j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
-        try expectEqual(can, try j.can(.@"repository.openWith"));
     }
 }
 
@@ -779,13 +751,6 @@ test "what is opened outside is named, with the path it is at" {
     j.send(.@"changes.file.contextMenu", .{ .path = "notes.txt" });
     j.send(.@"repository.showInFinder", {});
     try expectOpens(.fileManager, journey.demo, try opened(j));
-
-    // The repository of a menu, not the current one.
-    j.send(.@"repositoryList.toggle", {});
-    j.send(.@"repository.contextMenu", .{ .repository = "/r/other" });
-    j.send(.@"repository.openInEditor", {});
-    try expectOpens(.editor, "/r/other", try opened(j));
-    j.send(.dismiss, {});
 
     try j.openSettings(.{});
     j.send(.@"git.config.edit", {});

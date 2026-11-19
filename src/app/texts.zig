@@ -160,6 +160,9 @@ pub const Asked = union(enum) {
     abort: ?t.Operation,
     /// The repository GitDesk forgets, by its name and its path.
     removeRepository: struct { name: []const u8, path: []const u8 },
+    /// The repository that couldn't be opened, as its folder is gone or holds no repository, by its
+    /// name and its path (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+    removeMissingRepository: struct { name: []const u8, path: []const u8 },
     /// The branch that is deleted.
     deleteBranch: []const u8,
     /// The branch with changes that is switched from.
@@ -340,6 +343,17 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             })),
             .primary = "Remove",
             .destructive = true,
+        },
+        // Nothing on the disk goes: the folder is not there, or holds no repository.
+        .removeMissingRepository => |repository| .{
+            .title = "Repository Not Found",
+            .message = must(a.print(
+                "{s} can't be opened: its folder {s} is not there any more, or holds no repository. " ++
+                    "Do you want to remove it from GitDesk?",
+                .{ repository.name, repository.path },
+            )),
+            .primary = "Remove",
+            .destructive = false,
         },
         .deleteBranch => |branch| .{
             .title = "Delete Branch",

@@ -132,6 +132,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md));
   History and Compare to Branch go back to the history of the branch checked out
   ([ADR 0222](docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md)).
+  A row of the list of repositories has no menu, and a repository picked from it whose folder is
+  gone asks whether to remove it from the list
+  ([ADR 0223](docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
   The commit or the worktree a menu was opened on is in the params of the menu and of what it opens, which
   act on it whatever opened since
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)),

@@ -26,6 +26,9 @@ folder is gone can be picked from the list, fails to open, and can't be removed 
 - **A repository that can't be opened because its folder is gone asks whether to remove it from
   the list.** Where `Op.SwitchRepository` fails so, the machine goes to a dialog that names the
   folder and offers Remove and Cancel; Remove runs `Op.RemoveRepository` for it.
+- **The dialog shows no error.** The error route from `Repository.Missing` to it is quiet
+  ([ADR 0208](0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md)):
+  the dialog says what failed, and the event carries no error the shell would draw beside it.
 
 ## Considered options
 

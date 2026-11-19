@@ -7,18 +7,18 @@ the dialog. The dialog's field starts empty also where the repository has an ali
 alias, once given, can be changed and not removed.
 
 - **A global action opens the dialog for the open repository:** `repository.alias.edit`,
-  offered while a repository is open, with the open repository as the dialog's params. The
+  offered while a repository is open, for the open repository. The
   menu bar's Repository menu has it, worded by a text of the core, "Edit Alias…".
 - **The dialog starts with the alias the repository has,** and with an empty field where it
   has none.
 - **The dialog is worded by whether the repository has an alias:** for one that has, its title
   is "Edit Alias" and its submit button "Save"; for one without, both are "Create Alias". The
-  model of the dialog words it, for the row's repository or the open one.
+  model of the dialog words it, for the open one.
 - **An alias is removed by its own action:** `repository.alias.remove`, global, offered while
   the open repository has an alias, a condition of the machine. The Repository menu has it,
   "Remove Alias". The repository is named by the last part of its path again.
-- **The menu of a row keeps its item,** for a shell that draws the list with rows: it opens
-  the same dialog for the row's repository, and offers the removal for one that has an alias.
+- **The Repository menu alone gives a repository its alias,** the one open: a row of the list
+  has no menu ([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
 
 ## Considered options
 
@@ -28,8 +28,6 @@ alias, once given, can be changed and not removed.
   another menu, to reach one dialog.
 - **The alias in the repository settings dialog.** Those are git's settings of the repository;
   the alias is GitDesk's and is saved with the app's state.
-- **Only the open repository can be given one,** and the menu of a row loses its item. A shell
-  with rows has the place for it.
 
 ## Consequences
 

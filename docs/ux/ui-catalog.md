@@ -222,7 +222,7 @@ title and a description. An item is there while the event offers its action.
   - Kind: list row
   - Notes: `RepositoryKindIcon`, name, `RepositoryStatusIndicator` (blue dot = uncommitted changes,
     `↓`/`↑` pill = behind/ahead), checked/selected = current
-  - Actions: `repository.select`, `repository.contextMenu`
+  - Actions: `repository.select`
 
 `AddRepositoryMenu`: *Clone Repository…* (`repository.clone.open`), *Create New Repository…*
 (`repository.create.open`), *Add Existing Repository…* (`repository.addLocal.open`).
@@ -236,13 +236,10 @@ indicators; adding a repository is the File menu's, and what is done to the open
 Repository menu's. *Show Repository List* of the View menu opens it too
 ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
 
-`RepositoryContextMenu`: *Edit Alias…* (`repository.alias.edit`), *Remove Alias*
-(`repository.alias.remove`, offered for a repository that has an alias), both for the row's
-repository, *Show Worktrees*
-(`worktreeList.open`), *New Worktree…* (`worktree.new.open`), *Copy Repo Name*
-(`repository.copyName`), *Copy Repo Path* (`repository.copyPath`), *Open in Terminal* (`repository.openInTerminal`), *Reveal in Finder*
-(`repository.showInFinder`), *Open in {Editor}* (`repository.openInEditor`), *Remove…*
-(`repository.remove.open`).
+A row has no menu
+([ADR 0223](../adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)): what is done to a
+repository is done to the one open, from the Repository menu. A row whose folder is gone, or holds
+no repository, picked, opens `RemoveMissingRepositoryDialog` (section 7.1).
 
 ### 4.2 `BranchListFoldout`
 
@@ -724,7 +721,19 @@ the model section 7.4 names.
   - Model: `ConfirmModel`, whose message names the repository and its path. The box that moves
     the folder names the trash of the platform, so the shell words it; the shell moves the
     folder (`Folder.Trash`), and a folder it can't move keeps the repository
-    ([ADR 0122](../adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md))
+    ([ADR 0122](../adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)).
+    It removes the repository open (`repository.remove.open`)
+- `RemoveMissingRepositoryDialog`
+  - Title: Repository Not Found
+  - Fields / widgets: a message that names the repository and its folder: "other can't be
+    opened: its folder /r/other is not there any more, or holds no repository. Do you want to
+    remove it from GitDesk?"
+  - Primary: Remove (the default; nothing on the disk goes), `dialog.submit`, which runs
+    `Op.RemoveRepository` for the repository of its param; Cancel keeps it
+  - Opened where `Op.SwitchRepository`, a row of the list picked, fails with
+    `Repository.Missing`, by a quiet error route: it shows no error box. Model: `ConfirmModel`,
+    with no setting
+    ([ADR 0223](../adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md))
 - `AddWorktreeDialog`
   - Title: Add Worktree
   - Fields / widgets: Worktree Name, Local Path + *Choose…*, Branch Name (combo of the branches no
@@ -882,7 +891,8 @@ safe button (Cancel) is the default; the destructive button has the secondary st
 
 Every dialog that asks before it acts and whose submit carries no choice the core words, these and
 `ConfirmRebaseForcePushDialog`, `StashBeforeRebaseDialog`, `AmendRequiresForcePushDialog`,
-`ConfirmAbortOperationDialog` and `PushRejectedDialog`, has the view model `ConfirmModel`. Its `confirmation` holds the
+`ConfirmAbortOperationDialog`, `PushRejectedDialog` and `RemoveMissingRepositoryDialog`, has the
+view model `ConfirmModel`. Its `confirmation` holds the
 title, the message, the text of the primary button and `destructive`: whether the primary
 button has the secondary style and Cancel is the default. The message names what the dialog
 acts on: "Are you sure you want to discard the changes to lines 3–5 of app.js?", "Reset main to

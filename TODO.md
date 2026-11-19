@@ -240,13 +240,10 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   ([ADR 0164](docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
   Its two lines make it taller than its bezel, 31 points where the other buttons have 24. The
   list drawn as a menu has no item that adds a repository, which is the File menu's.
-- [ ] **The menu of a repository's row.** The list of repositories, drawn as a menu, asks for no
-  `RepositoryContextMenu`, which the shell doesn't draw: from the blank slate, a repository whose
-  folder is gone can be picked, and fails, but not removed
-  ([ADR 0191](docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md)). Over the blank
-  slate the menu offers none of the five global actions that act on its row. Decided, not built:
-  [ADR 0223](docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md), the row's menu
-  gone from the machine and a repository whose folder is gone asking to be removed.
+- [ ] **A repository whose folder is gone** asks to be removed in `RemoveMissingRepositoryDialog`,
+  which the shell draws as any `ConfirmModel`
+  ([ADR 0223](docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)): no session of
+  `shells/macos/smoke.sh` opens it, and it was not looked at on screen.
 - [ ] **The main view under a view over it.** It is drawn from its entry of every event
   ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), and its
   controls stay enabled as the last event that had it on top said: the event's `actions` are the
@@ -416,8 +413,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The shell's layer is not checked.** `test/layers_test.zig` checks the Zig files; nothing
   checks that the Swift shell only draws views and reports what the user does.
 
-- [ ] **What a person can't reach in the shell.** Of the machine's 56 views it draws 53, and
-  of its 149 actions a control or a key sends 136, `about.checkForUpdates` among them, whose button shows
+- [ ] **What a person can't reach in the shell.** Of the machine's 56 views it draws 54, and
+  of its 148 actions a control or a key sends 136, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
   - `branchList.open`: the View menu has items for the lists of repositories and of worktrees,

@@ -1027,9 +1027,9 @@ pub const App = struct {
                     .email = if (local) |who| who.email else if (app.identity.get()) |who| who.email else "",
                 });
             },
-            // The alias the repository has, of a row's menu or the one open; else the field stays
-            // empty (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
-            .CreateAliasDialog => if (params.repository orelse app.current.get()) |repository| {
+            // The alias the repository open has; else the field stays empty
+            // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+            .CreateAliasDialog => if (app.current.get()) |repository| {
                 app.forms.edit(.CreateAliasDialog, .{ .alias = app.aliasOf(repository) });
             },
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),

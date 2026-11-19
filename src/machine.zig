@@ -64,7 +64,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
     },
     // The conditions of the global actions that act on the repository open read whether one is
-    // open: over the blank slate, the list of repositories and its row's menu offer none of them
+    // open: over the blank slate, the list of repositories offers none of them
     // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
     .conditions = &.{
         .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
@@ -195,9 +195,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .promptsRemovingRepositories, .reads = &.{.state(.@"settings.prompts.removingRepositories")} },
         .{ .name = .hasRemoteAndRemoteIdle, .reads = &.{ .state(.@"repo.hasRemote"), .state(.@"repo.remoteStatus") } },
         .{ .name = .repositoryOpen, .reads = &.{.state(.@"app.repositoryOpen")} },
-        // The open repository, or the one its view names, has an alias (ADR 0172).
+        // The open repository has an alias (ADR 0172).
         .{ .name = .openRepositoryHasAlias, .reads = &.{ .state(.@"app.aliases"), .state(.@"app.repositoryOpen") } },
-        .{ .name = .repositoryHasAlias, .reads = &.{ .param(.repository), .state(.@"app.aliases") } },
         .{ .name = .statusUnread, .reads = &.{.state(.@"repo.statusUnread")} },
         // What the shell can do, as the settings it created the core with say
         // (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
@@ -243,9 +242,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .CherryPickDialog, .type = t.CherryPickFields },
         .{ .name = .CommitMessageForm, .type = t.CommitMessageFields },
     },
-    // The app's own, the list of repositories, the help and the removal of a repository are offered
-    // whether a repository is open or not; those that act on the repository open, only while one is
-    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
+    // The app's own, the list of repositories and the help are offered whether a repository is open
+    // or not; those that act on the repository open, only while one is
+    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md). A row of the list has no
+    // menu: what is done to a repository is done to the one open
+    // (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
     .global = &.{
         .{ .name = .@"app.settings.open", .do = .to(.@"Op.ListPrograms") },
         .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
@@ -259,16 +260,14 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
         .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
         .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
-        // The repository open, or the one of the row whose menu is on top.
-        .{ .name = .@"repository.remove.open", .do = .to(.@"Prompt.RemoveRepository") },
+        .{ .name = .@"repository.remove.open", .do = .to(.@"Prompt.RemoveRepository"), .when = .repositoryOpen },
         // The settings start with what the repository has, which is read first (ADR 0121).
         .{
             .name = .@"repository.settings.open",
             .do = .to(.@"Op.LoadRepositorySettings"),
             .when = .repositoryOpen,
         },
-        // Repository › Edit Alias… and Remove Alias, for the repository open; the menu of a row has
-        // its own, for the row's
+        // Repository › Edit Alias… and Remove Alias, for the repository open
         // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
         .{ .name = .@"repository.alias.edit", .do = .to(.CreateAliasDialog), .when = .repositoryOpen },
         .{ .name = .@"repository.alias.remove", .do = .to(.@"Op.RemoveAlias"), .when = .openRepositoryHasAlias },
@@ -535,7 +534,8 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"stash.discard", .do = .to(.@"Prompt.DiscardStash") },
             },
         },
-        // Repository picker under RepositoryButton.
+        // Repository picker under RepositoryButton: a row switches to its repository, and has no menu
+        // (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
         .{
             .name = .RepositoryListFoldout,
             .kind = .foldout,
@@ -544,7 +544,6 @@ pub const machine: uim.Machine = .{
             .actions = &.{
                 .{ .name = .@"repository.select", .do = .to(.@"Op.SwitchRepository"), .payload = t.Repository },
                 .{ .name = .@"addRepositoryMenu.open", .do = .to(.AddRepositoryMenu) },
-                .{ .name = .@"repository.contextMenu", .do = .to(.RepositoryContextMenu), .payload = t.Repository },
                 .{ .name = .@"repositoryList.toggle", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
@@ -594,21 +593,6 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
                 .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
                 .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
-                .{ .name = .dismiss, .do = .back },
-            },
-        },
-        // Right-click on a RepositoryRow (params: repository). Its items of the alias act on the row's
-        // repository, in place of the global ones for the repository open (ADR 0172).
-        .{
-            .name = .RepositoryContextMenu,
-            .kind = .menu,
-            .global = true,
-            .params = t.Repository,
-            .view_model = t.ViewModel,
-            .actions = &.{
-                .{ .name = .@"repository.alias.edit", .do = .to(.CreateAliasDialog) },
-                .{ .name = .@"repository.alias.remove", .do = .to(.@"Op.RemoveAlias"), .when = .repositoryHasAlias },
-                .{ .name = .@"worktreeList.open", .do = .to(.WorktreeListFoldout) },
                 .{ .name = .dismiss, .do = .back },
             },
         },
@@ -842,11 +826,10 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Remove from GitDesk, optionally move the folder to Trash.
+        // Remove the repository open from GitDesk, optionally move the folder to Trash.
         .{
             .name = .RemoveRepositoryDialog,
             .kind = .dialog,
-            .params = t.MaybeRepository,
             .view_model = t.ConfirmModel,
             .actions = &.{
                 .{
@@ -858,13 +841,25 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // † Give a repository a display alias in the list: the one its params name, else the one
-        // open. The field starts with the alias it has (ADR 0172).
+        // A repository picked from the list that can't be opened, as its folder is gone or holds no
+        // repository, asks whether to remove it from GitDesk (params: repository). Remove forgets
+        // it, Cancel keeps it (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+        .{
+            .name = .RemoveMissingRepositoryDialog,
+            .kind = .dialog,
+            .params = t.Repository,
+            .view_model = t.ConfirmModel,
+            .actions = &.{
+                .{ .name = .@"dialog.submit", .do = .to(.@"Op.RemoveRepository") },
+                .{ .name = .@"dialog.cancel", .do = .back },
+            },
+        },
+        // † Give the repository open a display alias in the list. The field starts with the alias it
+        // has (ADR 0172).
         .{
             .name = .CreateAliasDialog,
             .kind = .dialog,
             .form = .CreateAliasDialog,
-            .params = t.MaybeRepository,
             .view_model = t.FormDialogModel,
             .actions = &.{
                 .{ .name = .@"dialog.submit", .do = .to(.@"Op.SetRepositoryAlias"), .valid_form = true },
@@ -1529,8 +1524,9 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // Forget the repository, and move its folder to the trash if the box says so: the shell's
-        // effect (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+        // Forget the repository the params name, else the one open, and move its folder to the trash
+        // if the box says so: the shell's effect
+        // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
         .{
             .name = .@"Op.RemoveRepository",
             .then = .to(.@"App.Route"),
@@ -1540,31 +1536,33 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .effects = &.{ .@"State.PromptOff", .@"Folder.Trash", .@"State.Forget", .@"Git.Status" },
         },
-        // Store a display alias.
+        // Store a display alias of the repository open.
         .{
             .name = .@"Op.SetRepositoryAlias",
             .effects = &.{ .@"State.Rename", .@"Git.Status" },
             .then = .back,
-            .params = t.MaybeRepository,
             .request = t.RepositoryAlias,
             .keeps = Kept,
             .subject = true,
         },
-        // Forget a display alias: the repository is named by the last part of its path (ADR 0172).
+        // Forget the display alias of the repository open: it is named by the last part of its path
+        // (ADR 0172).
         .{
             .name = .@"Op.RemoveAlias",
             .effects = &.{ .@"State.Rename", .@"Git.Status" },
             .then = .back,
-            .params = t.MaybeRepository,
             .request = t.Repository,
             .keeps = Kept,
             .subject = true,
         },
-        // Select another repository, with the worktree it had open.
+        // Select another repository, with the worktree it had open. One whose folder is gone, or
+        // holds no repository, asks whether to remove it; the error is not shown, as the dialog says
+        // it (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
         .{
             .name = .@"Op.SwitchRepository",
             .effects = &.{ .@"State.Open", .@"Git.Status" },
             .then = .to(.ChangesView),
+            .errors = &.{.{ .name = .@"Repository.Missing", .do = .to(.RemoveMissingRepositoryDialog), .quiet = true }},
             .params = t.Repository,
             .request = t.OpenRepository,
             .keeps = Kept,
@@ -2721,11 +2719,6 @@ pub const conditions = struct {
 
     pub fn openRepositoryHasAlias(aliases: t.KnownAliases, open: bool) bool {
         return open and aliases.openHasOne();
-    }
-
-    /// The repository the menu of a row names has an alias.
-    pub fn repositoryHasAlias(repository: []const u8, aliases: t.KnownAliases) bool {
-        return aliases.has(repository);
     }
 
     pub fn statusUnread(unread: bool) bool {

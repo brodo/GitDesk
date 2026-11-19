@@ -75,9 +75,13 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
         } },
         .ConfirmAbortOperationDialog => .{ .abort = s.operation },
         .RemoveRepositoryDialog => remove: {
-            const path = params.repository orelse app.current.get() orelse "";
+            const path = app.current.get() orelse "";
             break :remove .{ .removeRepository = .{ .name = app.repositoryName(path), .path = path } };
         },
+        .RemoveMissingRepositoryDialog => .{ .removeMissingRepository = .{
+            .name = app.repositoryName(params.repository),
+            .path = params.repository,
+        } },
         .DeleteBranchDialog => .{ .deleteBranch = params.branch orelse s.branch },
         .SwitchBranchDialog => .{ .switchBranch = s.branch },
         .StashBeforeRebaseDialog => .{ .stashBeforeRebase = .{ .branch = s.branch, .stashFor = params.stashFor } },
@@ -200,11 +204,11 @@ pub fn formDialog(
             };
             break :free .{ .title = title, .primary = primary, .branches = free.items };
         },
-        // The repository of a row's menu, or the one open, that has an alias edits it; one without
-        // creates it (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+        // The repository open that has an alias edits it; one without creates it
+        // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
         .CreateAliasDialog => worded: {
             const creates: t.FormDialogModel = .{ .title = title, .primary = primary };
-            const repository = params.repository orelse app.current.get() orelse break :worded creates;
+            const repository = app.current.get() orelse break :worded creates;
             if (app.aliasOf(repository) == null) break :worded creates;
             break :worded .{ .title = texts.edit_alias, .primary = texts.save_alias };
         },

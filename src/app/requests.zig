@@ -57,7 +57,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
         // The folder goes to the trash through the shell, before GitDesk forgets it
-        // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+        // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md). A repository
+        // that couldn't be opened is the one its dialog names, and its folder is not there to move
+        // (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
         .@"Op.RemoveRepository" => remove: {
             const repository = p.repository orelse app.current.get() orelse
                 return invalid(op, "no repository is open");
@@ -65,18 +67,18 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                 .repository = dupe(a, repository),
                 .moveToTrash = switch (call.action) {
                     .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
-                    .@"repository.remove.open" => false,
+                    .@"repository.remove.open", .@"dialog.submit" => false,
                 },
                 .current = if (currentWithout(app, repository)) |next| dupe(a, next) else null,
             };
         },
-        // The repository of a row's menu, else the one open (ADR 0172).
+        // The repository open (ADR 0172).
         .@"Op.SetRepositoryAlias" => .{
-            .repository = dupe(a, p.repository orelse app.current.get() orelse return invalid(op, no_repository)),
+            .repository = dupe(a, app.current.get() orelse return invalid(op, no_repository)),
             .alias = dupe(a, std.mem.trim(u8, formValues(.CreateAliasDialog, app).alias orelse "", " ")),
         },
         .@"Op.RemoveAlias" => .{
-            .repository = dupe(a, p.repository orelse app.current.get() orelse return invalid(op, no_repository)),
+            .repository = dupe(a, app.current.get() orelse return invalid(op, no_repository)),
         },
         // A repository opens with the worktree it had open
         // (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
@@ -417,8 +419,8 @@ fn external(
         // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
         .gitConfig => return .{ .request = .{ .gitConfig = .{ .program = programId(a, app, .editor) } } },
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
-            // The repository or the worktree the params name, else the working tree that is open.
-            const repository = p.repository orelse p.worktree orelse app.workTree() orelse
+            // The worktree the params name, else the working tree that is open.
+            const repository = p.worktree orelse app.workTree() orelse
                 return invalid(op, "no repository is open");
             const path = if (opened.file)
                 must(a.print("{s}/{s}", .{ repository, p.path orelse return invalid(op, "no file is named") }))
@@ -446,8 +448,8 @@ fn programId(a: Allocator, app: *const App, comptime kind: forms.ProgramKind) ?[
 fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipboard")) []const u8 {
     const p = call.params;
     // A repository is named as the list names it; its path and a file's are of the working tree open.
-    const repository = p.repository orelse app.current.get() orelse "";
-    const tree = p.repository orelse app.workTree() orelse "";
+    const repository = app.current.get() orelse "";
+    const tree = app.workTree() orelse "";
     return dupe(a, switch (call.action) {
         .@"repository.copyName" => app.repositoryName(repository),
         .@"repository.copyPath" => tree,

@@ -12,11 +12,9 @@ which no repository opens saves none as current").
 
 `NoRepositoriesView` is no global view: the menu bar's global actions are not offered on it. The
 list of repositories is `RepositoryListFoldout`, a foldout opened by the global actions
-`repositoryList.toggle` and `repositoryList.open`; it is global, and so is the menu of its row,
-`RepositoryContextMenu`, whose global `repository.remove.open` removes the row's repository.
-Five more global actions act on the row there, as their requests take the view's `repository`
-before the one open (`src/app/requests.zig`): `repository.copyName`, `repository.copyPath`,
-`repository.openInEditor`, `repository.showInFinder` and `repository.openInTerminal`.
+`repositoryList.toggle` and `repositoryList.open`; it is global. A row has no menu: what is done
+to a repository is done to the one open, from the Repository menu
+([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
 
 - **The blank slate shows while no repository is open,** as it does at a start with none:
   `App.Route`'s case is `noRepositoryOpen`, reading `app.repositoryOpen`, which the app core sets
@@ -25,15 +23,15 @@ before the one open (`src/app/requests.zig`): `repository.copyName`, `repository
   removed from it: `NoRepositoriesView` has the action `repositoryList.open`, to
   `RepositoryListFoldout`, `.when = .hasRepositories`, a condition reading `app.hasRepositories`.
   The blank slate stays a view that is not global; the foldout opens over it, as over any main
-  view. Its row's menu removes a repository through `Prompt.RemoveRepository`, whose operation
-  ends in `App.Route`: the blank slate again, or the changes of a repository that opens. A row
-  whose folder is back opens through `repository.select`.
+  view. A row whose folder is gone, picked, asks whether to remove it, and its Remove runs
+  `Op.RemoveRepository`, which ends in `App.Route`: the blank slate again, or the changes of a
+  repository that opens ([ADR 0223](0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
+  A row whose folder is back opens through `repository.select`.
 - **Over the blank slate, the global actions of the repository open are not offered.** The list
-  and its row's menu are global views, and offer the menu bar's actions while they are over the
-  blank slate: those that act on the repository open hold only while one is open, their
+  is a global view, and offers the menu bar's actions while it is over the blank slate: those
+  that act on the repository open, its removal among them, hold only while one is open, their
   conditions reading `app.repositoryOpen`. The app's own (the settings, About, Quit, creating,
-  cloning and adding a repository, the list itself, the help) and `repository.remove.open`, which
-  in the row's menu acts on the row, stay as they are.
+  cloning and adding a repository, the list itself, the help) stay as they are.
 - **It is the blank slate as it is otherwise,** `NoRepositoriesView` with its model `ViewModel`:
   creating, cloning and adding a repository, the settings, About and Quit.
 - **The repositories kept stay in the saved state,** as they do now: one whose folder is back

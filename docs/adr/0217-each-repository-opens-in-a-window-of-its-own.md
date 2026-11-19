@@ -330,7 +330,7 @@ for the app. It is built on
   field's editing ends, and ending that editing before it sends the close, and an About window;
   `Menus.swift`: File › New Window ⌘N and New Repository… ⌥⌘N. `UIScript.swift` gains a command
   that names the window the commands after it act in, by its title; `smoke.sh` opens a
-  repository in a new window from a row's menu, finds two windows in the Window menu, closes
+  repository in a new window by a ⌘-click on its row, finds two windows in the Window menu, closes
   one with ⌘W, closes the last and opens a window from the File menu, changes a setting in the
   Settings window with no Save and finds it kept, and quits with two windows and finds both at
   the next start.
@@ -339,8 +339,8 @@ for the app. It is built on
   ADR 0138 (the saved state names the windows), ADR 0119 and ADR 0207 (the settings are a
   window, and a setting applies at once), ADR 0044
   (`window.activated`), ADR 0156 and ADR 0157 (the sources of a window), ADR 0154 (the frames),
-  ADR 0115 (a worktree opens in its repository's window), ADR 0209 (the row's click, its menu's
-  Open in New Window and ⌘-click), ADR 0213 (the sidebar, the toolbar and the title are each
+  ADR 0115 (a worktree opens in its repository's window), ADR 0209 (the row's click, and Open in
+  New Window by ⌘-click), ADR 0213 (the sidebar, the toolbar and the title are each
   window's) and
   [ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)
   (the sections of branches, which folders are open and the branch shown are each window's).

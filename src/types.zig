@@ -2302,7 +2302,6 @@ pub const Identity = struct {
 
 pub const OpenExternalParams = struct {
     path: ?[]const u8 = null,
-    repository: ?[]const u8 = null,
     worktree: ?[]const u8 = null,
     topic: ?HelpTopic = null,
 };
@@ -2311,7 +2310,6 @@ pub const CopyParams = struct {
     path: ?[]const u8 = null,
     sha: ?[]const u8 = null,
     branch: ?[]const u8 = null,
-    repository: ?[]const u8 = null,
     text: ?[]const u8 = null,
 };
 
