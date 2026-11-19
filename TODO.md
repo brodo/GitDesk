@@ -423,10 +423,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   that gives one request, as one of an interval does, has a point no round can reach, which
   its simulation test accepts. Decided, not built:
   [ADR 0204](docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
-- [ ] **A shell's runs at `destroy`.** The C ABI tells the shell of no run turned off when the
-  core is destroyed: the shell stops its own runs. Nor is a shell told of an effect of its own
-  still in flight then. Decided, not built, for the runs:
-  [ADR 0206](docs/adr/0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md).
+- [ ] **A shell's effects at `destroy`.** A shell is told nothing of an effect of its own still
+  in flight when the core is destroyed, as it is told of each run on
+  ([ADR 0206](docs/adr/0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md)).
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function

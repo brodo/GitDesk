@@ -27,7 +27,8 @@ is a list beside the machine, with an interval the app core can't set.
 - **The host runs a source as it runs an effect**: by a route of the project, each run on a
   thread of its own, from on to off. What runs it posts with what it is handed,
   `run.post(kind, data)` and `run.start(task)`, and reads `run.isOff()`. The host turns every
-  run off and waits for it before it is destroyed.
+  run off before it is destroyed, the shell's among them, and waits for the runners
+  ([ADR 0206](0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md)).
 - **An interval is a source.** The library has one way to run a source of its own,
   `uim.host.every`: its request is an interval, `uim.Every`, and it posts each time the interval
   has passed, the one kind its source posts, without data, or the one task its source starts.
