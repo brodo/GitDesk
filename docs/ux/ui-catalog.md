@@ -90,6 +90,13 @@ row has room for the whole name beside them, giving way one by one from the last
 is cut in the middle only once none is left; the checkmark stays, and the row's help is the
 whole name. The branch's button of the toolbar is there too
 ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+Under them, `sidebar.worktrees` holds the worktrees under the title "Worktrees"
+(`GD_TEXT_worktrees`), while the repository has more than the one it was opened in: each a
+`WorktreeItem` with its folder's name, its branch, its marks and the one open `current`. A double
+click on a row sends `worktree.select`, a right click `worktree.contextMenu`, and the group's
+header has the button of `worktree.new.open`; the macOS shell doesn't draw the group yet, and
+the worktree's button stays until it does
+([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
 
 ## 3. Toolbar
 
@@ -281,7 +288,10 @@ for the default branch too.
 
 `WorktreeFilterField`, `NewWorktreeButton` (`worktree.new.open`), group header "Main Worktree" or
 "Linked Worktrees"†, and `WorktreeRow` (check mark, folder name, checked-out branch on the right)
-→ `worktree.select`, `worktree.contextMenu`†. The context menu holds *Remove…*
+→ `worktree.select`, `worktree.contextMenu`†, both global, which the sidebar's rows of the
+worktrees send too. The context menu holds *Switch to Worktree* (`worktree.switch`,
+`GD_TEXT_switch_to_worktree`, offered on any worktree but the one open; `worktree.select` of
+the one open changes nothing), *Remove…*
 (`worktree.remove`), which leads to `ConfirmRemoveWorktreeDialog`, and *Show in Finder*
 (`worktree.showInFinder`, the platform's words), which opens the worktree's folder.
 
@@ -1187,7 +1197,8 @@ conventions on top of it:
   * `forms.<FormId>`
 * **Projections** of the model that take a param, which the conditions of a commit's or a
   worktree's actions read for the param of their view: `commitPushed`, `commitTagged`,
-  `commitIsHead` and `commitRewritable` of `sha`, and `worktreeRemovable` of `worktree`
+  `commitIsHead` and `commitRewritable` of `sha`, and `worktreeRemovable` and `worktreeIsOpen`
+  of `worktree`
   ([ADR 0196](../adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md)).
 * **Numbers.** A count, a line number and a page offset are `u32`,
   and the version of a status snapshot and the id of a request `u64`: none is ever negative.

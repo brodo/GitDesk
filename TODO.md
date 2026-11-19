@@ -53,15 +53,16 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The branches to compare with carry no counts** of commits ahead and behind
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
-  rounds of 80 messages, and together reach every point but those no round can reach and three
+  rounds of 80 messages, and together reach every point but those no round can reach and four
   that `unreached` in `test/simulation_test.zig` accepts: the stale step of `State.Forget`,
   which a journey of `test/journey_start.zig` holds, and which all four seeds reach;
   `Git.MergeConflict` of `Op.ContinueOperation`, which a journey of `test/journey_branches.zig`
-  holds, and which two seeds reach; and `Git.MergeConflict` of `Op.StashAndCheckout`, a restore
+  holds, and which two seeds reach; `Git.MergeConflict` of `Op.StashAndCheckout`, a restore
   after a failed switch that conflicts, which a journey of `test/journey_branches.zig` holds, and
-  which no seed reaches. Some are reached by few of the four (`zig build test -Dthin=4` lists
-  them): the comparison's rebase over changes (`CompareMerge.Route`) by one, and the end of
-  `Op.AmendCommit` by two. Which of them a seed
+  which no seed reaches; and the comparison's rebase over changes (the first case of
+  `CompareMerge.Route`), which a journey of `test/journey_history.zig` holds, and which no seed
+  reaches. Some are reached by few of the four (`zig build test -Dthin=4` lists them): the end
+  of `Op.AmendCommit` by two. Which of them a seed
   reaches changes with any change to the app core, the machine, the simulator or the fake git; a point
   every seed misses fails the test, to be looked into and added to `unreached` with what a round
   needs to reach it.
@@ -340,9 +341,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   against ([the conventions](docs/ux/macos-conventions.md#keyboard-shortcuts)).
 - [ ] **A row's menu of a list drawn as a menu.** A right click on a worktree in its list closes
   the list and opens the row's menu where the pointer is, with the row gone from the screen: a
-  menu of AppKit shows no menu over itself. Decided, not built: the worktrees are a group of
-  the sidebar, its core's step first, then the shell's
-  ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md)).
+  menu of AppKit shows no menu over itself. Decided: the worktrees are a group of the sidebar
+  ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md)). The core's step is there
+  (`Sidebar.worktrees`, `worktree.select` and `worktree.contextMenu` global, `worktree.switch`
+  first in the row's menu); left to build, its second step: the shell's group, conventions
+  first, with Switch to Worktree in the row's menu, which the shell doesn't draw yet, and
+  `WorktreeListFoldout`, its actions, the toolbar's button and View › Show Worktrees List gone.
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. Nothing drops on
   a branch to cherry-pick, since the list of branches is a menu; and a drop below the last loaded
@@ -414,13 +418,15 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   checks that the Swift shell only draws views and reports what the user does.
 
 - [ ] **What a person can't reach in the shell.** Of the machine's 56 views it draws 54, and
-  of its 148 actions a control or a key sends 136, `about.checkForUpdates` among them, whose button shows
+  of its 149 actions a control or a key sends 136, `about.checkForUpdates` among them, whose button shows
   only where the core offers it. Nothing sends the three of the cases the shell can't do, below,
   nor:
   - `branchList.open`: the View menu has items for the lists of repositories and of worktrees,
     and none for the list of branches, which only the toolbar's button opens, until the list
     goes with the button, the branches being rows of the sidebar
     ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md))
+  - `worktree.switch`: the menu of a worktree's row is drawn without Switch to Worktree until the
+    worktrees are rows of the sidebar ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md))
   - `diff.text.contextMenu`, `diff.copy` and `diff.expandWholeFile`: `DiffTextContextMenu` is not
     drawn. `diff.copy` takes no payload and nothing sets `CopyParams.text`, so the text a person
     selects can't reach the core and the copy is always empty; the core has no text for the

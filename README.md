@@ -129,7 +129,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   shows a branch's history, read by its full ref, which offers its commits what leaves the current
   branch as it is, and `branch.checkoutSelected` checks out the branch of a row's menu or the one
   shown
-  ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md));
+  ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
+  and the worktrees while the repository has more than one, whose row switches to its worktree
+  and opens its menu, Switch to Worktree its first item
+  ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md));
   History and Compare to Branch go back to the history of the branch checked out
   ([ADR 0222](docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md)).
   A row of the list of repositories has no menu, and a repository picked from it whose folder is

@@ -70,6 +70,73 @@ test "the worktree list names each worktree, what it has checked out, and which 
     try expectEqualStrings(review, shown.fileManager);
 }
 
+test "the sidebar lists the worktrees under the branches, and its rows switch and open their menu" {
+    // docs/adr/0225-the-sidebar-lists-the-worktrees.md
+    const j = try withWorktrees();
+    defer j.destroy();
+    const rows = (try j.modelOf(.ChangesView)).sidebar.worktrees;
+    try expectEqual(3, rows.len);
+    try expectEqualStrings(journey.demo, rows[0].path);
+    try expect(rows[0].current and rows[0].main);
+    try expectEqualStrings("demo-review", rows[1].name);
+    try expectEqualStrings("feature-x", rows[1].branch.?);
+    try expect(!rows[1].current);
+    try expect(rows[2].locked and rows[2].prunable);
+    // The three main views carry them.
+    j.send(.@"area.select", .{ .area = .history });
+    try expectEqual(3, (try j.modelOf(.HistoryView)).sidebar.worktrees.len);
+
+    // A row's menu is global. Its first item is withheld on the worktree open, and offered on one
+    // whose folder is missing.
+    j.send(.@"worktree.contextMenu", .{ .worktree = journey.demo });
+    try expect(!try j.can(.@"worktree.switch"));
+    j.send(.dismiss, {});
+    j.send(.@"worktree.contextMenu", .{ .worktree = old });
+    try expect(try j.can(.@"worktree.switch"));
+    j.send(.dismiss, {});
+    // It switches to the row's worktree.
+    j.send(.@"worktree.contextMenu", .{ .worktree = review });
+    try j.expectStack(&.{ .HistoryView, .WorktreeContextMenu });
+    try expect(try j.can(.@"worktree.switch") and try j.can(.@"worktree.remove"));
+    j.send(.@"worktree.switch", {});
+    const to = (try j.request(.@"Op.SwitchWorktree")).request.@"Op.SwitchWorktree";
+    try expectEqualStrings(journey.demo, to.repository);
+    try expectEqualStrings(review, to.worktree.?);
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = reviewStatus(j) });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    try j.expectStack(&.{.ChangesView});
+    const switched = (try j.modelOf(.ChangesView)).sidebar.worktrees;
+    try expect(!switched[0].current and switched[1].current);
+
+    // A double click on the row of the worktree open changes nothing, as the area shown stays.
+    j.asked.clearRetainingCapacity();
+    j.send(.@"worktree.select", .{ .worktree = review });
+    try expectEqual(0, j.unresolved());
+    try j.expectSteps(&.{});
+    try j.expectStack(&.{.ChangesView});
+
+    // A double click on a row of the sidebar switches, with no list open.
+    j.send(.@"worktree.select", .{ .worktree = journey.demo });
+    const back = (try j.request(.@"Op.SwitchWorktree")).request.@"Op.SwitchWorktree";
+    try expectEqual(null, back.worktree);
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"Git.Status" = j.status(.{ .worktrees = &worktrees }) });
+    try j.answer(.@"Op.SwitchWorktree", .{ .@"State.Open" = {} });
+    try expectEqualStrings(journey.demo, j.app.workTree().?);
+}
+
+test "the sidebar shows no worktrees while the repository has only its own, nor without one open" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .worktrees = worktrees[0..1] }) });
+    try expectEqual(0, (try j.modelOf(.ChangesView)).sidebar.worktrees.len);
+    j.notify(.{ .status = j.status(.{ .worktrees = worktrees[0..2] }) });
+    try expectEqual(2, (try j.modelOf(.ChangesView)).sidebar.worktrees.len);
+
+    const blank = try Journey.start(.{ .blank = true });
+    defer blank.destroy();
+    try expect(!try blank.can(.@"worktree.select") and !try blank.can(.@"worktree.contextMenu"));
+}
+
 test "a repository without a linked worktree shows no worktree button" {
     const j = try Journey.start(.{});
     defer j.destroy();

@@ -113,7 +113,8 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
 /// Changes, with the count of the changed files, and History while a repository is open, and
 /// Stashed Changes while the current branch has a stash
 /// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md); then the local
-/// branches. The row selected is the area shown, or of the history the branch it shows, never both
+/// branches, and the worktrees (docs/adr/0225-the-sidebar-lists-the-worktrees.md). The row selected
+/// is the area shown, or of the history the branch it shows, never both
 /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
 fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
     if (app.workTree() == null) return .{ .areas = &.{} };
@@ -128,7 +129,13 @@ fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
             .badge = if (area == .changes) texts.areaBadge(a, s.changes.len) else null,
         }));
     }
-    return .{ .areas = areas.items, .branches = branchTree(a, app, branch_shown) };
+    // The worktrees, while the repository has more than the one it was opened in (ADR 0225).
+    const more = s.worktrees.len > 1;
+    return .{
+        .areas = areas.items,
+        .branches = branchTree(a, app, branch_shown),
+        .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},
+    };
 }
 
 /// The local branches as rows of a tree, in the order of their full refs, byte by byte: a name is
@@ -612,7 +619,8 @@ fn worktreeButton(app: *const App) ?[]const u8 {
     return null;
 }
 
-/// The worktrees of the current repository as the list shows them, the main one first.
+/// The worktrees of the current repository as the list and the sidebar show them, the main one
+/// first.
 fn worktrees(a: Allocator, app: *const App) ?[]const t.WorktreeItem {
     const open = app.workTree() orelse return null;
     const listed_ones = app.st().worktrees;

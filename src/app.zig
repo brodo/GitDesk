@@ -901,7 +901,8 @@ pub const App = struct {
         };
     }
 
-    /// What the model says of the commit or the worktree the top view names, as the conditions
+    /// What the model says of the commit or the worktree the top view names, or a route's context
+    /// names, as the conditions
     /// read it (docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md).
     /// A commit is found by its sha in the index of each list, as `commitOf` finds it.
     pub fn project(
@@ -918,6 +919,7 @@ pub const App = struct {
             .commitIsHead => app.commitIsHead(argument),
             .commitRewritable => app.rewritable(argument),
             .worktreeRemovable => app.worktreeRemovable(argument),
+            .worktreeIsOpen => if (app.workTree()) |open| eql(open, argument) else false,
         };
     }
 

@@ -1373,6 +1373,11 @@ pub const Sidebar = struct {
     /// `/` into folders; empty while no repository is open
     /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
     branches: []const BranchRow = &.{},
+    /// The group Worktrees (`texts.worktrees`) under the branches: the worktrees of the repository
+    /// open, in the status's order, the main one first, the one open `current`; empty while the
+    /// repository has only the one it was opened in, and while none is open
+    /// (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+    worktrees: []const WorktreeItem = &.{},
 };
 
 pub const BranchRowKind = enum { remote, folder, branch };

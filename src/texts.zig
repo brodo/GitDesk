@@ -145,6 +145,11 @@ pub const main_worktree = "Main Worktree";
 pub const linked_worktrees = "Linked Worktrees";
 pub const locked = "Locked";
 pub const folder_missing = "Folder missing";
+// The title of the sidebar's group of the worktrees (`Sidebar.worktrees`), and the first item of a
+// row's menu, which switches to its worktree (`worktree.switch`)
+// (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+pub const worktrees = "Worktrees";
+pub const switch_to_worktree = "Switch to Worktree";
 
 // Items of the menus that act at once.
 // Repository › … (`remote.push`, `remote.pull`, `remote.fetch`).

@@ -597,7 +597,8 @@ The library's rule, applied to GitDesk:
     the param, and the conditions of its actions read the projections of it, which the app core
     answers from the index of each list of commits and from the worktrees of the status:
     `commitPushed`, `commitTagged`, `commitIsHead` and `commitRewritable` of `sha`, and
-    `worktreeRemovable` of `worktree`
+    `worktreeRemovable` and `worktreeIsOpen` of `worktree`, the latter also of the worktree a
+    route's context names
     ([ADR 0196](adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md))
     ([ADR 0166](adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md))
 - Settings, last repository, the worktree each repository has open, recent branches
@@ -665,7 +666,14 @@ The library's rule, applied to GitDesk:
     changed files as its `badge`. `area.select` goes to the area its payload `AreaChoice` names,
     global and offered while a repository is open, whichever area it names: `Area.Route` stays
     on the area shown, and shows another, and `StashView` requires a stash, so the stash's area
-    without one shows the changes
+    without one shows the changes. Under the branches, `sidebar.worktrees` lists the worktrees of
+    the repository open, as `WorktreeItem`s in the status's order, while it has more than the one
+    it was opened in; `worktree.select`, a double click, switches to one through
+    `Worktree.Route`, which stays on the one open, and `worktree.contextMenu` opens
+    `WorktreeContextMenu`, whose first item, `worktree.switch`, does too, withheld on the
+    worktree open (`worktreeNotOpen`, of the projection `worktreeIsOpen`); both are global and
+    offered while a repository is open
+    ([ADR 0225](adr/0225-the-sidebar-lists-the-worktrees.md))
 - Expanded or collapsed sections
   - Owner: shell
   - Why: Nothing reads them; they move to the core as soon as a rule does

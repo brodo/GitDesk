@@ -62,6 +62,8 @@ pub const machine: uim.Machine = .{
         .{ .name = .commitIsHead, .of = .param(.sha), .type = bool },
         .{ .name = .commitRewritable, .of = .param(.sha), .type = bool },
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
+        // The worktree is the one open (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+        .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
     },
     // The conditions of the global actions that act on the repository open read whether one is
     // open: over the blank slate, the list of repositories offers none of them
@@ -133,6 +135,9 @@ pub const machine: uim.Machine = .{
         .{ .name = .comparing, .reads = &.{.state(.@"history.comparing")} },
         .{ .name = .canMergeCompared, .reads = &.{ .state(.@"history.comparing"), .state(.@"history.compareBehind") } },
         .{ .name = .worktreeRemovable, .reads = &.{.projection(.worktreeRemovable)} },
+        // The worktree of a row's menu is not the one open; the one `worktree.select` names is (ADR 0225).
+        .{ .name = .worktreeNotOpen, .reads = &.{.projection(.worktreeIsOpen)} },
+        .{ .name = .worktreeShown, .reads = &.{.projection(.worktreeIsOpen)} },
         .{ .name = .historyHasMore, .reads = &.{.state(.@"history.hasMore")} },
         .{ .name = .hasStash, .reads = &.{.state(.@"repo.hasStash")} },
         // A commit of a branch not checked out is neither amended nor reset to, whatever it is
@@ -288,6 +293,16 @@ pub const machine: uim.Machine = .{
             .do = .to(.BranchContextMenu),
             .when = .repositoryOpen,
             .payload = t.Branch,
+        },
+        // A row of the sidebar's worktrees, or of their list: a double click, or a click in the list,
+        // switches to its worktree, the one open staying, and a right click opens its menu
+        // (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+        .{ .name = .@"worktree.select", .do = .to(.@"Worktree.Route"), .when = .repositoryOpen, .payload = t.Worktree },
+        .{
+            .name = .@"worktree.contextMenu",
+            .do = .to(.WorktreeContextMenu),
+            .when = .repositoryOpen,
+            .payload = t.Worktree,
         },
         .{ .name = .@"repositoryList.toggle", .do = .to(.RepositoryListFoldout) },
         .{ .name = .@"branchList.toggle", .do = .to(.BranchListFoldout), .when = .repositoryOpen },
@@ -561,15 +576,15 @@ pub const machine: uim.Machine = .{
             },
         },
         // Worktree picker under WorktreeButton: the worktrees of the current repository, the one that
-        // is open checked (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+        // is open checked (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md). A row
+        // switches to its worktree (`worktree.select`) and opens its menu (`worktree.contextMenu`),
+        // which are global.
         .{
             .name = .WorktreeListFoldout,
             .kind = .foldout,
             .global = true,
             .view_model = t.WorktreeListModel,
             .actions = &.{
-                .{ .name = .@"worktree.select", .do = .to(.@"Op.SwitchWorktree"), .payload = t.Worktree },
-                .{ .name = .@"worktree.contextMenu", .do = .to(.WorktreeContextMenu), .payload = t.Worktree },
                 .{ .name = .@"worktreeList.toggle", .do = .back },
                 .{ .name = .dismiss, .do = .back },
             },
@@ -616,6 +631,8 @@ pub const machine: uim.Machine = .{
             .params = t.Worktree,
             .view_model = t.ViewModel,
             .actions = &.{
+                // Switch to Worktree, as a double click on the row (ADR 0225).
+                .{ .name = .@"worktree.switch", .do = .to(.@"Op.SwitchWorktree"), .when = .worktreeNotOpen },
                 // Neither the main worktree nor the one that is open is removed
                 // (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
                 .{ .name = .@"worktree.remove", .do = .to(.@"Prompt.RemoveWorktree"), .when = .worktreeRemovable },
@@ -1233,6 +1250,11 @@ pub const machine: uim.Machine = .{
         // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
         // History while a branch is shown goes back to the history of the branch checked out
         // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+        // The worktree of `worktree.select`: the one open stays, as the area shown does; another is
+        // switched to (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+        .{ .name = .@"Worktree.Route", .cases = &.{
+            .{ .when = .worktreeShown, .do = .stay },
+        }, .otherwise = .to(.@"Op.SwitchWorktree") },
         .{ .name = .@"Area.Route", .cases = &.{
             .{ .when = .areaShown, .do = .stay },
             .{ .when = .areaIsHistoryWhileBranchShown, .do = .to(.@"Op.ShowHistory") },
@@ -2490,6 +2512,16 @@ pub const conditions = struct {
 
     pub fn worktreeRemovable(removable: bool) bool {
         return removable;
+    }
+
+    /// The worktree of a row's menu is not the one open: Switch to Worktree is offered (ADR 0225).
+    pub fn worktreeNotOpen(open: bool) bool {
+        return !open;
+    }
+
+    /// The worktree `worktree.select` names is the one open: nothing changes (ADR 0225).
+    pub fn worktreeShown(open: ?bool) bool {
+        return open == true;
     }
 
     pub fn historyHasMore(hasMore: bool) bool {

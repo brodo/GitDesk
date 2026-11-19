@@ -24,6 +24,10 @@ dialog of a new one.
 - **A double click switches to a worktree,** as it checks out a branch; so does Switch to
   Worktree, the first item of the row's menu. A single click selects nothing: a worktree has
   nothing to show but itself, and the sidebar's one selection is the area or the branch shown.
+- **The worktree open is not switched to.** Switch to Worktree is withheld on its row, a
+  condition read from the menu's worktree beside the one that withholds its removal
+  (`worktreeIsOpen`, as `worktreeRemovable`), and `worktree.select` of it stays, as `area.select`
+  of the area shown does. A worktree whose folder is missing is offered as any other.
 - **The row's menu is `WorktreeContextMenu`,** opened for the row clicked, and the group's
   header has the button that adds one (`worktree.new.open`), as a group of the Finder's sidebar
   has its own.
