@@ -425,8 +425,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **A shell's effects at `destroy`.** A shell is told nothing of an effect of its own still
   in flight when the core is destroyed, as it is told of each run on
   ([ADR 0206](docs/adr/0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md)).
-  Proposed, waiting for the user:
-  [a shell is told to stop an effect of its own](docs/adr/proposed/a-shell-is-told-to-stop-an-effect-of-its-own-where-an-executor-is-told-to-stop.md).
+  Decided, not built:
+  [ADR 0212](docs/adr/0212-a-shell-is-told-to-stop-an-effect-of-its-own-where-an-executor-is-told-to-stop.md).
 - [ ] **What the layers check doesn't see**
   ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function

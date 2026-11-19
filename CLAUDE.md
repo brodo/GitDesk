@@ -77,7 +77,7 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   `docs/adr/proposed/`, named by its slug, with no number. When the user accepts it, it gets
   the next number and moves to `docs/adr/`.
 - **An ADR says what it costs to undo,** as the first of its consequences: "To undo: …". One
-  that changes the C header, the format of a log, the settings a shell passes or what every
+  that changes the format of a log, the settings a shell passes or what every
   world of the simulator implements is hard to undo. Such a proposal is put to the user by
   itself, and is built only after the user has read it and said yes to it.
 - **What an ADR relies on is tried before it is decided,** where that is what git or the

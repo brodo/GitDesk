@@ -12,7 +12,7 @@ step (`Abi.progress`, `Abi.resolve`, `Abi.fail`); until then the call waits at t
 
 The host tells an executor's job to stop at five moments, through `Work.cancel` and the
 executor's `cancel`, and the executor ends at once or runs to its end
-([ADR 0200](../0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)):
+([ADR 0200](0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)):
 
 - **Its call is cancelled.** `Host.handle`, on `.cancel`, cancels the job where `Runtime.cancel`
   marked the call as cancelling (`uim/src/runtime.zig`).
@@ -66,7 +66,7 @@ destroys a core with a shell effect out.
   when its outcome is handled, or once it was told to stop and the runtime no longer waits for
   it (`Runtime.awaits`).
 - **A stop comes before the event of the message that led to it,** as a run turned off does
-  ([ADR 0206](../0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md)).
+  ([ADR 0206](0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md)).
   One at `destroy` comes after the event of the last message handled, while the core thread
   handles the host's stop: first each shell effect not told yet, then each run on. It answers
   no message, leads to no event, and the log holds nothing of it: a replay has no shell.
@@ -163,8 +163,8 @@ destroys a core with a shell effect out.
 
 - To undo: the host stops telling the shell, `app_effect_stop_fn` leaves the header and
   `app_start` loses its parameter, and the comments of `app_effect_fn` and `app_destroy` go
-  back. Hard to undo: it changes the C header, a declaration and what it promises, and every
-  shell's call of `app_start` with it. No log, no setting a shell passes and nothing a world
+  back. It changes the C header, a declaration and what it promises, and every shell's call of
+  `app_start` with it. No log, no setting a shell passes and nothing a world
   of the simulator implements changes: the hosted session of `uim/src/sim.zig` routes every
   effect to an executor of its own.
 - `uim/src/host.zig`: `Options.onEffectStop`, called with the id and the step; a table of the
