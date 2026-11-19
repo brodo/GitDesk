@@ -162,6 +162,11 @@ pub const machine: uim.Machine = .{
         .{ .name = .placeCanGoUp, .reads = &.{.state(.@"history.placeUp")} },
         .{ .name = .placeCanGoDown, .reads = &.{.state(.@"history.placeDown")} },
         .{ .name = .placeByMoved, .reads = &.{.state(.@"history.placeByMoved")} },
+        // A rewrite of the current branch over changes asks to stash them first (ADR 0210): the
+        // comparison's button rebases over them, and what the dialog that asked was opened for.
+        .{ .name = .rebasesOverChanges, .reads = &.{ .state(.@"history.mergeStrategy"), .state(.@"repo.hasChanges") } },
+        .{ .name = .stashesForReorder, .reads = &.{.param(.stashFor)} },
+        .{ .name = .stashesForSquash, .reads = &.{.param(.stashFor)} },
         .{ .name = .remoteAhead, .reads = &.{.state(.@"repo.remoteStatus")} },
         .{ .name = .noChanges, .reads = &.{.state(.@"repo.hasChanges")} },
         .{ .name = .asksOnBranchSwitch, .reads = &.{.state(.@"settings.branchSwitchBehavior")} },
@@ -442,7 +447,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"compare.tab.behind", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
                 .{ .name = .@"compare.tab.ahead", .do = .to(.@"Op.ShowCompareTab"), .when = .comparing },
                 // Merges the compared branch into the current one, while it has commits to bring.
-                .{ .name = .@"compare.merge", .do = .to(.@"Op.Merge"), .when = .canMergeCompared },
+                .{ .name = .@"compare.merge", .do = .to(.@"CompareMerge.Route"), .when = .canMergeCompared },
                 .{ .name = .@"mergeStrategyMenu.open", .do = .to(.MergeStrategyMenu), .when = .comparing },
                 .{ .name = .@"commit.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Shas },
                 .{ .name = .@"commitFile.select", .do = .to(.@"Op.LoadDiff"), .payload = t.Path },
@@ -926,7 +931,21 @@ pub const machine: uim.Machine = .{
             .kind = .dialog,
             .view_model = t.ConfirmModel,
             .actions = &.{
-                .{ .name = .@"dialog.submit", .do = .to(.@"Op.Rebase") },
+                .{ .name = .@"dialog.submit", .do = .to(.@"RebaseConfirmed.Route") },
+                .{ .name = .@"dialog.cancel", .do = .back },
+            },
+        },
+        // A rebase, a reorder or a squash over changes of the working tree stashes them first, and
+        // restores them after it (params: what it was opened for, and a drag's drop). Cancelling
+        // goes back to what asked for it; a move by the keyboard ends
+        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        .{
+            .name = .StashBeforeRebaseDialog,
+            .kind = .dialog,
+            .params = t.StashBeforeRebaseParams,
+            .view_model = t.ConfirmModel,
+            .actions = &.{
+                .{ .name = .@"dialog.submit", .do = .to(.@"StashBeforeRebase.Route") },
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
@@ -1190,14 +1209,35 @@ pub const machine: uim.Machine = .{
         // a branch. Commits dropped next to or onto themselves stay where they are (ADR 0108).
         .{ .name = .@"Drag.Route", .cases = &.{
             .{ .when = .droppedOnItself, .do = .stay },
-            .{ .when = .droppedOnCommitList, .do = .to(.@"Op.ReorderCommits") },
-            .{ .when = .droppedOnCommit, .do = .to(.@"Op.SquashCommits") },
+            .{ .when = .droppedOnCommitList, .do = .to(.@"Reorder.Route") },
+            .{ .when = .droppedOnCommit, .do = .to(.@"Squash.Route") },
         }, .otherwise = .to(.@"Op.CherryPick") },
         // Commits moved by the keyboard, dropped where a drag drops them: dropped next to one of
         // themselves, nothing moves and the move ends (ADR 0184).
         .{ .name = .@"Drop.Route", .cases = &.{
             .{ .when = .placeByMoved, .do = .to(.@"Op.StopReorder") },
+        }, .otherwise = .to(.@"Reorder.Route") },
+        // A reorder or a squash over changes of the working tree asks to stash them first
+        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        .{ .name = .@"Reorder.Route", .cases = &.{
+            .{ .when = .hasChanges, .do = .to(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .reorder }) },
         }, .otherwise = .to(.@"Op.ReorderCommits") },
+        .{ .name = .@"Squash.Route", .cases = &.{
+            .{ .when = .hasChanges, .do = .to(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .squash }) },
+        }, .otherwise = .to(.@"Op.SquashCommits") },
+        // The comparison's button: a rebase over changes asks to stash them first (ADR 0210).
+        .{ .name = .@"CompareMerge.Route", .cases = &.{
+            .{
+                .when = .rebasesOverChanges,
+                .do = .to(.StashBeforeRebaseDialog),
+                .params = .of(.{ .stashFor = .rebaseOntoCompared }),
+            },
+        }, .otherwise = .to(.@"Op.Merge") },
+        // What the stash is made before, as the dialog that asked was opened for (ADR 0210).
+        .{ .name = .@"StashBeforeRebase.Route", .cases = &.{
+            .{ .when = .stashesForReorder, .do = .to(.@"Op.StashAndReorder") },
+            .{ .when = .stashesForSquash, .do = .to(.@"Op.StashAndSquash") },
+        }, .otherwise = .to(.@"Op.StashAndRebase") },
         // RemoteActionButton: what the toolbar's primary remote button does right now.
         .{ .name = .@"RemoteAction.Route", .cases = &.{
             .{
@@ -1233,9 +1273,16 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Amend.Route", .cases = &.{
             .{ .when = .commitPushed, .do = .to(.AmendRequiresForcePushDialog) },
         }, .otherwise = .to(.@"Op.BeginAmend") },
-        // † Rebasing a published branch warns about force push first.
+        // † Rebasing a published branch warns about force push first. A rebase over changes of the
+        // working tree asks to stash them first, after that warning, so the rebase is confirmed once
+        // for each: confirmed, the warning gives its place to the question
+        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
         .{ .name = .@"Rebase.Route", .cases = &.{
             .{ .when = .branchPublished, .do = .to(.ConfirmRebaseForcePushDialog) },
+            .{ .when = .hasChanges, .do = .to(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .rebase }) },
+        }, .otherwise = .to(.@"Op.Rebase") },
+        .{ .name = .@"RebaseConfirmed.Route", .cases = &.{
+            .{ .when = .hasChanges, .do = .replace(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .rebase }) },
         }, .otherwise = .to(.@"Op.Rebase") },
         // After a continue or a skip: the conflicts dialog shows the next stop where something is
         // left to resolve or skip; otherwise everything closes, as when the operation is over or
@@ -1652,6 +1699,30 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
+        // Stash the changes, rebase the current branch onto the base of the rebase dialog or onto the
+        // compared branch, and restore them. A rebase that stops keeps the stash: the pop is not run
+        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        .{
+            .name = .@"Op.StashAndRebase",
+            .effects = &.{
+                .@"Git.StashPush",
+                .@"Git.Rebase",
+                .@"Git.StashPop",
+                .@"Git.Status",
+                .@"Git.Diff",
+                .@"Git.Compare",
+            },
+            .then = .home,
+            // As `Op.Rebase`: the question closes, and the rebase dialog under it shows why.
+            .errors = &.{
+                .{ .name = .@"Form.Invalid", .do = .back },
+                .{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) },
+            },
+            .params = t.StashForParams,
+            .request = t.Branch,
+            .keeps = Kept,
+            .subject = true,
+        },
         // Cherry-pick commit(s) onto a branch.
         .{
             .name = .@"Op.CherryPick",
@@ -1930,6 +2001,42 @@ pub const machine: uim.Machine = .{
             .then = .to(.HistoryView),
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
             .params = t.Shas,
+            .request = t.SquashRequest,
+            .keeps = Kept,
+            .subject = true,
+        },
+        // Stash the changes, reorder or squash as `Op.ReorderCommits` and `Op.SquashCommits` do, and
+        // restore them; one that stops keeps the stash (ADR 0210).
+        .{
+            .name = .@"Op.StashAndReorder",
+            .effects = &.{
+                .@"Git.StashPush",
+                .@"Git.Reorder",
+                .@"Git.StashPop",
+                .@"Git.Status",
+                .@"Git.Diff",
+                .@"Git.Compare",
+            },
+            .then = .to(.HistoryView),
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .params = t.StashedDrop,
+            .request = t.CommitsOnto,
+            .keeps = Kept,
+            .subject = true,
+        },
+        .{
+            .name = .@"Op.StashAndSquash",
+            .effects = &.{
+                .@"Git.StashPush",
+                .@"Git.Squash",
+                .@"Git.StashPop",
+                .@"Git.Status",
+                .@"Git.Diff",
+                .@"Git.Compare",
+            },
+            .then = .to(.HistoryView),
+            .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
+            .params = t.StashedDrop,
             .request = t.SquashRequest,
             .keeps = Kept,
             .subject = true,
@@ -2419,6 +2526,22 @@ pub const conditions = struct {
 
     pub fn placeByMoved(value: bool) bool {
         return value;
+    }
+
+    /// The comparison's button rebases, and the working tree has changes
+    /// (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+    pub fn rebasesOverChanges(strategy: t.MergeStrategy, changes: bool) bool {
+        return strategy == .rebase and changes;
+    }
+
+    /// The dialog that stashes the changes first was opened for a reorder.
+    pub fn stashesForReorder(stashFor: t.StashFor) bool {
+        return stashFor == .reorder;
+    }
+
+    /// The dialog that stashes the changes first was opened for a squash.
+    pub fn stashesForSquash(stashFor: t.StashFor) bool {
+        return stashFor == .squash;
     }
 
     pub fn remoteAhead(remoteStatus: t.RemoteStatus) bool {

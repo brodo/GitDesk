@@ -108,7 +108,7 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         },
         .@"Op.RemoveRepository" => removing(app, call),
         // Commits moved by the keyboard are dropped: the move ends, whatever git does (ADR 0184).
-        .@"Op.ReorderCommits" => app.endMove(),
+        .@"Op.ReorderCommits", .@"Op.StashAndReorder" => app.endMove(),
         else => {},
     }
 }
@@ -157,8 +157,12 @@ fn refusal(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?[]
         else
             null,
         // docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md
-        .@"Op.ReorderCommits", .@"Op.SquashCommits" => {
-            const reorder = op == .@"Op.ReorderCommits";
+        // Those that stash first are checked before the stash and before the rewrite; the pop after
+        // the rewrite is not one (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        .@"Op.ReorderCommits", .@"Op.SquashCommits", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => {
+            const reorder = op == .@"Op.ReorderCommits" or op == .@"Op.StashAndReorder";
+            const stashes = op == .@"Op.StashAndReorder" or op == .@"Op.StashAndSquash";
+            if (stashes and call.kept.taken > 1) return null;
             if (!writesMergeAgain(app, r.shas, r.onto, reorder)) return null;
             return "a merge is among the commits this would write again, and a rebase leaves merges out";
         },
@@ -736,6 +740,12 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.RevertCommit" => &.{.{ .@"Git.Revert" = r }},
         .@"Op.ReorderCommits" => &.{.{ .@"Git.Reorder" = r }},
         .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
+        // The changes are stashed, the branch written again, and the changes restored: a rewrite
+        // that fails, or stops at a conflict, ends the commands, and the stash stays
+        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        .@"Op.StashAndRebase" => &.{ .@"Git.StashPush", .{ .@"Git.Rebase" = r }, .@"Git.StashPop" },
+        .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, .@"Git.StashPop" },
+        .@"Op.StashAndSquash" => &.{ .@"Git.StashPush", .{ .@"Git.Squash" = r }, .@"Git.StashPop" },
         .@"Op.CreateTag" => &.{.{ .@"Git.Tag" = r }},
         .@"Op.DeleteTag" => &.{.{ .@"Git.TagDelete" = r }},
         // The app core does these itself.
@@ -1009,6 +1019,9 @@ fn canConflict(comptime op: M.Operation) bool {
         .@"Op.RevertCommit",
         .@"Op.ReorderCommits",
         .@"Op.SquashCommits",
+        .@"Op.StashAndRebase",
+        .@"Op.StashAndReorder",
+        .@"Op.StashAndSquash",
         => true,
         else => false,
     };

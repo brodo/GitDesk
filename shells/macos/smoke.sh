@@ -766,8 +766,10 @@ git tag -d v0.1 > /dev/null
 # ---- commits moved by the keyboard ----
 # HEAD is a commit over one over the merge of the comparison: both can be written again. The
 # older one's menu starts a move in the history, its hint over the list, which Escape ends; started
-# again, the up arrow takes the place over the newer one, at the newest end, and Return moves it
-# there, as git's log says.
+# again, the up arrow takes the place over the newer one, at the newest end, and Return asks to
+# stash the untracked new.txt first. Confirmed, the commit moves there, as git's log says, and
+# new.txt is back with no stash left
+# (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
 git commit -q --allow-empty -m "Newest"
 over="$(git rev-parse HEAD~1)"
 cat > "$tmp/script" <<SCRIPT
@@ -790,12 +792,18 @@ wait reorder.hint
 key up
 snapshot $tmp/14i-move.png
 key return
+expect dialog.title Stash Changes and Reorder
+snapshot $tmp/14i-stash-before-reorder.png
+click dialog.submit
+gone dialog.title
 gone commit:$over
 gone reorder.hint
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
 test "$(git log -2 --format=%s)" = "$(printf 'Over the merge\nNewest')"
+test "$(git status --porcelain)" = "?? new.txt"
+test -z "$(git stash list)"
 
 # ---- a patch that is not applied, and an edit stop ----
 # Three patches made from commits of a branch, the first two of which main's changes of the same

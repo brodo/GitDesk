@@ -155,7 +155,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   push with progress and cancelling, making,
   switching, renaming and deleting a branch, checking out a commit, merging, rebasing,
   cherry-picking, resetting to a commit, reverting a commit, comparing branches, reordering and
-  squashing commits, listing, adding and removing worktrees, stashing, restoring and dropping
+  squashing commits, a rebase, a reorder or a squash over changes that stashes them first and
+  restores them after
+  ([ADR 0210](docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md)), listing, adding and removing worktrees, stashing, restoring and dropping
   the stash, making and deleting a tag, and resolving, continuing and giving up the conflicts
   these leave. They run the source that watches the working tree that is open, with
   [nightwatch](https://github.com/neurocyte/nightwatch), and starts a read of a change made

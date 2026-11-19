@@ -739,6 +739,17 @@ the model section 7.4 names.
 - `ConfirmRebaseForcePushDialog`†
   - Title: Rebase will require force push
   - Primary: Begin rebase
+- `StashBeforeRebaseDialog`
+  - Opened by a rebase over changes of the working tree, from `RebaseDialog` (after
+    `ConfirmRebaseForcePushDialog`, whose place it takes) or from the comparison's button with the
+    strategy *Rebase*, and by a reorder or a squash over changes, by a drag or by the keyboard
+    ([ADR 0210](../adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md))
+  - Title: Stash Changes and Rebase / Stash Changes and Reorder / Stash Changes and Squash
+  - Fields / widgets: "Your changes are stashed on {current} before the rebase, and restored after
+    it. If the rebase stops at a conflict, they stay stashed: restore them from the stashed changes
+    once it is done." No box "Do not show this message again"
+  - Primary: as the title. Cancel goes back to what asked: the rebase dialog, or the history with
+    the commits where they were and a move by the keyboard ended
 - `ConflictsDialog`
   - Title: Resolve conflicts before {Merge / Rebase / Cherry-pick / Revert / Applying Patches}
   - Fields / widgets: Banner "✓ All conflicted files have been resolved" when done, "N conflicted
@@ -829,8 +840,8 @@ These can be turned off in *Settings › Prompts*. Each has ☐ "Do not show thi
 safe button (Cancel) is the default; the destructive button has the secondary style.
 
 Every dialog that asks before it acts and whose submit carries no choice the core words, these and
-`ConfirmRebaseForcePushDialog`, `AmendRequiresForcePushDialog`, `ConfirmAbortOperationDialog`
-and `PushRejectedDialog`, has the view model `ConfirmModel`. Its `confirmation` holds the
+`ConfirmRebaseForcePushDialog`, `StashBeforeRebaseDialog`, `AmendRequiresForcePushDialog`,
+`ConfirmAbortOperationDialog` and `PushRejectedDialog`, has the view model `ConfirmModel`. Its `confirmation` holds the
 title, the message, the text of the primary button and `destructive`: whether the primary
 button has the secondary style and Cancel is the default. The message names what the dialog
 acts on: "Are you sure you want to discard the changes to lines 3–5 of app.js?", "Reset main to

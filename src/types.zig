@@ -919,6 +919,9 @@ pub const History = struct {
     /// A comparison is shown, and the compared branch has commits the current one hasn't: a merge
     /// of it brings something.
     compareBehind: bool = false,
+    /// How the comparison's button brings the compared branch in: a rebase over changes asks to
+    /// stash them first (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+    mergeStrategy: MergeStrategy = .merge,
     /// Commits are moved by the keyboard: `reorder.drop` and `reorder.cancel` are offered, and
     /// neither a drag nor a commit's menu is
     /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
@@ -1529,6 +1532,42 @@ pub const DropTarget = union(enum) {
 pub const CommitDrag = struct {
     shas: []const []const u8,
     dropTarget: DropTarget,
+};
+
+/// What the confirmation that stashes the changes of the working tree first was opened for: the
+/// rewrite of the current branch that runs once they are stashed
+/// (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+pub const StashFor = enum {
+    /// The rebase of the rebase dialog, onto the base its form holds.
+    rebase,
+    /// The rebase onto the compared branch, which the comparison's button starts with the strategy
+    /// `rebase`.
+    rebaseOntoCompared,
+    /// A reorder: of the commits a drag dropped into the list, or of those moved by the keyboard.
+    reorder,
+    /// A squash of the commits a drag dropped on a commit.
+    squash,
+};
+
+/// The params of `StashBeforeRebaseDialog`: what it was opened for, and the commits a drag dropped
+/// and where, for a reorder or a squash a drag asked for. A move by the keyboard is the app core's,
+/// and names neither.
+pub const StashBeforeRebaseParams = struct {
+    stashFor: StashFor,
+    shas: ?[]const []const u8 = null,
+    dropTarget: ?DropTarget = null,
+};
+
+/// The params of `Op.StashAndRebase`: whether its base is the rebase dialog's or the compared branch.
+pub const StashForParams = struct {
+    stashFor: StashFor,
+};
+
+/// The params of `Op.StashAndReorder` and `Op.StashAndSquash`: the commits a drag dropped and where;
+/// neither for commits moved by the keyboard.
+pub const StashedDrop = struct {
+    shas: ?[]const []const u8 = null,
+    dropTarget: ?DropTarget = null,
 };
 
 pub const StashModel = struct {

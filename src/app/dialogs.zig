@@ -80,6 +80,7 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
         },
         .DeleteBranchDialog => .{ .deleteBranch = params.branch orelse s.branch },
         .SwitchBranchDialog => .{ .switchBranch = s.branch },
+        .StashBeforeRebaseDialog => .{ .stashBeforeRebase = .{ .branch = s.branch, .stashFor = params.stashFor } },
         else => @compileError(@tagName(view) ++ " asks nothing before it acts"),
     };
     return texts.confirmation(a, asked);

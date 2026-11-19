@@ -809,6 +809,7 @@ pub const App = struct {
                 .hasMore = !app.history.comparing and app.loadedCommits().len < app.history.total,
                 .compareBehind = app.history.comparing and app.history.behind.get() != null and
                     app.history.behind.get().?.len != 0,
+                .mergeStrategy = app.merge_strategy,
                 .moving = app.moved() != null,
                 .placeUp = app.placeUp(),
                 .placeDown = app.placeDown(),
@@ -884,7 +885,7 @@ pub const App = struct {
             // A commit confirmed in a dialog is still made from the commit message,
             // and a rebase confirmed in one onto the base its dialog holds.
             .@"Op.Commit", .@"Op.AmendCommit" => .CommitMessageForm,
-            .@"Op.Rebase" => .RebaseDialog,
+            .@"Op.Rebase", .@"Op.StashAndRebase" => .RebaseDialog,
             else => null,
         };
     }
@@ -953,7 +954,7 @@ pub const App = struct {
         }
     }
 
-    pub fn onClose(app: *App, comptime view: M.View, _: M.ViewParamsOf(view)) void {
+    pub fn onClose(app: *App, comptime view: M.View, params: M.ViewParamsOf(view)) void {
         if (comptime M.formOf(view)) |form| {
             if (form != .CommitMessageForm) {
                 app.forms.close(form);
@@ -964,6 +965,9 @@ pub const App = struct {
             .BranchContextMenu => app.menu_branch.clear(),
             // The checkout it asked about is over, or was cancelled.
             .SwitchBranchDialog => app.created_branch.clear(),
+            // A reorder by the keyboard it asked about runs, or was cancelled: the move ends
+            // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+            .StashBeforeRebaseDialog => if (params.stashFor == .reorder and params.dropTarget == null) app.endMove(),
             else => {},
         }
     }

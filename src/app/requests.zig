@@ -122,6 +122,15 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         // The dialog is still open under the one that warns about the force push.
         .@"Op.Rebase" => .{ .branch = dupe(a, formValues(.RebaseDialog, app).branch orelse
             return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } }) },
+        // The base of the rebase dialog under the question, or the compared branch
+        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        .@"Op.StashAndRebase" => .{ .branch = switch (p.stashFor) {
+            .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse
+                return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } }),
+            .rebaseOntoCompared => dupe(a, app.history.compare_branch.get() orelse
+                return invalid(op, "no branch is compared")),
+            .reorder, .squash => return invalid(op, "no rebase was asked for"),
+        } },
         .@"Op.CherryPick" => return cherryPick(a, app, call),
         .@"Op.ResolveConflictedFile" => .{
             .path = dupe(a, p.path),
@@ -199,6 +208,24 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                     .commit => |target| dupe(a, target.sha),
                     .commitList, .branch => return invalid(op, "the commits were not dropped on a commit"),
                 },
+            },
+        },
+        // What the drag that asked dropped, else the commits moved by the keyboard (ADR 0210).
+        .@"Op.StashAndReorder" => if (p.dropTarget) |target| .{
+            .shas = uim.typed.clone(a, p.shas orelse return invalid(op, "no commits were dropped")),
+            .onto = switch (target) {
+                .commitList => |place| if (place.sha) |sha| dupe(a, sha) else null,
+                .commit, .branch => return invalid(op, "the commits were not dropped into the list"),
+            },
+        } else .{
+            .shas = uim.typed.clone(a, app.moved() orelse return invalid(op, "no commits are moved")),
+            .onto = if (app.placeAfter()) |sha| dupe(a, sha) else null,
+        },
+        .@"Op.StashAndSquash" => .{
+            .shas = uim.typed.clone(a, p.shas orelse return invalid(op, "no commits were dropped")),
+            .onto = switch (p.dropTarget orelse return invalid(op, "the commits were not dropped on a commit")) {
+                .commit => |target| dupe(a, target.sha),
+                .commitList, .branch => return invalid(op, "the commits were not dropped on a commit"),
             },
         },
         .@"Op.CreateTag" => .{

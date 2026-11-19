@@ -16,9 +16,11 @@ const Point = S.Point;
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 
-/// Points no round of any seed of this budget reached, though nothing found keeps the fake git
-/// from them, each with what a round needs to reach it. A round may reach one: which of them a
-/// budget reaches changes with the app core, the machine, the simulator and the fake git. The
+/// Points few rounds reach, and every seed of this budget may miss, though nothing found keeps the
+/// fake git from them, each with what a round needs to reach it and the journey that holds it.
+/// `zig build test -Dthin=4` says which seeds reach them: the stale step of `State.Forget` two of
+/// four, the conflict of a continue none. Which of them a budget reaches changes with the app core,
+/// the machine, the simulator and the fake git. The
 /// points no round can reach are the maker's `never`; the machine makes no point of a source on
 /// twice, as each has one run, nor of a report late for an effect that ends its call
 /// (docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
@@ -30,6 +32,13 @@ const unreached = [_]Point{
     // stale. The journey "a report of the forgetting of a repository that comes
     // once the removal went on is refused as stale" (test/journey_start.zig) holds it.
     .{ .stale = .@"State.Forget" },
+    // A continue ends with a conflict: git refuses it at its own step, by a lock another git holds
+    // or with no one to commit as, and the status read after it names a conflicted file or a patch
+    // not applied. Continuing is offered only while the model knows of neither, so a change from
+    // outside must make one between the offer and that read. The journey "a continue git refuses at
+    // its own step, over a file conflicted again, shows the conflict it left"
+    // (test/journey_branches.zig) holds it.
+    .{ .op_error = .{ .op = .@"Op.ContinueOperation", .@"error" = .@"Git.MergeConflict" } },
 };
 
 fn isAccepted(p: Point) bool {

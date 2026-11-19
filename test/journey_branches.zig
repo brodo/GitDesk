@@ -365,6 +365,39 @@ test "a rebase continued to the next commit's conflict is done, and the dialog s
     try expectEqual(null, j.state().repo.operation);
 }
 
+test "a continue git refuses at its own step, over a file conflicted again, shows the conflict it left" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const conflicted: t.Conflict = .{ .path = "app.js", .ours = .modified, .theirs = .modified };
+    j.notify(.{ .status = j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = &.{conflicted} }) });
+    j.send(.@"conflicts.view", {});
+    j.send(.@"conflict.useTheirs", .{ .path = "app.js" });
+    try j.finishWith(.@"Op.ResolveConflictedFile", j.status(.{
+        .branch = "HEAD",
+        .operation = .rebase,
+        .resolved = &.{"app.js"},
+    }));
+    try expect(try j.can(.@"operation.continue"));
+    // git refuses at the step itself, and the status read after it names the file conflicted
+    // again, made so from outside meanwhile: the call ends with the conflict, and the dialog shows it.
+    j.send(.@"operation.continue", {});
+    try j.failWith(
+        .@"Op.ContinueOperation",
+        .{ .name = .@"Git.Failed", .cause = "error: could not commit: a file is conflicted" },
+        j.status(.{ .branch = "HEAD", .operation = .rebase, .conflicts = &.{conflicted} }),
+    );
+    try j.expectSteps(&.{ .@"Git.ResolveFile", .@"Git.Status", .@"Git.Continue", .@"Git.Status" });
+    const failure = (try j.shown()).@"error".?;
+    try expectEqual(.@"Git.MergeConflict", failure.name);
+    try expectEqualStrings("error: could not commit: a file is conflicted", failure.cause);
+    try j.expectStack(&.{ .ChangesView, .ConflictsDialog });
+    const model = (try j.shown()).top().view_model.ConflictsDialog;
+    try expectEqual(.rebase, model.operation.?);
+    try expectEqualStrings("app.js", model.conflicts.?[0].path);
+    try expect(!try j.can(.@"operation.continue"));
+    try expect(try j.can(.@"operation.abort"));
+}
+
 test "a row of the conflicts dialog says what each side did, and words its choices by it" {
     // docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md
     // An operation, what ours and theirs did, and the row's words: what the conflict is, the
@@ -538,6 +571,7 @@ test "a squash merge sends its strategy" {
 test "rebasing a published branch warns about the force push first" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"branch.rebase.open", {});
     j.edit(.{ .RebaseDialog = .{ .branch = "gone" } });
     try expectEqualStrings(
@@ -565,9 +599,10 @@ test "rebasing a published branch warns about the force push first" {
     try expectEqual(.diverged, j.state().repo.remoteStatus);
 }
 
-/// Opens the rebase dialog, picks `feature-x` and submits it: main is
-/// published, so the warning about the force push opens over the dialog.
+/// Opens the rebase dialog over a working tree without changes, picks `feature-x` and submits
+/// it: main is published, so the warning about the force push opens over the dialog.
 fn openRebaseWarning(j: *Journey) !void {
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"branch.rebase.open", {});
     j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
     j.send(.@"dialog.submit", {});
@@ -611,9 +646,136 @@ test "a base deleted while the warning about the force push is open fails the re
     const j = try Journey.start(.{});
     defer j.destroy();
     try openRebaseWarning(j);
-    j.notify(.{ .status = j.status(.{ .branches = &.{"main"} }) });
+    j.notify(.{ .status = j.status(.{ .branches = &.{"main"}, .changes = no_changes }) });
     try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
     try expectInvalidBase(j, "Branch feature-x no longer exists");
+}
+
+/// The status of `demo` while its branch, main, is not on the remote.
+const main_unpublished: []const []const u8 = &.{"feature-x"};
+
+/// Opens the rebase dialog over the changes of the journeys' start, while main is not published,
+/// picks `feature-x` and submits it: the question of the stash opens over the dialog.
+fn openStashQuestion(j: *Journey) !void {
+    j.notify(.{ .status = j.status(.{ .published = main_unpublished }) });
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog });
+}
+
+test "a rebase over changes asks to stash them, then stashes, rebases and restores them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openStashQuestion(j);
+    const asked = (try j.shown()).top().view_model.StashBeforeRebaseDialog;
+    try expectEqualStrings("Stash Changes and Rebase", asked.confirmation.title);
+    try expectEqualStrings(
+        "Your changes are stashed on main before the rebase, and restored after it. If the rebase stops at a " ++
+            "conflict, they stay stashed: restore them from the stashed changes once it is done.",
+        asked.confirmation.message,
+    );
+    try expectEqualStrings("Stash Changes and Rebase", asked.confirmation.primary);
+    try expect(!asked.confirmation.destructive);
+    try expectEqual(null, asked.dontShowAgain); // the setting of a switch of branches is not asked
+    try expectEqual(0, j.unresolved());
+
+    j.send(.@"dialog.submit", {});
+    // The base is read from the dialog under the question
+    // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
+    try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = {} });
+    try expectEqualStrings("feature-x", (try j.step(.@"Op.StashAndRebase", .@"Git.Rebase")).branch);
+    try expectEqualStrings("Rebasing\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
+    _ = try j.step(.@"Op.StashAndRebase", .@"Git.StashPop");
+    try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
+    try j.finishWith(.@"Op.StashAndRebase", j.status(.{ .published = main_unpublished, .ahead = 1 }));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Rebase", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.ChangesView});
+    try expect(!j.state().repo.hasStash);
+    try expect(j.state().repo.hasChanges);
+}
+
+test "a rebase of a published branch over changes warns, then asks, and cancelling goes back to its dialog" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.rebase.open", {});
+    j.edit(.{ .RebaseDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    // The warning of the force push first; confirmed, the question takes its place.
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConfirmRebaseForcePushDialog });
+    j.send(.@"dialog.submit", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .StashBeforeRebaseDialog });
+    try expectEqual(0, j.unresolved());
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
+    try j.expectSteps(&.{});
+    try expectEqualStrings("feature-x", (try j.form(.RebaseDialog)).fields.branch.?);
+
+    // Asked again, it rebases onto the base of the dialog.
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
+}
+
+test "a rebase over changes that stops at a conflict keeps the stash, and one whose restore conflicts keeps it too" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openStashQuestion(j);
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = {} });
+    // The rebase stops: the restore is not run, and the stash stays on git's stack.
+    const stopped = j.status(.{
+        .published = main_unpublished,
+        .changes = no_changes,
+        .stash = true,
+        .operation = .rebase,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Rebase", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    // The conflicts take the question's place over the rebase dialog, as over the warning of a
+    // force push.
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
+    try expectEqual(.rebase, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expect(j.state().repo.hasStash);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
+
+    // Rebased to its end, the restore conflicts: the conflicts are left, and the stash is kept.
+    j.notify(.{ .status = j.status(.{ .published = main_unpublished }) });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = {} });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
+    const left = j.status(.{
+        .published = main_unpublished,
+        .stash = true,
+        .operation = .conflictsLeft,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndRebase", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, left);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Rebase", .@"Git.StashPop", .@"Git.Status" });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog, .ConflictsDialog });
+    try expectEqual(.conflictsLeft, (try j.shown()).top().view_model.ConflictsDialog.operation.?);
+    try expect(j.state().repo.hasStash);
+}
+
+test "a base deleted while the question of the stash is open fails the rebase before anything is stashed" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try openStashQuestion(j);
+    j.notify(.{ .status = j.status(.{ .published = main_unpublished, .branches = &.{"main"} }) });
+    j.send(.@"dialog.submit", {});
+    try expectEqual(0, j.unresolved()); // git is asked for nothing
+    try j.expectStack(&.{ .ChangesView, .RebaseDialog });
+    try expectEqual(.@"Form.Invalid", (try j.shown()).@"error".?.name);
+    try expectEqualStrings("Branch feature-x no longer exists", (try j.form(.RebaseDialog)).errors.branch.?);
 }
 
 test "a cherry-pick that conflicts shows the conflicts over the history" {

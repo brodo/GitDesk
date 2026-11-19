@@ -10,6 +10,8 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
+const no_changes: []const t.Change = &.{};
+
 /// The commits `newest` down to `oldest`, each with the sha "c<number>".
 fn commits(j: *Journey, newest: u32, oldest: u32) []const t.CommitInfo {
     const a = j.arena.allocator();
@@ -371,6 +373,8 @@ test "comparing a branch, picking a strategy and merging it" {
     compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqualStrings("Rebase", compare.mergeButton);
     try expectEqualStrings("This will update main by applying its 1 commit on top of feature-x", compare.mergeStatus.?);
+    // Without changes, nothing is asked first (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"compare.merge", {});
     const merge = (try j.request(.@"Op.Merge")).request.@"Op.Merge";
     try expectEqualStrings("feature-x", merge.branch);
@@ -827,27 +831,28 @@ test "the menu of the gutter of a commit's diff is offered over the diff of one 
 test "a dragged commit is squashed, cherry-picked or reordered by where it lands" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
     const squash = try j.request(.@"Op.SquashCommits");
     try expectEqualStrings("b2", squash.call.params.@"Op.SquashCommits".shas[0]);
     try expectEqualStrings("b2", squash.request.@"Op.SquashCommits".shas[0]);
     try expectEqualStrings("a1", squash.request.@"Op.SquashCommits".onto);
-    try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 1, .behind = 2 }));
+    try j.finishWith(.@"Op.SquashCommits", j.status(.{ .ahead = 1, .behind = 2, .changes = no_changes }));
     try j.expectStack(&.{.HistoryView});
 
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
     const pick = try j.request(.@"Op.CherryPick");
     try expectEqualStrings("b2", pick.request.@"Op.CherryPick".shas[0]);
     try expectEqualStrings("feature-x", pick.request.@"Op.CherryPick".branch); // where it was dropped
-    try j.finishWith(.@"Op.CherryPick", j.status(.{}));
+    try j.finishWith(.@"Op.CherryPick", j.status(.{ .changes = no_changes }));
 
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
     const reorder = try j.request(.@"Op.ReorderCommits");
     try expectEqualStrings("b2", reorder.call.params.@"Op.ReorderCommits".shas.?[0]);
     try expectEqualStrings("b2", reorder.request.@"Op.ReorderCommits".shas[0]);
     try expectEqualStrings("a1", reorder.request.@"Op.ReorderCommits".onto.?);
-    try j.finishWith(.@"Op.ReorderCommits", j.status(.{}));
+    try j.finishWith(.@"Op.ReorderCommits", j.status(.{ .changes = no_changes }));
     try j.expectStack(&.{.HistoryView});
 
     // Dropped into the list without a commit to follow, they go to the newest end.
@@ -861,6 +866,7 @@ test "a dragged commit is squashed, cherry-picked or reordered by where it lands
 test "commits dropped next to or onto themselves stay where they are" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "b2" } } });
     try j.expectStack(&.{.HistoryView});
@@ -881,11 +887,11 @@ const four: []const t.CommitInfo = &.{
     .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
 };
 
-/// A session in the history of `four`.
+/// A session in the history of `four`, without changes of the working tree.
 fn inFour() !*Journey {
     const j = try Journey.start(.{});
     errdefer j.destroy();
-    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }) });
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four, .changes = no_changes }) });
     j.send(.@"view.history", {});
     return j;
 }
@@ -1046,7 +1052,7 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
         .{ .sha = "m2", .summary = "Merge feature-x", .pushed = true, .tags = &.{}, .merge = true },
         .{ .sha = "a1", .summary = "Initial commit", .pushed = true, .tags = &.{} },
     };
-    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged }) });
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = merged, .changes = no_changes }) });
     j.send(.@"view.history", {});
     const items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(items[0].rewritable and items[1].rewritable);
@@ -1095,12 +1101,171 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
 test "a commit dropped on a commit without a sha can't be squashed" {
     const j = try Journey.start(.{});
     defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"view.history", {});
     j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "" } } });
     try j.expectStack(&.{ .HistoryView, .ErrorDialog });
     try expectEqual(.@"Input.Invalid", (try j.shown()).@"error".?.name);
     try expectEqualStrings("sha must not be empty", (try j.shown()).@"error".?.cause);
     try expectEqual(0, j.unresolved());
+}
+
+// ---- a rewrite over changes stashes them first ----
+// docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md
+
+/// What the question of the stash on top says.
+fn stashAsked(j: *Journey) !t.Confirmation {
+    return (try j.shown()).top().view_model.StashBeforeRebaseDialog.confirmation;
+}
+
+test "a reorder and a squash dragged over changes ask to stash them first, and restore them after" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"view.history", {});
+    // A reorder: asked, the commits move, and the changes come back.
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commitList = .{ .sha = "a1" } } });
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectEqual(0, j.unresolved());
+    var asked = try stashAsked(j);
+    try expectEqualStrings("Stash Changes and Reorder", asked.title);
+    try expectEqualStrings("Stash Changes and Reorder", asked.primary);
+    try expectEqualStrings(
+        "Your changes are stashed on main before the reorder, and restored after it. If the reorder stops at a " ++
+            "conflict, they stay stashed: restore them from the stashed changes once it is done.",
+        asked.message,
+    );
+    j.send(.@"dialog.submit", {});
+    const reorder = try j.request(.@"Op.StashAndReorder");
+    try expectEqualStrings("b2", reorder.request.@"Op.StashAndReorder".shas[0]);
+    try expectEqualStrings("a1", reorder.request.@"Op.StashAndReorder".onto.?);
+    try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.StashPush" = {} });
+    try expectEqualStrings("a1", (try j.step(.@"Op.StashAndReorder", .@"Git.Reorder")).onto.?);
+    try expectEqualStrings("Rebasing\u{2026}", (try j.busy()).?);
+    try j.answer(.@"Op.StashAndReorder", .{ .@"Git.Reorder" = {} });
+    try expectEqualStrings("Restoring the stashed changes\u{2026}", (try j.busy()).?);
+    try j.finishWith(.@"Op.StashAndReorder", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reorder", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+
+    // A squash, cancelled: nothing moves.
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    asked = try stashAsked(j);
+    try expectEqualStrings("Stash Changes and Squash", asked.title);
+    try expectEqualStrings("Stash Changes and Squash", asked.primary);
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
+    try j.expectSteps(&.{});
+
+    // Asked again and confirmed, it stops at a conflict: the restore is not run, and the stash stays.
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .commit = .{ .sha = "a1" } } });
+    j.send(.@"dialog.submit", {});
+    const squash = (try j.request(.@"Op.StashAndSquash")).request.@"Op.StashAndSquash";
+    try expectEqualStrings("b2", squash.shas[0]);
+    try expectEqualStrings("a1", squash.onto);
+    try j.answer(.@"Op.StashAndSquash", .{ .@"Git.StashPush" = {} });
+    const stopped = j.status(.{
+        .changes = no_changes,
+        .stash = true,
+        .operation = .rebase,
+        .conflicts = journey.app_js_conflicted,
+    });
+    try j.failWith(.@"Op.StashAndSquash", .{ .name = .@"Git.Failed", .cause = "CONFLICT in app.js" }, stopped);
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Squash", .@"Git.Status" });
+    try j.expectStack(&.{ .HistoryView, .ConflictsDialog });
+    try expectEqual(.@"Git.MergeConflict", (try j.shown()).@"error".?.name);
+    try expect(j.state().repo.hasStash);
+}
+
+test "commits moved by the keyboard over changes ask to stash them first, and cancelling ends the move" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .ahead = 2, .totalCommits = 4, .commits = four }) });
+    j.send(.@"view.history", {});
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.reorder", {});
+    j.send(.@"reorder.down", {});
+    j.send(.@"reorder.down", {});
+    j.send(.@"reorder.drop", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectEqualStrings("Stash Changes and Reorder", (try stashAsked(j)).title);
+    try expectMoving(j, &.{"c3"}, "a1"); // the history under the question still shows the move
+    // Cancelled: the commits stay where they are, and the move ends.
+    j.send(.@"dialog.cancel", {});
+    try j.expectStack(&.{.HistoryView});
+    try j.expectSteps(&.{});
+    try expectEqual(null, (try j.modelOf(.HistoryView)).moving);
+    try expect(!j.state().history.moving);
+
+    // Moved again and confirmed: the commits moved, to the place the move left them.
+    j.send(.@"commit.contextMenu", .{ .sha = "c3" });
+    j.send(.@"commit.reorder", {});
+    j.send(.@"reorder.down", {});
+    j.send(.@"reorder.down", {});
+    j.send(.@"reorder.drop", {});
+    j.send(.@"dialog.submit", {});
+    const reorder = (try j.request(.@"Op.StashAndReorder")).request.@"Op.StashAndReorder";
+    try expectEqual(1, reorder.shas.len);
+    try expectEqualStrings("c3", reorder.shas[0]);
+    try expectEqualStrings("a1", reorder.onto.?);
+    try expect(!j.state().history.moving);
+    const moved: []const t.CommitInfo = &.{ four[0], four[2], four[1], four[3] };
+    try j.finishWith(.@"Op.StashAndReorder", j.status(.{ .ahead = 2, .totalCommits = 4, .commits = moved }));
+    try j.expectSteps(&.{ .@"Git.StashPush", .@"Git.Reorder", .@"Git.StashPop", .@"Git.Status" });
+    try j.expectStack(&.{.HistoryView});
+}
+
+test "the comparison's rebase over changes asks to stash them first, and its merge asks nothing" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"branch.compare", {});
+    j.send(.@"compare.branch.select", .{ .branch = "feature-x" });
+    const compared: t.Compared = .{ .ahead = listOf(j, &.{"b2"}), .behind = listOf(j, &.{"f1"}) };
+    try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
+    // A merge over changes is git's to refuse or not: nothing is asked.
+    j.send(.@"compare.merge", {});
+    try expectEqual(.merge, (try j.request(.@"Op.Merge")).request.@"Op.Merge".strategy);
+    try j.answer(.@"Op.Merge", .{ .@"Git.Merge" = {} });
+    try j.answer(.@"Op.Merge", .{ .@"Git.Status" = j.status(.{}) });
+    try j.answer(.@"Op.Merge", .{ .@"Git.Compare" = compared });
+    try j.expectStack(&.{.HistoryView});
+
+    j.send(.@"mergeStrategyMenu.open", {});
+    j.send(.@"merge.strategy.select", .{ .strategy = .rebase });
+    j.send(.@"compare.merge", {});
+    try j.expectStack(&.{ .HistoryView, .StashBeforeRebaseDialog });
+    try expectEqualStrings("Stash Changes and Rebase", (try stashAsked(j)).title);
+    j.send(.@"dialog.submit", {});
+    // The base is the compared branch.
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = {} });
+    try expectEqualStrings("feature-x", (try j.step(.@"Op.StashAndRebase", .@"Git.Rebase")).branch);
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Rebase" = {} });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPop" = {} });
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Status" = j.status(.{ .ahead = 2 }) });
+    // The comparison is read again after it.
+    try expectEqualStrings("feature-x", (try j.step(.@"Op.StashAndRebase", .@"Git.Compare")).branch);
+    const rebased: t.Compared = .{ .ahead = listOf(j, &.{ "b3", "f1" }), .behind = &.{} };
+    try j.answer(.@"Op.StashAndRebase", .{ .@"Git.Compare" = rebased });
+    try j.expectRunning(&.{});
+    try j.expectStack(&.{.HistoryView});
+}
+
+test "a cherry-pick over changes is not asked about them" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"view.history", {});
+    j.send(.@"commit.drag", .{ .shas = &.{"b2"}, .dropTarget = .{ .branch = .{ .branch = "feature-x" } } });
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.CherryPick")).request.@"Op.CherryPick".branch);
+    try j.finishWith(.@"Op.CherryPick", j.status(.{}));
+    try j.expectSteps(&.{ .@"Git.CherryPick", .@"Git.Status" });
+
+    j.send(.@"commit.contextMenu", .{ .sha = "a1" });
+    j.send(.@"commit.cherryPick", {});
+    j.edit(.{ .CherryPickDialog = .{ .branch = "feature-x" } });
+    j.send(.@"dialog.submit", {});
+    try expectEqualStrings("feature-x", (try j.request(.@"Op.CherryPick")).request.@"Op.CherryPick".branch);
 }
 
 test "resetting to, checking out and reverting a commit name it by its sha" {

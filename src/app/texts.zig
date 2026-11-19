@@ -164,6 +164,8 @@ pub const Asked = union(enum) {
     deleteBranch: []const u8,
     /// The branch with changes that is switched from.
     switchBranch: []const u8,
+    /// The branch whose changes are stashed before it is rewritten, and what rewrites it.
+    stashBeforeRebase: struct { branch: []const u8, stashFor: t.StashFor },
 };
 
 /// The box of the dialog that deletes a branch, which deletes it on the remote too.
@@ -351,6 +353,27 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .primary = "Switch Branch",
             .destructive = false,
         },
+        // Worded by what was asked (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        .stashBeforeRebase => |rewrite| stashBeforeRebase(a, rewrite.branch, rewrite.stashFor),
+    };
+}
+
+/// The confirmation that stashes the changes of `branch` before what `stash_for` names rewrites it.
+fn stashBeforeRebase(a: Allocator, branch: []const u8, stash_for: t.StashFor) t.Confirmation {
+    const title, const what = switch (stash_for) {
+        .rebase, .rebaseOntoCompared => .{ "Stash Changes and Rebase", "rebase" },
+        .reorder => .{ "Stash Changes and Reorder", "reorder" },
+        .squash => .{ "Stash Changes and Squash", "squash" },
+    };
+    return .{
+        .title = title,
+        .message = must(a.print(
+            "Your changes are stashed on {s} before the {s}, and restored after it. If the {s} stops at a " ++
+                "conflict, they stay stashed: restore them from the stashed changes once it is done.",
+            .{ branch, what, what },
+        )),
+        .primary = title,
+        .destructive = false,
     };
 }
 
@@ -1228,6 +1251,12 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
         .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => "Switching branches\u{2026}",
         .@"Op.Merge" => "Merging\u{2026}",
         .@"Op.Rebase" => "Rebasing\u{2026}",
+        // docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md
+        .@"Op.StashAndRebase", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => switch (waits_for) {
+            .@"Git.StashPush" => "Stashing the changes\u{2026}",
+            .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
+            else => "Rebasing\u{2026}",
+        },
         .@"Op.CherryPick" => "Cherry-picking\u{2026}",
         .@"Op.SkipPatch" => if (waiting == .rebase) "Skipping the commit\u{2026}" else "Skipping the patch\u{2026}",
         .@"Op.StashAll" => "Stashing the changes\u{2026}",

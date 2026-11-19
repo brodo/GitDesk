@@ -505,6 +505,18 @@ test "every confirmation says what it asks, names what it acts on and whether it
             "main is on the remote. Rebasing it rewrites its commits, so you will need to force push it afterwards.",
             "Begin rebase",
         }, false) },
+        .{ .StashBeforeRebaseDialog, asks(.StashBeforeRebaseDialog, .{ .stashFor = .rebase }, .{
+            "Stash Changes and Rebase",
+            "Your changes are stashed on main before the rebase, and restored after it. If the rebase stops at a " ++
+                "conflict, they stay stashed: restore them from the stashed changes once it is done.",
+            "Stash Changes and Rebase",
+        }, false) },
+        .{ .StashBeforeRebaseDialog, asks(.StashBeforeRebaseDialog, .{ .stashFor = .squash }, .{
+            "Stash Changes and Squash",
+            "Your changes are stashed on main before the squash, and restored after it. If the squash stops at a " ++
+                "conflict, they stay stashed: restore them from the stashed changes once it is done.",
+            "Stash Changes and Squash",
+        }, false) },
         .{ .AmendRequiresForcePushDialog, asks(.AmendRequiresForcePushDialog, {}, .{
             "Amend Will Require Force Push",
             "The last commit of main is on the remote already. If you amend it, you will need to force push the " ++

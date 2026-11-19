@@ -53,14 +53,14 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The branches to compare with carry no counts** of commits ahead and behind
   ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
-  rounds of 80 messages, and together reach every point but those no round can reach and one
+  rounds of 80 messages, and together reach every point but those no round can reach and two
   that `unreached` in `test/simulation_test.zig` accepts: the stale step of `State.Forget`,
-  which a journey of `test/journey_start.zig` holds, and which one seed reaches now and then.
-  Some are reached by few of the four (`zig build test -Dthin=4` lists them):
-  `Git.MergeConflict` of `Op.ContinueOperation` by one seed; the result of `Git.Apply`,
-  `Git.Revert` and `Git.ResetMixed`, and the end of `Op.ResetToCommit` and `Op.RevertCommit`, by
-  two; `Git.Apply` asked, failed and stale, the result of `Git.TagDelete`, the end of
-  `Op.DeleteTag`, and removing an alias from a repository's menu by three. Which of them a seed
+  which a journey of `test/journey_start.zig` holds, and which two seeds reach; and
+  `Git.MergeConflict` of `Op.ContinueOperation`, which a journey of `test/journey_branches.zig`
+  holds, and which no seed reaches. Some are reached by few of the four
+  (`zig build test -Dthin=4` lists them): the comparison's rebase over changes
+  (`CompareMerge.Route`) by two; `Git.TooOld` at start, and removing an alias from a branch's
+  menu, by three. Which of them a seed
   reaches changes with any change to the app core, the machine, the simulator or the fake git; a point
   every seed misses fails the test, to be looked into and added to `unreached` with what a round
   needs to reach it.
@@ -151,10 +151,10 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     base deleted, one whose next commit doesn't apply either; it continues no series to the next
     patch's conflict; it clicks neither abort, and makes neither the whitespace stops nor the
     untracked file in the way
-- [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
-  first, as a switch of branches does, nor before a reorder or a squash of commits. Decided,
-  not built: [ADR 0210](docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md). A
-  pull that rebases over changes fails as git words it.
+- [ ] **A pull that rebases over changes** fails as git words it; whether it offers to stash them
+  first, as a rebase does
+  ([ADR 0210](docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md)), is not
+  decided.
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are, and the conflicts
   dialog words whichever side git names
   ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)): in a
