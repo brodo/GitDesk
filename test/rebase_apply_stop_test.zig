@@ -321,6 +321,43 @@ test "skipping a commit not applied fails where a change was added, and continui
     try expectEqualStrings("over log:Change a with a trailing space,Add z,Add a", try after(s));
 }
 
+test "a skip whose next commit stops too exits non-zero, and the place is the next commit" {
+    // `git rebase --apply --whitespace=error` stops at a first commit it doesn't apply; skipped,
+    // the next one stops: one not applied either, or one that conflicts. git exits non-zero, and
+    // `next` names the second commit
+    // (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    const Next = enum { not_applied, conflicts };
+    const cases = [_]struct { Next, []const u8 }{
+        .{ .not_applied, "exit:1 at:2 unmerged:0 not-applied:y patch:Add e with a trailing space" },
+        .{ .conflicts, "exit:1 at:2 unmerged:2 not-applied:n patch:Add z on topic" },
+    };
+    for (cases) |case| {
+        const next, const expected = case;
+        const s = try Sandbox.create();
+        defer s.destroy();
+        const repo = try prepare(s);
+        try s.commitFile(repo_name, "a.txt", linesWith("trailing "), "Change a with a trailing space");
+        switch (next) {
+            .not_applied => try s.commitFile(repo_name, "e.txt", "e \n", "Add e with a trailing space"),
+            .conflicts => try s.commitFile(repo_name, "z.txt", "topic\n", "Add z on topic"),
+        }
+        try onMain(s, "z.txt", "z\n", "Add z");
+        try s.gitFails(repo_name, &.{ "rebase", "--quiet", "--apply", "--whitespace=error", "main" });
+        try expectEqualStrings("1", trimmed(try s.read(folder ++ "/next")));
+        const output = try run(s, &.{ "rebase", "--skip" });
+        const unmerged = try s.git(repo_name, &.{ "ls-files", "--unmerged" });
+        const status = try s.status(repo);
+        const got = try s.arena().print("exit:{d} at:{s} unmerged:{d} not-applied:{s} patch:{s}", .{
+            output.code,
+            trimmed(try s.read(folder ++ "/next")),
+            std.mem.count(u8, unmerged, "\n"),
+            yesNo(status.patchNotApplied),
+            status.patch orelse "-",
+        });
+        try expectEqualStrings(expected, got);
+    }
+}
+
 /// A way a patch of a rebase that applies patches meets the branch rebased onto, which git merges.
 const Merged = enum {
     /// `am.threeWay = false`: a rebase falls back to a merge all the same.

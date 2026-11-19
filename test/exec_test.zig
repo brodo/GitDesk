@@ -2051,6 +2051,233 @@ test "a patch skipped whose next one doesn't apply either stops there, and the s
     try expectEqual(null, (try s.status(repo)).operation);
 }
 
+/// A series that stops at a conflict of each of its two steps: the first changes `a.txt`, the
+/// second `b.txt`, each a line the branch it is applied to changed too.
+const Series = enum {
+    /// `git rebase main` of topic, by git's sequencer.
+    rebase_merge,
+    /// `git rebase --apply main` of topic.
+    rebase_apply,
+    /// `git am --3way` of topic's two patches, on main.
+    am,
+    /// `git cherry-pick` of topic's two commits, on main.
+    cherry_pick,
+    /// `git revert` of two commits of main, whose lines main changed again since.
+    revert,
+
+    fn command(series: Series) []const u8 {
+        return switch (series) {
+            .rebase_merge, .rebase_apply => "rebase",
+            .am => "am",
+            .cherry_pick => "cherry-pick",
+            .revert => "revert",
+        };
+    }
+
+    /// The file of the git folder that says which step waits.
+    fn placeFile(series: Series) []const u8 {
+        return switch (series) {
+            .rebase_merge => "work/.git/rebase-merge/msgnum",
+            .rebase_apply, .am => "work/.git/rebase-apply/next",
+            .cherry_pick => "work/.git/CHERRY_PICK_HEAD",
+            .revert => "work/.git/REVERT_HEAD",
+        };
+    }
+};
+
+/// The repository `work` whose `series` stopped at the conflict of its first step, in `a.txt`;
+/// its path.
+fn stopInSeries(s: *Sandbox, series: Series) ![]const u8 {
+    const repo = try s.init("work");
+    try s.write("work/a.txt", "base\n");
+    try s.write("work/b.txt", "base\n");
+    _ = try s.git("work", &.{ "add", "." });
+    _ = try s.git("work", &.{ "commit", "--quiet", "-m", "Add a and b" });
+    if (series == .revert) {
+        try s.commitFile("work", "a.txt", "reverted\n", "Change a");
+        try s.commitFile("work", "b.txt", "reverted\n", "Change b");
+        try s.write("work/a.txt", "ours\n");
+        try s.write("work/b.txt", "ours\n");
+        _ = try s.git("work", &.{ "commit", "--quiet", "-a", "-m", "Change a and b again" });
+        try s.gitFails("work", &.{ "revert", "--no-edit", "HEAD~2", "HEAD~1" });
+        return repo;
+    }
+    _ = try s.git("work", &.{ "switch", "--quiet", "-c", "topic" });
+    try s.commitFile("work", "a.txt", "theirs\n", "Change a on topic");
+    try s.commitFile("work", "b.txt", "theirs\n", "Change b on topic");
+    _ = try s.git("work", &.{ "format-patch", "--quiet", "-o", "../patches", "HEAD~2" });
+    _ = try s.git("work", &.{ "switch", "--quiet", "main" });
+    try s.write("work/a.txt", "ours\n");
+    try s.write("work/b.txt", "ours\n");
+    _ = try s.git("work", &.{ "commit", "--quiet", "-a", "-m", "Change a and b on main" });
+    switch (series) {
+        .rebase_merge, .rebase_apply => {
+            _ = try s.git("work", &.{ "switch", "--quiet", "topic" });
+            const backend = if (series == .rebase_merge) "--merge" else "--apply";
+            try s.gitFails("work", &.{ "rebase", "--quiet", backend, "main" });
+        },
+        .am => try s.gitFails("work", &.{
+            "am",
+            "--quiet",
+            "--3way",
+            "../patches/0001-Change-a-on-topic.patch",
+            "../patches/0002-Change-b-on-topic.patch",
+        }),
+        .cherry_pick => try s.gitFails("work", &.{ "cherry-pick", "topic~1", "topic" }),
+        .revert => unreachable,
+    }
+    return repo;
+}
+
+/// Where `series` waits: the number of its step, or the subject of the commit it picks or
+/// reverts; `-` where nothing waits there.
+fn placeIn(s: *Sandbox, series: Series) ![]const u8 {
+    if (!try s.exists(series.placeFile())) return "-";
+    const place = std.mem.trimEnd(u8, try s.read(series.placeFile()), "\n");
+    return switch (series) {
+        .cherry_pick, .revert => std.mem.trimEnd(u8, try s.git("work", &.{ "log", "-1", "--format=%s", place }), "\n"),
+        else => place,
+    };
+}
+
+/// The paths `git diff --name-only --diff-filter=U` lists, joined by commas; `-` for none.
+fn unmergedPaths(s: *Sandbox) ![]const u8 {
+    const out = std.mem.trimEnd(u8, try s.git("work", &.{ "diff", "--name-only", "--diff-filter=U" }), "\n");
+    if (out.len == 0) return "-";
+    return std.mem.replaceOwned(u8, s.arena(), out, "\n", ",");
+}
+
+/// What `git <series' command> <option>` did, with the place before it: `<place> -> exit:<code>
+/// <place> unmerged:<paths> head:<subject>`.
+fn goOnInSeries(s: *Sandbox, series: Series, option: []const u8) ![]const u8 {
+    const before = try placeIn(s, series);
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = try s.path("work"),
+        .env = &s.harness_env,
+    };
+    const output = try run.exec(&.{ series.command(), option });
+    return s.arena().print("{s} -> exit:{d} {s} unmerged:{s} head:{s}", .{
+        before,
+        output.code,
+        try placeIn(s, series),
+        try unmergedPaths(s),
+        std.mem.trimEnd(u8, try s.git("work", &.{ "log", "-1", "--format=%s" }), "\n"),
+    });
+}
+
+/// What may stop a continue at the step it waits at, each in a sandbox of its own: a hook that
+/// refuses, git's hook of every commit, of its message, or of a patch `git am` applies; or
+/// another git that holds the lock of the index.
+const Hindrance = enum { none, @"pre-commit", @"commit-msg", @"pre-applypatch", index_lock };
+
+/// The repository `work` whose `series` stopped at the conflict of its first step, resolved to
+/// `resolution` and added, and hindered by `hindrance`; its path.
+fn resolvedInSeries(s: *Sandbox, series: Series, resolution: []const u8, hindrance: Hindrance) ![]const u8 {
+    const repo = try stopInSeries(s, series);
+    try s.write("work/a.txt", resolution);
+    _ = try s.git("work", &.{ "add", "--", "a.txt" });
+    switch (hindrance) {
+        .none => {},
+        .index_lock => try s.write("work/.git/index.lock", ""),
+        else => {
+            const file = try s.arena().print("work/.git/hooks/{t}", .{hindrance});
+            try s.write(file, "#!/bin/sh\necho 'the hook says no' >&2\nexit 1\n");
+            var hook = try std.Io.Dir.cwd().openFile(s.io, try s.path(file), .{ .mode = .read_write });
+            defer hook.close(s.io);
+            try hook.setPermissions(s.io, .executable_file);
+        },
+    }
+    return repo;
+}
+
+test "a continue that commits its step and stops at the next one's conflict exits non-zero, at the next place" {
+    // Each first step resolved to a side of its own and continued. git commits it, goes on to the
+    // second step, stops at its conflict, and exits non-zero: `git am` with 128, the others with 1.
+    // The place of the series names the second step. Where the continue fails at the first step,
+    // the place is the same: a rebase by the sequencer runs no hook of a commit, a `git am` and a
+    // rebase that applies patches run `pre-applypatch`, a cherry-pick and a revert run
+    // `pre-commit` and `commit-msg`; each fails where another git holds the lock of the index, a
+    // rebase with 1, the others with 128. An exit code doesn't tell the two apart.
+    const at_next = "unmerged:b.txt head:";
+    const refused = "unmerged:- head:";
+    const cases = [_]struct { Series, Hindrance, []const u8 }{
+        .{ .rebase_merge, .none, "1 -> exit:1 2 " ++ at_next ++ "Change a on topic" },
+        .{ .rebase_merge, .@"pre-commit", "1 -> exit:1 2 " ++ at_next ++ "Change a on topic" },
+        .{ .rebase_merge, .@"commit-msg", "1 -> exit:1 2 " ++ at_next ++ "Change a on topic" },
+        .{ .rebase_merge, .index_lock, "1 -> exit:1 1 " ++ refused ++ "Change a and b on main" },
+        .{ .rebase_apply, .none, "1 -> exit:1 2 " ++ at_next ++ "Change a on topic" },
+        .{ .rebase_apply, .@"pre-commit", "1 -> exit:1 2 " ++ at_next ++ "Change a on topic" },
+        .{ .rebase_apply, .@"pre-applypatch", "1 -> exit:1 1 " ++ refused ++ "Change a and b on main" },
+        .{ .rebase_apply, .index_lock, "1 -> exit:1 1 " ++ refused ++ "Change a and b on main" },
+        .{ .am, .none, "1 -> exit:128 2 " ++ at_next ++ "Change a on topic" },
+        .{ .am, .@"pre-commit", "1 -> exit:128 2 " ++ at_next ++ "Change a on topic" },
+        .{ .am, .@"pre-applypatch", "1 -> exit:1 1 " ++ refused ++ "Change a and b on main" },
+        .{ .am, .index_lock, "1 -> exit:128 1 " ++ refused ++ "Change a and b on main" },
+        .{ .cherry_pick, .none, "Change a on topic -> exit:1 Change b on topic " ++ at_next ++ "Change a on topic" },
+        .{ .cherry_pick, .@"pre-commit", "Change a on topic -> exit:1 Change a on topic " ++ refused ++
+            "Change a and b on main" },
+        .{ .cherry_pick, .@"commit-msg", "Change a on topic -> exit:1 Change a on topic " ++ refused ++
+            "Change a and b on main" },
+        .{ .cherry_pick, .index_lock, "Change a on topic -> exit:128 Change a on topic " ++ refused ++
+            "Change a and b on main" },
+        .{ .revert, .none, "Change a -> exit:1 Change b " ++ at_next ++ "Revert \"Change a\"" },
+        .{ .revert, .@"pre-commit", "Change a -> exit:1 Change a " ++ refused ++ "Change a and b again" },
+        .{ .revert, .@"commit-msg", "Change a -> exit:1 Change a " ++ refused ++ "Change a and b again" },
+        .{ .revert, .index_lock, "Change a -> exit:128 Change a " ++ refused ++ "Change a and b again" },
+    };
+    var mismatches: usize = 0;
+    for (cases) |case| {
+        const series, const hindrance, const expected = case;
+        const s = try Sandbox.create();
+        defer s.destroy();
+        _ = try resolvedInSeries(s, series, "resolved\n", hindrance);
+        const got = try goOnInSeries(s, series, "--continue");
+        if (!std.mem.eql(u8, expected, got)) {
+            mismatches += 1;
+            std.debug.print("{t} {t}:\nexpected \"{s}\"\n     got \"{s}\"\n", .{ series, hindrance, expected, got });
+        }
+    }
+    try expectEqual(0, mismatches);
+}
+
+test "a cherry-pick or a revert whose step brings nothing, skipped, stops at the next one's conflict" {
+    // The first step resolved to the branch's side brings nothing; `--skip` leaves it out
+    // (ADR 0092), goes on to the second, and stops at its conflict as a continue does.
+    const cases = [_]struct { Series, []const u8 }{
+        .{ .cherry_pick, "Change a on topic -> exit:1 Change b on topic unmerged:b.txt head:Change a and b on main" },
+        .{ .revert, "Change a -> exit:1 Change b unmerged:b.txt head:Change a and b again" },
+    };
+    for (cases) |case| {
+        const series, const expected = case;
+        const s = try Sandbox.create();
+        defer s.destroy();
+        _ = try resolvedInSeries(s, series, "ours\n", .none);
+        try expectEqualStrings(expected, try goOnInSeries(s, series, "--skip"));
+    }
+}
+
+test "a pick or a revert of several with commits left and none picked, continued, stops at the next one's conflict" {
+    // A hard reset at the first step's conflict throws it away with `CHERRY_PICK_HEAD` or
+    // `REVERT_HEAD`: nothing is picked, and git's sequencer keeps the commits left. Continued, it
+    // stops at the second step's conflict, which the file names then.
+    const cases = [_]struct { Series, []const u8 }{
+        .{ .cherry_pick, "- -> exit:1 Change b on topic unmerged:b.txt head:Change a and b on main" },
+        .{ .revert, "- -> exit:1 Change b unmerged:b.txt head:Change a and b again" },
+    };
+    for (cases) |case| {
+        const series, const expected = case;
+        const s = try Sandbox.create();
+        defer s.destroy();
+        _ = try stopInSeries(s, series);
+        _ = try s.git("work", &.{ "reset", "--quiet", "--hard" });
+        try expect(try s.exists("work/.git/sequencer"));
+        try expectEqualStrings(expected, try goOnInSeries(s, series, "--continue"));
+    }
+}
+
 test "a rebase that applies patches skips a commit that brings nothing by its own action, not by continuing" {
     const s = try Sandbox.create();
     defer s.destroy();

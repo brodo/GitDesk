@@ -449,6 +449,39 @@ test "nothing a stop leaves tells a patch that didn't apply from one resolved to
     try expectEqualStrings("- same - merge-index", after_skipped);
 }
 
+/// What `git am --skip` did: `exit:<code> at:<next>` or `over`, and the conflicted files.
+fn skipped(s: *Sandbox) ![]const u8 {
+    var run: sandbox.exec.git.Run = .{
+        .git = &s.executors.git,
+        .io = s.io,
+        .arena = s.arena(),
+        .cwd = try s.path(repo_name),
+        .env = &s.harness_env,
+    };
+    const output = try run.exec(&.{ "am", "--skip" });
+    const at = if (try s.exists(am_folder)) trimmed(try amFile(s, "next")) else "over";
+    return s.arena().print("exit:{d} at:{s} unmerged:{s}", .{ output.code, at, try unmerged(s) });
+}
+
+test "a skip whose next patch stops too exits non-zero, and the place is the next patch" {
+    // With `--3way`, a first patch that is not applied, as (e); skipped, the next one stops: one
+    // that is not applied either, as (e), or one that conflicts, as (b). git exits non-zero, and
+    // `next` names the second patch (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    const cases = [_]struct { []const u8, []const u8 }{
+        .{ alien, "exit:128 at:2 unmerged:-" },
+        .{ change_a, "exit:128 at:2 unmerged:UU a.txt" },
+    };
+    for (cases) |case| {
+        const second, const expected = case;
+        const s = try Sandbox.create();
+        defer s.destroy();
+        try prepare(s);
+        try s.gitFails(repo_name, &.{ "am", "--quiet", "--3way", alien, second });
+        try expectEqualStrings("1", trimmed(try amFile(s, "next")));
+        try expectEqualStrings(expected, try skipped(s));
+    }
+}
+
 /// A repository whose `git am` stopped without `--3way` at a patch of `message` that changes
 /// `a.txt`; the subject git gives the commit it was made from.
 fn stopWithMessage(s: *Sandbox, message: []const []const u8) ![]const u8 {

@@ -84,14 +84,24 @@ ends in the same `Git.MergeConflict` with git's output in the dialog. ADR 0092 n
 - TODO.md's entry that the dialog shows git's output after a skip or a continue that stops at
   the next step goes.
 
-Unproven, and tried first:
+Tried first, against git 2.54:
 
-- That `git rebase --skip` of a rebase that applies patches exits non-zero and leaves a greater
-  `rebase-apply/next` where the next commit stops, not applied or conflicted; and that
-  `git am --skip` does so where the next patch conflicts with `--3way`. A case each in
-  `test/rebase_apply_stop_test.zig` and `test/patch_not_applied_test.zig`.
-- That `git rebase --continue`, `git cherry-pick --continue` and `git revert --continue` exit
-  non-zero where they commit the step and stop at the next one's conflict, and that
-  `rebase-merge/msgnum`, `CHERRY_PICK_HEAD` and `REVERT_HEAD` then name the next step; and that
-  where `--continue` fails at its own step (a `pre-commit` hook that refuses), the place is the
-  same. A test in `test/exec_test.zig` for each operation.
+- `git rebase --skip` of a rebase that applies patches exits 1 and leaves `rebase-apply/next` at
+  the next commit where that one stops, not applied or conflicted; `git am --skip` with `--3way`
+  exits 128 and does the same where the next patch is not applied or conflicts
+  (`test/rebase_apply_stop_test.zig`, "a skip whose next commit stops too";
+  `test/patch_not_applied_test.zig`, "a skip whose next patch stops too").
+- `git rebase --continue`, by the sequencer and by the apply backend, `git am --continue`,
+  `git cherry-pick --continue` and `git revert --continue` commit the step and stop at the next
+  one's conflict, and exit non-zero, `git am` with 128, the others with 1;
+  `rebase-merge/msgnum`, `rebase-apply/next`, `CHERRY_PICK_HEAD` and `REVERT_HEAD` then name the
+  next step. Where `--continue` fails at its own step, the place is the same: a `pre-commit` or
+  `commit-msg` hook that refuses the commit of a cherry-pick or a revert, a `pre-applypatch` hook
+  that refuses the patch of a `git am` or a rebase that applies patches, and a lock of the index
+  for each. A rebase by the sequencer runs no hook of a commit on continue, and a `git am` neither
+  `pre-commit` nor `commit-msg`. The exit codes don't tell a stop at the next step from a
+  failure at the step itself. A `--skip` of a cherry-pick or a revert whose step brings nothing
+  goes on in the same way, and so does a `--continue` after a hard reset left commits to pick
+  with none picked, where `CHERRY_PICK_HEAD` or `REVERT_HEAD` is there only after it
+  (`test/exec_test.zig`, "a continue that commits its step and stops at the next one's
+  conflict", and the two tests after it).
