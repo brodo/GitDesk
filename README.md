@@ -36,6 +36,8 @@ reusable library, [uim](uim/README.md). It has no git-specific names; GitDesk is
 - [uim/docs/ui-machine-format.md](uim/docs/ui-machine-format.md): The machine format
 - [docs/ux/ui-catalog.md](docs/ux/ui-catalog.md): GitHub Desktop's UI, the names GitDesk
   gives the parts it has, and the parts it leaves out
+- [docs/ux/macos-conventions.md](docs/ux/macos-conventions.md): What Apple's guidelines say of
+  the components the macOS shell draws, and what GitDesk does with each
 - [docs/adr/](docs/adr/): The reasons behind the design, as architecture decision records
 
 ## State of the implementation

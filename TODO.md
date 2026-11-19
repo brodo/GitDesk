@@ -258,7 +258,14 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The toolbar in a narrow window.** Its buttons after the tabs keep their widths and move
   left over the pane of the files as the window gets narrower, where the Finder keeps its items
   over the pane they act on and shows fewer or smaller ones: no item of the toolbar follows the
-  divider of the panes, and none says which gives way first.
+  divider of the panes, and none says which gives way first. A tracking separator on the
+  divider was tried and draws a line in the toolbar, away from the divider, since the pane of
+  the files is no sidebar of the window's full height. How the toolbar is laid out is to be
+  chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)).
+- [ ] **The window's title is the app's name,** which the guidelines of a toolbar advise
+  against ([the conventions](docs/ux/macos-conventions.md#toolbars)).
+- [ ] **The conventions lack the components** the shell draws besides the toolbar, the panes and
+  the switcher: sheets, popovers, menus and the menu of a row, lists, buttons and text fields.
 - [ ] **A row's menu of a list drawn as a menu.** A right click on a branch or a worktree in its
   list closes the list and opens the row's menu where the pointer is, with the row gone from
   the screen: a menu of AppKit shows no menu over itself. Decided, not built:

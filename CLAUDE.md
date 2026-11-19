@@ -60,6 +60,12 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   settings.
 - **A shell only draws views and reports what the user does.** Logic, wording and validation
   belong in the core.
+- **A shell follows its platform's conventions.** A change to how the macOS shell looks or is
+  laid out is checked against [docs/ux/macos-conventions.md](docs/ux/macos-conventions.md)
+  before it is built: the section of its component, which is written first, from Apple's
+  Human Interface Guidelines, where the doc has none. Where they leave a choice, it is a
+  proposal. A sub-agent's brief says so, and the window's snapshots of the smoke test are
+  looked at, and shown to the user, before such a change is merged.
 - **No strings where an enum or an id fits.**
 - **Docs describe the present.** No history, no "no longer", no comparison with what was
   dropped, in docs, READMEs and code comments. A decision goes in an ADR, and the doc links it.
