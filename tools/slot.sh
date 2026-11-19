@@ -45,15 +45,16 @@ test)
     done
     ;;
 smoke)
-    # The display is woken once the slot is this command's, and kept awake for the run. Behind
-    # a locked screen no app comes to the front and the smoke test fails at its first item of
-    # the menu bar that the window answers, so the command is not run there: 69.
+    # The display is woken once the slot is this command's, and kept awake for the run, with no
+    # screen saver. Behind a locked screen, or a screen saver, no app comes to the front and the
+    # smoke test fails at its first item of the menu bar that the window answers, so the command
+    # is not run there: 69.
     exec lockf -k -s -t "$wait" "$slots/smoke" sh -c '
-        caffeinate -u -t 900 &
+        caffeinate -d -u -t 900 &
         sleep 1
         case $(lsappinfo info -only name "$(lsappinfo front)") in
         *loginwindow*)
-            echo "slot.sh: the screen is locked; unlocking it is the user'"'"'s" >&2
+            echo "slot.sh: the screen is locked or shows its screen saver; that is the user'"'"'s" >&2
             exit 69
             ;;
         esac
