@@ -470,7 +470,7 @@ final class ConflictsSheet: DialogFrame {
         elsewhere.preferredMaxLayoutWidth = DialogFrame.wide - 40
         for button in [commandLine, abort, skip] { button.controlSize = .large }
         super.init(core: core, body: [box, elsewhere], buttons: [commandLine, abort, skip], width: DialogFrame.wide,
-                   cancelTitle: "Close")
+                   cancelTitle: GD_TEXT_close)
         // The primary button continues: while that is withheld, its help says why.
         primary.stands = GD_ACTION_operation_continue
     }
@@ -611,7 +611,7 @@ final class AboutSheet: DialogFrame {
         check = ActionButton("", identifier: "about.check") {
             core.send(gd_send_about_checkForUpdates)
         }
-        super.init(core: core, body: [], buttons: [check], cancelTitle: "Close")
+        super.init(core: core, body: [], buttons: [check], cancelTitle: GD_TEXT_close)
     }
 
     override func render(_ shown: Shown) {
@@ -639,7 +639,7 @@ final class UnbuiltSheet: DialogFrame {
 
     init(core: Core, view: gd_view_id) {
         self.view = view
-        super.init(core: core, body: [], cancelTitle: "Close")
+        super.init(core: core, body: [], cancelTitle: GD_TEXT_close)
         cancel.isHidden = true
     }
 
@@ -649,7 +649,7 @@ final class UnbuiltSheet: DialogFrame {
 
     override func render(_ shown: Shown) {
         closing = UnbuiltSheet.closers.first { shown.can($0.action) }?.send
-        show(shown, title: text(gd_view_name(view)), message: "This view is not built yet.", notice: nil,
-             primary: "Close", canSubmit: closing != nil)
+        show(shown, title: text(gd_view_name(view)), message: GD_TEXT_view_not_built, notice: nil,
+             primary: GD_TEXT_close, canSubmit: closing != nil)
     }
 }

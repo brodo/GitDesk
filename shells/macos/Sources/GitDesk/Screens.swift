@@ -193,7 +193,8 @@ final class UnbuiltScreen: Screen {
     let view: NSView
 
     init(view id: gd_view_id) {
-        view = centered(label("\(text(gd_view_name(id))) is not built yet.", size: 16), width: 420)
+        view = centered(column([label(text(gd_view_name(id)), size: 16, bold: true), label(GD_TEXT_view_not_built)]),
+                        width: 420)
     }
 
     func render(_: Shown) {}

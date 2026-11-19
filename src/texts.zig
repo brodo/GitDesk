@@ -31,6 +31,12 @@ pub const add_repository = "Add Repository";
 pub const error_title = "Error";
 pub const open_in_terminal = "Open in Terminal";
 
+// Any dialog: the button of one with nothing to cancel, which closes it (`dialog.cancel`), and what
+// a shell says on the placeholder of a view it doesn't draw. OK and Cancel are the platform's
+// (docs/adr/0189-close-is-a-text-of-the-core.md).
+pub const close = "Close";
+pub const view_not_built = "This view is not built yet.";
+
 // The changes view.
 pub const commit_summary = "Summary (required)";
 pub const commit_description = "Description";

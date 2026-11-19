@@ -1233,9 +1233,12 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   Window menu's Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its
   search), Finder and the default program in the file menu, Finder in the Repository menu and
   "Settings…" on the blank slate, the standard buttons
-  (OK, Cancel, Choose…) and its alerts when the core can't start or stops. It also says that a
-  view is not built yet, with the name of its id. An effect that failed it reports with an error
-  of the machine and what the platform said, and writes no sentence of its own.
+  (OK, Cancel, Choose…) and its alerts when the core can't start or stops. The button that closes
+  a dialog with nothing to cancel, "Close", is the core's (`GD_TEXT_close`), and so is the
+  sentence it shows on a view it doesn't draw, beside the name of its id
+  (`GD_TEXT_view_not_built`; [ADR 0189](adr/0189-close-is-a-text-of-the-core.md)). An effect
+  that failed it reports with an error of the machine and what the platform said, and writes no
+  sentence of its own.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
   edit with every keystroke and shows the value and the error the core answers with, once the
   form's `edits` count every edit the bridge sent for the form: the core counts the ones it

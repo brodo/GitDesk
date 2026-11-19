@@ -425,8 +425,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   only if the list has it. The editor is the default program for plain text and the terminal
   Terminal.app, by the shell's choice. Where git's global config is, which the settings' button
   opens, the shell works out as git does from `HOME` and `XDG_CONFIG_HOME`; a file that isn't
-  there yet fails as `Path.Missing`. The word "Close" is the shell's; decided, not built:
-  [ADR 0189](docs/adr/0189-close-is-a-text-of-the-core.md). The blank slate's
+  there yet fails as `Path.Missing`. The blank slate's
   "Settings…", the Repository menu's "Show in Finder" and a conflicted file's "Reveal in Finder"
   and "Open with Default Program" are the platform's words, as the menus have them
   ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).

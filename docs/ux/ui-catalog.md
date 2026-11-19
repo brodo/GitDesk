@@ -602,6 +602,10 @@ Every dialog has a title bar with a close ✕ (`dialog.cancel`), a body, and a f
 (`dialog.cancel`) and a primary button (`dialog.submit`, which carries nothing). The primary
 button is disabled until the form is valid. A dialog whose primary button carries a choice has
 an action of its own for it, named below. Below, only the fields and any extra actions are listed.
+A dialog with nothing to cancel, `ConflictsDialog` and `AboutDialog`, words its `dialog.cancel`
+*Close* (`GD_TEXT_close`); the placeholder of a view a shell doesn't draw says *This view is not
+built yet.* (`GD_TEXT_view_not_built`) and closes with *Close*
+([ADR 0189](../adr/0189-close-is-a-text-of-the-core.md)).
 
 The core gives each dialog its words in a model of its kind
 ([ADR 0075](../adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)). A dialog with a
