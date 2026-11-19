@@ -3,7 +3,8 @@
 # agents that work side by side don't run more of them at once than the machine carries:
 #
 #   tools/slot.sh test zig build test --summary all     two at a time
-#   tools/slot.sh smoke zig build smoke                 one at a time, the screen woken first
+#   tools/slot.sh smoke zig build smoke                 one at a time, the screen woken first;
+#                                                       fails with 69 behind a locked screen
 #
 # A slot is a lock on a file, held by lockf(1) for as long as the command runs and released
 # when it ends or dies. A command that finds no slot free waits for one, about
@@ -44,8 +45,19 @@ test)
     done
     ;;
 smoke)
-    # The display is woken once the slot is this command's, and kept awake for the run.
-    exec lockf -k -s -t "$wait" "$slots/smoke" sh -c 'caffeinate -u -t 900 & exec "$@"' sh "$@"
+    # The display is woken once the slot is this command's, and kept awake for the run. Behind
+    # a locked screen no app comes to the front and the smoke test fails at its first item of
+    # the menu bar that the window answers, so the command is not run there: 69.
+    exec lockf -k -s -t "$wait" "$slots/smoke" sh -c '
+        caffeinate -u -t 900 &
+        sleep 1
+        case $(lsappinfo info -only name "$(lsappinfo front)") in
+        *loginwindow*)
+            echo "slot.sh: the screen is locked; unlocking it is the user'"'"'s" >&2
+            exit 69
+            ;;
+        esac
+        exec "$@"' sh "$@"
     ;;
 *)
     usage
