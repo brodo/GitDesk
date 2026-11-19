@@ -7,6 +7,13 @@ change of the working tree git refuses, and the call ends with git's words in th
 dialog. The comparison's `compare.merge` with the strategy `rebase` runs the same through
 `Op.Merge`.
 
+Reordering and squashing commits in the history is a rebase too, whose steps GitDesk writes
+([ADR 0090](../0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)):
+`Op.ReorderCommits` (`Git.Reorder`) and `Op.SquashCommits` (`Git.Squash`), which a drag reaches
+through `Drag.Route` and a move by the keyboard through `Drop.Route`. git refuses them over a
+change the same way. Dragging a commit in the macOS shell with a file changed ends in the error
+dialog, with git's "You have unstaged changes".
+
 A switch of branches with changes is offered three ways by `Checkout.Route`, as the setting
 `branchSwitchBehavior` says: `ask` opens `SwitchBranchDialog`, whose choice "Leave my changes
 on {branch}" leads to `Op.StashAndCheckout` (`Git.StashPush`, `Git.Switch`, `Git.Status`,
@@ -54,6 +61,15 @@ What git does was tried by hand with git 2.54.0:
 - **The same holds for every rebase of the current branch GitDesk starts:** `compare.merge`
   with the strategy `rebase` asks the same, and leads to `Op.StashAndRebase` with the compared
   branch.
+- **A reorder and a squash over changes ask the same.** Where the working tree has a change,
+  `Drag.Route` and `Drop.Route` lead to the same dialog in place of `Op.ReorderCommits` and
+  `Op.SquashCommits`, worded by what was asked: "Stash Changes and Reorder", "Stash Changes and
+  Squash". Its primary button leads to `Op.StashAndReorder` or `Op.StashAndSquash`, which stash,
+  run the command and restore as `Op.StashAndRebase` does, with the errors of the operation
+  they stand for; one that stops at a conflict keeps the stash. Cancelling goes back to the
+  history, with the commits where they were and, for a move by the keyboard, the move ended.
+- **A cherry-pick is not asked.** git picks a commit over changes that are not in its way, and
+  refuses, with its words, where they are.
 
 ## Considered options
 
@@ -74,9 +90,12 @@ What git does was tried by hand with git 2.54.0:
 
 - To undo: hard. The machine gains a view, an operation and a route, and the C header has the
   view and its action; a log recorded before replays no more. Put to the user by itself.
-- `src/machine.zig`: `StashBeforeRebaseDialog` (a `ConfirmModel`), `Op.StashAndRebase`, and the
-  routes: `Rebase.Route` and the force push dialog's submit go to it where `hasChanges` holds,
-  and `compare.merge` where the strategy is `rebase` and `hasChanges` holds.
+- `src/machine.zig`: `StashBeforeRebaseDialog` (a `ConfirmModel`), `Op.StashAndRebase`,
+  `Op.StashAndReorder` and `Op.StashAndSquash`, and the routes: `Rebase.Route` and the force
+  push dialog's submit go to the dialog where `hasChanges` holds, `compare.merge` where the
+  strategy is `rebase` and `hasChanges` holds, and `Drag.Route` and `Drop.Route` for a reorder
+  and a squash where it holds. The dialog's params hold what was asked, a rebase's base or a
+  drop, and its submit routes by it.
 - `src/app/steps.zig` orders the three commands; `src/app/requests.zig` makes its request, the
   base, from the rebase's form or the comparison; `src/app/dialogs.zig` and
   `src/app/texts.zig` word the dialog and the `doing` "Stashing the changes…", then
@@ -86,12 +105,16 @@ What git does was tried by hand with git 2.54.0:
   refuses it (`Please commit or stash them`), which the fake does now.
 - The macOS shell draws the dialog where it draws every `ConfirmModel`.
 - The journeys: a rebase over changes asks, stashes, rebases and restores; one that stops keeps
-  the stash; cancelling changes nothing. `docs/architecture.md` lists the operation; the entry
-  "A rebase over changes" leaves TODO.md.
+  the stash; cancelling changes nothing; a reorder and a squash over changes, by a drag and by
+  the keyboard, the same; a cherry-pick over changes is not asked. `shells/macos/smoke.sh`
+  moves a commit by the keyboard over a change and confirms the dialog. `docs/architecture.md`
+  lists the operations; the entry "A rebase over changes" leaves TODO.md.
 
 Unproven, and tried first: a test in `test/exec_test.zig` that holds against git that a rebase
 over a change refuses and over an untracked file alone goes on, and that a stash made first
-survives a stop, an abort and a continue, and pops after either.
+survives a stop, an abort and a continue, and pops after either; and that the rebase GitDesk
+writes for a reorder and for a squash refuses over a change as `git rebase` does, and goes on
+over an untracked file alone.
 
 Open for the user:
 
