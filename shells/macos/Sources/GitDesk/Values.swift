@@ -71,23 +71,33 @@ final class Shown {
     var error: (name: String, cause: String)? {
         c.error.map { (text(gd_error_name($0.pointee.error_id)), text($0.pointee.cause)) }
     }
+    /// A quit waits for the calls of `running` to end, and the core ends the session after the last
+    /// (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
+    var quitting: Bool { c.quitting != 0 }
+
     /// What the machine waits for, in the app's words, or nil while nothing blocks: the `doing`
-    /// of the blocking request among the event's `running`.
+    /// of the blocking request among the event's `running`; while quitting, that of every call,
+    /// one a line.
     var busy: String? {
-        gd_blocking(event.c).map { text($0.pointee.doing) }
+        if quitting {
+            return list(c.running, c.running_len).map { text($0.doing) }.filter { !$0.isEmpty }.joined(separator: "\n")
+        }
+        return gd_blocking(event.c).map { text($0.pointee.doing) }
     }
-    /// The latest progress of the blocking request, or nil if it reported none: the phase and the
-    /// percent of any effect that reports a `gd_Progress`, read with the header's
-    /// `gd_progress_as_Progress`.
+    /// The latest progress of the blocking request, or of the first call while quitting, or nil if
+    /// it reported none: the phase and the percent of any effect that reports a `gd_Progress`,
+    /// read with the header's `gd_progress_as_Progress`.
     var busyProgress: (phase: String?, percent: Double?)? {
-        gd_blocking(event.c).flatMap { progress(of: $0.pointee) }
+        if quitting { return list(c.running, c.running_len).first.flatMap { progress(of: $0) } }
+        return gd_blocking(event.c).flatMap { progress(of: $0.pointee) }
     }
 
     /// The calls in flight that the machine doesn't wait for: what runs beside the user, a task
     /// among them. A call the core has no words for runs unseen, such as one that waits for a
-    /// change from outside.
+    /// change from outside. While quitting, the overlay shows every call, and none runs beside.
     var beside: [gd_running] {
-        list(c.running, c.running_len).filter { $0.mode != GD_MODE_BLOCKING && !text($0.doing).isEmpty }
+        if quitting { return [] }
+        return list(c.running, c.running_len).filter { $0.mode != GD_MODE_BLOCKING && !text($0.doing).isEmpty }
     }
 
     /// The blocking call the machine waits for, if it can be cancelled and is not being cancelled.

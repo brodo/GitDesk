@@ -3,7 +3,8 @@
 # buttons and the clone dialog one opens, adding a
 # repository, including all files and none, the filter of the changed files by a text and by an
 # option, the diff of a changed file with a line wider than
-# the view, the hint of a long summary, and a commit with a description of two lines; then a
+# the view, the hint of a long summary, and a commit with a description of two lines, ended by
+# Quit from the menu bar while the clone dialog is open; then a
 # session that picks lines of a
 # file in the diff's gutter by a click, a hunk's header and a drag, and commits them, one
 # that discards a line from the gutter's menu, and one that allows an empty commit in the menu of
@@ -165,14 +166,20 @@ click commit.submit
 expect commit.last Committed: Spell a number
 rows changes.files 1
 snapshot $tmp/5-committed.png
-quit
+menubar menubar.repository.clone.open
+expect dialog.title Clone a Repository
+menubar menubar.app.quit
+sleep 5000
+wait the.app.did.not.end.at.the.quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$tmp/session.log" "$app"
 
-# The session was recorded, a line as each message was done: the machine, then `start`.
+# The session was recorded, a line as each message was done: the machine, then `start`. Quit
+# from the menu bar while a dialog was open, which the core took, ended it.
 test -s "$tmp/session.log"
 head -1 "$tmp/session.log" | grep -q '^{"machine":"[0-9a-f]\{16\}","settings":{'
 sed -n 2p "$tmp/session.log" | grep -q '^{"message":{"start":{}},"check":{'
+tail -1 "$tmp/session.log" | grep -q '^{"message":{"send":{"action":"app.quit"'
 test "$(git log -1 --format='%an <%ae> %s')" = "Ada Lovelace <ada@example.com> Spell a number"
 test "$(git log -1 --format=%b)" = "$(printf 'Two hundred is words now.\nIt was a number.')"
 test "$(git status --porcelain)" = "?? new.txt"

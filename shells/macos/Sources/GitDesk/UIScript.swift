@@ -48,7 +48,7 @@
 //                        popover as <file>.popover.png and an open menu as <file>.menu.png, where
 //                        the menu is a window of the app
 //   sleep <ms>
-//   quit
+//   quit                 asks the core to quit, as the Quit item does; the app ends once it has
 
 import AppKit
 import CGitDesk

@@ -344,7 +344,11 @@ enum MainMenu {
         app.addItem(.separator())
         app.addItem(item("Settings…", GD_ACTION_app_settings_open, gd_send_app_settings_open, key: ","))
         app.addItem(.separator())
-        app.addItem(withTitle: "Quit GitDesk", action: quit, keyEquivalent: "q").target = target
+        // Quit asks the core, which takes it on every view and ends the session once the calls
+        // that run have ended; the item's word is the platform's.
+        let quitItem = app.addItem(withTitle: "Quit GitDesk", action: quit, keyEquivalent: "q")
+        quitItem.target = target
+        quitItem.identifier = NSUserInterfaceItemIdentifier("menubar.app.quit")
 
         let file = NSMenu(title: "File")
         file.addItem(item(GD_TEXT_new_repository_ellipsis, GD_ACTION_repository_create_open,

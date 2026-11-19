@@ -34,8 +34,10 @@ protocol PopoverContent: AnyObject {
     func render(_ shown: Shown)
 }
 
-final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
+final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDelegate {
     private let core: Core
+    /// Called once the core has ended the session, or failed: the app destroys the core and ends.
+    var ended: () -> Void = {}
     private let window: NSWindow
     private let content = NSView()
     private let toolbar: Toolbar
@@ -70,15 +72,33 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
         window.toolbar = toolbar.toolbar
         window.toolbarStyle = .unified
         window.contentView = content
+        window.delegate = self
         activity.place(in: content)
         window.center()
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Ends the app. AppKit doesn't end an app whose window has a sheet, so the sheet goes first.
-    func quit() {
+    /// Asks the core to quit, where it offers to: the Quit item, its key, closing the window and
+    /// the system asking the app to end all come here. The core ends the session once the calls
+    /// that run have ended, and says so with `finished` (`receive`). Whether it can quit before it
+    /// shows a view: false while no view is shown yet.
+    @discardableResult
+    func quit() -> Bool {
+        guard let shown else { return false }
+        if shown.can(GD_ACTION_app_quit) { core.send(gd_send_app_quit) }
+        return true
+    }
+
+    /// Closing the window asks the core to quit: the window stays until the core is done.
+    func windowShouldClose(_: NSWindow) -> Bool {
+        quit()
+        return shown == nil
+    }
+
+    /// The core is done: AppKit doesn't end an app whose window has a sheet, so the sheet goes first.
+    private func end() {
         closeSheet()
-        NSApp.terminate(nil)
+        ended()
     }
 
     /// The app became active again: the core reads the status again, where it offers to.
@@ -107,9 +127,9 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate {
             alert.messageText = "GitDesk stopped working"
             alert.informativeText = text(event.c.pointee.failed?.pointee.cause)
             alert.runModal()
-            quit()
+            end()
         case GD_EVENT_FINISHED:
-            quit()
+            end()
         default:
             break
         }
