@@ -276,10 +276,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     Stashed Changes by `gd_Area_text`.
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
-  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), from
-  its step 4 on (the format, the runtime with many windows, the host, the C ABI, the log and the
-  simulator with windows); then
-  [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
+  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), its
+  steps 5 (the host, the C ABI and the header with windows; GitDesk passes its one window's id)
+  and 6 (the simulator with windows, its points and invariants, the worlds' hooks with the
+  window); then [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
+  Its cost of building every window's view models with each event is to be measured on GitDesk
+  with three windows of a repository.
 - [ ] **The branches in the sidebar.** Decided:
   [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
   Its tests against git, its spike of the library and the local tree in the core are there

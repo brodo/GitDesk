@@ -31,6 +31,8 @@ const App = gitdesk_app.App;
 pub const M = gitdesk_app.M;
 const Rt = gitdesk_app.Rt;
 const must = uim.must;
+/// GitDesk's one window, which the session's messages went to.
+const window = Rt.One.window;
 
 pub const Log = uim.MessageLog(M);
 
@@ -148,8 +150,8 @@ pub const Replay = struct {
 
     /// The open views, the bottom one first, in `a`.
     pub fn views(replay: *const Replay, a: Allocator) []const M.View {
-        const out = must(a.alloc(M.View, replay.rt.depth()));
-        for (out, 0..) |*view, i| view.* = replay.rt.frameAt(i).view;
+        const out = must(a.alloc(M.View, replay.rt.depth(window)));
+        for (out, 0..) |*view, i| view.* = replay.rt.frameAt(window, i).view;
         return out;
     }
 
@@ -183,10 +185,10 @@ pub const Replay = struct {
         if (replay.last) |last| try w.print("last event: {t}\n", .{last});
         if (replay.failed) |f| try w.print("failed: {t}: {s}\n", .{ f.reason, f.cause });
         try w.writeAll("views:");
-        if (replay.rt.depth() == 0) try w.writeAll(" none");
-        for (0..replay.rt.depth()) |i| try w.print(" {t}", .{replay.rt.frameAt(i).view});
-        try w.print("\nrevision: {d}\n", .{replay.rt.window.revision});
-        if (replay.rt.waiting()) |request| try w.print("waits for: {t}\n", .{request.call.op});
+        if (replay.rt.depth(window) == 0) try w.writeAll(" none");
+        for (0..replay.rt.depth(window)) |i| try w.print(" {t}", .{replay.rt.frameAt(window, i).view});
+        try w.print("\nrevision: {d}\n", .{replay.rt.revisionOf(window) orelse 0});
+        if (replay.rt.waiting(window)) |request| try w.print("waits for: {t}\n", .{request.call.op});
     }
 };
 

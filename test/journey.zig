@@ -13,6 +13,9 @@ pub const t = gitdesk_app.t;
 pub const Rt = gitdesk_app.Rt;
 const must = uim.must;
 
+/// GitDesk's one window, as a hook of the app core is handed it.
+pub const window_ref: M.WindowRef = .{ .id = uim.runtime.main_window, .window = .{ .main = {} } };
+
 /// The repository the journeys start in.
 pub const demo = "/r/demo";
 
@@ -94,8 +97,9 @@ pub const Journey = struct {
     arena: std.heap.ArenaAllocator,
     app: *App,
     rt: *Rt,
-    /// What the last message led to.
-    ev: Rt.Event = .waiting,
+    /// What the last message led to, as the event of the one window of GitDesk's machine, which
+    /// names no windows (`Rt.One`).
+    ev: Rt.One.Event = .waiting,
     /// The effects asked for since `expectSteps` read them last.
     asked: std.ArrayList(Asked) = .empty,
     /// The step of the last effect each call asked for, by the id of the call: what an executor
@@ -123,10 +127,13 @@ pub const Journey = struct {
         const j = try gpa.create(Journey);
         j.* = .{ .gpa = gpa, .arena = .init(gpa), .app = App.create(gpa, given), .rt = undefined };
         j.rt = Rt.create(gpa, .of(j.app));
-        j.ev = j.rt.start();
+        j.ev = j.rt.oneEvent(j.rt.start());
         j.collect();
         return j;
     }
+
+    /// The window every message to one goes to.
+    const window = Rt.One.window;
 
     pub fn destroy(j: *Journey) void {
         j.rt.destroy();
@@ -180,12 +187,30 @@ pub const Journey = struct {
 
     /// Sends `action` with the payload of its type, `{}` for none.
     pub fn send(j: *Journey, comptime action: M.Action, payload: M.PayloadOf(action)) void {
-        j.ev = j.rt.send(action, payload, null);
+        j.ev = j.rt.oneEvent(j.rt.send(window, action, payload, null));
         j.collect();
     }
 
+    /// Sends `action` for the view stack of `revision`, as a shell that acted on it.
+    pub fn sendAt(j: *Journey, comptime action: M.Action, payload: M.PayloadOf(action), revision: u64) void {
+        j.ev = j.rt.oneEvent(j.rt.send(window, action, payload, revision));
+        j.collect();
+    }
+
+    /// A range of `list`, as a shell reads one (`Runtime.slice`).
+    pub fn slice(
+        j: *Journey,
+        arena: Allocator,
+        list: M.List,
+        offset: usize,
+        limit: usize,
+        revision: ?u64,
+    ) ?[]const M.Item {
+        return j.rt.slice(arena, window, list, offset, limit, revision);
+    }
+
     pub fn edit(j: *Journey, fields: M.Fields) void {
-        j.ev = j.rt.edit(fields, null);
+        j.ev = j.rt.oneEvent(j.rt.edit(window, fields, null));
         j.collect();
     }
 
@@ -197,7 +222,7 @@ pub const Journey = struct {
     }
 
     pub fn notify(j: *Journey, notification: M.Notification) void {
-        j.ev = j.rt.notify(notification);
+        j.ev = j.rt.oneEvent(j.rt.notify(notification));
         j.collect();
     }
 
@@ -206,7 +231,7 @@ pub const Journey = struct {
     /// the source is on.
     pub fn startTask(j: *Journey, task: M.Task) !void {
         const on = j.runOf(M.sourceOfTask(task).?) orelse return error.SourceOff;
-        j.ev = j.rt.postTask(on.id, task);
+        j.ev = j.rt.oneEvent(j.rt.postTask(on.id, task));
         j.collect();
     }
 
@@ -214,7 +239,7 @@ pub const Journey = struct {
     /// `error.SourceOff` while no run of the source is on.
     pub fn post(j: *Journey, notification: M.Notification) !void {
         const on = j.runOf(M.sourceOfKind(std.meta.activeTag(notification)).?) orelse return error.SourceOff;
-        j.ev = j.rt.post(on.id, notification);
+        j.ev = j.rt.oneEvent(j.rt.post(on.id, notification));
         j.collect();
     }
 
@@ -228,7 +253,7 @@ pub const Journey = struct {
 
     /// An executor reports progress for the last effect the call `id` asked for, under its step.
     pub fn progress(j: *Journey, id: u64, data: M.Progress) void {
-        j.ev = j.rt.progress(id, j.stepOf(id), data);
+        j.ev = j.rt.oneEvent(j.rt.progress(id, j.stepOf(id), data));
     }
 
     /// The step of the last effect the call `id` asked for; 1 for a call that asked for none.
@@ -238,12 +263,12 @@ pub const Journey = struct {
 
     /// The user asks to cancel the call `id`.
     pub fn cancel(j: *Journey, id: u64) void {
-        j.ev = j.rt.cancel(id);
+        j.ev = j.rt.oneEvent(j.rt.cancel(id));
     }
 
     /// Shows the top view again.
     pub fn refresh(j: *Journey) void {
-        j.ev = j.rt.refresh();
+        j.ev = j.rt.oneEvent(j.rt.refresh());
     }
 
     fn collect(j: *Journey) void {
@@ -324,7 +349,7 @@ pub const Journey = struct {
 
     /// Resolves the effect at `at`, a step of the call `id`: one of a step the call has left comes late.
     pub fn resolveAt(j: *Journey, id: u64, at: u32, outcome: Rt.Outcome) void {
-        j.ev = j.rt.resolve(id, at, outcome);
+        j.ev = j.rt.oneEvent(j.rt.resolve(id, at, outcome));
         j.collect();
     }
 
@@ -385,7 +410,7 @@ pub const Journey = struct {
 
     // ---- what is shown ----
 
-    pub fn shown(j: *const Journey) !*const Rt.Shown {
+    pub fn shown(j: *const Journey) !*const Rt.One.Shown {
         switch (j.ev) {
             .shown => |s| return s,
             .rejected => |r| std.debug.print("expected shown, got rejected: {t} ({s})\n", .{ r.reason, r.detail }),

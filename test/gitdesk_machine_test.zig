@@ -37,8 +37,9 @@ test "enums and tables have the same order" {
     }
 }
 
-test "start is the app-state load" {
-    const start = g.machine.start;
+test "start is the app-state load, in GitDesk's one window" {
+    try std.testing.expect(g.machine.start == .open);
+    const start = g.machine.windows[0].start;
     try std.testing.expect(start == .operation);
     try std.testing.expectEqual(g.Operation.@"Op.LoadAppState", @as(g.Operation, @fromBackingInt(start.operation)));
 }
@@ -63,7 +64,12 @@ fn checkTarget(t: m.Target) !void {
         .route => |i| try std.testing.expect(i < mach.routes.len),
         .operation => |i| try std.testing.expect(i < mach.operations.len),
         .replace => |inner| try checkTarget(inner.*),
-        .back, .home, .stay, .quit => {},
+        .open, .open_each, .reopen => |k| try std.testing.expect(k < mach.windows.len),
+        .open_at => |o| {
+            try std.testing.expect(o.kind < mach.windows.len);
+            try checkTarget(o.target.*);
+        },
+        .back, .home, .stay, .quit, .close => {},
     }
 }
 
@@ -179,7 +185,7 @@ test "every effect has the types of its executor, every operation lists effects,
     var with_subject: usize = 0;
     for (g.machine.operations) |op| with_subject += @intFromBool(op.subject);
     try std.testing.expectEqual(62, with_subject);
-    _ = g.actionConstants(null, 0);
+    _ = g.actionConstants(.global, 0);
 }
 
 test "every value the machine describes has a C type, and the header declares it" {
@@ -221,9 +227,15 @@ test "every condition compiles on the machine's types and runs on an empty state
     inline for (@typeInfo(g.View).@"enum".field_names, 0..) |name, i| {
         const at: g.View = @field(g.View, name);
         const params = @unionInit(g.ViewParams, name, std.mem.zeroes(@FieldType(g.ViewParams, name)));
-        const cx = .{ .state = &state, .view = @as(?g.View, at), .params = params, .answers = Zeroes{} };
-        for (0..mach.views[i].actions.len) |a| held += @intFromBool(c.when(at, a, cx));
-        for (0..mach.global.len) |a| held += @intFromBool(c.when(null, a, cx));
+        const cx = .{
+            .state = &state,
+            .view = @as(?g.View, at),
+            .params = params,
+            .answers = Zeroes{},
+            .window = @as(?void, null),
+        };
+        for (0..mach.views[i].actions.len) |a| held += @intFromBool(c.when(.{ .view = at }, a, cx));
+        for (0..mach.global.len) |a| held += @intFromBool(c.when(.global, a, cx));
         held += @intFromBool(c.requires(at, cx));
     }
     const view: ?g.View = .ChangesView;
@@ -236,11 +248,13 @@ test "every condition compiles on the machine's types and runs on an empty state
             .payload = @as(g.Payload, .none),
             .@"error" = err,
             .answers = Zeroes{},
+            .window = @as(?void, null),
         };
         held += @intFromBool(c.routeCase(@fromBackingInt(@intCast(i)), k, cx));
     };
     for (0..mach.tasks.len) |i| {
-        held += @intFromBool(c.taskWhen(@fromBackingInt(@intCast(i)), .{ .state = &state, .view = view }));
+        const cx = .{ .state = &state, .view = view, .window = @as(?void, null) };
+        held += @intFromBool(c.taskWhen(@fromBackingInt(@intCast(i)), cx));
     }
     try std.testing.expect(held != 0);
 }
@@ -274,7 +288,7 @@ const World = struct {
     pub fn check(
         _: *World,
         sim: *const uim.sim.Simulation(g).Simulator,
-        shown: *const EmptyApp.R.Shown,
+        shown: *const EmptyApp.R.One.Shown,
         problems: *uim.sim.Problems,
     ) !void {
         try invariants.check(sim.rt.state().*, shown.top().view, problems);
@@ -293,6 +307,7 @@ const EmptyApp = struct {
         _: *const EmptyApp,
         _: std.mem.Allocator,
         comptime p: g.Projection,
+        _: g.WindowRef,
         _: g.ArgumentOf(p),
         _: []const R.Running,
     ) g.AnswerOf(p) {
@@ -326,6 +341,7 @@ const EmptyApp = struct {
         _: *const EmptyApp,
         _: std.mem.Allocator,
         comptime source: g.Source,
+        _: ?g.WindowRef,
     ) g.SourceRequestsOf(source) {
         return null;
     }
@@ -335,6 +351,7 @@ const EmptyApp = struct {
         _: *const EmptyApp,
         _: std.mem.Allocator,
         comptime condition: g.Condition,
+        _: g.WindowRef,
         reason: g.ReasonOf(condition),
         _: g.Action,
     ) []const u8 {
@@ -345,13 +362,14 @@ const EmptyApp = struct {
         _: *const EmptyApp,
         _: std.mem.Allocator,
         comptime view: g.View,
+        _: g.WindowRef,
         _: g.ViewParamsOf(view),
         _: []const R.Running,
     ) g.ViewModelOf(view) {
         return uim.typed.blank(g.ViewModelOf(view));
     }
 
-    pub fn validate(_: *const EmptyApp, _: std.mem.Allocator, comptime form: g.Form) R.Checked(form) {
+    pub fn validate(_: *const EmptyApp, _: std.mem.Allocator, comptime form: g.Form, _: g.WindowRef) R.Checked(form) {
         return .{ .fields = .{} };
     }
 
@@ -367,32 +385,36 @@ test "the typed runtime runs the machine: start, a result, an action, a task, a 
     var app: EmptyApp = .{};
     const rt = R.create(std.testing.allocator, R.App.of(&app));
     defer rt.destroy();
-    // The machine starts with a blocking request and shows its first view when it ends.
-    try std.testing.expect(rt.start() == .waiting);
+    // The machine starts with a blocking request in its one window, which shows no view yet, and
+    // shows its first view when it ends.
+    const started = rt.start().shown;
+    const window = started.windows[0].id;
+    try std.testing.expectEqual(0, started.windows[0].stack.len);
+    try std.testing.expect(started.blocking(window) != null);
     const first = (rt.takeStarted())[0];
     try std.testing.expectEqual(.@"Op.LoadAppState", first.call.op);
     try std.testing.expectEqual(.@"Git.Version", first.waitsFor().?);
     const loaded = EmptyApp.zeroCase(g.Result, first.waitsFor().?);
-    const shown = (rt.resolve(first.call.id, first.step, .{ .result = loaded })).shown;
-    try std.testing.expectEqual(shown.top().view, rt.top().?.view);
+    const shown = (rt.resolve(first.call.id, first.step, .{ .result = loaded })).shown.window(window).?;
+    try std.testing.expectEqual(shown.top().?.view, rt.top(window).?.view);
     try std.testing.expect(shown.actions.len != 0);
-    for (rt.availableActions()) |action| try std.testing.expect(rt.isAvailable(action));
-    _ = rt.sendAny(shown.actions[0], .none, shown.revision);
+    for (rt.availableActions(window)) |action| try std.testing.expect(rt.isAvailable(window, action));
+    _ = rt.sendAny(window, shown.actions[0], .none, shown.revision);
     _ = rt.takeStarted();
     _ = rt.refresh();
-    inline for (@typeInfo(g.Task).@"enum".field_names) |name| _ = rt.startTask(@field(g.Task, name));
+    inline for (@typeInfo(g.Task).@"enum".field_names) |name| _ = rt.startTask(window, @field(g.Task, name));
     inline for (@typeInfo(g.Notification).@"union".field_names) |name| {
         const data = std.mem.zeroes(@FieldType(g.Notification, name));
         _ = rt.notify(@unionInit(g.Notification, name, data));
     }
     inline for (@typeInfo(g.Fields).@"union".field_names) |name| {
         const fields = std.mem.zeroes(@FieldType(g.Fields, name));
-        _ = rt.edit(@unionInit(g.Fields, name, fields), null);
+        _ = rt.edit(window, @unionInit(g.Fields, name, fields), null);
     }
     var range: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer range.deinit();
     inline for (@typeInfo(g.List).@"enum".field_names) |name| {
-        _ = rt.slice(range.allocator(), @field(g.List, name), 0, 1, null);
+        _ = rt.slice(range.allocator(), window, @field(g.List, name), 0, 1, null);
     }
 }
 

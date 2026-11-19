@@ -102,7 +102,7 @@ pub const Core = struct {
         a: Allocator,
         place: S.Place,
         field: []const u8,
-        _: *const Rt.Shown,
+        _: *const Rt.One.Shown,
     ) !?uim.sim.Candidates {
         return core.git.candidates(a, place, field);
     }
@@ -121,7 +121,7 @@ pub const Core = struct {
         return core.git.post(a, source, request, random);
     }
 
-    pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.Shown, problems: *uim.sim.Problems) !void {
+    pub fn check(core: *Core, sim: *const S.Simulator, shown: *const Rt.One.Shown, problems: *uim.sim.Problems) !void {
         const state = core.runtime.state();
         const session: world_file.Session = if (sim.hosted) .through_host else .one_thread;
         return core.git.check(

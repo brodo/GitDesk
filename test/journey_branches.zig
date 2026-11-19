@@ -1192,7 +1192,7 @@ test "the stash view lists the files of the stash and shows the diff of the one 
     model = (try j.shown()).top().view_model.StashView;
     try expect(model.files.?[1].selected and !model.files.?[0].selected);
     try expectEqual(2, model.diff.lines.lines.total);
-    try expectEqual(2, j.rt.slice(j.arena.allocator(), .diffLines, 0, 10, null).?.len);
+    try expectEqual(2, j.slice(j.arena.allocator(), .diffLines, 0, 10, null).?.len);
     // A diff of the stash is not the changes view's.
     j.send(.@"area.select", .{ .area = .changes });
     try expectEqual(.noChanges, std.meta.activeTag((try j.shown()).top().view_model.ChangesView.diff));

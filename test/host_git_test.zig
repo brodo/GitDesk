@@ -69,7 +69,7 @@ const Recorder = struct {
     const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(60), .clock = .awake } };
 
     /// On the core thread, which may read the app core.
-    fn onEvent(ctx: ?*anyopaque, event: Rt.Event, _: Host.Answers) void {
+    fn onEvent(ctx: ?*anyopaque, event: Host.Event, _: Host.Answers) void {
         const r: *Recorder = @ptrCast(@alignCast(ctx.?));
         r.mutex.lockUncancelable(r.io);
         defer {

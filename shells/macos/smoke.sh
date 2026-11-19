@@ -191,7 +191,7 @@ GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$tmp/session.log" "$app"
 test -s "$tmp/session.log"
 head -1 "$tmp/session.log" | grep -q '^{"machine":"[0-9a-f]\{16\}","settings":{'
 sed -n 2p "$tmp/session.log" | grep -q '^{"message":{"start":{}},"check":{'
-tail -1 "$tmp/session.log" | grep -q '^{"message":{"send":{"action":"app.quit"'
+tail -1 "$tmp/session.log" | grep -q '^{"message":{"send":{"window":1,"action":"app.quit"'
 test "$(git log -1 --format='%an <%ae> %s')" = "Ada Lovelace <ada@example.com> Spell a number"
 test "$(git log -1 --format=%b)" = "$(printf 'Two hundred is words now.\nIt was a number.')"
 test "$(git status --porcelain)" = "?? new.txt"

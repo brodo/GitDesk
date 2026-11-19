@@ -113,16 +113,16 @@ test "the lines of a diff are kept, and the view lists them as rows" {
 
     // Any range of them, through `slice`.
     const a = j.arena.allocator();
-    const range = j.rt.slice(a, .diffLines, 8, 3, null).?;
+    const range = j.slice(a, .diffLines, 8, 3, null).?;
     try expectEqual(3, range.len);
     try expectEqualStrings("main();", range[0].diffLines.text);
     try expectEqual(.hunk, range[1].diffLines.kind);
-    try expectEqual(0, j.rt.slice(a, .diffLines, 12, 5, null).?.len);
+    try expectEqual(0, j.slice(a, .diffLines, 12, 5, null).?.len);
 
     // Another file is selected: its lines are gone until its diff arrives.
     j.send(.@"changes.file.select", .{ .path = "notes.txt" });
     try expectEqual(.loading, (try j.shown()).top().view_model.ChangesView.diff);
-    try expectEqual(null, j.rt.slice(a, .diffLines, 0, 5, null));
+    try expectEqual(null, j.slice(a, .diffLines, 0, 5, null));
     try showDiff(j, .{ .path = "notes.txt", .canExpand = false, .content = .binary });
     try expectEqual(.binary, (try j.shown()).top().view_model.ChangesView.diff);
 }
@@ -189,7 +189,7 @@ test "a long diff shows its first rows, and the list has the rest" {
     const diff = try linesOf((try j.shown()).top().view_model.ChangesView);
     try expectEqual(501, diff.lines.total);
     try expectEqual(200, diff.lines.items.len);
-    const rest = j.rt.slice(a, .diffLines, 200, 1000, null).?;
+    const rest = j.slice(a, .diffLines, 200, 1000, null).?;
     try expectEqual(301, rest.len);
     try expectEqual(200, rest[0].diffLines.newLine.?);
     try expectEqual(500, rest[300].diffLines.newLine.?);
@@ -1491,7 +1491,7 @@ test "a click in the gutter leaves a line out, and the hunk, the file and all fi
     try expectEqual(.mixed, model.includeAll);
     try expectEqualStrings("Commit 2 files to main", model.commitButton);
     // The range `slice` reads says the same.
-    const range = j.rt.slice(j.arena.allocator(), .diffLines, 3, 1, null).?;
+    const range = j.slice(j.arena.allocator(), .diffLines, 3, 1, null).?;
     try expectEqual(.none, range[0].diffLines.inclusion.?);
 
     // Clicked again, the file is included whole.
@@ -2123,7 +2123,7 @@ test "a text of the filter sent for a view stack that is gone is refused as stal
     const revision = (try j.shown()).revision;
     j.send(.@"changesFilter.open", {});
     j.send(.dismiss, {});
-    j.ev = j.rt.send(.@"changes.filter", .{ .filter = "app" }, revision);
+    j.sendAt(.@"changes.filter", .{ .filter = "app" }, revision);
     try j.expectRejected(.stale);
     try expectEqualStrings("", j.app.filterText());
 }

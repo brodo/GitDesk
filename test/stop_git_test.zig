@@ -105,7 +105,7 @@ const Events = struct {
 
     const timeout: Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(20), .clock = .awake } };
 
-    fn onEvent(ctx: ?*anyopaque, event: Rt.Event, _: Host.Answers) void {
+    fn onEvent(ctx: ?*anyopaque, event: Host.Event, _: Host.Answers) void {
         const e: *Events = @ptrCast(@alignCast(ctx.?));
         e.mutex.lockUncancelable(e.io);
         defer {

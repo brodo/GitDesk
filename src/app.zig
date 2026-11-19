@@ -824,7 +824,12 @@ pub const App = struct {
     /// `Folder.Watch` watches, none while none is open; another working tree opened is another
     /// run (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
     /// docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
-    pub fn sources(app: *const App, _: Allocator, comptime source: M.Source) M.SourceRequestsOf(source) {
+    pub fn sources(
+        app: *const App,
+        _: Allocator,
+        comptime source: M.Source,
+        _: ?M.WindowRef,
+    ) M.SourceRequestsOf(source) {
         return switch (source) {
             .@"Fetch.Due" => auto_fetch_every,
             .@"Clock.Minute" => minute,
@@ -903,6 +908,7 @@ pub const App = struct {
         app: *const App,
         _: Allocator,
         comptime projection: M.Projection,
+        _: M.WindowRef,
         argument: M.ArgumentOf(projection),
         _: []const Running,
     ) M.AnswerOf(projection) {
@@ -919,7 +925,7 @@ pub const App = struct {
 
     /// Field edits from the shell: each field an edit sends is touched. The steps of a call edit
     /// the forms too, through the store, which touches nothing.
-    pub fn edit(app: *App, comptime form: M.Form, fields: M.FieldsOf(form)) void {
+    pub fn edit(app: *App, comptime form: M.Form, _: M.WindowRef, fields: M.FieldsOf(form)) void {
         app.forms.edit(form, fields);
         const touched = app.touched.getPtr(form);
         inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
@@ -935,7 +941,7 @@ pub const App = struct {
     /// A submit of `form` was refused because it is not valid: every field counts as touched, so
     /// every error shows, until the form closes or the core sets it
     /// (docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md).
-    pub fn onRefused(app: *App, comptime form: M.Form) void {
+    pub fn onRefused(app: *App, comptime form: M.Form, _: M.WindowRef) void {
         app.touchAll(form);
     }
 
@@ -948,7 +954,7 @@ pub const App = struct {
     /// model as it is now. The runtime asks for the form of the top view,
     /// which is open. A field that is empty and untouched is quiet: it says
     /// nothing yet, and the form is still not valid.
-    pub fn validate(app: *const App, a: Allocator, comptime form: M.Form) Rt.Checked(form) {
+    pub fn validate(app: *const App, a: Allocator, comptime form: M.Form, _: M.WindowRef) Rt.Checked(form) {
         const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);
         var checked = forms.validate(a, form, app.facts(), values);
         forms.quietUntouched(form, &checked, app.touched.get(form));
@@ -981,7 +987,7 @@ pub const App = struct {
         }
     }
 
-    pub fn onOpen(app: *App, comptime view: M.View, params: M.ViewParamsOf(view)) void {
+    pub fn onOpen(app: *App, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
         // The commit message outlives its view: it opens with the app core.
         if (comptime M.formOf(view)) |form| if (form != .CommitMessageForm) {
             app.forms.openFor(view, params);
@@ -1031,7 +1037,7 @@ pub const App = struct {
         }
     }
 
-    pub fn onClose(app: *App, comptime view: M.View, params: M.ViewParamsOf(view)) void {
+    pub fn onClose(app: *App, comptime view: M.View, _: M.WindowRef, params: M.ViewParamsOf(view)) void {
         if (comptime M.formOf(view)) |form| {
             if (form != .CommitMessageForm) {
                 app.forms.close(form);
@@ -1178,7 +1184,12 @@ pub const App = struct {
         app.setNotice(.@"Op.RefreshStatus", null, .{ .name = .@"Git.Failed", .cause = cause });
     }
 
-    pub fn onExternal(app: *App, comptime kind: M.NotificationKind, data: M.NotificationOf(kind)) void {
+    pub fn onExternal(
+        app: *App,
+        comptime kind: M.NotificationKind,
+        _: ?M.WindowRef,
+        data: M.NotificationOf(kind),
+    ) void {
         switch (kind) {
             .status => if (check.problem(data) == null) {
                 app.takeStatus(data);
@@ -1340,6 +1351,7 @@ pub const App = struct {
         app: *const App,
         a: Allocator,
         comptime condition: M.Condition,
+        _: M.WindowRef,
         reason: M.ReasonOf(condition),
         _: M.Action,
     ) []const u8 {
@@ -1355,6 +1367,7 @@ pub const App = struct {
         app: *const App,
         a: Allocator,
         comptime view: M.View,
+        _: M.WindowRef,
         params: M.ViewParamsOf(view),
         running: []const Running,
     ) M.ViewModelOf(view) {
@@ -1393,6 +1406,7 @@ pub const App = struct {
         a: Allocator,
         comptime view: M.View,
         comptime list: M.List,
+        _: M.WindowRef,
         _: M.ViewParamsOf(view),
         offset: usize,
         limit: usize,
@@ -1548,6 +1562,18 @@ test "a comparison cleared and another repository opened leave no commit to find
     try std.testing.expectEqual(null, app.commitIndex("c1"));
 }
 
+/// The answer of the projection `p` for `argument` in GitDesk's one window.
+fn projectIn(
+    app: *const App,
+    a: Allocator,
+    comptime p: M.Projection,
+    argument: M.ArgumentOf(p),
+    running: []const Running,
+) M.AnswerOf(p) {
+    const window: M.WindowRef = .{ .id = uim.runtime.main_window, .window = .{ .main = {} } };
+    return app.project(a, p, window, argument, running);
+}
+
 test "a commit is found among those loaded first, then those ahead, then those behind, as the hook answers" {
     var loaded = testCommit("x");
     loaded.summary = "loaded";
@@ -1572,16 +1598,19 @@ test "a commit is found among those loaded first, then those ahead, then those b
     try std.testing.expectEqual(null, app.commitOf("z"));
     // The answers are those of the commit found: of "x" the history's, of "y" the side ahead's.
     const a = std.testing.allocator;
-    try std.testing.expect(!app.project(a, .commitPushed, "x", &.{}) and !app.project(a, .commitTagged, "x", &.{}));
-    try std.testing.expect(!app.project(a, .commitPushed, "y", &.{}) and !app.project(a, .commitTagged, "y", &.{}));
-    try std.testing.expect(app.project(a, .commitPushed, "w", &.{}) and app.project(a, .commitTagged, "w", &.{}));
+    try std.testing.expect(!projectIn(app, a, .commitPushed, "x", &.{}));
+    try std.testing.expect(!projectIn(app, a, .commitTagged, "x", &.{}));
+    try std.testing.expect(!projectIn(app, a, .commitPushed, "y", &.{}));
+    try std.testing.expect(!projectIn(app, a, .commitTagged, "y", &.{}));
+    try std.testing.expect(projectIn(app, a, .commitPushed, "w", &.{}) and projectIn(app, a, .commitTagged, "w", &.{}));
     // HEAD is the status's first commit; a reorder writes again the loaded ones before a merge.
-    try std.testing.expect(app.project(a, .commitIsHead, "x", &.{}) and !app.project(a, .commitIsHead, "w", &.{}));
-    try std.testing.expect(app.project(a, .commitRewritable, "w", &.{}));
-    try std.testing.expect(!app.project(a, .commitRewritable, "y", &.{}));
+    try std.testing.expect(projectIn(app, a, .commitIsHead, "x", &.{}));
+    try std.testing.expect(!projectIn(app, a, .commitIsHead, "w", &.{}));
+    try std.testing.expect(projectIn(app, a, .commitRewritable, "w", &.{}));
+    try std.testing.expect(!projectIn(app, a, .commitRewritable, "y", &.{}));
     // A commit nothing has loaded is none of them.
     inline for (.{ .commitPushed, .commitTagged, .commitIsHead, .commitRewritable }) |p|
-        try std.testing.expect(!app.project(a, p, "z", &.{}));
+        try std.testing.expect(!projectIn(app, a, p, "z", &.{}));
 }
 
 test "a worktree can be removed where the status lists it, linked, and it is not the one open" {
@@ -1591,15 +1620,15 @@ test "a worktree can be removed where the status lists it, linked, and it is not
     status.worktrees = &.{ .{ .path = "/r", .main = true }, .{ .path = "/r-fix" }, .{ .path = "/r-open" } };
     app.takeStatus(status);
     const a = std.testing.allocator;
-    try std.testing.expect(!app.project(a, .worktreeRemovable, "/r", &.{}));
-    try std.testing.expect(app.project(a, .worktreeRemovable, "/r-fix", &.{}));
-    try std.testing.expect(!app.project(a, .worktreeRemovable, "/elsewhere", &.{}));
+    try std.testing.expect(!projectIn(app, a, .worktreeRemovable, "/r", &.{}));
+    try std.testing.expect(projectIn(app, a, .worktreeRemovable, "/r-fix", &.{}));
+    try std.testing.expect(!projectIn(app, a, .worktreeRemovable, "/elsewhere", &.{}));
     // The worktree open is the working tree the status is of.
     app.setCurrent("/r", "/r-open");
     status.repository = "/r-open";
     app.takeStatus(status);
-    try std.testing.expect(!app.project(a, .worktreeRemovable, "/r-open", &.{}));
-    try std.testing.expect(app.project(a, .worktreeRemovable, "/r-fix", &.{}));
+    try std.testing.expect(!projectIn(app, a, .worktreeRemovable, "/r-open", &.{}));
+    try std.testing.expect(projectIn(app, a, .worktreeRemovable, "/r-fix", &.{}));
 }
 
 test {

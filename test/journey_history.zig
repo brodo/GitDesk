@@ -107,21 +107,21 @@ test "the history loads in pages, and a range reads what is loaded" {
     try expect(!try j.can(.@"history.loadMore"));
 
     const a = j.arena.allocator();
-    const range = j.rt.slice(a, .commits, 45, 10, null).?;
+    const range = j.slice(a, .commits, 45, 10, null).?;
     try expectEqual(10, range.len);
     try expectEqualStrings("c25", range[0].commits.sha);
     try expectEqualStrings("c16", range[9].commits.sha);
-    try expectEqual(5, j.rt.slice(a, .commits, 65, 10, null).?.len);
-    try expectEqual(0, j.rt.slice(a, .commits, 700, 10, null).?.len);
-    try expectEqual(null, j.rt.slice(a, .commits, 0, 10, (try j.shown()).revision + 1)); // stale
+    try expectEqual(5, j.slice(a, .commits, 65, 10, null).?.len);
+    try expectEqual(0, j.slice(a, .commits, 700, 10, null).?.len);
+    try expectEqual(null, j.slice(a, .commits, 0, 10, (try j.shown()).revision + 1)); // stale
     // Under the menu of a commit the history is drawn from its entry, its rows too.
     j.send(.@"commit.contextMenu", .{ .sha = "c25" });
     try j.expectStack(&.{ .HistoryView, .CommitContextMenu });
-    const under = j.rt.slice(a, .commits, 45, 10, (try j.shown()).revision).?;
+    const under = j.slice(a, .commits, 45, 10, (try j.shown()).revision).?;
     try expectEqualStrings("c25", under[0].commits.sha);
     j.send(.dismiss, {});
     j.send(.@"area.select", .{ .area = .changes });
-    try expectEqual(null, j.rt.slice(a, .commits, 0, 10, null)); // the view has no such list
+    try expectEqual(null, j.slice(a, .commits, 0, 10, null)); // the view has no such list
 }
 
 test "the pages loaded are kept while the first page is unchanged" {
@@ -199,7 +199,7 @@ test "a page asked for during a push loads while the push runs" {
 
     // The push ends with the same history: the pages loaded are kept.
     try j.finishWith(.@"Op.Push", j.status(.{ .commits = commits(j, 70, 21), .totalCommits = 70 }));
-    const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
+    const after = j.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
     try expectEqualStrings("c20", after[1].commits.sha); // no gap
     try expectEqual(70, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
@@ -221,7 +221,7 @@ test "a page read while HEAD moves and back continues the history, since it name
     const page: t.HistoryResult = .{ .commits = commits(j, 20, 1), .total = 70 };
     try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = page }, longStatus(j));
     try expectEqual(70, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
-    const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
+    const after = j.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
     try expectEqualStrings("c20", after[1].commits.sha);
 }
@@ -345,7 +345,7 @@ test "comparing a branch, picking a strategy and merging it" {
     try expect(!model.commits.?.items[0].rewritable);
     try expect(!j.state().history.hasMore);
     try expect(try j.can(.@"compare.merge"));
-    const range = j.app.slice(j.arena.allocator(), .HistoryView, .commits, {}, 1, 10).?;
+    const range = j.app.slice(j.arena.allocator(), .HistoryView, .commits, journey.window_ref, {}, 1, 10).?;
     try expectEqualStrings("f2", range[0].sha);
 
     // A commit of the comparison shows its details and its files, as one of the history does.
@@ -545,7 +545,7 @@ test "a page that loads while the user switches away and back is added if it con
     j.resolve(id, .{ .result = .{ .@"Git.Log" = page } });
     j.resolve(id, .{ .result = .{ .@"Git.Status" = longStatus(j) } });
     try expectEqual(70, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
-    const after = j.rt.slice(j.arena.allocator(), .commits, 49, 2, null).?;
+    const after = j.slice(j.arena.allocator(), .commits, 49, 2, null).?;
     try expectEqualStrings("c21", after[0].commits.sha);
     try expectEqualStrings("c20", after[1].commits.sha);
 }
@@ -1390,7 +1390,7 @@ test "a commit says whether it is selected, by its sha, as the history changes u
     j.notify(.{ .status = j.status(.{ .commits = &more, .totalCommits = 3, .ahead = 1 }) });
     items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(!items[1].selected and items[2].selected);
-    const range = j.rt.slice(j.arena.allocator(), .commits, 1, 2, null).?;
+    const range = j.slice(j.arena.allocator(), .commits, 1, 2, null).?;
     try expect(!range[0].commits.selected and range[1].commits.selected);
     try expectEqualStrings("Ada Lovelace \u{00b7} 2026-11-17 14:03", range[1].commits.byline.?);
     try expectEqualStrings("AL", range[1].commits.initials.?);
@@ -1463,7 +1463,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try expectEqual(null, diff.folder);
     try expectEqual(2, diff.lines.total);
     try expectEqualStrings("let app;", diff.lines.items[1].text);
-    const rows = j.rt.slice(j.arena.allocator(), .diffLines, 1, 5, null).?;
+    const rows = j.slice(j.arena.allocator(), .diffLines, 1, 5, null).?;
     try expectEqualStrings("let app;", rows[0].diffLines.text);
     // The history expands the diff of a commit's file, and offers the menu over its text.
     try expect(diff.canExpand);
@@ -1474,7 +1474,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     // (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
     j.send(.@"area.select", .{ .area = .changes });
     try expectEqual(.nothingSelected, std.meta.activeTag((try j.shown()).top().view_model.ChangesView.diff));
-    try expectEqual(null, j.rt.slice(j.arena.allocator(), .diffLines, 0, 5, null));
+    try expectEqual(null, j.slice(j.arena.allocator(), .diffLines, 0, 5, null));
     inline for (.{
         .@"diff.expand",
         .@"diff.line.toggleInclude",

@@ -18,6 +18,8 @@ const t = core.t;
 const must = uim.must;
 
 const repository = "/bench/repository";
+/// GitDesk's one window, which every view is shown in.
+const window: M.WindowRef = .{ .id = uim.runtime.main_window, .window = .{ .main = {} } };
 /// The model's time: a minute after the newest commit.
 const now_ms: i64 = 1_800_000_060_000;
 
@@ -81,13 +83,13 @@ fn timeView(
     defer arena.deinit();
     // Warm up: the arena grows to what a call takes.
     for (0..2) |_| {
-        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, params, &.{}));
+        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, window, params, &.{}));
         _ = arena.reset(.retain_capacity);
     }
     var ns: i96 = 0;
     for (0..calls) |_| {
         const began = Io.Timestamp.now(io, .awake);
-        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, params, &.{}));
+        std.mem.doNotOptimizeAway(app.viewModel(arena.allocator(), view, window, params, &.{}));
         ns += began.durationTo(Io.Timestamp.now(io, .awake)).nanoseconds;
         _ = arena.reset(.retain_capacity);
     }

@@ -200,11 +200,12 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expectEqual(.shown, replay.last.?);
 
     // The same view at the same revision, with the diff of the file the session selected.
-    try expectEqual(recorded.revision, replay.rt.window.revision);
-    try expectEqual(1, replay.rt.depth());
-    try expectEqual(.ChangesView, replay.rt.top().?.view);
-    try expectEqual(null, replay.rt.waiting());
-    const shown = replay.rt.refresh().shown;
+    const window = uim.runtime.main_window;
+    try expectEqual(recorded.revision, replay.rt.revisionOf(window).?);
+    try expectEqual(1, replay.rt.depth(window));
+    try expectEqual(.ChangesView, replay.rt.top(window).?.view);
+    try expectEqual(null, replay.rt.waiting(window));
+    const shown = replay.rt.oneEvent(replay.rt.refresh()).shown;
     const diff = switch (shown.top().view_model.ChangesView.diff) {
         .lines => |lines| lines,
         else => return error.TestExpectedLines,
@@ -357,7 +358,8 @@ test "a change from outside a session recorded replays without its watcher" {
     // Nothing is refused: a start of the read while one runs is taken, and reads once more.
     try expectEqual(null, replay.first_refused);
     // The replay read what the session read: the file written outside is a change.
-    const files = replay.rt.refresh().shown.top().view_model.ChangesView.files orelse return error.TestExpectedFiles;
+    const shown = replay.rt.oneEvent(replay.rt.refresh()).shown;
+    const files = shown.top().view_model.ChangesView.files orelse return error.TestExpectedFiles;
     const listed = for (files) |file| {
         if (std.mem.eql(u8, file.path, "b.txt")) break true;
     } else false;

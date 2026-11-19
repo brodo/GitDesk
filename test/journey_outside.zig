@@ -80,7 +80,7 @@ test "another working tree opened is another run, and what the run left posts la
 
     // A change of the working tree left says nothing of the one open: nothing is read.
     j.asked.clearRetainingCapacity();
-    j.ev = j.rt.postTask(left, .ReadChanges);
+    j.ev = j.rt.oneEvent(j.rt.postTask(left, .ReadChanges));
     try j.expectRejected(.run_off);
     try j.expectSteps(&.{});
     try expectEqual(0, j.unresolved());

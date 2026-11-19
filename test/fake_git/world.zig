@@ -850,7 +850,7 @@ pub const World = struct {
         session: Session,
         quiet: bool,
         settled: bool,
-        shown: *const Rt.Shown,
+        shown: *const Rt.One.Shown,
         state: *const Rt.State,
         calls: []const Rt.InTurn,
         problems: *uim.sim.Problems,
@@ -961,7 +961,7 @@ pub const World = struct {
 /// continuing is withheld for that reason, in the app core's words
 /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
 /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
-fn checkPatchNotApplied(shown: *const Rt.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
+fn checkPatchNotApplied(shown: *const Rt.One.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
     const not_applied = status.patchNotApplied;
     const not = if (not_applied) "not " else "";
     const a = problems.arena;
@@ -996,7 +996,7 @@ fn checkPatchNotApplied(shown: *const Rt.Shown, status: t.Status, problems: *uim
 /// file git tracks and no file conflicted, and for that reason at no other time
 /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md,
 /// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
-fn checkContinueAtEdit(shown: *const Rt.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
+fn checkContinueAtEdit(shown: *const Rt.One.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
     const tracked = for (status.changes) |change| {
         if (change.kind != .untracked) break true;
     } else false;
@@ -1028,7 +1028,7 @@ fn checkContinueAtEdit(shown: *const Rt.Shown, status: t.Status, problems: *uim.
 /// `calls` are the calls the runtime holds.
 fn checkCommitOptions(
     app: *const App,
-    shown: *const Rt.Shown,
+    shown: *const Rt.One.Shown,
     calls: []const Rt.InTurn,
     problems: *uim.sim.Problems,
 ) !void {
@@ -1117,7 +1117,9 @@ fn checkRepositoryName(app: *const App, main: *const Rt.OpenView, problems: *uim
         return;
     };
     const named = said orelse return problems.add("{s} is open, and the toolbar names no repository", .{open});
-    const list = app.viewModel(problems.arena, .RepositoryListFoldout, {}, &.{});
+    // GitDesk's machine names no windows: its views are of its one window.
+    const one: M.WindowRef = .{ .id = uim.runtime.main_window, .window = .{ .main = {} } };
+    const list = app.viewModel(problems.arena, .RepositoryListFoldout, one, {}, &.{});
     const item = for (list.repositories orelse &.{}) |item| {
         if (eql(item.path, open)) break item;
     } else return problems.add("{s} is open, and the list of repositories doesn't hold it", .{open});
