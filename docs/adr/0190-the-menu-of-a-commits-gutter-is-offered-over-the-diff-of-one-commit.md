@@ -4,7 +4,7 @@ The history shows the diff of a file of the commits selected, `DiffOf.commit`, w
 `CommitsFile.shas` holds one sha or several. Its gutter has a menu, `commitDiff.gutter.contextMenu`
 of `HistoryView`, offered `.when = .diffShown`; its payload, `CommitLines`, names one commit by
 `sha`, which `DiffGutterContextMenu` takes as its `GutterParams.sha`
-([ADR 0166](../0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)) and its
+([ADR 0166](0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)) and its
 global actions, such as `commit.copyTag`, act on. While several commits are selected the event
 offers the action all the same, and no commit is the one: `HistoryModel.commit` is null then, and
 the macOS shell, which sends the sha `HistoryModel.commit` names (`HistoryScreen.swift`,

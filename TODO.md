@@ -32,8 +32,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     ([ADR 0120](docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md),
     [ADR 0163](docs/adr/0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md)): its
     model doesn't say whether the license picked names a year, so a shell shows the year's field
-    for Apache-2.0, GPL-3.0 and MPL-2.0 too, where the form needs none; proposed:
-    [docs/adr/proposed](docs/adr/proposed/the-create-repository-dialog-says-whether-the-license-names-a-year.md)
+    for Apache-2.0, GPL-3.0 and MPL-2.0 too, where the form needs none; decided, not built:
+    [ADR 0193](docs/adr/0193-the-create-repository-dialog-says-whether-the-license-names-a-year.md)
   - the local git config that `RepositorySettingsDialog` writes is shared by the linked
     worktrees of the repository
   - `ConflictsDialog` has no count of conflicts per file, and the side of a merge that isn't
@@ -154,8 +154,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     the status's kind of
     [ADR 0186](docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md)
   - the conflicts dialog, which the banner's *View Conflicts* opens, says "All conflicted files
-    have been resolved" at an `edit` step, where no file was conflicted; proposed:
-    [docs/adr/proposed](docs/adr/proposed/the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)
+    have been resolved" at an `edit` step, where no file was conflicted; decided, not built:
+    [ADR 0188](docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)
   - the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step
     of `done`, as git 2.54 writes them; no older git was tried
 - [ ] **A patch that is not applied**
@@ -172,8 +172,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     applied
   - the macOS shell's conflicts dialog says "Resolve the files with your tool of choice, or close
     this dialog to resolve them later" (`GD_TEXT_resolve_elsewhere`, drawn always) at a patch that
-    is not applied and at an `edit` stop, where no file is to be resolved; proposed:
-    [docs/adr/proposed](docs/adr/proposed/the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)
+    is not applied and at an `edit` stop, where no file is to be resolved; decided, not built:
+    [ADR 0188](docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)
   - `shells/macos/smoke.sh` skips patches of a `git am`, one whose next patch doesn't apply
     either, and a commit of a rebase that applies patches at the change of the mode of a file the
     base deleted; it clicks neither abort, and makes neither the whitespace stops nor the
@@ -181,8 +181,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   - after a skip that stops at the next patch, the conflicts dialog shows the output of
     `git am --skip` as the failure's cause, git's hints with it, among them to run
     `git am --continue`, which GitDesk does not offer there; a continue that stops at the next
-    conflict shows git's output the same way. Proposed:
-    [docs/adr/proposed](docs/adr/proposed/a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)
+    conflict shows git's output the same way. Decided, not built:
+    [ADR 0187](docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)
 - [ ] **A rebase over changes** of the working tree is refused; nothing offers to stash them
   first, as a switch of branches does. Proposed, waiting for the user:
   [stash, rebase, restore](docs/adr/proposed/a-rebase-over-changes-offers-to-stash-them-first.md).
@@ -218,7 +218,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   - a new file whose patch fails keeps its intent-to-add entry until the commit's
     `Git.ResetIndex`
   - `FileChange.included` says what `inclusion` says, for a shell that reads no `inclusion`;
-    proposed: [docs/adr/proposed](docs/adr/proposed/a-changed-file-says-how-much-is-included-once.md)
+    decided, not built: [ADR 0194](docs/adr/0194-a-changed-file-says-how-much-is-included-once.md)
 - [ ] **Discarding.** What is discarded is gone, not moved to the trash. A removed
   repository's folder goes there through the shell's `Folder.Trash`
   ([ADR 0122](docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)),
@@ -274,8 +274,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   list drawn as a menu has no item that adds a repository, which is the File menu's.
 - [ ] **A main view with no repository open.** After the open one is removed and no other
   opens, the changes are shown with none open, under a toolbar whose repository button has its
-  caption alone. Whether the blank slate belongs there is not decided. Proposed:
-  [docs/adr/proposed](docs/adr/proposed/with-no-repository-open-the-blank-slate-shows.md)
+  caption alone. Decided, not built:
+  [ADR 0191](docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md)
 - [ ] **The main view under a view over it.** It is drawn from its entry of every event
   ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), and its
   controls stay enabled as the last event that had it on top said: the event's `actions` are the
@@ -290,8 +290,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   one commit: `HistoryModel.commit` is null then, and the shell, which sends the sha it names,
   asks for no menu
   ([ADR 0166](docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)).
-  Proposed:
-  [docs/adr/proposed](docs/adr/proposed/the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md)
+  Decided, not built:
+  [ADR 0190](docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md)
 - [ ] **The history.** Commits are reordered by a drop between rows and squashed by a drop on a row, from and onto
   `rewritable` rows only. `ReorderMode` shows its notice and a button back to the history, and
   no commits: its model has none, so nothing sends `reorder.drag`, and its toolbar is empty;
@@ -393,8 +393,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     `NoRepositoriesView`, `StartErrorView`, `ErrorDialog` and `AboutDialog`
   - `BranchItem.isDefault` and `published` are not shown in the list of branches: a menu item
     can carry a badge or a subtitle, as the worktrees' do, and the core has no text for either
-    mark; proposed:
-    [docs/adr/proposed](docs/adr/proposed/the-list-of-branches-marks-the-default-branch-and-a-published-one.md)
+    mark; decided, not built:
+    [ADR 0192](docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)
   - the buttons of a conflicted file that open it with the default program and reveal it in the
     Finder were not clicked: their effects reach outside the app
 - [ ] **Rules the shell holds.** Quitting ends the app without `app.quit`; decided, not built:
@@ -433,8 +433,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   only if the list has it. The editor is the default program for plain text and the terminal
   Terminal.app, by the shell's choice. Where git's global config is, which the settings' button
   opens, the shell works out as git does from `HOME` and `XDG_CONFIG_HOME`; a file that isn't
-  there yet fails as `Path.Missing`. The word "Close" is the shell's; proposed:
-  [docs/adr/proposed](docs/adr/proposed/close-is-a-text-of-the-core.md). The blank slate's
+  there yet fails as `Path.Missing`. The word "Close" is the shell's; decided, not built:
+  [ADR 0189](docs/adr/0189-close-is-a-text-of-the-core.md). The blank slate's
   "Settings…", the Repository menu's "Show in Finder" and a conflicted file's "Reveal in Finder"
   and "Open with Default Program" are the platform's words, as the menus have them
   ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).

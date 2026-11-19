@@ -5,11 +5,11 @@ The banner's *View Conflicts* opens the conflicts dialog whenever an operation w
 "All conflicted files have been resolved" wherever no file is conflicted, also where none ever
 was: at an `edit` step of a rebase (`Status.editing`), and at a pick of a cherry-pick whose
 changes the branch has already, where git stops with no conflict
-([ADR 0092](../0092-continuing-with-nothing-to-commit-skips-the-commit.md)). The macOS shell's
+([ADR 0092](0092-continuing-with-nothing-to-commit-skips-the-commit.md)). The macOS shell's
 `ConflictsSheet` (`shells/macos/Sources/GitDesk/Sheets.swift`) draws `GD_TEXT_resolve_elsewhere`,
 "Resolve the files with your tool of choice, or close this dialog to resolve them later.", under
 the rows in every state of the dialog: there too, and at a patch that is not applied, whose dialog
-has no rows ([ADR 0177](../0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)).
+has no rows ([ADR 0177](0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)).
 Whether the line applies is a rule, and the shell holds it by not holding it.
 
 - **The model carries the line where a file is conflicted:** `ConflictsModel.elsewhere`, "Resolve
@@ -25,6 +25,8 @@ Whether the line applies is a rule, and the shell holds it by not holding it.
 - **A shell draws what the model has.** `ConflictsSheet` draws the line from `elsewhere` and hides
   it where it is null, as it hides `skipButton`; the message of `DialogFrame` is hidden where the
   summary is null, as `show` hides an empty one.
+- **The titles stay as they are:** "Resolve conflicts before Rebase" at an `edit` step too, and
+  "Resolve conflicts before Cherry-pick" at a pick that brings nothing.
 
 ## Considered options
 
@@ -40,7 +42,7 @@ Whether the line applies is a rule, and the shell holds it by not holding it.
   other field of a model does.
 - **The banner's words at an `edit` step in the summary:** "The rebase stopped so that you can
   change a commit. Commit or discard your changes, then continue." It says it twice, in the banner
-  and the dialog opened from it; it is open below.
+  and the dialog opened from it.
 
 ## Consequences
 
@@ -56,12 +58,3 @@ Whether the line applies is a rule, and the shell holds it by not holding it.
   files are all resolved, and finds no summary and no line at an `edit` step; the journeys of a
   patch not applied find no line.
 - TODO.md's entries on the dialog at an `edit` step and on `GD_TEXT_resolve_elsewhere` go.
-
-Open for the user:
-
-- Whether the line goes once every conflicted file is resolved, as recommended, or only at an
-  `edit` step and a patch not applied.
-- Whether at an `edit` step the summary is null, as the one line accepted says, or says what the
-  banner says.
-- The title at an `edit` step is "Resolve conflicts before Rebase" too, and a pick that brings
-  nothing is "Resolve conflicts before Cherry-pick"; this proposal leaves the titles as they are.

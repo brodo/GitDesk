@@ -2,7 +2,7 @@
 
 A row of the list of changes, `FileChange` (`src/types.zig`), has `inclusion`, `all`, `some` or
 `none`, the file's checkbox, and `included`, a bool that is true where `inclusion` is not `none`
-([ADR 0112](../0112-the-next-commit-includes-lines-of-a-file.md)). `changes` in
+([ADR 0112](0112-the-next-commit-includes-lines-of-a-file.md)). `changes` in
 `src/app/view_models.zig` sets the one from `App.inclusionOf` and the other from
 `!App.isExcluded`, which `inclusionOf` reads: the two can't differ. TODO.md ("Picked lines") says
 `included` is there for a shell that reads no `inclusion`; the macOS shell reads `inclusion` alone

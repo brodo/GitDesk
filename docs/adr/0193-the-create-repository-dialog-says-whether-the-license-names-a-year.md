@@ -1,8 +1,8 @@
 # The create-repository dialog says whether the license picked names a year
 
 `CreateRepositoryDialog` offers six licenses, compiled into the core
-([ADR 0120](../0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md),
-[ADR 0163](../0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md)). MIT, ISC and
+([ADR 0120](0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md),
+[ADR 0163](0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md)). MIT, ISC and
 BSD 2-Clause name a year and a holder in a line of copyright, `License.namesHolder`
 (`src/types.zig`); Apache-2.0, GPL-3.0 and MPL-2.0 are their official texts and name none. The
 form's `year` is checked only where the license names one (`src/app/forms.zig`: "Enter the year
@@ -15,7 +15,7 @@ the field "Year of the License" for every license, also for None.
   a `?bool`, set for `CreateRepositoryDialog` from the form's `license` as it is now, by
   `License.namesHolder`; null for every other dialog. It is made as `identityEditable` is for the
   repository settings, from the values of the form
-  ([ADR 0143](../0143-the-repository-settings-say-whether-their-name-and-email-apply.md)).
+  ([ADR 0143](0143-the-repository-settings-say-whether-their-name-and-email-apply.md)).
 - **A shell shows the year's field only while it is true.** The macOS shell hides the row of
   `year` while the model says false, and shows it again when a license that names a year is
   picked.
@@ -26,7 +26,7 @@ the field "Year of the License" for every license, also for None.
 
 - **A function of the header,** `gd_License_namesYear(value)`, beside `gd_License_text`. The library
   exports a text of an enum's case
-  ([ADR 0058](../0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)), and nothing
+  ([ADR 0058](0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)), and nothing
   else of an enum; a predicate of a case would be a feature of `uim` for one field of one dialog.
 - **A form field that knows whether it applies,** a field of the form state that the library
   marks hidden. It is a general feature of forms, worth a decision of its own in `uim`; until
@@ -45,7 +45,3 @@ the field "Year of the License" for every license, also for None.
   is new. The smoke test picks MIT and finds the field, then Apache-2.0 and finds it gone.
 - A journey finds `licenseNamesYear` false at the start (None), true for MIT, false for MPL-2.0.
 - TODO.md's line on the year's field under "What the dialogs' models leave out" goes.
-
-Open for the user:
-
-- The name of the field, `licenseNamesYear`.

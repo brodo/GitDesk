@@ -2,8 +2,8 @@
 
 `Git.Skip` runs `git am --skip` or `git rebase --skip` where a `git am` or a rebase that applies
 patches waits at a patch that is not applied
-([ADR 0177](../0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
-[ADR 0181](../0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
+([ADR 0177](0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
+[ADR 0181](0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
 The patch is left out, and git goes on with the next one; where that one is not applied either or
 conflicts, git stops there and exits non-zero (`test/patch_not_applied_test.zig`, stop
 `after_skipped`: `rebase-apply/next` goes from 1 to 2). `r.out` in `src/exec/conflicts.zig`
@@ -16,7 +16,7 @@ patch not applied or conflicted files. `Op.SkipPatch` routes that error to
 
 A continue is treated the same way now. `Git.Continue` runs `--continue` (or `--skip` for a
 cherry-pick or a revert whose commit brings nothing,
-[ADR 0092](../0092-continuing-with-nothing-to-commit-skips-the-commit.md)); where git commits the
+[ADR 0092](0092-continuing-with-nothing-to-commit-skips-the-commit.md)); where git commits the
 step that waited and stops at a conflict of the next one, a pick of a rebase, a cherry-pick or a
 revert of several commits, or a patch of a series, it exits non-zero, and `Op.ContinueOperation`
 ends in the same `Git.MergeConflict` with git's output in the dialog. ADR 0092 notes that such a
@@ -81,15 +81,8 @@ ends in the same `Git.MergeConflict` with git's output in the dialog. ADR 0092 n
 - ADR 0177's "A patch skipped next stops as any" and ADR 0092's "The question comes before the
   command" link here; `docs/architecture.md` says it where it lists what continuing and skipping
   run.
-- TODO.md's entry that the dialog shows the output of `git am --skip` after a skip that stops
-  goes.
-
-Open for the user:
-
-- Whether a continue is part of this decision. The one line accepted names the skip; the two are
-  one rule here so that they agree. Without it, `Op.ContinueOperation` stays as it is.
-- Whether the dialog stays at the next stop (`Stopped.Route`), or every skip and continue that
-  succeeds closes it, as `.home` does now.
+- TODO.md's entry that the dialog shows git's output after a skip or a continue that stops at
+  the next step goes.
 
 Unproven, and tried first:
 
