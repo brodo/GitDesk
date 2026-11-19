@@ -737,18 +737,16 @@ pub const App = struct {
 
     // ---- hooks: the sources ----
 
-    /// The request of each source, while its condition holds: one run each. The interval of the
-    /// fetch and of the minute, and the folder of the working tree open, which `Folder.Watch`
-    /// watches; another working tree opened is another run
-    /// (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
-    pub fn sources(app: *const App, a: Allocator, comptime source: M.Source) []const M.SourceRequestOf(source) {
+    /// The request of each source, while its condition holds, each a source of one run: the
+    /// interval of the fetch and of the minute, and the folder of the working tree open, which
+    /// `Folder.Watch` watches, none while none is open; another working tree opened is another
+    /// run (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
+    /// docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
+    pub fn sources(app: *const App, _: Allocator, comptime source: M.Source) M.SourceRequestsOf(source) {
         return switch (source) {
-            .@"Fetch.Due" => &.{auto_fetch_every},
-            .@"Clock.Minute" => &.{minute},
-            .@"Folder.Watch" => {
-                const tree = app.workTree() orelse return &.{};
-                return must(a.dupe(t.Folder, &.{.{ .path = tree }}));
-            },
+            .@"Fetch.Due" => auto_fetch_every,
+            .@"Clock.Minute" => minute,
+            .@"Folder.Watch" => .{ .path = app.workTree() orelse return null },
         };
     }
 

@@ -19,9 +19,11 @@ is a list beside the machine, with an interval the app core can't set.
   ```
 
 - **A source is on once per request.** After each message the runtime reads each source's
-  condition, and its requests from the hook `sources(app, name)`, which gives a list. A source
-  without a type of request is on once while its condition holds. Each request is a run of the
-  source, with an id: a request that is new is turned on, one that is gone is turned off, one
+  condition, and its requests from the hook `sources(app, name)`, which gives one request or
+  none for a source of one run, and a list for a source of many (`runs`,
+  [ADR 0204](0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md)).
+  A source without a type of request is on once while its condition holds. Each request is a
+  run of the source, with an id: a request that is new is turned on, one that is gone is turned off, one
   that is given again runs on, and all are turned off when the condition stops holding. The
   runtime tells its driver of each, as it tells it of an effect asked for.
 - **The host runs a source as it runs an effect**: by a route of the project, each run on a
@@ -45,8 +47,8 @@ is a list beside the machine, with an interval the app core can't set.
   messages, so a replay runs no source.
 - **An exploration posts for the runs that are on.** Its world is asked what a run that is on
   posts, and posts nothing for one that is off; an interval is due when the exploration says
-  so. A source turned on, turned off, on twice at once, and each kind it posts and task it
-  starts are points of the coverage.
+  so. A source turned on, turned off, a source of many runs on twice at once, and each kind it
+  posts and task it starts are points of the coverage.
 
 ## Considered options
 

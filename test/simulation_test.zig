@@ -17,33 +17,15 @@ const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 
 /// The points no round can reach, by why. One that a round reaches fails the test. The fake
-/// git keeps none from the app core.
+/// git keeps none from the app core. The machine makes no point of a source on twice, as each
+/// has one run, nor of a report late for an effect that ends its call
+/// (docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
 const never = [_]Point{
     // A merge and a cherry-pick check their form again as their request is built, but each is
     // made from its dialog only by a submit that needs the form valid, in the same message and on
     // the same model, or by an action that submits no form: no confirmation comes between.
     .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
     .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
-    // The app core gives each source one request, an interval or the folder of the working tree
-    // open, so none is on twice at once
-    // (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md).
-    .{ .source_twice = .@"Fetch.Due" },
-    .{ .source_twice = .@"Folder.Watch" },
-    .{ .source_twice = .@"Clock.Minute" },
-    // A report is late for a step its call has left only while the call is at a later step
-    // (docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md). These effects are the last
-    // step of every call that asks for them: the one effect of their operation, the saved state
-    // naming what a call opens, which only the reads after its status could follow and none of
-    // those operations reads one, and what ends the welcome and the settings.
-    .{ .stale = .@"State.Welcomed" },
-    .{ .stale = .@"State.Open" },
-    .{ .stale = .@"State.Settings" },
-    .{ .stale = .@"Notifications.RequestPermission" },
-    .{ .stale = .@"Updates.Check" },
-    .{ .stale = .@"CLI.Install" },
-    .{ .stale = .@"External.Open" },
-    .{ .stale = .@"Clipboard.Copy" },
-    .{ .stale = .@"Git.RepositorySettings" },
 };
 
 /// The points the test accepts as not reached.

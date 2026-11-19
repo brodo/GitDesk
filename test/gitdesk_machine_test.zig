@@ -326,8 +326,8 @@ const EmptyApp = struct {
         _: *const EmptyApp,
         _: std.mem.Allocator,
         comptime source: g.Source,
-    ) []const g.SourceRequestOf(source) {
-        return &.{};
+    ) g.SourceRequestsOf(source) {
+        return null;
     }
 
     /// Every reason is worded by its name.

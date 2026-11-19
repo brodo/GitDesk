@@ -51,6 +51,8 @@ on the second.
   host's jobs and the C ABI, and the header's `<p>_effect` has `step`.
 - A log without steps is refused.
 - The reason `stale` covers a step that was left, under the number the header has for it.
-- A point of an exploration's coverage is each effect reported late. An effect that is the
-  last of every call that asks for it has a point no round reaches.
+- A point of an exploration's coverage is each effect reported late, but one that ends every
+  call that asks for it (`ends_call`,
+  [ADR 0204](0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md)),
+  which has no step a call leaves for a later one.
 - In GitDesk the macOS shell hands back the step of the effect it was handed.

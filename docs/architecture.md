@@ -738,15 +738,17 @@ The machine has no point for an action whose condition can't hold in a view: one
 a commit, whose condition reads a `path` or a `sha` the view doesn't hold, and one that opens
 the view it is in, whose condition reads the view and, as `stash.show`'s does, a flag of the
 state, and holds there for no value of the flag
-([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)). The test lists the
-points of the machine it accepts as not reached, as values of `Point`, each group with why:
-those no round can reach, and those no round of this budget reached. No round can reach
-`Form.Invalid` of a merge and of a cherry-pick, whose forms are checked in the message that
-submits them; a source on twice, as the app core gives each source one request
-([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)); and a report
-late for a step of an effect that is the last step of every call that asks for it, as a step
-is late only while its call is at a later one
-([ADR 0161](adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). The simulator sends a
+([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)); nor a source on twice,
+as each of GitDesk's three sources has one run, for which the app core answers one request or
+none; nor a report late for a step of an effect that ends every call that asks for it
+(`ends_call`): the saved state a call writes, the request to notify, the check for updates,
+the install of the command line tool, a page opened, the clipboard and the read of a
+repository's settings, each the last step of its calls
+([ADR 0204](adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md)).
+The test lists the points of the machine it accepts as not reached, as values of `Point`, each
+group with why: those no round can reach, and those no round of this budget reached. No round
+can reach `Form.Invalid` of a merge and of a cherry-pick, whose forms are checked in the
+message that submits them. The simulator sends a
 result, a failure or progress of a step a call has left now and then, which must be refused as
 stale and change nothing. It fails on a violation, with the shortest steps that still violate, on any other point not
 reached by every seed, and on a point a round of any seed reached that the test says none can;

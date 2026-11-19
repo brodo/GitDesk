@@ -1951,16 +1951,19 @@ pub const machine: uim.Machine = .{
         },
     },
     // The effects: each one git command, one read of several such as the status, or one change of
-    // the app's saved state. Those `src/exec/` has no executor of are the shell's.
+    // the app's saved state. Those `src/exec/` has no executor of are the shell's. One that is the
+    // last step of every call that asks for it ends its call
+    // (docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
     .effects = &.{
         // ---- the app's saved state (src/exec/store.zig) ----
         .{ .name = .@"State.Read", .result = t.SavedState },
-        .{ .name = .@"State.Welcomed" },
-        .{ .name = .@"State.Open", .request = t.OpenRepository },
+        .{ .name = .@"State.Welcomed", .ends_call = true },
+        // Saved once the status of what a call opens was read (ADR 0138): nothing follows it.
+        .{ .name = .@"State.Open", .request = t.OpenRepository, .ends_call = true },
         .{ .name = .@"State.Forget", .request = t.ForgetRepository },
         .{ .name = .@"State.Rename", .request = t.RepositoryRename },
         .{ .name = .@"State.ShowDiffs", .request = t.DiffSettings },
-        .{ .name = .@"State.Settings", .request = t.StateSettings },
+        .{ .name = .@"State.Settings", .request = t.StateSettings, .ends_call = true },
         .{ .name = .@"State.PromptOff", .request = t.PromptOff },
         // ---- git itself: the program the settings name, and its version (ADR 0162) ----
         .{ .name = .@"Git.Version", .result = t.GitVersion },
@@ -2012,18 +2015,18 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Pull", .request = t.Branch, .progress = t.Progress },
         .{ .name = .@"Git.Push", .request = t.PushRequest, .progress = t.Progress },
         // ---- the shell's: the platform ----
-        .{ .name = .@"Notifications.RequestPermission" },
-        .{ .name = .@"Updates.Check" },
-        .{ .name = .@"CLI.Install" },
-        .{ .name = .@"External.Open", .request = t.OpenRequest },
-        .{ .name = .@"Clipboard.Copy", .request = t.ClipboardText },
+        .{ .name = .@"Notifications.RequestPermission", .ends_call = true },
+        .{ .name = .@"Updates.Check", .ends_call = true },
+        .{ .name = .@"CLI.Install", .ends_call = true },
+        .{ .name = .@"External.Open", .request = t.OpenRequest, .ends_call = true },
+        .{ .name = .@"Clipboard.Copy", .request = t.ClipboardText, .ends_call = true },
         // A repository's folder moved to the trash of the platform (ADR 0122).
         .{ .name = .@"Folder.Trash", .request = t.Path },
         // ---- a clone, the remote's URL, worktrees, a comparison, and commits written again ----
         .{ .name = .@"Git.Clone", .request = t.CloneRequest, .progress = t.Progress },
         .{ .name = .@"Git.SetRemote", .request = t.RemoteSettings },
         // ---- what the repository settings read and write (ADR 0121) ----
-        .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings },
+        .{ .name = .@"Git.RepositorySettings", .result = t.RepositorySettings, .ends_call = true },
         .{ .name = .@"Git.RemoveRemote" },
         .{ .name = .@"Git.SetLocalConfig", .request = t.LocalConfig },
         .{ .name = .@"Git.WorktreeAdd", .request = t.AddWorktreeRequest },
@@ -2044,8 +2047,8 @@ pub const machine: uim.Machine = .{
     },
     // What comes by itself (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md):
     // the interval of the fetch, with the condition of its task; the watcher of the working tree
-    // open, whose run is the executors' (ADR 0136); and the minute.
-    // The app core's `sources` gives their requests (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+    // open, whose run is the executors' (ADR 0136); and the minute. Each has one run, whose
+    // request the app core's `sources` gives (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
     .sources = &.{
         .{ .name = .@"Fetch.Due", .starts = &.{.AutoFetch}, .when = .hasRemoteAndRemoteIdle, .request = uim.Every },
         .{ .name = .@"Folder.Watch", .starts = &.{.ReadChanges}, .when = .repositoryOpen, .request = t.Folder },

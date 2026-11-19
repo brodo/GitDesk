@@ -392,13 +392,6 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   whose check differs. The check of an event hashes a `rejected` event's `detail` too, which
   the runtime words for logs, so a change to that wording alone stops a replay at the first
   refused message.
-- [ ] **A report late for a step is a point of every effect**
-  ([ADR 0161](docs/adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). An effect
-  that is the last step of every call that asks for it, as the one effect of an operation is,
-  has a point no round can reach: a step is late only while its call is at a later one.
-  GitDesk's simulation test lists nine such points among those no round can reach. Decided,
-  not built:
-  [ADR 0204](docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
 - [ ] **Compile-time work that grows faster than the machine**
   ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
   the lookups by name, the lists of names built again and the checks in pairs of
@@ -413,10 +406,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
   holds none. Proposed, waiting for the user:
   [a simulated run ends by itself](docs/adr/proposed/a-simulated-run-of-a-source-ends-by-itself-now-and-then.md).
-- [ ] **A source on twice is a point of every source with a type of request.** An app core
-  that gives one request, as one of an interval does, has a point no round can reach, which
-  its simulation test accepts. Decided, not built:
-  [ADR 0204](docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
+- [ ] **A session through the host doesn't hold that a task ran once more.** The simulator
+  checks it where it resolves a call itself (`endedMarked`,
+  [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)),
+  and where it sends a start itself, that it is not refused as running; in a hosted session the
+  executors resolve the calls through the host, and a start is queued with any answer taken, so
+  neither is held there.
 - [ ] **A shell's effects at `destroy`.** A shell is told nothing of an effect of its own still
   in flight when the core is destroyed, as it is told of each run on
   ([ADR 0206](docs/adr/0206-destroy-turns-off-every-run-through-the-callback-that-turned-it-on.md)).
