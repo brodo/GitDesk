@@ -1,7 +1,7 @@
 # A session through the host quits now and then
 
 A session through `uim.Host` (`Simulation(M).simulateHosted`,
-[ADR 0201](../0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md))
+[ADR 0201](0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md))
 chooses `quit` like any action of the view, and ends at the `finished` that follows it. The
 simulator's choosing sends an action of the view as `simulate` does: it shuffles the actions
 available and sends the first it can make a payload for, so `quit` comes first once in as many

@@ -40,8 +40,10 @@ Three things keep a test of GitDesk from doing it without a choice of the user's
   message it chose. It knows the event that answers its message by the number the event names
   ([ADR 0199](0199-an-event-names-the-message-it-answers.md)), and chooses again at once where
   the host drops the message and returns 0.
-- **A session ends with a quit, and needs no clock.** It chooses `quit` like any action of the
-  view (an exploration sends it as an action never sent in its view, and `simulate` sends none),
+- **A session ends with a quit, and needs no clock.** It chooses `quit` among the actions of
+  the view, now and then
+  ([ADR 0202](0202-a-session-through-the-host-quits-now-and-then.md); an exploration sends it
+  as an action never sent in its view, and `simulate` sends none),
   and the session ends there; a session whose budget of messages
   is sent sends a quit of its own. The quit waits for the calls that run
   ([ADR 0200](0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)), so the

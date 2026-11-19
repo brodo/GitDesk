@@ -57,8 +57,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   ([ADR 0201](docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)),
   and GitDesk's views offer it among a few dozen: of 416 sessions, half ended within 7
   messages, nine in ten within 23, the longest after 73, and none reached its budget of 300.
-  `test/hosted_simulation_test.zig` runs 512 seeds to make up for it. A choice:
-  [proposed](docs/adr/proposed/a-session-through-the-host-quits-now-and-then.md).
+  `test/hosted_simulation_test.zig` runs 512 seeds to make up for it. Decided, not built:
+  [ADR 0202](docs/adr/0202-a-session-through-the-host-quits-now-and-then.md).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
   rounds of 80 messages, and together reach every point but those no round can reach:
   `unreached` in `test/simulation_test.zig` is empty. Some are reached by few of the four
