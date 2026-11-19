@@ -160,8 +160,10 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   primary action, which stays at every width. The tabs and the branch's button leave the toolbar
   (ADR 0215). As the window narrows the worktree gives way first (`visibilityPriority` low), then
   the repository (high), into the system's overflow menu.
-- **The window's title is the repository open,** by `repository` of the main view's model, and
-  empty where none is. The toolbar doesn't show it (`titleVisibility` hidden), since the
+- **The window's title is the repository open,** by `repository` of the main view's model; the
+  window of no repository is titled "No Repository", a text of the core
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)). The toolbar doesn't show
+  it (`titleVisibility` hidden), since the
   repository's button names it; the Window menu, Mission Control and the accessibility read it.
 - **Every item of the toolbar is a command of the menu bar.** The View menu is: Show/Hide
   Sidebar; Changes ⌘1, History ⌘2, Stashed Changes ⌘3, each sending `area.select` with its area;
@@ -172,6 +174,9 @@ sidebar shows a count beside a mailbox; Finder and Mail hide the sidebar with �
   is enabled while `area.select` is offered and the model's `sidebar` lists its area: Stashed
   Changes only while there is a stash. The entry of the area shown stays enabled and stays on
   it, as its row does. The remote's button has Repository › Push, Pull and Fetch.
+- **Each repository has a window of its own,** and each window its sidebar, its panes and its
+  toolbar (ADR 0217). The toolbar's repository button opens the list of repositories, where a
+  click on a row shows that repository in this window, in place of the one it showed.
 
 ## Considered options
 

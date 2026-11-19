@@ -38,6 +38,10 @@ themselves.
 - **The simulation's world** starts `ReadChanges` for a run of `Folder.Watch` once `disturb`
   changed the repository shown since that run last started it, and posts `minute` when the
   exploration says the interval is due. `disturb` still reports a status with `notify`.
+- **`Folder.Watch` and `Fetch.Due` are each repository window's, `Clock.Minute` the app's**
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)): the first two are on per
+  window of a repository and start their tasks in it; the tick is on while a window of a
+  repository is open, and its minute is every window's.
 
 ## Considered options
 

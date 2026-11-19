@@ -43,7 +43,7 @@ its points (`Simulation(M).Point`) name views, actions, routes, effects, tasks a
 
 A machine knows its windows: one core, one machine and one session for the whole app, which
 opens a window per document and many at once. This is the library's part;
-[each repository opens in a window of its own](proposed/each-repository-opens-in-a-window-of-its-own.md)
+[ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)
 builds on it.
 
 ## Decision

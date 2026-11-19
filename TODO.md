@@ -264,10 +264,9 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided, not built:
   [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
-  For the library, decided, not built:
-  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md).
-  Proposed, waiting for the user:
-  [each repository opens in a window of its own](docs/adr/proposed/each-repository-opens-in-a-window-of-its-own.md).
+  Decided, not built:
+  [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), then
+  [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
 - [ ] **The branches in the sidebar.** Decided, not built:
   [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
 - [ ] **Update from {default} is hidden in the Branch menu** until a model words it, where the

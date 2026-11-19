@@ -27,6 +27,11 @@ saved state still named the first.
 - **The invariant.** With nothing in flight, the saved state of the fake names the current
   repository of the core and the worktree open in it; while the core shows none, it names none,
   or one whose folder is gone.
+- **The saved state names the windows open at the last quit,** in place of a current repository
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)): a call that opens a
+  repository in a window saves it among the repositories, with its worktree, after its status;
+  the start opens a window for each repository saved, and its writes take the turn
+  `SavedState`.
 
 ## Considered options
 

@@ -48,8 +48,12 @@ runs.
 - **A read that fails opens the settings all the same,** with no program found: where
   `External.Programs` fails, with any error but a cancel, the operation ends as done and the
   dialog opens, each choice showing "Default", and a program the settings name listed and
-  chosen with no mark, since nothing says it is gone. No error is shown, and a save keeps the
-  program the settings name.
+  chosen with no mark, since nothing says it is gone. No error is shown, and the settings keep
+  the program they name until another is chosen.
+- **The settings are a window of their own, and a choice applies at once**
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)): the operation that reads
+  the programs is the start of the Settings window, and a choice of a popup is saved on its
+  change, with no Save.
 
 ## Considered options
 

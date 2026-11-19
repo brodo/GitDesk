@@ -12,6 +12,9 @@ shell's: the core says what a view holds, not where on the screen it is.
   minimum width of a pane holds over what was kept.
 - **While a UI script drives the app, nothing is kept or read.** A session starts at the same
   widths every time.
+- **Each repository's window keeps its place and size** in the user defaults under its
+  repository's path; the dividers and the hidden sidebar stay one per user
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)).
 
 ## Considered options
 

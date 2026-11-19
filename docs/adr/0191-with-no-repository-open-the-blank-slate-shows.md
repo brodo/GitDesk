@@ -38,6 +38,10 @@ before the one open (`src/app/requests.zig`): `repository.copyName`, `repository
   creating, cloning and adding a repository, the settings, About and Quit.
 - **The repositories kept stay in the saved state,** as they do now: one whose folder is back
   opens at the next start.
+- **The blank slate is the window of no repository**
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)): one at most, titled "No
+  Repository", which File › New Window opens or brings forward, and which a start opens where
+  no window saved opens.
 
 ## Considered options
 

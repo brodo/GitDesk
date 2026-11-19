@@ -53,6 +53,11 @@ with each branch's marks and the words of the button that merges
   typing goes to the row whose name starts with it.
 - **The core is as it is.** No view, model, action or text changes for the two popovers; the C
   header is the same.
+- **A row of the list of repositories opens it in this window or brings its window forward**
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)): a click shows the row's
+  repository in the window, in place of the one it showed, or brings forward the window where
+  it is open; the row's menu has Open in New Window, which ⌘-click on the row sends too; a row
+  open in another window is marked.
 
 ## Considered options
 

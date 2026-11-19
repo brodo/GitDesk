@@ -17,11 +17,14 @@ again": the next `notify` would have undone it
   branch switch with changes asks. A `state.json` written before the settings were kept reads
   with the defaults, and one that lacks a setting has that one's default; a setting it holds
   that GitDesk doesn't know is skipped.
-- **The settings dialog reads and changes them as a form.** `AppSettingsDialog`'s form,
+- **The Settings window reads and changes them as a form.** `AppSettingsView`'s form,
   `AppSettingsFields`, holds the identity of git's global config, a box per prompt and the
-  branch switch's behavior, and opens with what the core keeps. Its submit,
-  `Op.SaveAppSettings`, writes the identity and then the settings whole with `State.Settings`;
-  the core takes them as that step brought them. A prompt's label is `Prompt.text`, a
+  branch switch's behavior, and opens with what the core keeps. A change applies at once,
+  with no Save: a box, a popup or the radio group on its change, a text field when its editing
+  ends, each through `settings.apply`; the identity is written by `Op.SaveIdentity`, the other
+  settings whole by `Op.SaveAppSettings` with `State.Settings`, and the core takes them as that
+  step brought them
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)). A prompt's label is `Prompt.text`, a
   behavior's `BranchSwitchBehavior.text`.
 - **A confirmation that a setting turns off carries the box in its model.** `ConfirmModel`
   has `dontShowAgain`: the prompt it turns off, its words ("Do not show this message again")
@@ -34,7 +37,7 @@ again": the next `notify` would have undone it
   of the call's stack, and the box ticked; its first step is then `State.PromptOff` of that
   prompt, before its commands. The core takes it off as that step ends, whatever repository is
   shown then. The next time, the `Prompt.*` route runs the operation straight away, and the
-  settings dialog turns the prompt on again.
+  Settings window turns the prompt on again.
 
 ## Considered options
 

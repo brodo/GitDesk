@@ -57,6 +57,11 @@ In GitDesk:
   a fetch leaves; once git merges or rebases, the pull runs to its end, and the call reports
   what it did.
 - **The system's deadline holds.** Where the system ends an app that takes too long, it does.
+- **A quit saves the windows open, and a close closes one window**
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)). `app.quit` is an action
+  of the app; it runs an operation that saves the windows open, then quits. Closing a window
+  sends `window.close`, and on macOS the app stays running with no window open; on a platform
+  whose apps end with their last window, closing it sends `app.quit`.
 
 ## Considered options
 

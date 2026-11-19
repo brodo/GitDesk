@@ -3,13 +3,13 @@
 GitDesk has one window. The machine (`src/machine.zig`) starts at `Op.LoadAppState`, which reads
 the saved state and goes on to `App.Route`: `WelcomeConfigureGit` while the welcome is pending,
 `NoRepositoriesView` while no repository is open, `ChangesView` otherwise
-([ADR 0191](../0191-with-no-repository-open-the-blank-slate-shows.md)); a start that fails shows
+([ADR 0191](0191-with-no-repository-open-the-blank-slate-shows.md)); a start that fails shows
 `StartErrorView`. A row of `RepositoryListFoldout` sends `repository.select`, which runs
 `Op.SwitchRepository` (`State.Open`, then `Git.Status`) and shows `ChangesView` in place of the
 repository open. The saved state, `state.json` (`src/exec/store.zig`), names the repositories,
 the current one, the worktree each has open in place of its own folder
-([ADR 0115](../0115-a-worktree-is-the-working-tree-a-repository-has-open.md),
-[ADR 0138](../0138-the-saved-state-names-the-working-tree-the-core-shows.md)), and the settings;
+([ADR 0115](0115-a-worktree-is-the-working-tree-a-repository-has-open.md),
+[ADR 0138](0138-the-saved-state-names-the-working-tree-the-core-shows.md)), and the settings;
 the executors read it once and write it whole after each change. `Store` holds an `Io.Mutex`
 around each read and each change (`read`, `update`), so two effects of the state that run at once
 each read the file and write it whole in turn; which comes first is the threads'.
@@ -83,9 +83,9 @@ the Window and View menus to an app whose windows can tab, and Close All calls a
 window; ⌘-click in the Finder's sidebar and in Safari opens in a new window or tab. GitHub
 Desktop has one window (`docs/ux/ui-catalog.md`, section 2, `MainWindow`).
 
-The user decided that GitDesk opens one window per repository and many windows at once, with one
-core and one machine for the app. It is built on
-[the library's windows](../0216-a-machine-has-windows-each-with-its-own-views-and-calls.md).
+GitDesk opens one window per repository and many windows at once, with one core and one machine
+for the app. It is built on
+[the library's windows](0216-a-machine-has-windows-each-with-its-own-views-and-calls.md).
 
 ## Decision
 
@@ -96,7 +96,8 @@ core and one machine for the app. It is built on
   A window of no repository, the blank slate or the welcome, is one at most for the same reason.
 - **A linked worktree opens in its repository's window,** by the worktree's button as now: it is
   the working tree the repository has open (ADR 0115), not a repository of its own. The window
-  keeps its params when its worktree changes.
+  keeps its params when its worktree changes, and two worktrees of one repository are not open
+  side by side.
 - **What is a window's and what is the app's.** A repository window's live state, its kind's
   `state`, is `repo`, `selection`, `history`, `filter` and `repositoryOpen`; the app's, the
   machine's `state`, is the welcome, the repositories kept and their aliases, the identity, the
@@ -108,36 +109,83 @@ core and one machine for the app. It is built on
   row of the list of repositories sends `repository.select`, which `.reopen`s the window with
   the row's repository; a row of a repository open in another window brings that window to the
   front. The row's menu has Open in New Window (`repository.openInNewWindow`, `.open`), and so
-  has ⌘-click on a row, which sends it. Creating, cloning and adding open the repository made in
-  the window they were asked in. The list of repositories stays the toolbar's popover
-  ([ADR 0209](../0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)); its rows
+  has ⌘-click on a row, which sends it. Creating, cloning and adding open the repository in the
+  window they were asked in, in place of the one it showed. The list of repositories stays the toolbar's popover
+  ([ADR 0209](0209-the-macos-shell-draws-the-lists-of-the-toolbar-as-popovers.md)); its rows
   mark one open in another window.
 - **A window begins where its repository is.** `Repository`'s `start` is `Window.Route`: the
   welcome while it is pending, the blank slate for a window of no repository, else the operation
   that reads the repository's status, saves it among the repositories and shows `ChangesView`.
   A repository that can't be read shows its error over the blank slate in its window.
+- **A start that fails shows in the window of no repository, and its retry starts again there.**
+  `Op.LoadAppState` is made in no window; its error route is `.openAt(.Repository,
+  .to(.StartErrorView))`, which opens the window of no repository at `StartErrorView`, or brings
+  it forward there. `start.retry` runs `Op.LoadAppState` in that window, whose `then`, as at the
+  start, is `.openEach(.Repository)`: the windows saved open, and the one of no repository is
+  among them where none is. `StartErrorView` `requires` `startFailed`, a fact of the app's state,
+  with `otherwise = .to(.NoRepositoriesView)`: once a retry has read the state, the window that
+  showed the error shows the blank slate. A retry that fails again shows the error there again.
 - **The app's own actions are the app's, offered with no window:** `app.quit`, `app.about.open`
   (`.open(.About)`), `app.settings.open` (`.open(.Settings)`), `app.cli.install`, `help.open`,
   File › New Window (`window.new`, `.open(.Repository)` with no repository: the blank window,
   brought forward where it is open), and New Repository…, Add Local Repository… and Clone
   Repository…, which with no window open the blank window at their dialog (`.openAt`). In a
   repository window the last three are its own, and open their dialog over it.
+- **A setting applies at once; the Settings window has no Save.** Today `AppSettingsDialog`
+  is a dialog whose form, `AppSettingsFields`, holds the editor and the terminal (popups of the
+  programs `External.Programs` lists, ADR 0207), the name and the email of git's global config
+  (text fields), a box per prompt and the branch switch's behavior (a radio group), and whose
+  `dialog.submit` (`valid_form`) runs `Op.SaveAppSettings`: `Git.SetGlobalConfig`, then
+  `State.Settings` with the settings whole, the call's subject `{globalConfig}`. In the window:
+  - **When a change applies.** A box, a popup and the radio group apply on their change; a text
+    field applies when its editing ends, on Return or when it loses focus, not at each key. The
+    form stays: each change is an edit of it, as now, so validation, labels, errors and the
+    counts of edits are the form's. After the edit the shell sends `settings.apply`, an action
+    of `AppSettingsView` whose payload names the field, `SettingsField { field }`, the enum of
+    the form's fields: one action, the field its payload, for every way a setting changes.
+  - **What a change runs.** `settings.apply` goes to `Settings.Route`: the name and the email
+    to `Op.SaveIdentity` (`Git.SetGlobalConfig`, both, subject `{globalConfig}` as now), every
+    other field to `Op.SaveAppSettings` (`State.Settings` with every setting the model holds,
+    the field's new value among them, taking the turn `SavedState`). Both are concurrent, and
+    their requests carry whole what they write, so a change that replaces one still in flight
+    loses none: the newer call writes the older one's value too. `AppSettingsView` has no
+    `dialog.submit` and no `dialog.cancel`; the window's close closes it.
+  - **A change that is not valid, or that fails.** A text the form finds not valid is not
+    applied: `prepare` fails `Op.SaveIdentity` with `Form.Invalid`, routed
+    `.stay` and quiet, and the field keeps the text with its error beside it, as a form shows
+    one, until it is edited again; what git has stays. A write that fails is the app core's,
+    as any concurrent call's: a box, a popup or the radio group goes back to the value saved,
+    a text field keeps its text, and the field's error says why (the view model's, from the
+    failure), in the window, where there is no Save to refuse.
+  - **A window closed while a text is being edited** applies it: the shell ends the editing,
+    which sends the edit and `settings.apply`, before it sends the close, and the close waits
+    for that call as for any of its window's (ADR 0216). A text that is not valid then is
+    dropped with the window; the settings open again with what is saved.
+  - **The repository's settings are another sheet, with its Save,** on the repository's window:
+    settings of a document, which Apple's page puts in the File menu, not in the Settings
+    window; they keep their submit (`Op.SaveRepositorySettings`, ADR 0121).
+- **The keys of the File menu:** New Window ⌘N, Apple's key for a new window; New Repository…
+  ⌥⌘N; Add Local Repository… ⌘O and Clone Repository… ⇧⌘O as they are; New Branch… ⇧⌘N as it
+  is; Close ⌘W, the system's. None is a key available everywhere in macOS or one that edits
+  text (`docs/ux/macos-conventions.md`).
 - **Settings are a window.** `Settings`' `start` is `Op.ListPrograms`, then `AppSettingsView`, a
   main view with the form and the sections it has now, as the panes of its toolbar; the window is
-  titled by the pane, and its minimize and zoom are dimmed. `AboutDialog` becomes `AboutView`,
-  the main view of the `About` window. The repository's settings stay a sheet of its window.
+  titled by the pane, and its minimize and zoom are dimmed. About is a window of its own:
+  `AboutDialog` becomes `AboutView`, the main view of the `About` window. The repository's
+  settings stay a sheet of its window.
 - **The saved state names the windows.** `state.json` holds `windows`, the repositories open in
   windows at the last quit, the one in front last, in place of `current`. `app.quit` runs an
   operation of the app that saves them (`State.Windows`) and then quits, taken whatever is on top
-  in any window and whatever blocks. The start's operation, `Op.LoadAppState`, goes on to
+  in any window and whatever blocks; the windows are saved at the quit and at no other time. The
+  start's operation, `Op.LoadAppState`, goes on to
   `.openEach(.Repository)` with the windows saved, or with the window of no repository where none
   is saved or none of them opens. Where each window was and how large is the shell's.
 - **The saved state takes turns of its own, the runtime's.** With a slot per window, calls of
   two windows ask for effects of the state at once. The machine names the saved state as a turn,
   `SavedState`, and each effect that reads or writes it, `State.Read`, `State.Welcomed`,
   `State.Open`, `State.Forget`, `State.Rename`, `State.ShowDiffs`, `State.Settings`,
-  `State.PromptOff` and `State.Windows`, names that turn: the library's turn of an effect (the
-  library's proposal). A step that asks for one waits until no step of the turn asked before it
+  `State.PromptOff` and `State.Windows`, names that turn: the library's turn of an effect
+  (ADR 0216). A step that asks for one waits until no step of the turn asked before it
   is in flight, and holds the turn while its effect runs and no longer. Each operation keeps its
   subject as it is, the repository it acts on or `{globalConfig}`, held for the whole call: a
   clone takes the state's turn for its `State.Open` alone, not while git clones, and a removal
@@ -162,7 +210,7 @@ core and one machine for the app. It is built on
   repository is open, and posts `minute` for every window.
 - **A window coming to the front reads its status again.** The shell sends `window.activated`
   to the window that becomes key, in place of `app.activated` at the app's activation
-  ([ADR 0044](../0044-a-shell-asks-for-a-fresh-status-with-an-action.md)): coming back to the
+  ([ADR 0044](0044-a-shell-asks-for-a-fresh-status-with-an-action.md)): coming back to the
   app makes its front window key, and the other windows have their watchers.
 - **Removing a repository open in a window closes that window.** Removed from its own window,
   the window closes; removed from the list in another window, its window is brought to the front
@@ -177,14 +225,16 @@ core and one machine for the app. It is built on
   are kept in the user defaults under its repository's path, and a new window cascades from the
   front one; no window is restorable by the system, since the core opens the windows a session
   restores. The sidebar and dividers stay one per user
-  ([ADR 0154](../0154-a-shell-remembers-where-the-user-left-its-dividers.md)).
+  ([ADR 0154](0154-a-shell-remembers-where-the-user-left-its-dividers.md)).
 - **A window's title is its repository's name** (ADR 0213), the Settings window's its pane's,
-  About's the app's; the title of a window of no repository is a text of the core.
+  About's the app's; the window of no repository is titled "No Repository", a text of the core
+  (`GD_TEXT_no_repository`), since the Window menu lists windows by their names and the
+  guidelines advise against the app's name as a title.
 
 ## Considered options
 
-- **A core per window.** Refused by the user, for the reasons the library's proposal gives:
-  one list of repositories, one set of settings, one saved state, one log, one quit.
+- **A core per window.** Refused for the reasons ADR 0216 gives: one list of repositories, one
+  set of settings, one saved state, one log, one quit.
 - **One window, the repositories switched in it,** as now and as GitHub Desktop. Two
   repositories could not be seen side by side, nor fetch while the other is worked in.
 - **Every opening in a new window.** The guidelines advise against new windows by default, and
@@ -203,6 +253,22 @@ core and one machine for the app. It is built on
   shell would have to keep.
 - **`app.activated` sent to every window.** Every repository's status read at each return to
   the app, where the watchers already report changes.
+- **Clone, create and add in a new window.** The guidelines advise against new windows by
+  default; Open in New Window is there for a repository once it is in the list.
+- **New Window on another key,** New Repository… keeping ⌘N. ⌘N is Apple's key for a new
+  window, and New Repository… is asked for less often than a window.
+- **Keep the Save button** in the Settings window, the form submitted whole. Refused by the
+  decision that a setting applies at once; Apple's settings page doesn't say whether a change
+  applies at once or on a button.
+- **A text field applied at each key.** Git's config and the state would be written at each
+  keystroke, and a half-typed email would be refused at each one.
+- **An action per field, or a payload carrying the value.** The form already holds the value
+  and checks it; the action names the field the edit changed.
+- **A failed box left as the user set it.** It would show a setting that is not saved.
+- **About as the system's standard panel.** It has no place for what `AboutModel` words, such as
+  checking for updates.
+- **The window of no repository titled by the app's name, or untitled.** The guidelines advise
+  against the first; the Window menu lists windows by their names.
 - **A removal leaves the window with the blank slate.** A window of a repository that no longer
   is in the list, when no other is asked for.
 - **A lock in the store executor,** the `Io.Mutex` `Store` holds now. Which write comes first
@@ -226,12 +292,16 @@ core and one machine for the app. It is built on
 - To undo: hard. It rests on the library's windows, changes `state.json` (`windows` in place of
   `current`, read by an older core as a state without a current repository), the C header (the
   window kinds, `window.new`, `window.close`, `window.activated`, `repository.openInNewWindow`,
-  the settings' and About's views), the format of a log and GitDesk's world of the simulator.
-  Put to the user with the library's proposal, built after it and after a yes.
+  the settings' and About's views), the format of a log, which replays no older one, and
+  GitDesk's world of the simulator. Undoing it leaves a `state.json` with `windows` and no
+  `current`, and logs that replay on no core without windows; the keys of the File menu move
+  back with the shell.
 - `src/machine.zig`: `windows` with `Repository`, `Settings` and `About`; `app` actions; the
   global `window.close` and `window.activated`; `Window.Route` in place of `App.Route`;
   `repository.select` to `.reopen`, `repository.openInNewWindow`; conditions of a repository
-  read `.window(…)`; the sources of a kind; `AppSettingsView` and `AboutView`; the removal's
+  read `.window(…)`; the sources of a kind; `AppSettingsView` with `settings.apply` and
+  `Settings.Route`, `Op.SaveIdentity` and a concurrent `Op.SaveAppSettings`, and `AboutView`;
+  the removal's
   route. `src/types.zig`: `RepositoryWindow`, the window's state type split from `State`, a mark
   of a row open elsewhere. `src/app.zig` and `src/app/`: the model per window, `windowState`,
   `opens`, `onOpenWindow` and `onCloseWindow`, the hooks with their window. `src/exec/store.zig`:
@@ -243,33 +313,42 @@ core and one machine for the app. It is built on
   one with a push running and find the push told to stop, remove a repository open in another
   window, quit with two windows and start with them again, and start with nothing saved; one
   window adds a repository while another saves the settings, the second write waiting at its
-  step for the first and the file holding both;
+  step for the first and the file holding both; in the Settings window a box, a popup and the
+  radio group each saved on their change, the name saved when its editing ends, a name that is
+  not valid kept with its error and not written, a write that fails putting the box back with
+  its error, and two changes in a row both saved;
   `test/host_git_test.zig` runs two repositories through the host at once; the fake git serves
   two repositories in one session; `test/gitdesk_world.zig` and `test/gitdesk_invariants.zig`
   hold per window that its views need its repository, and that no two windows show one
-  repository. The simulation's points change by the windows; what of them `never` names and
-  whether a budget grows is found by building and put to the user.
+  repository. The simulation's points change by the windows; nothing goes into `never` or
+  `unreached`, and no seed or budget changes, but by the user's word on what building finds.
 - `shells/macos/`: a window per window of the event, made and closed as the event lists them,
   each with its toolbar, sidebar and sheets; `Bridge.swift` sends to a window; the menu bar sends
   to the key window or the app; `windowShouldClose` sends `window.close`; the tabbing identifier,
-  the frames kept, `window.new` from the plus button, a Settings window with panes and an About
-  window. `UIScript.swift` gains a command that names the window the commands after it act in, by
-  its title; `smoke.sh` opens a repository in a new window from a row's menu, finds two windows in
-  the Window menu, closes one with ⌘W, closes the last and opens a window from the File menu,
-  and quits with two windows and finds both at the next start.
+  the frames kept, `window.new` from the plus button, a Settings window with panes and no Save,
+  sending `settings.apply` after the edit of a box, a popup or the radio group and where a text
+  field's editing ends, and ending that editing before it sends the close, and an About window;
+  `Menus.swift`: File › New Window ⌘N and New Repository… ⌥⌘N. `UIScript.swift` gains a command
+  that names the window the commands after it act in, by its title; `smoke.sh` opens a
+  repository in a new window from a row's menu, finds two windows in the Window menu, closes
+  one with ⌘W, closes the last and opens a window from the File menu, changes a setting in the
+  Settings window with no Save and finds it kept, and quits with two windows and finds both at
+  the next start.
 - The ADRs this changes say so: ADR 0200 (closing a window closes it; the quit saves the
   windows; the quit is the app's), ADR 0191 (the blank slate is the window of no repository),
-  ADR 0138 (the saved state names the windows), ADR 0119 (the settings are a window), ADR 0044
+  ADR 0138 (the saved state names the windows), ADR 0119 and ADR 0207 (the settings are a
+  window, and a setting applies at once), ADR 0044
   (`window.activated`), ADR 0156 and ADR 0157 (the sources of a window), ADR 0154 (the frames),
-  ADR 0209 (the row's mark and its menu's Open in New Window), ADR 0213 (the sidebar and the
-  title are each window's; nothing else) and
-  [ADR 0215](../0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)
-  (the sections of branches, which folders are open and the branch shown are each window's;
-  nothing else). The proposal on the menu of a repository's row changes nothing but that what
-  it shows is a window's.
+  ADR 0115 (a worktree opens in its repository's window), ADR 0209 (the row's click, its menu's
+  Open in New Window and ⌘-click), ADR 0213 (the sidebar, the toolbar and the title are each
+  window's) and
+  [ADR 0215](0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)
+  (the sections of branches, which folders are open and the branch shown are each window's).
+  [The proposal on the menu of a repository's row](proposed/the-menu-of-a-repositorys-row-has-the-actions-of-its-row.md)
+  changes nothing but that what it shows is a window's.
 - `docs/architecture.md` sections 2, 4, 6 and 6.6, `docs/ux/ui-catalog.md` sections 2 and 9 and
-  `docs/ux/macos-conventions.md` (a section on windows, from the pages above) say the windows.
-  TODO.md lists this ADR as decided and not built, after the library's.
+  `docs/ux/macos-conventions.md` (a section on windows, from the pages above, and the keys of the
+  File menu) say the windows.
 - The turn of the saved state is built with the library's turns of effects, before its
   windows: the effects of the state name it, and `Store` loses its mutex, on one window. A test
   against the executors runs two writes of the state from two calls of different repositories,
@@ -278,3 +357,12 @@ core and one machine for the app. It is built on
   window with the one window of today; the kinds, the sources and the app's actions in the
   machine, the shell still drawing one window; the saved windows; the shell's windows, tabs,
   Settings and About windows, menus, UI script and smoke test.
+
+Unproven, and tried first: in the shell, before its windows are built, what this takes from
+memory of AppKit: that windows of one `tabbingIdentifier` tab together, that AppKit adds the tab
+items of the Window and View menus by itself, that Close All closes each window through
+`windowShouldClose(_:)`, and that a window kept from restoring itself (`isRestorable` false)
+keeps its frame by the shell's user defaults; the build stops and reports where one fails. In
+the core, a journey of the failed start: the retry from `StartErrorView` opens the saved
+windows and leaves its own on the blank slate, by the targets of ADR 0216 and the view's
+`requires`.

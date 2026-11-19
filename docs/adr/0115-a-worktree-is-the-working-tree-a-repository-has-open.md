@@ -40,6 +40,10 @@ so a worktree is opened in that window or nowhere.
   editor, a terminal or the file manager, copying its path, and the path of a file. Its name is
   the repository's, its alias or the last part of its path. `Op.OpenExternal` opens the worktree
   its params name, from the menu of a worktree (`worktree.showInFinder`).
+- **A worktree opens in its repository's window**
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)): the window keeps its
+  repository when the worktree changes, and two worktrees of one repository are not open side
+  by side.
 
 ## Considered options
 

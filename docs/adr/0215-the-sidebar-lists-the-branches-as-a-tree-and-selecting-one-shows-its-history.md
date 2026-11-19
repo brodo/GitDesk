@@ -294,6 +294,9 @@ deeper than two levels.
   history's header, and by the changes: the commit button names it, and the macOS shell draws
   `ChangesModel.branchLabel` over the changed files, which it leaves out now. ADR 0209's popover
   is for the repositories and the worktrees alone.
+- **The sections of branches are each window's.** Each repository has a window of its own
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)): the rows, the folders open,
+  the branch shown and its history are those of the window's repository.
 
 ## Considered options
 

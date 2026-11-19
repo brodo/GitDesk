@@ -16,6 +16,9 @@ A shell tells the core that the app became active again by sending the global ac
   ([ADR 0047](0047-a-reducer-gets-its-request-and-an-action-has-the-types-of-its-case.md)).
 - **It is an action of the views of a repository.** A dialog doesn't offer it, and a shell
   sends it only while the `shown` event lists it, like any action. A failure is a notice.
+- **The window that becomes key sends it, as `window.activated`**
+  ([ADR 0217](0217-each-repository-opens-in-a-window-of-its-own.md)): coming back to the app
+  makes its front window key, and the other windows have their watchers.
 
 ## Considered options
 
