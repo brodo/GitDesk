@@ -51,7 +51,8 @@ What git does was tried by hand with git 2.54.0:
 - **`Op.StashAndRebase` stashes, rebases, and restores:** `Git.StashPush`, `Git.Rebase`,
   `Git.StashPop`, `Git.Status`, `Git.Diff`, `Git.Compare`, with the errors of `Op.Rebase`. The
   stash is the one a switch makes. Untracked files are stashed with the
-  rest, so none is in the way.
+  rest, so none is in the way. The pop runs only after a push that stashed
+  ([ADR 0218](0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md)).
 - **A rebase that ends restores the changes** in the same call. Where the pop conflicts, the
   call ends with `Git.MergeConflict`, as `Op.RestoreStash` does, the files are conflicts left
   and the stash is kept.
@@ -59,7 +60,9 @@ What git does was tried by hand with git 2.54.0:
   run. The stash is on git's stack; the conflicts dialog and the banner are as for any rebase.
   Continuing to the end, or giving up, leaves it there, and the user restores it from the
   stash view, as after a switch that left changes. GitDesk restores no stash by itself then, as
-  `--autostash` would.
+  `--autostash` would. A rebase that fails without stopping, which rewrote nothing and leaves
+  nothing waiting, restores the changes in the same call, as does a refusal between the stash
+  and the rebase (ADR 0218).
 - **The setting of a switch of branches is not asked.** `branchSwitchBehavior = stash` skips no
   question here: the setting is about a switch, and the dialog has no box that turns it off.
 - **A pull that rebases is as it is.** `pull.rebase` over changes fails as git words it; whether
@@ -108,7 +111,8 @@ What git does was tried by hand with git 2.54.0:
   "Rebasing…", then "Restoring the stashed changes…".
 - The executors are those of the stash and of the rebase, unchanged.
 - The fake git: `Op.StashAndRebase` needs no new effect; a rebase over changes is refused as git
-  refuses it (`Please commit or stash them`), which the fake does now.
+  refuses it (`Please commit or stash them`), which the fake does now. It answers whether a push
+  stashed (ADR 0218).
 - The macOS shell draws the dialog where it draws every `ConfirmModel`.
 - The journeys: a rebase over changes asks, stashes, rebases and restores; one that stops keeps
   the stash; cancelling changes nothing; a reorder and a squash over changes, by a drag and by

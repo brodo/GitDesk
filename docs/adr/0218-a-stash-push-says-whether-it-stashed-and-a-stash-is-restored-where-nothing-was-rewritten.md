@@ -12,7 +12,7 @@ Four kinds of operation ask for it (`command` in `src/app/steps.zig`):
 - `Op.StashAndCheckout`: `Git.StashPush`, `Git.Switch`, then the status. A switch that fails
   leaves what the push stashed on git's stack, and the call fails with git's words.
 - `Op.StashAndRebase`, `Op.StashAndReorder` and `Op.StashAndSquash`
-  ([ADR 0210](../0210-a-rebase-over-changes-offers-to-stash-them-first.md)): `Git.StashPush`,
+  ([ADR 0210](0210-a-rebase-over-changes-offers-to-stash-them-first.md)): `Git.StashPush`,
   the rewrite (`Git.Rebase`, `Git.Reorder`, `Git.Squash`), `Git.StashPop`, then the status.
 
 A step that fails ends the commands: `stepFailed` keeps the error in `Kept.failure` and asks for
@@ -37,9 +37,17 @@ patch not applied. So:
 ## Decision
 
 - **`Git.StashPush` says whether it made a stash.** Its result is `t.Stashed`,
-  `struct { stashed: bool }`. The executor runs `git stash push --include-untracked`, without
-  `--quiet`, and reads what git says: "No local changes to save" with exit 0 is no stash;
-  anything else that ends with exit 0 is a stash. A failure is as now.
+  `struct { stashed: bool }`. The executor reads `refs/stash` before and after the push, with
+  `git rev-parse --verify --quiet refs/stash`, which prints its commit or nothing: a ref that is
+  there after and was not before, or names another commit after, is a stash made; one that is
+  the same, or absent both times, is none. The push is `git stash push --quiet
+  --include-untracked`, as now, and a failure of it or of a read is as now.
+- **A stash another git pushes between the two reads is not told apart** from one the push
+  made: the ref moved, and the result says a stash was made. It is accepted: the reads are
+  right before and after the one command, in one executor, and the pop that follows takes the
+  newest stash whatever the push said, so a stash pushed from outside meanwhile is the one it
+  takes either way. The result narrows what the pop can take wrongly, a stash made long before,
+  to one made in that moment.
 - **A pop runs only after a push that stashed.** The call keeps what the push said
   (`Kept.stashed`), and the `Git.StashPop` that restores what the call's own push stashed is
   asked for only where it is true. Where it is false, the command after the push runs on a
@@ -66,9 +74,12 @@ patch not applied. So:
 
 ## Considered options
 
-- **Compare `git stash list`, or `refs/stash`, before and after the push.** Two more commands
-  for every push, and the stack can change between them from outside: a stash made by another
-  git meanwhile reads as GitDesk's.
+- **Read git's words:** `git stash push` without `--quiet` says "No local changes to save" where
+  it makes no stash, and runs with `LC_ALL=C`. What a push answers would hang on a sentence git
+  may change in any version, and on whether every case with nothing to save, ignored files
+  alone among them, prints it.
+- **Compare `git stash list` before and after the push.** A list of every stash read twice,
+  where the ref names the newest one.
 - **`git stash create` and `git stash store`.** `create` makes the commit without touching the
   working tree, and its output, empty or a sha, says whether there was anything; `store` puts it
   on the stack, and a third command must then set the working tree back as `push` does, with the
@@ -90,12 +101,11 @@ patch not applied. So:
 
 - To undo: hard. `Git.StashPush` gains a result, so the C header changes, and every world of the
   simulator answers it with one: the fake git, and any world that answers effects (the hosted
-  session routes it to an executor). A log recorded with the result void replays no more. Put
-  to the user by itself.
+  session routes it to an executor). A log recorded with the result void replays no more.
 - `src/types.zig`: `Stashed`. `src/machine.zig`: `Git.StashPush` with `.result = t.Stashed`,
   `Kept.stashed`, and `Op.StashAndCheckout` lists `Git.StashPop`. `src/exec/stash.zig`: `push`
-  reads git's words and returns the result; its comment says so. `src/exec/executors.zig`: the
-  route of `Git.StashPush` returns it.
+  reads `refs/stash` before and after and returns the result; its comment says so.
+  `src/exec/executors.zig`: the route of `Git.StashPush` returns it.
 - `src/app/steps.zig`: `fold` keeps the result; `command` asks for the call's `Git.StashPop` only
   where the push stashed; `stepFailed` and `taken` ask for the pop after the status of a command
   that failed without stopping, and the status again after it; a `refusal` after the push goes
@@ -109,15 +119,14 @@ patch not applied. So:
   each restore the stash and fail with their error; a command and a pop that both fail end with
   the command's error and both words; one whose pop conflicts ends at the conflicts with the
   stash kept. The journeys that answer `Git.StashPush` with `{}` answer it with a result.
-- ADR 0210's build takes these in. When this is accepted, ADR 0210 is brought in line: its
-  decision "A rebase that stops keeps the stash" says that one that fails without stopping
-  restores it, its `Op.StashAndRebase` asks for the pop only after a push that stashed, and its
-  Consequences say that the fake git answers the push's result. `docs/architecture.md`: the
-  bullets "A rewrite over changes stashes them first" and "The stash and tags" say what a push
-  answers and when a stash is restored.
+- ADR 0210 says that a rewrite that fails without stopping restores the stash, that the pop
+  runs only after a push that stashed, and that the fake git answers the push's result, linking
+  this ADR. `docs/architecture.md`: the bullets "A rewrite over changes stashes them first" and
+  "The stash and tags" say what a push answers and when a stash is restored.
 
-Unproven, and tried first: what git says and exits with when there is nothing to stash, with and
-without `--include-untracked`, and with only ignored files, in `test/exec_test.zig`, "a stash push
-with nothing to put away says so, exits 0 and makes no stash"; and that a rebase whose base is
-gone and a reorder over an index another git locked leave nothing waiting, in "a rebase and a
-reorder git refuses before they begin leave nothing waiting, and the stash pops after them".
+Unproven, and tried first: that a push with nothing to put away makes no stash and leaves
+`refs/stash` as it was, with and without untracked files and with only ignored files, and that
+a push that stashes moves it, in `test/exec_test.zig`, "a stash push with nothing to put away
+leaves refs/stash as it was, and one that stashes moves it"; and that a rebase whose base is gone
+and a reorder over an index another git locked leave nothing waiting, in "a rebase and a reorder
+git refuses before they begin leave nothing waiting, and the stash pops after them".

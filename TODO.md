@@ -264,9 +264,8 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   chosen ([the conventions](docs/ux/macos-conventions.md#toolbars)). Decided, not built:
   [ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
 - [ ] **A stash made for a rebase.** What a stash push that stashes nothing means for the pop
-  after it, and what becomes of the stash where the rewrite fails outright. Proposed, waiting
-  for the user:
-  [a stash push says whether it stashed](docs/adr/proposed/a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
+  after it, and what becomes of the stash where the rewrite fails outright. Decided, not built:
+  [ADR 0218](docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
   [ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md), then
