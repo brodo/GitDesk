@@ -663,7 +663,10 @@ fn readsOnly(comptime name: []const u8) bool {
 /// What records what a call that stops did, where the status would have come first: the saved
 /// state names a repository a clone, a new repository or one added made, once its git ended
 /// with no error, and forgets the current repository a removal took to the trash, naming none
-/// current. Null where nothing is to be recorded, or it was.
+/// current. Null where nothing is to be recorded, or it was. A switch of repository or worktree
+/// records nothing here: it runs no command and knows what opens from its status alone, so one
+/// stopped before the status showed nothing and wrote nothing, and the saved state names what is
+/// shown (ADR 0138); one that read it asks `State.Open`, which is no read, as it would have.
 fn recordOf(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
     if (kept.status_read or kept.held != null or kept.failure != null) return null;

@@ -123,7 +123,11 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   when one shows it. In their place it asks for what records what it did, then ends: a clone
   whose git ended, a new repository and one added are named in the saved state (`State.Open`),
   and the model lists them; the current repository removed is forgotten (`State.Forget`) with
-  none current. A command it asks for runs, told to stop: the executor runs one that writes to
+  none current. A switch to a repository runs no command, and knows what opens from its status
+  alone: one whose status was read is named in the saved state as at any switch, and one stopped
+  before it records nothing, since it showed nothing and wrote nothing, and the saved state
+  names the repository shown before it
+  ([ADR 0138](adr/index.md#0138)). A command it asks for runs, told to stop: the executor runs one that writes to
   its end, and kills one that talks to a remote. The session ends after the last
   ([section 3](architecture-executors.md), ADR 0200,
   [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)).

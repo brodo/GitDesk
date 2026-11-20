@@ -3,7 +3,8 @@
 //! flight the session ends at once, and with a call in flight the core waits for it: no action is
 //! offered, the event says what it waits for in the words of each call, and the session ends once
 //! each call has heard its report: it reads nothing after it, and records what it did, a clone
-//! whose git ended or a repository removed, in the saved state before it ends
+//! whose git ended, a repository removed or one switched to whose status was read, in the saved
+//! state before it ends; a switch stopped before its status records nothing
 //! (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md).
 
 const std = @import("std");
@@ -111,6 +112,36 @@ test "a quit during the removal of the current repository forgets it once its fo
     try j.expectSteps(&.{ .@"Folder.Trash", .@"State.Forget" });
     try expectEqual(1, j.app.repositoryList().len);
     try expectEqualStrings(journey.demo, j.app.repositoryList()[0]);
+}
+
+test "a quit during a switch whose status is killed records nothing, and the repository before stays" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.select", .{ .repository = "/r/other" });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
+    j.send(.@"app.quit", {});
+    try expect((try j.shown()).quitting);
+    // The switch wrote nothing and showed nothing: the saved state names what was shown.
+    try j.fail(.@"Op.SwitchRepository", .{ .name = .Cancelled, .cause = "killed" });
+    try expect(j.ev == .finished);
+    try j.expectSteps(&.{.@"Git.Status"});
+    try expectEqualStrings(journey.demo, j.app.current.get().?);
+}
+
+test "a quit during a switch whose status was read records what opens, told to stop" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.select", .{ .repository = "/r/other" });
+    j.send(.@"app.quit", {});
+    try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"State.Open")).repository);
+    try expect((try j.request(.@"Op.SwitchRepository")).stopping);
+    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+    try expect(j.ev == .finished);
+    try j.expectSteps(&.{ .@"Git.Status", .@"State.Open" });
+    try expectEqualStrings("/r/other", j.app.current.get().?);
 }
 
 test "a quit during a commit waits for git, and reads no status after it" {
