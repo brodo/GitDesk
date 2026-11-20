@@ -73,7 +73,11 @@ from the calls the simulator hands it. GitDesk's part of it:
 - **A fake git** that answers each effect from repositories in memory, each about one command,
   one read or one change of the saved state, on the repository of the call's subject or the one
   the effect names. Like an executor, it reads what to do from the effect's request alone, and
-  fails an effect with `Git.Failed`, `Git.PushRejected`, or the error of a cause that lasts. The
+  fails an effect with `Git.Failed`, `Git.PushRejected`, or the error of a cause that lasts.
+  Told to stop as an effect begins, by a cancel, a close or a quit, it ends a read and a command
+  that talks to a remote with `Cancelled` before it runs, and runs the others, as the executors
+  do (`killedWhenStopped`, held to `stoppingOf` by a test,
+  [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)). The
   simulator fails any step with
   any error an effect can end with, those of a shell's platform among them, holds any in
   flight and changes the world between two. The fake never reports an error only the app core

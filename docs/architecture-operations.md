@@ -117,8 +117,16 @@ Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
   Cancelling tells the executor of the effect in flight; the status is read after it, and the
   operation ends with `Cancelled`. A pull whose merge or rebase began runs it to its end, and
   reports what it did.
-- **A quit** waits for the calls that run: each ends with the report of its effect and reads no
-  status after it, and the session ends after the last ([section 3](architecture-executors.md), ADR 0200).
+- **A quit** waits for the calls that run, and each call stops, as the calls of a window do at
+  its close. Its step hears the report of its effect, and once stopping it asks for no read,
+  the status, the diff, the comparison and the history: a working tree no window shows is read
+  when one shows it. In their place it asks for what records what it did, then ends: a clone
+  whose git ended, a new repository and one added are named in the saved state (`State.Open`),
+  and the model lists them; the current repository removed is forgotten (`State.Forget`) with
+  none current. A command it asks for runs, told to stop: the executor runs one that writes to
+  its end, and kills one that talks to a remote. The session ends after the last
+  ([section 3](architecture-executors.md), ADR 0200,
+  [ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)).
 - **`Cancelled`** is routed to `stay` by a quiet route, so a cancelled clone leaves the dialog
   open with its input and no error, and a cancelled fetch is silent. The event after a cancel
   carries no error, and a dialog draws none; the app core is handed `Cancelled` as any error

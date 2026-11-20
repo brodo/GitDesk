@@ -409,8 +409,11 @@ How an executor works:
   says. Lines and a hunk are a patch of the diff shown that `Git.Apply` takes back out of the
   working tree with `git apply --reverse`, leaving the index; rows that hold every changed line
   of a file discard the file (ADR 0113).
-- **Told to stop**, by a cancel or a quit, an executor kills the git of an effect that only reads
-  or talks to a remote, and runs one that writes the repository, the saved state or a file to
+- **Told to stop**, by a cancel, the close of its call's window or a quit, and as it starts
+  where its call asked for it while it stops
+  ([ADR 0237](adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)), an
+  executor kills the git of an effect that only reads or talks to a remote, and runs one that
+  writes the repository, the saved state or a file to
   its end, shielded from the cancel of its task (`Io.swapCancelProtection`), so that a merge, a
   rebase, a cherry-pick, a revert, a reset, a commit, a stash, a checkout or a rewrite of the
   history never stops halfway (`executors.stoppingOf`,

@@ -8,8 +8,8 @@
 //! repository one at a time, and those that only read it beside them
 //! (docs/adr/index.md#0081). git
 //! runs with `GIT_OPTIONAL_LOCKS=0`, and a read takes no lock of the repository. Told to stop, by
-//! a cancel or a quit, an executor kills a read and a command that talks to a remote, and runs a
-//! command that writes to its end (`stoppingOf`).
+//! a cancel, the close of its call's window or a quit, an executor kills a read and a command that
+//! talks to a remote, and runs a command that writes to its end (`stoppingOf`).
 //!
 //! An effect that acts on a repository runs in the working tree of the
 //! call's subject; `Git.Status`, `Git.TopLevel`, `Git.Init` and `Git.Clone`
@@ -176,7 +176,7 @@ pub const Executors = struct {
         return x.version.fetchAdd(1, .monotonic) + 1;
     }
 
-    /// The executor of `effect`. Told to stop, by a cancel or a quit, it kills the git of an
+    /// The executor of `effect`. Told to stop, by a cancel, a close or a quit, it kills the git of an
     /// effect that only reads or talks to a remote, and runs one that writes to its end, shielded
     /// from the cancel of its task (`stoppingOf`).
     pub fn run(x: *Executors, comptime effect: M.Effect, job: *Job, request: M.RequestOf(effect)) !M.ResultOf(effect) {
@@ -205,7 +205,7 @@ pub const Executors = struct {
     }
 };
 
-/// What becomes of the work of an effect whose job is told to stop, by a cancel or a quit
+/// What becomes of the work of an effect whose job is told to stop, by a cancel, a close or a quit
 /// (docs/adr/index.md#0200).
 pub const Stopping = enum {
     /// Its git is killed: a read, which leaves nothing half done, and a command that talks to a

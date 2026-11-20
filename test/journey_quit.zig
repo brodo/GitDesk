@@ -1,8 +1,10 @@
 //! Journeys of quitting (docs/adr/index.md#0200):
 //! `app.quit` is taken on every view, a dialog and a call that blocks among them; with nothing in
 //! flight the session ends at once, and with a call in flight the core waits for it: no action is
-//! offered, the event says what it waits for in the words of each call, and the session ends with
-//! the call's report, which asks for no further step.
+//! offered, the event says what it waits for in the words of each call, and the session ends once
+//! each call has heard its report: it reads nothing after it, and records what it did, a clone
+//! whose git ended or a repository removed, in the saved state before it ends
+//! (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md).
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -58,6 +60,57 @@ test "a quit during a clone waits for it, from its dialog, and the clone is not 
     try expect(j.ev == .finished);
     try j.expectSteps(&.{.@"Git.Clone"});
     try expectEqualStrings(journey.demo, j.app.current.get().?);
+}
+
+test "a quit during a clone whose git ends records the clone, told to stop, and reads no status" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.clone.open", {});
+    j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
+    j.send(.@"dialog.submit", {});
+    j.send(.@"app.quit", {});
+    try expectQuitting(j, &.{.@"Op.CloneRepository"}, &.{"Cloning\u{2026}"});
+    // git had ended: the saved state names the clone, and the executor of that step is told to
+    // stop as it starts, which runs a write of the saved state to its end.
+    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = {} });
+    try expectEqualStrings("/r/engine.git", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
+    try expect((try j.request(.@"Op.CloneRepository")).stopping);
+    try j.answer(.@"Op.CloneRepository", .{ .@"State.Open" = {} });
+    try expect(j.ev == .finished);
+    try j.expectSteps(&.{ .@"Git.Clone", .@"State.Open" });
+    // The model takes it: the list of repositories holds it.
+    try expectEqual(2, j.app.repositoryList().len);
+    try expectEqualStrings("/r/engine.git", j.app.repositoryList()[1]);
+}
+
+test "a quit during the removal of the current repository forgets it once its folder is moved" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.addLocal.open", {});
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/other" } });
+    j.send(.@"dialog.submit", {});
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/other" } });
+    const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = other });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
+    try expectEqualStrings("/r/other", j.app.current.get().?);
+    j.asked.clearRetainingCapacity();
+    j.send(.@"repository.remove.open", {});
+    j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
+    try expectEqualStrings("/r/other", (try j.step(.@"Op.RemoveRepository", .@"Folder.Trash")).path);
+    j.send(.@"app.quit", {});
+    try expect((try j.shown()).quitting);
+    // The folder is in the trash: the saved state forgets the repository, and names none current
+    // in its place, since no status of another is read.
+    try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
+    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings("/r/other", forget.repository);
+    try expectEqual(null, forget.current);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try expect(j.ev == .finished);
+    try j.expectSteps(&.{ .@"Folder.Trash", .@"State.Forget" });
+    try expectEqual(1, j.app.repositoryList().len);
+    try expectEqualStrings(journey.demo, j.app.repositoryList()[0]);
 }
 
 test "a quit during a commit waits for git, and reads no status after it" {

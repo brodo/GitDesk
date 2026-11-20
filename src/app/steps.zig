@@ -41,7 +41,8 @@ pub const Kept = gitdesk.Kept;
 /// The next step of a call of `op`, once `last` ended (null for the first).
 /// A diff it asks for is numbered: one asked for later is newer.
 pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
-    const asked = ordered(app, op, call, last);
+    const in_order = ordered(app, op, call, last);
+    const asked = if (call.stopping) stopped(op, call, in_order) else in_order;
     if (comptime @hasField(M.Next(op), "Git.Diff")) if (asked == .@"Git.Diff") {
         app.diff_reads += 1;
         call.kept.diff_read = app.diff_reads;
@@ -262,6 +263,8 @@ fn succeeded(
     }
     // The saved state names what the call opens: the model takes the status held for it (ADR 0138).
     if (kept.held) |held| return taken(app, op, call, held);
+    // A call that stops recorded what it made with no status read (`recordOf`): the model takes it.
+    if (comptime effect == .@"State.Open") if (call.stopping) opened(app, call.step.?.@"State.Open", true);
     // A git older than the oldest GitDesk runs with ends the start (ADR 0162).
     if (comptime effect == .@"Git.Version") if (tooOld(op, call, result)) |err| return .{ .fail = err };
     if (effect == .@"Git.Status") {
@@ -632,6 +635,52 @@ fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
         return .{ .@"State.Forget" = .{ .repository = call.request.repository } };
     };
     return .done;
+}
+
+/// The step a call asks for in place of `asked` once it stops, its window closing or the app
+/// quitting (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md): no
+/// read, since the status of a working tree no window shows is read when one shows it, and in
+/// its place what records what the call did, else the end. A command it asks for runs: told to
+/// stop, the executor runs one that writes to its end, and kills one that talks to a remote.
+fn stopped(comptime op: M.Operation, call: Rt.StepCall(op), asked: M.Next(op)) M.Next(op) {
+    if (comptime @TypeOf(call.kept.*) != Kept) return asked;
+    const read = switch (asked) {
+        inline else => |_, tag| comptime readsOnly(@tagName(tag)),
+    };
+    if (!read) return asked;
+    return recordOf(op, call) orelse end(op, call);
+}
+
+/// Whether the step of the name `name` is a read that follows a call's commands: the status, the
+/// diff shown, the comparison and the history.
+fn readsOnly(comptime name: []const u8) bool {
+    for ([_][]const u8{ "Git.Status", "Git.Diff", "Git.Log", "Git.Compare" }) |read| {
+        if (std.mem.eql(u8, name, read)) return true;
+    }
+    return false;
+}
+
+/// What records what a call that stops did, where the status would have come first: the saved
+/// state names a repository a clone, a new repository or one added made, once its git ended
+/// with no error, and forgets the current repository a removal took to the trash, naming none
+/// current. Null where nothing is to be recorded, or it was.
+fn recordOf(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
+    const kept = call.kept;
+    if (kept.status_read or kept.held != null or kept.failure != null) return null;
+    if (comptime op == .@"Op.RemoveRepository") {
+        // Another than the current one was forgotten among the commands.
+        if (kept.saved != null) return null;
+        kept.status_read = true;
+        return .{ .@"State.Forget" = .{ .repository = call.request.repository } };
+    }
+    if (comptime !@hasField(M.Next(op), "State.Open")) return null;
+    const made: []const u8 = switch (op) {
+        .@"Op.CloneRepository" => if (kept.taken != 0) call.request.path else return null,
+        .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top orelse return null,
+        else => return null,
+    };
+    kept.status_read = true;
+    return .{ .@"State.Open" = .{ .repository = made } };
 }
 
 /// The error a call fails with after the status `after` was read: a conflict

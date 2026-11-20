@@ -7,17 +7,17 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## Decided, not built
 
-- [ ] **A call of a window that closes hears how its effect ended**
-  ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)),
-  at a quit too: the spike in `uim/test/` first, then the runtime, the host, the C ABI and the
-  simulator, then GitDesk's steps of a stopping call.
 - [ ] **Each repository opens in a window of its own**
   ([ADR 0236](docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md),
   [ADR 0235](docs/adr/0235-what-gitdesk-saves-on-disk.md)): GitDesk's machine with the kinds
   of windows, the saved state with `windows`, About and Settings as windows of their own, and
   the core's text "No Repository" for the window that has none. The cost of building every
   window's view models with each event is measured on GitDesk with three windows of a
-  repository.
+  repository. A close of a window reaches the steps of a stopping call
+  ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)),
+  which journeys reach through a quit only: a journey of each that a close reaches, a clone,
+  an addition, a new repository, a removal, a switch, a rename and a save of the settings in
+  the window that closes.
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.

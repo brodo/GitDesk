@@ -427,6 +427,11 @@ pub fn sharersChanged(world: *World, repo: *Repo, outside: bool) void {
 
 pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.Job) !M.ResultOf(effect) {
     const request = @field(job.request.effect.?, @tagName(effect));
+    // Told to stop as it began, a read or a command that talks to a remote is killed before git
+    // runs, as the executors kill it; a command that writes runs to its end
+    // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md).
+    if (job.told_to_stop and killedWhenStopped(effect))
+        return job.fail(.Cancelled, @tagName(effect) ++ " was told to stop");
     world.changing(effect, job.request.subject);
     if (try world.lasting(a, effect, request, job.request.subject, job)) |lasted| {
         if (effect == .@"Git.Status") try world.unread(request.repository);
@@ -448,6 +453,29 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
         ),
         error.Rejected => job.fail(.@"Git.PushRejected", "the remote has newer commits"),
         else => |other| other,
+    };
+}
+
+/// Whether the executor of `effect` kills its git when it is told to stop, by a cancel, a close or
+/// a quit: a read, and a command that talks to a remote. The others run to their end. The
+/// executors say the same (`stoppingOf` of src/exec/executors.zig), which fake_git_test.zig holds.
+pub fn killedWhenStopped(effect: M.Effect) bool {
+    return switch (effect) {
+        .@"State.Read",
+        .@"Git.Version",
+        .@"Git.Identity",
+        .@"Git.Status",
+        .@"Git.TopLevel",
+        .@"Git.Diff",
+        .@"Git.Log",
+        .@"Git.Compare",
+        .@"Git.RepositorySettings",
+        .@"Git.Clone",
+        .@"Git.Fetch",
+        .@"Git.Push",
+        .@"Git.Pull",
+        => true,
+        else => false,
     };
 }
 

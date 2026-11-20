@@ -1076,3 +1076,15 @@ test "a conflicted file added, or set to the last commit, is resolved as git doe
         };
     };
 }
+
+test "the fake kills, when it is told to stop, what the executors kill" {
+    const executors = @import("gitdesk_core").exec;
+    const commands = @import("fake_git/commands.zig");
+    inline for (comptime std.enums.values(M.Effect)) |effect| {
+        const killed = comptime executors.stoppingOf(effect) == .killed;
+        std.testing.expectEqual(killed, commands.killedWhenStopped(effect)) catch |e| {
+            std.debug.print("{t}\n", .{effect});
+            return e;
+        };
+    }
+}

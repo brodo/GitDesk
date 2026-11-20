@@ -63,7 +63,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   compile time, the runtime, the simulator, the host (the core thread with executors, shell
   effects, the runs of sources, each on a thread of its own, `uim.host.every` for an interval,
   and cancelling, and a quit that waits for the calls that run and says what it waits for) and
-  the C ABI. `uim-gen` writes a C header with a struct for
+  the C ABI. At the close of a window and at a quit, each call stops: its `step` hears how each
+  effect ended, and every effect it asks for after is told to stop as it is handed out
+  ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)).
+  `uim-gen` writes a C header with a struct for
   every value that crosses the ABI, a C enum for each kind of id, and typed inline functions
   that read and send each value as its struct; a shell keeps each event until it releases it
   ([ADR 0046](docs/adr/index.md#0046)).
@@ -282,7 +285,9 @@ core, a library with a C ABI that a shell links, is further along than the shell
   which can be cancelled. Every way to quit asks the core, which takes it on every view and
   waits for the calls that run, a command that writes the repository run to its end, while the
   shell says what it waits for
-  ([ADR 0200](docs/adr/index.md#0200)).
+  ([ADR 0200](docs/adr/index.md#0200)); each call reads nothing more, and records what it did,
+  a clone whose git ended or a repository removed, before the app ends
+  ([ADR 0237](docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)).
   One file
   bridges the core's callbacks to the main thread
   ([ADR 0045](docs/adr/index.md#0045)). It tells
