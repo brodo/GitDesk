@@ -32,7 +32,9 @@ four things it doesn't say:
   `no_view`,** as the one stack does now: it is a mistake of the machine's, which a start that
   goes nowhere makes. What is normal is no window at all, and a window with no view while a
   blocking call of its own runs: it is listed with an empty stack and its call in `running`,
-  which is what the event `waiting` said. `.stay`, `.back` and `.home` with no view fail as now.
+  which is what the event `waiting` said. A window that is closing has no view either while it
+  waits for its calls, and fails nothing: it closes when the last ends. `.stay`, `.back` and
+  `.home` with no view fail as now.
 - **The action that closes a window is the `global` action whose `do` is `.close`,** itself and
   through nothing, as the action that quits is the one whose `do` is `.quit` (ADR 0200). It is
   taken whatever is on top and whatever blocks. An app that asks before a window closes gives
