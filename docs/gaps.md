@@ -1,0 +1,212 @@
+# Known gaps
+
+What GitDesk does short of what one would expect, and what its tests don't hold, where nothing
+is planned for it: a gap with a task is in [TODO.md](../TODO.md), and one the user accepted is
+in [limits.md](limits.md). A gap that waits for a decision names its proposal.
+
+## The app core
+
+- **The worded times.** The date of a fetch seven days old or more is in UTC, the only zone a
+  file's time has. `FETCH_HEAD` is a linked worktree's own, as git keeps it: a fetch in one
+  worktree leaves the others "Never fetched" or older, and a clone is "Never fetched" until
+  its first fetch.
+- **The filter of the changed files** matches whatever the case of letters of ASCII only: a
+  letter beyond them matches in its own case alone.
+- **The dialogs' models.**
+  - The setting `discardingChangesPermanently` has no confirmation it turns off, and
+    `AmendRequiresForcePushDialog` has no setting, so no box. The box of a confirmation is one
+    value of the core, read when its call starts: no path opens another confirmation while a
+    confirmed call waits, since such a call blocks and a force push needs the remote idle.
+  - The local git config that `RepositorySettingsDialog` writes is shared by the linked
+    worktrees of the repository.
+  - `ConflictsDialog` has no count of conflicts per file, and the side of a merge that isn't
+    ours doesn't name the branch merged: the status carries neither.
+  - The status line of `MergeDialog`, `RebaseDialog` and `CherryPickDialog` says what will
+    happen and counts no commits: no request counts them for a branch not compared.
+- **A merge in a page of the history that isn't loaded.** The core refuses a reorder or a
+  squash that would write a loaded merge again; one beyond the loaded commits is the
+  executor's to refuse, with git's words.
+- **After a rejected publish and its fetch,** nothing brings the remote's branch of that name
+  into the branch or makes it the upstream: renaming the branch is the only way to publish it.
+  Proposed:
+  [the fetch makes it the upstream](adr/proposed/after-a-rejected-publish-the-fetch-makes-the-remotes-branch-the-upstream.md).
+- **The commit form survives a switch to another repository:** amend mode, the commit options
+  and the message. Proposed:
+  [the commit form is of its working tree](adr/proposed/the-commit-form-is-of-the-working-tree-it-commits-in.md).
+- **The subject of `Op.SwitchRepository`** is the repository's path, also when it opens a
+  worktree.
+- **A long list of changes, and a long comparison, cost each event what grows with them.**
+  `zig build bench` (`-Doptimize=ReleaseFast` for a release build) times the view models; the
+  runtime adds 0.1 to 2 µs around the hooks (`cd uim; zig build bench`). The changes view lists
+  every changed file with no range: 1.8 ms in a release build and 31 ms in Debug for 100 000
+  files, the C conversion not included. The history's model carries the sha of every commit of
+  the comparison (`Compare.ahead`, `Compare.behind`): 0.09 ms in a release build and 0.6 ms in
+  Debug with 50 000 behind; the history alone takes 4 µs and 0.1 ms however many commits are
+  loaded. What is left of the history is the check of a tag's name against the tags of every
+  commit loaded (`forms.hasTag`).
+
+## The executors
+
+- **Any command of git that fails while another git holds the lock is `Repository.Locked`,**
+  as the executor finds the lock after the failure: a rebase onto a branch that is not there,
+  or a squash of a commit that is not there, is worded as a lock while one is held. The fake
+  git does the same (`World.lockedAfter`), and refuses with `Git.Failed` only what the executor
+  refuses before git is asked (`World.refuse`).
+- **`Remote.Failed` is known by the command, so a refusal that is no failure of the remote is
+  worded as one.** A clone and a deletion on the remote fail as `Remote.Failed` whatever git
+  said, such as a source that is no repository, or a remote that declines a deletion (a hook,
+  `receive.denyDeletes`), which says "can't be reached, or it refuses access to you"; the
+  executors refuse before git is asked only a branch without a commit to push and a folder to
+  clone into that holds something. A deletion on the remote names "the remote", not the remote
+  of the branch deleted, which the model doesn't hold. Proposed:
+  [the words say the command failed](adr/proposed/remote-failed-says-that-the-command-failed-and-shows-gits-words.md).
+- **The stash is the repository's.** The stash view speaks of the changes stashed on the
+  current branch; `git stash` and the status count the stashes of the whole repository.
+  Proposed: [a stash is of its branch](adr/proposed/a-stash-is-of-the-branch-it-was-made-on.md).
+- **A squash merge waits as a merge.** The status names `merge` while git keeps `SQUASH_MSG`,
+  so the words say merge. Proposed:
+  [`Operation.squash`](adr/proposed/a-squash-merge-that-waits-is-named-as-one.md).
+- **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are, and the conflicts
+  dialog words whichever side git names: in a rebase, ours is the branch rebased onto, not the
+  one rebased, and the dialog names the commit applied `HEAD`, as `s.branch` is `HEAD` while
+  HEAD is detached. Proposed:
+  [`head` and `incoming`](adr/proposed/the-sides-of-a-conflict-are-named-by-what-they-are.md).
+- **What needs which git.** GitDesk runs with git 2.36, and the start ends on an older one
+  ([ADR 0227](adr/0227-gitdesk-is-a-zig-core-behind-a-c-abi-with-a-native-shell-per-platform.md)):
+  the status lists the worktrees with `git worktree list --porcelain -z` (2.36). The stash
+  shows from 2.35 (`# stash` of `--porcelain=v2`); the files of a commit and of the stash
+  (`--diff-merges`) and the watcher (`rev-parse --path-format`) need 2.31; the diff of several
+  commits 2.30 (`rev-parse --end-of-options`), below which it is taken against the empty tree;
+  the paths of `git add` 2.25 (`--pathspec-from-file`). The worktrees read without `-z` and the
+  stash counted from `refs/stash` would bring the whole app to 2.31, for a shell on a system
+  whose git is older than 2.36; Ubuntu 22.04 has 2.34. The tests ran with 2.54, and their
+  sandbox needs 2.28 (`init.defaultBranch`).
+- **A rebase stopped at an `edit` step.** The status tells it by `amend` in `rebase-merge` and
+  an `edit` as the last step of `done`, as git 2.54 writes them; no older git was tried.
+- **A patch that is not applied.** The conflicts dialog of a rebase's commit not applied names
+  "the base", not the branch rebased onto: the status of a rebase names no branch, as HEAD is
+  detached, and `rebase-apply` keeps the base by its commit only.
+- **The files resolved.**
+  - git keeps the conflict of a file resolved past a commit and past the end of the operation,
+    until the index is set back or a command stops at a conflict again; the status reads it
+    only while something waits, so a resolution is not undone once the operation is continued
+    to its end, though git could.
+  - A stop that writes no index, such as a `git am` at a patch it doesn't apply, lists a file
+    resolved at a patch before it, whose undo would make that older conflict again; the dialog
+    of a patch that is not applied has no rows, so nothing offers it there, nor the undo of a
+    conflict of that patch resolved to the branch's side by mistake.
+- **The watcher of the working tree.** The patch of the copy of nightwatch
+  ([ADR 0228](adr/0228-the-core-is-pure-and-executors-do-its-io.md)) is not in nightwatch
+  itself. An ignored file that changes costs a status read.
+- **Picked lines.** A discard confirmed in its dialog names rows of the diff shown when it is
+  confirmed. A new file whose patch fails keeps its intent-to-add entry until the commit's
+  `Git.ResetIndex`.
+- **Discarding.** What is discarded is gone, not moved to the trash.
+- **Diffs.** A diff of commits without a file has no lines. An expansion reads the patch of
+  the whole file. The diff of several commits takes them as the history lists them, newest
+  first.
+
+## The macOS shell
+
+- **What it draws.** `WelcomeConfigureGit`, `NoRepositoriesView`, `StartErrorView`,
+  `ChangesView`, `HistoryView`, `StashView`, every dialog with a `ConfirmModel`, a
+  `FormDialogModel` or a `BranchPickModel`, `SwitchBranchDialog`, `DeleteBranchDialog`,
+  `ConflictsDialog`, `ErrorDialog` and `AboutDialog`, the menus of a changed file, a commit,
+  a branch and a worktree, `RemoteActionMenu`, `RepositoryListFoldout` as a menu,
+  `DiffSettingsPopover` and `ChangesFilterPopover`: 52 of the machine's 54 views, and a control
+  or a key sends 134 of its 145 actions. Any other view is a sheet that can only be closed. It
+  draws no `RemoteButton.subtitle`: the remote's button has one line.
+- **The main view under a view over it** is drawn from its entry of every event, and its
+  controls stay enabled as the last event that had it on top said: the event's `actions` are
+  the top view's, and a control drawn disabled under a popover or a menu would flicker each
+  time one opens. A click on one while a popover is open is refused by the core, which the
+  shell logs. A sheet that is under a menu or a popover is closed, not drawn from its entry.
+- **Rules the shell holds.** The field of a comparison accepts a typed branch only if the list
+  has it. Where git's global config is, which the settings' button opens, the shell works out
+  as git does from `HOME` and `XDG_CONFIG_HOME`; a file that isn't there yet fails as
+  `Path.Missing`. The blank slate's "Settings…", the Repository menu's "Show in Finder" and a
+  conflicted file's "Reveal in Finder" and "Open with Default Program" are the platform's
+  words, as the menus have them.
+- **The smoke test** is the step `zig build smoke`, not part of `zig build test`. It fails
+  while the display is asleep or the screen is locked: a sheet that follows another never
+  shows. Its PNGs come from `cacheDisplay`, which draws no glass: they show the shapes of the
+  glass views, not their material, a hidden one as a faint shape, and the sidebar blank, whose
+  rows are checked through the view tree.
+
+## What the tests don't hold
+
+- **A `Form.Invalid` of `prepare` shows every error of the form,** which no journey reaches:
+  no form under a confirmation is invalid through quiet fields alone.
+- **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
+  rounds of 80 messages, and together reach every point but those no round can reach and four
+  that `unreached` in `test/simulation_test.zig` accepts: the stale step of `State.Forget`,
+  which a journey of `test/journey_start.zig` holds, and which all four seeds reach;
+  `Git.MergeConflict` of `Op.ContinueOperation`, which a journey of `test/journey_branches.zig`
+  holds, and which two seeds reach; `Git.MergeConflict` of `Op.StashAndCheckout`, a restore
+  after a failed switch that conflicts, which a journey of `test/journey_branches.zig` holds,
+  and which no seed reaches; and the comparison's rebase over changes (the first case of
+  `CompareMerge.Route`), which a journey of `test/journey_history.zig` holds, and which no seed
+  reaches. Some are reached by few of the four (`zig build test -Dthin=4` lists them): the end
+  of `Op.AmendCommit` by two. Which of them a seed reaches changes with any change to the app
+  core, the machine, the simulator or the fake git; a point every seed misses fails the test,
+  to be looked into and added to `unreached` with what a round needs to reach it.
+- **The fake git and real git differ** (`test/fake_git/`). The random test names what it
+  finds: a command stops at a conflict by the seed, not by what the files hold; the diff of a
+  change has lines of the fake's own; lines of `.gitignore` discarded leave the fake's
+  `.gitignore` with the text it had, since it holds which lines changed and not what they say.
+  Since the fake stops at a conflict by the seed, and in a file of its own, the two sides part
+  at each conflict, and the random test takes no step while a file is conflicted: what is done
+  to one, such as `Git.Add` and `Git.ResetIndex`, is held to git only by `fake_git_test.zig`.
+- **A patch that is not applied.**
+  - The random test runs no rebase that applies patches, so nothing holds the fake's to git:
+    the fake keeps the branch named while it waits, where git detaches HEAD, and the fake's own
+    rebase, `Git.Rebase`, never runs the apply backend, as `rebase.backend = apply` makes git's.
+  - The random test runs no `git am` with `--3way`, so only `test/fake_git_test.zig` holds the
+    fake to git there: the files resolved kept past a continue where the next patch is not
+    applied.
+  - `shells/macos/smoke.sh` skips patches of a `git am`, one whose next patch doesn't apply
+    either, and commits of a rebase that applies patches at the changes of the mode of a file
+    the base deleted, one whose next commit doesn't apply either; it continues no series to the
+    next patch's conflict; it clicks neither abort, and makes neither the whitespace stops nor
+    the untracked file in the way.
+- **The simulation's changes from outside resolve no file:** a file resolved outside GitDesk
+  is held only against git.
+- **The fake git doesn't model `Folder.Trash`,** through which a removed repository's folder
+  goes to the trash.
+- **What a quit leaves that is not tried against git:** a kill in the middle of a read of the
+  status (it can't be timed), a push or a clone killed in a hook, and whether a task a
+  shielded executor starts is shielded with it ([test/stop_git_test.zig](../test/stop_git_test.zig)).
+
+## The UI machine library (`uim/`)
+
+- **The digest names the machine, not the code that runs on it.** `M.digest` hashes the
+  machine's names, types and tables
+  ([ADR 0233](adr/0233-the-log-of-a-session-and-its-replay.md)), not the functions of its
+  conditions, the app core or the library's runtime: a log recorded before a change to one of
+  them is not refused, and its replay stops at the first message whose check differs. The
+  check of an event hashes a `rejected` event's `detail` too, which the runtime words for logs,
+  so a change to that wording alone stops a replay at the first refused message.
+- **Compile-time work that grows faster than the machine:** `reaching` and the check of the
+  params (`follow` in `uim/src/check.zig`), which each walk the graph from each action; the
+  trial of the ways of the routes, which tries each route from each place it is reached from;
+  the names compared in pairs on short lists (the views, routes and operations, the effects,
+  the conditions a `when` names) and the lists grown by a copy per item. Analysed alone on a
+  clean cache without code (`zig test -fno-emit-bin`), GitDesk's machine takes about 2.4 s for
+  its tables and checks, 0.9 s of them in the check of the params, 0.55 s in the parts and
+  0.3 s in the reachability, and its digest, a byte at a time, about 1 s more; the machine of
+  1100 actions takes about 4 s, 1 s of them in the check of the params. A machine of 1100
+  actions in a view and 1100 cases in a route compiles, runs, writes its header, replays its
+  log and has its points (`uim/test/many_actions_test.zig`); an exploration of it is not tried
+  at that size.
+- **No run of an exploration ends by itself.** A world says what a run posts, the time an
+  interval posts among it, and any other interval posts by itself, but the simulator sends no
+  `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
+  holds none. Proposed:
+  [a simulated run ends by itself](adr/proposed/a-simulated-run-of-a-source-ends-by-itself-now-and-then.md).
+- **What the layers check doesn't see:** IO behind a function pointer or an `*anyopaque`; an
+  `anytype` parameter, a generic function and a type made only inside a function, until a
+  project checks an instance; an instance of a generic type of a module a project names, which
+  is looked into and not known by the path of its function; a private declaration whose type
+  no public declaration reaches; a constant that is an expression and not a chain of names,
+  and `@field` with a computed name; a name a module re-exports whose root file is neither
+  listed nor read from a folder, and a constant of a nested container.

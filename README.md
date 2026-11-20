@@ -297,8 +297,9 @@ Not there yet:
   actions have no control. The Windows and the
   Linux shell don't exist.
 
-[TODO.md](TODO.md) lists everything that is known and not done, with the open questions, and
-[docs/limits.md](docs/limits.md) the limits that are accepted as they are.
+[TODO.md](TODO.md) lists what is to be done, [docs/gaps.md](docs/gaps.md) the gaps that are
+known and no task, [docs/manual-checks.md](docs/manual-checks.md) what a person checks by hand,
+and [docs/limits.md](docs/limits.md) the limits that are accepted as they are.
 
 ## Repository layout
 

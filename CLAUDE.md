@@ -78,9 +78,11 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   When a decision changes, write a new ADR, give the older one the line "Superseded by
   [ADR NNNN](…)" under its title and nothing else, and bring the docs in line.
 - **Keep README.md and TODO.md current** in the same commit as the change: tick or remove what
-  is done, and add what you found and left. TODO.md is for what is to be done: a finding that
-  needs a choice is a proposal in `docs/adr/proposed/`, and a sentence on what was built
-  belongs in the docs.
+  is done, and add what you found and left. TODO.md is for what is to be done, in the order
+  it is done: a gap that is known and no task goes in [docs/gaps.md](docs/gaps.md), what only
+  a person can check in [docs/manual-checks.md](docs/manual-checks.md), a finding that needs a
+  choice that is hard to undo is a proposal in `docs/adr/proposed/`, and a sentence on what was
+  built belongs in the docs.
 - **`docs/limits.md` holds the limits the user accepted,** and nothing else goes there. A limit
   is put to the user, who accepts it where GitHub Desktop has it too.
 

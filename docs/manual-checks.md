@@ -1,0 +1,65 @@
+# What a person checks by hand
+
+What no test repeats in the macOS shell: the smoke test drives the app by a UI script, which
+posts keys and clicks, reads a control's help as text and draws its snapshots off screen. The
+list is walked once per milestone, on a screen, with a real mouse and keyboard, in light and
+in dark mode. What was done once says so.
+
+## To look at on a screen
+
+- [ ] Each view, dialog and menu, with its glass: captured from the screen by hand once
+- [ ] Hover states, tooltips, and the popups of the forms
+- [ ] The changes' header, which names the branch (`branchLabel`) at its trailing end
+- [ ] `RemoveMissingRepositoryDialog`, which no session of `shells/macos/smoke.sh` opens
+- [ ] The group of worktrees in the sidebar and its "+" button
+- [ ] The filter's field of the changed files, its popover and the button that clears it
+- [ ] The toolbar's items in the overflow menu as the window narrows, and a list or the diff
+  settings opened from an item there (they open where the pointer is)
+
+## To do with a real mouse
+
+- [ ] A drag of the window's edge and of a divider
+- [ ] A double click on a worktree's row, which the outline never selects
+- [ ] The combo boxes of a worktree's branch and of a comparison, and the popups and radio
+  buttons of the forms
+- [ ] A program picked in the section Integrations of the settings
+- [ ] Commits dragged in the history, between rows and onto one, which the UI script can't do:
+  done once, with no file changed
+- [ ] Lines picked by a drag in the diff's gutter, and its menu opened by a right click: done
+  once
+- [ ] The items that copy: a file's path and relative path, a branch's name and a commit's sha
+  and tag were copied once
+
+## To press on a real keyboard
+
+The smoke test presses shortcuts as keys the UI script posts, made from their codes on a US
+keyboard.
+
+- [ ] ⇧⌘E and ⇧⌘N. Pressed once: ⌘1, ⌘2, ⌘3, ⌘,, ⌘N, ⌘T, ⇧⌘O, ⇧⌘U, ⌘⌫ and ⌘O
+- [ ] ⌘⌫ while a text is edited, which is the text's: tried once; the smoke test holds it by
+  the dialog that doesn't open, not by the text deleted
+- [ ] Commits moved by the keyboard in the history
+- [ ] The arrows in the tree of branches: whether they close a folder from a branch in it,
+  where a folder is never selected
+
+## What reaches outside the app
+
+Run by hand alone:
+
+- [ ] The folder picker, a panel another process draws
+- [ ] The three items of the menu of a changed or a committed file that open it: in the
+  Finder, the editor and the default program
+- [ ] The Repository menu's items that open the repository in the editor, in Terminal and in
+  the Finder, by the menu and by ⇧⌘A, ⌃` and ⇧⌘F
+- [ ] Showing a worktree in the Finder
+- [ ] The settings' button that opens git's global config
+- [ ] The error dialog's *Open in Terminal*
+
+Not run by anyone:
+
+- [ ] The buttons of a conflicted file that open it with the default program and reveal it in
+  the Finder
+- [ ] A removed repository's folder moved to the trash by the shell's `Folder.Trash`
+- [ ] An editor or a terminal the settings list, opened with: whether kitty, WezTerm and Warp
+  open a folder handed to them is not known, and no program that is gone was met. Alacritty is
+  not among the terminals the shell knows: its bundle identifier is not known for sure

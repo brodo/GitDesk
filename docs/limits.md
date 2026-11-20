@@ -1,8 +1,8 @@
 # Known limits
 
 What GitDesk does not do, and is not planned to: each is a limit the user accepted. A limit
-is accepted where GitHub Desktop has it too; anything else that is known and not done is in
-[TODO.md](../TODO.md).
+is accepted where GitHub Desktop has it too; anything else that is known and not done is a task
+of [TODO.md](../TODO.md) or a gap of [gaps.md](gaps.md).
 
 ## Operations
 
