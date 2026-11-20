@@ -36,8 +36,8 @@
 # continuing says why it is withheld, and one with a rebase that applies patches stopped at a
 # commit not applied, which it skips, and at the next, which it skips too; then a
 # session with the menu bar's shortcuts,
-# the settings, the about dialog without a button that checks for updates, with the sidebar and the
-# changes under it following a branch git switches to, the
+# the settings and About in windows of their own, About without a button that checks for updates,
+# the sidebar and the changes following a branch git switches to, the
 # repository settings, a merge that stops on a conflict with
 # its dialog and banner, a side taken and undone from the row of the file resolved, giving it up,
 # undoing a commit, the menu of a file, the diff settings, the default branch's marks, a
@@ -188,11 +188,12 @@ GITDESK_UI_SCRIPT="$tmp/script" GITDESK_RECORD="$tmp/session.log" "$app"
 
 # The session was recorded, a line as each message was done: the machine, then `start`. Quit
 # from the menu bar while a dialog was open, which the core took, ended it: the shell sent it to
-# its one window by the id the events gave it, 1.
+# the app, with no window, and the core saved the windows open before it ended.
 test -s "$tmp/session.log"
 head -1 "$tmp/session.log" | grep -q '^{"machine":"[0-9a-f]\{16\}","settings":{'
 sed -n 2p "$tmp/session.log" | grep -q '^{"message":{"start":{}},"check":{'
-tail -1 "$tmp/session.log" | grep -q '^{"message":{"send":{"window":1,"action":"app.quit"'
+grep -q '^{"message":{"send":{"window":null,"action":"app.quit"' "$tmp/session.log"
+tail -1 "$tmp/session.log" | grep -q '"result":{"State.Windows":{}}'
 test "$(git log -1 --format='%an <%ae> %s')" = "Ada Lovelace <ada@example.com> Spell a number"
 test "$(git log -1 --format=%b)" = "$(printf 'Two hundred is words now.\nIt was a number.')"
 test "$(git status --porcelain)" = "?? new.txt"
@@ -855,7 +856,8 @@ snapshot $tmp/14d-remove
 press dialog.submit
 gone dialog.title
 run test ! -e $tmp/$trash
-rows changes.files 1
+# The window of the repository removed shows none.
+wait blank.addLocal
 quit
 SCRIPT
 GITDESK_UI_SCRIPT="$tmp/script" "$app"
@@ -1157,21 +1159,21 @@ click dialog.cancel
 gone dialog.title
 send app.about.open
 expect dialog.title About GitDesk
-# The shell can't check for updates: the dialog has no button for it.
+# The shell can't check for updates: the window has no button for it.
 gone about.check
-# The sidebar and the changes under the dialog follow the repository: a branch git switches to
-# while the dialog is open is marked and named in them, and so is the one it switches back to.
+snapshot $tmp/9-about
+click dialog.cancel
+gone dialog.title
+# The sidebar and the changes follow the repository: a branch git switches to is marked and
+# named in them, and so is the one it switches back to.
 run git -C $tmp/repo checkout -q -b aside
 wait sidebar.refs/heads/aside.current
 expect changes.branchLabel Branch: aside
-snapshot $tmp/9-sidebar-under-dialog.png
+snapshot $tmp/9-sidebar.png
 run git -C $tmp/repo checkout -q main && git -C $tmp/repo branch -q -D aside
 wait sidebar.refs/heads/main.current
 gone sidebar.refs/heads/aside
 expect changes.branchLabel Branch: main
-expect dialog.title About GitDesk
-click dialog.cancel
-gone dialog.title
 # Without a remote, the remote's button asks for one, and has no menu.
 help sidebar.history Show the history
 help toolbar.remote Add the URL of a remote
@@ -1669,6 +1671,9 @@ expect dialog.title Remove
 state dialog.box off
 press dialog.submit
 gone dialog.title
+# Its window shows none; closed by File › Close, the window of the other is in front.
+wait blank.addLocal
+menubar menubar.window.close
 expect toolbar.repository.name repo
 rows changes.files 2
 quit
@@ -1680,13 +1685,13 @@ test -d "$kept/.git"
 test "$(grep -c untrashable "$tmp/state/state.json")" = 0
 
 # ---- the filter, and two repositories ----
-# Two repositories more, each with a branch and changes of its own. In one, the filter of the
-# changed files hides the selected file, the box that includes all acts on the files that show, a
-# commit that takes a file the filter hides asks first, and an option ticks with the popover
-# open; and the list of repositories, opened by the toolbar's repository button and once by the
-# View menu, switches from one to the other and back, right after the commit and while a diff
-# shows, each showing what it has and nothing of the other, and its filter empty; the button names
-# the one open after each switch.
+# Two repositories more, each added in a window of its own, with a branch and changes of its own.
+# In one, the filter of the changed files hides the selected file, the box that includes all acts
+# on the files that show, a commit that takes a file the filter hides asks first, and an option
+# ticks with the popover open; and the list of repositories, opened by the toolbar's repository
+# button and once by the View menu, brings the window of the other forward and back, right after
+# the commit and while a diff shows, each showing what it has and nothing of the other, each with
+# its own filter; the button names the one of the window in front.
 mkdir "$tmp/one" "$tmp/two"
 git -C "$tmp/one" init -q -b main
 printf 'a\n' > "$tmp/one/alpha.txt"
@@ -1819,7 +1824,8 @@ snapshot $tmp/29-option-open.png
 closepopover
 rows changes.files 0
 wait changes.filterHidesAll
-# Away and back, the filter is empty.
+# Each repository is open in a window of its own, which keeps its filter: the other's has none,
+# and back, the filter is as it was until it is cleared.
 click toolbar.repository
 pick repository:$tmp/two
 expect toolbar.repository.name two
@@ -1833,6 +1839,8 @@ pick repository:$tmp/one
 expect toolbar.repository.name one
 wait sidebar.refs/heads/main.current
 expect changes.branchLabel Branch: main
+wait changes.filterHidesAll
+click changes.filter.clear
 rows changes.files 1
 gone changes.filterHidesAll
 expect changes.filesLabel 1 changed file

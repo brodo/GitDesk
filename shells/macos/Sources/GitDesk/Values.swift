@@ -20,9 +20,8 @@ final class Event {
     var type: gd_event_type { c.pointee.type }
 }
 
-/// The `shown` event a view draws, as the window of the shell shows it: the struct of the window,
-/// with an entry for each open view, and the form it carries. GitDesk has one window, which the
-/// start opens and nothing closes: the first, and only, one the event lists. A view on top reads
+/// The `shown` event a view draws, as one window of the shell shows it: the struct of the window,
+/// with an entry for each open view, and the form it carries. A view on top reads
 /// its entry with the header's `gd_model_<View>` and `gd_model_as_<Type>` on `top`; a main view,
 /// which is at the bottom under whatever is open over it, reads its entry with `gd_shown_<View>`
 /// on `window`, which finds it wherever it is in the stack.
@@ -40,11 +39,13 @@ final class Shown {
     /// view over it, the last event in which it was on top. It keeps that event.
     private let enabling: Shown?
 
-    /// Nil for an event that is not `shown`, and while the window shows no view yet.
-    init?(_ event: Event) {
-        guard let shown = event.c.pointee.shown, shown.pointee.windows_len != 0 else { return nil }
-        let window = shown.pointee.windows!
-        guard let top = gd_top(window) else { return nil }
+    /// The window `window` of `event`; nil for an event that is not `shown`, one that doesn't list
+    /// the window, and while the window shows no view yet.
+    init?(_ event: Event, window id: UInt64) {
+        guard let shown = event.c.pointee.shown, let windows = shown.pointee.windows else { return nil }
+        var found: UnsafePointer<gd_window>?
+        for i in 0..<shown.pointee.windows_len where windows[i].id == id { found = windows + i }
+        guard let window = found, let top = gd_top(window) else { return nil }
         self.event = event
         self.window = window
         c = window.pointee
@@ -110,8 +111,13 @@ final class Shown {
     /// change from outside. While quitting, the overlay shows every call, and none runs beside.
     var beside: [gd_running] {
         if quitting { return [] }
-        return list(all.running, all.running_len).filter { $0.mode != GD_MODE_BLOCKING && !text($0.doing).isEmpty }
+        return list(all.running, all.running_len).filter {
+            $0.window == c.id && $0.mode != GD_MODE_BLOCKING && !text($0.doing).isEmpty
+        }
     }
+
+    /// The kind of the window, and the repository a window of a repository is of, by its params.
+    var windowKind: gd_window_kind_id { c.kind }
 
     /// The blocking call the window waits for, if it can be cancelled and is not being cancelled.
     var cancellableBlocking: gd_running? {

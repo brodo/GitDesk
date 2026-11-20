@@ -15,10 +15,17 @@ in dark mode. What was done once says so.
 - [ ] The filter's field of the changed files, its popover and the button that clears it
 - [ ] The toolbar's items in the overflow menu as the window narrows, and a list or the diff
   settings opened from an item there (they open where the pointer is)
+- [ ] Several windows: each a little below and right of the one before, titled by its repository
+  or "No Repository", the Window menu listing them; the settings and About in windows of their
+  own, dimmed minimize and zoom, closed by their buttons, ⌘W and Escape; the app with no window
+  after the last closes, File › New Window ⌥⌘N; Quit with two windows open, and both open again
+  at the next start, the one used last in front
 
 ## To do with a real mouse
 
 - [ ] A drag of the window's edge and of a divider
+- [ ] A row of the list of repositories with Option held, which opens the repository in a window
+  of its own; one open in another window brings that window forward
 - [ ] A double click on a worktree's row, which the outline never selects
 - [ ] The combo boxes of a worktree's branch and of a comparison, and the popups and radio
   buttons of the forms

@@ -66,20 +66,27 @@ import CGitDesk
 
 final class UIScript {
     private var commands: [[String]]
-    private weak var shell: Shell?
-    private weak var core: Core?
+    private weak var windows: Windows?
+    /// The window of a repository a command acts on: the key one, else the first.
+    private var shell: Shell? {
+        guard let windows else { return nil }
+        return (windows.key as? Shell) ?? windows.open.values.compactMap { $0 as? Shell }.first
+    }
+    /// What a command sends to: the key window, else the app.
+    private var core: Core? {
+        windows?.key?.core ?? shell?.core ?? windows?.app
+    }
     private var waited = 0.0
     /// The menu or popover `closemenu` or `closepopover` closes, and the view it drew: the command
     /// is done once the core shows another view, so the next command acts on what is under it.
     private var closing: (menu: NSMenu?, view: gd_view_id?)?
 
-    init?(shell: Shell, core: Core) {
+    init?(windows: Windows) {
         guard let path = ProcessInfo.processInfo.environment["GITDESK_UI_SCRIPT"],
               let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
         commands = text.split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }
             .filter { !$0.isEmpty && !$0[0].hasPrefix("#") }
-        self.shell = shell
-        self.core = core
+        self.windows = windows
     }
 
     /// The menu that is open, if one is.
@@ -101,7 +108,7 @@ final class UIScript {
     /// which may word it too, as the window words Show Sidebar.
     private func validate(_ item: NSMenuItem) -> Bool {
         guard let action = item.action else { return false }
-        if item.target === shell { return shell?.validateMenuItem(item) == true }
+        if item.target === windows { return windows?.validateMenuItem(item) == true }
         let target = NSApp.target(forAction: action, to: item.target, from: item)
         if target == nil { return false }
         return (target as? NSUserInterfaceValidations)?.validateUserInterfaceItem(item)
@@ -110,7 +117,14 @@ final class UIScript {
 
     /// The main window, which has the toolbar.
     private var mainWindow: NSWindow? {
-        NSApp.windows.first { $0.toolbar != nil }
+        shell?.window ?? NSApp.windows.first { $0.toolbar != nil }
+    }
+
+    /// Whether a command looks into `window`: the window in front and what is over it, a sheet,
+    /// a popover or a menu, and no other window of the app, which is behind.
+    private func inFront(_ window: NSWindow) -> Bool {
+        guard let windows, let key = windows.key?.window else { return true }
+        return window === key || !windows.open.values.contains { $0.window === window }
     }
 
     /// The action called `name`: the id whose name the header gives as `name`.
@@ -187,7 +201,7 @@ final class UIScript {
             return nil
         }
         // A sheet and a popover are in front of their window; the toolbar is in the window's frame.
-        for window in NSApp.windows.reversed() where window.isVisible {
+        for window in NSApp.windows.reversed() where window.isVisible && inFront(window) {
             if let frame = frameView(of: window), let found = search(frame) { return found }
         }
         return nil
@@ -503,7 +517,7 @@ final class UIScript {
         case "sleep":
             pause = (Double(argument) ?? 0) / 1000
         case "quit":
-            shell?.quit()
+            if windows?.quit() != true { NSApp.terminate(nil) }
         default:
             fail("unknown command \(command[0])")
         }

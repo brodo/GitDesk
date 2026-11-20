@@ -43,6 +43,17 @@ enum Menus {
             menu.addItem(item)
         }
 
+        /// The item that takes the place of the last one while Option is held, where its action is
+        /// offered.
+        func addAlternate(_ title: String, id: String, action: gd_action_id, in shown: Shown,
+                          subtitle: String? = nil, send: @escaping () -> Void) {
+            guard shown.can(action), menu.items.last?.isSeparatorItem == false else { return }
+            add(title, id: id, action: action, in: shown, subtitle: subtitle, send: send)
+            guard let item = menu.items.last else { return }
+            item.isAlternate = true
+            item.keyEquivalentModifierMask = .option
+        }
+
         /// A separator, where items come before it.
         func separate() {
             if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
@@ -131,6 +142,11 @@ enum Menus {
                 open.add(text(repository.name), id: "repository:\(path)", action: GD_ACTION_repository_select,
                          in: shown, on: path == current, subtitle: path) {
                     core.send(repository: path, gd_send_repository_select)
+                }
+                // With Option held, the row opens the repository in a window of its own.
+                open.addAlternate("\(text(repository.name)) in New Window", id: "repository.newWindow:\(path)",
+                                  action: GD_ACTION_repository_openInNewWindow, in: shown, subtitle: path) {
+                    core.send(repository: path, gd_send_repository_openInNewWindow)
                 }
             }
         } else if gd_model_WorktreeContextMenu(top) != nil {
@@ -295,7 +311,7 @@ enum MainMenu {
         return list(sidebar.areas, sidebar.areas_len).contains { $0.area == area }
     }
 
-    static func make(shell: Shell, quit: Selector, target: AnyObject) -> NSMenu {
+    static func make(windows: Windows, quit: Selector, target: AnyObject) -> NSMenu {
         func item(_ title: String, _ action: gd_action_id, _ send: @escaping Send, key: String = "",
                   modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
             add(title, Entry(action: action, send: { $0.send(send) }), id: text(gd_action_name(action)), key: key,
@@ -309,9 +325,9 @@ enum MainMenu {
         func add(_ title: String, _ entry: Entry, id: String, key: String,
                  modifiers: NSEvent.ModifierFlags) -> NSMenuItem {
             entries.append(entry)
-            let item = NSMenuItem(title: title, action: #selector(Shell.menuBarItem(_:)), keyEquivalent: key)
+            let item = NSMenuItem(title: title, action: #selector(Windows.menuBarItem(_:)), keyEquivalent: key)
             item.keyEquivalentModifierMask = modifiers
-            item.target = shell
+            item.target = windows
             item.tag = entries.count
             item.identifier = NSUserInterfaceItemIdentifier("menubar.\(id)")
             return item
@@ -331,12 +347,20 @@ enum MainMenu {
         quitItem.identifier = NSUserInterfaceItemIdentifier("menubar.app.quit")
 
         let file = NSMenu(title: "File")
+        // A window of no repository, the welcome or the blank slate: ⌥⌘N, since ⌘N is New
+        // Repository…, as in GitHub Desktop.
+        file.addItem(item("New Window", GD_ACTION_window_new, gd_send_window_new, key: "n",
+                          modifiers: [.command, .option]))
         file.addItem(item(GD_TEXT_new_repository_ellipsis, GD_ACTION_repository_create_open,
                           gd_send_repository_create_open, key: "n"))
         file.addItem(item(GD_TEXT_add_local_repository_ellipsis, GD_ACTION_repository_addLocal_open,
                           gd_send_repository_addLocal_open, key: "o"))
         file.addItem(item(GD_TEXT_clone_repository_ellipsis, GD_ACTION_repository_clone_open,
                           gd_send_repository_clone_open, key: "o", modifiers: shifted))
+        file.addItem(.separator())
+        // The platform's Close, which asks the core to close the key window (`windowShouldClose`).
+        let close = file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        close.identifier = NSUserInterfaceItemIdentifier("menubar.window.close")
 
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")

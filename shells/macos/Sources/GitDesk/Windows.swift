@@ -1,0 +1,230 @@
+// The windows of the app: one per window of the `shown` event, made when the event lists a window
+// that shows a view, drawn from it, brought forward as its `front` grows, and closed when the
+// event leaves it out. A close and a quit are reported to the core, never done by the shell: the
+// core closes a window by leaving it out of the event, and ends the session with `finished`. The
+// app stays with no window open, and the app's items of the menu bar send to the app then
+// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+
+import AppKit
+import CGitDesk
+
+final class Windows: NSObject, NSMenuItemValidation {
+    private let session: Session
+    /// What sends to the app, with no window: the app's actions, and the shell's effects' reports.
+    let app: Core
+    /// The window of each window of the event, by its id.
+    private(set) var open: [UInt64: WindowShell] = [:]
+    /// The `front` of each window as it was drawn: one that grew since comes forward.
+    private var front: [UInt64: UInt64] = [:]
+    /// The app's actions the last `shown` event offers with no window.
+    private var appActions: [gd_action_id] = []
+    /// Whether a quit waits for the calls that run.
+    private(set) var quitting = false
+    /// Called once the core has ended the session, or failed: the app destroys the core and ends.
+    var ended: () -> Void = {}
+
+    init(session: Session) {
+        self.session = session
+        app = Core(session: session, window: 0)
+        super.init()
+    }
+
+    func receive(_ delivery: Delivery) {
+        guard case .event(let event) = delivery else {
+            if case .effect(let effect) = delivery { Effects.run(effect, on: app) }
+            return
+        }
+        switch event.type {
+        case GD_EVENT_SHOWN:
+            render(event)
+        case GD_EVENT_REJECTED:
+            // A stale message is an ordinary race; any other is a bug of this shell.
+            guard let refused = event.c.pointee.rejected?.pointee, refused.reason != GD_REJECTED_STALE else { return }
+            NSLog("GitDesk: message %u was refused (%u): %@", event.c.pointee.answers.message.rawValue,
+                  refused.reason.rawValue, text(refused.detail))
+        case GD_EVENT_FAILED:
+            let alert = NSAlert()
+            alert.alertStyle = .critical
+            alert.messageText = "GitDesk stopped working"
+            alert.informativeText = text(event.c.pointee.failed?.pointee.cause)
+            alert.runModal()
+            end()
+        case GD_EVENT_FINISHED:
+            end()
+        default:
+            break
+        }
+    }
+
+    /// Makes the windows the event lists that show a view, draws each, closes those it leaves out,
+    /// and brings forward, in the order of their numbers, those whose `front` grew.
+    private func render(_ event: Event) {
+        guard let shown = event.c.pointee.shown?.pointee else { return }
+        appActions = Array(list(shown.app_actions, shown.app_actions_len))
+        quitting = shown.quitting != 0
+        let listed = Array(list(shown.windows, shown.windows_len))
+        for (id, window) in open where !listed.contains(where: { $0.id == id }) {
+            window.close()
+            open[id] = nil
+            front[id] = nil
+        }
+        var forward: [(front: UInt64, window: WindowShell)] = []
+        for listedWindow in listed {
+            guard let drawn = Shown(event, window: listedWindow.id) else { continue }
+            let window = open[listedWindow.id] ?? make(listedWindow, drawn)
+            open[listedWindow.id] = window
+            window.render(drawn)
+            if listedWindow.front > front[listedWindow.id] ?? 0 { forward.append((listedWindow.front, window)) }
+            front[listedWindow.id] = listedWindow.front
+        }
+        for (_, window) in forward.sorted(by: { $0.front < $1.front }) { window.window.makeKeyAndOrderFront(nil) }
+    }
+
+    private func make(_ listed: gd_window, _ shown: Shown) -> WindowShell {
+        let core = Core(session: session, window: listed.id)
+        switch listed.kind {
+        case GD_WINDOW_Repository: return Shell(core: core)
+        default: return PanelShell(core: core, kind: listed.kind)
+        }
+    }
+
+    /// The core is done: AppKit doesn't end an app whose window has a sheet, so each window goes
+    /// first.
+    private func end() {
+        for window in open.values { window.close() }
+        open = [:]
+        ended()
+    }
+
+    /// The window in front, the key one, if it is one of the app's.
+    var key: WindowShell? {
+        open.values.first { $0.window === NSApp.keyWindow } ?? open.values.first { $0.window === NSApp.mainWindow }
+    }
+
+    /// Asks the core to quit: it saves the windows open, and ends the session once the calls that
+    /// run have ended, which it says with `finished`. False where it doesn't offer to quit now, as
+    /// while it loads the app's state at the start.
+    @discardableResult
+    func quit() -> Bool {
+        if quitting { return true }
+        guard appActions.contains(GD_ACTION_app_quit) || key?.shown?.can(GD_ACTION_app_quit) == true else {
+            return false
+        }
+        app.send(gd_send_app_quit)
+        return true
+    }
+
+    /// The app became active again: each window of a repository reads its working tree again.
+    func activated() {
+        for window in open.values { (window as? Shell)?.activated() }
+    }
+
+    // ---- the menu bar ----
+
+    /// The window an item of the menu bar sends to and is enabled by: the key window, or the app
+    /// with none, which offers the app's actions.
+    private func target(of entry: MainMenu.Entry) -> Core? {
+        if let window = key, let shown = window.shown { return MainMenu.enabled(entry, in: shown) ? window.core : nil }
+        return appActions.contains(entry.action) ? app : nil
+    }
+
+    /// An item of the menu bar is enabled while the key window's event offers its action, and one
+    /// of an area while the model's sidebar lists that area too (`MainMenu.enabled`); with no
+    /// window, while the app offers it. One whose key the system's text editing uses is not while a
+    /// text is being edited: a disabled item lets its key through, so ⌘⌫ deletes to the start of
+    /// the line there, as the Finder's does while a name is edited.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard let entry = MainMenu.entry(of: item) else { return true }
+        if Windows.editsText(item), NSApp.keyWindow?.firstResponder is NSTextView { return false }
+        if let window = key, let shown = window.shown { MainMenu.render(shown) }
+        return target(of: entry) != nil
+    }
+
+    /// Whether the key of `item` is one the system's text editing uses: Delete with Command alone.
+    private static func editsText(_ item: NSMenuItem) -> Bool {
+        item.keyEquivalent == "\u{8}" && item.keyEquivalentModifierMask == .command
+    }
+
+    @objc func menuBarItem(_ item: NSMenuItem) {
+        guard let entry = MainMenu.entry(of: item), let core = target(of: entry) else { return }
+        entry.send(core)
+    }
+}
+
+/// A window of the settings or of About: the view of the window drawn as the dialog it is, in a
+/// window of its own with no toolbar, which takes the size of what it shows and is neither
+/// minimized nor zoomed; a dialog over it is a sheet. Its close button, ⌘W and Escape ask the core
+/// to close it.
+final class PanelShell: NSObject, NSWindowDelegate, WindowShell {
+    let core: Core
+    let window: NSWindow
+    private(set) var shown: Shown?
+    private var main: (view: gd_view_id, sheet: Sheet)?
+    private var sheet: (view: gd_view_id, sheet: Sheet)?
+    private let busy: BusyView
+
+    init(core: Core, kind: gd_window_kind_id) {
+        self.core = core
+        busy = BusyView(core: core)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: DialogFrame.width, height: 200),
+                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        super.init()
+        window.title = kind == GD_WINDOW_Settings ? "Settings" : GD_TEXT_about_title
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.delegate = self
+    }
+
+    func render(_ shown: Shown) {
+        self.shown = shown
+        core.rendered(revision: shown.revision)
+        let bottom = shown.mainView
+        if main?.view != bottom {
+            let made = Dialogs.make(shown, core: core)
+            main = (bottom, made)
+            made.render(shown)
+            made.window.layoutIfNeeded()
+            window.contentView = made.window.contentView
+            window.setContentSize(made.window.frame.size)
+            window.center()
+        } else if shown.view == bottom {
+            main?.sheet.render(shown)
+        }
+        if shown.view == bottom {
+            closeSheet()
+        } else if sheet?.view != shown.view {
+            closeSheet()
+            let next = Dialogs.make(shown, core: core)
+            sheet = (shown.view, next)
+            next.render(shown)
+            next.window.layoutIfNeeded()
+            window.beginSheet(next.window)
+        } else {
+            sheet?.sheet.render(shown)
+        }
+        busy.show(shown, over: sheet?.sheet.window.contentView ?? window.contentView ?? NSView())
+    }
+
+    private func closeSheet() {
+        guard let open = sheet else { return }
+        window.endSheet(open.sheet.window)
+        sheet = nil
+    }
+
+    /// The close button and ⌘W ask the core to close the window.
+    func windowShouldClose(_: NSWindow) -> Bool {
+        if shown?.can(GD_ACTION_window_close) ?? true { core.send(gd_send_window_close) }
+        return false
+    }
+
+    /// Escape: the dialog's Cancel, which closes the window.
+    @objc func cancelOperation(_: Any?) {
+        main?.sheet.window.cancelled()
+    }
+
+    func close() {
+        closeSheet()
+        window.delegate = nil
+        window.close()
+    }
+}

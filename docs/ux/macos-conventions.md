@@ -253,16 +253,19 @@ rows have no menu
   An item with Option as an alternate is never the only way to do something.
 
 GitDesk: the menu bar (`MainMenu` in `Menus.swift`) has the App menu (About GitDesk, Settings…
-⌘, and Quit GitDesk ⌘Q), File (New Repository…, Add Local Repository…, Clone Repository…), Edit
+⌘, and Quit GitDesk ⌘Q), File (New Window ⌥⌘N, New Repository…, Add Local Repository…, Clone
+Repository…, Close ⌘W), Edit
 (Undo, Redo, Cut, Copy, Paste, Select All), View (Show Sidebar or Hide Sidebar ⌃⌘S, as the
 sidebar is; Changes ⌘1, History ⌘2, Stashed Changes ⌘3; Show Repository List ⌘T, Diff
 Settings…; View Conflicts), Repository, Branch, Window (Minimize, Zoom, Bring All to
 Front, and the windows AppKit lists) and Help, which AppKit gives its search. Branch begins
 with Check Out ⇧⌘K, which names the branch shown ("Check Out feature/login", "Check Out
 Branch" while none is), as the main views' models word it, and "Check Out" while no main view
-does. An item that sends an action is disabled while the event doesn't offer it, but Branch ›
-Update from {default}, which is hidden until a model words it. An item of an area is enabled while the sidebar lists
-the area, and stays enabled on the area shown; Show Sidebar is disabled while no repository is
+does. An item that sends an action sends it to the key window, and is disabled while that
+window's event doesn't offer it; with no window open, the app's items send to the app and the
+others are disabled. Every item shows so, but Branch › Update from {default}, which is hidden
+until a model words it. An item of an area is enabled while the sidebar lists the area, and
+stays enabled on the area shown; Show Sidebar is disabled while no repository is
 open. Branch › New Branch… ⇧⌘N and Merge into Current Branch… ⇧⌘M have no button in the window:
 the sidebar has none for them
 ([ADR 0215](../adr/index.md#0215)).
@@ -288,10 +291,20 @@ the sidebar has none for them
   [menu bar's](#the-menu-bar) lists their items), of a window's size or place, of closing it, or
   of restoring windows when the app starts again.
 
-GitDesk: one window, 1100 by 700 points, centred, at least 800 by 560 (`Shell.swift`), titled
-by the repository open, as the main view's model names it, and "GitDesk" while none is; the
-toolbar doesn't show the title. Closing it asks the core to quit. The shell sets nothing of tabs
-or of restoring.
+GitDesk: a window per window of the core's event
+([ADR 0236](../adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)). A window
+of a repository is a primary window, 1100 by 700 points, at least 800 by 560, each a little below
+and right of the one opened before it, as AppKit cascades the windows of a document
+(`Shell.swift`), titled by the repository open, as the main view's model names it, and by the
+core's "No Repository" while none is; the toolbar doesn't show the title. A repository picked
+from the list opens in the window, in place of the one it shows, as the guidelines advise
+against new windows by default; with Option held, its row's alternate opens it in a window of its
+own, and one open in another window brings that one forward. File › New Window (⌥⌘N, since ⌘N is
+New Repository… as in GitHub Desktop) opens the window of no repository. The settings and About
+are auxiliary windows (`Windows.swift`), titled "Settings" and "About GitDesk", with their close
+button alone. Closing a window, by its button or File › Close ⌘W, asks the core to close it, which
+it does once its calls end; the app stays with no window open, as an app of documents does. The
+core opens the windows a quit saved: the shell restores none, and sets nothing of tabs.
 
 ## Settings
 
@@ -308,8 +321,10 @@ or of restoring.
 - **Settings are few, with defaults that suit most people,** and repeat none of the system's.
 - The page doesn't say whether a change applies at once or waits for a button.
 
-GitDesk: App › Settings… ⌘, opens the settings as a sheet of the window, a form in sections
-with Cancel and a button that saves them. The repository's settings are a sheet too, from
+GitDesk: App › Settings… ⌘, opens the settings in a window of their own, which comes forward
+where it is open, titled "Settings", its minimize and zoom buttons dimmed and its size that of
+what it shows: a form in sections with Cancel and a button that saves them, which close it, as
+its close button, ⌘W and Escape do. The repository's settings are a sheet of its window, from
 Repository › Repository Settings….
 
 ## Sheets, popovers and alerts

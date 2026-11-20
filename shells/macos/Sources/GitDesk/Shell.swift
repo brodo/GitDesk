@@ -1,10 +1,12 @@
-// The window and what it shows: the main view at the bottom of the `shown` event, beside the
-// sidebar of the repository's areas, under a unified toolbar, all drawn from the main view's entry
-// in every event, a sheet for a dialog, a menu for a menu or a foldout, a popover for the diff
-// settings and the options of the filter of the changed files, a glass overlay while the core
-// waits for a blocking call, and a glass pill with the calls that run beside the user. The window
-// is titled by the repository open. The content runs under the toolbar; the chrome over it is
-// glass.
+// A window of a repository and what it shows: the main view at the bottom of its stack in the
+// `shown` event, beside the sidebar of the repository's areas, under a unified toolbar, all drawn
+// from the main view's entry in every event, a sheet for a dialog, a menu for a menu or a foldout,
+// a popover for the diff settings and the options of the filter of the changed files, a glass
+// overlay while the core waits for a blocking call of the window, and a glass pill with the calls
+// of the window that run beside the user. The window is titled by the repository open, and by the
+// core's "No Repository" while none is. The content runs under the toolbar; the chrome over it is
+// glass. Its close button and ⌘W ask the core to close it; the core closes it
+// (`Windows`, docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
 
 import AppKit
 import CGitDesk
@@ -36,11 +38,21 @@ protocol PopoverContent: AnyObject {
     func render(_ shown: Shown)
 }
 
-final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDelegate {
-    private let core: Core
-    /// Called once the core has ended the session, or failed: the app destroys the core and ends.
-    var ended: () -> Void = {}
-    private let window: NSWindow
+/// What `Windows` asks of a window of the shell: draw the window of an event, come to the front,
+/// close and say what it shows.
+protocol WindowShell: AnyObject {
+    var core: Core { get }
+    var window: NSWindow { get }
+    /// The event the window rendered last, for the menu bar.
+    var shown: Shown? { get }
+    func render(_ shown: Shown)
+    /// The core closed the window: it goes, its sheet first.
+    func close()
+}
+
+final class Shell: NSObject, NSPopoverDelegate, NSWindowDelegate, WindowShell {
+    let core: Core
+    let window: NSWindow
     private let content: WindowContent
     private let toolbar: Toolbar
     private let busy: BusyView
@@ -79,26 +91,32 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
         window.toolbar = toolbar.toolbar
         window.toolbarStyle = .unified
         window.delegate = self
+        window.isReleasedWhenClosed = false
+        // The core opens the windows a quit saved: the system restores none.
+        window.isRestorable = false
         activity.place(in: content.detailHost)
+        // Each window opens a little below and right of the one before it.
         window.center()
-        window.makeKeyAndOrderFront(nil)
+        window.setFrameTopLeftPoint(Shell.cascade.topLeft(of: window))
     }
 
-    /// Asks the core to quit, where it offers to: the Quit item, its key, closing the window and
-    /// the system asking the app to end all come here. The core ends the session once the calls
-    /// that run have ended, and says so with `finished` (`receive`). Whether it can quit before it
-    /// shows a view: false while no view is shown yet.
-    @discardableResult
-    func quit() -> Bool {
-        guard let shown else { return false }
-        if shown.can(GD_ACTION_app_quit) { core.send(gd_send_app_quit) }
-        return true
-    }
+    /// Where the next window opens: a little below and right of the last one opened.
+    static let cascade = Cascade()
 
-    /// Closing the window asks the core to quit: the window stays until the core is done.
+    /// The close button and ⌘W ask the core to close the window, which it takes on every view; the
+    /// window stays until the event leaves it out (`Windows`).
     func windowShouldClose(_: NSWindow) -> Bool {
-        quit()
-        return shown == nil
+        if shown?.can(GD_ACTION_window_close) ?? true { core.send(gd_send_window_close) }
+        return false
+    }
+
+    /// The core closed the window.
+    func close() {
+        closeSheet()
+        closePopover()
+        openedMenu?.cancelTracking()
+        window.delegate = nil
+        window.close()
     }
 
     /// A drag of the window's edge, before AppKit holds the window to the least widths of its panes:
@@ -108,53 +126,25 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
         return frameSize
     }
 
-    /// The core is done: AppKit doesn't end an app whose window has a sheet, so the sheet goes first.
-    private func end() {
-        closeSheet()
-        ended()
-    }
-
-    /// The app became active again: the core reads the status again, where it offers to.
+    /// The app became active again: the core reads the status of the window again, where it offers
+    /// to.
     func activated() {
         if shown?.can(GD_ACTION_app_activated) == true { core.send(gd_send_app_activated) }
     }
 
-    func receive(_ delivery: Delivery) {
-        guard case .event(let event) = delivery else {
-            if case .effect(let effect) = delivery { Effects.run(effect, on: core) }
-            return
-        }
-        switch event.type {
-        case GD_EVENT_SHOWN:
-            guard let shown = Shown(event) else { return }
-            self.shown = shown
-            render(shown)
-        case GD_EVENT_REJECTED:
-            // A stale message is an ordinary race; any other is a bug of this shell.
-            guard let refused = event.c.pointee.rejected?.pointee, refused.reason != GD_REJECTED_STALE else { return }
-            NSLog("GitDesk: message %u was refused (%u): %@", event.c.pointee.answers.message.rawValue,
-                  refused.reason.rawValue, text(refused.detail))
-        case GD_EVENT_FAILED:
-            let alert = NSAlert()
-            alert.alertStyle = .critical
-            alert.messageText = "GitDesk stopped working"
-            alert.informativeText = text(event.c.pointee.failed?.pointee.cause)
-            alert.runModal()
-            end()
-        case GD_EVENT_FINISHED:
-            end()
-        default:
-            break
-        }
+    func render(_ shown: Shown) {
+        self.shown = shown
+        core.rendered(revision: shown.revision)
+        if NSApp.keyWindow === window { MainMenu.render(shown) }
+        draw(shown)
     }
 
-    private func render(_ shown: Shown) {
+    private func draw(_ shown: Shown) {
         // The main view and the toolbar over it are drawn from the main view's entry in every
         // event, under a dialog, a menu or a popover too: they show what its model says now.
         if shown.kind == GD_KIND_MAIN { mainOnTop = shown }
         let main = shown.kind == GD_KIND_MAIN ? shown : shown.under(enabledAs: mainOnTop ?? shown)
         toolbar.render(shown, main: main)
-        MainMenu.render(shown)
         activity.render(shown)
         if menuView != shown.view { openedMenu?.cancelTracking() }
         if shown.view != popover?.view { closePopover() }
@@ -198,10 +188,11 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
         content.sidebar.render(main)
         screen?.screen.render(main)
         let entry = main.main
-        let repository = gd_model_ChangesView(entry).flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
+        let repository = gd_model_ChangesView(entry)
+            .flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
             ?? gd_model_HistoryView(entry).flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
             ?? gd_model_StashView(entry).flatMap { optional($0.pointee.has_repository, $0.pointee.repository) }
-        window.title = repository ?? "GitDesk"
+        window.title = repository ?? GD_TEXT_no_repository
     }
 
     private func closeSheet() {
@@ -303,28 +294,17 @@ final class Shell: NSObject, NSMenuItemValidation, NSPopoverDelegate, NSWindowDe
         popover?.popover
     }
 
-    // ---- the menu bar ----
+}
 
-    /// An item of the menu bar is enabled while the event offers its action, and one of an area while
-    /// the model's sidebar lists that area too (`MainMenu.enabled`). One whose key the
-    /// system's text editing uses is not while a text is being edited: a disabled item lets its key
-    /// through, so ⌘⌫ deletes to the start of the line there, as the Finder's does while a name is
-    /// edited.
-    func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        guard let entry = MainMenu.entry(of: item) else { return true }
-        if Shell.editsText(item), NSApp.keyWindow?.firstResponder is NSTextView { return false }
-        guard let shown else { return false }
-        return MainMenu.enabled(entry, in: shown)
-    }
+/// Where the next window opens: each a little below and right of the one opened before it, as
+/// AppKit cascades the windows of a document.
+final class Cascade {
+    private var last: NSPoint?
 
-    /// Whether the key of `item` is one the system's text editing uses: Delete with Command alone.
-    private static func editsText(_ item: NSMenuItem) -> Bool {
-        item.keyEquivalent == "\u{8}" && item.keyEquivalentModifierMask == .command
-    }
-
-    @objc func menuBarItem(_ item: NSMenuItem) {
-        guard let entry = MainMenu.entry(of: item), let shown, MainMenu.enabled(entry, in: shown) else { return }
-        entry.send(core)
+    func topLeft(of window: NSWindow) -> NSPoint {
+        let at = window.cascadeTopLeft(from: last ?? .zero)
+        last = at
+        return at
     }
 }
 

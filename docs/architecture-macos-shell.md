@@ -27,11 +27,12 @@ Why: [ADR 0045](adr/index.md#0045).
   object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
   the main thread; of the `shown` events that wait, the newest is kept. The views read the C
   structs through the header's typed functions (`gd_shown_ChangesView`, `gd_form_…`) for as
-  long as they keep the event. GitDesk's machine names no windows: its one window, of the kind
-  `main`, opens at the start and never closes, and each event lists it first and alone. The
-  bridge reads its id and its revision from the `shown` delivered last, and every message is a
-  typed `gd_send_<action>` or `gd_edit_<Form>_<field>` to that window with that revision
-  ([ADR 0216](adr/index.md#0216)).
+  long as they keep the event. The session (`Session`) owns the core; a `Core` sends the messages
+  of one window, with the revision of the event that window rendered last, or of the app with
+  none, and every message is a typed `gd_send_<action>` or `gd_edit_<Form>_<field>` to its window
+  with that revision
+  ([ADR 0216](adr/index.md#0216),
+  [ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
   The views read the window, `gd_shown_<View>(window)` and `gd_form_<Form>(window)`, and the
   overlay the call it waits for, `gd_blocking(event, window)`.
   `gd_slice` is called on the main thread, and a range is kept like an event.
@@ -220,16 +221,25 @@ Why: [ADR 0045](adr/index.md#0045).
   fails every other effect, and a case of `External.Open` it doesn't run (`help`, `chooser`), at
   once with
   `Shell.Unsupported` and no cause.
-- **Becoming active.** The shell sends `app.activated` when the app becomes active and the
-  event lists the action.
+- **Becoming active.** The shell sends `app.activated` to each window of a repository whose
+  event lists the action when the app becomes active.
+- **Windows** ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
+  `Windows.swift` makes a window for each window of the event that shows a view: a `Shell` for
+  a window of a repository, and a `PanelShell` for the settings and About, which draws its view
+  as the dialog it is in a window of its own and a dialog over it as a sheet. It brings forward,
+  in the order of their numbers, the windows whose `front` grew, and closes those the event
+  leaves out. A close button and ⌘W send `window.close` and keep the window; the core closes it.
+  The app stays with no window open. The menu bar sends to the key window, and with none to the
+  app (`Core` of the window 0).
 - **Quitting** ([ADR 0200](adr/index.md#0200)).
-  The Quit item, its key, closing the window and the system asking the app to end
-  (`applicationShouldTerminate`, answered later) each send `app.quit`, which every view takes;
-  the shell ends nothing by itself, and only before the first view is shown does the app end at
-  once. While the core waits for the calls that run, the event says `quitting`, and the shell
-  draws it as the overlay of a blocking call with what each call is doing, its `doing`, and no
-  Cancel. At `finished` it closes the sheet, destroys the core, outside the callback, and the
-  app ends. The Quit item's word is the platform's
+  The Quit item, its key and the system asking the app to end (`applicationShouldTerminate`,
+  answered later) each send `app.quit` to the app, which saves the windows open and then quits;
+  the shell ends nothing by itself, and only while the core offers no quit, as while it loads
+  the app's state at the start, does the app end at once. While the core waits for the calls
+  that run, the event says `quitting`, and each window draws it as the overlay of a blocking
+  call with what each call is doing, its `doing`, and no Cancel. At `finished` it closes each
+  window, its sheet first, destroys the core, outside the callback, and the app ends. The Quit
+  item's word is the platform's
   ([ADR 0098](adr/index.md#0098)).
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
 - **Recording** ([ADR 0080](adr/index.md#0080)).

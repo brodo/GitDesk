@@ -1,8 +1,8 @@
-// The bridge to the core: it owns the `gd_core`, receives its events and effects on the core
-// thread, hands each to the main thread in an object that owns it (Values.swift), and sends the
-// shell's messages to its window, with the revision of the event that was rendered last. GitDesk
-// has one window, which the start opens and nothing closes: the bridge reads its id from the
-// events, and names it in every message to it.
+// The bridge to the core: the session owns the `gd_core`, receives its events and effects on the
+// core thread and hands each to the main thread in an object that owns it (Values.swift); a
+// `Core` sends the shell's messages to one window, with the revision of the event that window
+// rendered last, or to the app with none
+// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
 //
 // - A `shown` event is a complete snapshot, so of the events that wait for the main thread
 //   every `shown` but the newest is dropped, which releases it. An effect is never dropped.
@@ -94,20 +94,47 @@ final class CText {
 /// revision. It returns the number of its message, which this shell has no use for.
 typealias Send = (OpaquePointer?, UInt64, UInt64) -> UInt64
 
+/// What sends the messages of one window, or of the app with none: every view of a window holds
+/// the `Core` of its window, and the app's items of the menu bar the one of the app.
 final class Core {
-    private let core: OpaquePointer
+    let session: Session
+    private var core: OpaquePointer { session.pointer }
+    /// The window the messages go to, and the revision of the event it rendered last; 0 and 0 for
+    /// the app's, which no revision checks.
+    let window: UInt64
+    private var revision: UInt64 = 0
+    private var rendered = false
+    /// The window, and the revision of the event it rendered last: what the user sees there.
+    private var shown: (window: UInt64, revision: UInt64)? {
+        window == 0 || rendered ? (window, revision) : nil
+    }
+    /// The edits of each form sent, by the form's id. The core counts every edit it receives for
+    /// a form of the window, those it refuses too. Main thread only.
+    private var edits: [UInt32: UInt64] = [:]
+    private var destroyed: Bool { session.destroyed }
+
+    init(session: Session, window: UInt64) {
+        self.session = session
+        self.window = window
+    }
+
+    /// The window rendered the event of `revision`: what the user acts on.
+    func rendered(revision: UInt64) {
+        self.revision = revision
+        rendered = true
+    }
+}
+
+/// The session of the core: it owns the `gd_core`, starts and destroys it, and hands what the core
+/// thread receives to the main thread.
+final class Session {
+    let pointer: OpaquePointer
     private let lock = NSLock()
     /// What waits for the main thread, in the order it came.
     private var waiting: [Delivery] = []
     private var scheduled = false
     /// Called on the main thread with each event and effect.
     var receive: (Delivery) -> Void = { _ in }
-    /// The window of the `shown` event handed to `receive` last, by its id, and its revision: what
-    /// the user sees.
-    private var shown: (window: UInt64, revision: UInt64)?
-    /// The edits of each form sent, by the form's id. The core counts every edit it receives for
-    /// a form, those it refuses too. Main thread only.
-    private var edits: [UInt32: UInt64] = [:]
 
     /// The file the log of the session goes to, if the session is recorded.
     private let logFile: LogFile?
@@ -118,8 +145,8 @@ final class Core {
     /// file as the core hands it over, on the core thread.
     init?() {
         let environment = ProcessInfo.processInfo.environment
-        guard let core = Core.create(environment) else { return nil }
-        self.core = core
+        guard let core = Session.create(environment) else { return nil }
+        pointer = core
         logFile = environment["GITDESK_RECORD"].flatMap { $0.isEmpty ? nil : LogFile(path: $0) }
         if let logFile {
             gd_record(
@@ -174,8 +201,8 @@ final class Core {
     }
 
     /// What the callbacks are handed: the core holds the bridge from `start` until `destroy`.
-    private var retained: Unmanaged<Core>?
-    private var destroyed = false
+    private var retained: Unmanaged<Session>?
+    private(set) var destroyed = false
 
     /// Begins the session.
     func start() {
@@ -183,14 +210,14 @@ final class Core {
         let bridge = Unmanaged.passRetained(self)
         retained = bridge
         gd_start(
-            core,
+            pointer,
             { context, event in
                 guard let context, let event else { return }
-                Unmanaged<Core>.fromOpaque(context).takeUnretainedValue().post(.event(Event(event)))
+                Unmanaged<Session>.fromOpaque(context).takeUnretainedValue().post(.event(Event(event)))
             },
             { context, effect in
                 guard let context, let effect else { return }
-                Unmanaged<Core>.fromOpaque(context).takeUnretainedValue().post(.effect(Effect(effect)))
+                Unmanaged<Session>.fromOpaque(context).takeUnretainedValue().post(.effect(Effect(effect)))
             },
             // No effect of the shell's can be cancelled or replaced, and none of the platform's calls
             // can be stopped: the shell runs each effect to its end, and hears of no stop.
@@ -206,7 +233,7 @@ final class Core {
     func destroy() {
         guard !destroyed else { return }
         destroyed = true
-        gd_destroy(core)
+        gd_destroy(pointer)
         logFile?.close()
         retained?.release()
         retained = nil
@@ -238,15 +265,12 @@ final class Core {
         for delivery in deliveries {
             // Receiving one may destroy the core: the rest is released unseen.
             if destroyed { break }
-            // The one window, the first the event lists.
-            if case .event(let event) = delivery, let shown = event.c.pointee.shown, shown.pointee.windows_len != 0 {
-                let window = shown.pointee.windows.pointee
-                self.shown = (window.id, window.revision)
-            }
             receive(delivery)
         }
     }
+}
 
+extension Core {
     // ---- messages ----
 
     /// Sends an action of the view shown with `send`, the typed function of the action.
@@ -330,7 +354,8 @@ final class Core {
                         let target = gd_DropTarget(
                             tag: tag, commitList: tag == GD_DropTarget_commitList ? place : nil,
                             commit: tag == GD_DropTarget_commit ? commit : nil, branch: nil)
-                        var payload = gd_CommitDrag(shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: target)
+                        var payload = gd_CommitDrag(
+                            shas: buffer.baseAddress, shas_len: buffer.count, dropTarget: target)
                         gd_send_commit_drag(core, window, revision, &payload)
                     }
                 }
