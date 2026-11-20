@@ -2436,6 +2436,26 @@ fn withWindowErrors(comptime operations: []const uim.def.Operation) []const uim.
     return &done;
 }
 
+/// Whether the route of the operation `op` for the error `err` (null for `.any`) is one of a
+/// window's that `withWindowErrors` gave it for want of one of its own: what the machine would
+/// route by its own `errors`, once for every operation, were it not for the start and the quit.
+pub fn takesWindowRoute(op: M.Operation, err: ?M.Error) bool {
+    inline for (machine.operations) |o| if (op == @field(M.Operation, @tagName(o.name))) {
+        const n = o.errors.len;
+        if (n < window_errors.len) return false;
+        const own = o.errors[0 .. n - window_errors.len];
+        inline for (o.errors[n - window_errors.len ..], window_errors) |e, w| {
+            if (comptime !std.mem.eql(u8, @tagName(e.name), @tagName(w.name))) return false;
+        }
+        inline for (own) |e| if (comptime std.mem.eql(u8, @tagName(e.name), "any")) return false;
+        const named = err orelse return true;
+        if (named != .Cancelled) return false;
+        inline for (own) |e| if (comptime std.mem.eql(u8, @tagName(e.name), "Cancelled")) return false;
+        return true;
+    };
+    return false;
+}
+
 /// The machine as the runtime, the host and the C ABI run it. A machine with
 /// a mistake doesn't compile.
 pub const M = uim.Compiled(machine);

@@ -154,6 +154,26 @@ test "a window closed while it reads its repository closes once the read ends, a
     for (j.windows()) |w| try expect(w.id != first);
 }
 
+test "a quit while the windows still read their repositories saves each by the one it opens" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    try j.gitFound(journey.new_git);
+    var saved = j.saved(.{});
+    saved.repositories = &.{ demo, "/r/other", "/r/gone" };
+    saved.windows = &.{ demo, "/r/other" };
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try expectEqual(2, j.windows().len);
+    j.ev = j.eventOf(j.rt.send(null, .@"app.quit", {}, null));
+    const windows = (try j.step(.@"Op.SaveWindows", .@"State.Windows")).windows;
+    try expectEqual(2, windows.len);
+    for ([_][]const u8{ demo, "/r/other" }) |path| {
+        for (windows) |named| {
+            if (std.mem.eql(u8, named, path)) break;
+        } else return error.TestExpectedWindowSaved;
+    }
+}
+
 test "a close while a call of the window runs waits for it, and the other window goes on" {
     const j = try Journey.start(.{});
     defer j.destroy();
@@ -229,6 +249,49 @@ test "an addition whose window closes records the repository added, and reads no
     try j.expectSteps(&.{.@"State.Open"});
     try expectEqual(0, j.windows().len);
     try expect(listed(j, "/r/other"));
+}
+
+/// A session whose window has the worktree /r/wt-1 of demo open, and a window of no repository in
+/// front of it, where the dialog that adds a repository names demo.
+fn addingKnown() !*Journey {
+    const j = try Journey.start(.{ .worktrees = &.{.{ .repository = demo, .worktree = "/r/wt-1" }} });
+    errdefer j.destroy();
+    try expectEqualStrings("/r/wt-1", j.app.workTree().?);
+    j.send(.@"window.new", {});
+    try j.expectStack(&.{.NoRepositoriesView});
+    j.send(.@"repository.addLocal.open", {});
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = demo } });
+    j.send(.@"dialog.submit", {});
+    j.asked.clearRetainingCapacity();
+    return j;
+}
+
+test "a repository added that GitDesk knows opens as it is: its window comes forward with its worktree" {
+    const j = try addingKnown();
+    defer j.destroy();
+    const first = j.windows()[0].id;
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = demo } });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.Status" = j.status(.{}) });
+    // It is recorded already, with the worktree it keeps open: nothing is saved.
+    try j.expectSteps(&.{.@"Git.Status"});
+    try expectEqual(0, j.unresolved());
+    try expectEqual(2, j.windows().len);
+    try expectEqual(first, j.window.?);
+    try expectEqualStrings("/r/wt-1", j.core.ofId(first).workTree().?);
+    try expectEqualStrings("/r/wt-1", j.core.none.openWorktreeOf(demo).?);
+    // The dialog of the other window closed.
+    for (j.windows()) |w| if (w.id != first) try expectEqual(1, w.stack.len);
+}
+
+test "an addition of a repository GitDesk knows whose window closes records nothing" {
+    const j = try addingKnown();
+    defer j.destroy();
+    _ = try close(j);
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = demo } });
+    try j.expectSteps(&.{});
+    try expectEqual(0, j.unresolved());
+    try expectEqual(1, j.windows().len);
+    try expectEqualStrings("/r/wt-1", j.core.none.openWorktreeOf(demo).?);
 }
 
 test "a new repository whose window closes is recorded once git made it" {

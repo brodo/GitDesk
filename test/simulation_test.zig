@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const options = @import("simulation_options");
+const machine = @import("gitdesk_machine");
 const world = @import("gitdesk_world.zig");
 const S = world.S;
 const Point = S.Point;
@@ -14,13 +15,12 @@ const Point = S.Point;
 /// of each (docs/adr/index.md#0180).
 /// `zig build test -Dthin=N` prints the points fewer than N seeds reached.
 const seeds = [_]u64{ 2, 3, 4, 5 };
-const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
+const budget: S.Budget = .{ .rounds = 8000, .messages = 80 };
 
 /// Points few rounds reach, and every seed of this budget may miss, though nothing found keeps the
 /// fake git from them, each with what a round needs to reach it and the journey that holds it.
-/// `zig build test -Dthin=4` says which seeds reach them: the stale step of `State.Forget` all four,
-/// the conflict of a continue two, the conflicts of a stash restored after a switch and the
-/// comparison's rebase over changes none. Which of them a budget reaches changes with the app core,
+/// `zig build test -Dthin=4` says which seeds reach them. Which of them a budget reaches changes
+/// with the app core,
 /// the machine, the simulator and the fake git. The
 /// points no round can reach are the maker's `never`; the machine makes no point of a source on
 /// twice, as each has one run, nor of a report late for an effect that ends its call
@@ -52,9 +52,48 @@ const unreached = [_]Point{
     // changes asks to stash them first, and its merge asks nothing" (test/journey_history.zig)
     // holds it.
     .{ .case = .{ .route = .@"CompareMerge.Route", .case = 0 } },
+    // The menu of the gutter of a commit's diff: a round needs a file of the commit selected in the
+    // history, whose path the world draws from the changes of the working tree, so a commit of a
+    // change first, then the commit, then its file. The actions of windows, their opening, closing
+    // and the settings and About among them, spread the budget, and no seed of it reaches the menu.
+    // The journey "the menu of the gutter of a commit's diff names the commit, whose tag it copies"
+    // (test/journey_history.zig) holds the menu and the copies of the commit; the actions every
+    // menu of the window offers are held over other views, an alias removed by "the Repository
+    // menu gives the repository open an alias, and removes it" (test/journey_dialogs.zig), the
+    // branch shown checked out by "a branch shown is checked out by the menu bar, follows a switch
+    // away, a rename and a deletion" (test/journey_history.zig).
+    .{ .action = .{ .view = .HistoryView, .action = .@"commitDiff.gutter.contextMenu" } },
+    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copySha" } },
+    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"commit.copyTag" } },
+    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"repository.alias.remove" } },
+    .{ .action = .{ .view = .DiffGutterContextMenu, .action = .@"branch.checkoutSelected" } },
+    // A restore of a stash and a revert that stop at a conflict: a round needs a stash, or a commit
+    // to revert, whose lines meet a change of the working tree, which the same thinning leaves to
+    // the journeys "a restored stash that conflicts leaves conflicts, which end with the last one
+    // resolved" and "a revert that stops at a conflict shows its conflicts, and is continued or
+    // aborted" (test/journey_branches.zig).
+    .{ .op_error = .{ .op = .@"Op.RestoreStash", .@"error" = .@"Git.MergeConflict" } },
+    .{ .op_error = .{ .op = .@"Op.RevertCommit", .@"error" = .@"Git.MergeConflict" } },
 };
 
+const WindowRoute = enum { cancel, any };
+
+/// The route of a window an operation takes for want of one of its own error route: a cancel, or
+/// any other error (`machine.takesWindowRoute`). Each would be a route of the machine's own, one
+/// point for every operation, were it not for the start and the quit, which run in no window
+/// (TODO.md, "Library friction"): the test accepts those an operation misses, and holds each of
+/// the two reached by some operation.
+fn windowRoute(p: Point) ?WindowRoute {
+    const x = switch (p) {
+        .op_error => |x| x,
+        else => return null,
+    };
+    if (!machine.takesWindowRoute(x.op, x.@"error")) return null;
+    return if (x.@"error" == null) .any else .cancel;
+}
+
 fn isAccepted(p: Point) bool {
+    if (windowRoute(p) != null) return true;
     for (unreached) |a| if (std.meta.eql(a, p)) return true;
     return false;
 }
@@ -134,6 +173,12 @@ test "an exploration keeps GitDesk's invariants and reaches every point but the 
     }
 
     var wrong = false;
+    var routed: std.EnumSet(WindowRoute) = .empty;
+    for (found.coverage.reached) |r| if (windowRoute(r.point)) |route| routed.insert(route);
+    if (routed.count() != 2) {
+        std.debug.print("no operation reached a route of a window: {d} of the 2 were\n", .{routed.count()});
+        wrong = true;
+    }
     for (found.coverage.missed) |p| if (!isAccepted(p)) {
         if (!wrong) std.debug.print("points no round reached, which the test doesn't accept:\n", .{});
         wrong = true;

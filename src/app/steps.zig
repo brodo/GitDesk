@@ -43,7 +43,7 @@ pub const Kept = gitdesk.Kept;
 /// A diff it asks for is numbered: one asked for later is newer.
 pub fn next(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.Last(op)) M.Next(op) {
     const in_order = ordered(app, op, call, last);
-    const asked = if (call.stopping) stopped(op, call, in_order) else in_order;
+    const asked = if (call.stopping) stopped(app, op, call, in_order) else in_order;
     if (comptime @hasField(M.Next(op), "Git.Diff")) if (asked == .@"Git.Diff") {
         app.diff_reads += 1;
         call.kept.diff_read = app.diff_reads;
@@ -275,7 +275,7 @@ fn succeeded(
     if (effect == .@"Git.Status") {
         // What a call opens, the saved state names first, unless it does already.
         if (comptime core.isRepositoryOp(op)) if (kept.failure == null) {
-            if (opening(op, call, result)) |open| if (!names(kept.saved, open)) {
+            if (opening(op, call, result)) |open| if (!names(kept.saved, open) and !madeKnown(app, op, open)) {
                 kept.held = uim.typed.clone(call.keep, result);
                 return saveOf(op, call, uim.typed.clone(call.keep, open));
             };
@@ -371,11 +371,15 @@ fn saveOf(comptime op: M.Operation, call: Rt.StepCall(op), open: t.OpenRepositor
 }
 
 /// The repository a removal names is forgotten in the model, as the saved state forgot it: none is
-/// current until one opens, if it was the current one.
+/// current until one opens, if it was the current one, unless the removal stops.
 fn forgotten(app: *App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
     const removed = call.request.repository;
     const was_current = if (app.current.get()) |current| eql(current, removed) else false;
     repositoryRemoved(app, removed);
+    // A removal that stops leaves its window as it is, which closes or quits with the app: the
+    // list every window shares forgets it, as the saved state did
+    // (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md).
+    if (call.stopping) return;
     if (was_current) app.setCurrent(null, null);
     // The repository the window can't find, removed: the window shows none.
     if (app.opened_for.get()) |of_window| if (eql(of_window, removed)) {
@@ -649,13 +653,13 @@ fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 /// read, since the status of a working tree no window shows is read when one shows it, and in
 /// its place what records what the call did, else the end. A command it asks for runs: told to
 /// stop, the executor runs one that writes to its end, and kills one that talks to a remote.
-fn stopped(comptime op: M.Operation, call: Rt.StepCall(op), asked: M.Next(op)) M.Next(op) {
+fn stopped(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), asked: M.Next(op)) M.Next(op) {
     if (comptime @TypeOf(call.kept.*) != Kept) return asked;
     const read = switch (asked) {
         inline else => |_, tag| comptime readsOnly(@tagName(tag)),
     };
     if (!read) return asked;
-    return recordOf(op, call) orelse end(op, call);
+    return recordOf(app, op, call) orelse end(op, call);
 }
 
 /// Whether the step of the name `name` is a read that follows a call's commands: the status, the
@@ -674,8 +678,9 @@ fn readsOnly(comptime name: []const u8) bool {
 /// of repository or worktree records nothing here: it runs no command and knows what opens from
 /// its status alone, so one stopped before the status showed nothing and wrote nothing, and the
 /// saved state names what is shown (ADR 0138); one that read it asks `State.Open`, which is no
-/// read, as it would have, and its window takes nothing of it.
-fn recordOf(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
+/// read, as it would have, and its window takes nothing of it. A repository GitDesk knows is
+/// recorded already, with the worktree it keeps open.
+fn recordOf(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
     if (kept.status_read or kept.held != null or kept.failure != null) return null;
     if (comptime op == .@"Op.RemoveRepository") {
@@ -690,6 +695,7 @@ fn recordOf(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
         .@"Op.CreateRepository", .@"Op.AddLocalRepository" => kept.top orelse return null,
         else => return null,
     };
+    if (madeKnown(app, op, .{ .repository = made })) return null;
     kept.status_read = true;
     return .{ .@"State.Open" = .{ .repository = made } };
 }
@@ -1029,7 +1035,10 @@ fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.S
     // The candidate read is the first left.
     if (call.kept.failure == null) if (opening(op, call, s)) |open| {
         // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
-        if (comptime handsOver(op)) return if (call.stopping) listed(app, open, true) else handOver(app, open, s);
+        if (comptime handsOver(op)) {
+            if (madeKnown(app, op, open)) return if (!call.stopping) openedAgain(app, open);
+            return if (call.stopping) listed(app, open, true) else handOver(app, open, s);
+        }
         const add = op != .@"Op.OpenWindow" and op != .@"Op.RemoveRepository";
         opened(app, open, add);
     };
@@ -1450,6 +1459,26 @@ fn handsOver(comptime op: M.Operation) bool {
 fn handOver(app: *App, open: t.OpenRepository, s: t.Status) void {
     listed(app, open, true);
     app.shared.handoff.set(app.gpa, .{ .open = open, .status = s });
+    app.shared.opens.set(app.gpa, &.{open.repository});
+    app.made = true;
+}
+
+/// A clone, a create or an add of `open`, a repository GitDesk knows, made nothing new: the list
+/// and the saved state keep it as they hold it.
+fn madeKnown(app: *const App, comptime op: M.Operation, open: t.OpenRepository) bool {
+    return switch (op) {
+        .@"Op.CloneRepository", .@"Op.CreateRepository", .@"Op.AddLocalRepository" => forms.contains(
+            app.repositoryList(),
+            open.repository,
+        ),
+        else => false,
+    };
+}
+
+/// `open`, a repository GitDesk knows, opens as one picked from the list does: the window open on
+/// it comes forward, or one of its own reads it with the worktree it keeps open, and a dialog that
+/// named it closes.
+fn openedAgain(app: *App, open: t.OpenRepository) void {
     app.shared.opens.set(app.gpa, &.{open.repository});
     app.made = true;
 }

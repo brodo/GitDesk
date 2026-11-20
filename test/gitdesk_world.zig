@@ -102,9 +102,9 @@ pub const Core = struct {
         a: Allocator,
         place: S.Place,
         field: []const u8,
-        _: ?*const Rt.OpenWindow,
+        window: ?*const Rt.OpenWindow,
     ) !?uim.sim.Candidates {
-        return core.git.candidates(a, place, field);
+        return core.git.candidates(a, place, field, if (window) |w| w.id else null);
     }
 
     pub fn disturb(core: *Core, a: Allocator, random: std.Random) !S.Disturbed {
@@ -133,6 +133,7 @@ pub const Core = struct {
                 session,
                 sim.quiet(),
                 sim.settled(),
+                window.closing or shown.quitting,
                 window,
                 shown.running,
                 state,
@@ -158,9 +159,13 @@ pub const Maker = struct {
     /// A merge and a cherry-pick check their form again as their request is built, but each is
     /// made from its dialog only by a submit that needs the form valid, in the same message and on
     /// the same model, or by an action that submits no form: no confirmation comes between.
+    /// The identity is the last step of the start, which reads no status: its call ends with it, so
+    /// no report of it comes once the call went on
+    /// (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
     pub const never = [_]S.Point{
         .{ .op_error = .{ .op = .@"Op.Merge", .@"error" = .@"Form.Invalid" } },
         .{ .op_error = .{ .op = .@"Op.CherryPick", .@"error" = .@"Form.Invalid" } },
+        .{ .stale = .@"Git.Identity" },
     };
 
     pub fn make(_: *const Maker, gpa: Allocator) !*Core {

@@ -211,7 +211,10 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
   it has.** The checks take the machine's `errors` for every operation the start or an app action
   reaches, an operation that routes `.any` itself too, and refuse a view among them: GitDesk's
   machine has no error routes of its own, and every operation of a window takes those of a window
-  after its own (`withWindowErrors` of `src/machine.zig`).
+  after its own (`withWindowErrors` of `src/machine.zig`). The simulator counts each of those
+  copies as a point of its own, about 80 more than the two routes of the machine would be: the
+  exploration's test accepts the copies an operation misses, and holds each route reached by some
+  operation (`windowRoute` of `test/simulation_test.zig`).
 - **An app that saves at its quit has no action that quits while a call of the app runs.** The
   action that quits is taken whatever blocks only where its `do` is `.quit`; GitDesk's `app.quit`
   goes to `Op.SaveWindows` first, so it is kept out while the start loads the app's state, and the

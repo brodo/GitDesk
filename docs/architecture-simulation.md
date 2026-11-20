@@ -18,7 +18,7 @@ its repositories (`repository.zig`), its commands (`commands.zig`), what changes
 (`App.Given.every`), so every action is explored
 ([ADR 0175](adr/index.md#0175)).
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
-and each in 4000 rounds of 80 messages (`test/simulation_test.zig`), and takes the time of the
+and each in 8000 rounds of 80 messages (`test/simulation_test.zig`), and takes the time of the
 slowest; a point is reached where a seed reached it, and a violation of any seed fails the
 test, named by its seed. In each exploration, each round replays a prefix,
 the steps that first reached a point, first made an action available that was never sent

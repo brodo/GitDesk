@@ -1631,7 +1631,8 @@ pub const App = struct {
         return null;
     }
 
-    /// The repositories open in windows, the window acted in last last: what a quit saves.
+    /// The repositories open in windows, the window acted in last last: what a quit saves. A
+    /// window that shows none names the one it opens, or can't find, while GitDesk knows it.
     pub fn openWindows(app: *const App, a: Allocator) []const []const u8 {
         const open = must(a.dupe(*Window, app.windows.values()));
         std.mem.sort(*Window, open, {}, struct {
@@ -1640,7 +1641,14 @@ pub const App = struct {
             }
         }.before);
         var out: std.ArrayList([]const u8) = .empty;
-        for (open) |w| if (w.current.get()) |repository| must(out.append(a, must(a.dupe(u8, repository))));
+        for (open) |w| {
+            const repository = w.current.get() orelse opening: {
+                const of_window = w.opened_for.get() orelse continue;
+                if (!forms.contains(app.none.repositoryList(), of_window)) continue;
+                break :opening of_window;
+            };
+            must(out.append(a, must(a.dupe(u8, repository))));
+        }
         return out.items;
     }
 

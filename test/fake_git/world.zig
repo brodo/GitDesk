@@ -710,8 +710,19 @@ pub const World = struct {
 
     // ---- what the simulator asks ----
 
-    /// The values a user could pick for the field `field` at `place`.
-    pub fn candidates(world: *World, a: Allocator, place: S.Place, field: []const u8) !?uim.sim.Candidates {
+    /// The values a user could pick for the field `field` at `place`, in the window `window`: what
+    /// the working tree it shows holds, that of the window acted in last for the app's.
+    pub fn candidates(
+        world: *World,
+        a: Allocator,
+        place: S.Place,
+        field: []const u8,
+        window: ?u64,
+    ) !?uim.sim.Candidates {
+        const shown: ?*Repo = if (window) |id| shown: {
+            const tree = (world.core.windows.get(id) orelse break :shown null).workTree();
+            break :shown world.find(tree orelse break :shown null);
+        } else world.shownRepo();
         // The `path` of a form is a folder, where a repository is made or found; that of a
         // payload is a file of the repository.
         if (place == .form and eql(field, "path")) return .{ .bytes = &folders };
@@ -728,7 +739,7 @@ pub const World = struct {
         if (eql(field, "filter")) {
             var texts: std.ArrayList([]const u8) = .empty;
             try texts.appendSlice(a, &.{ "", "no path holds this" });
-            const changes: []const t.ChangedFile = if (world.shownRepo()) |repo| repo.changes.items else &.{};
+            const changes: []const t.ChangedFile = if (shown) |repo| repo.changes.items else &.{};
             for (changes[0..@min(changes.len, 3)]) |change| {
                 const name = std.fs.path.basename(change.path);
                 const part = name[0..@min(name.len, 3)];
@@ -737,7 +748,7 @@ pub const World = struct {
             }
             return .{ .bytes = texts.items };
         }
-        const repo = world.shownRepo() orelse {
+        const repo = shown orelse {
             // Without a repository there is nothing of one to pick.
             for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
             const named = [_][]const u8{
@@ -874,7 +885,8 @@ pub const World = struct {
     }
 
     /// `session` says how the core is driven, `quiet` that nothing is in flight, `settled` that
-    /// the core got every message the simulator sent, the time a run posted among them, `shown`
+    /// the core got every message the simulator sent, the time a run posted among them, `ending`
+    /// that the window closes, or quits with the app, `shown`
     /// is the one window as the last event shows it, with a view open, and `running` the calls in
     /// flight it lists, `state` is the live state as the runtime publishes it, and `calls` are the
     /// calls the runtime holds, with the requests they were made with.
@@ -883,6 +895,7 @@ pub const World = struct {
         session: Session,
         quiet: bool,
         settled: bool,
+        ending: bool,
         shown: *const Rt.OpenWindow,
         running: []const Rt.Entry,
         state: t.WindowState,
@@ -945,15 +958,18 @@ pub const World = struct {
         // Each open view is held to the world, a main view under a dialog, a popover or a menu as
         // the top one: it is on screen, and its entry is what a shell draws it from.
         for (shown.stack) |*open| try checkTimes(open.view_model, app.st(), app.shared.now, problems);
-        try checkRepositoryName(app, &shown.stack[0], problems);
+        try checkRepositoryName(app, &shown.stack[0], ending, problems);
         // The commit form says it amends while amend mode is on, and only then.
         if (shown.modelOf(.ChangesView)) |changes| if ((changes.amending != null) != app.amending)
             try problems.add("amend mode is {}, and the commit form says {?s}", .{ app.amending, changes.amending });
 
         // Until the app's state has loaded, the core knows no repository.
         if (!quiet or shown.stack[0].view == .StartErrorView) return;
-        try world.checkSaved(problems);
-        try world.checkSavedName(&shown.stack[0], problems);
+        // A window that is going shows what it showed, whatever a call that stops saved.
+        if (!ending) {
+            try world.checkSaved(problems);
+            try world.checkSavedName(&shown.stack[0], problems);
+        }
         const mine_path = app.workTree() orelse return;
         // The repository the core shows is one on disk, and its status is that of the repository.
         const theirs = world.find(mine_path) orelse
@@ -1060,7 +1076,8 @@ fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: 
 /// item for each, in their order, worded and marked on while it is; the commit form names those on
 /// in that order and counts them while one is; and a commit in flight asks git for an empty commit
 /// and for its flags as they are on. A commit blocks the user, so none is toggled while it runs.
-/// `calls` are the calls the runtime holds.
+/// `calls` are the calls the runtime holds; those of the window `app` are checked, since each
+/// window holds options of its own.
 fn checkCommitOptions(
     app: *const Window,
     shown: *const Rt.OpenWindow,
@@ -1103,6 +1120,8 @@ fn checkCommitOptions(
     if (on.contains(.bypassHooks)) try flags.append(problems.arena, .bypassHooks);
     if (on.contains(.signedOffBy)) try flags.append(problems.arena, .signedOffBy);
     for (calls) |held_call| {
+        const of = held_call.request.call.window orelse continue;
+        if (of.id != app.id) continue;
         const made = switch (held_call.request.request) {
             .@"Op.Commit", .@"Op.AmendCommit" => |request| request,
             else => continue,
@@ -1141,8 +1160,16 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
 /// The toolbar of a main view names the repository that is open as the list of repositories names
 /// it, and none while none is open, as after the current one was removed and no other opened
 /// (docs/adr/index.md#0164), also
-/// under a dialog, a popover or a menu. `main` is the entry of the main view.
-fn checkRepositoryName(app: *const Window, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
+/// under a dialog, a popover or a menu. `main` is the entry of the main view. A window that closes,
+/// or quits with the app (`ending`), shows its repository to the end, which a removal that stops
+/// forgot in the list alone
+/// (docs/adr/0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md).
+fn checkRepositoryName(
+    app: *const Window,
+    main: *const Rt.OpenView,
+    ending: bool,
+    problems: *uim.sim.Problems,
+) !void {
     const said = switch (main.view_model) {
         inline .ChangesView, .HistoryView, .StashView => |model| model.repository,
         else => return,
@@ -1157,7 +1184,10 @@ fn checkRepositoryName(app: *const Window, main: *const Rt.OpenView, problems: *
     const list = app.viewModel(problems.arena, .RepositoryListFoldout, any, {}, &.{});
     const item = for (list.repositories orelse &.{}) |item| {
         if (eql(item.path, open)) break item;
-    } else return problems.add("{s} is open, and the list of repositories doesn't hold it", .{open});
+    } else {
+        if (ending) return;
+        return problems.add("{s} is open, and the list of repositories doesn't hold it", .{open});
+    };
     if (!eql(named, item.name))
         try problems.add("the toolbar names {s}, and the list names the repository open {s}", .{ named, item.name });
 }

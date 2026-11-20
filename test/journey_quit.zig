@@ -150,6 +150,25 @@ test "a quit during the removal of the current repository forgets it once its fo
     try expectEqualStrings(journey.demo, j.app.repositoryList()[0]);
 }
 
+test "a removal while the quit saves the windows forgets the repository, and its window stays as it is" {
+    const j = try Journey.start(.{ .settings = .{ .prompts = .{ .removingRepositories = false } } });
+    defer j.destroy();
+    j.send(.@"app.quit", {});
+    _ = try j.step(.@"Op.SaveWindows", .@"State.Windows");
+    // No confirmation: the removal starts, and waits for the save of the windows.
+    j.send(.@"repository.remove.open", {});
+    // The save fails; the app quits all the same, once the removal, which stops now, forgot the
+    // repository.
+    try j.fail(.@"Op.SaveWindows", .{ .name = .@"Repository.Missing", .cause = "" });
+    try expect((try j.shown()).quitting);
+    try expectEqualStrings(journey.demo, (try j.step(.@"Op.RemoveRepository", .@"State.Forget")).repository);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try expect(j.ev == .finished);
+    try expectEqual(0, j.app.repositoryList().len);
+    // The window that quits shows its repository to the end.
+    try expectEqualStrings(journey.demo, j.app.current.get().?);
+}
+
 test "a quit during a switch whose status is killed records nothing, and the repository before stays" {
     const j = try Journey.start(.{});
     defer j.destroy();
