@@ -51,9 +51,10 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   worktree: a suite and the smoke test are run through it, by the main session and by every
   sub-agent, and wait there for a slot (below).
 - **Commit when a step is done and the checks above pass**, without waiting to be asked. One
-  commit per step, and per step of an ADR that has steps. A commit of docs alone needs no
-  suite. Its subject is 72 characters at most and says what changed; what else there is to
-  say is its body. Never push unless asked.
+  commit per step, and per step of an ADR that has steps. A commit of docs and
+  comments alone needs no suite: `zig build` and `zig fmt --check` where it touches a code
+  file. Its subject is 72 characters at most and says what changed; what else there is to say
+  is its body. Never push unless asked.
 - **A session that starts runs `git worktree list`** and tells the user of a worktree whose
   branch is in `main`, or that no agent works in.
 - **`uim` is a general-purpose library.** It holds no git or GitDesk names. Never remove or
