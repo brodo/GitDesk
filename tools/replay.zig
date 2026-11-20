@@ -19,8 +19,8 @@
 //! It prints the settings, how many messages it replayed and how many the
 //! runtime refused, the first refused one with its reason, the message whose
 //! check differed and in what, a line that was cut off, the event the last
-//! message led to, the views that are open and the call the machine waits
-//! for. It exits with 1 if the file can't be read, holds no log, or holds a
+//! message led to, and each window open, with its views, its revision and the
+//! call it waits for. It exits with 1 if the file can't be read, holds no log, or holds a
 //! log of another machine, whose digest it prints beside this machine's.
 
 const std = @import("std");
@@ -31,8 +31,6 @@ const App = gitdesk_app.App;
 pub const M = gitdesk_app.M;
 const Rt = gitdesk_app.Rt;
 const must = uim.must;
-/// GitDesk's one window, which the session's messages went to.
-const window = Rt.One.window;
 
 pub const Log = uim.MessageLog(M);
 
@@ -148,10 +146,10 @@ pub const Replay = struct {
         replay.gpa.destroy(replay);
     }
 
-    /// The open views, the bottom one first, in `a`.
-    pub fn views(replay: *const Replay, a: Allocator) []const M.View {
-        const out = must(a.alloc(M.View, replay.rt.depth(window)));
-        for (out, 0..) |*view, i| view.* = replay.rt.frameAt(window, i).view;
+    /// The open views of the window `id`, the bottom one first, in `a`.
+    pub fn views(replay: *const Replay, a: Allocator, id: u64) []const M.View {
+        const out = must(a.alloc(M.View, replay.rt.depth(id)));
+        for (out, 0..) |*view, i| view.* = replay.rt.frameAt(id, i).view;
         return out;
     }
 
@@ -184,11 +182,17 @@ pub const Replay = struct {
         if (replay.cut_off.len != 0) try w.print("cut off: a line after the last message\n", .{});
         if (replay.last) |last| try w.print("last event: {t}\n", .{last});
         if (replay.failed) |f| try w.print("failed: {t}: {s}\n", .{ f.reason, f.cause });
-        try w.writeAll("views:");
-        if (replay.rt.depth(window) == 0) try w.writeAll(" none");
-        for (0..replay.rt.depth(window)) |i| try w.print(" {t}", .{replay.rt.frameAt(window, i).view});
-        try w.print("\nrevision: {d}\n", .{replay.rt.revisionOf(window) orelse 0});
-        if (replay.rt.waiting(window)) |request| try w.print("waits for: {t}\n", .{request.call.op});
+        // Every window open, in the order it opened: its views, its revision and what it waits for.
+        const open = replay.rt.windows(replay.arena.allocator());
+        if (open.len == 0) try w.writeAll("windows: none\n");
+        for (open) |ref| {
+            const id = ref.id;
+            try w.print("window {d}, {t}:\n  views:", .{ id, std.meta.activeTag(ref.window) });
+            if (replay.rt.depth(id) == 0) try w.writeAll(" none");
+            for (0..replay.rt.depth(id)) |i| try w.print(" {t}", .{replay.rt.frameAt(id, i).view});
+            try w.print("\n  revision: {d}\n", .{replay.rt.revisionOf(id) orelse 0});
+            if (replay.rt.waiting(id)) |request| try w.print("  waits for: {t}\n", .{request.call.op});
+        }
     }
 };
 

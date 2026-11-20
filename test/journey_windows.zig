@@ -53,6 +53,8 @@ test "a repository open in another window comes to the front, and is not opened 
     try expectEqual(0, j.unresolved());
     try expectEqual(2, j.windows().len);
     try expectEqual(first, j.window.?);
+    // The list of the second window closed, as it does when a row opens a repository there.
+    for (j.windows()) |w| if (w.id == second) try expectEqual(1, w.stack.len);
     try expectEqualStrings("/r/other", repositoryOf(j, second).?);
     try expectEqualStrings("/r/other", j.core.ofId(second).current.get().?);
     // A new window asked for of a repository open brings its window forward too.
@@ -175,4 +177,127 @@ test "a close while a call of the window runs waits for it, and the other window
     try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
     try expectEqual(1, j.windows().len);
     try expectEqual(first, j.window.?);
+}
+
+// ---- a close while a call of the window runs (ADR 0237) ----
+// The window closes once its call heard how its effect ended: the call reads nothing more, and
+// records what it did in the saved state and in the list every window shares; no window opens
+// what it made.
+
+/// Closes the window the journey follows, and returns its id: it waits for its call, closing.
+fn close(j: *Journey) !u64 {
+    const id = j.window.?;
+    j.ev = j.eventOf(j.rt.send(id, .@"window.close", {}, null));
+    const closing = for (j.windows()) |w| {
+        if (w.id == id) break w;
+    } else return error.TestExpectedWindow;
+    try expect(closing.closing);
+    return id;
+}
+
+fn listed(j: *const Journey, path: []const u8) bool {
+    for (j.core.none.repositoryList()) |known| if (std.mem.eql(u8, known, path)) return true;
+    return false;
+}
+
+test "a clone whose window closes records the clone once its git ends, and opens no window" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.clone.open", {});
+    j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
+    j.send(.@"dialog.submit", {});
+    _ = try close(j);
+    try j.answer(.@"Op.CloneRepository", .{ .@"Git.Clone" = {} });
+    try expect((try j.request(.@"Op.CloneRepository")).stopping);
+    try expectEqualStrings("/r/engine.git", (try j.step(.@"Op.CloneRepository", .@"State.Open")).repository);
+    try j.answer(.@"Op.CloneRepository", .{ .@"State.Open" = {} });
+    try expectEqual(0, j.windows().len);
+    try expect(listed(j, "/r/engine.git"));
+    try expectEqual(0, j.unresolved());
+}
+
+test "an addition whose window closes records the repository added, and reads no status" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.addLocal.open", {});
+    j.edit(.{ .AddLocalRepositoryDialog = .{ .path = "/r/other/src" } });
+    j.send(.@"dialog.submit", {});
+    _ = try close(j);
+    j.asked.clearRetainingCapacity();
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"Git.TopLevel" = .{ .path = "/r/other" } });
+    try j.answer(.@"Op.AddLocalRepository", .{ .@"State.Open" = {} });
+    try j.expectSteps(&.{.@"State.Open"});
+    try expectEqual(0, j.windows().len);
+    try expect(listed(j, "/r/other"));
+}
+
+test "a new repository whose window closes is recorded once git made it" {
+    const j = try Journey.start(.{ .blank = true });
+    defer j.destroy();
+    j.send(.@"repository.create.open", {});
+    j.edit(.{ .CreateRepositoryDialog = .{ .name = "notes", .path = "/r" } });
+    j.send(.@"dialog.submit", {});
+    _ = try close(j);
+    try j.answer(.@"Op.CreateRepository", .{ .@"Git.Init" = .{ .path = "/r/notes" } });
+    try expectEqualStrings("/r/notes", (try j.step(.@"Op.CreateRepository", .@"State.Open")).repository);
+    try j.answer(.@"Op.CreateRepository", .{ .@"State.Open" = {} });
+    try expectEqual(0, j.windows().len);
+    try expect(listed(j, "/r/notes"));
+}
+
+test "a removal whose window closes forgets the repository once its folder is in the trash" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.remove.open", {});
+    j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
+    _ = try close(j);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try expectEqual(0, j.windows().len);
+    try expect(!listed(j, demo));
+    try expectEqual(0, j.unresolved());
+}
+
+test "a switch whose window closes records what it read, and no window opens it" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repositoryList.toggle", {});
+    j.send(.@"repository.select", .{ .repository = "/r/other" });
+    _ = try close(j);
+    try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
+    try expect((try j.request(.@"Op.SwitchRepository")).stopping);
+    try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
+    try expectEqual(0, j.windows().len);
+    try expect(listed(j, "/r/other"));
+    try expectEqual(null, j.core.shared.handoff.get());
+}
+
+test "a rename whose window closes keeps the alias saved, and reads no status" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.send(.@"repository.alias.edit", {});
+    j.edit(.{ .CreateAliasDialog = .{ .alias = "Demo app" } });
+    j.send(.@"dialog.submit", {});
+    _ = try close(j);
+    j.asked.clearRetainingCapacity();
+    try j.answer(.@"Op.SetRepositoryAlias", .{ .@"State.Rename" = {} });
+    try j.expectSteps(&.{});
+    try expectEqual(0, j.windows().len);
+    try expectEqualStrings("Demo app", j.core.shared.aliases.get().?[0].alias);
+}
+
+test "a save of the settings whose window closes saves them to the end" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    try j.openSettings(.{});
+    j.edit(.{ .AppSettingsDialog = .{ .name = "Ada Lovelace", .undoCommit = false } });
+    j.send(.@"dialog.submit", {});
+    _ = try close(j);
+    try j.answer(.@"Op.SaveAppSettings", .{ .@"Git.SetGlobalConfig" = {} });
+    try expect((try j.request(.@"Op.SaveAppSettings")).stopping);
+    try j.answer(.@"Op.SaveAppSettings", .{ .@"Git.SetGlobalConfig" = {} });
+    try j.answer(.@"Op.SaveAppSettings", .{ .@"State.Settings" = {} });
+    try expectEqual(1, j.windows().len);
+    try expect(!j.state().settings.prompts.undoCommit);
+    try expectEqualStrings("Ada Lovelace", j.core.shared.identity.get().?.name);
 }

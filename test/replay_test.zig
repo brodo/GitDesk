@@ -236,8 +236,10 @@ test "a session a shell recorded replays on the app core to the view it ended on
     try expect(std.mem.find(u8, out.written(), "\nthe shell could: installCLI chooseProgram\n") != null);
     try expect(std.mem.find(u8, out.written(), "1 refused\n") != null);
     try expect(std.mem.find(u8, out.written(), "differs") == null);
-    // The report reads the first window, the one of none, which the repository added left.
-    try expect(std.mem.find(u8, out.written(), "\nviews: NoRepositoriesView\n") != null);
+    // The report names each window: the one of none, which the repository added left, and the
+    // one of the repository.
+    try expect(std.mem.find(u8, out.written(), "window 1, Repository:\n  views: NoRepositoriesView\n") != null);
+    try expect(std.mem.find(u8, out.written(), "window 2, Repository:\n  views: ChangesView\n") != null);
 }
 
 test "a log cut off, of another machine, or whose replay takes another course, says so" {

@@ -199,6 +199,7 @@ pub const machine: uim.Machine = .{
         // What a dialog that makes or adds a repository made opened in a window of its own: the
         // dialog closes (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
         .{ .name = .notMade, .reads = &.{.window(.made)} },
+        .{ .name = .repositoryMissing, .reads = &.{.window(.missing)} },
         .{ .name = .noRepositoryOpen, .reads = &.{.window(.repositoryOpen)} },
         .{ .name = .hasRepositories, .reads = &.{.state(.@"app.hasRepositories")} },
         .{ .name = .commitHidesChangesAndPromptIsOn, .reads = &.{
@@ -459,6 +460,20 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"repository.create.open", .do = .to(.CreateRepositoryDialog) },
                 .{ .name = .@"repository.clone.open", .do = .to(.CloneRepositoryDialog) },
                 .{ .name = .@"repository.addLocal.open", .do = .to(.AddLocalRepositoryDialog) },
+                .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout), .when = .hasRepositories },
+            },
+        },
+        // The window's repository can't be found as it opens, its folder gone or holding no
+        // repository: Check Again opens the window anew, Remove forgets the repository, and the
+        // window shows none, as GitHub Desktop's view of a missing repository does
+        // (docs/decisions.md).
+        .{
+            .name = .MissingRepositoryView,
+            .kind = .main,
+            .view_model = t.MissingRepositoryModel,
+            .actions = &.{
+                .{ .name = .@"missing.checkAgain", .do = .reopen(.Repository) },
+                .{ .name = .@"missing.remove", .do = .to(.@"Op.RemoveRepository") },
                 .{ .name = .@"repositoryList.open", .do = .to(.RepositoryListFoldout), .when = .hasRepositories },
             },
         },
@@ -1304,13 +1319,16 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"App.Route", .cases = &.{
             .{ .when = .startFailed, .do = .to(.StartErrorView) },
             .{ .when = .welcomePending, .do = .to(.WelcomeConfigureGit) },
+            .{ .when = .repositoryMissing, .do = .to(.MissingRepositoryView) },
             .{ .when = .noRepositoryOpen, .do = .to(.NoRepositoriesView) },
         }, .otherwise = .to(.ChangesView) },
         // A repository picked from the list: one open in another window comes to the front, else it
         // opens in this one (docs/adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md).
+        // The list closes first, in this window, as it does when a row opens a repository here.
         .{ .name = .@"Select.Route", .cases = &.{
-            .{ .when = .repositoryElsewhere, .do = .open(.Repository) },
+            .{ .when = .repositoryElsewhere, .do = .replace(.@"Front.Route") },
         }, .otherwise = .to(.@"Op.SwitchRepository") },
+        .{ .name = .@"Front.Route", .cases = &.{}, .otherwise = .open(.Repository) },
         // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
         // stash, and shows the changes without one
         // (docs/adr/index.md#0213).
@@ -2748,6 +2766,10 @@ pub const conditions = struct {
 
     pub fn notMade(made: bool) bool {
         return !made;
+    }
+
+    pub fn repositoryMissing(missing: bool) bool {
+        return missing;
     }
 
     pub fn noRepositoryOpen(open: bool) bool {

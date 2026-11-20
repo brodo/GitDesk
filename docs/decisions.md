@@ -5,3 +5,6 @@ feature. A choice that is hard to undo is an ADR in [adr/](adr/).
 
 | What GitDesk does | As | Seen in |
 | --- | --- | --- |
+| A repository picked from the list with Option held opens in a new window; picked without, in the window | Tower | Help, *Opening Repositories*: "To open a repository in a new window, simply hold down the ⌥ key while opening it" |
+| A window whose repository can't be found says "Can't find …", "It was last seen at …", with Check Again and Remove | GitHub Desktop | `app/src/ui/missing-repository.tsx` of `desktop/desktop` (it adds Locate… and Clone Again, which GitDesk lacks: `docs/gaps.md`) |
+| New Repository is ⌘N; New Window, which GitHub Desktop lacks and Tower gives ⌘N, is ⌥⌘N, since the two can't share a key | GitHub Desktop, Tower | Tower's help, *Keyboard Shortcuts*: "Open new window ⌘ + N"; `new-repository`, `CmdOrCtrl+N`, in `app/src/main-process/menu/build-default-menu.ts` of `desktop/desktop` |

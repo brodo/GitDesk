@@ -267,8 +267,9 @@ fn succeeded(
     }
     // The saved state names what the call opens: the model takes the status held for it (ADR 0138).
     if (kept.held) |held| return taken(app, op, call, held);
-    // A call that stops recorded what it made with no status read (`recordOf`): the model takes it.
-    if (comptime effect == .@"State.Open") if (call.stopping) opened(app, call.step.?.@"State.Open", true);
+    // A call that stops recorded what it made with no status read (`recordOf`): the list of every
+    // window takes it, and no window opens it, the one of the call closing or the app quitting.
+    if (comptime effect == .@"State.Open") if (call.stopping) listed(app, call.step.?.@"State.Open", true);
     // A git older than the oldest GitDesk runs with ends the start (ADR 0162).
     if (comptime effect == .@"Git.Version") if (tooOld(op, call, result)) |err| return .{ .fail = err };
     if (effect == .@"Git.Status") {
@@ -376,6 +377,10 @@ fn forgotten(app: *App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
     const was_current = if (app.current.get()) |current| eql(current, removed) else false;
     repositoryRemoved(app, removed);
     if (was_current) app.setCurrent(null, null);
+    // The repository the window can't find, removed: the window shows none.
+    if (app.opened_for.get()) |of_window| if (eql(of_window, removed)) {
+        app.missing = false;
+    };
 }
 
 /// Whether the saved state names `open` as the current working tree, as far as the call knows.
@@ -664,11 +669,12 @@ fn readsOnly(comptime name: []const u8) bool {
 
 /// What records what a call that stops did, where the status would have come first: the saved
 /// state names a repository a clone, a new repository or one added made, once its git ended
-/// with no error, and forgets the current repository a removal took to the trash, naming none
-/// current. Null where nothing is to be recorded, or it was. A switch of repository or worktree
-/// records nothing here: it runs no command and knows what opens from its status alone, so one
-/// stopped before the status showed nothing and wrote nothing, and the saved state names what is
-/// shown (ADR 0138); one that read it asks `State.Open`, which is no read, as it would have.
+/// with no error, which the list then holds and no window opens, and forgets the repository of the
+/// window a removal took to the trash. Null where nothing is to be recorded, or it was. A switch
+/// of repository or worktree records nothing here: it runs no command and knows what opens from
+/// its status alone, so one stopped before the status showed nothing and wrote nothing, and the
+/// saved state names what is shown (ADR 0138); one that read it asks `State.Open`, which is no
+/// read, as it would have, and its window takes nothing of it.
 fn recordOf(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     const kept = call.kept;
     if (kept.status_read or kept.held != null or kept.failure != null) return null;
@@ -1022,7 +1028,8 @@ fn openOrOwn(
 fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.Status) void {
     // The candidate read is the first left.
     if (call.kept.failure == null) if (opening(op, call, s)) |open| {
-        if (comptime handsOver(op)) return handOver(app, open, s);
+        // Stopping, its window closes or the app quits: the list takes it, and no window opens it.
+        if (comptime handsOver(op)) return if (call.stopping) listed(app, open, true) else handOver(app, open, s);
         const add = op != .@"Op.OpenWindow" and op != .@"Op.RemoveRepository";
         opened(app, open, add);
     };

@@ -298,6 +298,9 @@ pub const Window = struct {
     /// A clone, a create or an add made in the window opened what it made in a window of its own:
     /// its dialog closes.
     made: bool = false,
+    /// The repository the window was opened for couldn't be opened: `MissingRepositoryView` says
+    /// so, until it is opened or removed.
+    missing: bool = false,
     /// When the user last acted in the window, as the app core counts what it hears: the one acted
     /// in last is the one a quit saves last, the one in front.
     acted: u64 = 0,
@@ -969,6 +972,7 @@ pub const Window = struct {
             .repositoryOpen = app.workTree() != null,
             .aliases = .{ .open = app.current.get(), .held = app.shared.aliases.get() orelse &.{} },
             .made = app.made,
+            .missing = app.missing,
             .repo = .{
                 .remoteStatus = app.remoteStatus(running),
                 .hasChanges = s.changes.len != 0,
@@ -1239,6 +1243,10 @@ pub const Window = struct {
     ) M.Next(op) {
         const asked = steps.next(app, op, call, last);
         // A start that failed is said in the window it opens; one that loaded clears it.
+        // The repository a window was opened for that opened none can't be found.
+        if (comptime op == .@"Op.OpenWindow") if (asked == .done) {
+            app.missing = call.params.repository != null and app.current.get() == null;
+        };
         if (op == .@"Op.LoadAppState") switch (asked) {
             .done => app.shared.start_failed = false,
             .fail => app.shared.start_failed = true,

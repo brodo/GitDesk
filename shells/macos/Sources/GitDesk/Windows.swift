@@ -77,7 +77,13 @@ final class Windows: NSObject, NSMenuItemValidation {
             if listedWindow.front > front[listedWindow.id] ?? 0 { forward.append((listedWindow.front, window)) }
             front[listedWindow.id] = listedWindow.front
         }
-        for (_, window) in forward.sorted(by: { $0.front < $1.front }) { window.window.makeKeyAndOrderFront(nil) }
+        // Once a menu that tracks the pointer has closed: ordered while it tracks, a window goes
+        // back behind the one of the menu.
+        let ordered = forward.sorted(by: { $0.front < $1.front }).map(\.window)
+        if ordered.isEmpty { return }
+        RunLoop.main.perform(inModes: [.default]) {
+            for window in ordered { window.window.makeKeyAndOrderFront(nil) }
+        }
     }
 
     private func make(_ listed: gd_window, _ shown: Shown) -> WindowShell {

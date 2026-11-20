@@ -834,6 +834,9 @@ pub const WindowState = struct {
     /// A clone, a create or an add of the window opened what it made in a window of its own since
     /// its dialog opened: the dialog closes.
     made: bool = false,
+    /// The repository the window was opened for couldn't be opened: its folder is gone, or holds
+    /// no repository.
+    missing: bool = false,
     repo: Repo,
     selection: Selection,
     history: History,
@@ -2050,6 +2053,16 @@ pub const SettingsSection = enum {
             .prompts => "Prompts",
         };
     }
+};
+
+/// The view model of `MissingRepositoryView`: the repository of the window that can't be found,
+/// as GitHub Desktop says it.
+pub const MissingRepositoryModel = struct {
+    notice: ?Notice = null,
+    /// "Can't find "demo"".
+    title: []const u8,
+    /// "It was last seen at /r/demo."
+    details: []const u8,
 };
 
 /// The view model of `AboutDialog`. Its title and the core's version are texts of the machine.

@@ -68,7 +68,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
                 .repository = dupe(a, repository),
                 .moveToTrash = switch (call.action) {
                     .@"repository.remove.submit" => |choice| choice.moveToTrash orelse false,
-                    .@"repository.remove.open", .@"dialog.submit" => false,
+                    .@"repository.remove.open", .@"dialog.submit", .@"missing.remove" => false,
                 },
             };
         },

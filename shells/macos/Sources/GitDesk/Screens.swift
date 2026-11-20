@@ -183,7 +183,7 @@ final class StartErrorScreen: Screen {
 
     init(core: Core) {
         retry = ActionButton(GD_TEXT_try_again, identifier: "start.retry") { core.send(gd_send_start_retry) }
-        quit = ActionButton(GD_TEXT_quit, identifier: "start.quit") { core.send(gd_send_app_quit) }
+        quit = ActionButton(GD_TEXT_quit, identifier: "start.quit") { core.send(gd_send_start_quit) }
         cause.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         cause.textColor = .secondaryLabelColor
         cause.isSelectable = true
@@ -202,7 +202,40 @@ final class StartErrorScreen: Screen {
     func render(_ shown: Shown) {
         cause.stringValue = shown.error?.cause ?? ""
         retry.isEnabled = shown.can(GD_ACTION_start_retry)
-        quit.isEnabled = shown.can(GD_ACTION_app_quit)
+        quit.isEnabled = shown.can(GD_ACTION_start_quit)
+    }
+}
+
+/// The window's repository can't be found: what the model says of it, and Remove and Check Again.
+final class MissingRepositoryScreen: Screen {
+    let view: NSView
+    var content: ScreenContent { .whole(view) }
+    private let title = label(size: 16, bold: true)
+    private let details = label()
+    private let remove: ActionButton
+    private let again: ActionButton
+
+    init(core: Core) {
+        remove = ActionButton(GD_TEXT_remove, identifier: "missing.remove") { core.send(gd_send_missing_remove) }
+        again = ActionButton(GD_TEXT_check_again, identifier: "missing.checkAgain") {
+            core.send(gd_send_missing_checkAgain)
+        }
+        details.textColor = .secondaryLabelColor
+        details.alignment = .center
+        title.setAccessibilityIdentifier("missing.title")
+        for button in [remove, again] { button.controlSize = .large }
+        again.tintProminence = .primary
+        let stack = column([title, details, row([remove, again])], spacing: 16)
+        stack.alignment = .centerX
+        view = centered(stack, width: 420)
+    }
+
+    func render(_ shown: Shown) {
+        let model = gd_model_MissingRepositoryView(shown.main)?.pointee
+        title.stringValue = model.map { text($0.title) } ?? ""
+        details.stringValue = model.map { text($0.details) } ?? ""
+        remove.isEnabled = shown.can(GD_ACTION_missing_remove)
+        again.isEnabled = shown.can(GD_ACTION_missing_checkAgain)
     }
 }
 

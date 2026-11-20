@@ -105,7 +105,7 @@ test "a quit during a clone whose git ends records the clone, told to stop, and 
     j.send(.@"repository.clone.open", {});
     j.edit(.{ .CloneRepositoryDialog = .{ .source = "https://example.com/ada/engine.git", .path = "/r" } });
     j.send(.@"dialog.submit", {});
-    j.send(.@"app.quit", {});
+    try quit(j, &.{journey.demo});
     try expectQuitting(j, &.{.@"Op.CloneRepository"}, &.{"Cloning\u{2026}"});
     // git had ended: the saved state names the clone, and the executor of that step is told to
     // stop as it starts, which runs a write of the saved state to its end.
@@ -114,10 +114,11 @@ test "a quit during a clone whose git ends records the clone, told to stop, and 
     try expect((try j.request(.@"Op.CloneRepository")).stopping);
     try j.answer(.@"Op.CloneRepository", .{ .@"State.Open" = {} });
     try expect(j.ev == .finished);
-    try j.expectSteps(&.{ .@"Git.Clone", .@"State.Open" });
-    // The model takes it: the list of repositories holds it.
+    try j.expectSteps(&.{ .@"Git.Clone", .@"State.Windows", .@"State.Open" });
+    // The list of repositories holds it, and no window opened it: the window shows what it did.
     try expectEqual(2, j.app.repositoryList().len);
     try expectEqualStrings("/r/engine.git", j.app.repositoryList()[1]);
+    try expectEqualStrings(journey.demo, j.app.current.get().?);
 }
 
 test "a quit during the removal of the current repository forgets it once its folder is moved" {
@@ -135,17 +136,16 @@ test "a quit during the removal of the current repository forgets it once its fo
     j.send(.@"repository.remove.open", {});
     j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.RemoveRepository", .@"Folder.Trash")).path);
-    j.send(.@"app.quit", {});
+    // Both windows are saved: the removal has forgotten nothing yet.
+    try quit(j, &.{ journey.demo, "/r/other" });
     try expect((try j.shown()).quitting);
-    // The folder is in the trash: the saved state forgets the repository, and names none current
-    // in its place, since no status of another is read.
+    // The folder is in the trash: the saved state forgets the repository, and no status is read.
     try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings("/r/other", forget.repository);
-    try expectEqual(null, forget.current);
     try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
     try expect(j.ev == .finished);
-    try j.expectSteps(&.{ .@"Folder.Trash", .@"State.Forget" });
+    try j.expectSteps(&.{ .@"Folder.Trash", .@"State.Windows", .@"State.Forget" });
     try expectEqual(1, j.app.repositoryList().len);
     try expectEqualStrings(journey.demo, j.app.repositoryList()[0]);
 }
@@ -156,12 +156,12 @@ test "a quit during a switch whose status is killed records nothing, and the rep
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.select", .{ .repository = "/r/other" });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
-    j.send(.@"app.quit", {});
+    try quit(j, &.{journey.demo});
     try expect((try j.shown()).quitting);
     // The switch wrote nothing and showed nothing: the saved state names what was shown.
     try j.fail(.@"Op.SwitchRepository", .{ .name = .Cancelled, .cause = "killed" });
     try expect(j.ev == .finished);
-    try j.expectSteps(&.{.@"Git.Status"});
+    try j.expectSteps(&.{ .@"Git.Status", .@"State.Windows" });
     try expectEqualStrings(journey.demo, j.app.current.get().?);
 }
 
@@ -170,14 +170,21 @@ test "a quit during a switch whose status was read records what opens, told to s
     defer j.destroy();
     j.send(.@"repositoryList.toggle", {});
     j.send(.@"repository.select", .{ .repository = "/r/other" });
-    j.send(.@"app.quit", {});
+    try quit(j, &.{journey.demo});
     try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"State.Open")).repository);
     try expect((try j.request(.@"Op.SwitchRepository")).stopping);
     try j.answer(.@"Op.SwitchRepository", .{ .@"State.Open" = {} });
     try expect(j.ev == .finished);
-    try j.expectSteps(&.{ .@"Git.Status", .@"State.Open" });
-    try expectEqualStrings("/r/other", j.app.current.get().?);
+    try j.expectSteps(&.{ .@"Git.Status", .@"State.Windows", .@"State.Open" });
+    // The list holds it; the window, quitting, opens nothing.
+    try expect(listed(j, "/r/other"));
+    try expectEqualStrings(journey.demo, j.app.current.get().?);
+}
+
+fn listed(j: *Journey, path: []const u8) bool {
+    for (j.app.repositoryList()) |known| if (std.mem.eql(u8, known, path)) return true;
+    return false;
 }
 
 test "a quit during a commit waits for git, and reads no status after it" {

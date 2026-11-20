@@ -30,6 +30,14 @@ pub fn of(
 ) M.ViewModelOf(view) {
     const Model = M.ViewModelOf(view);
     var model: Model = switch (view) {
+        // The repository the window was opened for, by its name and its path.
+        .MissingRepositoryView => missing: {
+            const path = app.opened_for.get() orelse "";
+            break :missing .{
+                .title = must(a.print("Can't find \u{201c}{s}\u{201d}", .{app.repositoryName(path)})),
+                .details = must(a.print("It was last seen at {s}.", .{path})),
+            };
+        },
         .ChangedFileContextMenu => .{
             .ignoreExtension = if (params.extension()) |extension| texts.ignoreExtension(a, extension) else null,
         },

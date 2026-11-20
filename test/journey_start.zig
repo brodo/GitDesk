@@ -81,7 +81,7 @@ test "starting reads git's version, the saved state, the identity, and the statu
     try expectEqual(0, j.unresolved());
 }
 
-test "a window whose repository is gone shows none, and the repository stays in the list" {
+test "a window whose repository is gone says it can't find it, and the repository stays in the list" {
     const j = try Journey.begin();
     defer j.destroy();
     var saved = j.saved(.{});
@@ -91,14 +91,43 @@ test "a window whose repository is gone shows none, and the repository stays in 
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
     try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
-    // The executor finds the folder gone (ADR 0165): the window shows none, and saves nothing.
+    // The executor finds the folder gone (ADR 0165): the window says it can't find it, as GitHub
+    // Desktop does, and saves nothing.
     try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try expectEqual(0, j.unresolved());
-    try j.expectView(.NoRepositoriesView);
+    try j.expectView(.MissingRepositoryView);
+    const missing = try j.modelOf(.MissingRepositoryView);
+    try expectEqualStrings("Can't find \u{201c}gone\u{201d}", missing.title);
+    try expectEqualStrings("It was last seen at /r/gone.", missing.details);
     try expectEqual(null, (try j.shown()).@"error");
     try expectEqual(null, j.app.current.get());
     try expectEqual(2, j.app.repositoryList().len);
     try expectEqual(null, j.app.shared.identity.get()); // git's config has none
+
+    // Check Again opens the window anew: its folder back, it opens.
+    j.send(.@"missing.checkAgain", {});
+    try j.answer(.@"Op.OpenWindow", .{ .@"Git.Status" = j.status(.{ .repository = "/r/gone" }) });
+    try j.expectView(.ChangesView);
+    try expectEqualStrings("/r/gone", j.app.current.get().?);
+}
+
+test "Remove forgets the repository a window can't find, which then shows none" {
+    const j = try Journey.begin();
+    defer j.destroy();
+    var saved = j.saved(.{});
+    saved.repositories = &.{ "/r/gone", demo };
+    saved.windows = &.{"/r/gone"};
+    try j.gitFound(journey.new_git);
+    try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
+    try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
+    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
+    j.send(.@"missing.remove", {});
+    const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
+    try expectEqualStrings("/r/gone", forget.repository);
+    try expect(!(try j.request(.@"Op.RemoveRepository")).request.@"Op.RemoveRepository".moveToTrash);
+    try j.answer(.@"Op.RemoveRepository", .{ .@"State.Forget" = {} });
+    try j.expectView(.NoRepositoriesView);
+    try expectEqual(1, j.app.repositoryList().len);
 }
 
 test "the first call acts on git's global config, and waits without a view" {
@@ -551,9 +580,9 @@ test "a start whose saved window doesn't open shows the blank slate" {
     try expectEqualStrings("/r/gone", (try j.step(.@"Op.OpenWindow", .@"Git.Status")).repository);
     try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try expectEqual(0, j.unresolved());
-    try j.expectStack(&.{.NoRepositoriesView});
-    // Both stay in the saved state, and in the list the blank slate offers: one whose folder is
-    // back opens at the next start.
+    try j.expectStack(&.{.MissingRepositoryView});
+    // Both stay in the saved state, and in the list the window offers: one whose folder is back
+    // opens at the next start.
     try expectEqual(2, j.app.repositoryList().len);
     try expect(try j.can(.@"repositoryList.open"));
 }
@@ -584,11 +613,10 @@ test "the blank slate opens the list, where a repository whose folder is gone as
     defer j.destroy();
     var saved = j.saved(.{});
     saved.repositories = &.{"/r/gone"};
-    saved.windows = &.{"/r/gone"};
+    saved.windows = &.{};
     try j.gitFound(journey.new_git);
     try j.answer(.@"Op.LoadAppState", .{ .@"State.Read" = saved });
     try j.answer(.@"Op.LoadAppState", .{ .@"Git.Identity" = .{} });
-    try j.fail(.@"Op.OpenWindow", .{ .name = .@"Repository.Missing", .cause = "it doesn't exist" });
     try j.expectStack(&.{.NoRepositoriesView});
 
     j.send(.@"repositoryList.open", {});

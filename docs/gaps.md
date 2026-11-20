@@ -10,13 +10,16 @@ in [limits.md](limits.md).
   ([ADR 0236](adr/0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)).
   - A clone, a create or an add opens what it made in a window of its own, and the window it was
     made in stays, the window of no repository among them: a window can't take the params a call
-    found (TODO.md, "Library friction").
+    found (TODO.md, "Library friction"), which the proposal
+    [a window takes the params a call found](adr/proposed/a-window-takes-the-params-a-call-found.md)
+    asks of the library.
   - A removal of a window's repository leaves the window with none, its params naming the
     repository still: a new window of none doesn't bring it forward, and one of the repository,
     once it is added again, does, showing none.
-  - A window whose repository's folder is gone at the start shows none; one per such repository.
-    A start that failed and was tried again leaves the window of none that said why, beside those
-    it opened.
+  - A window whose repository's folder is gone at the start says it can't find it, with Check
+    Again and Remove, as GitHub Desktop does; GitHub Desktop's Locate… and Clone Again are not
+    there. A start that failed and was tried again leaves the window of none that said why,
+    beside those it opened.
   - A quit is kept out while the start loads the app's state, which then ends the app at once,
     and while the windows are saved.
   - The window a quit saves last, as the one in front, is the one the user last opened a view in,

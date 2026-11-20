@@ -68,8 +68,10 @@ The cycle is the library's. What GitDesk adds:
   window shows none
   ([ADR 0138](adr/index.md#0138)).
 - **With no repository open, the blank slate shows.** `App.Route` leads to `NoRepositoriesView`
-  while the window's `repositoryOpen` doesn't hold: in the window of no repository, in one whose
-  repository's folder is gone at the start, and after a removal of its repository. The
+  while the window's `repositoryOpen` doesn't hold: in the window of no repository and after a
+  removal of its repository. A window whose repository can't be opened, its folder gone or
+  holding no repository, shows `MissingRepositoryView`, as GitHub Desktop does: "Can't find …",
+  with Check Again, which opens the window anew, and Remove (`window.missing`). The
   repositories kept stay in the saved state, and the blank slate offers their list,
   `RepositoryListFoldout`, while there is one (`app.hasRepositories`), where one whose folder is
   gone asks to be removed or opens once its

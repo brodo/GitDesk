@@ -25,6 +25,10 @@ pub const add_local_repository_ellipsis = "Add Local Repository\u{2026}";
 pub const start_failed_title = "GitDesk couldn't start";
 pub const try_again = "Try Again";
 
+// A repository that can't be found, as GitHub Desktop words its buttons on macOS.
+pub const check_again = "Check Again";
+pub const remove = "Remove";
+
 // Adding a local repository.
 pub const add_local_repository = "Add Local Repository";
 pub const local_path = "Local path";
