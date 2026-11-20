@@ -47,9 +47,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   nightwatch reads `git diff --stat --patch HEAD` whole. A change to the copy is an ADR.
 - [ ] **A condition that can't run at compile time fails with Zig's error** and none of the
   library's ([ADR 0230](docs/adr/0230-the-ui-machine-and-its-format.md)).
-- [ ] **A call marked to run once more that ends without a resolve keeps its mark** until the
-  next resolve: the simulator checks a marked call where a resolve ends it (`endedMarked`).
-  And that a start of such a task is not refused as running has no test that fails.
 - [ ] **The smoke test's sessions that discard a line and remove a repository click the
   sheet's button,** as the session of a merge that stops does, now that the test runs only with
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.
