@@ -44,8 +44,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   Stashed Changes by `gd_Area_text`.
 - [ ] **The build fails with a large diff not committed:** the `build.zig` of the copy of
   nightwatch reads `git diff --stat --patch HEAD` whole. A change to the copy is an ADR.
-- [ ] **A condition that can't run at compile time fails with Zig's error** and none of the
-  library's ([ADR 0230](docs/adr/0230-the-ui-machine-and-its-format.md)).
 - [ ] **The smoke test's sessions that discard a line and remove a repository click the
   sheet's button,** as the session of a merge that stops does, now that the test runs only with
   the display awake; and a run leaves no folder `gitdesk-smoke-trash-*` in the user's Trash.

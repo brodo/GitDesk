@@ -179,6 +179,16 @@ in [limits.md](limits.md).
   actions in a view and 1100 cases in a route compiles, runs, writes its header, replays its
   log and has its points (`uim/test/many_actions_test.zig`); an exploration of it is not tried
   at that size.
+- **A condition that can't run at compile time fails with Zig's error,** none of the library's
+  ([ADR 0230](adr/0230-the-ui-machine-and-its-format.md)): one the library tries there, whose
+  function reads a global `var`, calls an `extern` function or through a function pointer,
+  gives `unable to resolve comptime value` at its function's line, called at comptime from
+  `trial` or `caseHolds` in `uim/src/compile.zig`, and doesn't name where the machine uses it
+  (`uim/test/refused/condition_not_at_compile_time.zig`). Zig 0.17 has no builtin that tells
+  whether a call can be evaluated at compile time, and an evaluation error can't be caught.
+  The one probe it allows, a call inlined in `@TypeOf` and whether its result is a comptime
+  field of a tuple, calls a function unknown that reads a local `var`, as a loop does, though
+  it runs at compile time: it would refuse, or leave untried, conditions tried today.
 - **What the layers check doesn't see:** IO behind a function pointer or an `*anyopaque`; an
   `anytype` parameter, a generic function and a type made only inside a function, until a
   project checks an instance; an instance of a generic type of a module a project names, which
