@@ -31,8 +31,8 @@ make the window the clone's.
 - **`.reopenWith(.Kind)`, reached from an operation's `then` alone, gives the window the params
   the app core's hook `reopens(op, call)` returns,** of the kind's params type, read from the
   call's request and what it kept; it then does what `.reopen` does, a window of those params
-  elsewhere coming to the front. A call of no window reaching it fails the machine, as a
-  `.reopen` there does.
+  elsewhere coming to the front. A machine where a call of no window reaches it doesn't
+  compile, as one where a `.reopen` is reached there doesn't.
 - **The log records the params with the message that ended the call,** so a replay needs no
   hook to agree.
 - **GitDesk's clone, create and add open what they made in the window they were made in.**
@@ -55,4 +55,6 @@ make the window the clone's.
   not read without it; GitDesk's operations that make a repository change their `then` back.
 - What it relies on is tried first, on a spike in `uim/test/`: a machine of two windows, where
   a call of one ends at `.reopenWith` with params of its own, with params a window elsewhere
-  has, and in no window, and a log of each replays to the same events.
+  has, and in no window, and a log of each replays to the same events
+  ([uim/test/reopen_with_spike_test.zig](../../uim/test/reopen_with_spike_test.zig); in no
+  window, [uim/test/refused/reopen_with_in_no_window.zig](../../uim/test/refused/reopen_with_in_no_window.zig)).

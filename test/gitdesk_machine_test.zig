@@ -68,7 +68,7 @@ fn checkTarget(t: m.Target) !void {
         .route => |i| try std.testing.expect(i < mach.routes.len),
         .operation => |i| try std.testing.expect(i < mach.operations.len),
         .replace => |inner| try checkTarget(inner.*),
-        .open, .open_each, .reopen => |k| try std.testing.expect(k < mach.windows.len),
+        .open, .open_each, .reopen, .reopen_with => |k| try std.testing.expect(k < mach.windows.len),
         .open_at => |o| {
             try std.testing.expect(o.kind < mach.windows.len);
             try checkTarget(o.target.*);
@@ -338,6 +338,11 @@ const EmptyApp = struct {
     pub fn opens(_: *const EmptyApp, _: std.mem.Allocator, comptime kind: g.WindowKind) []const g.WindowParamsOf(kind) {
         if (comptime kind != .Repository) return &.{};
         return &.{.{}};
+    }
+
+    /// The window of no repository, after a clone, a create or an add.
+    pub fn reopens(_: *const EmptyApp, _: std.mem.Allocator, comptime op: g.Operation, _: R.Call(op)) g.ReopensOf(op) {
+        return .{};
     }
 
     pub fn project(
