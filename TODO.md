@@ -18,12 +18,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
 
-## Waiting for the user
-
-- [ ] **Where GitDesk's help is:**
-  [the proposal](docs/adr/proposed/the-settings-say-where-the-help-is-and-the-core-turns-a-topic-into-a-place.md).
-  The Help menu's items and `help.open` are built once it is answered.
-
 ## To fix
 
 - [ ] **A session through a host with windows fails now and then.** "a session through a host
@@ -197,10 +191,16 @@ GitHub Desktop and Tower do where it leaves a choice.
     `FormDialogModel.sections`. GitDesk shows no notification yet
   - `chooseProgram`, for `repository.openWith`: the `chooser` of `External.Open`, a panel to
     pick the program a folder opens with, and an item that sends it
-- [ ] **Help.** `help.open` names a `HelpTopic` and no place, and the shell fails it as
-  `Shell.Unsupported`: no guide is written, no page lists the shortcuts, and the repository
-  has no place to report an issue to. It waits for the proposal above; the shortcuts could be
-  a view the core fills from the machine's actions.
+- [ ] **Help,** as the user decided: the keyboard shortcuts are shown in the app, and any other
+  help is the repository on the web.
+  - Help › Keyboard Shortcuts opens a view of the app that lists the actions with their keys.
+    The core words the actions; the keys are the shell's, so how the view gets them is worked
+    out with the view.
+  - Help › GitDesk Help opens `https://github.com/brodo/GitDesk` in the browser, and Help ›
+    Report an Issue its issues. The core holds the addresses and words the items, and the
+    request of `help.open` carries the address: a shell holds no table of topics.
+  - `HelpTopic` has these three and no `contactSupport` and no `logs`. The shell fails
+    `help.open` as `Shell.Unsupported` until then.
 - [ ] **The split layout pairs a removed line with the added one:** it shows the rows of the
   core one to one, a removed line left and an added one right.
 - [ ] **The app is signed and has its icon in layers,** as macOS 26 draws glass: `GitDesk.app`
