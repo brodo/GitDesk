@@ -18,10 +18,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   which journeys reach through a quit only: a journey of each that a close reaches, a clone,
   an addition, a new repository, a removal, a switch, a rename and a save of the settings in
   the window that closes.
-- [ ] **An edit the core can't read counts in its own window**
-  ([ADR 0238](docs/adr/0238-an-edit-the-core-cant-read-counts-in-its-own-window.md)): the
-  runtime's `refuse` takes the window and counts the edit in that window's form, the log's line
-  of a refused message holds the window, and the C ABI's `edit` passes its own.
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
