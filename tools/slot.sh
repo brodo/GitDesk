@@ -52,6 +52,7 @@ smoke)
     # command is not run where it stays there: 69.
     exec lockf -k -s -t "$wait" "$slots/smoke" sh -c '
         caffeinate -d -u -t 900 &
+        awake=$!
         tries=0
         while :; do
             sleep 1
@@ -63,6 +64,7 @@ smoke)
             [ "$tries" -lt 10 ] || break
             caffeinate -u -t 1
         done
+        kill "$awake"
         echo "slot.sh: the screen is locked; unlocking it is the user'"'"'s" >&2
         exit 69' sh "$@"
     ;;
