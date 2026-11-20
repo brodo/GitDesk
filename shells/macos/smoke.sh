@@ -483,7 +483,7 @@ click dialog.submit
 gone dialog.title
 wait sidebar.refs/heads/feature/a.current
 gone sidebar.refs/heads/main.current
-expect changes.branchLabel Branch: feature/a
+expect history.title feature/a
 # The row's menu checks its branch out; the default branch's has no Delete….
 rightclick sidebar.refs/heads/main
 item menu.checkOut Check Out
@@ -497,6 +497,7 @@ click choice:1
 click dialog.submit
 gone dialog.title
 wait sidebar.refs/heads/main.current
+select sidebar.changes
 expect changes.branchLabel Branch: main
 rightclick sidebar.refs/heads/feature/b/c
 item menu.deleteBranch Delete

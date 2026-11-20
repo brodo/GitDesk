@@ -565,7 +565,7 @@ final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDel
             let cell = outline.makeView(withIdentifier: BranchCell.id, owner: nil) as? BranchCell ?? BranchCell()
             // The branch it has checked out, or the commit, then whether git keeps it locked and
             // whether its folder is gone; its folder is its help.
-            cell.show("folder", title: entry.name, help: entry.path, current: entry.current,
+            cell.show("tree", title: entry.name, help: entry.path, current: entry.current,
                       marks: [("checkedOut", entry.checkedOut), entry.locked ? ("locked", GD_TEXT_locked) : nil,
                               entry.prunable ? ("missing", GD_TEXT_folder_missing) : nil].compactMap { $0 },
                       identifier: "sidebar.worktree:\(entry.path)")

@@ -20,7 +20,8 @@ dialog of a new one.
 - **The sidebar has a group "Worktrees" under the branches,** one row per worktree of the
   repository open, in the status's order, shown while the repository has more than the one it
   was opened in. A row has the folder's name, its branch as a mark, and the marks locked and
-  missing; the row of the worktree open has the checkmark the checked-out branch has.
+  missing; the row of the worktree open has the checkmark the checked-out branch has. The macOS
+  shell draws a row with the symbol of a tree (`tree`), which no other row of the sidebar has.
 - **A double click switches to a worktree,** as it checks out a branch; so does Switch to
   Worktree, the first item of the row's menu. A single click selects nothing: a worktree has
   nothing to show but itself, and the sidebar's one selection is the area or the branch shown.

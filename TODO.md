@@ -272,8 +272,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   A sheet that is under a menu or a popover is closed, not drawn from its entry.
 - [ ] **The worktrees in the sidebar**
   ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md)). The group's "+" is a
-  borderless symbol at the trailing end of its header, shown always, and a worktree's row has a
-  folder's symbol, the symbol a folder of branches has too: not decided. Neither the group nor
+  borderless symbol at the trailing end of its header, shown always: not decided. Neither the group nor
   its button was looked at on screen, and whether a double click on a row the outline never
   selects reaches its double action was not tried with a real mouse.
 - [ ] **The window of a repository**

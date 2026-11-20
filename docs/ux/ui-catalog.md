@@ -97,7 +97,7 @@ Under them, `sidebar.worktrees` holds the worktrees under the title "Worktrees"
 `WorktreeItem` with its folder's name, its branch, its marks and the one open `current`. A
 worktree's row is never selected: a double click on it sends `worktree.select`, a right click
 `worktree.contextMenu`, and the group's header has a button "+" that sends `worktree.new.open`,
-its help `GD_TEXT_new_worktree_ellipsis`. The macOS shell draws a row with a folder's symbol, the
+its help `GD_TEXT_new_worktree_ellipsis`. The macOS shell draws a row with a tree's symbol, the
 folder's name, its path as its help, and its marks in secondary text, as a branch's: what it has
 checked out (`checkedOut`), "Locked" and "Folder missing", giving way one by one from the last,
 and a checkmark on the one open ([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).

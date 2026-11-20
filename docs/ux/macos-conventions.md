@@ -179,7 +179,7 @@ help, the marks of the core, "Default", "Not published" and the worktree that ha
 secondary text, and a checkmark where it is checked out. The title comes first: a mark shows only
 while the row has room for the whole title and it, and as the sidebar narrows the marks give way
 one by one, the last first; the checkmark stays. Only once no mark is left is the title cut, in
-the middle, as the page advises over clipping. A worktree's row is drawn so too: a folder's
+the middle, as the page advises over clipping. A worktree's row is drawn so too: a tree's
 symbol, the folder's name, its path as its help, the marks of the core, what it has checked out,
 "Locked" and "Folder missing", and the checkmark on the one open; a click on it does nothing, a
 double click switches to it, and a right click asks the core for its menu. The list of
