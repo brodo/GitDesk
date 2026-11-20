@@ -1,5 +1,8 @@
 # A machine has windows, and a repository opens in a window of its own
 
+Superseded by [ADR 0237](0237-a-call-of-a-window-that-closes-hears-how-its-effect-ended.md)
+where a window closes and the app quits while calls run.
+
 This ADR covers what a window is in the UI machine library: a machine's kinds of window, what each
 window has of its own, the app's actions, the turn of an effect, how a window closes and how an app
 quits. It also covers GitDesk's use of it: one core for the app, and a window per repository. The
