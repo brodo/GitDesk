@@ -288,10 +288,11 @@ const World = struct {
     pub fn check(
         _: *World,
         sim: *const uim.sim.Simulation(g).Simulator,
-        shown: *const EmptyApp.R.One.Shown,
+        shown: *const EmptyApp.R.Shown,
         problems: *uim.sim.Problems,
     ) !void {
-        try invariants.check(sim.rt.state().*, shown.top().view, problems);
+        const top = (shown.window(uim.runtime.main_window) orelse return).top() orelse return;
+        try invariants.check(sim.rt.state().*, top.view, problems);
     }
 };
 

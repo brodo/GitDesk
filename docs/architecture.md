@@ -1075,7 +1075,9 @@ from the calls the simulator hands it. GitDesk's part of it:
   then on and while the model has no time, and "Never fetched" without `FETCH_HEAD`
   (ADR 0152, ADR 0158). These, the repository the toolbar names and whether the commit form
   says it amends hold for the main view under a dialog, a menu or a popover as for one on top:
-  the check reads every entry of the event (ADR 0169).
+  the check reads every entry of the event (ADR 0169). GitDesk's machine names no windows, so
+  the check reads its one window, once it shows a view: before, while the start runs, it holds
+  nothing.
 - **The time.** The world has the time, and gives it when asked what a run of `Clock.Minute`
   posts: it starts at the time the newest commits of the ordinary state's first author were
   written, and each time it is asked moves by a drawn amount, of up to a second, a minute, an

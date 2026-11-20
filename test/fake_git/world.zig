@@ -842,21 +842,23 @@ pub const World = struct {
     }
 
     /// `session` says how the core is driven, `quiet` that nothing is in flight, `settled` that
-    /// the core got every message the simulator sent, the time a run posted among them, `state`
-    /// is the live state as the runtime publishes it, and `calls` are the calls the runtime holds,
-    /// with the requests they were made with.
+    /// the core got every message the simulator sent, the time a run posted among them, `shown`
+    /// is the one window as the last event shows it, with a view open, and `running` the calls in
+    /// flight it lists, `state` is the live state as the runtime publishes it, and `calls` are the
+    /// calls the runtime holds, with the requests they were made with.
     pub fn check(
         world: *World,
         session: Session,
         quiet: bool,
         settled: bool,
-        shown: *const Rt.One.Shown,
+        shown: *const Rt.OpenWindow,
+        running: []const Rt.Entry,
         state: *const Rt.State,
         calls: []const Rt.InTurn,
         problems: *uim.sim.Problems,
     ) !void {
         const app = world.app;
-        try invariants.check(state.*, shown.top().view, problems);
+        try invariants.check(state.*, shown.top().?.view, problems);
 
         const shown_status = app.status.get();
         if (shown_status) |s| {
@@ -899,7 +901,7 @@ pub const World = struct {
         // The commits loaded and those of each side of the comparison are found where they are.
         if (!app.commitListsAgree()) try problems.add("a commit of the history is not found where it is", .{});
         // A shell's busy overlay says what the event says a call is doing.
-        for (shown.running) |call| if (call.doing.len == 0)
+        for (running) |call| if (call.doing.len == 0)
             try problems.add("{t} is in flight, and the app core has no words for what it is doing", .{call.op});
         // The model's time is set by `minute` and by nothing else: once the core got every message,
         // it is the last one the world gave, or through a host the one it held or one given since.
@@ -950,7 +952,7 @@ pub const World = struct {
         // conflicted ones, and no file twice
         // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
         if (shown.modelOf(.ConflictsDialog)) |dialog| try checkResolvedRows(dialog, fresh, problems);
-        if (shown.top().view == .ConflictsDialog) try checkContinueAtEdit(shown, fresh, problems);
+        if (shown.top().?.view == .ConflictsDialog) try checkContinueAtEdit(shown, fresh, problems);
         try checkPatchNotApplied(shown, fresh, problems);
     }
 };
@@ -961,7 +963,7 @@ pub const World = struct {
 /// continuing is withheld for that reason, in the app core's words
 /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
 /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
-fn checkPatchNotApplied(shown: *const Rt.One.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
+fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems: *uim.sim.Problems) !void {
     const not_applied = status.patchNotApplied;
     const not = if (not_applied) "not " else "";
     const a = problems.arena;
@@ -970,8 +972,8 @@ fn checkPatchNotApplied(shown: *const Rt.One.Shown, status: t.Status, problems: 
         if (says != not_applied)
             try problems.add("the patch is {s}applied, and the banner says {s}", .{ not, banner.text });
     };
-    if (shown.top().view != .ConflictsDialog) return;
-    const dialog = shown.top().modelOf(.ConflictsDialog).?;
+    if (shown.top().?.view != .ConflictsDialog) return;
+    const dialog = shown.top().?.modelOf(.ConflictsDialog).?;
     if ((dialog.skipButton != null) != not_applied or (not_applied and dialog.continueButton != null))
         try problems.add("the patch is {s}applied, and the dialog's buttons are skip {?s}, continue {?s}", .{
             not, dialog.skipButton, dialog.continueButton,
@@ -996,7 +998,7 @@ fn checkPatchNotApplied(shown: *const Rt.One.Shown, status: t.Status, problems: 
 /// file git tracks and no file conflicted, and for that reason at no other time
 /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md,
 /// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
-fn checkContinueAtEdit(shown: *const Rt.One.Shown, status: t.Status, problems: *uim.sim.Problems) !void {
+fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: *uim.sim.Problems) !void {
     const tracked = for (status.changes) |change| {
         if (change.kind != .untracked) break true;
     } else false;
@@ -1028,7 +1030,7 @@ fn checkContinueAtEdit(shown: *const Rt.One.Shown, status: t.Status, problems: *
 /// `calls` are the calls the runtime holds.
 fn checkCommitOptions(
     app: *const App,
-    shown: *const Rt.One.Shown,
+    shown: *const Rt.OpenWindow,
     calls: []const Rt.InTurn,
     problems: *uim.sim.Problems,
 ) !void {
