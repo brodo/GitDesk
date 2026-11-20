@@ -1,5 +1,4 @@
-//! The journeys through GitDesk's app core, by slice of the app, and the
-//! simulation of it.
+//! The journeys through GitDesk's app core, by slice of the app.
 
 test {
     _ = @import("journey_start.zig");
@@ -12,5 +11,4 @@ test {
     _ = @import("journey_outside.zig");
     _ = @import("journey_lasting.zig");
     _ = @import("journey_quit.zig");
-    _ = @import("simulation_test.zig");
 }

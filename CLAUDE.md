@@ -35,10 +35,17 @@ zig build test
 cd uim; zig build test
 ```
 
+While a step is in the making, `zig build test-fast` runs the tests of the machine, the app
+core, its journeys and the layers in half a minute, with no simulation, no host and no git.
+
 `zig build header` writes `gitdesk.h`; `zig build run` builds the core and the macOS shell and
 runs the app; `shells/macos/smoke.sh` is the shell's smoke test. Run `zig fmt` on what you
 changed. There is no lint step. Keep lines within 120 characters, and put `comptime` and
 `Allocator` parameters first.
+
+The hooks of `.claude/settings.json` hold some of this: a suite or the smoke test outside a
+slot, an edit by `sed`, `perl` or python, and a shell loop that waits are refused, and a line
+over 120 characters is named after an edit.
 
 ## Rules
 
@@ -70,7 +77,7 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   laid out is checked against [docs/ux/macos-conventions.md](docs/ux/macos-conventions.md)
   before it is built: the section of its component, which is written first, from Apple's
   Human Interface Guidelines, where the doc has none. Where they leave a choice, it is a
-  proposal. A sub-agent's brief says so, and the window's snapshots of the smoke test are
+  proposal. The window's snapshots of the smoke test are
   looked at, and shown to the user, before such a change is merged.
 - **No strings where an enum or an id fits.**
 - **Docs describe the present.** No history, no "no longer", no comparison with what was
@@ -131,18 +138,18 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
 - Look up a Zig standard library signature with `zigdoc` before using it; 0.17 differs from
   what you remember.
 - For an ADR or a TODO section of some size, keep the main session as the orchestrator: hand
-  the implementation to a sub-agent with the ADR as its brief, then check its diff and run the
-  checks yourself.
+  the implementation to the sub-agent `gitdesk-step` (`.claude/agents/gitdesk-step.md`), which
+  carries the rules a brief would repeat, with the ADR or the entry as its brief, then check
+  its diff and run the checks yourself.
 - If something an ADR relies on is unproven (a compile-time technique, a library's behaviour),
   spike it on a small test machine in `uim/test/` first, and stop and report if it fails.
 - Never wait for a command in a shell loop (`until … do sleep`, `while pgrep …`): a loop that
   waits for a line that is never printed, or matches its own command line, runs for hours. Run
   a command that takes long in the background and wait for its notification, or in the
-  foreground with a timeout. A sub-agent's brief says so.
+  foreground with a timeout.
 - Run a suite and the smoke test in a slot, never bare: `tools/slot.sh test zig build test`,
   in `uim/` `../tools/slot.sh test zig build test`, and
   `tools/slot.sh smoke zig build smoke`. The script waits where no slot is free, so run it in
   the background and wait for its notification. For the smoke test it wakes the display and
-  keeps it awake for the run; a locked screen is the user's to unlock: say so and wait. A
-  sub-agent's brief says so.
+  keeps it awake for the run; a locked screen is the user's to unlock: say so and wait.
 - Commands the user runs are for nushell: `;` between commands, not `&&`.

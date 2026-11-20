@@ -331,6 +331,9 @@ zig build test
 cd uim; zig build test
 ```
 
+`zig build test-fast` runs the tests of the machine, the app core, its journeys and the layers
+alone, in half a minute: no simulation, no host and no git.
+
 ### Running the app on macOS
 
 It needs macOS 26 or later and Xcode's Swift toolchain with the SDK of macOS 27. GitDesk runs

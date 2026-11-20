@@ -63,7 +63,11 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     }).createModule();
 
+    // `test-fast` is what a step in the making runs: the machine, the app core, its journeys and
+    // the layers, with no simulation, no host and no git. `test` runs it and the rest.
+    const fast_step = b.step("test-fast", "Run the tests that need no simulation, no host and no git");
     const test_step = b.step("test", "Run tests");
+    test_step.dependOn(fast_step);
     const machine_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/gitdesk_machine_test.zig"),
@@ -76,7 +80,7 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    test_step.dependOn(&b.addRunArtifact(machine_tests).step);
+    fast_step.dependOn(&b.addRunArtifact(machine_tests).step);
 
     // GitDesk's layers and their rules, which the layers test and the app core's check by type read.
     const layers = b.createModule(.{
@@ -100,14 +104,30 @@ pub fn build(b: *std.Build) void {
             .{ .name = "gitdesk_layers", .module = layers },
         },
     });
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
+    fast_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app })).step);
 
-    // The journeys through the app core and its simulation, with no host and no executor.
+    // The journeys through the app core, with no host and no executor.
+    const journeys_tests = b.addTest(.{
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/journeys_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .sanitize_thread = sanitize_thread,
+            .imports = &.{
+                .{ .name = "uim", .module = uim },
+                .{ .name = "gitdesk_machine", .module = machine },
+                .{ .name = "gitdesk_app", .module = app },
+            },
+        }),
+    });
+    fast_step.dependOn(&b.addRunArtifact(journeys_tests).step);
+
+    // The simulation of the app core: the exploration of its seeds, with no host and no executor.
     const simulation_options = b.addOptions();
     simulation_options.addOption(?usize, "thin", thin);
     const app_tests = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("test/app_test.zig"),
+            .root_source_file = b.path("test/simulation_test.zig"),
             .target = target,
             .optimize = optimize,
             .sanitize_thread = sanitize_thread,
@@ -219,7 +239,7 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    test_step.dependOn(&b.addRunArtifact(layers_tests).step);
+    fast_step.dependOn(&b.addRunArtifact(layers_tests).step);
 
     // The replay of a session a shell recorded, on the app core: `zig build replay -- <log file>`.
     const replay = b.createModule(.{

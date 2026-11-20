@@ -219,14 +219,8 @@ GitHub Desktop and Tower do where it leaves a choice.
 
 ## How the work is done
 
-- [ ] **A fast step of the tests** for a step in the making and for a sub-agent: the unit tests
-  and the journeys, without the simulation and real git. The whole suite runs once on `main`
-  before a branch is fast-forwarded into it.
 - [ ] **The smoke test captures the window from the screen** (`screencapture -l`), which draws
   the glass and the sidebar that `cacheDisplay` leaves blank.
-- [ ] **Hooks hold the rules of [CLAUDE.md](CLAUDE.md):** no `zig build test` or smoke test
-  outside `tools/slot.sh`, no edit by `sed` or `python3`, no line over 120 characters. The
-  brief of a sub-agent is an agent of `.claude/agents/`.
 - [ ] **Split [docs/architecture.md](docs/architecture.md) by area,** so that a brief names
   the file to read.
 
