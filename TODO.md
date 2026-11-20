@@ -18,6 +18,10 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   which journeys reach through a quit only: a journey of each that a close reaches, a clone,
   an addition, a new repository, a removal, a switch, a rename and a save of the settings in
   the window that closes.
+- [ ] **An edit the core can't read counts in its own window**
+  ([ADR 0238](docs/adr/0238-an-edit-the-core-cant-read-counts-in-its-own-window.md)): the
+  runtime's `refuse` takes the window and counts the edit in that window's form, the log's line
+  of a refused message holds the window, and the C ABI's `edit` passes its own.
 - [ ] **The branches in the sidebar** ([ADR 0215](docs/adr/index.md#0215)): a drop of commits
   on a local branch's row, which cherry-picks them; the macOS shell's section Remote Branches,
   its menu, its double click and its sessions of the smoke test.
@@ -29,10 +33,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   `branch.new.open` take its `branch`, the remote's name of the branch, as a local branch's,
   and `branch.checkout` keeps its `remote` beside the payload's `branch`. The machine offers
   none of them there.
-- [ ] **An edit the C ABI can't read counts in the wrong form:** in the `edits` of the form of
-  the window in front, not of the window it names. Counting it in its own window needs the
-  window in the refusal the log records, a change of the log's format: it waits for
-  [its proposal](docs/adr/proposed/an-edit-the-core-cant-read-counts-in-its-own-window.md).
 - [ ] **A clone cancelled in its `post-checkout` hook leaves the hook's process running:** the
   executor kills git, not the hook git waits for ([test/stop_git_test.zig](test/stop_git_test.zig)).
 - [ ] **The main worktree picked through a symlink opens as another worktree:** its path as git

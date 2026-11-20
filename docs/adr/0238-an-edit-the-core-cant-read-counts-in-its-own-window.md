@@ -1,8 +1,8 @@
 # An edit the core can't read counts in its own window
 
 Once each repository opens in a window of its own
-([ADR 0236](../0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md), decided, not
-built), two windows can show a form at once, such as the commit message of two repositories.
+([ADR 0236](0236-a-machine-has-windows-and-a-repository-opens-in-its-own.md)), two windows can
+show a form at once, such as the commit message of two repositories.
 The shell counts the edits it sends for a form and takes the core's values of the form only
 once the core says it has them all. An edit the core can't read, such as a text that is not
 UTF-8, is refused and still counted, so that the counts agree; it is counted in the window in
@@ -30,10 +30,10 @@ mended by the shell, and the log must hold the window so that a replay counts as
 did: a later view of the form shows the count, and the replay compares it.
 
 **To undo:** hard. It changes the format of the log
-([ADR 0233](../0233-the-log-of-a-session-and-its-replay.md)): the line of a refused message
+([ADR 0233](0233-the-log-of-a-session-and-its-replay.md)): the line of a refused message
 gains the window, and a reader refuses a line with a member it doesn't know, so a log written
 with it doesn't read on a runtime without it. A log written before it reads, with no window, and
-counts in the window in front as it did. Put to the user by itself.
+counts in the window in front as it did.
 
 ## Decision
 
