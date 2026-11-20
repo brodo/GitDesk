@@ -49,9 +49,11 @@ smoke)
     # screen saver. Behind a locked screen, or a screen saver, no app comes to the front and the
     # smoke test fails at its first item of the menu bar that the window answers. So the screen
     # is woken again, ten times a second apart, while the login window is in front, and the
-    # command is not run where it stays there: 69.
+    # command is not run where it stays there: 69. The display is kept awake for as long as the
+    # command runs, by a caffeinate that holds none of its output: one that kept a pipe open
+    # would keep whatever reads the command's output waiting after the command has ended.
     exec lockf -k -s -t "$wait" "$slots/smoke" sh -c '
-        caffeinate -d -u -t 900 &
+        caffeinate -d -u -w $$ >/dev/null 2>&1 &
         awake=$!
         tries=0
         while :; do
