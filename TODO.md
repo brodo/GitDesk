@@ -308,10 +308,17 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   `Op.ShowHistory` of
   [ADR 0222](docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md));
   The macOS shell's Branches section, its menu, the double click and ⇧⌘K are there too, and the
-  toolbar's list of branches and its button are gone. Left to build: a drop of commits on a local
-  branch's row; then the remotes' branches. The step that
-  checks out a remote's branch adds the limit the ADR's consequences name to
-  [docs/limits.md](docs/limits.md).
+  toolbar's list of branches and its button are gone. The remotes' branches are in the core: the
+  status lists them (`Status.remoteBranches`), the sidebar's model has their trees
+  (`Sidebar.remoteBranches`), and `remoteBranch.show`, `remoteBranch.checkout`,
+  `remoteBranch.contextMenu` with `RemoteBranchContextMenu`, and `Git.Switch`'s `SwitchRequest`
+  with `track` show and check them out. Left to build: a drop of commits on a local branch's
+  row; the macOS shell's section Remote Branches, its menu, its double click and its sessions of
+  the smoke test.
+  - While `RemoteBranchContextMenu` is open, the global `branch.rename.open`,
+    `branch.delete.open` and `branch.new.open` take its `branch`, the remote's name of the
+    branch, as a local branch's, and `branch.checkout` keeps its `remote` beside the payload's
+    `branch`: a shell sends none of them from the menu, and the machine offers them; not decided.
   - The folders open are kept by the row's id while the app runs, not across launches with
     `autosaveExpandedItems` for each repository, as the ADR has it: the main views' models name
     the repository by its alias or the last part of its path, which is no key for it.

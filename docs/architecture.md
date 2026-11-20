@@ -251,7 +251,13 @@ How an executor works:
   `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
   first there is, [ADR 0148](adr/0148-the-remote-of-a-branch-is-the-one-its-config-names.md)),
   the distance to the upstream, the changes, the files of the newest stash, the operation in progress and its conflicts, and the first page of
-  commits. A change has a kind of the status's own, `StatusKind`, which is what git says of the
+  commits. It lists the branches of the remotes too, from the same `git for-each-ref`, in the
+  order of their full refs: each with its remote, the longest name `git remote` lists that starts
+  its ref, so a remote whose name has a slash is cut right; whether the remote's HEAD names it,
+  which has no entry of its own; and the local branch whose upstream it is, read as a full ref,
+  the current one if it is, else the first by name
+  ([ADR 0215](adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+  A change has a kind of the status's own, `StatusKind`, which is what git says of the
   path against the last commit and the index: `untracked` (`?`), `added` (the index has it and
   the last commit has not: `A` in the index, or `A` in the working tree of a file added with
   intent only, as a patch of picked lines that failed leaves it), `modified` or `deleted`. A row
@@ -976,7 +982,10 @@ from the calls the simulator hands it. GitDesk's part of it:
 - **The branches of the remote.** The remote has branches of its own, which a fetch sees.
   Deleting a branch leaves the remote's unless the request asks for it; asked, a remote with a
   hook that declines, as the ordinary state's has, refuses one time in three, which keeps the
-  local branch.
+  local branch. The status lists each remote's branches as the last fetch saw them, with the
+  one its HEAD names and the local branch that tracks each; a switch with `track` makes the
+  branch from the remote's with it as its upstream, and refuses, making nothing, where the name
+  is taken, the remote's branch is not there, or the checkout would overwrite a change.
 - **Commands that change the history and the working trees.** Amending, resetting to a commit,
   reordering and squashing write commits again, which then differ from the remote's; a commit
   is checked out detached; tags are made and deleted; worktrees are added, opened and removed,
@@ -1715,6 +1724,21 @@ none crosses as JSON text.
   reset to, reverted, reordered or squashed, its drop into the list stays, and no comparison is
   offered; `branch.checkoutSelected` checks out the branch of a row's menu, else the one shown
   ([ADR 0215](adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+- **The branches of the remotes.** `Sidebar.remoteBranches` has a row of each remote with a
+  branch known, its whole name as its title and `refs/remotes/<remote>/` as its id, then its
+  branches as the local ones are a tree, marked "Default" where the remote's HEAD names them and
+  "Tracked by feature" (`trackedBy`); its rows carry the remote. A click sends
+  `remoteBranch.show` with a `RemoteBranch`, its remote and its name, which `Op.ShowBranch` reads
+  by `refs/remotes/<remote>/<name>`; a remote's branch is never checked out, so its history is
+  always its own, and one gone from the status leaves History selected. A double click sends
+  `remoteBranch.checkout`, and a right click `remoteBranch.contextMenu`, which opens
+  `RemoteBranchContextMenu` (`App.menu_remote_branch`), whose items are the global
+  `branch.checkoutSelected` and `branch.copyName`, which copies `origin/feature`. A checkout of a
+  remote's branch goes through `Checkout.Route` with `CheckoutParams` (`branch`, `remote`): the
+  app core checks out the local branch the status says tracks it, else asks `Git.Switch` for a
+  `SwitchRequest` with `track`, which makes a branch of the remote's name from it, tracking it,
+  in one `git switch --create --track`, and git refuses a name that is taken; the dialog over
+  changes names the local branch the switch goes to.
 - **Keeping pages.** A page is `page_size` commits, a constant of the data beside the types
   (`src/types.zig`). Status snapshots carry only the first page, which the executor reads with
   it, and the app core asks for the next pages with `Git.Log`. Pages loaded so far are kept as

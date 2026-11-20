@@ -715,9 +715,10 @@ pub const World = struct {
         const repo = world.shownRepo() orelse {
             // Without a repository there is nothing of one to pick.
             for ([_][]const u8{ "from", "to" }) |n| if (eql(n, field)) return .{ .int = &.{} };
-            for ([_][]const u8{ "path", "sha", "shas", "onto", "branch", "worktree", "repository", "tag" }) |n| {
-                if (eql(n, field)) return .{ .bytes = &.{} };
-            }
+            const named = [_][]const u8{
+                "path", "sha", "shas", "onto", "branch", "remote", "worktree", "repository", "tag",
+            };
+            for (named) |n| if (eql(n, field)) return .{ .bytes = &.{} };
             return null;
         };
         if (eql(field, "path")) {
@@ -739,6 +740,20 @@ pub const World = struct {
             const shas = try a.alloc([]const u8, newest.len);
             for (shas, newest) |*s, c| s.* = c.sha;
             return .{ .bytes = shas };
+        }
+        // A remote's branch is named by its remote and the name the remote gives it, as the last
+        // fetch saw them (ADR 0215).
+        if (eql(field, "remote")) {
+            var names: std.ArrayList([]const u8) = .empty;
+            for (repo.git.remotes.items) |link| try names.append(a, link.name);
+            return .{ .bytes = names.items };
+        }
+        if (eql(field, "branch") and place == .payload and isRemoteBranchAction(place.payload)) {
+            var names: std.ArrayList([]const u8) = .empty;
+            for (repo.git.remotes.items) |link| for (link.tracking.items) |ref| {
+                if (!has(names.items, ref.name)) try names.append(a, ref.name);
+            };
+            return .{ .bytes = names.items };
         }
         if (eql(field, "branch")) return .{ .bytes = try refNames(a, repo.git.branches.items) };
         if (eql(field, "repository")) return .{ .bytes = try a.dupe([]const u8, world.known.items) };
@@ -1225,4 +1240,12 @@ fn isDate(words: []const u8) bool {
     if (words.len < 16) return false;
     const shape = words[words.len - 16 ..];
     return shape[4] == '-' and shape[7] == '-' and shape[10] == ' ' and shape[13] == ':';
+}
+
+/// Whether `action` names a remote's branch, by its remote and the name the remote gives it.
+fn isRemoteBranchAction(action: M.Action) bool {
+    return switch (action) {
+        .@"remoteBranch.show", .@"remoteBranch.checkout", .@"remoteBranch.contextMenu" => true,
+        else => false,
+    };
 }

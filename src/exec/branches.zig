@@ -30,11 +30,22 @@ pub fn create(work: *Work, request: t.CreateBranchRequest) !void {
     _ = try work.run.out(args.items);
 }
 
-/// Checks out the branch `branch`. Changes of the working tree come along;
-/// one the switch would overwrite makes it fail, and nothing changes.
-pub fn switchTo(work: *Work, branch: []const u8) !void {
+/// Checks out the branch `request.branch`; with `request.track`, makes it first from that branch of
+/// a remote, by its full ref, with it as its upstream, whatever the config says of upstreams, in
+/// one command, which git refuses where the name is taken or the remote's branch is not there.
+/// Changes of the working tree come along; one the switch would overwrite makes it fail, and
+/// nothing changes
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub fn switchTo(work: *Work, request: t.SwitchRequest) !void {
     try work.inSubject();
-    _ = try work.run.out(&.{ "switch", "--quiet", "--end-of-options", branch });
+    const track = request.track orelse {
+        _ = try work.run.out(&.{ "switch", "--quiet", "--end-of-options", request.branch });
+        return;
+    };
+    const ref = try work.arena.print("refs/remotes/{s}/{s}", .{ track.remote, track.branch });
+    // `--create` takes the name as its value, and the start point is a full ref: neither is read as
+    // an option.
+    _ = try work.run.out(&.{ "switch", "--quiet", "--create", request.branch, "--track", ref });
 }
 
 /// Checks out the commit `sha` without a branch. Changes of the working tree

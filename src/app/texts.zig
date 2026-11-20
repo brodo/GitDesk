@@ -525,6 +525,11 @@ pub fn inWorktree(a: Allocator, worktree: []const u8) []const u8 {
     return must(a.print("In {s}", .{worktree}));
 }
 
+/// The mark of a row of a remote's branch that a local branch tracks, by the local branch's name.
+pub fn trackedBy(a: Allocator, branch: []const u8) []const u8 {
+    return must(a.print("Tracked by {s}", .{branch}));
+}
+
 /// What the history's header counts while the first page of a branch loads.
 pub const loading = "Loading\u{2026}";
 

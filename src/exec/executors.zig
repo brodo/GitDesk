@@ -300,7 +300,7 @@ fn perform(comptime effect: M.Effect, work: *Work, request: M.RequestOf(effect))
         .@"Git.Reorder" => rewrite.reorder(work, request),
         .@"Git.Squash" => rewrite.squash(work, request),
         .@"Git.Branch" => branches.create(work, request),
-        .@"Git.Switch" => branches.switchTo(work, request.branch),
+        .@"Git.Switch" => branches.switchTo(work, request),
         .@"Git.BranchRename" => branches.rename(work, request),
         .@"Git.BranchDelete" => branches.delete(work, request),
         .@"Git.CheckoutDetached" => branches.checkoutDetached(work, request.sha),

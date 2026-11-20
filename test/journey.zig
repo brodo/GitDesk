@@ -83,6 +83,11 @@ pub const Over = struct {
     },
     totalCommits: u32 = 2,
     worktrees: []const t.WorktreeInfo = &.{},
+    /// origin's branches, each tracked by the local branch of its name, `main` its HEAD's.
+    remoteBranches: []const t.RemoteBranchInfo = &.{
+        .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
+        .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+    },
 };
 
 /// An effect a call asked for.

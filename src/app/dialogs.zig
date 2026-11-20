@@ -132,10 +132,11 @@ pub fn deleteBranch(a: Allocator, params: t.MaybeBranch, app: *const App) t.Dele
 }
 
 /// The dialog that asks where the changes go when the current branch is switched to the one of
-/// `params`, the one just created, or the one the history shows, which Branch › Check Out names.
-pub fn switchBranch(a: Allocator, params: t.MaybeBranch, app: *const App) t.SwitchBranchModel {
+/// `params`, the one just created, or the one the history shows, which Branch › Check Out names:
+/// of a remote's branch, the local branch that is checked out or made (ADR 0215).
+pub fn switchBranch(a: Allocator, params: t.CheckoutParams, app: *const App) t.SwitchBranchModel {
     const current = app.st().branch;
-    const target = app.checkoutOf(params.branch);
+    const target = app.checkoutOf(params).branch;
     const choices = std.enums.values(t.LeaveOrBring);
     const changes = must(a.alloc(t.LeaveOrBringChoice, choices.len));
     for (changes, choices) |*option, choice| option.* = .{
@@ -239,12 +240,15 @@ pub fn branchPick(
     const s = app.st();
     var others: std.ArrayList([]const u8) = .empty;
     // A cherry-pick lists every branch but the one the history shows: of a branch not checked out,
-    // the current one first, if HEAD is on one
+    // the current one first, if HEAD is on one; of a remote's, every local branch
     // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
-    const shown = if (view == .CherryPickDialog and app.showsOther()) app.shownBranch().? else s.branch;
-    if (!core.eql(shown, s.branch) and forms.contains(s.branches, s.branch)) must(others.append(a, s.branch));
+    const other = view == .CherryPickDialog and app.showsOther();
+    const shown: ?[]const u8 = if (other) app.shownLocal() else s.branch;
+    const current_first = if (shown) |name| !core.eql(name, s.branch) else true;
+    if (current_first and forms.contains(s.branches, s.branch)) must(others.append(a, s.branch));
     for (s.branches) |branch| {
-        if (!core.eql(branch, shown) and !core.eql(branch, s.branch)) must(others.append(a, branch));
+        const is_shown = if (shown) |name| core.eql(branch, name) else false;
+        if (!is_shown and !core.eql(branch, s.branch)) must(others.append(a, branch));
     }
     const form = comptime M.formOf(view).?;
     const values = app.forms.get(form) orelse uim.FormStore(M).initial(form);

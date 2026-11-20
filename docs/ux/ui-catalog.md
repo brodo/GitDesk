@@ -92,6 +92,14 @@ whole name. The toolbar has no button of the branch: the current branch shows by
 row, by the history's header and by the changes, whose header names it (`branchLabel`, "Branch:
 main") and whose commit button too
 ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+`sidebar.remoteBranches` is the section Remote Branches (`GD_TEXT_remote_branches`): a row of
+each remote with a branch known (`GD_BranchRowKind_remote`, its whole name, `origin`), then its
+branches as a tree as the local ones are, each row with its `remote`, marked "Default" where the
+remote's HEAD names it and with the local branch that tracks it ("Tracked by feature",
+`trackedBy`). A click on a branch's row sends `remoteBranch.show`, a double click
+`remoteBranch.checkout`, and a right click `remoteBranch.contextMenu`, each with the remote and
+the branch; the history's title is `origin/feature`. A remote's row opens and closes as a
+folder's, and a remote's branch takes no drop. The macOS shell doesn't draw the section.
 Under them, `sidebar.worktrees` holds the worktrees under the title "Worktrees"
 (`GD_TEXT_worktrees`), while the repository has more than the one it was opened in: each a
 `WorktreeItem` with its folder's name, its branch, its marks and the one open `current`. A
@@ -294,6 +302,12 @@ default branch)
 ([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 GitHub Desktop's has *Rename…*, *Copy Branch Name*, *Checkout in New Worktree…* and *Delete…*,
 for the default branch too.
+
+`RemoteBranchContextMenu`, of a row of a remote's branch, params `RemoteBranch` (`remote`,
+`branch`): *Check Out* (`branch.checkoutSelected`), which checks out the local branch that
+tracks it, or makes one of its name that does, and *Copy Branch Name* (`branch.copyName`),
+which copies `origin/feature`; no *Delete*, as a remote's branch goes with its local branch
+([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
 
 ### 4.3 `WorktreeListFoldout`
 

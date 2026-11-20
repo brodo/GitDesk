@@ -60,9 +60,11 @@ pub const history = "History";
 pub const changes_help = "Show the changes of the working tree";
 pub const history_help = "Show the history of the current branch";
 pub const stash_help = "Show the changes stashed on the current branch";
-// The title of the sidebar's section of the local branches (`Sidebar.branches`)
+// The titles of the sidebar's sections of the local branches (`Sidebar.branches`) and of the
+// remotes' (`Sidebar.remoteBranches`)
 // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
 pub const branches = "Branches";
+pub const remote_branches = "Remote Branches";
 
 // The help of the toolbar's buttons: the current repository (`repositoryList.toggle`), the button of
 // the remote's menu (`remoteMenu.toggle`) and the diff settings (`diffSettings.open`). The help of

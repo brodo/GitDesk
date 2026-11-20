@@ -532,7 +532,47 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
         .commits = commits,
         .totalCommits = mine.count(),
         .worktrees = try world.worktreesOf(a, repo),
+        .remoteBranches = try remoteBranchesOf(a, repo),
     };
+}
+
+/// The branches of the remotes of `repo` as the last fetch saw them, as the status lists them: in
+/// the order of their full refs, byte by byte, each marked where the remote's HEAD names it, with
+/// the local branch whose upstream it is, the current one if it is, else the first by name
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub fn remoteBranchesOf(a: Allocator, repo: *const Repo) ![]const t.RemoteBranchInfo {
+    const Keyed = struct { key: []const u8, info: t.RemoteBranchInfo };
+    var keyed: std.ArrayList(Keyed) = .empty;
+    for (repo.git.remotes.items) |link| for (link.tracking.items) |ref| {
+        try keyed.append(a, .{ .key = try a.print("{s}/{s}", .{ link.name, ref.name }), .info = .{
+            .remote = link.name,
+            .branch = ref.name,
+            .head = if (link.head) |head| eql(head, ref.name) else false,
+            .trackedBy = trackerOf(repo, link.name, ref.name),
+        } });
+    };
+    std.mem.sort(Keyed, keyed.items, {}, struct {
+        fn lessThan(_: void, x: Keyed, y: Keyed) bool {
+            return std.mem.lessThan(u8, x.key, y.key);
+        }
+    }.lessThan);
+    const out = try a.alloc(t.RemoteBranchInfo, keyed.items.len);
+    for (out, keyed.items) |*info, k| info.* = k.info;
+    return out;
+}
+
+/// The local branch of `repo` whose upstream is the branch `merge` of the remote `remote`: the
+/// current one if it is, else the first by name; null where none is. A branch without a commit is
+/// no ref, and tracks nothing yet.
+fn trackerOf(repo: *const Repo, remote: []const u8, merge: []const u8) ?[]const u8 {
+    var first: ?[]const u8 = null;
+    for (repo.git.upstreams.items) |up| {
+        if (!eql(up.remote, remote) or !eql(up.merge, merge)) continue;
+        if (refIn(repo.git.branches.items, up.branch) == null) continue;
+        if (eql(up.branch, repo.branch)) return up.branch;
+        if (first == null or std.mem.lessThan(u8, up.branch, first.?)) first = up.branch;
+    }
+    return first;
 }
 
 /// The changes of `repo` as its status lists them: a new file is added where its index holds it,

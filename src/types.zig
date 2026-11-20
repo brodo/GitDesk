@@ -45,6 +45,14 @@ pub const Branch = struct {
     branch: []const u8,
 };
 
+/// A branch of a remote, as a row of the sidebar's Remote Branches names it: the remote, and the
+/// name the remote gives it, `feature/login` of `refs/remotes/origin/feature/login`
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub const RemoteBranch = struct {
+    remote: []const u8,
+    branch: []const u8,
+};
+
 pub const Commit = struct {
     sha: []const u8,
 };
@@ -265,6 +273,11 @@ pub const Status = struct {
     /// Empty where the executor read none
     /// (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
     worktrees: []const WorktreeInfo = &.{},
+    /// The branches of the remotes as the last fetch, push or publish of each saw them, in the
+    /// order of their full refs, byte by byte, as git sorts refs: `refs/remotes/<remote>/<name>`.
+    /// The ref `refs/remotes/<remote>/HEAD` is none of them; it marks the branch it names
+    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    remoteBranches: []const RemoteBranchInfo = &.{},
 
     /// Whether the file at `path` is conflicted.
     pub fn conflicted(s: Status, path: []const u8) bool {
@@ -302,6 +315,20 @@ pub const WorktreeInfo = struct {
     locked: bool = false,
     /// Its folder is gone: git forgets it at the next prune.
     prunable: bool = false,
+};
+
+/// A branch of a remote, as the status lists it.
+pub const RemoteBranchInfo = struct {
+    /// The remote, as `git remote` lists it: the longest of those whose name starts the ref, so a
+    /// remote whose name has a slash is cut right.
+    remote: []const u8,
+    /// The name the remote gives it: what its ref has after `refs/remotes/<remote>/`.
+    branch: []const u8,
+    /// The remote's HEAD names it: it is the remote's default branch.
+    head: bool = false,
+    /// The local branch whose upstream it is: the current one if it is, else the first by name;
+    /// null where none is.
+    trackedBy: ?[]const u8 = null,
 };
 
 /// What two branches have that the other hasn't: the commits of each, newest first, as the
@@ -887,8 +914,9 @@ pub const Repo = struct {
     /// The branch that branch actions act on (the one of the open BranchContextMenu, else the
     /// current one) is the default branch.
     actsOnDefaultBranch: bool,
-    /// The branch selected, the one of the open BranchContextMenu, else the one the history shows,
-    /// is the current one; null while neither is
+    /// The branch selected, the one of the open BranchContextMenu or RemoteBranchContextMenu, else
+    /// the one the history shows, is the current one, which a remote's branch never is; null while
+    /// none is
     /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
     selectedIsCurrent: ?bool = null,
     branchPublished: bool,
@@ -1373,6 +1401,10 @@ pub const Sidebar = struct {
     /// `/` into folders; empty while no repository is open
     /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
     branches: []const BranchRow = &.{},
+    /// The section Remote Branches (`texts.remote_branches`): a row for each remote with a branch
+    /// known, and under it its branches as a tree, as `branches` has the local ones; empty while no
+    /// repository is open (ADR 0215).
+    remoteBranches: []const BranchRow = &.{},
     /// The group Worktrees (`texts.worktrees`) under the branches: the worktrees of the repository
     /// open, in the status's order, the main one first, the one open `current`; empty while the
     /// repository has only the one it was opened in, and while none is open
@@ -1435,7 +1467,8 @@ pub const ChangesModel = struct {
     /// names it: "Update from main" (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
     updateFromDefault: []const u8 = "",
     /// Branch › Check Out (`branch.checkoutSelected`), which names the branch the history shows:
-    /// "Check Out feature/login", or "Check Out Branch" while it shows none
+    /// "Check Out feature/login", of a remote's "Check Out origin/feature/login", or "Check Out
+    /// Branch" while it shows none
     /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
     checkoutSelected: []const u8 = "",
     /// Which branch the changes are on, in words: "Branch: main".
@@ -1891,6 +1924,15 @@ pub const MaybeBranch = struct {
     branch: ?[]const u8 = null,
 };
 
+/// The branch a checkout goes to, as the action or the menu that asked for it names it: a local
+/// one, or with `remote` a remote's, whose local branch is checked out or made; neither for the
+/// one the history shows, or the one just created
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub const CheckoutParams = struct {
+    branch: ?[]const u8 = null,
+    remote: ?[]const u8 = null,
+};
+
 pub const MaybeSha = struct {
     sha: ?[]const u8 = null,
 };
@@ -2296,6 +2338,8 @@ pub const CopyParams = struct {
     path: ?[]const u8 = null,
     sha: ?[]const u8 = null,
     branch: ?[]const u8 = null,
+    /// The remote of the branch of a remote's row menu: its name is copied as `origin/feature`.
+    remote: ?[]const u8 = null,
     text: ?[]const u8 = null,
 };
 
@@ -2311,6 +2355,15 @@ pub const CreateBranchRequest = struct {
 pub const MergeRequest = struct {
     branch: []const u8,
     strategy: MergeStrategy,
+};
+
+/// What `Git.Switch` checks out: the local branch `branch`; with `track`, a branch of that name
+/// made from the remote's branch and tracking it, in one command, which git refuses where the
+/// name is taken or the remote's branch is not there
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub const SwitchRequest = struct {
+    branch: []const u8,
+    track: ?RemoteBranch = null,
 };
 
 pub const CherryPickParams = struct {

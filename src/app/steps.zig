@@ -25,6 +25,7 @@ const check = @import("check.zig");
 const texts = @import("texts.zig");
 const lines = @import("lines.zig");
 const dialogs = @import("dialogs.zig");
+const requests = @import("requests.zig");
 const App = core.App;
 const M = core.M;
 const t = core.t;
@@ -101,9 +102,7 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
         },
         .@"Op.LoadCompare" => app.history.compare_asked.setMaybe(app.gpa, call.request.branch),
         // The branch is selected when the call starts, before its page arrives (ADR 0215).
-        .@"Op.ShowBranch" => app.showBranch(switch (call.action) {
-            .@"branch.show" => |shown| shown.branch,
-        }),
+        .@"Op.ShowBranch" => app.showBranch(requests.shownBy(call.action)),
         // The worktree the repository had open, then its own folder if that one is gone.
         .@"Op.SwitchRepository" => {
             const r = call.request;
@@ -964,7 +963,7 @@ fn takeStatus(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), s: t.S
         opened(app, open, add);
     };
     // The branch the history shows, renamed, is shown by its new name (ADR 0215).
-    if (op == .@"Op.RenameBranch" and call.kept.failure == null) if (app.shownBranch()) |shown| {
+    if (op == .@"Op.RenameBranch" and call.kept.failure == null) if (app.shownLocal()) |shown| {
         const r = call.request;
         if (eql(shown, r.branch) and forms.contains(s.branches, r.name)) app.history.branch.set(app.gpa, r.name);
     };
@@ -1138,9 +1137,17 @@ fn continues(app: *const App, asked: t.HistoryPage) bool {
 /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
 fn branchAsked(app: *const App, asked: t.HistoryPage) bool {
     if (!app.showsOther() or asked.offset != 0) return false;
-    const branch = app.shownBranch().?;
+    const shown = app.shownBranch().?;
     const prefix = "refs/heads/";
-    return std.mem.startsWith(u8, asked.from, prefix) and eql(asked.from[prefix.len..], branch);
+    const from = std.mem.cutPrefix(u8, asked.from, prefix) orelse {
+        // `refs/remotes/<remote>/<name>`: a remote's name may hold a slash, so both parts are
+        // matched whole.
+        const remote = shown.remote orelse return false;
+        const rest = std.mem.cutPrefix(u8, asked.from, "refs/remotes/") orelse return false;
+        const name = std.mem.cutPrefix(u8, rest, remote) orelse return false;
+        return name.len != 0 and name[0] == '/' and eql(name[1..], shown.branch);
+    };
+    return shown.remote == null and eql(from, shown.branch);
 }
 
 /// Takes a page of the history: the first page of the branch the history shows, which keeps the

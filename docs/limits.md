@@ -27,6 +27,14 @@ is accepted where GitHub Desktop has it too; anything else that is known and not
   `deleted` hold for its two halves
   ([ADR 0153](adr/0153-the-app-core-filters-the-changed-files.md)).
 
+## Branches
+
+- **A remote's branch checked out where two remotes' fetch refspecs cover its ref** (`team` and
+  `team/one`, which `git remote add` refuses and a config edited by hand can have): `git switch
+  --create --track` fails with "ambiguous information for ref" and leaves the new branch made,
+  with no upstream and not checked out
+  ([ADR 0215](adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+
 ## Picked lines
 
 - **A commit takes the lines as their diff was last read:** the patch fails if the last commit

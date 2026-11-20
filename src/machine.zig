@@ -294,6 +294,26 @@ pub const machine: uim.Machine = .{
             .when = .repositoryOpen,
             .payload = t.Branch,
         },
+        // A row of the sidebar's remote branches, as a local branch's row: its checkout checks out
+        // the local branch that tracks it, or makes one (ADR 0215).
+        .{
+            .name = .@"remoteBranch.show",
+            .do = .to(.@"Op.ShowBranch"),
+            .when = .repositoryOpen,
+            .payload = t.RemoteBranch,
+        },
+        .{
+            .name = .@"remoteBranch.checkout",
+            .do = .to(.@"Checkout.Route"),
+            .when = .repositoryOpen,
+            .payload = t.RemoteBranch,
+        },
+        .{
+            .name = .@"remoteBranch.contextMenu",
+            .do = .to(.RemoteBranchContextMenu),
+            .when = .repositoryOpen,
+            .payload = t.RemoteBranch,
+        },
         // A row of the sidebar's worktrees: a double click switches to its worktree, the one open
         // staying, and a right click opens its menu (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
         .{ .name = .@"worktree.select", .do = .to(.@"Worktree.Route"), .when = .repositoryOpen, .payload = t.Worktree },
@@ -590,6 +610,19 @@ pub const machine: uim.Machine = .{
                 .{ .name = .dismiss, .do = .back },
             },
         },
+        // Right-click on a row of a remote's branch (params: remote, branch). Its items are global:
+        // Check Out (`branch.checkoutSelected`) and Copy Branch Name (`branch.copyName`), which act
+        // on its branch while it is open (ADR 0215).
+        .{
+            .name = .RemoteBranchContextMenu,
+            .kind = .menu,
+            .global = true,
+            .params = t.RemoteBranch,
+            .view_model = t.ViewModel,
+            .actions = &.{
+                .{ .name = .dismiss, .do = .back },
+            },
+        },
         // † Right-click on a WorktreeRow (params: worktree).
         .{
             .name = .WorktreeContextMenu,
@@ -874,11 +907,12 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
             },
         },
-        // Uncommitted changes: leave them on the current branch (stash) or bring them along.
+        // Uncommitted changes: leave them on the current branch (stash) or bring them along. It
+        // names the local branch that is checked out (params: branch, and the remote of a remote's).
         .{
             .name = .SwitchBranchDialog,
             .kind = .dialog,
-            .params = t.MaybeBranch,
+            .params = t.CheckoutParams,
             .view_model = t.SwitchBranchModel,
             .actions = &.{
                 .{
@@ -1664,13 +1698,14 @@ pub const machine: uim.Machine = .{
             .keeps = Kept,
             .subject = true,
         },
-        // git switch, carrying uncommitted changes.
+        // git switch, carrying uncommitted changes. A remote's branch checks out the local branch
+        // that tracks it, or makes one that does (ADR 0215).
         .{
             .name = .@"Op.CheckoutBranch",
             .effects = &.{ .@"Git.Switch", .@"Git.Status", .@"Git.Diff", .@"Git.Log" },
             .then = .back,
-            .params = t.MaybeBranch,
-            .request = t.Branch,
+            .params = t.CheckoutParams,
+            .request = t.SwitchRequest,
             .keeps = Kept,
             .subject = true,
         },
@@ -1688,8 +1723,8 @@ pub const machine: uim.Machine = .{
             },
             .then = .back,
             .errors = &.{.{ .name = .@"Git.MergeConflict", .do = .replace(.ConflictsDialog) }},
-            .params = t.MaybeBranch,
-            .request = t.Branch,
+            .params = t.CheckoutParams,
+            .request = t.SwitchRequest,
             .keeps = Kept,
             .subject = true,
         },
@@ -2183,7 +2218,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .@"Git.Abort" },
         // ---- branches, and a commit checked out without one ----
         .{ .name = .@"Git.Branch", .request = t.CreateBranchRequest },
-        .{ .name = .@"Git.Switch", .request = t.Branch },
+        .{ .name = .@"Git.Switch", .request = t.SwitchRequest },
         .{ .name = .@"Git.BranchRename", .request = t.RenameBranchRequest },
         .{ .name = .@"Git.BranchDelete", .request = t.DeleteBranchRequest },
         .{ .name = .@"Git.CheckoutDetached", .request = t.Commit },

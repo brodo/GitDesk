@@ -109,7 +109,8 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             .name = forms.sanitizeRef(a, formValues(.CreateBranchDialog, app).name orelse ""),
             .from = if (p.startPoint) |start| dupe(a, start) else null,
         },
-        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => .{ .branch = dupe(a, app.checkoutOf(p.branch)) },
+        // A remote's branch checks out the local branch that tracks it, or makes one (ADR 0215).
+        .@"Op.CheckoutBranch", .@"Op.StashAndCheckout" => uim.typed.clone(a, app.checkoutOf(p)),
         .@"Op.RenameBranch" => .{
             .branch = dupe(a, p.branch orelse app.st().branch),
             .name = forms.sanitizeRef(a, formValues(.RenameBranchDialog, app).name orelse ""),
@@ -252,16 +253,26 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         // The first page of a branch, by its full ref, so a tag of its name is not read
         // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
         .@"Op.ShowBranch" => page: {
-            const branch = switch (call.action) {
-                .@"branch.show" => |shown| shown.branch,
-            };
-            if (!forms.contains(app.st().branches, branch)) return invalid(op, "the repository has no such branch");
-            break :page .{ .from = must(a.print("refs/heads/{s}", .{branch})), .offset = 0, .limit = t.page_size };
+            const shown = shownBy(call.action);
+            const known = if (shown.remote) |remote|
+                app.remoteBranchOf(remote, shown.branch) != null
+            else
+                forms.contains(app.st().branches, shown.branch);
+            if (!known) return invalid(op, "the repository has no such branch");
+            break :page .{ .from = shown.ref(a), .offset = 0, .limit = t.page_size };
         },
         // An operation whose request has no type; one that has a type and no builder doesn't compile.
         else => {},
     };
     return .{ .request = request };
+}
+
+/// The branch an action of `Op.ShowBranch` names: a local one, or a remote's.
+pub fn shownBy(action: M.CallAction(.@"Op.ShowBranch")) core.BranchOf {
+    return switch (action) {
+        .@"branch.show" => |shown| .{ .branch = shown.branch },
+        .@"remoteBranch.show" => |shown| .{ .branch = shown.branch, .remote = shown.remote },
+    };
 }
 
 /// The cause of a call that names no repository while none is open.
@@ -453,7 +464,11 @@ fn clipboardText(a: Allocator, app: *const App, call: Rt.Call(.@"Op.CopyToClipbo
     return dupe(a, switch (call.action) {
         .@"repository.copyName" => app.repositoryName(repository),
         .@"repository.copyPath" => tree,
-        .@"branch.copyName" => p.branch orelse app.st().branch,
+        // A remote's branch, of its row's menu, by its remote and its name: `origin/feature`.
+        .@"branch.copyName" => if (p.branch) |branch|
+            (core.BranchOf{ .branch = branch, .remote = p.remote }).name(a)
+        else
+            app.st().branch,
         .@"commit.copySha" => p.sha orelse "",
         // The tags of the commit the menu names.
         .@"commit.copyTag" => if (if (p.sha) |sha| app.commitOf(sha) else null) |tagged|

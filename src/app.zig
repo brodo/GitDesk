@@ -153,14 +153,37 @@ pub const HistoryModel = struct {
     /// rows of the commits that can be written again; the move ends once the loaded commits are not
     /// those it started with, or more after them.
     place: usize = 0,
-    /// The local branch the sidebar selected, whose history is shown: the one asked for last, none
-    /// for History. Checked out, its history is HEAD's, the commits above
+    /// The branch the sidebar selected, whose history is shown: the one asked for last, none for
+    /// History; a local one, or by the name its remote gives it a remote's. Checked out, a local
+    /// one's history is HEAD's, the commits above
     /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
     branch: Held([]const u8) = .{},
+    /// The remote of `branch` where it is a remote's; null for a local one.
+    remote: Held([]const u8) = .{},
     /// The commits of `branch` loaded so far, newest first, while it is not checked out; none
     /// while its first page loads.
     branch_commits: CommitList = .{},
     branch_total: u32 = 0,
+};
+
+/// A branch the sidebar names: a local one, or with `remote` one of that remote, by the name the
+/// remote gives it
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub const BranchOf = struct {
+    branch: []const u8,
+    remote: ?[]const u8 = null,
+
+    /// Its full ref: `refs/heads/<branch>`, or `refs/remotes/<remote>/<branch>`.
+    pub fn ref(b: BranchOf, a: Allocator) []const u8 {
+        if (b.remote) |remote| return must(a.print("refs/remotes/{s}/{s}", .{ remote, b.branch }));
+        return must(a.print("refs/heads/{s}", .{b.branch}));
+    }
+
+    /// Its name as a person reads it: `feature/login`, or of a remote's `origin/feature/login`.
+    pub fn name(b: BranchOf, a: Allocator) []const u8 {
+        const remote = b.remote orelse return b.branch;
+        return must(a.print("{s}/{s}", .{ remote, b.branch }));
+    }
 };
 
 /// A call that failed with no dialog to say so: what a notice shows.
@@ -251,6 +274,9 @@ pub const App = struct {
     created_branch: Held([]const u8) = .{},
     /// The branch of the open BranchContextMenu: branch actions act on it.
     menu_branch: Held([]const u8) = .{},
+    /// The branch of the open RemoteBranchContextMenu, which its checkout and the copy of its name
+    /// act on (ADR 0215).
+    menu_remote_branch: Held(t.RemoteBranch) = .{},
     layout: t.Layout = .unified,
     hide_whitespace: bool = false,
     /// The time, in milliseconds since 1970-01-01 00:00 UTC, as `minute` last carried it, which
@@ -325,9 +351,11 @@ pub const App = struct {
         app.history.behind.deinit(app.gpa);
         app.history.moving.clear();
         app.history.branch.clear();
+        app.history.remote.clear();
         app.history.branch_commits.deinit(app.gpa);
         app.created_branch.clear();
         app.menu_branch.clear();
+        app.menu_remote_branch.clear();
         app.notice.clear();
         app.fetch_failed.clear();
         app.forms.deinit();
@@ -390,21 +418,28 @@ pub const App = struct {
     // ---- the branch the sidebar selected ----
     // docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
 
-    /// The local branch whose history is shown; null for History.
-    pub fn shownBranch(app: *const App) ?[]const u8 {
-        return app.history.branch.get();
+    /// The branch whose history is shown, local or a remote's; null for History.
+    pub fn shownBranch(app: *const App) ?BranchOf {
+        return .{ .branch = app.history.branch.get() orelse return null, .remote = app.history.remote.get() };
     }
 
-    /// The history shows a branch that is not checked out.
+    /// The local branch whose history is shown; null for History and for a remote's branch.
+    pub fn shownLocal(app: *const App) ?[]const u8 {
+        const shown = app.shownBranch() orelse return null;
+        return if (shown.remote == null) shown.branch else null;
+    }
+
+    /// The history shows a branch that is not checked out, which a remote's branch never is.
     pub fn showsOther(app: *const App) bool {
         const shown = app.shownBranch() orelse return false;
-        return !eql(shown, app.st().branch);
+        return shown.remote != null or !eql(shown.branch, app.st().branch);
     }
 
-    /// The branch the history shows is `branch`, whose history is asked for: none of its commits
+    /// The branch the history shows is `shown`, whose history is asked for: none of its commits
     /// is loaded yet. A comparison shown ends, and so does a move of commits by the keyboard.
-    pub fn showBranch(app: *App, branch: []const u8) void {
-        app.history.branch.set(app.gpa, branch);
+    pub fn showBranch(app: *App, shown: BranchOf) void {
+        app.history.branch.set(app.gpa, shown.branch);
+        app.history.remote.setMaybe(app.gpa, shown.remote);
         app.history.branch_commits.clear();
         app.history.branch_total = 0;
         app.clearComparison();
@@ -414,25 +449,48 @@ pub const App = struct {
     /// The history shows no branch the sidebar selected: History is selected.
     pub fn showHistory(app: *App) void {
         app.history.branch.clear();
+        app.history.remote.clear();
         app.history.branch_commits.clear();
         app.history.branch_total = 0;
     }
 
-    /// The branch selected: the one of the open BranchContextMenu, else the one the history shows.
-    pub fn selectedBranch(app: *const App) ?[]const u8 {
-        return app.menu_branch.get() orelse app.shownBranch();
+    /// The branch selected: the one of the open BranchContextMenu or RemoteBranchContextMenu, else
+    /// the one the history shows.
+    pub fn selectedBranch(app: *const App) ?BranchOf {
+        if (app.menu_branch.get()) |branch| return .{ .branch = branch };
+        if (app.menu_remote_branch.get()) |of| return .{ .branch = of.branch, .remote = of.remote };
+        return app.shownBranch();
     }
 
-    /// The branch a checkout goes to: the one `picked` in the UI, the one Op.CreateBranch just
-    /// created, which continues with the checkout, or the one the history shows, which Branch ›
-    /// Check Out names; else the current one.
-    pub fn checkoutOf(app: *const App, picked: ?[]const u8) []const u8 {
-        return picked orelse app.created_branch.get() orelse app.shownBranch() orelse app.st().branch;
+    /// What a checkout goes to: the branch `picked` in the UI, local or a remote's, the one
+    /// Op.CreateBranch just created, which continues with the checkout, or the one the history
+    /// shows, which Branch › Check Out names; else the current one. It points into the model.
+    pub fn checkoutOf(app: *const App, picked: t.CheckoutParams) t.SwitchRequest {
+        if (picked.branch) |branch| return app.switchTo(.{ .branch = branch, .remote = picked.remote });
+        if (app.created_branch.get()) |created| return .{ .branch = created };
+        if (app.shownBranch()) |shown| return app.switchTo(shown);
+        return .{ .branch = app.st().branch };
+    }
+
+    /// The switch that checks out `target`: a local branch itself; of a remote's, the local branch
+    /// the status says tracks it, or one of its name made from it and tracking it (ADR 0215).
+    fn switchTo(app: *const App, target: BranchOf) t.SwitchRequest {
+        const remote = target.remote orelse return .{ .branch = target.branch };
+        if (app.remoteBranchOf(remote, target.branch)) |known| if (known.trackedBy) |local| return .{ .branch = local };
+        return .{ .branch = target.branch, .track = .{ .remote = remote, .branch = target.branch } };
+    }
+
+    /// The branch `branch` of the remote `remote`, as the status lists it; null where it doesn't.
+    pub fn remoteBranchOf(app: *const App, remote: []const u8, branch: []const u8) ?t.RemoteBranchInfo {
+        for (app.st().remoteBranches) |known| {
+            if (eql(known.remote, remote) and eql(known.branch, branch)) return known;
+        }
+        return null;
     }
 
     /// The full ref of the branch the history shows, which its pages are read by.
     pub fn shownRef(app: *const App, a: Allocator) ?[]const u8 {
-        return must(a.print("refs/heads/{s}", .{app.shownBranch() orelse return null}));
+        return (app.shownBranch() orelse return null).ref(a);
     }
 
     /// Whether the commit `sha` is loaded or of the comparison shown, and is HEAD.
@@ -807,7 +865,8 @@ pub const App = struct {
         return .{
             .branch = s.branch,
             .branches = s.branches,
-            .shown = if (app.showsOther()) app.shownBranch() else null,
+            .shown = if (app.showsOther()) app.shownLocal() else null,
+            .showsRemote = if (app.shownBranch()) |shown| shown.remote != null else false,
             .repositories = app.repositoryList(),
             .commits = app.loadedCommits(),
             .worktrees = s.worktrees,
@@ -863,7 +922,10 @@ pub const App = struct {
                 .hasStash = s.stash,
                 .branchIsDefault = eql(s.branch, s.defaultBranch),
                 .actsOnDefaultBranch = eql(acts_on, s.defaultBranch),
-                .selectedIsCurrent = if (app.selectedBranch()) |selected| eql(selected, s.branch) else null,
+                .selectedIsCurrent = if (app.selectedBranch()) |selected|
+                    selected.remote == null and eql(selected.branch, s.branch)
+                else
+                    null,
                 .branchPublished = forms.contains(s.published, s.branch),
                 .hasRemote = s.remote,
                 .operation = s.operation,
@@ -1035,6 +1097,7 @@ pub const App = struct {
                 app.forms.edit(.CreateAliasDialog, .{ .alias = app.aliasOf(repository) });
             },
             .BranchContextMenu => app.menu_branch.set(app.gpa, params.branch),
+            .RemoteBranchContextMenu => app.menu_remote_branch.set(app.gpa, params),
             else => {},
         }
     }
@@ -1048,6 +1111,7 @@ pub const App = struct {
         }
         switch (view) {
             .BranchContextMenu => app.menu_branch.clear(),
+            .RemoteBranchContextMenu => app.menu_remote_branch.clear(),
             // The checkout it asked about is over, or was cancelled.
             .SwitchBranchDialog => app.created_branch.clear(),
             // A reorder by the keyboard it asked about runs, or was cancelled: the move ends
@@ -1257,11 +1321,15 @@ pub const App = struct {
         app.history.total = s.totalCommits;
 
         // The branch the history shows: deleted, pruned or gone otherwise, History is selected;
-        // checked out, its history is HEAD's (ADR 0215).
+        // checked out, a local one's history is HEAD's (ADR 0215).
         if (app.shownBranch()) |shown| {
-            if (!forms.contains(s.branches, shown)) {
+            const gone = if (shown.remote) |remote|
+                app.remoteBranchOf(remote, shown.branch) == null
+            else
+                !forms.contains(s.branches, shown.branch);
+            if (gone) {
                 app.showHistory();
-            } else if (eql(shown, s.branch)) {
+            } else if (shown.remote == null and eql(shown.branch, s.branch)) {
                 app.history.branch_commits.clear();
                 app.history.branch_total = 0;
             }

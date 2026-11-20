@@ -201,7 +201,16 @@ fn requestOf(a: Allocator, comptime effect: M.Effect, view: *const View, step: S
             .name = branch_names[s.a % branch_names.len],
             .from = if (s.b % 3 == 0) view.sha(s, s.b, 4) else null,
         },
-        .@"Git.Switch", .@"Git.Rebase", .@"Git.Compare" => .{ .branch = view.branch(s, s.a) },
+        // One switch in three makes a branch of a remote's name from it, tracking it, which git
+        // refuses where the name is taken (ADR 0215).
+        .@"Git.Switch" => if (s.b % 3 == 0 and view.status.remoteBranches.len != 0) track: {
+            const theirs = view.status.remoteBranches[s.a % view.status.remoteBranches.len];
+            break :track .{
+                .branch = if (s.other()) branch_names[s.a % branch_names.len] else theirs.branch,
+                .track = .{ .remote = theirs.remote, .branch = theirs.branch },
+            };
+        } else .{ .branch = view.branch(s, s.a) },
+        .@"Git.Rebase", .@"Git.Compare" => .{ .branch = view.branch(s, s.a) },
         .@"Git.BranchRename" => .{ .branch = view.branch(s, s.a), .name = branch_names[s.b % branch_names.len] },
         .@"Git.BranchDelete" => .{ .branch = view.branch(s, s.a), .deleteRemote = s.b % 2 == 0 },
         .@"Git.CheckoutDetached", .@"Git.ResetMixed", .@"Git.Revert" => .{ .sha = view.sha(s, s.a, 6) },
@@ -337,6 +346,12 @@ fn describeStatus(a: Allocator, s: t.Status) ![]const u8 {
     try w.print("\nremote {any} {?s}, ahead {d}, behind {d}, fetched {any}\n", .{
         s.remote, s.remoteName, s.ahead, s.behind, s.lastFetched != null,
     });
+    // The remotes' branches in their order, each with whether HEAD names it and who tracks it.
+    try w.writeAll("remote branches:");
+    for (s.remoteBranches) |b| try w.print(" {s}/{s}{s} by {?s},", .{
+        b.remote, b.branch, if (b.head) " (HEAD)" else "", b.trackedBy,
+    });
+    try w.writeByte('\n');
     try w.writeAll("changes:");
     for (try sortedChanges(a, s.changes)) |c| try w.print(" {t} {s},", .{ c.kind, c.path });
     try w.print("\nstash {any}:", .{s.stash});

@@ -28,7 +28,7 @@ const status_args = [_][]const u8{
 };
 const refs_args = [_][]const u8{
     "for-each-ref",
-    "--format=%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)",
+    "--format=%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)",
     "refs/heads",
     "refs/remotes",
 };
@@ -135,6 +135,7 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
         .commits = history.commits,
         .totalCommits = history.total,
         .worktrees = worktrees,
+        .remoteBranches = try remoteBranchesOf(a, refs, remotes, if (is_detached) null else branch),
     };
 }
 
@@ -424,14 +425,27 @@ pub const Refs = struct {
     default: ?[]const u8 = null,
     /// Whether any branch of a remote is known.
     has_remote_refs: bool = false,
+    /// The refs of the remotes' branches, their HEADs among them, in git's order: each without
+    /// `refs/remotes/`, with the full ref a symref names.
+    remote_refs: []const RemoteRef = &.{},
+    /// The local branches that have an upstream, in git's order, each with it as a full ref.
+    upstreams: []const Tracking = &.{},
 };
 
+/// A ref under `refs/remotes/`, without that, and the full ref it names where it is a symref.
+pub const RemoteRef = struct { ref: []const u8, symref: []const u8 = "" };
+
+/// A local branch, and its upstream as a full ref: `refs/remotes/origin/main`.
+pub const Tracking = struct { branch: []const u8, upstream: []const u8 };
+
 /// Reads the output of `git for-each-ref` with the format
-/// `%(refname)%00%(symref)%00%(upstream:short)%00%(upstream:track)`.
+/// `%(refname)%00%(symref)%00%(upstream)%00%(upstream:track)`.
 pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     var refs: Refs = .{};
     var branches: std.ArrayList([]const u8) = .empty;
     var published: std.ArrayList([]const u8) = .empty;
+    var remote_refs: std.ArrayList(RemoteRef) = .empty;
+    var upstreams: std.ArrayList(Tracking) = .empty;
     var lines = std.mem.tokenizeScalar(u8, text, '\n');
     while (lines.next()) |line| {
         var fields = std.mem.splitScalar(u8, line, 0);
@@ -441,9 +455,11 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
         const track = fields.next() orelse "";
         if (cut(name, "refs/heads/")) |branch| {
             try branches.append(a, branch);
+            if (upstream.len != 0) try upstreams.append(a, .{ .branch = branch, .upstream = upstream });
             if (upstream.len != 0 and !std.mem.eql(u8, track, "[gone]")) try published.append(a, branch);
         } else if (cut(name, "refs/remotes/")) |remote_ref| {
             refs.has_remote_refs = true;
+            try remote_refs.append(a, .{ .ref = remote_ref, .symref = symref });
             // `origin/HEAD` points to `refs/remotes/origin/main`.
             const slash = std.mem.findScalar(u8, remote_ref, '/') orelse continue;
             if (!std.mem.eql(u8, remote_ref[slash + 1 ..], "HEAD")) continue;
@@ -455,7 +471,71 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
     }
     refs.branches = branches.items;
     refs.published = published.items;
+    refs.remote_refs = remote_refs.items;
+    refs.upstreams = upstreams.items;
     return refs;
+}
+
+/// The branches of the remotes that `refs` holds, in git's order, of the remotes `remotes` lists,
+/// as `git remote` printed them: a ref's remote is the longest of them that starts it, followed by
+/// a slash, so a remote whose name has one is cut right; a ref no remote starts is left out, and so
+/// is the HEAD of each, a symref, which marks the branch it names. Each says which local branch tracks it:
+/// `current` if it does, else the first in git's order
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+pub fn remoteBranchesOf(
+    a: Allocator,
+    refs: Refs,
+    remotes: []const u8,
+    current: ?[]const u8,
+) Allocator.Error![]const t.RemoteBranchInfo {
+    var out: std.ArrayList(t.RemoteBranchInfo) = .empty;
+    for (refs.remote_refs) |remote_ref| {
+        const remote = remoteOf(remote_ref.ref, remotes) orelse continue;
+        const branch = remote_ref.ref[remote.len + 1 ..];
+        // A HEAD names a branch, which has its own row.
+        if (std.mem.eql(u8, branch, "HEAD") or remote_ref.symref.len != 0) continue;
+        const full = try std.mem.concat(a, u8, &.{ "refs/remotes/", remote_ref.ref });
+        try out.append(a, .{
+            .remote = remote,
+            .branch = branch,
+            .head = namedByHead(refs.remote_refs, remote, full),
+            .trackedBy = trackerOf(refs.upstreams, full, current),
+        });
+    }
+    return out.items;
+}
+
+/// The remote of `ref`, a ref without `refs/remotes/`: the longest of `remotes` that starts it,
+/// followed by a slash and a name; null where none does.
+fn remoteOf(ref: []const u8, remotes: []const u8) ?[]const u8 {
+    var longest: ?[]const u8 = null;
+    var names = std.mem.tokenizeAny(u8, remotes, " \r\n");
+    while (names.next()) |name| {
+        const rest = std.mem.cutPrefix(u8, ref, name) orelse continue;
+        if (rest.len < 2 or rest[0] != '/') continue;
+        if (longest == null or name.len > longest.?.len) longest = name;
+    }
+    return longest;
+}
+
+/// Whether the HEAD of `remote` among `remote_refs` names the full ref `full`.
+fn namedByHead(remote_refs: []const RemoteRef, remote: []const u8, full: []const u8) bool {
+    for (remote_refs) |remote_ref| {
+        const rest = std.mem.cutPrefix(u8, remote_ref.ref, remote) orelse continue;
+        if (std.mem.eql(u8, rest, "/HEAD")) return std.mem.eql(u8, remote_ref.symref, full);
+    }
+    return false;
+}
+
+/// The local branch of `upstreams` whose upstream is the full ref `full`: `current` if it is one,
+/// else the first.
+fn trackerOf(upstreams: []const Tracking, full: []const u8, current: ?[]const u8) ?[]const u8 {
+    var first: ?[]const u8 = null;
+    for (upstreams) |tracking| if (std.mem.eql(u8, tracking.upstream, full)) {
+        if (current) |on| if (std.mem.eql(u8, tracking.branch, on)) return tracking.branch;
+        if (first == null) first = tracking.branch;
+    };
+    return first;
 }
 
 // ---- the stash: git log of its commits ----
@@ -953,9 +1033,9 @@ test "the refs say which branches there are, which are published and which is th
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const text = "refs/heads/feature/x\x00\x00\x00\n" ++
-        "refs/heads/local\x00\x00main\x00\n" ++
-        "refs/heads/main\x00\x00origin/main\x00[ahead 1]\n" ++
-        "refs/heads/old\x00\x00fork/old\x00[gone]\n" ++
+        "refs/heads/local\x00\x00refs/heads/main\x00\n" ++
+        "refs/heads/main\x00\x00refs/remotes/origin/main\x00[ahead 1]\n" ++
+        "refs/heads/old\x00\x00refs/remotes/fork/old\x00[gone]\n" ++
         "refs/remotes/fork/HEAD\x00refs/remotes/fork/dev\x00\x00\n" ++
         "refs/remotes/origin/HEAD\x00refs/remotes/origin/trunk\x00\x00\n" ++
         "refs/remotes/origin/main\x00\x00\x00\n";
@@ -982,6 +1062,48 @@ test "the refs say which branches there are, which are published and which is th
     const local = try parseRefs(arena.allocator(), "refs/heads/main\x00\x00\x00\n");
     try expectEqual(null, local.default);
     try expect(!local.has_remote_refs);
+}
+
+test "the remotes' branches are cut by the longest remote, marked by its HEAD, and say who tracks them" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = "refs/heads/a\x00\x00refs/remotes/team/one/main\x00\n" ++
+        "refs/heads/b\x00\x00refs/remotes/team/one/main\x00\n" ++
+        "refs/heads/main\x00\x00refs/remotes/origin/main\x00\n" ++
+        "refs/remotes/gone/x\x00\x00\x00\n" ++
+        "refs/remotes/origin/HEAD\x00refs/remotes/origin/main\x00\x00\n" ++
+        "refs/remotes/origin/feature/x\x00\x00\x00\n" ++
+        "refs/remotes/origin/main\x00\x00\x00\n" ++
+        "refs/remotes/team/main\x00\x00\x00\n" ++
+        "refs/remotes/team/one/HEAD\x00refs/remotes/team/one/side\x00\x00\n" ++
+        "refs/remotes/team/one/main\x00\x00\x00\n" ++
+        "refs/remotes/team/one/side\x00\x00\x00\n";
+    const refs = try parseRefs(a, text);
+    const Want = struct { []const u8, []const u8, bool, ?[]const u8 };
+    const wanted = [_]Want{
+        .{ "origin", "feature/x", false, null },
+        .{ "origin", "main", true, "main" },
+        .{ "team", "main", false, null },
+        .{ "team/one", "main", false, "a" },
+        .{ "team/one", "side", true, null },
+    };
+    // `gone` is no remote `git remote` lists: its ref is left out.
+    const listed = try remoteBranchesOf(a, refs, "origin\nteam\nteam/one\n", "main");
+    try expectEqual(wanted.len, listed.len);
+    for (wanted, listed) |want, got| {
+        try expectEqualStrings(want[0], got.remote);
+        try expectEqualStrings(want[1], got.branch);
+        try expectEqual(want[2], got.head);
+        if (want[3]) |by| try expectEqualStrings(by, got.trackedBy.?) else try expectEqual(null, got.trackedBy);
+    }
+    // The current branch tracks it before the first by name.
+    const on_b = try remoteBranchesOf(a, refs, "origin\nteam\nteam/one\n", "b");
+    try expectEqualStrings("b", on_b[3].trackedBy.?);
+    // Without `team/one`, its refs are `team`'s.
+    const one_less = try remoteBranchesOf(a, refs, "origin\nteam\n", null);
+    try expectEqualStrings("one/main", one_less[3].branch);
+    try expectEqual(0, (try remoteBranchesOf(a, refs, "", null)).len);
 }
 
 test "the list of git's sequencer picks or reverts, and an empty one has nothing left" {

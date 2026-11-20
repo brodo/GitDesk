@@ -514,6 +514,190 @@ test "while a call of the remote runs, the button says which, in every main view
     try expectEqualStrings("Fetching origin", (try j.shown()).top().view_model.StashView.remote.title);
 }
 
+// ---- the remotes' branches in the sidebar ----
+// docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
+
+test "the remotes' branches are a tree under each remote, apart from a local branch of the same name" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{
+        .branches = &.{ "main", "origin/x" },
+        .published = &.{"main"},
+        .remoteBranches = &.{
+            .{ .remote = "origin", .branch = "feature/a" },
+            .{ .remote = "origin", .branch = "feature/b/c", .trackedBy = "main" },
+            .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+            .{ .remote = "origin", .branch = "x" },
+            .{ .remote = "upstream", .branch = "main", .head = true },
+        },
+    }) });
+    const sidebar = (try j.shown()).top().view_model.ChangesView.sidebar;
+    const Want = struct { kind: t.BranchRowKind, id: []const u8, name: []const u8, parent: ?u32 };
+    const want = [_]Want{
+        .{ .kind = .remote, .id = "refs/remotes/origin/", .name = "origin", .parent = null },
+        .{ .kind = .folder, .id = "refs/remotes/origin/feature/", .name = "feature", .parent = 0 },
+        .{ .kind = .branch, .id = "refs/remotes/origin/feature/a", .name = "a", .parent = 1 },
+        .{ .kind = .folder, .id = "refs/remotes/origin/feature/b/", .name = "b", .parent = 1 },
+        .{ .kind = .branch, .id = "refs/remotes/origin/feature/b/c", .name = "c", .parent = 3 },
+        .{ .kind = .branch, .id = "refs/remotes/origin/main", .name = "main", .parent = 0 },
+        .{ .kind = .branch, .id = "refs/remotes/origin/x", .name = "x", .parent = 0 },
+        .{ .kind = .remote, .id = "refs/remotes/upstream/", .name = "upstream", .parent = null },
+        .{ .kind = .branch, .id = "refs/remotes/upstream/main", .name = "main", .parent = 7 },
+    };
+    const rows = sidebar.remoteBranches;
+    try expectEqual(want.len, rows.len);
+    for (want, rows) |w, row| {
+        try expectEqual(w.kind, row.kind);
+        try expectEqualStrings(w.id, row.id);
+        try expectEqualStrings(w.name, row.name);
+        try expectEqual(w.parent, row.parent);
+        try expect(!row.current and !row.selected and row.published);
+        try expectEqual(null, row.worktree);
+    }
+    // A remote's row and its branches carry the remote; a folder, a remote and a branch's own
+    // name as `branch.copyName` and the actions want it.
+    try expectEqualStrings("origin", rows[0].remote.?);
+    try expectEqual(null, rows[0].branch);
+    try expectEqual(null, rows[1].branch);
+    try expectEqualStrings("feature/b/c", rows[4].branch.?);
+    try expectEqualStrings("upstream", rows[8].remote.?);
+    // The marks: the branch each remote's HEAD names, and the local branch that tracks one.
+    try expect(rows[5].isDefault and rows[8].isDefault and !rows[2].isDefault);
+    try expectEqualStrings("Tracked by main", rows[5].trackedBy.?);
+    try expectEqualStrings("Tracked by main", rows[4].trackedBy.?);
+    try expectEqual(null, rows[6].trackedBy);
+    // The local `origin/x` is a folder and a branch of Branches, by other ids.
+    const local = sidebar.branches;
+    try expectEqual(3, local.len);
+    try expectEqualStrings("refs/heads/origin/", local[1].id);
+    try expectEqualStrings("refs/heads/origin/x", local[2].id);
+    try expectEqual(null, local[2].remote);
+    // A status without a remote's branch has no remote's row.
+    j.notify(.{ .status = j.status(.{ .remoteBranches = &.{} }) });
+    try expectEqual(0, (try j.shown()).top().view_model.ChangesView.sidebar.remoteBranches.len);
+}
+
+/// origin's branches: `feature-x` and `main`, each tracked by the local branch of its name, and
+/// `topic`, which none tracks.
+const with_topic: []const t.RemoteBranchInfo = &.{
+    .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
+    .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+    .{ .remote = "origin", .branch = "topic" },
+};
+
+const no_changes: []const t.Change = &.{};
+
+/// The switch the newest checkout asks for is to `branch`, made from origin's `track` where it is
+/// not null.
+fn expectSwitch(j: *Journey, op: journey.M.Operation, branch: []const u8, track: ?[]const u8) !void {
+    const asked = switch (op) {
+        .@"Op.CheckoutBranch" => (try j.request(op)).request.@"Op.CheckoutBranch",
+        .@"Op.StashAndCheckout" => (try j.request(op)).request.@"Op.StashAndCheckout",
+        else => return error.TestExpectedCheckout,
+    };
+    try expectEqualStrings(branch, asked.branch);
+    if (track) |name| {
+        try expectEqualStrings("origin", asked.track.?.remote);
+        try expectEqualStrings(name, asked.track.?.branch);
+    } else try expectEqual(null, asked.track);
+}
+
+test "a double click on a remote's branch checks out the local branch that tracks it, or makes one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .remoteBranches = with_topic }) });
+    // Tracked: the local branch is checked out, as any is.
+    j.send(.@"remoteBranch.checkout", .{ .remote = "origin", .branch = "feature-x" });
+    try expectSwitch(j, .@"Op.CheckoutBranch", "feature-x", null);
+    try j.finishWith(.@"Op.CheckoutBranch", j.status(.{
+        .branch = "feature-x",
+        .changes = no_changes,
+        .remoteBranches = with_topic,
+    }));
+    // Tracked by none: a branch of its name is made, tracking it, and checked out, in one switch.
+    j.send(.@"remoteBranch.checkout", .{ .remote = "origin", .branch = "topic" });
+    const asked = try j.step(.@"Op.CheckoutBranch", .@"Git.Switch");
+    try expectEqualStrings("topic", asked.branch);
+    try expectEqualStrings("origin", asked.track.?.remote);
+    try expectEqualStrings("topic", asked.track.?.branch);
+    try j.finishWith(.@"Op.CheckoutBranch", j.status(.{
+        .branch = "topic",
+        .branches = &.{ "main", "feature-x", "topic" },
+        .changes = no_changes,
+        .remoteBranches = &.{
+            .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
+            .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+            .{ .remote = "origin", .branch = "topic", .trackedBy = "topic" },
+        },
+    }));
+    const rows = (try j.shown()).top().view_model.ChangesView.sidebar.remoteBranches;
+    try expectEqualStrings("Tracked by topic", rows[3].trackedBy.?);
+}
+
+test "a local branch of a remote's name that tracks nothing makes git refuse, in its words" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    const taken: t.Status = j.status(.{
+        .branches = &.{ "main", "feature-x", "topic" },
+        .changes = no_changes,
+        .remoteBranches = with_topic,
+    });
+    j.notify(.{ .status = taken });
+    j.send(.@"remoteBranch.checkout", .{ .remote = "origin", .branch = "topic" });
+    try expectSwitch(j, .@"Op.CheckoutBranch", "topic", "topic");
+    const refused = "fatal: a branch named 'topic' already exists";
+    try j.failWith(.@"Op.CheckoutBranch", .{ .name = .@"Git.Failed", .cause = refused }, j.status(.{
+        .branches = &.{ "main", "feature-x", "topic" },
+        .changes = no_changes,
+        .remoteBranches = with_topic,
+    }));
+    try j.expectView(.ErrorDialog);
+    try expectEqualStrings("main", j.app.st().branch);
+}
+
+test "a remote's branch is checked out and its name copied from its row's menu" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .changes = no_changes, .remoteBranches = with_topic }) });
+    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "topic" });
+    try j.expectView(.RemoteBranchContextMenu);
+    // A remote's branch is never the one checked out.
+    try expect(try j.can(.@"branch.checkoutSelected"));
+    try expectEqual(false, j.state().repo.selectedIsCurrent.?);
+    j.send(.@"branch.copyName", {});
+    try expectEqualStrings("origin/topic", (try j.step(.@"Op.CopyToClipboard", .@"Clipboard.Copy")).text);
+    try j.finishEmpty(.@"Op.CopyToClipboard");
+    j.send(.@"remoteBranch.contextMenu", .{ .remote = "origin", .branch = "topic" });
+    j.send(.@"branch.checkoutSelected", {});
+    try expectSwitch(j, .@"Op.CheckoutBranch", "topic", "topic");
+}
+
+test "the menu bar checks out the remote's branch shown, and the dialog over changes names the local one" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "feature-x" });
+    j.send(.@"branch.checkoutSelected", {});
+    try j.expectView(.SwitchBranchDialog);
+    const dialog = (try j.shown()).top().view_model.SwitchBranchDialog;
+    try expectEqualStrings("Bring my changes to feature-x", dialog.changes[1].text);
+    // Leaving the changes stashes them first.
+    j.send(.@"branch.switch.submit", .{ .changes = .leave });
+    try expectSwitch(j, .@"Op.StashAndCheckout", "feature-x", null);
+}
+
+test "a double click on a remote's branch over changes asks, and brings them to the branch it makes" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
+    j.send(.@"remoteBranch.checkout", .{ .remote = "origin", .branch = "topic" });
+    try j.expectView(.SwitchBranchDialog);
+    const dialog = (try j.shown()).top().view_model.SwitchBranchDialog;
+    try expectEqualStrings("Bring my changes to topic", dialog.changes[1].text);
+    j.send(.@"branch.switch.submit", .{ .changes = .bring });
+    try expectSwitch(j, .@"Op.CheckoutBranch", "topic", "topic");
+}
+
 test "the menu under the remote's button words its items with the remote" {
     const j = try Journey.start(.{});
     defer j.destroy();

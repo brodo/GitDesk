@@ -1113,17 +1113,21 @@ pub fn run(
                 if (eql(repo.branch, detached)) return world.refuse("HEAD is on no branch", .{});
                 return world.refuse("{s} has no upstream on {s} to pull from", .{ repo.branch, link.name });
             }
+            // What the fetch brought, which the merge takes as FETCH_HEAD: a change from outside
+            // between the two, which may remove the remote, leaves it.
+            const fetched = refIn(link.tracking.items, upstream.?.merge);
+            const url = link.url;
             // Between the fetch and the merge, which another git's lock fails where it brings
             // something (`mergeIn`).
             try world.midway(a, repo, effect, 1);
             try world.atRest(repo);
-            const theirs = refIn(link.tracking.items, upstream.?.merge) orelse return world.fail(
+            const theirs = fetched orelse return world.fail(
                 "Your configuration specifies to merge with the ref 'refs/heads/{s}'\n" ++
                     "from the remote, but no such ref was fetched.",
                 .{upstream.?.merge},
             );
             const summary = try a.print("Merge branch '{s}' of {s}{s}", .{
-                upstream.?.merge, link.url, try into(a, repo),
+                upstream.?.merge, url, try into(a, repo),
             });
             world.mergeIn(a, repo, effect, theirs, upstream.?.merge, false, summary) catch |e| {
                 if (repo.operation == .merge) repo.pulling = true;
@@ -1151,6 +1155,7 @@ pub fn run(
         .@"Git.Switch" => {
             const repo = try world.subjectRepo(subject);
             try world.atRest(repo);
+            if (request.track) |track| return switchTrack(world, a, repo, request.branch, track);
             try world.switchTo(a, repo, request.branch);
         },
         .@"Git.BranchRename" => {
@@ -1704,6 +1709,27 @@ pub fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Erro
         return world.fail("fatal: '{s}' is already used by worktree at '{s}'", .{ branch, at_ });
     try world.indexFree(a, repo);
     try world.checkout(a, repo, refIn(repo.git.branches.items, branch).?, branch);
+}
+
+/// `git switch --create <name> --track refs/remotes/<remote>/<branch>`: the branch `name` made of
+/// the remote's branch as the last fetch saw it, checked out, with it as its upstream. git refuses
+/// a name that is taken, a remote's branch that is not there, and a checkout that would overwrite a
+/// change, and makes no branch then
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+fn switchTrack(world: *World, a: Allocator, repo: *Repo, name: []const u8, track: t.RemoteBranch) Error!void {
+    if (refIn(repo.git.branches.items, name) != null)
+        return world.fail("fatal: a branch named '{s}' already exists", .{name});
+    const link = linkNamed(repo.git, track.remote);
+    const tip = (if (link) |l| refIn(l.tracking.items, track.branch) else null) orelse
+        return world.fail("fatal: invalid reference: refs/remotes/{s}/{s}", .{ track.remote, track.branch });
+    try world.indexFree(a, repo);
+    const kept = try world.keep(name);
+    try setRef(world.w(), &repo.git.branches, kept, tip);
+    world.checkout(a, repo, tip, kept) catch |e| {
+        dropRef(&repo.git.branches, kept);
+        return e;
+    };
+    try world.setUpstream(repo, kept, link.?.name, track.branch);
 }
 
 /// `repo` fetches from the remote `link` now: what git knows of its branches is what it has,

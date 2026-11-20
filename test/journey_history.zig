@@ -1801,3 +1801,116 @@ test "a row's menu checks out its branch, and another repository opens with Hist
     try j.switchTo("/r/other", j.status(.{ .repository = "/r/other" }));
     try expectEqual(null, j.app.shownBranch());
 }
+
+// ---- the history of a remote's branch ----
+
+/// origin's `topic`, which no local branch tracks, beside the branches every status has.
+const with_topic: []const t.RemoteBranchInfo = &.{
+    .{ .remote = "origin", .branch = "feature-x", .trackedBy = "feature-x" },
+    .{ .remote = "origin", .branch = "main", .head = true, .trackedBy = "main" },
+    .{ .remote = "origin", .branch = "topic" },
+};
+
+/// The row of the sidebar's remote branches of `remote`'s `branch`.
+fn remoteRow(model: t.HistoryModel, remote: []const u8, branch: []const u8) !t.BranchRow {
+    for (model.sidebar.remoteBranches) |row| if (row.branch) |name| {
+        if (std.mem.eql(u8, name, branch) and std.mem.eql(u8, row.remote.?, remote)) return row;
+    };
+    return error.TestExpectedRow;
+}
+
+/// The history of origin's `topic` shown with its first page: "t1" and "b2" of 3.
+fn showTopic(j: *Journey) !void {
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "topic" });
+    const asked = try j.step(.@"Op.ShowBranch", .@"Git.Log");
+    try expectEqualStrings("refs/remotes/origin/topic", asked.from);
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "t1", "b2" }), .total = 3 } });
+}
+
+test "selecting a remote's branch shows its history, read by refs/remotes, and pages on" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "topic" });
+    try j.expectStack(&.{.HistoryView});
+    var model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqual(null, model.commits);
+    try expectEqualStrings("origin/topic", model.title);
+    try expectEqualStrings("Check Out origin/topic", model.checkoutSelected);
+    try expect((try remoteRow(model, "origin", "topic")).selected);
+    for (model.sidebar.branches) |row| try expect(!row.selected);
+    for (model.sidebar.areas) |area| try expect(!area.selected);
+    try expect(j.state().history.showsOther and j.state().history.showsBranch);
+    try expect(try j.can(.@"branch.checkoutSelected"));
+    const asked = try j.step(.@"Op.ShowBranch", .@"Git.Log");
+    try expectEqualStrings("refs/remotes/origin/topic", asked.from);
+    try j.answer(.@"Op.ShowBranch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "t1", "b2" }), .total = 3 } });
+    try j.expectSteps(&.{.@"Git.Log"});
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("t1", model.commits.?.items[0].sha);
+    j.send(.@"history.loadMore", {});
+    const next = (try j.request(.@"Op.LoadHistory")).request.@"Op.LoadHistory";
+    try expectEqualStrings("t1", next.from);
+    try j.finishRead(.@"Op.LoadHistory", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{"a1"}), .total = 3 } }, j.status(.{
+        .remoteBranches = with_topic,
+    }));
+    try expectEqual(3, (try j.shown()).top().view_model.HistoryView.commits.?.loaded);
+
+    // The remote's branch the current one tracks is read too: it is no local branch.
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "main" });
+    try expectEqualStrings("refs/remotes/origin/main", (try j.step(.@"Op.ShowBranch", .@"Git.Log")).from);
+    // A local branch asked for last replaces it: its page, once read, is not shown.
+    j.send(.@"branch.show", .{ .branch = "main" });
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("main", model.title);
+    try expect(!j.state().history.showsOther);
+    for (model.sidebar.remoteBranches) |row| try expect(!row.selected);
+    // A remote's branch the status doesn't list is not shown.
+    j.send(.@"remoteBranch.show", .{ .remote = "origin", .branch = "gone" });
+    try j.expectView(.ErrorDialog);
+}
+
+test "a remote's branch shown is read again after a fetch, and pruned, History is selected" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
+    try showTopic(j);
+    j.send(.@"remote.fetch", {});
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Fetch" = {} });
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Status" = j.status(.{ .remoteBranches = with_topic }) });
+    try expectEqualStrings("refs/remotes/origin/topic", (try j.step(.@"Op.Fetch", .@"Git.Log")).from);
+    try j.answer(.@"Op.Fetch", .{ .@"Git.Log" = .{ .commits = listOf(j, &.{ "t2", "t1", "b2" }), .total = 4 } });
+    var model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("t2", model.commits.?.items[0].sha);
+    // A fetch that prunes it, or a change from outside: History is selected.
+    j.notify(.{ .status = j.status(.{}) });
+    model = (try j.shown()).top().view_model.HistoryView;
+    try expectEqualStrings("main", model.title);
+    try expect(!j.state().history.showsBranch);
+    for (model.sidebar.areas) |area| try expectEqual(area.area == .history, area.selected);
+}
+
+test "a commit of a remote's branch offers what leaves the current branch, and picks onto any local branch" {
+    const j = try Journey.start(.{});
+    defer j.destroy();
+    j.notify(.{ .status = j.status(.{ .remoteBranches = with_topic }) });
+    try showTopic(j);
+    // b2 is HEAD, which the remote's branch has too.
+    for ([_][]const u8{ "t1", "b2" }) |sha| {
+        j.send(.@"commit.contextMenu", .{ .sha = sha });
+        try expect(!try j.can(.@"commit.amend") and !try j.can(.@"commit.reset"));
+        try expect(!try j.can(.@"commit.revert") and !try j.can(.@"commit.reorder"));
+        try expect(try j.can(.@"commit.cherryPick") and try j.can(.@"commit.createBranch"));
+        j.send(.dismiss, {});
+    }
+    try expect(!try j.can(.@"compare.branch.select"));
+    // The cherry-pick dialog lists every local branch, the current one first.
+    j.send(.@"commit.contextMenu", .{ .sha = "t1" });
+    j.send(.@"commit.cherryPick", {});
+    const listed_ones = (try j.shown()).top().view_model.CherryPickDialog.branches;
+    try expectEqual(2, listed_ones.len);
+    try expectEqualStrings("main", listed_ones[0]);
+    try expectEqualStrings("feature-x", listed_ones[1]);
+    j.edit(.{ .CherryPickDialog = .{ .branch = "main" } });
+    try expect((try j.form(.CherryPickDialog)).valid());
+}

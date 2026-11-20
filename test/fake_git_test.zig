@@ -690,6 +690,60 @@ test "a branch's upstream names its remote, which fetch and push use, and origin
     }
 }
 
+/// The remotes' branches of `st` are origin's `names`, in their order, each tracked by `by`.
+fn expectRemoteBranches(st: t.Status, names: []const []const u8, by: []const ?[]const u8) !void {
+    try expectEqual(names.len, st.remoteBranches.len);
+    for (names, by, st.remoteBranches) |name, tracker, got| {
+        try std.testing.expectEqualStrings("origin", got.remote);
+        try std.testing.expectEqualStrings(name, got.branch);
+        if (tracker) |local| {
+            try std.testing.expectEqualStrings(local, got.trackedBy.?);
+        } else try expectEqual(null, got.trackedBy);
+    }
+}
+
+test "a remote's branch is made a local branch that tracks it, which a taken name or a gone branch refuses" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try s.init("work");
+    try s.commitFile("work", "a.txt", "a\n", "Add a");
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "origin.git" });
+    try s.call(.@"Git.SetRemote", repo, .{ .remoteUrl = try s.path("origin.git") });
+    const f = try Fake.create();
+    defer f.destroy();
+    try f.commit("Add a", &.{.{ .path = "a.txt", .kind = .new }});
+    try f.call(.@"Git.SetRemote", .{ .remoteUrl = "/fake/origin.git" });
+    // `topic` is published, and its local branch deleted: the remote's alone is left.
+    try s.call(.@"Git.Push", repo, .{ .branch = "main", .kind = .publish });
+    try s.call(.@"Git.Branch", repo, .{ .name = "topic" });
+    try s.call(.@"Git.Push", repo, .{ .branch = "topic", .kind = .publish });
+    try s.call(.@"Git.BranchDelete", repo, .{ .branch = "topic", .deleteRemote = false });
+    try f.call(.@"Git.Push", .{ .branch = "main", .kind = .publish });
+    try f.call(.@"Git.Branch", .{ .name = "topic" });
+    try f.call(.@"Git.Push", .{ .branch = "topic", .kind = .publish });
+    try f.call(.@"Git.BranchDelete", .{ .branch = "topic", .deleteRemote = false });
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try expectRemoteBranches(st, &.{ "main", "topic" }, &.{ "main", null });
+        for (st.remoteBranches) |b| try expect(!b.head);
+    }
+
+    const taken: t.SwitchRequest = .{ .branch = "main", .track = .{ .remote = "origin", .branch = "topic" } };
+    _ = try s.expectFailure(.@"Git.Switch", repo, taken);
+    try f.fails(.@"Git.Switch", taken);
+    const gone: t.SwitchRequest = .{ .branch = "gone", .track = .{ .remote = "origin", .branch = "gone" } };
+    _ = try s.expectFailure(.@"Git.Switch", repo, gone);
+    try f.fails(.@"Git.Switch", gone);
+    const made: t.SwitchRequest = .{ .branch = "topic", .track = .{ .remote = "origin", .branch = "topic" } };
+    try s.call(.@"Git.Switch", repo, made);
+    try f.call(.@"Git.Switch", made);
+    for ([_]t.Status{ try s.status(repo), try f.status() }) |st| {
+        try std.testing.expectEqualStrings("topic", st.branch);
+        try expectEqual(2, st.branches.len);
+        try expectEqual(2, st.published.len);
+        try expectRemoteBranches(st, &.{ "main", "topic" }, &.{ "main", "topic" });
+    }
+}
+
 test "a branch pushed by force elsewhere refuses a push, by force too, until a fetch saw it" {
     const s = try Sandbox.create();
     defer s.destroy();

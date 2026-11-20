@@ -52,6 +52,8 @@ const Seen = struct {
     areas: []const AreaItem = &.{},
     /// Of the changes view: the rows of the sidebar's branches.
     branches: []const BranchRow = &.{},
+    /// Of the changes view: how many rows the sidebar's remote branches have.
+    remote_branches: usize = 0,
 
     const File = struct { path: []const u8, kind: u32, selected: bool };
     const AreaItem = struct { area: u32, selected: bool, badge: ?[]const u8 };
@@ -164,6 +166,7 @@ const Shell = struct {
             };
         }
         seen.branches = branches;
+        seen.remote_branches = model.sidebar.remoteBranches_len;
         if (model.has_branch != 0) seen.branch = try a.dupe(u8, std.mem.span(model.branch));
         if (model.has_files != 0) {
             const files = try a.alloc(Seen.File, model.files_len);
@@ -309,6 +312,10 @@ test "a shell reaches the changes of a real repository through the gd_ functions
     try expectEqualStrings("main", seen.branches[0].name);
     try expectEqual(null, seen.branches[0].parent);
     try expect(seen.branches[0].current);
+    // The section Remote Branches has no row: the repository has no remote.
+    try expectEqualStrings("Remote Branches", h.GD_TEXT_remote_branches);
+    try expectEqual(0, seen.remote_branches);
+    try expect(h.GD_BranchRowKind_remote != h.GD_BranchRowKind_branch);
     try expectEqualStrings("History", std.mem.span(h.gd_Area_text(h.GD_Area_history)));
     const history: h.gd_AreaChoice = .{ .area = h.GD_Area_history };
     seen = try shell.after(h.gd_send_area_select(gd, seen.revision, &history));

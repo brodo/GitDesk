@@ -114,7 +114,7 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
 fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
     if (app.workTree() == null) return .{ .areas = &.{} };
     const s = app.st();
-    const branch_shown = if (shown == .history) app.shownBranch() else null;
+    const branch_shown: ?core.BranchOf = if (shown == .history) app.shownBranch() else null;
     var areas: std.ArrayList(t.AreaItem) = .empty;
     for (std.enums.values(t.Area)) |area| {
         if (area == .stash and !s.stash) continue;
@@ -129,6 +129,7 @@ fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
     return .{
         .areas = areas.items,
         .branches = branchTree(a, app, branch_shown),
+        .remoteBranches = remoteTree(a, app, branch_shown),
         .worktrees = if (more) worktrees(a, app) orelse &.{} else &.{},
     };
 }
@@ -136,54 +137,125 @@ fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
 /// The local branches as rows of a tree, in the order of their full refs, byte by byte: a name is
 /// split at each `/` into folders, each a row before what it holds, where its first branch would
 /// be. `selected` is the branch the history shows.
-fn branchTree(a: Allocator, app: *const App, selected: ?[]const u8) []const t.BranchRow {
+fn branchTree(a: Allocator, app: *const App, selected: ?core.BranchOf) []const t.BranchRow {
     const s = app.st();
     const names = must(a.dupe([]const u8, s.branches));
     std.mem.sort([]const u8, names, {}, byBytes);
     const prefix = "refs/heads/";
     var rows: std.ArrayList(t.BranchRow) = .empty;
-    // The folders the last row is in, by their places among the rows, outermost first.
     var open: std.ArrayList(u32) = .empty;
     for (names) |name| {
-        // The folders of the last row this name is in too stay open; the others close.
-        var depth: usize = 0;
-        var start: usize = 0;
-        while (depth < open.items.len) : (depth += 1) {
-            const folder = rows.items[open.items[depth]].name;
-            const end = start + folder.len;
-            if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
-            start = end + 1;
-        }
-        open.shrinkRetainingCapacity(depth);
-        // The folders this name opens, then its row.
-        while (std.mem.findScalarPos(u8, name, start, '/')) |slash| : (start = slash + 1) {
-            must(open.append(a, @intCast(rows.items.len)));
-            must(rows.append(a, .{
-                .kind = .folder,
-                .id = must(a.print("{s}{s}", .{ prefix, name[0 .. slash + 1] })),
-                .name = name[start..slash],
-                .parent = if (open.items.len > 1) open.items[open.items.len - 2] else null,
-            }));
-        }
+        const parent, const title = placeInTree(a, &rows, &open, prefix, null, name);
         const worktree: ?t.Path = if (otherWorktreeOf(app, name)) |path| .{ .path = path } else null;
         must(rows.append(a, .{
             .kind = .branch,
             .id = must(a.print("{s}{s}", .{ prefix, name })),
-            .name = name[start..],
-            .parent = if (open.items.len != 0) open.items[open.items.len - 1] else null,
+            .name = title,
+            .parent = parent,
             .branch = name,
             .current = core.eql(name, s.branch),
             .isDefault = core.eql(name, s.defaultBranch),
             .published = forms.contains(s.published, name),
             .worktree = if (worktree) |folder| texts.inWorktree(a, folder.name()) else null,
-            .selected = if (selected) |shown| core.eql(name, shown) else false,
+            .selected = if (selected) |shown| shown.remote == null and core.eql(name, shown.branch) else false,
         }));
     }
     return rows.items;
 }
 
+/// The branches of the remotes as rows of trees: a row for each remote with a branch known,
+/// titled by its whole name, then its branches split at each `/` into folders, as `branchTree`
+/// splits the local ones, all following the remote's row. The remotes are in the order of their
+/// refs, and so are the branches of each. A branch is marked "Default" where the remote's HEAD
+/// names it, and says which local branch tracks it
+/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+fn remoteTree(a: Allocator, app: *const App, selected: ?core.BranchOf) []const t.BranchRow {
+    const known = must(a.dupe(t.RemoteBranchInfo, app.st().remoteBranches));
+    std.mem.sort(t.RemoteBranchInfo, known, {}, byRef);
+    var rows: std.ArrayList(t.BranchRow) = .empty;
+    var open: std.ArrayList(u32) = .empty;
+    var i: usize = 0;
+    while (i < known.len) {
+        const remote = known[i].remote;
+        const prefix = must(a.print("refs/remotes/{s}/", .{remote}));
+        const top: u32 = @intCast(rows.items.len);
+        must(rows.append(a, .{ .kind = .remote, .id = prefix, .name = remote, .remote = remote }));
+        open.clearRetainingCapacity();
+        while (i < known.len and core.eql(known[i].remote, remote)) : (i += 1) {
+            const branch = known[i];
+            const parent, const title = placeInTree(a, &rows, &open, prefix, top, branch.branch);
+            const shown = if (selected) |picked| if (picked.remote) |r| core.eql(r, remote) and
+                core.eql(picked.branch, branch.branch) else false else false;
+            must(rows.append(a, .{
+                .kind = .branch,
+                .id = must(a.print("{s}{s}", .{ prefix, branch.branch })),
+                .name = title,
+                .parent = parent,
+                .branch = branch.branch,
+                .remote = remote,
+                .isDefault = branch.head,
+                .trackedBy = if (branch.trackedBy) |local| texts.trackedBy(a, local) else null,
+                .selected = shown,
+            }));
+        }
+    }
+    return rows.items;
+}
+
+/// Where the row of the branch `name` goes in a tree whose rows are `rows`, under the row `top`, or
+/// at the top of its section for null: the folders it opens are added first, each with its id,
+/// `prefix` and its part of the name with the slash after it. `open` holds the folders the last
+/// row is in, by their places among the rows, outermost first; those it is in too stay open, and
+/// the others close. Its parent, and its title, the last part of its name.
+fn placeInTree(
+    a: Allocator,
+    rows: *std.ArrayList(t.BranchRow),
+    open: *std.ArrayList(u32),
+    prefix: []const u8,
+    top: ?u32,
+    name: []const u8,
+) struct { ?u32, []const u8 } {
+    var depth: usize = 0;
+    var start: usize = 0;
+    while (depth < open.items.len) : (depth += 1) {
+        const folder = rows.items[open.items[depth]].name;
+        const end = start + folder.len;
+        if (end >= name.len or name[end] != '/' or !std.mem.eql(u8, name[start..end], folder)) break;
+        start = end + 1;
+    }
+    open.shrinkRetainingCapacity(depth);
+    while (std.mem.findScalarPos(u8, name, start, '/')) |slash| : (start = slash + 1) {
+        const parent = if (open.items.len != 0) open.items[open.items.len - 1] else top;
+        must(open.append(a, @intCast(rows.items.len)));
+        must(rows.append(a, .{
+            .kind = .folder,
+            .id = must(a.print("{s}{s}", .{ prefix, name[0 .. slash + 1] })),
+            .name = name[start..slash],
+            .parent = parent,
+        }));
+    }
+    return .{ if (open.items.len != 0) open.items[open.items.len - 1] else top, name[start..] };
+}
+
 fn byBytes(_: void, x: []const u8, y: []const u8) bool {
     return std.mem.order(u8, x, y) == .lt;
+}
+
+/// The order of the full refs of two branches of remotes, byte by byte, with each remote's
+/// branches together: by `<remote>/` first, then by the name.
+fn byRef(_: void, x: t.RemoteBranchInfo, y: t.RemoteBranchInfo) bool {
+    const remotes = orderWithSlash(x.remote, y.remote);
+    if (remotes != .eq) return remotes == .lt;
+    return std.mem.order(u8, x.branch, y.branch) == .lt;
+}
+
+/// The order of `x` and `y`, each with a slash after it.
+fn orderWithSlash(x: []const u8, y: []const u8) std.math.Order {
+    const common = @min(x.len, y.len);
+    const first = std.mem.order(u8, x[0..common], y[0..common]);
+    if (first != .eq or x.len == y.len) return first;
+    // The shorter one has its slash where the longer one goes on.
+    return if (x.len < y.len) std.math.order('/', y[common]) else std.math.order(x[common], '/');
 }
 
 /// The folder of the worktree other than the one open that has `branch` checked out, if one has.
@@ -383,7 +455,7 @@ fn changes(a: Allocator, app: *const App, running: []const core.Running) t.Chang
         .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        .checkoutSelected = texts.checkOut(a, app.shownBranch()),
+        .checkoutSelected = texts.checkOut(a, shownName(a, app)),
         .branchLabel = texts.branchLabel(a, s.branch),
         .files = files,
         .filesLabel = texts.shownFiles(a, shown.len, s.changes.len),
@@ -433,7 +505,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
         .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        .checkoutSelected = texts.checkOut(a, app.shownBranch()),
+        .checkoutSelected = texts.checkOut(a, shownName(a, app)),
         .title = historyTitle(a, app),
         .commits = if (loading) null else .{
             .total = @intCast(total),
@@ -455,10 +527,15 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
     };
 }
 
+/// The name of the branch the history shows, a remote's as `origin/feature/login`; null for History.
+fn shownName(a: Allocator, app: *const App) ?[]const u8 {
+    return (app.shownBranch() orelse return null).name(a);
+}
+
 /// What the history lists, by name: the branch the sidebar selected, else the current branch, or
 /// for a detached HEAD the commit it is at (ADR 0215).
 fn historyTitle(a: Allocator, app: *const App) []const u8 {
-    if (app.shownBranch()) |shown| return shown;
+    if (shownName(a, app)) |shown| return shown;
     const s = app.st();
     if (!core.eql(s.branch, t.detached_head)) return s.branch;
     return texts.checkedOut(a, null, if (s.commits.len != 0) s.commits[0].sha else null);
@@ -550,7 +627,7 @@ fn stash(a: Allocator, app: *const App, running: []const core.Running) t.StashMo
         .worktree = openWorktreeName(app),
         .remote = remoteButton(a, app, running),
         .updateFromDefault = texts.updateFrom(a, app.st().defaultBranch),
-        .checkoutSelected = texts.checkOut(a, app.shownBranch()),
+        .checkoutSelected = texts.checkOut(a, shownName(a, app)),
         .hasStash = s.stash,
         .files = committedFiles(a, app, .stash, s.stashFiles),
         .diff = diffArea(a, app, .stash, .nothingSelected, running),

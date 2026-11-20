@@ -134,7 +134,10 @@ core, a library with a C ABI that a shell links, is further along than the shell
   the local branches as a tree of folders split at each `/`, with their marks; `branch.show`
   shows a branch's history, read by its full ref, which offers its commits what leaves the current
   branch as it is, and `branch.checkoutSelected` checks out the branch of a row's menu or the one
-  shown
+  shown; and the remotes' branches, which the status lists, as a tree under each remote, marked
+  by the remote's HEAD and by the local branch that tracks each, whose history
+  `remoteBranch.show` shows, and whose checkout checks out the local branch that tracks it or
+  makes one, in one `git switch --create --track`
   ([ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
   and the worktrees while the repository has more than one, whose row switches to its worktree
   and opens its menu, Switch to Worktree its first item

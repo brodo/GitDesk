@@ -1228,6 +1228,45 @@ test "for-each-ref lists a remote's branches, its HEAD as a symref, and a local 
     );
 }
 
+test "the status lists the remotes' branches, by their remotes, with the one HEAD names and who tracks each" {
+    const s = try Sandbox.create();
+    defer s.destroy();
+    const repo = try cloneOfOrigin(s, &.{ "feature/x", "topic" });
+    _ = try s.git("work", &.{ "branch", "--quiet", "--track", "zed", "origin/feature/x" });
+    _ = try s.git("work", &.{ "branch", "--quiet", "--track", "mine", "origin/feature/x" });
+    // A local branch of a remote's name that tracks nothing, and one named as a remote's ref.
+    _ = try s.git("work", &.{ "branch", "--no-track", "topic", "main" });
+    _ = try s.git("work", &.{ "branch", "--no-track", "origin/topic", "main" });
+    // `team/one`, a remote whose name has a slash, with a branch of its own.
+    _ = try s.git("", &.{ "init", "--quiet", "--bare", "one.git" });
+    _ = try s.git("seed", &.{ "push", "--quiet", try s.path("one.git"), "main:side" });
+    _ = try s.git("work", &.{ "remote", "add", "team/one", try s.path("one.git") });
+    _ = try s.git("work", &.{ "fetch", "--quiet", "team/one" });
+
+    const Want = struct { []const u8, []const u8, bool, ?[]const u8 };
+    const wanted = [_]Want{
+        .{ "origin", "feature/x", false, "mine" },
+        .{ "origin", "main", true, "main" },
+        .{ "origin", "topic", false, null },
+        .{ "team/one", "side", false, null },
+    };
+    const status = try s.status(repo);
+    try expectEqual(wanted.len, status.remoteBranches.len);
+    for (wanted, status.remoteBranches) |want, got| {
+        try expectEqualStrings(want[0], got.remote);
+        try expectEqualStrings(want[1], got.branch);
+        if (!std.mem.eql(u8, want[0], "team/one")) try expectEqual(want[2], got.head);
+        if (want[3]) |by| try expectEqualStrings(by, got.trackedBy.?) else try expectEqual(null, got.trackedBy);
+    }
+    // The current branch tracks it before the first by name.
+    _ = try s.git("work", &.{ "switch", "--quiet", "zed" });
+    try expectEqualStrings("zed", (try s.status(repo)).remoteBranches[0].trackedBy.?);
+    // Pruned, a remote's branch is gone from the status.
+    _ = try s.git("origin.git", &.{ "branch", "--delete", "--force", "topic" });
+    try s.call(.@"Git.Fetch", repo, .{ .branch = "zed" });
+    for ((try s.status(repo)).remoteBranches) |left| try expect(!std.mem.eql(u8, left.branch, "topic"));
+}
+
 test "a remote's name may hold a slash, and its branches' refs are cut by the remotes `git remote` lists" {
     const s = try Sandbox.create();
     defer s.destroy();
@@ -1245,7 +1284,7 @@ test "a remote's name may hold a slash, and its branches' refs are cut by the re
     _ = try s.git("work", &.{ "fetch", "--quiet", "team/one" });
     try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/team/one/main"));
     try expectEqualStrings(try revParse(s, "seed", "side"), try revParse(s, "work", "refs/remotes/team/one/side"));
-    _ = try switchTrack(s, "side", "refs/remotes/team/one/side");
+    try switchTrack(s, "side", "team/one", "side");
     try expectUpstream(s, "work", "side", "team/one", "refs/heads/side");
     _ = try s.git("work", &.{ "switch", "--quiet", "main" });
 
@@ -1265,7 +1304,8 @@ test "a remote's name may hold a slash, and its branches' refs are cut by the re
     try expectEqualStrings(try revParse(s, "seed", "main"), try revParse(s, "work", "refs/remotes/team/main"));
     // Both remotes' refspecs map team/one's branches: git makes the branch, sets no upstream,
     // refuses the rest as ambiguous and leaves the branch behind, unswitched.
-    try switchTrackFails(s, "both", "refs/remotes/team/one/main");
+    const ambiguous = try switchTrackFails(s, "both", "team/one", "main");
+    try expect(std.mem.find(u8, ambiguous, "ambiguous information for ref") != null);
     try expect(try hasBranch(s, "work", "both"));
     try expectNoUpstream(s, "work", "both");
     try expectEqualStrings("main", (try s.status(try s.path("work"))).branch);
@@ -1288,16 +1328,18 @@ test "a fetch with `--prune` drops the remote's branch the remote no longer has"
     );
 }
 
-const switch_create = [_][]const u8{ "switch", "--quiet", "--create" };
-
-/// `git switch --quiet --create <branch> --track <ref>` in `work`, as GitDesk runs it.
-fn switchTrack(s: *Sandbox, branch: []const u8, ref: []const u8) ![]const u8 {
-    return s.git("work", &(switch_create ++ [_][]const u8{ branch, "--track", ref }));
+/// The switch of `work` to a branch `branch` made from the branch `name` of `remote`, tracking it,
+/// by the executor of `Git.Switch`: `git switch --quiet --create <branch> --track
+/// refs/remotes/<remote>/<name>`.
+fn switchTrack(s: *Sandbox, branch: []const u8, remote: []const u8, name: []const u8) !void {
+    const request: t.SwitchRequest = .{ .branch = branch, .track = .{ .remote = remote, .branch = name } };
+    try s.call(.@"Git.Switch", try s.path("work"), request);
 }
 
-/// The same, which git refuses.
-fn switchTrackFails(s: *Sandbox, branch: []const u8, ref: []const u8) !void {
-    try s.gitFails("work", &(switch_create ++ [_][]const u8{ branch, "--track", ref }));
+/// The same, which git refuses: what it said.
+fn switchTrackFails(s: *Sandbox, branch: []const u8, remote: []const u8, name: []const u8) ![]const u8 {
+    const request: t.SwitchRequest = .{ .branch = branch, .track = .{ .remote = remote, .branch = name } };
+    return s.expectFailure(.@"Git.Switch", try s.path("work"), request);
 }
 
 test "a switch --create --track makes the branch with that upstream, checks it out and brings the changes along" {
@@ -1307,7 +1349,7 @@ test "a switch --create --track makes the branch with that upstream, checks it o
     try s.write("work/a.txt", "a, changed\n");
     try s.write("work/new.txt", "new\n");
 
-    _ = try switchTrack(s, "topic/x", "refs/remotes/origin/topic/x");
+    try switchTrack(s, "topic/x", "origin", "topic/x");
     const status = try s.status(repo);
     try expectEqualStrings("topic/x", status.branch);
     try expectEqualStrings(try revParse(s, "work", "refs/remotes/origin/topic/x"), try revParse(s, "work", "HEAD"));
@@ -1334,19 +1376,21 @@ test "a switch --create --track is refused where the name is taken or the remote
     _ = try s.git("work", &.{ "branch", "--track", "elsewhere", "origin/main" });
     try s.write("work/new.txt", "new\n");
 
-    try switchTrackFails(s, "loose", "refs/remotes/origin/loose");
+    // git's words name the branch that is there.
+    const taken = try switchTrackFails(s, "loose", "origin", "loose");
+    try expect(std.mem.find(u8, taken, "'loose' already exists") != null);
     try expectEqualStrings(main, try revParse(s, "work", "loose"));
     try expectNoUpstream(s, "work", "loose");
-    try switchTrackFails(s, "elsewhere", "refs/remotes/origin/elsewhere");
+    _ = try switchTrackFails(s, "elsewhere", "origin", "elsewhere");
     try expectEqualStrings(main, try revParse(s, "work", "elsewhere"));
     try expectUpstream(s, "work", "elsewhere", "origin", "refs/heads/main");
     // A remote's branch that is not there.
-    try switchTrackFails(s, "gone", "refs/remotes/origin/gone");
+    _ = try switchTrackFails(s, "gone", "origin", "gone");
     try expect(!try hasBranch(s, "work", "gone"));
     // A change the switch would overwrite: no branch is made either.
     try s.write("work/b.txt", "b, here\n");
     _ = try s.git("work", &.{ "add", "--", "b.txt" });
-    try switchTrackFails(s, "busy", "refs/remotes/origin/busy");
+    _ = try switchTrackFails(s, "busy", "origin", "busy");
     try expect(!try hasBranch(s, "work", "busy"));
     try s.gitFails("work", &.{ "config", "--get", "branch.busy.remote" });
 
@@ -1372,7 +1416,7 @@ test "a switch --create --track makes that upstream whatever branch.autoSetupMer
 
     for (settings) |setting| {
         _ = try s.git("work", &.{ "config", "branch.autoSetupMerge", setting });
-        _ = try switchTrack(s, setting, try s.arena().print("refs/remotes/origin/{s}", .{setting}));
+        try switchTrack(s, setting, "origin", setting);
         try expectUpstream(s, "work", setting, "origin", try s.arena().print("refs/heads/{s}", .{setting}));
         _ = try s.git("work", &.{ "switch", "--quiet", "main" });
     }
