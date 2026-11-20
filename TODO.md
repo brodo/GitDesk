@@ -24,11 +24,6 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
 
 ## To fix
 
-- [ ] **A session through a host with windows fails now and then.** "a session through a host
-  sends to each window and to the app, every invariant holding" (`uim/test/windows_sim_test.zig`)
-  ended once with `error.TestUnexpectedViolation`, after a quit sent while a `Read` ran, and
-  passes when run again with the same seed of the test runner: it hangs on the timing of the
-  host's threads.
 - [ ] **The menu of a remote's branch offers what takes a local branch.** While
   `RemoteBranchContextMenu` is open, the global `branch.rename.open`, `branch.delete.open` and
   `branch.new.open` take its `branch`, the remote's name of the branch, as a local branch's,
