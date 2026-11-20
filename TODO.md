@@ -30,8 +30,9 @@ in [docs/gaps.md](docs/gaps.md), what a person checks by hand in
   and `branch.checkout` keeps its `remote` beside the payload's `branch`. The machine offers
   none of them there.
 - [ ] **An edit the C ABI can't read counts in the wrong form:** in the `edits` of the form of
-  the window in front, not of the window it names. The refusal the runtime records (`refuse`,
-  a line of the log) names no window.
+  the window in front, not of the window it names. Counting it in its own window needs the
+  window in the refusal the log records, a change of the log's format: it waits for
+  [its proposal](docs/adr/proposed/an-edit-the-core-cant-read-counts-in-its-own-window.md).
 - [ ] **A clone cancelled in its `post-checkout` hook leaves the hook's process running:** the
   executor kills git, not the hook git waits for ([test/stop_git_test.zig](test/stop_git_test.zig)).
 - [ ] **The main worktree picked through a symlink opens as another worktree:** its path as git
