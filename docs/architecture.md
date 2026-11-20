@@ -22,9 +22,9 @@ library's section.
 
 ## 1. Layers
 
-Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shells),
-[ADR 0003](adr/0003-pure-core-with-injected-io.md) (pure core, injected IO) and
-[ADR 0008](adr/0008-ui-machine-library-stays-in-gitdesk.md) (where the library lives).
+Why: [ADR 0001](adr/index.md#0001) (Zig core, native shells),
+[ADR 0003](adr/index.md#0003) (pure core, injected IO) and
+[ADR 0008](adr/index.md#0008) (where the library lives).
 
 - Runtime: the library, unchanged
 - App core: the model of repositories, the request builders, the steps of each operation, the
@@ -32,11 +32,11 @@ Why: [ADR 0001](adr/0001-zig-core-with-native-shells.md) (Zig core, native shell
 - Host / bridge: the library, with GitDesk's routes of its effects and of its sources
 - Executors: Zig executors for git, files and the app's saved state (`src/exec/`), one per
   effect. They run the `git` command line
-  ([ADR 0042](adr/0042-executors-run-the-git-command-line.md)). GitDesk is a client for plain
+  ([ADR 0042](adr/index.md#0042)). GitDesk is a client for plain
   git, so there is no executor for a hosting service's API and no account
-  ([ADR 0041](adr/0041-gitdesk-is-a-client-for-plain-git.md))
+  ([ADR 0041](adr/index.md#0041))
 - Shells: AppKit, WinUI 3 and GTK. The AppKit shell exists, in `shells/macos`
-  ([ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md))
+  ([ADR 0045](adr/index.md#0045))
 
 ## 2. The message cycle
 
@@ -45,7 +45,7 @@ The cycle is the library's. What GitDesk adds:
 - **Operations without IO**: including or excluding a file, a hunk or lines of a file, setting
   the filter of the changed files, and entering amend mode.
 - **An operation is steps** the app core orders (`src/app/steps.zig`,
-  [ADR 0060](adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+  [ADR 0060](adr/index.md#0060)).
   Each step asks for one effect: one git command, one read of several such as the status, or one
   change of the app's saved state. Committing asks for `Git.ResetIndex`, then
   `Git.Add {paths}`, then `Git.Apply {lines}` for the files included in part, then
@@ -56,7 +56,7 @@ The cycle is the library's. What GitDesk adds:
   against the form under it, the commit message or the rebase dialog: one that is no longer valid
   fails the call with `Form.Invalid` before any step, the confirmation closes, and the form shows
   why on its field
-  ([ADR 0093](adr/0093-a-confirmation-closes-when-the-form-under-it-is-no-longer-valid.md)). A
+  ([ADR 0093](adr/index.md#0093)). A
   form submitted without a confirmation is checked in the message that submits it, and stays
   open with the error should the check fail. Every step reads
   the request to make the request of its effect, so no step reads a model that changed while the
@@ -65,10 +65,10 @@ The cycle is the library's. What GitDesk adds:
   `prepare` changes nothing: what a call changes when it starts, such as the file it selects,
   its first step changes (`started` in `app/steps.zig`). A call that waits for another of its
   repository starts once that one ends, so its first step checks the request against the model
-  as it is then ([ADR 0079](adr/0079-prepare-only-reads-and-a-call-changes-the-model-in-its-first-step.md)).
+  as it is then ([ADR 0079](adr/index.md#0079)).
   A call that only reads the repository waits for none, and starts when it is made: a file
   selected during a push is selected at once, and its diff loads while the push runs
-  ([ADR 0081](adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)).
+  ([ADR 0081](adr/index.md#0081)).
 - **The status after every operation.** An operation that changes a repository ends with
   `Git.Status`, a fresh **status snapshot**, the way GitHub Desktop re-reads `git status` after
   each operation.
@@ -87,18 +87,18 @@ The cycle is the library's. What GitDesk adds:
   git that can't be started ends the start with `Git.Missing`, and one whose version can't be
   read with `Git.Failed` and its words, on the same view. Nothing after the start asks for the
   version
-  ([ADR 0162](adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md),
-  [ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+  ([ADR 0162](adr/index.md#0162),
+  [ADR 0165](adr/index.md#0165)).
 - **A status that can't be read after a command** is read once more. If that fails too, the call
   fails with the command's error, or with "It was done, but the changes couldn't be read after
   it:" and git's words; the model says its status is unread, a notice says so, and
   `ErrorDialog` offers `status.readAgain`, which runs `Op.RefreshStatus`
-  ([ADR 0137](adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md)).
+  ([ADR 0137](adr/index.md#0137)).
 - **The saved state names the working tree the core shows.** An operation that opens one reads
   its status first, then saves it, and the model takes the status after that; a start saves the
   working tree that opened where the saved state named another, and a removal of the current
   repository forgets it once it is known which opens in its place
-  ([ADR 0138](adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md)).
+  ([ADR 0138](adr/index.md#0138)).
 - **With no repository open, the blank slate shows.** `App.Route` leads to `NoRepositoriesView`
   while `app.repositoryOpen` doesn't hold: at a start where none of the repositories kept opens,
   and after a removal after which none does. The repositories kept stay in the saved state, and
@@ -109,7 +109,7 @@ The cycle is the library's. What GitDesk adds:
   `app.repositoryOpen`, `repository.remove.open` among them. The app's own (the settings, About,
   Quit, installing the command line tool, creating, cloning and adding a repository, the list,
   the help) are offered whether one is open or not
-  ([ADR 0191](adr/0191-with-no-repository-open-the-blank-slate-shows.md)).
+  ([ADR 0191](adr/index.md#0191)).
 - **A row of the list of repositories has no menu.** The list switches to a repository and adds
   one; what is done to a repository is done to the one open, from the Repository menu. A
   repository picked whose folder is gone, or holds no repository, fails `Op.SwitchRepository`
@@ -117,34 +117,34 @@ The cycle is the library's. What GitDesk adds:
   the event carries no error beside it: a `ConfirmModel` that names the folder, whose Remove
   runs `Op.RemoveRepository` for it, with no folder to move to the trash, and whose Cancel keeps
   it
-  ([ADR 0223](adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
+  ([ADR 0223](adr/index.md#0223)).
 - **Changes from outside**, such as a terminal `git` command. The source `Folder.Watch` is on
   for the working tree open, and the executors watch it and its git folders
-  ([ADR 0136](adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):
+  ([ADR 0136](adr/index.md#0136)):
   once a change settled, its run starts the task `ReadChanges`, which reads the status again,
   the diff that is shown and the comparison, as `Op.RefreshStatus` does
-  ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). Started while a read runs,
+  ([ADR 0157](adr/index.md#0157)). Started while a read runs,
   the task reads once more after it
-  ([ADR 0198](adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)). A
+  ([ADR 0198](adr/index.md#0198)). A
   shell also sends the action
   `app.activated` when the app becomes active again, which runs `Op.RefreshStatus`
-  ([ADR 0044](adr/0044-a-shell-asks-for-a-fresh-status-with-an-action.md)).
+  ([ADR 0044](adr/index.md#0044)).
 - **Background work**: a periodic fetch, as the task `AutoFetch`, which the source `Fetch.Due`
   starts with an interval; the read of changes from outside, as `ReadChanges`, which
   `Folder.Watch` starts (§7.1); and the notification `minute`, which the source `Clock.Minute`
   posts each minute while a working tree is open, for the times the app core words
-  ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md),
-  [ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). `minute` changes nothing of
+  ([ADR 0156](adr/index.md#0156),
+  [ADR 0157](adr/index.md#0157)). `minute` changes nothing of
   the model: the view shown again after it words its times with the time of that message
   (§7.5).
 - **Values a type can't rule out.** The app core checks a value where it comes in: an empty
   path in a payload fails the operation with `Input.Invalid`, and a result that holds one is
   refused with `Result.Invalid`, like a failure
-  ([ADR 0038](adr/0038-the-app-core-checks-what-a-type-cant-say.md)).
+  ([ADR 0038](adr/index.md#0038)).
 
 ## 3. Executors and routing
 
-Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
+Why: [ADR 0042](adr/index.md#0042).
 
 - core
   - Effects with an executor (`routed` in `src/exec/executors.zig`):
@@ -181,13 +181,13 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
     `External.Programs`, the editors and the terminals installed, `Notifications.RequestPermission`,
     `Updates.Check`, `CLI.Install`, and `Folder.Trash`, which moves a repository's folder to the
     trash of the platform
-    ([ADR 0122](adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md))
+    ([ADR 0122](adr/index.md#0122))
   - Runs in: the shell, over the C ABI
   - A request to open something names its target: a path, a help topic or the global git config.
-    It carries no URL ([ADR 0040](adr/0040-an-open-request-names-its-target.md)). An editor, a
+    It carries no URL ([ADR 0040](adr/index.md#0040)). An editor, a
     terminal and git's config name the program the settings name, by the id the shell gave it, or
     none for the system's default
-    ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md))
+    ([ADR 0207](adr/index.md#0207))
   - Which programs a platform knows as editors and terminals, and how it finds those installed,
     is the shell's. `External.Programs` answers those it finds, each as a `Program`, its id and
     the name the system calls it; `app.settings.open` runs `Op.ListPrograms`, which asks for it
@@ -198,7 +198,7 @@ Why: [ADR 0042](adr/0042-executors-run-the-git-command-line.md).
   - What a shell can do of what a shell may lack is `can` in `gd_settings`, a set of
     `ShellCan`, and the core offers an action whose effect needs a case only while the shell
     named it
-    ([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
+    ([ADR 0175](adr/index.md#0175)).
     The cases, each with its effect and the action a condition of the machine guards:
 
     | Case              | Effect                            | Action                          | Condition               |
@@ -228,8 +228,8 @@ How an executor works:
   and what it runs with, the environment of git in each repository and the app's state, is the
   implementation of every effect it routes: its `run` takes the effect at compile time, and
   `Host.routesOf` makes the routes
-  ([ADR 0048](adr/0048-a-core-gets-settings-and-a-job-needs-no-host.md),
-  [ADR 0051](adr/0051-a-core-reads-nothing-of-its-process-and-the-host-says-its-rules-in-types.md)).
+  ([ADR 0048](adr/index.md#0048),
+  [ADR 0051](adr/index.md#0051)).
 - **It runs one effect and decides nothing.** Which step follows which, and what a failed step
   leaves to do, is the app core's.
 - **It acts on the call's subject.** A git command runs in the working tree of the repository
@@ -244,19 +244,19 @@ How an executor works:
   the worktrees of the repository, the main one first, each with its branch or commit and
   whether git keeps it locked or finds its folder gone, the one it is read in named by the path
   the status names
-  ([ADR 0117](adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)).
+  ([ADR 0117](adr/index.md#0117)).
   It holds the branch, the default
   branch (the one `origin/HEAD` names, else `main` or `master`), the branches and which of them
   have an upstream, the remote the branch's fetch, pull and push use (the one
   `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
-  first there is, [ADR 0148](adr/0148-the-remote-of-a-branch-is-the-one-its-config-names.md)),
+  first there is, [ADR 0148](adr/index.md#0148)),
   the distance to the upstream, the changes, the files of the newest stash, the operation in progress and its conflicts, and the first page of
   commits. It lists the branches of the remotes too, from the same `git for-each-ref`, in the
   order of their full refs: each with its remote, the longest name `git remote` lists that starts
   its ref, so a remote whose name has a slash is cut right; whether the remote's HEAD names it,
   which has no entry of its own; and the local branch whose upstream it is, read as a full ref,
   the current one if it is, else the first by name
-  ([ADR 0215](adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+  ([ADR 0215](adr/index.md#0215)).
   A change has a kind of the status's own, `StatusKind`, which is what git says of the
   path against the last commit and the index: `untracked` (`?`), `added` (the index has it and
   the last commit has not: `A` in the index, or `A` in the working tree of a file added with
@@ -264,7 +264,7 @@ How an executor works:
   of the changes view, the filter of the changed files, and a file of a commit or of the stash
   have the kind a person sees, `ChangeKind`: `new`, `modified` or `deleted`, where untracked and
   added are both new; what depends on git tracking a file reads the status's kind
-  ([ADR 0186](adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md)). The files of
+  ([ADR 0186](adr/index.md#0186)). The files of
   the stash are its changes against the commit it was made on, and the
   untracked files it took, which are new. The operation is the merge, rebase, cherry-pick,
   revert or `git am` git keeps a file or folder of: a squash merge that waits for its commit
@@ -272,26 +272,26 @@ How an executor works:
   sequencer has commits left, and `rebase-apply` that holds `applying` is a `git am`. A rebase
   whose folder `rebase-merge` holds `amend` and whose last step done is an `edit` waits for the
   commit to be changed: the status says `editing`
-  ([ADR 0168](adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+  ([ADR 0168](adr/index.md#0168)).
   While a `git am` or a rebase that applies patches (`rebase-apply` without `applying`) waits,
   `patch` is the subject of the patch it stopped at, the first line of
   `rebase-apply/final-commit`, for a rebase that of the commit picked; with no file conflicted,
   `patchNotApplied` says that the index holds what HEAD has
   (`git diff-index --cached --quiet HEAD`): none of the patch is applied, whether it didn't
   apply or each conflict was resolved to the branch's side
-  ([ADR 0177](adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
-  [ADR 0181](adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
+  ([ADR 0177](adr/index.md#0177),
+  [ADR 0181](adr/index.md#0181)).
   Else it is `conflictsLeft` while a file is conflicted: the
   conflicts of a command that is over, such as a stash pop, so a status with a conflicted file
   always names why
-  ([ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md),
-  [ADR 0091](adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md),
-  [ADR 0100](adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)). While an
+  ([ADR 0071](adr/index.md#0071),
+  [ADR 0091](adr/index.md#0091),
+  [ADR 0100](adr/index.md#0100)). While an
   operation waits or conflicts are left, `resolved` names the files whose conflict was resolved
   and git still holds, as `git ls-files --resolve-undo -z` lists them, read beside the history:
   git keeps them past the end of the operation, so the status names none while nothing waits,
   and none that is conflicted again
-  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  ([ADR 0173](adr/index.md#0173)).
   A detached HEAD is the
   branch `HEAD`. A renamed file is
   a deleted and a new one. `unpushedTags` is always 0: which tags the remote lacks is known only
@@ -299,33 +299,33 @@ How an executor works:
   `git rev-parse --git-path FETCH_HEAD` names: a fetch or a pull writes it, in GitDesk or
   outside it, and a clone or a push doesn't; a linked worktree has one of its own, as git keeps
   it. It is null without the file
-  ([ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)).
+  ([ADR 0152](adr/index.md#0152)).
 - **The history** is read a page at a time, by `Git.Status` for the first and `Git.Log` for the
   next ones, with `git log -z` and fields that NUL ends, which no message holds: of each commit
   its sha, its tags, its summary, its author's name and email, the time with the author's time
   zone, and its description, the message after the summary without the line ends after it
-  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+  ([ADR 0097](adr/index.md#0097)).
   Which commits of the page are pushed `git name-rev` says: those a branch of a remote holds,
   none without a remote. The history marks a commit as not pushed only while the repository has
   a remote (`CommitInfo.unpushed`, which the app core sets,
-  [ADR 0147](adr/0147-a-commit-is-marked-as-not-pushed-only-where-there-is-a-remote.md)).
+  [ADR 0147](adr/index.md#0147)).
 - **A diff** is of a file of the working tree, of the stash or of the selected commits, and
   holds its hunks. The diff of the selected commits without a file holds no hunks but the files
   they change, in git's order, a renamed file as a deleted and a new one: one commit against its
   first parent, the first commit of a repository against nothing, and several from before the
   oldest to the newest. The diff of a file of one commit is against its first parent too, a
   merge commit's as well, so a file a merge brought has the lines it brought
-  ([ADR 0146](adr/0146-the-diff-of-a-file-of-a-merge-commit-is-against-its-first-parent.md)).
+  ([ADR 0146](adr/index.md#0146)).
   A line that is not UTF-8 has U+FFFD for the bytes that are not, and the diff says so
   (`LoadedDiff.notUtf8`): no line of it can be picked
-  ([ADR 0150](adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md)).
+  ([ADR 0150](adr/index.md#0150)).
 - **A failure of git** is the error `Git.Failed` with what git printed as its cause. A push or a
   publish the remote refuses is `Git.PushRejected`, which opens `PushRejectedDialog`
-  ([ADR 0109](adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)).
+  ([ADR 0109](adr/index.md#0109)).
 - **A failure whose cause lasts** is an error of its own, which an executor finds by what is there
   after the command failed, never by git's words, where the failure becomes an error
   (`Work.failureOf` in `src/exec/executors.zig`,
-  [ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)):
+  [ADR 0165](adr/index.md#0165)):
   - `Git.Missing`: the program the settings name can't be started; the executor looks for it once
     a start of it failed, a file that runs.
   - `Repository.Missing`: the folder of the working tree the command ran in is not there, or holds
@@ -350,7 +350,7 @@ How an executor works:
   but git's words tells it from another failure. Whatever else failed is `Git.Failed`.
 - **A failure of the platform** is one of three errors without data, which a shell fails an
   effect with, and its cause is what the platform said, as the platform words it, or nothing
-  ([ADR 0065](adr/0065-a-shell-fails-an-effect-with-an-error-of-the-machine-and-the-core-words-it.md)).
+  ([ADR 0065](adr/index.md#0065)).
   `step` fails the operation with the same error, and words the cause from the error, the
   effect and its request (`shellFailure` in `src/app/texts.zig`), with what the platform said
   after it:
@@ -365,7 +365,7 @@ How an executor works:
     opens in its place: "Couldn't open /r/demo in Zed: Zed is not there any more. Choose another
     editor in the settings." The name is the one the settings keep with the program, or the
     shell listed
-    ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
+    ([ADR 0207](adr/index.md#0207)).
 
   What couldn't be done is "open *path*", "show *path*" (in the file manager), "open *path* in an
   editor", "in a terminal", "in *program*" where the request names one the model knows, or "with
@@ -383,7 +383,7 @@ How an executor works:
 - **A commit** holds the files and the lines its request names and nothing else: the app core
   asks for the index to be set back to the last commit, the files included whole to be added to
   it, and the patch of the lines of those included in part to be applied to it
-  ([ADR 0113](adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)).
+  ([ADR 0113](adr/index.md#0113)).
   `Git.Apply` writes the patch to `GITDESK_PATCH` in the git folder, adds a file git doesn't
   track as one it is to track, runs `git apply --cached` and deletes the patch; git applies all
   of it or nothing, and refuses lines a file no longer has. A command of a commit that fails is
@@ -391,13 +391,13 @@ How an executor works:
   the status names an operation, the index holds its result and is kept: the app core asks for
   no `Git.ResetIndex`, and includes files whole. No commit is offered while a file is
   conflicted, and a commit that starts, or goes on, once the model knows of one fails before
-  git is asked ([ADR 0107](adr/0107-no-commit-is-offered-while-files-are-conflicted.md)).
+  git is asked ([ADR 0107](adr/index.md#0107)).
 - **Conflicts.** A revert and a stash pop that stop at a conflict fail with what git said, and
   the status after them has the conflicted files, each with what ours and theirs did to it,
   `modified`, `added` or `deleted`, by the two letters of its unmerged entry. A side that has
   no version of the file deleted it: `DU`, `UD` and `DD` name deletions, and where one side
   added the file (`AU`, `UA`), as after a rename on that side, the other has no version of it
-  ([ADR 0167](adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)). Resolving
+  ([ADR 0167](adr/index.md#0167)). Resolving
   a file checks out ours or theirs and adds it, or removes it with `git rm` where the side taken
   has no version of it. Undoing that puts back the stages git holds of it with
   `git update-index --unresolve`, whatever the kind of conflict, and where both sides have the
@@ -405,12 +405,12 @@ How an executor works:
   stays as the resolution left it. A git older than 2.43 can't make the conflict of a removed
   file again, and fails with its words. Of a file git holds no conflict of, git succeeds and says
   nothing: the undo reads the stages after it, and fails with words of its own
-  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  ([ADR 0173](adr/index.md#0173)).
   `Git.Continue` and
   `Git.Abort` find the operation git keeps, as the status does, and run its command with
   `--continue` or `--abort`. A cherry-pick or a revert whose commit brings nothing once resolved
   is continued with `--skip`: that commit is left out
-  ([ADR 0092](adr/0092-continuing-with-nothing-to-commit-skips-the-commit.md)). A squash merge
+  ([ADR 0092](adr/index.md#0092)). A squash merge
   is continued with `git commit --no-edit`, and given up with `git reset --merge`. Without an
   operation, `Git.Abort` gives up the conflicts a command left
   with `git reset --merge`, which keeps the changes never added to the index and loses those
@@ -420,8 +420,8 @@ How an executor works:
   with `git am --skip` or `git rebase --skip`, once it asked right before whether the index
   holds what HEAD has, and fails without running anything where it doesn't, since a skip sets
   the index back and would drop what was added
-  ([ADR 0177](adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
-  [ADR 0181](adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)).
+  ([ADR 0177](adr/index.md#0177),
+  [ADR 0181](adr/index.md#0181)).
   A continue or a skip that goes past its step and stops at the next one, conflicted or not
   applied, has done what it was asked, though git exits non-zero: `Git.Continue` and `Git.Skip`
   read the place of what waits before their command, and again after one that fails, and return
@@ -432,18 +432,18 @@ How an executor works:
   hook or a lock that refuses the step itself, the command fails with git's words. After either,
   the route `Stopped.Route` keeps the conflicts dialog with the next stop where a file is
   conflicted or a patch is not applied (`stoppedAtConflict`), and goes home otherwise
-  ([ADR 0187](adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)).
+  ([ADR 0187](adr/index.md#0187)).
   The conflicts dialog offers to continue only while an operation other than `conflictsLeft`
   waits with no conflicted file, at an `edit` step of a rebase once no file git tracks is
   changed (`repo.hasTrackedChanges`, set while the status has a change whose kind is not
   `untracked`: git goes on over an untracked file and keeps it untracked,
-  [ADR 0185](adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md)), and at a
+  [ADR 0185](adr/index.md#0185)), and at a
   `git am` or a rebase that applies patches once its patch is applied. While
   it doesn't, the condition `canContinue`
   says why by a reason, `ContinueWithheld`: nothing waits, the conflicts a command left, files
   still conflicted, changes at an `edit` stop, or a patch not applied; the event lists
   continuing as withheld for it, and the app core's `whyNot` words it
-  ([ADR 0178](adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
+  ([ADR 0178](adr/index.md#0178)).
   While the patch is not applied, the dialog is titled "Patch not applied", has no rows, and
   offers `operation.skip`, `Op.SkipPatch`, by its button "Skip Patch"; for a rebase, whose patch
   is a commit of the branch, "Commit not applied" and "Skip Commit". It offers to abort while
@@ -460,32 +460,32 @@ How an executor works:
   merge commit with git's message. Squashing commits the changes of the branch as one commit
   with git's message, and commits nothing if they are in already; one that stops at a conflict
   waits as a merge until it is committed
-  ([ADR 0100](adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)). A rebase is
+  ([ADR 0100](adr/index.md#0100)). A rebase is
   refused while the working tree has changes. A cherry-pick switches to its branch first and
   picks the commits oldest first, in the order of the history, whatever order the request
   names them in; once the commit that stopped is committed by hand, the commits left wait to be
   continued, and giving up keeps the commits made
-  ([ADR 0091](adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md)).
+  ([ADR 0091](adr/index.md#0091)).
   Each stops at a conflict as a revert does, and the status names it.
   Resetting to a commit keeps the changes in the working tree.
 - **Comparing** lists, newest first, the commits the current branch has that the other hasn't,
   and those the other has that it hasn't, each read as the history reads a commit
   (`git log --left-right` in the history's format, and `git name-rev` for those a remote has);
   a branch without a commit has none of its own
-  ([ADR 0116](adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)). The app core
+  ([ADR 0116](adr/index.md#0116)). The app core
   asks for the comparison again after the status of every call that can change the commits of a
   branch, a commit, a pull, a reset or a refresh among them, while one is asked for
-  ([ADR 0149](adr/0149-a-comparison-is-read-again-whenever-a-call-can-have-changed-its-commits.md)).
+  ([ADR 0149](adr/index.md#0149)).
 - **Reordering and squashing** are an interactive rebase whose steps GitDesk writes and hands to
   git through its sequence editor
-  ([ADR 0090](adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md)).
+  ([ADR 0090](adr/index.md#0090)).
   Commits move to just after another, which is then their parent, or to the newest end, and
   keep their order in the history. A squash keeps the commit squashed into in its place, with
   the messages of all of them. Either is refused over changes of the working tree and across a
   merge, and a conflict waits as a rebase. The history says which commit is a merge, and the
   app core sends neither across a merge it has loaded, nor with commits dropped next to or onto
   themselves, which is no action
-  ([ADR 0108](adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
+  ([ADR 0108](adr/index.md#0108)).
 - **Moving commits by the keyboard.** "Reorder Commit" of a commit's menu, `commit.reorder`,
   starts a move in the history (`Op.BeginReorder`), and opens no view: of the commit of the menu,
   or of the commits selected where it is one of them and each can be written again, as a drag
@@ -504,7 +504,7 @@ How an executor works:
   comparison shown, or a reorder that starts. While one goes on (`history.moving`), the history
   offers neither `commit.drag` nor a commit's menu, and `commit.reorder` is not offered in a
   comparison, whose list is not the history the place moves in
-  ([ADR 0184](adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)).
+  ([ADR 0184](adr/index.md#0184)).
 - **A rewrite over changes stashes them first.** Where the working tree has a change
   (`hasChanges`), a rebase, a reorder and a squash ask before they run, in
   `StashBeforeRebaseDialog`, a `ConfirmModel` worded by what was asked ("Stash Changes and
@@ -525,25 +525,25 @@ How an executor works:
   stopping, or a refusal between the push and it, leaves nothing waiting: the status is read,
   the stash is restored, and the status is read again, and the call fails with the command's
   error, whose cause has the pop's words too where the pop fails as well
-  ([ADR 0218](adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md)).
+  ([ADR 0218](adr/index.md#0218)).
   A restore that conflicts ends the call with `Git.MergeConflict`, the conflicts left and the
   stash kept. Cancelling goes back to what asked, and ends a move by the
   keyboard. Neither a cherry-pick nor a pull that rebases asks; the setting of a switch of
   branches is not read
-  ([ADR 0210](adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md)).
+  ([ADR 0210](adr/index.md#0210)).
 - **Worktrees.** A worktree is added with a branch checked out, which git makes from a remote's
   branch of that name if only a remote has it, and refuses one another worktree has checked out.
   Removing one deletes its folder with any changes in it; the main worktree and the one that is
   open are not removed. A worktree opens in place of the repository's folder: the app core makes
   it the working tree the calls act on, as a switch of repositories does, and saves it with the
-  repository ([ADR 0115](adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)).
+  repository ([ADR 0115](adr/index.md#0115)).
 - **The stash and tags.** Stashing takes every change, untracked files too, and leaves ignored
   ones; git stacks stashes, and dropping or restoring takes the newest. `Git.StashPush` says
   whether it made a stash (`Stashed`): `refs/stash`, read with `git rev-parse --verify --quiet`
   before and after the push, is there after and not before, or names another commit; a stash
   another git pushes between the two reads is taken for its own. A switch that stashed the
   changes and then fails restores them (`Op.StashAndCheckout`), as a rewrite does
-  ([ADR 0218](adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md)). A tag is annotated,
+  ([ADR 0218](adr/index.md#0218)). A tag is annotated,
   with an empty message, so a push takes it along; deleting a tag deletes it here, not on the
   remote.
 - **Discarding** throws the changes away for good; nothing is moved to the trash. A file the
@@ -556,7 +556,7 @@ How an executor works:
   its end, shielded from the cancel of its task (`Io.swapCancelProtection`), so that a merge, a
   rebase, a cherry-pick, a revert, a reset, a commit, a stash, a checkout or a rewrite of the
   history never stops halfway (`executors.stoppingOf`,
-  [ADR 0200](adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)). A pull
+  [ADR 0200](adr/index.md#0200)). A pull
   kills its fetch, stops between the fetch and the merge, leaving what a fetch leaves, and runs
   its merge or rebase to its end once git begins it.
 - **The remote effects** run git with `--progress`, report the phase and the percentage it
@@ -568,13 +568,13 @@ How an executor works:
 - **The repository settings** read the URL of `origin` (`git config remote.origin.url`), the
   `.gitignore` at the top of the working tree, and the name and email of the repository's own
   config, which `Git.SetLocalConfig` sets, or unsets both so that git's global config names the
-  author ([ADR 0121](adr/0121-the-repository-settings-start-with-what-the-repository-has.md)).
+  author ([ADR 0121](adr/index.md#0121)).
 
 ## 4. Where state lives
 
-Why: [ADR 0004](adr/0004-logic-state-in-the-core.md); for forms,
-[ADR 0005](adr/0005-form-rules-in-core-view-models.md) and
-[ADR 0046](adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md).
+Why: [ADR 0004](adr/index.md#0004); for forms,
+[ADR 0005](adr/index.md#0005) and
+[ADR 0046](adr/index.md#0046).
 
 The library's rule, applied to GitDesk:
 
@@ -587,13 +587,13 @@ The library's rule, applied to GitDesk:
     when the diff arrives, so its row is highlighted before the diff is read, and the diff area
     says the changes load: the view model finds the call in `running` whose request is the
     diff of the selection (`Running.call`,
-    [ADR 0131](adr/0131-a-reading-hook-reads-what-a-call-in-flight-was-made-with.md),
-    [ADR 0133](adr/0133-the-diff-area-says-the-changes-load-while-a-call-reads-them.md)). A
+    [ADR 0131](adr/index.md#0131),
+    [ADR 0133](adr/index.md#0133)). A
     call that waits for another of its repository, such as a push, starts once that one ends.
     The history shows the details, the files and the diff of the commits selected while its list
     shows every one of them: a commit of the comparison's other tab, or one a merge took out of
     the tab, stays selected and shows nothing
-    ([ADR 0144](adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md))
+    ([ADR 0144](adr/index.md#0144))
 - What a menu was opened on: a commit, a worktree
   - Owner: the machine, in the params of the menu and of what it opens
   - Why: The model holds no commit and no worktree of a menu. The menu of a commit holds its
@@ -605,23 +605,23 @@ The library's rule, applied to GitDesk:
     `commitPushed`, `commitTagged`, `commitIsHead` and `commitRewritable` of `sha`, and
     `worktreeRemovable` and `worktreeIsOpen` of `worktree`, the latter also of the worktree a
     route's context names
-    ([ADR 0196](adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md))
-    ([ADR 0166](adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md))
+    ([ADR 0196](adr/index.md#0196))
+    ([ADR 0166](adr/index.md#0166))
 - Settings, last repository, the worktree each repository has open, recent branches
   - Owner: core, in its saved state. A shell holds no setting and sends none: the settings come
     with `State.Read`, the settings dialog changes them as a form, and a confirmation's box "Do
     not show this message again" turns its prompt off
-    ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+    ([ADR 0119](adr/index.md#0119)).
     The editor and the terminal are among them, each a program by the shell's id and its name, or
     none for the default; which programs are installed is the shell's, which lists them each time
     the settings open
-    ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md))
+    ([ADR 0207](adr/index.md#0207))
   - Why: They survive restarts, and conditions read them
 - The values of a form
   - Owner: core (the app core), in a `uim.FormStore`. A form opens with the `initial` of its
     fields type (`src/types.zig`) and the params of its view, each filling the field of its
     name (`openFor`,
-    [ADR 0066](adr/0066-a-form-opens-with-the-params-of-its-view.md)); the app core presets it
+    [ADR 0066](adr/index.md#0066)); the app core presets it
     from the model after, and sets it when a call is done: the summary after an undone commit or when amending starts.
     The commit message outlives `ChangesView`; another form is forgotten when its view closes
   - Why: Request builders and steps read them. Whether the form is valid, its errors, hints
@@ -629,15 +629,15 @@ The library's rule, applied to GitDesk:
     core keeps which fields the user edited since the form opened or the core set it
     (`App.touched`); a field that is empty and untouched is quiet, so the form is not valid and
     a shell shows nothing under it
-    ([ADR 0101](adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md)). A
+    ([ADR 0101](adr/index.md#0101)). A
     submit the form refused, by the runtime or as `prepare` checked it again, touches every
     field, so every error shows
-    ([ADR 0126](adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md))
+    ([ADR 0126](adr/index.md#0126))
 - The filter of the changed files: a text and five options, `included`, `excluded`, `new`,
   `modified` and `deleted`, of the working tree open
   - Owner: core (`App.filter`), not saved, and empty again when another working tree opens
   - Why: What it hides decides what "include all" acts on and whether a commit asks first
-    ([ADR 0153](adr/0153-the-app-core-filters-the-changed-files.md)). A file shows when its path
+    ([ADR 0153](adr/index.md#0153)). A file shows when its path
     holds the text, whatever the case of its letters, and it passes both kinds of options,
     `included` and `excluded` one, `new`, `modified` and `deleted` the other: a kind none of whose
     options is on, or one of whose options that are on holds for it. A file included in part is
@@ -655,7 +655,7 @@ The library's rule, applied to GitDesk:
   commit
   - Owner: core (`App.commit_options`), not saved
   - Why: A commit's request reads them
-    ([ADR 0171](adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)), and
+    ([ADR 0171](adr/index.md#0171)), and
     `canCommit` reads whether an empty commit is allowed. `commitOptions.toggle` turns one on or
     off and closes `CommitOptionsMenu`, whose model has an item for each, in the order of
     `CommitOption`, with its words and whether it is on; `ChangesModel.commitOptions` names those
@@ -665,7 +665,7 @@ The library's rule, applied to GitDesk:
     `StashView`
   - Why: The sidebar lists the areas, and the model of each of the three main views carries its
     rows as it carries the toolbar
-    ([ADR 0213](adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)):
+    ([ADR 0213](adr/index.md#0213)):
     `sidebar.areas`, Changes and History while a repository is open and Stashed Changes while
     the current branch has a stash (`repo.hasStash`), none while no repository is open, each an
     `Area` worded by `Area.text`, the one shown `selected`, and Changes with the count of the
@@ -679,7 +679,7 @@ The library's rule, applied to GitDesk:
     `WorktreeContextMenu`, whose first item, `worktree.switch`, does too, withheld on the
     worktree open (`worktreeNotOpen`, of the projection `worktreeIsOpen`); both are global and
     offered while a repository is open
-    ([ADR 0225](adr/0225-the-sidebar-lists-the-worktrees.md))
+    ([ADR 0225](adr/index.md#0225))
 - Expanded or collapsed sections
   - Owner: shell
   - Why: Nothing reads them; they move to the core as soon as a rule does
@@ -691,7 +691,7 @@ The levels are the library's. GitDesk's tests at each level:
 - Layers
   - What: The machine and the app core do no IO and use no host, C ABI or simulator; the
     executors know no app core and no runtime; only `src/core.zig` puts them together; no file
-    reads the process ([ADR 0059](adr/0059-a-test-checks-the-layers-from-the-source.md))
+    reads the process ([ADR 0059](adr/index.md#0059))
   - Uses: the rules of each layer, in the module `gitdesk_layers` (`test/layers.zig`), which
     `test/layers_test.zig` and the app core's test read. `test/layers_test.zig` lists the files
     at the top of `src/` with their layer, reads the folders `src/app/` (the app core),
@@ -703,10 +703,10 @@ The levels are the library's. GitDesk's tests at each level:
     its test: `src/app.zig` imports `src/app_types_test.zig`, of the layer `checks`, from its
     `test` declaration, and it walks `app.zig` and each file of `src/app/`, the private ones
     among them. Only a test of the layer `app` may import a file of `checks`
-    ([ADR 0073](adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md),
-    [ADR 0128](adr/0128-a-folder-of-one-layer-is-read-when-the-check-runs.md),
-    [ADR 0129](adr/0129-the-check-by-type-knows-the-modules-a-project-names.md),
-    [ADR 0197](adr/0197-a-module-checks-its-private-files-by-type-from-a-test-inside-it.md))
+    ([ADR 0073](adr/index.md#0073),
+    [ADR 0128](adr/index.md#0128),
+    [ADR 0129](adr/index.md#0129),
+    [ADR 0197](adr/index.md#0197))
 - App core
   - What: Journeys through GitDesk's machine, with the steps of each call: "committing asks for
     `Git.ResetIndex`, then `Git.Add {paths}`, then `Git.Commit {message}`, then `Git.Status`"
@@ -731,7 +731,7 @@ The levels are the library's. GitDesk's tests at each level:
     Its shell, and that of `test/replay_test.zig`, reads on from the view shown with nothing in
     flight that answers the number its message was returned, or a later one, and passes over an
     event that answers a runner's message, such as the time `Clock.Minute` posts, whenever it
-    comes ([ADR 0199](adr/0199-an-event-names-the-message-it-answers.md))
+    comes ([ADR 0199](adr/index.md#0199))
 - Shell
   - What: The macOS app through a first session, the onboarding, a repository, a diff, a commit,
     and through the sessions after it: the views, menus and dialogs, shortcuts as keys the UI
@@ -741,7 +741,7 @@ The levels are the library's. GitDesk's tests at each level:
   - Uses: `shells/macos/smoke.sh`, which drives the built app with its UI script and records
     its first session, run by `zig build smoke`. It is not part of `zig build test`: it needs an
     awake display, and leaves a folder in the user's Trash
-    ([ADR 0140](adr/0140-the-smoke-test-is-a-build-step-apart-from-the-tests.md))
+    ([ADR 0140](adr/index.md#0140))
 - Watcher
   - What: A run of `Folder.Watch` on real working trees: a change from outside starts
     `ReadChanges` once it settled, a status read that began after it covers it, a change starts
@@ -762,10 +762,10 @@ The levels are the library's. GitDesk's tests at each level:
     `zig build replay -- <log file>` runs on the log of a report. The log holds the outcome of
     every effect, so the replay runs none and needs no git and no state; it makes the app
     core from the log's settings as the core does, so it can do what the recording shell could
-    ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md),
-    [ADR 0160](adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
+    ([ADR 0080](adr/index.md#0080),
+    [ADR 0160](adr/index.md#0160)).
     It replays the log once through, and hears from the library how each message ended
-    ([ADR 0135](adr/0135-a-replay-says-how-each-message-ended.md))
+    ([ADR 0135](adr/index.md#0135))
 - The order of calls
   - What: A call that changes a repository waits for the one before it, and a read starts
     beside it: a diff asked for while a push or a refresh runs, the newer diff beside the one it
@@ -793,12 +793,12 @@ intercepts of its dispatch queues, or into a shell.
 
 ### 5.1 Simulation testing
 
-Why: [ADR 0012](adr/0012-invariants-checked-by-simulation.md),
-[ADR 0069](adr/0069-the-simulator-explores-from-the-prefixes-that-reached-something-new.md),
-[ADR 0070](adr/0070-the-start-of-a-session-carries-the-seed-of-its-world.md),
-[ADR 0071](adr/0071-the-status-names-why-files-are-conflicted.md),
-[ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md) and
-[ADR 0180](adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md).
+Why: [ADR 0012](adr/index.md#0012),
+[ADR 0069](adr/index.md#0069),
+[ADR 0070](adr/index.md#0070),
+[ADR 0071](adr/index.md#0071),
+[ADR 0078](adr/index.md#0078) and
+[ADR 0180](adr/index.md#0180).
 
 The simulator is the library's (`uim/src/sim.zig`). What it needs to know about GitDesk comes
 from GitDesk's `World` (`test/gitdesk_world.zig`), the fake git of the folder `test/fake_git/`:
@@ -806,7 +806,7 @@ its repositories (`repository.zig`), its commands (`commands.zig`), what changes
 (`outside.zig`), the causes that last (`causes.zig`) and the world that holds them
 (`world.zig`). Its app core is that of a shell that can do every case of `ShellCan`
 (`App.Given.every`), so every action is explored
-([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
+([ADR 0175](adr/index.md#0175)).
 `zig build test` explores GitDesk with the seeds 2, 3, 4 and 5, each on a thread of its own
 and each in 4000 rounds of 80 messages (`test/simulation_test.zig`), and takes the time of the
 slowest; a point is reached where a seed reached it, and a violation of any seed fails the
@@ -814,26 +814,26 @@ test, named by its seed. In each exploration, each round replays a prefix,
 the steps that first reached a point, first made an action available that was never sent
 there, or first ended with values of what a condition reads that no message ended with, such
 as the remote's status or a prompt turned off
-([ADR 0078](adr/0078-the-simulator-keeps-the-prefixes-that-ended-with-new-values.md)), and
+([ADR 0078](adr/index.md#0078)), and
 goes on with random messages from there; one round in sixteen starts from nothing,
 with a new seed for the fake git. An action whose route has a way no round took, of those it
 takes from its view, counts as never sent: `worktree.remove` is sent again until it has both
 asked and removed at once
-([ADR 0095](adr/0095-an-action-counts-as-never-sent-while-its-route-has-a-way-not-taken.md)).
+([ADR 0095](adr/index.md#0095)).
 The library tries the ways of each route from each place it is reached from, and a way no place
 takes has no point; each way of GitDesk's routes is taken from some place
-([ADR 0205](adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md)).
+([ADR 0205](adr/index.md#0205)).
 The machine has no point for an action whose condition can't hold in a view: one on a file or
 a commit, whose condition reads a `path` or a `sha` the view doesn't hold, and one whose
 condition reads the view and a flag of the state, and holds there for no value of the flag, as
 `diffSelectable` would in a view but the changes view
-([ADR 0077](adr/0077-a-condition-names-the-variables-it-reads.md)); nor a source on twice,
+([ADR 0077](adr/index.md#0077)); nor a source on twice,
 as each of GitDesk's three sources has one run, for which the app core answers one request or
 none; nor a report late for a step of an effect that ends every call that asks for it
 (`ends_call`): the saved state a call writes, the request to notify, the check for updates,
 the install of the command line tool, a page opened, the clipboard and the read of a
 repository's settings, each the last step of its calls
-([ADR 0204](adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md)).
+([ADR 0204](adr/index.md#0204)).
 The world's maker names the points no round can reach, by what the app core does: `Form.Invalid`
 of a merge and of a cherry-pick, whose forms are checked in the message that submits them. Each
 exploration takes them as settled and ends once it reached every other point, and a round that
@@ -849,10 +849,10 @@ messages.
 
 Beside it, `test/hosted_simulation_test.zig` runs random sessions through `uim.Host`, with the
 fake git as the executor of every effect on the host's threads
-([ADR 0201](adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)):
+([ADR 0201](adr/index.md#0201)):
 the seeds 1 to 128, each with a budget of 400 messages, on the same allocator. A session chooses
 on the core thread as the exploration does, and `app.quit` once in `quit_weight` sends of an
-action ([ADR 0202](adr/0202-a-session-through-the-host-quits-now-and-then.md)): it runs a few
+action ([ADR 0202](adr/index.md#0202)): it runs a few
 hundred messages, and ends at a quit of its choosing, with calls in flight or none, or at its own
 once its budget is sent; it checks the simulator's invariants and GitDesk's
 after every event, in the order the threads hand in the executors' outcomes. A violation prints
@@ -888,17 +888,17 @@ from the calls the simulator hands it. GitDesk's part of it:
   push the remote's branch has commits for is refused, by force where the last fetch saw
   another commit there, and takes the tags of its commits along; a fetch brings the remote's
   branches, tags and HEAD
-  ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
+  ([ADR 0159](adr/index.md#0159)).
   `git init` makes a repository on a branch without a commit. Its status says a new file is
   added where its index holds it, whole or some of its lines, and untracked where not
-  ([ADR 0186](adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md)). A conflicted file holds what each
+  ([ADR 0186](adr/index.md#0186)). A conflicted file holds what each
   side did to it, as git names the conflict: modified by both, added by both, deleted by one
   side, or by both, as after a rename on each; a stash pop's is what the index or the commits
   since and the stash did, a change or a deletion. A side that deleted the file, taken, removes
   it. A file resolved keeps its conflict, which undoing makes again whatever its kind, past a
   commit, until the index is set back or a command stops at a conflict again; the status names
   it while something waits
-  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  ([ADR 0173](adr/index.md#0173)).
   A change from outside now and then edits
   a file of a name with a space, quotes or a line end, not in UTF-8, long, or differing from
   another by case, or a binary, an empty file, one whose mode changed, a link or a submodule,
@@ -906,12 +906,12 @@ from the calls the simulator hands it. GitDesk's part of it:
   A change holds which of its lines changed, by number, which its diff shows in one hunk, each
   saying its number, and a patch names its lines: added to the index, committed, or discarded,
   and refused where the file lacks one or the index already holds it
-  ([ADR 0114](adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md)).
+  ([ADR 0114](adr/index.md#0114)).
   A linked worktree is a repository of the fake that its main one lists, with a working tree,
   an index, a HEAD and what waits of its own, and the main one's commits, branches, tags,
   stashes and remotes, which they share: a branch another worktree has checked out is not
   switched to and not deleted
-  ([ADR 0118](adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md)).
+  ([ADR 0118](adr/index.md#0118)).
   `test/fake_git_test.zig` runs the same effects on the fake and on real git and expects the
   same outcome, each test for a difference someone thought of. `test/fake_git_random_test.zig`
   draws sequences of effects from a fixed seed, three hundred effects in all, as a session asks
@@ -922,14 +922,14 @@ from the calls the simulator hands it. GitDesk's part of it:
   that lasts on both sides, of those the sandbox makes: an empty `index.lock` in git's folder, the
   repository's folder moved away, the remote's folder moved away, so the error an executor
   finds by looking is held against the fake's
-  ([ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)). One step in
+  ([ADR 0165](adr/index.md#0165)). One step in
   sixteen of the others runs a `git am` on both sides where both are at rest, of a mailbox whose
   first patch doesn't apply and whose second, if it has one, is applied or doesn't apply either
-  ([ADR 0177](adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md)). A difference the
+  ([ADR 0177](adr/index.md#0177)). A difference the
   fake keeps is named in the test, with why, and ends its
   sequence; one that is not fails the test, which prints the sequence shortened to the steps
   that still part them
-  ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)).
+  ([ADR 0159](adr/index.md#0159)).
   The fake knows which files the last commit has from its files, so a
   write is a change of a file it has or a new file, and `.gitignore` leaves out only the files
   git doesn't track; what `.gitignore` holds follows the file, and one written as the last
@@ -960,7 +960,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   name an editor installed or one that is gone, and a terminal: an open with a program that is
   not installed fails with `Program.Missing`, and the settings' form picks among the programs
   installed and the one gone
-  ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
+  ([ADR 0207](adr/index.md#0207)).
 - **Conflicts.** A pull that has something to merge, a merge, a rebase, a cherry-pick, a
   revert, a reorder and a squash stop at a conflict one time in three, by the
   seed, what the command names and the commit HEAD names, so the same command
@@ -968,7 +968,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   rebase, cherry-pick or revert with a conflicted file, and a rebase or a cherry-pick may stop
   once more when it is continued: the continue is done, as a skip or a continue that stops at the
   next patch of a series is
-  ([ADR 0187](adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)).
+  ([ADR 0187](adr/index.md#0187)).
   A rebase stopped at an `edit` step, which only a session's
   start and a change from outside make, refuses to go on while a change git tracks is not
   added. A stash pop is refused, and keeps the stash, when it would
@@ -998,7 +998,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   moved to the trash is the platform's: nothing the fake holds changes.
 - **What a failure left.** An effect the simulator fails, or whose call it cancels, leaves what
   the world's `left` draws among its stages
-  ([ADR 0159](adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md)): nothing,
+  ([ADR 0159](adr/index.md#0159)): nothing,
   all of it, or what a command that stops halfway leaves. A pull fetched and merged nothing; a
   push sent the tags and not the branch; a clone or a new repository left its folder, empty or,
   for a clone, half filled, which a later clone into it refuses and the top of a working tree
@@ -1011,7 +1011,7 @@ from the calls the simulator hands it. GitDesk's part of it:
   as the store renames it into place, and a read leaves nothing.
 - **Causes that last.** The world has states in which the effects they touch fail, each time,
   with git's words and the error an executor finds by looking, until `disturb` ends them
-  (ADR 0159, [ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)): the
+  (ADR 0159, [ADR 0165](adr/index.md#0165)): the
   remote's host is not found, or the remote refuses who asks, and the command that talks to it
   fails with `Remote.Failed`, in a fetch, a pull's fetch, a push, a clone and a deletion of a
   branch of the remote; another git holds the index of the repository shown, and what writes the
@@ -1103,7 +1103,7 @@ from the calls the simulator hands it. GitDesk's part of it:
 
 ## 6. Threads, the core actor and the C ABI
 
-Why: [ADR 0006](adr/0006-one-core-thread-events-by-callback.md).
+Why: [ADR 0006](adr/index.md#0006).
 
 The core thread, the mailbox, the host and the C ABI are the library's. What GitDesk adds:
 
@@ -1111,16 +1111,16 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   core, the executors as the host's routes, and the runners of its three sources: the
   executors' watcher for `Folder.Watch`, and `uim.host.every` for the two intervals, which
   posts `minute` with the time it reads from the clock of the host's `Io`
-  ([ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
-  [ADR 0158](adr/0158-a-source-posts-the-time-and-a-message-carries-none.md)).
+  ([ADR 0152](adr/index.md#0152),
+  [ADR 0158](adr/index.md#0158)).
 - **Intervals.** The source `Fetch.Due` starts `AutoFetch` every five minutes while a remote is
   idle: it has the condition of its task, so it is off while its task has no use, and its
   interval starts again when it is on again; it does not start the task as it is turned on.
   `Clock.Minute` posts `minute` with the time while a working tree is open: at once as its run
   is turned on, and every minute after. The app core gives the intervals (`auto_fetch_every` and `minute` of
   `src/app.zig`), and the machine names no source of the shell's
-  ([ADR 0156](adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md),
-  [ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)).
+  ([ADR 0156](adr/index.md#0156),
+  [ADR 0157](adr/index.md#0157)).
 - **Changes from outside.** The source `Folder.Watch` is on while a working tree is open, and
   its request is the folder of that working tree, which the app core's `sources` gives: another
   working tree opened turns the run of the one left off, and what it posts late is refused. Its
@@ -1129,21 +1129,21 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   out what git writes beside a change: objects, logs but the stash's, lock files, `GITDESK_PATCH`,
   and the `FETCH_HEAD` of another working tree. A write of the working tree's own `FETCH_HEAD`
   is a change: a fetch from outside that brings nothing new starts a read of the status, and
-  with it of the time of the last fetch ([ADR 0182](adr/0182-a-write-of-fetch-head-is-a-change-of-the-working-tree-open.md)). Once a
+  with it of the time of the last fetch ([ADR 0182](adr/index.md#0182)). Once a
   change settled, unless a status read began after
   it, which GitDesk's own calls do after their commands, the run starts `ReadChanges`, once: not
   again until an event comes after that start. A start while a read runs, which may have begun
   before the change, makes the task run once more after it, and that read begins after the
-  change ([ADR 0198](adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)).
+  change ([ADR 0198](adr/index.md#0198)).
   It looks every 50 ms. Between changes no
-  call runs ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). A run turned off
+  call runs ([ADR 0157](adr/index.md#0157)). A run turned off
   frees its watch once the backend's callbacks returned
-  ([ADR 0155](adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)); a run on a
+  ([ADR 0155](adr/index.md#0155)); a run on a
   folder that can't be watched ends with the error. The status is fresh after each operation,
   and after `Op.RefreshStatus`, which `ReadChanges` runs and a shell starts with the action
   `app.activated` when the app becomes active again. It only reads the repository, and starts
   beside a call of it that runs. A call without words runs unseen
-  ([ADR 0139](adr/0139-a-call-the-core-has-no-words-for-runs-unseen.md)); every call of
+  ([ADR 0139](adr/index.md#0139)); every call of
   GitDesk's has words.
 - **The calls that change one subject run one at a time**, in the runtime's order, so a fetch
   started by a task never comes between the add and the commit of another call. A call acts on
@@ -1153,7 +1153,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   subject `{globalConfig: true}`. The calls of different subjects run at the same time. The
   executors hold no lock for it.
 - **The calls that only read their subject run beside them**
-  ([ADR 0081](adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md)). Their operations
+  ([ADR 0081](adr/index.md#0081)). Their operations
   say `reads`: loading a diff, a page of the history, a comparison or the status
   (`Op.LoadDiff`, `Op.LoadHistory`, `Op.LoadCompare`, `Op.RefreshStatus`), loading the app's
   state, and the shell's effects that touch no repository (opening something, copying,
@@ -1164,7 +1164,7 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   that changes the repository; that call ends with a status of its own, newer than any read
   beside it, which replaces what the read showed. A call that can change the diff that is shown
   then reads that diff again, and it replaces the one a read beside it brought
-  ([ADR 0082](adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md)).
+  ([ADR 0082](adr/index.md#0082)).
 - **`AutoFetch` is skipped, not queued**, while another remote operation runs: its `when`, and
   that of its source, read `remoteStatus`, so `Fetch.Due` is off meanwhile. A fetch that starts
   waits for the call of its repository before it like any other call.
@@ -1174,8 +1174,8 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   are shown, what a branch switch does with the changes, and the editor and the terminal. A file
   without the settings, or without one of them, has the defaults: every confirmation shown, a
   switch that asks, and the system's editor and terminal
-  ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md),
-  [ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)). The
+  ([ADR 0119](adr/index.md#0119),
+  [ADR 0207](adr/index.md#0207)). The
   executors read it once and write it whole after each change (`State.Open`, `State.Forget`,
   …), to a temporary file that is synced to the disk and then takes its place. It lives in the
   folder the shell names in
@@ -1184,13 +1184,13 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   then the status of the repository that was current, then of each other one until one opens: a
   repository whose folder is gone stays in the list. A repository with a worktree open is read
   in that worktree first, and in its own folder if the worktree's is gone
-  ([ADR 0115](adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)); so is a
+  ([ADR 0115](adr/index.md#0115)); so is a
   repository switched to. Removing the current repository goes the
   same way: none is current until the status of one of the others is read, the first of them
   first.
   The identity is `user.name` and `user.email` of git's global config.
 - **What git runs with** is named in `gd_settings`
-  ([ADR 0056](adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)): the
+  ([ADR 0056](adr/index.md#0056)): the
   core reads nothing of the process, links no libc for it, and its `Io` holds no environment.
   git is the file `git` names, started by that path with no search (`src/exec/git.zig`); one
   that can't be started, not there or no file that runs, fails the operation as `Git.Missing`,
@@ -1236,22 +1236,22 @@ The core thread, the mailbox, the host and the C ABI are the library's. What Git
   `gd_shown_as_ConfirmModel`, …), as `zig-out/include/gitdesk.h`. None of them is checked in.
   Every value of GitDesk's
   machine that crosses is a struct; `zig build test` compares the header's structs and constants
-  with the Zig side ([ADR 0017](adr/0017-how-a-value-crosses-the-c-abi.md),
-  [ADR 0046](adr/0046-a-shell-owns-its-events-and-reads-them-through-typed-functions.md)).
+  with the Zig side ([ADR 0017](adr/index.md#0017),
+  [ADR 0046](adr/index.md#0046)).
 - **Typed executors.** The machine names the Zig types of each effect's request, result and
   progress. GitDesk's executors are written on them, so one that returns the wrong shape doesn't
   compile
-  ([ADR 0036](adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md)).
+  ([ADR 0036](adr/index.md#0036)).
 
 ### 6.6 The macOS shell
 
-Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
+Why: [ADR 0045](adr/index.md#0045).
 
 - **Build.** `shells/macos` is a Swift package. Its target `CGitDesk` is a module map for
   `zig-out/include/gitdesk.h`, and the app links `zig-out/lib/libgitdesk.a`. `zig build shell`
   builds both and wraps the app as `shells/macos/.build/GitDesk.app`, with
   `THIRD_PARTY_NOTICES.md` among its resources, which names nightwatch with its license
-  ([ADR 0155](adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)), and its
+  ([ADR 0155](adr/index.md#0155)), and its
   `Info.plist`'s `CFBundleShortVersionString` written from the version `build.zig.zon` states,
   which `build.zig` passes to `shells/macos/build.sh`; `zig build run` runs it.
 - **Bridge.** `Bridge.swift` owns the `gd_core`. It fills `gd_settings` from
@@ -1264,7 +1264,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   itself as the context of the callbacks with `gd_start`; the core holds it until `gd_destroy`.
   It passes no stop of an effect: none of its effects can be cancelled or replaced, and none of
   the platform's calls can be stopped, so it runs each to its end
-  ([ADR 0212](adr/0212-a-shell-is-told-to-stop-an-effect-of-its-own-where-an-executor-is-told-to-stop.md)).
+  ([ADR 0212](adr/index.md#0212)).
   Each callback puts its event or effect into an
   object of `Values.swift` that owns it and releases it in `deinit`, and queues the object for
   the main thread; of the `shown` events that wait, the newest is kept. The views read the C
@@ -1273,17 +1273,17 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `main`, opens at the start and never closes, and each event lists it first and alone. The
   bridge reads its id and its revision from the `shown` delivered last, and every message is a
   typed `gd_send_<action>` or `gd_edit_<Form>_<field>` to that window with that revision
-  ([ADR 0216](adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)).
+  ([ADR 0216](adr/index.md#0216)).
   The views read the window, `gd_shown_<View>(window)` and `gd_form_<Form>(window)`, and the
   overlay the call it waits for, `gd_blocking(event, window)`.
   `gd_slice` is called on the main thread, and a range is kept like an event.
 - **Views.** `Shell.swift` shows the main view at the bottom of the last event's stack, a list
   and a detail beside the sidebar of the repository's areas, or the whole window where no
   repository is open (`Window.swift`,
-  [ADR 0213](adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)), drawn
+  [ADR 0213](adr/index.md#0213)), drawn
   with the sidebar, the toolbar and the window's title from its entry in every event, under a
   dialog, a menu or a popover too
-  ([ADR 0169](adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), its controls
+  ([ADR 0169](adr/index.md#0169)), its controls
   enabled as the last event that had it on top says while a view over it takes the input; a
   sheet for a dialog, an `NSMenu` for the menu of a changed file, each drawn from the top
   entry (`gd_top`, `gd_model_<View>`), and an overlay while a call in the event's
@@ -1292,8 +1292,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   view. Once the call's effect reports progress, it shows the phase and the percent of that
   entry's `progress`, which `gd_progress_as_Progress` reads for every effect that reports a
   `gd_Progress`, naming none
-  ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md),
-  [ADR 0068](adr/0068-the-header-reads-the-progress-of-a-call-by-its-type-too.md)).
+  ([ADR 0064](adr/index.md#0064),
+  [ADR 0068](adr/index.md#0068)).
   It draws every main view. A dialog, menu or popover it doesn't draw is a sheet that can only
   be closed; [TODO.md](../TODO.md) lists what it draws.
 - **The changes view** lists the files the model lists with a checkbox each, under the filter's
@@ -1309,19 +1309,19 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   the model's `commitOptions` beside its symbol while an option is on; `CommitOptionsMenu` is an
   `NSMenu` under it with an item per entry of its model, in the model's words and checked while
   it is on, and a pick sends `commitOptions.toggle` with the option
-  ([ADR 0171](adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)). The
+  ([ADR 0171](adr/index.md#0171)). The
   diff is a table that makes views for the rows on screen: the event
   carries the first rows, and a row beyond them is read with `gd_slice`, 200 at a time. The
   header of a hunk has a button for each direction of `diff.expand`. What the diff area shows
   is the view model's `diff`, a tagged union
-  ([ADR 0061](adr/0061-a-tagged-union-crosses-the-c-abi-as-a-tag-and-a-pointer-per-case.md)):
+  ([ADR 0061](adr/index.md#0061)):
   its case `lines` points to the diff with its rows, and the other cases say why there are none
   (no changes, no file selected, a binary file, a diff too long, no lines changed, the changes
   of the selection loading). The shell
   shows the rows where `lines` is not `NULL`, and `gd_DiffArea_text` of the tag, which is empty
   for the rows; the commit button's title is the view model's `commitButton`. In amend mode the
   form shows the model's `amending` over its fields, with a button that sends `amend.stop`.
-- **Words** ([ADR 0058](adr/0058-the-apps-wording-lives-in-the-core-and-the-core-formats-it.md)).
+- **Words** ([ADR 0058](adr/index.md#0058)).
   The app's words are the core's, the same on every platform. What never changes is a text of
   the machine (`src/texts.zig`), a `GD_TEXT_<name>` of the header: the titles, explanations,
   labels, placeholders and buttons of the views but the labels of the fields of a form, the tabs, the items of the menu of a changed
@@ -1331,100 +1331,100 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `GD_TEXT_copy_repository_name`, …), as are File › New Repository… and Clone Repository…, the
   button that leaves amend mode, the buttons drawn with the hint of commits moved by the keyboard
   ("Move Here", "Cancel"), and the items of a commit's menu
-  ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)), the help of the mark of a merge commit,
+  ([ADR 0098](adr/index.md#0098)), the help of the mark of a merge commit,
   and that of the button that ends a comparison. The marks of a branch's row of the sidebar are
   texts too, each shown where the row's bool says so: "Default" (`GD_TEXT_default_branch`) where
   `BranchRow.isDefault`, and "Not published" (`GD_TEXT_not_published`) where
   `BranchRow.published` is false; a row can have both, and a published branch has no mark
-  ([ADR 0192](adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)).
+  ([ADR 0192](adr/index.md#0192)).
   A case of an enum or a union has its text
   (`DiffArea.text`, `Layout.text`, `SettingsSection.text`, the title of a section of the
   settings), and the text of an `Inclusion` is the help of a mark of the
   diff's gutter: what it says and what a click on it does
-  ([ADR 0141](adr/0141-the-gutter-words-its-menu-and-its-marks.md)). What has values in
+  ([ADR 0141](adr/index.md#0141)). What has values in
   it is formatted by the app core (`src/app/texts.zig`): the commit button, the branch, the
   commit just made, the commit amend mode amends ("Amending: Fix it"), the banner of an operation that waits ("Resolve 2 conflicted files to
   continue the merge"), what each side did to a conflicted file and the choices of a side in its
   row of the conflicts dialog ("Modified on main, deleted on the merged branch", "Delete the
   file, as the merged branch did"; one choice, "Delete the file", where both deleted it,
-  [ADR 0167](adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)), the item of
+  [ADR 0167](adr/index.md#0167)), the item of
   a file's menu that ignores its extension ("Ignore All *.txt
   Files (Add to .gitignore)"), the remote's button with its counts ("Push origin", "2↑") and the
   items of the menu under it, which each main view's model carries
-  ([ADR 0096](adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)), the name of
+  ([ADR 0096](adr/index.md#0096)), the name of
   the repository open, its alias or the last part of its path, which those models carry as
   `repository` for the toolbar's repository button, under its caption "Current Repository", and
   which the list of repositories gives each repository beside its path, the open one marked
   `current`; the button opens and closes the list, which opens under it, and so does View › Show
   Repository List
-  ([ADR 0164](adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md));
+  ([ADR 0164](adr/index.md#0164));
   Repository › Edit Alias… opens the alias dialog for the repository open, its field starting
   with the alias the repository has, its `FormDialogModel` titled "Edit Alias" with the button
   "Save" for a repository that has one and "Create Alias" for one without, and Repository ›
   Remove Alias, offered while it has one,
   names it by the last part of its path again
-  ([ADR 0172](adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md)),
+  ([ADR 0172](adr/index.md#0172)),
   the help of the remote's button
-  ([ADR 0104](adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)) and when the
+  ([ADR 0104](adr/index.md#0104)) and when the
   repository was last fetched ("Last fetched 5 minutes ago", §7.5), who wrote a commit and how
   long ago, and the initials of the author
-  ([ADR 0105](adr/0105-a-commits-author-has-a-name-an-email-and-initials.md)), the count of the
+  ([ADR 0105](adr/index.md#0105)), the count of the
   commits, of the changes and of a commit's files, the item of a commit's menu that moves commits,
   which counts them, and the hint of a move (ADR 0184), the item of a commit's menu that deletes
   its tags
-  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md))
+  ([ADR 0097](adr/index.md#0097))
   and, for a commit with several, the item that deletes each one, and *Update from {default}*
   of the Branch menu, which the main views' models carry
-  ([ADR 0123](adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)), the button
+  ([ADR 0123](adr/index.md#0123)), the button
   under the branch list that opens the merge dialog ("Choose a branch to merge into main"), the
   item of the gutter's menu that counts the lines it discards (ADR 0141), what each strategy of
   a comparison's merge does with its branches
-  ([ADR 0142](adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md)),
+  ([ADR 0142](adr/index.md#0142)),
   and a notice, which the view model carries, the cause of a failure of the
   platform, which the error carries, and what a call in flight
   is doing, which its entry in the event's `running` carries, and why an action is withheld,
   which its entry in the event's `withheld` carries, worded by the `whyNot` hook
-  ([ADR 0178](adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)). A dialog of a kind that many
+  ([ADR 0178](adr/index.md#0178)). A dialog of a kind that many
   views share carries all its words in the model of that kind, so one piece of code draws them
-  all ([ADR 0075](adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)), and reads
+  all ([ADR 0075](adr/index.md#0075)), and reads
   the model of its entry by its type, `gd_model_as_<Type>`, naming none of the views
-  ([ADR 0130](adr/0130-the-header-reads-a-view-model-by-its-type-too.md)): a dialog that
+  ([ADR 0130](adr/index.md#0130)): a dialog that
   asks before it acts has a `ConfirmModel`, whose `confirmation` holds the title, the message
   with what it names, the text of the primary button and whether that button is `destructive`,
   and, for a confirmation a setting can turn off, `dontShowAgain`: the words of the box "Do not
   show this message again" and whether it is ticked, which `prompt.dontShowAgain.toggle`
-  changes ([ADR 0119](adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md));
+  changes ([ADR 0119](adr/index.md#0119));
   `DeleteBranchModel` and `SwitchBranchModel` add the words of the choice their submit carries.
   The box of `RemoveRepositoryDialog` that moves the folder to the trash names the trash of the
   platform, a word the shell keeps
-  ([ADR 0122](adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)).
+  ([ADR 0122](adr/index.md#0122)).
   A dialog with a form has a `FormDialogModel` (title, primary button, explanation, and for the
   repository settings whether their name and email can be edited, which they can't while git's
   global config is picked:
-  [ADR 0143](adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md)), one that
+  [ADR 0143](adr/index.md#0143)), one that
   picks a branch a `BranchPickModel` (also the branches to pick from and what a submit does with
   the one picked), and the label of each field is declared by the form's fields type
   (`src/types.zig`), which the header has as `gd_<Form>_label(field)`
-  ([ADR 0076](adr/0076-a-form-labels-its-fields-as-an-enum-words-its-cases.md)). `ConflictsModel` words the title, the count of the files, the
+  ([ADR 0076](adr/index.md#0076)). `ConflictsModel` words the title, the count of the files, the
   items that take one side and the buttons, by the operation and the branch, and says what a
   row of a file resolved is, "Resolved", whose undo is `undo`
-  ([ADR 0173](adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+  ([ADR 0173](adr/index.md#0173)).
   It carries the line on resolving the files elsewhere, `elsewhere`, while a file is conflicted,
   and the summary only where a file was conflicted or a patch is not applied: where a field is
   null, the shell hides what draws it
-  ([ADR 0188](adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)). The version the
+  ([ADR 0188](adr/index.md#0188)). The version the
   about dialog shows is the core's text `about_version`, the version `build.zig.zon` states,
   which the build hands the machine, and the header's generator, in the module of options
   `gitdesk_options`
-  ([ADR 0183](adr/0183-a-machines-header-is-generated-with-the-modules-its-build-names.md)); its
+  ([ADR 0183](adr/index.md#0183)); its
   button that checks for updates is drawn where its `AboutModel` words it, which it doesn't for this shell, and the settings have
   the three sections their `FormDialogModel` lists for it, Integrations, Git and Prompts, titled by
   `gd_SettingsSection_text`
-  ([ADR 0175](adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
+  ([ADR 0175](adr/index.md#0175)).
   Integrations has a popup each for the editor and the terminal, of the choices the model lists
   (`editors`, `terminals`): their names, the mark of one not found under its name, and the one
   chosen selected
-  ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
+  ([ADR 0207](adr/index.md#0207)).
   The shell keeps the words of its platform: the
   app, File, Edit, View, Window and Help menus by their names and their standard items (the
   Window menu's Minimize, Zoom and Bring All to Front; AppKit fills the Help menu with its
@@ -1433,7 +1433,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   (OK, Cancel, Choose…) and its alerts when the core can't start or stops. The button that closes
   a dialog with nothing to cancel, "Close", is the core's (`GD_TEXT_close`), and so is the
   sentence it shows on a view it doesn't draw, beside the name of its id
-  (`GD_TEXT_view_not_built`; [ADR 0189](adr/0189-close-is-a-text-of-the-core.md)). An effect
+  (`GD_TEXT_view_not_built`; [ADR 0189](adr/index.md#0189)). An effect
   that failed it reports with an error of the machine and what the platform said, and writes no
   sentence of its own.
 - **Rules.** A control is enabled if the event lists its action. A field of a form sends an
@@ -1454,7 +1454,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   Warp (ADR 0207). It
   resolves each with `gd_resolve_<Effect>`, under the id of the call and the `step` of the
   effect it was handed
-  ([ADR 0161](adr/0161-an-effect-asked-for-has-its-number-in-its-call.md)). It fails one with
+  ([ADR 0161](adr/index.md#0161)). It fails one with
   `gd_fail`, under both too, and `Path.Missing` where
   the path is not there, `Program.Missing` where no application has the bundle identifier the
   request names, and `Shell.Refused` where `NSWorkspace` or the pasteboard returns
@@ -1464,7 +1464,7 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   `Shell.Unsupported` and no cause.
 - **Becoming active.** The shell sends `app.activated` when the app becomes active and the
   event lists the action.
-- **Quitting** ([ADR 0200](adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md)).
+- **Quitting** ([ADR 0200](adr/index.md#0200)).
   The Quit item, its key, closing the window and the system asking the app to end
   (`applicationShouldTerminate`, answered later) each send `app.quit`, which every view takes;
   the shell ends nothing by itself, and only before the first view is shown does the app end at
@@ -1472,14 +1472,14 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
   draws it as the overlay of a blocking call with what each call is doing, its `doing`, and no
   Cancel. At `finished` it closes the sheet, destroys the core, outside the callback, and the
   app ends. The Quit item's word is the platform's
-  ([ADR 0098](adr/0098-the-app-names-its-own-menus.md)).
+  ([ADR 0098](adr/index.md#0098)).
 - **The folder picker** fills the path field of `AddLocalRepositoryDialog` as an edit.
-- **Recording** ([ADR 0080](adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
+- **Recording** ([ADR 0080](adr/index.md#0080)).
   When `GITDESK_RECORD` names a file, the bridge makes it and calls `gd_record` before
   `gd_start`, with a function that appends each line the core hands it, and a newline, to the
   file, on the core thread; it closes the file after `gd_destroy`. A session that crashes
   leaves every line but that of the message it crashed in
-  ([ADR 0160](adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)).
+  ([ADR 0160](adr/index.md#0160)).
   `zig build replay -- <log file>` replays the log on the app core and says where it ended
   (section 5).
 
@@ -1487,8 +1487,8 @@ Why: [ADR 0045](adr/0045-the-macos-shell-is-a-swift-package-with-one-bridge.md).
 
 ### 7.1 Operation modes and tasks
 
-Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot versions,
-[ADR 0007](adr/0007-foreground-and-background-requests.md).
+Why: [ADR 0010](adr/index.md#0010) and, for tasks and snapshot versions,
+[ADR 0007](adr/index.md#0007).
 
 - `blocking`: Commit, checkout, merge, clone: work with a dialog or a view that waits for it
 - `detached`: Fetch, pull, push
@@ -1501,22 +1501,22 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   replaced call's effect in flight, whose outcome no step takes. A replaced call that changes the
   repository holds it until its effect ends. Clearing a comparison is a call of `Op.LoadCompare`
   too, so a comparison still loading is replaced, and never opens again
-  ([ADR 0084](adr/0084-a-comparison-that-is-given-up-is-a-call-that-was-replaced.md)). Picking
+  ([ADR 0084](adr/index.md#0084)). Picking
   its tab is `Op.ShowCompareTab`, which reads nothing, since a comparison holds both tabs: a
   comparison still loading goes on
-  ([ADR 0085](adr/0085-picking-a-tab-of-a-comparison-loads-nothing.md)).
+  ([ADR 0085](adr/index.md#0085)).
 - **Tasks.** `AutoFetch: {op: Op.Fetch, when: …}`, which `Fetch.Due` starts. Its errors become
   a notice such as "Couldn't fetch: offline". It says a remote that fails once: while
   `Remote.Failed` is the last result of a fetch of the remote of the working tree shown
   (`App.fetch_failed`), an `AutoFetch` that fails the same way shows nothing new; a fetch that
   succeeds or fails otherwise ends that, and one the user starts says its failure in the error
-  dialog ([ADR 0165](adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+  dialog ([ADR 0165](adr/index.md#0165)).
   `ReadChanges: {op: Op.RefreshStatus, when:
   repositoryOpen, while_running: once_more}`, which `Folder.Watch` starts, reads a change from
   outside, and its errors become "Couldn't read the changes: …", as a refresh's do. Started
   while it runs, it runs once more after the call that runs ends; `AutoFetch` is refused while
   it runs, a fetch due then being covered by the one that runs
-  ([ADR 0198](adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md)).
+  ([ADR 0198](adr/index.md#0198)).
 - **Repo-wide effects.** In-flight work shows in the state: while a remote operation runs,
   started by the user or by a task, `remoteStatus` is `busy`. That disables Fetch and stops
   `AutoFetch` from starting during a push.
@@ -1533,57 +1533,57 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   of a working tree that isn't open. Only the operations that change the current repository or
   its worktree (open, create, clone, switch, remove, switch the worktree) are exempt, and those
   of git's global config. A comparison also ends with a status of another branch
-  ([ADR 0116](adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)). A switch away
+  ([ADR 0116](adr/index.md#0116)). A switch away
   and back makes the repository of a call current again:
   a comparison or the diff of a file is shown only if it is what was asked for last
   (`HistoryModel.compare_asked`, `Selection.asked`), which the switch cleared
-  ([ADR 0086](adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md)), a
+  ([ADR 0086](adr/index.md#0086)), a
   page of the history only if it continues the commits loaded, and a status only if it is newer
   than the one held. A read whose result would be dropped so ends quietly: its status is taken
   as any, and its failure is no notice
-  ([ADR 0094](adr/0094-a-read-that-is-not-wanted-ends-quietly.md)).
+  ([ADR 0094](adr/index.md#0094)).
 - **Calls name their subject.** The `subject` of every call, a `Subject`, holds the path of the
   working tree it acts on, or says that it acts on git's global config
-  ([ADR 0015](adr/0015-requests-name-their-subject-and-are-tracked-by-id.md)). `Subject` is the
+  ([ADR 0015](adr/index.md#0015)). `Subject` is the
   machine's one subject type; the eight operations the app core does itself have none.
 - **The calls in flight are the runtime's.** The app core keeps no table of them: the live
   state reads `remoteStatus` from the list the runtime hands it, the view models list no
   calls, and the `doing` hook words each call and its step for the event's `running`. `step`
   reads the request and the subject from the call
-  ([ADR 0039](adr/0039-a-hook-is-called-with-the-types-of-its-case.md),
-  [ADR 0060](adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md)).
+  ([ADR 0039](adr/index.md#0039),
+  [ADR 0060](adr/index.md#0060)).
   It takes what the request said, such as the alias that was set, the repository that is
   current after a removal or how a diff is shown after its settings are saved, and doesn't work
   it out again from the model, which may have changed while the call ran. What a call found on
   the way, such as the top of the working tree of a folder or the error a command failed with,
   `step` keeps on the call, in `call.kept`: each operation with effects names `Kept` of
   `src/machine.zig` as what it `keeps`, and the runtime frees it when the call ends
-  ([ADR 0063](adr/0063-a-call-keeps-a-value-of-the-app-cores-between-its-steps.md)). The
+  ([ADR 0063](adr/index.md#0063)). The
   `doing` hook words a call by `call.effect`, the effect of its step, and a failure of the
   platform is worded from the request of its step as one of all effects, `M.requestOf`. `step`
   hands `failed`, which `applyError` also calls, its call as the other hooks get it,
   `call.read()`
-  ([ADR 0067](adr/0067-the-call-of-a-step-has-its-request-and-reads-as-the-call-of-the-other-hooks.md)).
+  ([ADR 0067](adr/index.md#0067)).
 - **The hooks that only read take `*const App`**: `state`, `prepare`, `viewModel`, `validate`,
   `doing`, `whyNot`, `slice` and `subject`, and the functions they call, down to the request builders of
   `app/requests.zig`, the view models of `app/view_models.zig` and the checks of
   `app/forms.zig`, and `App.dropped`, which the steps ask. The forms are read through
   `FormStore.get`. What is worth keeping is kept by a hook that changes the model, such as
-  `step` ([ADR 0062](adr/0062-a-hook-that-only-reads-gets-a-const-app-core.md),
-  [ADR 0079](adr/0079-prepare-only-reads-and-a-call-changes-the-model-in-its-first-step.md)).
+  `step` ([ADR 0062](adr/index.md#0062),
+  [ADR 0079](adr/index.md#0079)).
 - **Which action led to an operation** is `call.action`, an enum of the actions that can
   reach that operation. The request builders and the steps switch over it without an `else`,
   so an action that newly reaches an operation doesn't compile until it is handled.
 - **Repository identity.** A repository is identified by the path of its working tree,
   everywhere: in the model, in snapshots, in params and requests. Its name in the UI is its
   alias, or the last part of the path, so two repositories may share a name
-  ([ADR 0013](adr/0013-repositories-are-identified-by-path.md)). A worktree is named by the
+  ([ADR 0013](adr/index.md#0013)). A worktree is named by the
   path of its folder; the snapshots and the subjects name the working tree open
-  ([ADR 0115](adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)).
+  ([ADR 0115](adr/index.md#0115)).
 - **A status from outside** is a `notify` of the kind `status`. It needs no call and no effect,
   only "something changed, here is the new status". The watcher of the working tree sends none:
   it starts `ReadChanges`, which reads
-  ([ADR 0157](adr/0157-the-watcher-and-the-tick-are-sources.md)). A shell has no status to
+  ([ADR 0157](adr/index.md#0157)). A shell has no status to
   report: it asks for one with `app.activated`.
 - **A minute passed** is the notification `minute`, which carries nothing and comes with a run
   of `Clock.Minute`. The runtime shows the view again after it, worded at the minute's time.
@@ -1594,7 +1594,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
   in flight, a `Progress` with the phase and the percent. It comes with the call's entry in the
   event's `running`, beside what the call is doing, the same for every view; a view model lists
   no calls
-  ([ADR 0064](adr/0064-an-entry-of-running-carries-its-progress-and-its-words-are-built-once.md)).
+  ([ADR 0064](adr/index.md#0064)).
 - **Cancellable operations**: clone, fetch, pull, push, force push, publishing a branch, and
   saving the repository settings, which publishes the branch where a remote was set.
   Cancelling tells the executor of the effect in flight; the status is read after it, and the
@@ -1605,7 +1605,7 @@ Why: [ADR 0010](adr/0010-operation-modes.md) and, for tasks and snapshot version
 - **`Cancelled`** is routed to `stay` by a quiet route, so a cancelled clone leaves the dialog
   open with its input and no error, and a cancelled fetch is silent. The event after a cancel
   carries no error, and a dialog draws none; the app core is handed `Cancelled` as any error
-  ([ADR 0208](adr/0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md)).
+  ([ADR 0208](adr/index.md#0208)).
 
 ### 7.3 Typed requests, effects and results
 
@@ -1635,15 +1635,15 @@ none crosses as JSON text.
     the editor's, the terminal's and the global git config's carry the id of the program the
     settings name, or none for the default, which `prepare` reads from the settings as the call
     starts
-    ([ADR 0207](adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
+    ([ADR 0207](adr/index.md#0207)).
   - A form with a folder and a name sends the path they make: `CreateRepositoryRequest`,
     `CloneRequest` and `AddWorktreeRequest`. `CreateRepositoryRequest` holds the texts of the
     `.gitignore` and the license picked, from templates compiled into the core, the license
     with the year of the form and the author of git's identity where its text has a line of
     copyright
-    ([ADR 0120](adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md)),
+    ([ADR 0120](adr/index.md#0120)),
     and Apache-2.0, GPL-3.0 and MPL-2.0 as their official texts, the files of `src/app/licenses/`
-    ([ADR 0163](adr/0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md)).
+    ([ADR 0163](adr/index.md#0163)).
   - What a request can't hold makes no request: a squash without a commit to squash into, or a
     file without an extension whose extension is to be ignored, fails with `Input.Invalid`.
     What git can't do here fails before any step with `Git.Failed`: undoing the first commit. A
@@ -1668,14 +1668,14 @@ none crosses as JSON text.
   file of theirs, and of more context for a diff, carries their shas and says which diff it
   expands. Selecting commits asks for their diff without a file, whose `files` are those they
   change: the app core keeps them while a file of theirs is picked, and the history lists them
-  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+  ([ADR 0097](adr/index.md#0097)).
 - **An expanded diff** is asked for with the lines of the new file it shows: `shown` in the
   request. The app core works them out from the hunks it holds, the hunk the action names and
   its direction (`src/app/diffs.zig`).
 - **The diff shown, read again.** A refresh, and an operation that can change the working tree,
   the index, HEAD or the stash, asks for the status, then for the diff that is shown if its file
   is still a change, or still in the stash
-  ([ADR 0082](adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md)). It
+  ([ADR 0082](adr/index.md#0082)). It
   asks for it as the selection asked for it last, `Selection.asked`, which is the one step that
   reads the model and not the call's request; a diff that is still loading is asked for too. The
   app core numbers each diff its steps ask for, and keeps the number of the one shown: a diff
@@ -1685,30 +1685,30 @@ none crosses as JSON text.
   The diff of commits names them by their shas, and is not read again.
 - **The comparison, read again.** A merge that is done asks, after its status and the diff
   shown, for the comparison asked for, `HistoryModel.compare_asked`, as the diff is asked for
-  ([ADR 0116](adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)); one that
+  ([ADR 0116](adr/index.md#0116)); one that
   fails leaves the comparison as it is.
 - **A result that breaks a rule** of `src/app/check.zig` is refused: `step` fails the operation
   with `Result.Invalid`, and it goes the way of a failure, to its error route or, for a
   concurrent call, to a notice
-  ([ADR 0038](adr/0038-the-app-core-checks-what-a-type-cant-say.md)).
+  ([ADR 0038](adr/index.md#0038)).
 
 ### 7.4 Long lists: pages in the core, ranges for the shell
 
 - **History.** The view model carries `commits: {total, loaded, items}`, and `HistoryView`
   declares the list `commits` of `CommitInfo` items for `slice`. An item of either says whether
   its commit is selected, by its sha, and who wrote it how long ago, in words (`byline`, §7.5)
-  ([ADR 0097](adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)),
+  ([ADR 0097](adr/index.md#0097)),
   whether it is a merge (`merge`), and whether a reorder or a squash can write it again
-  (`rewritable`) ([ADR 0108](adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)).
+  (`rewritable`) ([ADR 0108](adr/index.md#0108)).
   While a comparison is shown, both hold the commits of its tab, all of them, and there is no
   page to load
-  ([ADR 0116](adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
+  ([ADR 0116](adr/index.md#0116)).
   Near the end of what's
   loaded, the shell sends `history.loadMore`, available while `history.hasMore` of the state. That runs
   `Op.LoadHistory {from, offset, limit}`, which asks for `Git.Log {from, offset, limit}`, then
   `Git.Status`. `from` is the sha of the newest commit loaded, so the page is of that commit's
   history whatever `HEAD` is while it is read
-  ([ADR 0083](adr/0083-a-page-of-the-history-names-the-commit-it-continues.md)).
+  ([ADR 0083](adr/index.md#0083)).
 - **The history of a branch.** The sidebar's model carries the local branches as a tree
   (`Sidebar.branches`): flat rows of `BranchRow`, a folder for each part of a name before a `/`,
   each row with its full ref as its `id` and the place of the row it is in as its `parent`, in
@@ -1726,10 +1726,10 @@ none crosses as JSON text.
   repository or a worktree opened shows none. `area.select` of History while a branch is shown
   (`history.showsBranch`, the one checked out included) and `branch.compare` run
   `Op.ShowHistory`, concurrent and without an effect, which shows none
-  ([ADR 0222](adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md)). A commit of a branch not checked out is not amended,
+  ([ADR 0222](adr/index.md#0222)). A commit of a branch not checked out is not amended,
   reset to, reverted, reordered or squashed, its drop into the list stays, and no comparison is
   offered; `branch.checkoutSelected` checks out the branch of a row's menu, else the one shown
-  ([ADR 0215](adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+  ([ADR 0215](adr/index.md#0215)).
 - **The branches of the remotes.** `Sidebar.remoteBranches` has a row of each remote with a
   branch known, its whole name as its title and `refs/remotes/<remote>/` as its id, then its
   branches as the local ones are a tree, marked "Default" where the remote's HEAD names them and
@@ -1763,8 +1763,8 @@ none crosses as JSON text.
 - **A page is followed by a status.** If that status starts the history over, the page
   continues a history that is gone, and loading starts over from the first page. A page that
   continues no history loaded when its call fails fails quietly: no notice says so
-  ([ADR 0094](adr/0094-a-read-that-is-not-wanted-ends-quietly.md)).
-- **Diffs.** Why: [ADR 0043](adr/0043-a-diff-is-hunks-of-lines-and-a-view-lists-rows.md). A
+  ([ADR 0094](adr/index.md#0094)).
+- **Diffs.** Why: [ADR 0043](adr/index.md#0043). A
   diff is of one file. The diff of a change is of the file as the working tree has it, against the
   last commit, or against nothing on a branch without a commit; what the index holds of it doesn't
   matter, as a commit adds the files it names as the working tree has them. The executor reads
@@ -1775,16 +1775,16 @@ none crosses as JSON text.
   `HistoryView`, of a file of the stash in `StashView`. Its actions are offered in that view
   alone: the state's `selection.diffOf` says the kind, and the conditions `diffShown` and
   `diffCanExpand` read the view
-  ([ADR 0102](adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)). The view model of
+  ([ADR 0102](adr/index.md#0102)). The view model of
   each carries `diff.lines: {total, items}`, the first 200 rows, where a row is the header of a
   hunk or one of its lines, and the file's `path`, `folder` and `name`, as a file row has them
-  ([ADR 0103](adr/0103-a-file-row-carries-its-folder-and-its-name.md)); each declares the list
+  ([ADR 0103](adr/index.md#0103)); each declares the list
   `diffLines` of `DiffRow` items for `slice`. A binary file and a patch beyond the cap have no
   lines, which `diff.content` says.
-- **Picking lines.** Why: [ADR 0112](adr/0112-the-next-commit-includes-lines-of-a-file.md).
+- **Picking lines.** Why: [ADR 0112](adr/index.md#0112).
   The next commit includes a file whole, none of it, or some of its changed lines, which
   `FileChange.inclusion` says (`all`, `some`, `none`), and nothing else of the row
-  ([ADR 0194](adr/0194-a-changed-file-says-how-much-is-included-once.md)). The app core keeps the files included in
+  ([ADR 0194](adr/index.md#0194)). The app core keeps the files included in
   part with the hunks of their diff as read last and whether each line is picked
   (`App.partial`, `src/app/lines.zig`). A row of the diff of a change says how much of it is
   included (`inclusion`: of a line `all` or `none`, of a hunk's header how many of its changed
@@ -1796,11 +1796,11 @@ none crosses as JSON text.
   condition `diffSelectable` offers the toggles and the gutter's menu. Over the diff of a
   commit's file the history offers the gutter's menu too, `commitDiff.gutter.contextMenu`, whose
   params name the commit: it discards nothing there, and copies the commit's sha and its tag
-  ([ADR 0166](adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)). It is
+  ([ADR 0166](adr/index.md#0166)). It is
   offered over the diff of a file of one commit only, as the state's `selection.diffOfOneCommit`
   says and the condition `diffOfOneCommitShown` reads; the diff's other actions are offered over
   the diff of several commits too
-  ([ADR 0190](adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md)). A diff read again keeps
+  ([ADR 0190](adr/index.md#0190)). A diff read again keeps
   each changed line's pick by its kind, its text and its place among lines of the same text; a
   file that is no change, deleted or conflicted, or a status that names an operation, includes
   the file whole, and so does a commit for every file.
@@ -1814,8 +1814,8 @@ none crosses as JSON text.
 
 ### 7.5 Times worded by how long ago
 
-Why: [ADR 0152](adr/0152-a-time-is-worded-by-how-long-ago-it-was.md),
-[ADR 0158](adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+Why: [ADR 0152](adr/index.md#0152),
+[ADR 0158](adr/index.md#0158).
 
 - **The model keeps the time.** The app core reads no clock: `minute`, which `Clock.Minute`
   posts, carries the time, a `uim.Instant` in milliseconds since 1970 UTC, which the host's

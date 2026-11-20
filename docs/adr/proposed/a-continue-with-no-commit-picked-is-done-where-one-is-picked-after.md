@@ -1,7 +1,7 @@
 # A continue with no commit picked is done where one is picked after it
 
 A skip or a continue that stops at the next step has succeeded
-([ADR 0187](../0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md)): the
+([ADR 0187](../index.md#0187)): the
 executor reads the place of the operation before the command and after it, and takes a
 non-zero exit as done where the place moved on (`Place.past` in `src/exec/status.zig`).
 

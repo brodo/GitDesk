@@ -35,7 +35,7 @@ pub fn create(work: *Work, request: t.CreateBranchRequest) !void {
 /// one command, which git refuses where the name is taken or the remote's branch is not there.
 /// Changes of the working tree come along; one the switch would overwrite makes it fail, and
 /// nothing changes
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub fn switchTo(work: *Work, request: t.SwitchRequest) !void {
     try work.inSubject();
     const track = request.track orelse {
@@ -96,7 +96,7 @@ pub fn delete(work: *Work, request: t.DeleteBranchRequest) !void {
                 // The remote may have lost the branch since the last fetch: `ls-remote` exits
                 // with 2 where it has no such ref. What this repository still holds of it goes.
                 // Else the deletion on the remote failed
-                // (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+                // (docs/adr/index.md#0165).
                 const there = try r.exec(&.{ "ls-remote", "--exit-code", upstream.remote, upstream.ref });
                 if (there.code != 2) return r.failedTalking(&push, pushed);
                 const tracking = try r.exec(&.{

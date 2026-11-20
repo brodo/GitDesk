@@ -107,7 +107,7 @@ What git does was tried by hand with git 2.54.0, in a repository of its own:
   which the status leaves out.
 - `docs/architecture.md` says so where it describes the stash and the status snapshot;
   README.md where it lists the stash;
-  [ADR 0162](../0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md) is
+  [ADR 0162](../index.md#0162) is
   unchanged: `# stash` still tells whether to list the entries.
 - The journeys of the stash and of a switch that leaves changes check that the view of the
   branch switched to shows no stash, and that the branch left shows it again.

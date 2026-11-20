@@ -712,7 +712,7 @@ test "the status says of a new file whether git tracks it: untracked, added, or 
     // git writes `?` of a file it doesn't track, `A.` of one added, and `.A` of one added with
     // intent only (`git add -N`), as a patch of picked lines that failed leaves it: the index has
     // it, with no lines, and the last commit has not
-    // (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+    // (docs/adr/index.md#0186).
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -2148,7 +2148,7 @@ test "a rebase whose commit was resolved to nothing drops it on continue, or on 
         try s.call(.@"Git.ResolveFile", repo, .{ .path = "a.txt", .choice = .ours });
         // A rebase by the sequencer drops the commit on continue. One that applies patches says
         // the commit is not applied, is not continued, and skips it by its own action
-        // (docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+        // (docs/adr/index.md#0181).
         const applies = std.mem.eql(u8, backend, "apply");
         const resolved = try s.status(repo);
         try expectEqual(applies, resolved.patchNotApplied);
@@ -2269,13 +2269,13 @@ test "taking the side that deleted a conflicted file removes it, and the other s
 }
 
 /// That the conflict `c` is what `ours` and `theirs` did to its file
-/// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md).
+/// (docs/adr/index.md#0167).
 fn expectSides(ours: t.SideChange, theirs: t.SideChange, c: t.Conflict) !void {
     try expectEqual(.{ ours, theirs }, .{ c.ours, c.theirs });
 }
 
 test "renames of one file on both sides conflict: it is deleted by both, each name added by one side" {
-    // docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md
+    // docs/adr/index.md#0167
     for ([_]t.ConflictChoice{ .ours, .theirs }) |choice| {
         const s = try Sandbox.create();
         defer s.destroy();
@@ -2398,7 +2398,7 @@ test "continuing at an edit stop goes on over an untracked file, and refuses a c
     // committed>`. Surprising: git goes on over an untracked file and keeps it untracked, and
     // amends the commit stopped at with a change added, a new file's too; only a change of a
     // tracked file not added is refused
-    // (docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+    // (docs/adr/index.md#0185).
     const expected = [_]struct { EditStopChange, []const u8 }{
         .{ .untracked, "ok over Add c,Add b,Add a untracked" },
         .{ .modified, "fails waits Add b,Add a modified" },
@@ -2892,7 +2892,7 @@ test "a pick or a revert of several with commits left and none picked, continued
 test "a continue is done where it goes past its step, and fails with git's words where it stops at it" {
     // As git does it in the tests above: past the first step to the second's conflict, the
     // continue did what it was asked; refused at the first step, by a hook or a lock, it fails
-    // (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    // (docs/adr/index.md#0187).
     const cases = [_]struct { Series, Hindrance, bool }{
         .{ .rebase_merge, .none, true },
         .{ .rebase_merge, .index_lock, false },
@@ -4488,7 +4488,7 @@ test "a diff with a line that is not UTF-8 says so, and the patch of its replace
     const diff = try s.call(.@"Git.Diff", repo, working);
     try expect(diff.notUtf8);
     try expectEqualStrings("caf\u{FFFD}", diff.hunks[0].lines[1].text);
-    // Why no line of it is picked (docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).
+    // Why no line of it is picked (docs/adr/index.md#0150).
     const patch: t.FilePatch = .{ .path = "a.txt", .hunks = diff.hunks };
     _ = try s.expectFailure(.@"Git.Apply", repo, .{ .files = &.{patch}, .action = .stage });
     // A file of UTF-8 lines says nothing.
@@ -4524,7 +4524,7 @@ test "in a repository of sha256, a file of a branch without a commit is diffed a
     try expectEqual(2, whole.hunks[0].lines.len);
 }
 
-// ---- failures whose cause lasts (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md) ----
+// ---- failures whose cause lasts (docs/adr/index.md#0165) ----
 
 test "a git that can't be started is Git.Missing: a file that doesn't run, or a folder, in a repository too" {
     if (builtin.os.tag == .windows) return error.SkipZigTest;

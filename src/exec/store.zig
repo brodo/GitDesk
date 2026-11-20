@@ -2,7 +2,7 @@
 //! the repositories GitDesk knows, the current one, their aliases, the
 //! worktree each has open, how a diff is shown and the app's settings. It is one JSON file,
 //! `state.json`, in the folder the core
-//! is given (docs/adr/0042-executors-run-the-git-command-line.md).
+//! is given (docs/adr/index.md#0042).
 //!
 //! The file is read once and written whole after every change, to a
 //! temporary file that is synced to the disk and then takes its place. A file that is missing is a
@@ -29,7 +29,7 @@ pub const Saved = struct {
     worktrees: []const t.RepositoryWorktree = &.{},
     /// The app's settings; a file written before they were kept has the defaults, and a setting
     /// it lacks has its own
-    /// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    /// (docs/adr/index.md#0119).
     settings: t.StateSettings = .{},
 
     pub fn knows(saved: *const Saved, repository: []const u8) bool {
@@ -268,7 +268,7 @@ test "a file without settings has the defaults, and one with some has the rest b
     try expect(!some.settings.prompts.undoCommit and some.settings.prompts.discardingStash);
     try expectEqual(.stash, some.settings.branchSwitchBehavior);
     // Without the editor and the terminal, each is the default
-    // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    // (docs/adr/index.md#0207).
     try expectEqual(null, some.settings.editor);
     try expectEqual(null, some.settings.terminal);
 

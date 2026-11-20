@@ -17,7 +17,7 @@ zig build test
 ```
 
 Section 10 lists the GitDesk-specific conventions the machine follows. GitDesk is a client for
-plain git ([ADR 0041](../adr/0041-gitdesk-is-a-client-for-plain-git.md)): the catalog names the
+plain git ([ADR 0041](../adr/index.md#0041)): the catalog names the
 parts GitDesk has, and section 11 lists what it leaves out of GitHub Desktop.
 
 ## 1. Naming conventions
@@ -61,14 +61,14 @@ All toolbar buttons are separated by `ToolbarResizeHandle`s. The toolbar items c
 by dragging.
 
 The macOS shell's window of a repository has three panes, an `NSSplitViewController`
-([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)):
+([ADR 0213](../adr/index.md#0213)):
 
 ```
 MainWindow                      (titled by the repository open; the toolbar doesn't show the title)
 ├─ Toolbar
 │  ├─ ToggleSidebar             (over the sidebar; View › Show/Hide Sidebar, ⌃⌘S)
 │  ├─ SidebarTrackingSeparator
-│  └─ one section beside it ([ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)):
+│  └─ one section beside it ([ADR 0219](../adr/index.md#0219)):
 │     flexible space, RepositoryButton, DiffSettingsButton, RemoteActionButton
 ├─ Sidebar                      (the window's full height: the rows of the model's `sidebar`)
 │  ├─ Changes (count badge) | History | Stashed Changes (while there is a stash)
@@ -91,7 +91,7 @@ is cut in the middle only once none is left; the checkmark stays, and the row's 
 whole name. The toolbar has no button of the branch: the current branch shows by its marked
 row, by the history's header and by the changes, whose header names it (`branchLabel`, "Branch:
 main") and whose commit button too
-([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+([ADR 0215](../adr/index.md#0215)).
 `sidebar.remoteBranches` is the section Remote Branches (`GD_TEXT_remote_branches`): a row of
 each remote with a branch known (`GD_BranchRowKind_remote`, its whole name, `origin`), then its
 branches as a tree as the local ones are, each row with its `remote`, marked "Default" where the
@@ -108,27 +108,27 @@ worktree's row is never selected: a double click on it sends `worktree.select`, 
 its help `GD_TEXT_new_worktree_ellipsis`. The macOS shell draws a row with a tree's symbol, the
 folder's name, its path as its help, and its marks in secondary text, as a branch's: what it has
 checked out (`checkedOut`), "Locked" and "Folder missing", giving way one by one from the last,
-and a checkmark on the one open ([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
+and a checkmark on the one open ([ADR 0225](../adr/index.md#0225)).
 
 ## 3. Toolbar
 
 - `RepositoryButton`
   - Kind: toolbar drop-down, the first of the toolbar's group at its trailing edge
-    ([ADR 0226](../adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md))
+    ([ADR 0226](../adr/index.md#0226))
   - Content and states: Caption "Current Repository" (`GD_TEXT_current_repository`) over the name
     of the repository open, its alias or the last part of its path, as the list names it. The model
     of each main view names it as `repository`, null while no repository is open (after the
     current one was removed and no other opened), when the button shows the caption alone and
     opens the list all the same. GitDesk has no `RepositoryKindIcon`: the macOS shell draws one
     symbol, a book, for every repository, and the remote's button says whether it has a remote
-    ([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md))
+    ([ADR 0164](../adr/index.md#0164))
   - Actions: `repositoryList.toggle`; the list opens under the button, which closes it while it is
     open
 - `WorktreeButton`
   - Kind: toolbar drop-down
   - Content and states: Caption "Current Worktree", the name of the worktree's folder, folder
     icon. GitDesk has no such button: the sidebar's group Worktrees lists them, the one open
-    marked (section 2, [ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)). The model of
+    marked (section 2, [ADR 0225](../adr/index.md#0225)). The model of
     each main view names the worktree open as `worktree`, null while the repository has no linked
     worktree
   - Actions: none in GitDesk
@@ -202,13 +202,13 @@ above with the remote the status names ("Fetch origin"), the counts `ahead` and 
 `badge`, both in words ("2↑ 1↓"). While a call of the remote runs, the title says which
 ("Pushing to origin") and the subtitle is "Hang on…". GitDesk keeps no time of the last fetch,
 so the subtitle "Last fetched …" is not there
-([ADR 0096](../adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md)). Its `help`
+([ADR 0096](../adr/index.md#0096)). Its `help`
 says what a click does with the commits and the remote ("Push 2 commits to origin"), and
 `hasMenu` says that the button of the menu under it is shown: while the repository has a
 remote. The help of the other buttons of the toolbar is a text of the machine
 (`GD_TEXT_changes_help`, `GD_TEXT_history_help`, `GD_TEXT_current_repository_help`,
 `GD_TEXT_remote_menu_help`, `GD_TEXT_diff_settings_help`,
-[ADR 0104](../adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md)).
+[ADR 0104](../adr/index.md#0104)).
 
 ### 3.2 `RemoteActionMenu` (drop-down under `RemoteActionMenuButton`)
 
@@ -256,10 +256,10 @@ the list as a menu under `RepositoryButton`: an item per repository with its nam
 under it, the one open checked. It has no filter field, no groups, no kind icon and no status
 indicators; adding a repository is the File menu's, and what is done to the open one the
 Repository menu's. *Show Repository List* of the View menu opens it too
-([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
+([ADR 0164](../adr/index.md#0164)).
 
 A row has no menu
-([ADR 0223](../adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)): what is done to a
+([ADR 0223](../adr/index.md#0223)): what is done to a
 repository is done to the one open, from the Repository menu. A row whose folder is gone, or holds
 no repository, picked, opens `RemoveMissingRepositoryDialog` (section 7.1).
 
@@ -285,11 +285,11 @@ no repository, picked, opens `RemoveMissingRepositoryDialog` (section 7.1).
 
 GitDesk has no such foldout: the sidebar's group Branches lists the branches (section 2), whose
 rows send `branch.show`, `branch.checkout` and `branch.contextMenu`, all global
-([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+([ADR 0215](../adr/index.md#0215)).
 A row of the default branch is marked "Default" (`GD_TEXT_default_branch`, where
 `BranchRow.isDefault`) and one the remote doesn't have "Not published" (`GD_TEXT_not_published`,
 where `BranchRow.published` is false); a row can have both
-([ADR 0192](../adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md)).
+([ADR 0192](../adr/index.md#0192)).
 There is no filter, no groups by recency and no time of the last commit. A new branch and a
 merge into the current one are Branch › New Branch… ⇧⌘N (`branch.new.open`) and Merge into
 Current Branch… ⇧⌘M (`branch.merge.open`), with no button in the window.
@@ -299,7 +299,7 @@ Current Branch… ⇧⌘M (`branch.merge.open`), with no button in the window.
 and *Checkout in New Worktree…* (`branch.checkoutInWorktree`); *Rename…* (`branch.rename.open`)
 and *Copy Branch Name* (`branch.copyName`); *Delete…* (`branch.delete.open`, absent for the
 default branch)
-([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+([ADR 0215](../adr/index.md#0215)).
 GitHub Desktop's has *Rename…*, *Copy Branch Name*, *Checkout in New Worktree…* and *Delete…*,
 for the default branch too.
 
@@ -307,7 +307,7 @@ for the default branch too.
 `branch`): *Check Out* (`branch.checkoutSelected`), which checks out the local branch that
 tracks it, or makes one of its name that does, and *Copy Branch Name* (`branch.copyName`),
 which copies `origin/feature`; no *Delete*, as a remote's branch goes with its local branch
-([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+([ADR 0215](../adr/index.md#0215)).
 
 ### 4.3 `WorktreeListFoldout`
 
@@ -315,7 +315,7 @@ which copies `origin/feature`; no *Delete*, as a remote's branch goes with its l
 "Linked Worktrees", and `WorktreeRow` (check mark, folder name, checked-out branch on the right)
 → `worktree.select`, `worktree.contextMenu`. GitDesk has no such foldout: the sidebar's group
 Worktrees lists the worktrees, with no filter and no groups, and its header's button sends
-`worktree.new.open` (section 2, [ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
+`worktree.new.open` (section 2, [ADR 0225](../adr/index.md#0225)).
 `WorktreeContextMenu`, of a row, holds *Switch to Worktree* (`worktree.switch`,
 `GD_TEXT_switch_to_worktree`, absent on the worktree open; `worktree.select` of the one open
 changes nothing), then *Remove…* (`worktree.remove`), which leads to
@@ -325,7 +325,7 @@ words), which opens the worktree's folder.
 `worktree.select` opens the worktree in place of the repository's folder: the calls act on it,
 the views show it, and the repository keeps it open across a switch and a restart; the main
 worktree is the repository's own folder
-([ADR 0115](../adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)). Each
+([ADR 0115](../adr/index.md#0115)). Each
 `WorktreeItem` of the sidebar, the main one first, has its `path` as its `folder` and `name`, its
 `branch`, what it has checked out in words (`checkedOut`, "Detached at 4e99f16"), and whether it
 is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `removable`.
@@ -333,7 +333,7 @@ is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `rem
 `worktreeRemovable` of its `worktree`). The marks and the items are texts of the machine
 (`GD_TEXT_locked`, `GD_TEXT_folder_missing`, `GD_TEXT_new_worktree_ellipsis`,
 `GD_TEXT_remove_ellipsis`)
-([ADR 0117](../adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md)).
+([ADR 0117](../adr/index.md#0117)).
 
 ## 5. Changes tab
 
@@ -346,7 +346,7 @@ is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `rem
 - `ChangesFilterField`
   - Kind: text field "Filter"
   - Notes: Filters file paths; the core holds the text (`filter`) and filters
-    ([ADR 0153](../adr/0153-the-app-core-filters-the-changed-files.md)). While it hides every
+    ([ADR 0153](../adr/index.md#0153)). While it hides every
     file, the list says so (`filterHidesAll`) with a button *Clear Filter*
   - Actions: `changes.filter` (the text as its payload), `changes.filter.clear`
 - `SelectAllChangesCheckbox`
@@ -363,15 +363,15 @@ is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `rem
   - Kind: row
   - Notes: `IncludeCheckbox`, a tri-state checkbox as the row's `inclusion` says (`all`, `some`
     lines, `none`); a click includes the file whole unless it is, and then leaves it out
-    ([ADR 0112](../adr/0112-the-next-commit-includes-lines-of-a-file.md)). Path as its `folder`
-    and `name` ([ADR 0103](../adr/0103-a-file-row-carries-its-folder-and-its-name.md)),
+    ([ADR 0112](../adr/index.md#0112)). Path as its `folder`
+    and `name` ([ADR 0103](../adr/index.md#0103)),
     `FileStatusIcon` (added = green ⊞, modified = yellow ⊡, deleted†, renamed†, conflicted = red ⚠)
   - Actions: `changes.file.select`, `changes.file.toggleInclude`, `changes.file.contextMenu`
 - `StashedChangesButton`
   - Kind: row button "Stashed Changes ›"
   - Notes: Only when a stash exists for this branch. GitDesk has no such button: the sidebar's
     row Stashed Changes, there while the model's `sidebar` lists the stash, shows it
-    ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md))
+    ([ADR 0213](../adr/index.md#0213))
   - Actions: `area.select` with the area `stash`
 - `CommitMessageForm`
   - Kind: region
@@ -396,13 +396,13 @@ is `current`, the `main` one, `locked`, `prunable` (its folder is gone) and `rem
   - Notes: Opens `CommitOptionsMenu`. While an option is on, it shows how many, "1 option", "2
     options", as `ChangesModel.commitOptions` says, with the options on in the menu's order; its
     help is "Options of the next commit"
-    ([ADR 0171](../adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md))
+    ([ADR 0171](../adr/index.md#0171))
   - Actions: `commitOptions.open`
 - `CommitButton`
   - Kind: primary button
   - Notes: "Commit N files to **{branch}**", "Commit to **{branch}**" when disabled, "Amend last
     commit" in amend mode. Disabled while a file is conflicted, which the conflicts banner says
-    ([ADR 0107](../adr/0107-no-commit-is-offered-while-files-are-conflicted.md))
+    ([ADR 0107](../adr/index.md#0107))
   - Actions: `commit.submit`
 - `AmendModeNotice`
   - Kind: info text
@@ -494,7 +494,7 @@ this repository. Here are some friendly suggestions for what to do next." It hol
     list `diffLines` holds them. Unchecked lines are shown grey. A mark's help is
     `Inclusion.text` of its case, what it says and what a click does (ADR 0141). Offered while the diff's
     `selectable` is set: a new or modified file, not conflicted, no operation waiting, white
-    space shown ([ADR 0112](../adr/0112-the-next-commit-includes-lines-of-a-file.md))
+    space shown ([ADR 0112](../adr/index.md#0112))
   - Actions: `diff.line.toggleInclude`, `diff.hunk.toggleInclude`, `diff.gutter.contextMenu`
 - `DiffLine`
   - Kind: code row
@@ -504,17 +504,17 @@ this repository. Here are some friendly suggestions for what to do next." It hol
   - Kind: menu
   - Notes: *Discard Line…* / *Discard 3 Lines…*, which `DiffGutterMenuModel.discardLines`
     counts, null for rows without a changed line, and *Discard Hunk…*
-    (`GD_TEXT_discard_hunk_ellipsis`) ([ADR 0141](../adr/0141-the-gutter-words-its-menu-and-its-marks.md)).
+    (`GD_TEXT_discard_hunk_ellipsis`) ([ADR 0141](../adr/index.md#0141)).
     The changed lines of the rows, or the hunk of the first row, are taken back out of the working
     tree; all the changed lines of a file discard the file
-    ([ADR 0113](../adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)).
+    ([ADR 0113](../adr/index.md#0113)).
     Over the diff of a commit's file in the history, `commitDiff.gutter.contextMenu` opens it
     with the commit in its params: it discards nothing, `discardLines` is null, and it copies the
     commit's sha and tag
-    ([ADR 0166](../adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md)),
+    ([ADR 0166](../adr/index.md#0166)),
     while the diff shown is of a file of one commit; over the diff of several commits' file it is
     not offered
-    ([ADR 0190](../adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md))
+    ([ADR 0190](../adr/index.md#0190))
   - Actions: `diff.line.discard`, `diff.hunk.discard`, `commit.copySha`, `commit.copyTag`
 - `DiffTextContextMenu`
   - Kind: menu
@@ -569,7 +569,7 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
   - Notes: Multi-select with ⇧/⌘†. Supports drag and drop for reorder, squash and cherry-pick†.
     While a comparison is shown it lists the commits of its tab, which are selected and show
     their details as those of the history do
-    ([ADR 0116](../adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
+    ([ADR 0116](../adr/index.md#0116)).
     While commits are moved by the keyboard, `HistoryModel.moving` holds them, newest first, and
     the place they would go, as a drop into the list has it: just after a commit, over its row,
     or at the newest end; a shell draws it as the line a drag shows. The place starts just over
@@ -580,7 +580,7 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     `commit.contextMenu` is offered. A drop next to a commit moved moves nothing; a move ends
     once the commits loaded change, another branch or working tree opens, or a comparison is
     shown
-    ([ADR 0184](../adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md))
+    ([ADR 0184](../adr/index.md#0184))
   - Actions: `commit.select`, `commit.contextMenu`, `commit.drag`, `reorder.up`, `reorder.down`,
     `reorder.drop`, `reorder.cancel`
 - `CommitRow`
@@ -589,13 +589,13 @@ is selected, and the `diff` of the one picked, a `DiffArea` as the changes view 
     `UnpushedIndicator` (↑ pill). A `CommitInfo` says whether it is `selected`, and has the
     author and the time in words as `byline`, "Ada Lovelace · 2026-11-17 14:03": GitDesk's core
     has no clock, so the time is the date, not how long ago
-    ([ADR 0097](../adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md)).
+    ([ADR 0097](../adr/index.md#0097)).
     Its `initials` ("AL") are the avatar's
-    ([ADR 0105](../adr/0105-a-commits-author-has-a-name-an-email-and-initials.md)). `merge` says
+    ([ADR 0105](../adr/index.md#0105)). `merge` says
     the commit has more than one parent, whose mark has the help `GD_TEXT_merge_commit_help`, and
     `rewritable` that a reorder or a squash can write it
     again: a row without it starts no reorder or squash, and takes no squash
-    ([ADR 0108](../adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md))
+    ([ADR 0108](../adr/index.md#0108))
 - `CompareMergeButton`
   - Kind: split button
   - Notes: Footer while comparing: "Create a merge commit ▾", the strategy picked
@@ -626,11 +626,11 @@ The items are texts of the machine (`GD_TEXT_amend_commit_ellipsis`, …) but th
 tags, which name them: `CommitMenuModel.deleteTag`, "Delete Tags v1 and v2", which deletes them
 all, and for a commit with several, `deleteTags`, an item per tag ("Delete Tag v1") whose
 `tag.deleteOne` carries it
-([ADR 0123](../adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)); and the one
+([ADR 0123](../adr/index.md#0123)); and the one
 that moves commits, `CommitMenuModel.reorder`, which counts them: the commit of the menu, or the
 commits selected where it is one of them and each can be written again. It starts a move in the
 history and opens no view
-([ADR 0184](../adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md)).
+([ADR 0184](../adr/index.md#0184)).
 
 ### 6.2 `CommitDetailsView` (main pane, History tab)
 
@@ -664,7 +664,7 @@ history and opens no view
 `CommittedFileContextMenu`: *Reveal in Finder*, *Open in {Editor}*, *Open with Default Program*,
 *Copy File Path*, *Copy Relative File Path*. Its items name no value, so its model is
 `ViewModel`: the texts of the machine and the platform's words word it
-([ADR 0103](../adr/0103-a-file-row-carries-its-folder-and-its-name.md)).
+([ADR 0103](../adr/index.md#0103)).
 
 `HistoryModel` has what the pane shows: `commit`, the `CommitDetails` of the one commit selected
 (its sha and its first characters, summary, description, author as "Name <email>" and as
@@ -673,7 +673,7 @@ tags), the `files` of the selected commits with `filesLabel`
 ("3 changed files"), and the `diff` of the file picked, a `DiffArea` whose case
 `noCommitSelected` says "No commit selected", and whose case `loading` says "Loading the
 changes…" while the files of the selected commits, or the diff of the file picked, are read
-([ADR 0133](../adr/0133-the-diff-area-says-the-changes-load-while-a-call-reads-them.md)), as
+([ADR 0133](../adr/index.md#0133)), as
 the changes view's and the stash's do. It also has the current `branch`, the remote's
 button and `commitsLabel`, the count of the commits in words, which the macOS shell draws over
 the commits after `title`, the name of the branch whose history is listed.
@@ -689,17 +689,17 @@ an action of its own for it, named below. Below, only the fields and any extra a
 A dialog with nothing to cancel, `ConflictsDialog` and `AboutDialog`, words its `dialog.cancel`
 *Close* (`GD_TEXT_close`); the placeholder of a view a shell doesn't draw says *This view is not
 built yet.* (`GD_TEXT_view_not_built`) and closes with *Close*
-([ADR 0189](../adr/0189-close-is-a-text-of-the-core.md)).
+([ADR 0189](../adr/index.md#0189)).
 
 The core gives each dialog its words in a model of its kind
-([ADR 0075](../adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)). A dialog with a
+([ADR 0075](../adr/index.md#0075)). A dialog with a
 form has a `FormDialogModel`: the title, the text of the primary button and an explanation
 beside the fields ("Your new branch will be based on your currently checked out branch (main).",
 "main is on the remote. Renaming it here doesn't rename the branch on the remote."). `MergeDialog`,
 `RebaseDialog` and `CherryPickDialog` have a `BranchPickModel`: the title and the primary button
 with what they name, the branches to pick from (all but the current one), and a status line once
 a branch is picked ("This will merge feature-x into main"). The label of a field is declared by
-the form's fields type ([ADR 0076](../adr/0076-a-form-labels-its-fields-as-an-enum-words-its-cases.md)):
+the form's fields type ([ADR 0076](../adr/index.md#0076)):
 `gd_CloneRepositoryDialog_label(GD_CloneRepositoryDialog_source)` is "URL". A confirmation has
 the model section 7.4 names.
 
@@ -716,11 +716,11 @@ the model section 7.4 names.
     off a clock ("Enter the year the license names" while one is picked without one), and the
     author of git's identity; Apache-2.0, GPL-3.0 and MPL-2.0 are their official texts and name
     no one. The first commit takes the README, `.gitignore` and `LICENSE` written
-    ([ADR 0120](../adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md),
-    [ADR 0163](../adr/0163-apache-gpl-and-mpl-are-offered-as-their-official-texts.md))
+    ([ADR 0120](../adr/index.md#0120),
+    [ADR 0163](../adr/index.md#0163))
   - Year of the License is shown only while the license picked names a year, as
     `FormDialogModel.licenseNamesYear` says; hidden, it keeps what was typed
-    ([ADR 0193](../adr/0193-the-create-repository-dialog-says-whether-the-license-names-a-year.md))
+    ([ADR 0193](../adr/index.md#0193))
 - `AddLocalRepositoryDialog`
   - Title: Add Local Repository
   - Fields / widgets: Local Path + *Choose…*, plus an inline warning when the folder is not a repo
@@ -738,7 +738,7 @@ the model section 7.4 names.
     (`.gitignore` editor), *Git Config* (◉ Use my global Git config / ○ Use a local Git config,
     Name, Email; `GitConfigScope.text`; Name and Email are read-only while the global config is
     picked, as `FormDialogModel.identityEditable` says:
-    [ADR 0143](../adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md)).
+    [ADR 0143](../adr/index.md#0143)).
     A repository without a remote gets one here: the remote
     button and Push open this dialog
   - Primary: Save; "Save and Publish Branch" where it was opened to give the repository a remote
@@ -749,7 +749,7 @@ the model section 7.4 names.
     the case of their route for a repository without a remote sets), it
     says why ("This repository has no remote. Enter the URL of one, and main is published to it
     once you save.") and publishes the branch in the same call
-    ([ADR 0121](../adr/0121-the-repository-settings-start-with-what-the-repository-has.md))
+    ([ADR 0121](../adr/index.md#0121))
 - `RemoveRepositoryDialog`
   - Title: Remove Repository
   - Fields / widgets: Warning text, path, ☐ Also move this repository to Trash, ☐ Do not show this
@@ -759,7 +759,7 @@ the model section 7.4 names.
   - Model: `ConfirmModel`, whose message names the repository and its path. The box that moves
     the folder names the trash of the platform, so the shell words it; the shell moves the
     folder (`Folder.Trash`), and a folder it can't move keeps the repository
-    ([ADR 0122](../adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)).
+    ([ADR 0122](../adr/index.md#0122)).
     It removes the repository open (`repository.remove.open`)
 - `RemoveMissingRepositoryDialog`
   - Title: Repository Not Found
@@ -771,7 +771,7 @@ the model section 7.4 names.
   - Opened where `Op.SwitchRepository`, a row of the list picked, fails with
     `Repository.Missing`, by a quiet error route: it shows no error box. Model: `ConfirmModel`,
     with no setting
-    ([ADR 0223](../adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md))
+    ([ADR 0223](../adr/index.md#0223))
 - `AddWorktreeDialog`
   - Title: Add Worktree
   - Fields / widgets: Worktree Name, Local Path + *Choose…*, Branch Name (combo of the branches no
@@ -817,7 +817,7 @@ the model section 7.4 names.
     with a merge commit" · *Squash and merge* – "The commits of feature-x are combined into one
     commit on main" · *Rebase* – "The commits of main are applied again on top of feature-x":
     each `MergeStrategyItem.description`
-    ([ADR 0142](../adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md)) →
+    ([ADR 0142](../adr/index.md#0142)) →
     `merge.strategy.select`
 - `RebaseDialog`†
   - Title: Rebase {current}
@@ -831,7 +831,7 @@ the model section 7.4 names.
   - Opened by a rebase over changes of the working tree, from `RebaseDialog` (after
     `ConfirmRebaseForcePushDialog`, whose place it takes) or from the comparison's button with the
     strategy *Rebase*, and by a reorder or a squash over changes, by a drag or by the keyboard
-    ([ADR 0210](../adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md))
+    ([ADR 0210](../adr/index.md#0210))
   - Title: Stash Changes and Rebase / Stash Changes and Reorder / Stash Changes and Squash
   - Fields / widgets: "Your changes are stashed on {current} before the rebase, and restored after
     it. If the rebase stops at a conflict, they stay stashed: restore them from the stashed changes
@@ -846,41 +846,41 @@ the model section 7.4 names.
     `ResolvedFileRow` for each file resolved: path, a green ✓ "Resolved" and an *Undo* button
     (`conflict.undo`), which makes the file conflicted again and moves it back up; a file resolved
     outside GitDesk is listed too
-    ([ADR 0173](../adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)).
+    ([ADR 0173](../adr/index.md#0173)).
     Footer note "Resolve the files with your tool of choice, or close this dialog to resolve them
     later." while a file is conflicted. Where no file was conflicted, at an `edit` step of a rebase
     and at a pick of a cherry-pick that brings nothing, the dialog has neither the summary nor the
     note, and its title stays "Resolve conflicts before Rebase" or "… before Cherry-pick"
-    ([ADR 0188](../adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md)).
+    ([ADR 0188](../adr/index.md#0188)).
   - Primary: Continue Merge (enabled when 0 conflicts), plus *Abort Merge*
   - The same for a revert, and for a `git am` that stopped (`am`), whose sides are the current
     branch and "the patch". For the conflicts a command left that is over, such as a stash pop
     (`conflictsLeft`), there is nothing to continue: resolving the last file ends them, with no
     row of a file resolved, and *Abort* gives them up while any is left
-    ([ADR 0071](../adr/0071-the-status-names-why-files-are-conflicted.md)). A rebase stopped at
+    ([ADR 0071](../adr/index.md#0071)). A rebase stopped at
     an `edit` step is continued only once the working tree has no change
-    ([ADR 0168](../adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)).
+    ([ADR 0168](../adr/index.md#0168)).
     While continuing is not offered, the button's help is the reason the event withholds it
     for, in the app core's words: "Commit or discard your changes to continue the rebase",
     "Resolve 2 conflicted files first", "Nothing waits to be continued"
-    ([ADR 0178](../adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md))
+    ([ADR 0178](../adr/index.md#0178))
   - A `git am` stopped at a patch that is not applied, one that didn't apply or whose conflicts
     were all resolved to the branch's side: title "Patch not applied", the summary "None of the
     changes of “Change a on topic” are in main: they don't apply to its files, or each conflict
     was resolved to main's side." ("of the current patch" where its subject can't be read), no
     rows, *Skip Patch* (`operation.skip`) in place of continuing, which is withheld with "None of
     the patch's changes are applied: skip it instead", and *Abort Applying Patches*
-    ([ADR 0177](../adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md))
+    ([ADR 0177](../adr/index.md#0177))
   - A rebase that applies patches stopped there, at a commit of the branch: title "Commit not
     applied", the summary "None of the changes of “Make a executable” are in the base: they don't
     apply to its files, or each conflict was resolved to the base's side." ("of the current
     commit" without a subject), *Skip Commit*, continuing withheld with "None of the commit's
     changes are applied: skip it instead", and *Abort Rebase*
-    ([ADR 0181](../adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md))
+    ([ADR 0181](../adr/index.md#0181))
   - After *Skip* or *Continue*, the dialog stays where the next step stops with a file conflicted
     or a patch not applied, and shows that stop, with no failure: the skip or the continue did what
     it was asked. Where nothing is left to resolve or skip, it closes (`Stopped.Route`,
-    [ADR 0187](../adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md))
+    [ADR 0187](../adr/index.md#0187))
   - Each row says what each side did to the file, "Modified on main, deleted on the merged
     branch", and words the choice of a side by it: "Use the modified file from {side}", "Use the
     added file from {side}", "Delete the file, as {side} did". A side is named by the operation:
@@ -888,7 +888,7 @@ the model section 7.4 names.
     for a rebase, "the picked commit", "the revert", "the patch", and "the incoming changes" for
     `conflictsLeft`. Where both sides deleted the file, the row offers one choice, "Delete the
     file"
-    ([ADR 0167](../adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md))
+    ([ADR 0167](../adr/index.md#0167))
   - Model: `ConflictsModel`, the operation and the conflicted files, and the words that name
     them: `title`, `summary` ("1 conflicted file"), null where no file was conflicted and no
     patch is not applied, `elsewhere`, the footer note, null where no file is conflicted,
@@ -935,13 +935,13 @@ title, the message, the text of the primary button and `destructive`: whether th
 button has the secondary style and Cancel is the default. The message names what the dialog
 acts on: "Are you sure you want to discard the changes to lines 3–5 of app.js?", "Reset main to
 a1 “Initial commit”?", "…delete the tags v1.0 and v1.1?"
-([ADR 0075](../adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)). A confirmation
+([ADR 0075](../adr/index.md#0075)). A confirmation
 with a setting key carries the box in `dontShowAgain`: the key, "Do not show this message
 again", and whether it is ticked. `prompt.dontShowAgain.toggle` ticks and clears it, and the
 confirmation opens with it clear; confirming with it ticked turns the setting off first
 (`State.PromptOff`), and *Settings › Prompts* turns it on again. The settings are the core's,
 kept with its saved state
-([ADR 0119](../adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+([ADR 0119](../adr/index.md#0119)).
 
 - `ConfirmRemoveRepositoryDialog` (= `RemoveRepositoryDialog`)
   - Setting key: `removingRepositories`
@@ -995,7 +995,7 @@ email, a box per setting key of
 section 7.4 (labelled by `Prompt.text`) and `branchSwitchBehavior` (worded by
 `BranchSwitchBehavior.text`), and opens with what the core keeps. Save writes the identity to
 git's global config and the settings to the core's saved state (`State.Settings`)
-([ADR 0119](../adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+([ADR 0119](../adr/index.md#0119)).
 `app.settings.open` first runs `Op.ListPrograms`, which asks the shell for the editors and the
 terminals installed (`External.Programs`; "Opening the settings…" while it runs), and the dialog
 opens once they are read. A read that fails opens it all the same, with no error: each choice
@@ -1007,12 +1007,12 @@ names, and a program the settings name that the shell didn't find, by the name k
 marked "Not found". A choice of none of them says "GitDesk didn't find this program". An open in
 an editor or a terminal, and git's config, open with the program chosen; one that is gone fails
 with `Program.Missing`, which says to choose another in the settings
-([ADR 0207](../adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md)).
+([ADR 0207](../adr/index.md#0207)).
 "Git" over the name and the email, "Notifications" over *Grant permission*
 (`notifications.grantPermission`) where the shell can notify, and "Prompts" over the boxes, which
 `GD_TEXT_show_confirmation_before` heads, and the branch switch. A shell that can't notify has no
 section of notifications
-([ADR 0175](../adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)). The
+([ADR 0175](../adr/index.md#0175)). The
 other tabs hold nothing of the core yet.
 - Advanced: Background updates: ☑ Show status icons in the repository list. Usage: ☑ Help GitHub
   Desktop improve by submitting usage stats. Network and credentials: ☐ Use Git Credential Manager
@@ -1023,7 +1023,7 @@ other tabs hold nothing of the core yet.
 `WelcomeConfigureGit` (the onboarding on the first run: the name and email of the Git author, with
 *Finish* and *Quit*), `NoRepositoriesView` (blank slate, while no repository is open: Create /
 Clone / Add buttons, and *Show Repository List* (`repositoryList.open`) while GitDesk keeps a
-repository, [ADR 0191](../adr/0191-with-no-repository-open-the-blank-slate-shows.md)),
+repository, [ADR 0191](../adr/index.md#0191)),
 `AboutDialog` (version, *Check for Updates*, release notes; the title and the version are texts
 of the machine, and the version is the core's; its model, `AboutModel`, words the button where
 the shell can check for updates, and has no line about them where it can't),
@@ -1031,13 +1031,13 @@ the shell can check for updates, and has no line about them where it can't),
 `ErrorDialog` (title "Error", message, optional *Open in Terminal* / *Retry*), `PushRejectedDialog`
 ("Newer commits on remote" with *Fetch*, after a push or a publish the remote rejected; for a
 publish it offers to rename the branch too
-([ADR 0109](../adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md))), and
+([ADR 0109](../adr/index.md#0109))), and
 `UpdateAvailableBanner`.
 
 `StartErrorView` is GitDesk's own: when the app's state can't be loaded at start, or the git it
 finds is older than 2.36, it shows the error with *Try Again* (`start.retry`) and *Quit*
 (`app.quit`)
-([ADR 0162](../adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
+([ADR 0162](../adr/index.md#0162)).
 
 ### 7.7 Dialog-specific actions
 
@@ -1079,7 +1079,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   - Text: Over the commits of the history while commits are moved by the keyboard: what is
     moved, `HistoryModel.moving.hint`, "Moving: Fix it" or "Moving 3 commits", which names no
     key, with the buttons *Move Here* (`GD_TEXT_move_here`) and *Cancel* (`GD_TEXT_cancel`)
-    ([ADR 0184](../adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md))
+    ([ADR 0184](../adr/index.md#0184))
   - Actions: `reorder.drop`, `reorder.cancel`
 - `AmendModeNotice`
   - Text: See section 5.1
@@ -1105,7 +1105,7 @@ These are in addition to `dialog.submit` (or the primary action named in 7.1 and
   (`repository.settings.open`)
 - Branch: Check Out {branch} ⇧⌘K (`branch.checkoutSelected`, worded by the main views'
   `checkoutSelected`, "Check Out Branch" while no branch is selected; GitDesk's own,
-  [ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)),
+  [ADR 0215](../adr/index.md#0215)),
   New Branch… (`branch.new.open`), Rename… (`branch.rename.open`), Delete…
   (`branch.delete.open`), Discard All Changes… (`changes.discardAll`), Stash All Changes
   (`changes.stashAll`), Update from {upstream/default} (`branch.updateFromDefault`), Compare to
@@ -1125,28 +1125,28 @@ machine: `GD_TEXT_repository_menu`, `GD_TEXT_branch_menu`, `GD_TEXT_push`, `GD_T
 `GD_TEXT_rebase_current_branch_ellipsis`, and so are File › New Repository…,
 `GD_TEXT_new_repository_ellipsis`, and View › Show Repository List ⌘T,
 `GD_TEXT_show_repository_list`, which is there while the event offers `repositoryList.open`
-([ADR 0164](../adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
+([ADR 0164](../adr/index.md#0164)).
 The macOS shell's View menu is: Show Sidebar or Hide Sidebar ⌃⌘S, the platform's item, as the
 sidebar is, disabled while no repository is open; Changes ⌘1, History ⌘2 and Stashed Changes ⌘3,
 worded by `gd_Area_text`, each sending `area.select` with its area, enabled while the event
 offers `area.select` and the main view's `sidebar` lists its area, the stash's while there is
 one, and enabled on the area shown; Show Repository List ⌘T; Diff Settings…,
 `GD_TEXT_diff_settings_ellipsis`, which sends `diffSettings.open`; and View Conflicts
-([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)). No
+([ADR 0213](../adr/index.md#0213)). No
 item lists the branches or the worktrees, which are the sidebar's
-([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md),
-[ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)).
+([ADR 0215](../adr/index.md#0215),
+[ADR 0225](../adr/index.md#0225)).
 Repository › Edit Alias…, `GD_TEXT_edit_alias_ellipsis`, offered while a repository is open,
 opens the alias dialog for it, its field starting with the alias the repository has, empty where
 it has none. The dialog's model words it: "Edit Alias" with the button "Save" for a repository
 that has an alias, "Create Alias" with the button "Create Alias" for one without. Repository ›
 Remove Alias, `GD_TEXT_remove_alias`, offered while the repository open
 has an alias, names it by the last part of its path again
-([ADR 0172](../adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md)).
+([ADR 0172](../adr/index.md#0172)).
 The app menu, File, Edit, View, Window and Help are named
-by the platform ([ADR 0098](../adr/0098-the-app-names-its-own-menus.md)). *Update from
+by the platform ([ADR 0098](../adr/index.md#0098)). *Update from
 {default}* names a branch: the main views' models carry it as `updateFromDefault`, "Update from
-main" ([ADR 0123](../adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md)).
+main" ([ADR 0123](../adr/index.md#0123)).
 
 ## 10. State machine conventions ([src/machine.zig](../../src/machine.zig))
 
@@ -1163,16 +1163,16 @@ conventions on top of it:
 * **Global actions.** The menu bar, toolbar and keyboard shortcuts are the top-level `global`
   actions. Main views, foldouts and most menus accept them; dialogs and the blank slate don't.
   Those that act on the repository open are offered only while one is: their conditions read
-  `app.repositoryOpen` ([ADR 0191](../adr/0191-with-no-repository-open-the-blank-slate-shows.md)).
+  `app.repositoryOpen` ([ADR 0191](../adr/index.md#0191)).
 * **Availability** is the condition an action names as its `when`, a function of `conditions`:
   `diff.expand` names `diffCanExpand`, which reads the top view and `selection.diffOf` and
   `selection.diffCanExpand` of the state, so a diff's actions are offered in the view that
-  shows it ([ADR 0102](../adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md)). A
+  shows it ([ADR 0102](../adr/index.md#0102)). A
   route reads the view too: `area.select` goes to `Area.Route`, whose case `areaShown` reads its
   payload, the top view and `history.showsBranch`, and stays on the area shown
-  ([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)); History
+  ([ADR 0213](../adr/index.md#0213)); History
   while a branch is shown goes to `Op.ShowHistory`, as `branch.compare` does
-  ([ADR 0222](../adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md)).
+  ([ADR 0222](../adr/index.md#0222)).
 * **Payloads.** Actions that act on an item say which one: `path`, `branch`, `sha`/`shas`,
   `repository`, `worktree`, or a line range. Shared shapes are types of `types.zig`
   (`Path`, `Branch`, `Commit`, `LineRange`, `Hunk`). Context menus get the item as params and pass it on to
@@ -1186,7 +1186,7 @@ conventions on top of it:
   is meant. Everything opened
   outside GitDesk is an `OpenRequest` with a `target`: `editor`, `terminal`, `fileManager`,
   `defaultProgram` or `chooser` for a path; `help` for a `topic`; `gitConfig`
-  ([ADR 0040](../adr/0040-an-open-request-names-its-target.md)).
+  ([ADR 0040](../adr/index.md#0040)).
 * **Results.** A git operation returns a `StatusResult`, or a type that holds a status and
   more: `Op.UndoCommit` the message of the commit it undid, for the commit form, and
   `Op.RemoveRepository` the status of the repository that is current afterwards,
@@ -1198,11 +1198,11 @@ conventions on top of it:
   * `Form.Invalid` → `.stay`
   * `Cancelled` → `.stay`, quiet: the view a cancelled call was made from comes back as it was,
     and its event carries no error, so a dialog shows what it held and no error box
-    ([ADR 0208](../adr/0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md))
+    ([ADR 0208](../adr/index.md#0208))
   * `Git.TooOld` → `StartErrorView`, of `Op.LoadAppState`, beside its `.any` → `StartErrorView`
 * **Error data.** `Git.TooOld` carries the git the start found, a `GitVersion`: its program and
   its version, declared in `error_data`
-  ([ADR 0162](../adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)).
+  ([ADR 0162](../adr/index.md#0162)).
   No other error carries data.
 * **Prompts.** The `Prompt.*` routes read `settings.prompts.<key>` of the state and either show
   the `Confirm…Dialog` or run the operation straight away. Each such dialog has
@@ -1228,7 +1228,7 @@ conventions on top of it:
   worktree's actions read for the param of their view: `commitPushed`, `commitTagged`,
   `commitIsHead` and `commitRewritable` of `sha`, and `worktreeRemovable` and `worktreeIsOpen`
   of `worktree`
-  ([ADR 0196](../adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md)).
+  ([ADR 0196](../adr/index.md#0196)).
 * **Numbers.** A count, a line number and a page offset are `u32`,
   and the version of a status snapshot and the id of a request `u64`: none is ever negative.
 * **Out of scope.** Background fetch, window chrome, and view-local state such as the text of a
@@ -1238,7 +1238,7 @@ conventions on top of it:
 ## 11. What GitDesk leaves out of GitHub Desktop
 
 GitDesk has no account and nothing that needs a hosting service
-([ADR 0041](../adr/0041-gitdesk-is-a-client-for-plain-git.md)). These parts of GitHub Desktop have
+([ADR 0041](../adr/index.md#0041)). These parts of GitHub Desktop have
 no name here and nothing in the machine:
 
 - Signing in and out: the sign-in step of the onboarding, the sign-in dialog, the *Accounts* tab

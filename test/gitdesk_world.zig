@@ -15,7 +15,7 @@
 //! the simulator hands it (`calls`). `candidates`, `disturb` and `check` read
 //! the app core, on the core thread.
 //!
-//! It keeps git's graph (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
+//! It keeps git's graph (docs/adr/index.md#0159):
 //! a commit names its parents and holds a tree of files, each with a number for its content; a
 //! branch, a tag and a branch of a remote as the last fetch saw it name a commit; a remote is a
 //! repository elsewhere with branches of its own. What git shows of a history, how far a branch is
@@ -144,7 +144,7 @@ pub const Core = struct {
 pub const Maker = struct {
     /// The points no round can reach, by what the app core does: an exploration takes them as
     /// settled, and a round that reaches one is a violation
-    /// (docs/adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md).
+    /// (docs/adr/index.md#0205).
     /// A merge and a cherry-pick check their form again as their request is built, but each is
     /// made from its dialog only by a submit that needs the form valid, in the same message and on
     /// the same model, or by an action that submits no form: no confirmation comes between.

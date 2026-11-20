@@ -2,7 +2,7 @@
 //! not be empty, a line number or a page size that must be at least 1, a
 //! list of shas that must not be empty. The app core checks a value where it
 //! comes in: a payload, the params of a call, a result, a notification
-//! (docs/adr/0038-the-app-core-checks-what-a-type-cant-say.md).
+//! (docs/adr/index.md#0038).
 //!
 //! The rules go by the name of a field or of a union's case, which means the
 //! same wherever the machine's types use it.

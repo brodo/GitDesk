@@ -111,7 +111,7 @@ final class WelcomeScreen: Screen {
 /// cloning one and adding one from the disk; under them the button that opens the list of the
 /// repositories kept, shown while it is offered, under which the list is drawn as the menu it is
 /// under the toolbar's button
-/// (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md); and under it the settings,
+/// (docs/adr/index.md#0191); and under it the settings,
 /// the about dialog and quitting, each enabled while offered. The settings are named as the
 /// platform names them (ADR 0098).
 final class NoRepositoriesScreen: Screen {

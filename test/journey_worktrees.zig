@@ -3,7 +3,7 @@
 //! open across a switch and a restart; one that is gone gives way to the
 //! repository's own folder; a worktree is added with a branch no other has
 //! checked out, and removed if it is linked and not the one open
-//! (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+//! (docs/adr/index.md#0115).
 
 const std = @import("std");
 const journey = @import("journey.zig");
@@ -68,7 +68,7 @@ test "the sidebar names each worktree, what it has checked out, and which one is
 }
 
 test "the sidebar lists the worktrees under the branches, and its rows switch and open their menu" {
-    // docs/adr/0225-the-sidebar-lists-the-worktrees.md
+    // docs/adr/index.md#0225
     const j = try withWorktrees();
     defer j.destroy();
     const rows = (try j.modelOf(.ChangesView)).sidebar.worktrees;
@@ -237,7 +237,7 @@ test "the next start opens the worktree the repository had open, or its own fold
     try expectEqualStrings(journey.demo, (try gone.step(.@"Op.LoadAppState", .@"Git.Status")).repository);
     try gone.answer(.@"Op.LoadAppState", .{ .@"Git.Status" = gone.status(.{}) });
     // The saved state names its own folder from now on, so no start tries the worktree again
-    // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    // (docs/adr/index.md#0138).
     const own = try gone.step(.@"Op.LoadAppState", .@"State.Open");
     try expectEqualStrings(journey.demo, own.repository);
     try expectEqual(null, own.worktree);
@@ -257,7 +257,7 @@ test "a switch to a repository whose worktree is gone opens its own folder" {
     try expectEqualStrings("/r/other", (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);
     try j.answer(.@"Op.SwitchRepository", .{ .@"Git.Status" = j.status(.{ .repository = "/r/other" }) });
     // The saved state names its own folder from now on, so no start tries the worktree again
-    // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    // (docs/adr/index.md#0138).
     const saved = try j.step(.@"Op.SwitchRepository", .@"State.Open");
     try expectEqualStrings("/r/other", saved.repository);
     try expectEqual(null, saved.worktree);
@@ -298,7 +298,7 @@ test "a worktree is removed by its own menu, after another's menu and as the lis
     const j = try withWorktrees();
     defer j.destroy();
     // The menu of a linked worktree opened and closed leaves nothing of it to the next menu
-    // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+    // (docs/adr/index.md#0166).
     j.send(.@"worktree.contextMenu", .{ .worktree = review });
     try expect(try j.can(.@"worktree.remove"));
     j.send(.dismiss, {});

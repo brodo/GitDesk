@@ -4,7 +4,7 @@
 //! progress git prints and stop when their call is cancelled. A push the
 //! remote refuses fails as `Git.PushRejected`, and any other failure of the command that talks
 //! to the remote as `Remote.Failed` (`Run.talk`,
-//! docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md); what the status says
+//! docs/adr/index.md#0165); what the status says
 //! after a failure is the app core's to read.
 
 const std = @import("std");
@@ -99,7 +99,7 @@ pub fn removeRemote(work: *Work) !void {
 
 /// What the repository settings start with: the URL of `origin`, what `.gitignore` at the top of
 /// the working tree holds, and the name and email of the repository's own config
-/// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+/// (docs/adr/index.md#0121).
 pub fn readSettings(work: *Work) !t.RepositorySettings {
     try work.inSubject();
     const url = try configValue(work, &.{ "config", "--get", "remote.origin.url" });
@@ -165,11 +165,11 @@ fn fetchRemote(work: *Work, branch: []const u8) ![]const u8 {
 /// does, in two commands: the fetch, then the merge of what the fetch marked for the current branch
 /// in `FETCH_HEAD`, or a rebase onto its upstream where git's config asks for one. The fetch is
 /// apart, so a remote that fails is told from a merge that does
-/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md). Told to stop, by its
+/// (docs/adr/index.md#0165). Told to stop, by its
 /// Cancel or a quit, it kills its fetch, and stops between the fetch and the merge, leaving what a
 /// fetch leaves; once git merges or rebases, it runs to its end, shielded from the cancel of its
 /// task, and reports what it did
-/// (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
+/// (docs/adr/index.md#0200).
 pub fn pull(work: *Work, request: t.Branch) !void {
     try work.inSubject();
     work.watch();

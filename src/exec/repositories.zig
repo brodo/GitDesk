@@ -27,7 +27,7 @@ pub fn readState(work: *Work) !t.SavedState {
 
 /// The git the settings name, and its version as `git --version` prints it. It decides nothing
 /// of it: whether it is new enough is the app core's
-/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+/// (docs/adr/index.md#0162).
 pub fn readVersion(work: *Work) !t.GitVersion {
     try work.inGlobalConfig();
     const said = try work.run.line(&.{"--version"});

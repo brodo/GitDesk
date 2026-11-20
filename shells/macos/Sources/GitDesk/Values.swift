@@ -84,7 +84,7 @@ final class Shown {
         c.error.map { (text(gd_error_name($0.pointee.error_id)), text($0.pointee.cause)) }
     }
     /// A quit waits for the calls of `running` to end, and the core ends the session after the last
-    /// (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
+    /// (docs/adr/index.md#0200).
     var quitting: Bool { all.quitting != 0 }
 
     /// What the window waits for, in the app's words, or nil while nothing blocks: the `doing`

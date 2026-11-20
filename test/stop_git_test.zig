@@ -1,5 +1,5 @@
 //! A quit while git runs, and git told to stop, against real git
-//! (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md):
+//! (docs/adr/index.md#0200):
 //!
 //! - A quit waits for the calls that run. A commit, a rebase and the merge of a pull, each held in
 //!   a hook, run to their end: the core says it is quitting and what it waits for, the session

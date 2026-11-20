@@ -1,7 +1,7 @@
 //! The commands of the fake git: each effect the app core's steps ask for, run the way its
 //! executor runs it, the refusals git makes, the conflicts a command stops at, and what an effect
 //! the simulator fails or cancels left
-//! (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
+//! (docs/adr/index.md#0159).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -139,8 +139,8 @@ pub fn stopToEdit(repo: *Repo, pending: u32) void {
 /// the patch of `subject`, which doesn't apply: it changes nothing, and waits with no file
 /// conflicted and the index as HEAD has it. `left` are the patches of the mailbox after it, or the
 /// commits the rebase has left to pick
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// (docs/adr/index.md#0177,
+/// docs/adr/index.md#0181).
 pub fn stopNotApplied(
     world: *World,
     repo: *Repo,
@@ -171,7 +171,7 @@ pub fn stopNotApplied(
 /// committed or skipped: each patch left comes in turn and is applied, until one stops, or none is
 /// left and the operation is over. git stops at a patch that conflicts or is not applied, and the
 /// command that went on to it has done what it was asked
-/// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md). A patch that
+/// (docs/adr/index.md#0187). A patch that
 /// adds a file HEAD or the working tree has doesn't apply. The files resolved at the patch before
 /// are kept where the next stops not applied, as git keeps them, and forgotten where it stops at a
 /// conflict or none is left, where the status names none
@@ -452,7 +452,7 @@ pub fn execute(world: *World, a: Allocator, comptime effect: M.Effect, job: *S.J
 }
 
 /// What the effect `job` waits for left, which the simulator fails with `failure` or whose call
-/// it cancels (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md). An
+/// it cancels (docs/adr/index.md#0159). An
 /// effect that changes things has stages, and what it left is drawn among them: nothing, all
 /// of it, or what a command that stops halfway leaves. One that only reads leaves nothing.
 pub fn leaveWork(
@@ -1329,7 +1329,7 @@ pub fn run(
         // or without an operation that waits. The side of the last commit leaves the file as it
         // has it; a side that deleted the file removes it, as `git rm` does. Made again, the file
         // is conflicted, whatever the kind of conflict
-        // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+        // (docs/adr/index.md#0173).
         .@"Git.ResolveFile" => {
             const repo = try world.subjectRepo(subject);
             // git takes a side only of a file that is conflicted, and makes the conflict again
@@ -1389,8 +1389,8 @@ pub fn run(
             const patches = patchesWait(repo);
             // A `git am` and a rebase that applies patches are not skipped by continuing: the
             // executor asks first, and runs nothing
-            // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-            // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+            // (docs/adr/index.md#0177,
+            // docs/adr/index.md#0181).
             if (patchNotApplied(repo)) return world.refuse(
                 "the patch {s} stopped at is not applied: there is nothing to continue with",
                 .{if (operation == .am) "git am" else "the rebase"},
@@ -1446,9 +1446,9 @@ pub fn run(
         // holds what HEAD has: the index and the files it holds are set back to HEAD, which leaves
         // the working tree as it is, and git forgets the files resolved. The next patches come as
         // after a continue, and one that stops ends the skip as done
-        // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-        // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md,
-        // docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+        // (docs/adr/index.md#0177,
+        // docs/adr/index.md#0181,
+        // docs/adr/index.md#0187).
         .@"Git.Skip" => {
             const repo = try world.subjectRepo(subject);
             if (!patchesWait(repo))
@@ -1671,7 +1671,7 @@ pub fn run(
         .@"Folder.Trash",
         => {},
         // The editors and the terminals installed; an editor or a terminal that is not opens
-        // nothing (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        // nothing (docs/adr/index.md#0207).
         .@"External.Programs" => return world.programs,
         .@"External.Open" => {
             const installed: []const t.Program, const id = switch (request) {
@@ -1715,7 +1715,7 @@ pub fn switchTo(world: *World, a: Allocator, repo: *Repo, name: []const u8) Erro
 /// the remote's branch as the last fetch saw it, checked out, with it as its upstream. git refuses
 /// a name that is taken, a remote's branch that is not there, and a checkout that would overwrite a
 /// change, and makes no branch then
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 fn switchTrack(world: *World, a: Allocator, repo: *Repo, name: []const u8, track: t.RemoteBranch) Error!void {
     if (refIn(repo.git.branches.items, name) != null)
         return world.fail("fatal: a branch named '{s}' already exists", .{name});
@@ -1827,7 +1827,7 @@ pub fn resetIndex(repo: *Repo) void {
 /// tree holds what the conflict left there: our side where theirs deleted the file, which is the
 /// last commit's; no file where both deleted it; else the markers, or their side where ours
 /// deleted it, which the last commit has not
-/// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md,
+/// (docs/adr/index.md#0173,
 /// `test/resolve_undo_test.zig`).
 fn resolveAsIs(world: *World, repo: *Repo, i: usize, added: bool) !void {
     const taken = repo.conflicts.orderedRemove(i);

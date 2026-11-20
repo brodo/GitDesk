@@ -1,7 +1,7 @@
 # `Remote.Failed` says that the command failed, and shows git's words as its cause
 
 A command that talks to a remote and fails ends with `Remote.Failed`, known by the command and
-not by git's words ([ADR 0165](../0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+not by git's words ([ADR 0165](../index.md#0165)).
 It is made in these places:
 
 - `Run.talk` and `Run.failedTalking` (`src/exec/git.zig`) fail a command with

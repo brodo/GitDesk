@@ -964,7 +964,7 @@ git tag -d v0.1 > /dev/null
 # again, the up arrow takes the place over the newer one, at the newest end, and Return asks to
 # stash the untracked new.txt first. Confirmed, the commit moves there, as git's log says, and
 # new.txt is back with no stash left
-# (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+# (docs/adr/index.md#0210).
 git commit -q --allow-empty -m "Newest"
 over="$(git rev-parse HEAD~1)"
 cat > "$tmp/script" <<SCRIPT

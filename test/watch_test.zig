@@ -1,9 +1,9 @@
 //! The watcher of changes from outside on real working trees: a run of the source
 //! `Folder.Watch`, as the host runs it, against files written and git commands run in a
-//! temporary folder (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
-//! docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md). The run
+//! temporary folder (docs/adr/index.md#0157,
+//! docs/adr/index.md#0136). The run
 //! starts the task once per change; a start while a read runs makes the task run once more
-//! (docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
+//! (docs/adr/index.md#0198).
 //!
 //! The test holds the run: it reads what the run starts, and turns it off. A start is waited
 //! for until it comes, with a limit that only a failing test reaches; that nothing is started is

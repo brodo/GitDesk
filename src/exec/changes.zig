@@ -79,7 +79,7 @@ pub fn diff(work: *Work, request: t.DiffRequest) !t.LoadedDiff {
             if (shas.len == 0) return r.fail("no commit is named", .{});
             if (shas.len == 1) {
                 // A merge commit against its first parent, as the list of its files is
-                // (docs/adr/0146-the-diff-of-a-file-of-a-merge-commit-is-against-its-first-parent.md).
+                // (docs/adr/index.md#0146).
                 const first_parent = "--diff-merges=first-parent";
                 try patch(a, &args, &.{ literal, "show", "--format=", first_parent }, lines, &.{shas[0]});
             } else {
@@ -260,7 +260,7 @@ fn inGitFolder(work: *Work, name: []const u8) ![]const u8 {
 
 /// Applies the patch of picked lines `request` names: to the index, the lines a commit takes,
 /// or taken back out of the working tree, the lines a discard throws away
-/// (docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md). A file git
+/// (docs/adr/index.md#0113). A file git
 /// doesn't track is added to the index as one it is to track first, with no lines, so that its
 /// lines are added as those of any file. git applies the whole patch or none of it, and refuses
 /// one whose lines are not those of the file any more.

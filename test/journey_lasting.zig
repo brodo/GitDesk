@@ -1,5 +1,5 @@
 //! Journeys: a failure whose cause lasts
-//! (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md). Each is an error of its
+//! (docs/adr/index.md#0165). Each is an error of its
 //! own, which the app core words: what is wrong, what ends it, and that the same happens until
 //! then, with what git said after it. It is shown where `Git.Failed` is, and a fetch GitDesk
 //! starts by itself says a remote that fails once.

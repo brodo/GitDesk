@@ -1,6 +1,6 @@
 //! The steps of each operation: the effect a call asks for first, the one
 //! that follows each, and what the model takes from each
-//! (docs/adr/0060-an-operation-is-steps-the-app-core-orders-and-an-executor-runs-one-effect.md).
+//! (docs/adr/index.md#0060).
 //!
 //! Most operations run their commands in order and end with `Git.Status`,
 //! the status they leave behind. A command that fails does not end the call
@@ -14,7 +14,7 @@
 //! after their status, as the selection asks for it then: a call that only
 //! reads the repository runs beside one that changes it, and what it read may
 //! be a state between two commands of that one
-//! (docs/adr/0082-a-call-that-changes-the-repository-reads-the-diff-shown-again.md).
+//! (docs/adr/index.md#0082).
 
 const std = @import("std");
 const uim = @import("uim");
@@ -91,7 +91,7 @@ fn ordered(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), last: ?M.
 fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
     // A call made from a confirmation whose box "Do not show this message again" is ticked turns
     // its prompt off first
-    // (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    // (docs/adr/index.md#0119).
     if (comptime @hasField(M.Next(op), "State.PromptOff")) if (app.dont_show_again and call.stack.len != 0) {
         call.kept.prompt_off = dialogs.promptOf(call.stack[call.stack.len - 1]);
     };
@@ -122,7 +122,7 @@ fn started(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void {
 /// its place, with the worktree it has open, else the next of the others that opens; the saved
 /// state forgets the one removed once it is known which opens. Another one removed leaves the
 /// current one, which the saved state names at once
-/// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+/// (docs/adr/index.md#0138).
 fn removing(app: *const App, call: Rt.StepCall(.@"Op.RemoveRepository")) void {
     const op = .@"Op.RemoveRepository";
     const r = call.request;
@@ -156,14 +156,14 @@ fn refusal(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op)) ?[]
     if (app.dropped(op, call.subject)) return null;
     const r = call.request;
     return switch (op) {
-        // docs/adr/0107-no-commit-is-offered-while-files-are-conflicted.md
+        // docs/adr/index.md#0107
         .@"Op.Commit", .@"Op.AmendCommit" => if (app.st().conflicts.len != 0)
             "a file is conflicted: resolve it before committing"
         else
             null,
-        // docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md
+        // docs/adr/index.md#0108
         // Those that stash first are checked before the stash and before the rewrite; the pop after
-        // the rewrite is not one (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        // the rewrite is not one (docs/adr/index.md#0210).
         .@"Op.ReorderCommits", .@"Op.SquashCommits", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => {
             const reorder = op == .@"Op.ReorderCommits" or op == .@"Op.StashAndReorder";
             const stashes = op == .@"Op.StashAndReorder" or op == .@"Op.StashAndSquash";
@@ -313,7 +313,7 @@ fn taken(app: *App, comptime op: M.Operation, call: Rt.StepCall(op), result: t.S
 /// Whether a call of an operation that stashes before its command restores the stash once the
 /// status `after` is read: the push stashed, the command after it failed or was refused, and
 /// nothing waits, so nothing was rewritten or switched
-/// (docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
+/// (docs/adr/index.md#0218).
 /// A command that stopped leaves the stash, as ADR 0210 decides.
 fn restoresAfter(kept: *const Kept, after: t.Status) bool {
     if (kept.failure == null or !kept.stashed or kept.restoring) return false;
@@ -332,7 +332,7 @@ fn restoresStash(comptime op: M.Operation) bool {
 
 /// The error a call of `op` fails with once git's version is `found`: `Git.TooOld`, with the git
 /// found, where it is older than the oldest GitDesk runs with; null where it is not
-/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+/// (docs/adr/index.md#0162).
 fn tooOld(comptime op: M.Operation, call: Rt.StepCall(op), found: t.GitVersion) ?OpError {
     if (found.version.order(core.oldest_git) != .lt) return null;
     const kept = uim.typed.clone(call.keep, found);
@@ -381,7 +381,7 @@ fn names(saved: ?t.OpenRepository, open: t.OpenRepository) bool {
 
 /// The step that sets the index back to the last commit after a command of a commit failed, or
 /// was refused, once the commit began to fill the index: GitDesk leaves nothing in it between its
-/// calls (docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md). Null
+/// calls (docs/adr/index.md#0113). Null
 /// for another operation, and for a commit that keeps the index of an operation that waits.
 fn indexSetBack(comptime op: M.Operation, call: Rt.StepCall(op)) ?M.Next(op) {
     if (comptime op != .@"Op.Commit" and op != .@"Op.AmendCommit") return null;
@@ -414,7 +414,7 @@ fn readAfter(app: *const App, comptime op: M.Operation, call: Rt.StepCall(op), c
 /// The first page of the branch the history shows, read again after the status of a call that can
 /// have moved it or switched away from it, whether its command failed or not: the operations that
 /// list `Git.Log` among their effects
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 /// Null for another operation, and where the history shows no branch that is not checked out.
 fn branchAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?M.Next(op) {
     if (comptime !readsBranchAgain(op)) return null;
@@ -431,7 +431,7 @@ fn readsBranchAgain(comptime op: M.Operation) bool {
 /// The comparison asked for, read again after the status of a call that can have changed the
 /// commits of either branch, whether its command failed or not: the operations that list
 /// `Git.Compare` among their effects
-/// (docs/adr/0149-a-comparison-is-read-again-whenever-a-call-can-have-changed-its-commits.md).
+/// (docs/adr/index.md#0149).
 /// Null for another operation, and while no comparison is asked for.
 fn comparedAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) ?M.Next(op) {
     if (comptime !readsComparisonAgain(op)) return null;
@@ -471,7 +471,7 @@ fn shownAgain(comptime op: M.Operation, call: Rt.StepCall(op), app: *const App) 
 
 /// The name of the editor or the terminal the request of an open names, as the settings keep it or
 /// the shell listed it; null for a request that names none, or one of an id the model doesn't know
-/// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+/// (docs/adr/index.md#0207).
 fn programName(app: *const App, request: M.Request) ?[]const u8 {
     const open = switch (request) {
         .@"External.Open" => |open| open,
@@ -531,7 +531,7 @@ fn stepFailed(
         }
         // After a command that happened, the status is read once more, and then the call says it
         // is not read: what is shown is from before the command
-        // (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+        // (docs/adr/index.md#0137).
         // A command that was cancelled may have done part of its work; the user stopped the call,
         // so it is not read again.
         if (commandHappened(op, kept)) {
@@ -561,7 +561,7 @@ fn stepFailed(
         return .{ .fail = err };
     }
     // A removal whose folder stays, or that the saved state didn't take, changed nothing to read
-    // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+    // (docs/adr/index.md#0122).
     if (op == .@"Op.RemoveRepository") return .{ .fail = err };
     // A command of a commit that fills the index failed: the index is set back before the status
     // is read. If that fails too, the call fails with the first error.
@@ -636,7 +636,7 @@ fn noneOpened(comptime op: M.Operation, call: Rt.StepCall(op)) M.Next(op) {
 
 /// The error a call fails with after the status `after` was read: a conflict
 /// if the command stopped at one, or at a patch that is not applied, and the operation can
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md), or a stash restored
+/// (docs/adr/index.md#0177), or a stash restored
 /// after a command that failed left conflicts (`restored`, ADR 0218).
 fn conflictOr(comptime op: M.Operation, failure: OpError, after: t.Status, restored: bool) OpError {
     if (!canConflict(op) and !restored) return failure;
@@ -680,7 +680,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
 
         // ---- repositories ----
         // git init, then a README, a .gitignore and a license if the form asks for them, and a first
-        // commit of those (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md).
+        // commit of those (docs/adr/index.md#0120).
         .@"Op.CreateRepository" => &.{
             .{ .@"Git.Init" = .{ .path = r.path } },
             if (r.readme) .{ .@"File.Write" = .{ .path = "README.md", .text = readme(op, call, r) } } else null,
@@ -701,7 +701,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         // The status of what opens is read first, and the saved state names it once it was (ADR 0138).
         .@"Op.SwitchRepository", .@"Op.SwitchWorktree" => &.{},
         // The folder goes to the trash first: one that stays keeps the repository in the list
-        // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+        // (docs/adr/index.md#0122).
         .@"Op.RemoveRepository" => &.{
             off,
             if (r.moveToTrash) .{ .@"Folder.Trash" = .{ .path = r.repository } } else null,
@@ -719,7 +719,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.SaveDiffSettings" => &.{.{ .@"State.ShowDiffs" = r }},
         .@"Op.LoadRepositorySettings" => &.{.@"Git.RepositorySettings"},
         // What changed, then the branch published to the remote just set
-        // (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+        // (docs/adr/index.md#0121).
         .@"Op.SaveRepositorySettings" => &.{
             if (r.removeRemote) .@"Git.RemoveRemote" else null,
             if (r.remoteUrl) |url| .{ .@"Git.SetRemote" = .{ .remoteUrl = url } } else null,
@@ -802,7 +802,7 @@ fn command(comptime op: M.Operation, call: Rt.StepCall(op), i: u32) ?M.Next(op) 
         .@"Op.SquashCommits" => &.{.{ .@"Git.Squash" = r }},
         // The changes are stashed, the branch written again, and the changes restored: a rewrite
         // that fails, or stops at a conflict, ends the commands, and the stash stays
-        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md); restored only where
+        // (docs/adr/index.md#0210); restored only where
         // the push made a stash (ADR 0218).
         .@"Op.StashAndRebase" => &.{ .@"Git.StashPush", .{ .@"Git.Rebase" = r }, popped(op, kept) },
         .@"Op.StashAndReorder" => &.{ .@"Git.StashPush", .{ .@"Git.Reorder" = r }, popped(op, kept) },
@@ -985,7 +985,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             .@"compare.tab.behind" => .behind,
         },
         .@"Op.UpdatePartialSelection" => partialSelection(app, call),
-        // The text, an option, or nothing (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+        // The text, an option, or nothing (docs/adr/index.md#0153).
         .@"Op.FilterChanges" => switch (call.action) {
             .@"changes.filter" => |set| if (set.filter.len == 0)
                 app.filter.text.clear()
@@ -1053,7 +1053,7 @@ pub fn finished(app: *App, comptime op: M.Operation, call: Rt.StepCall(op)) void
             .@"reorder.down" => false,
         }),
         .@"Op.StopReorder" => app.endMove(),
-        // docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md
+        // docs/adr/index.md#0222
         .@"Op.ShowHistory" => app.showHistory(),
         else => {},
     }
@@ -1107,7 +1107,7 @@ fn canConflict(comptime op: M.Operation) bool {
 /// read whose result is shown only if it is: a page that continues the
 /// commits loaded, and a comparison or a diff that is what was asked for last.
 /// A read that is not wanted ends quietly: what it read is dropped, and so is
-/// its failure (docs/adr/0094-a-read-that-is-not-wanted-ends-quietly.md).
+/// its failure (docs/adr/index.md#0094).
 /// Every other call is wanted.
 pub fn wanted(app: *const App, comptime op: M.Operation, request: M.OpRequestOf(op)) bool {
     return switch (op) {
@@ -1124,7 +1124,7 @@ pub fn wanted(app: *const App, comptime op: M.Operation, request: M.OpRequestOf(
 
 /// Whether the page `asked` continues the commits loaded of the history listed, HEAD's or that of
 /// the branch the history shows: it is of the history of the newest commit loaded, and starts
-/// where they end (docs/adr/0083-a-page-of-the-history-names-the-commit-it-continues.md).
+/// where they end (docs/adr/index.md#0083).
 /// A status since the request that started the history over, or a page
 /// asked for before another was added, continues no history loaded now.
 fn continues(app: *const App, asked: t.HistoryPage) bool {
@@ -1134,7 +1134,7 @@ fn continues(app: *const App, asked: t.HistoryPage) bool {
 
 /// Whether the page `asked` is the first of the branch the history shows, which is not checked
 /// out: one of a branch asked for before another is not shown
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 fn branchAsked(app: *const App, asked: t.HistoryPage) bool {
     if (!app.showsOther() or asked.offset != 0) return false;
     const shown = app.shownBranch().?;
@@ -1189,7 +1189,7 @@ fn startsWith(list: []const t.CommitInfo, start: []const t.CommitInfo) bool {
 /// have changed its commits. It is
 /// shown if it is the comparison asked for last: clearing it, switching to another repository and
 /// back, or to another branch, leaves none asked for
-/// (docs/adr/0086-a-comparison-or-a-diff-is-shown-if-it-is-what-was-asked-for-last.md).
+/// (docs/adr/index.md#0086).
 fn compared(app: *App, branch: []const u8, result: t.Compared) void {
     const history = &app.history;
     if (!wanted(app, .@"Op.LoadCompare", .{ .branch = branch })) return;
@@ -1270,7 +1270,7 @@ fn shows(app: *App, read: u64, asked: t.DiffRequest, diff: t.LoadedDiff) void {
 /// line keeps whether it is included, and one that is new to it takes what the file's lines were
 /// before any was picked. A diff without lines, or with a line that is not UTF-8, includes the file
 /// whole
-/// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+/// (docs/adr/index.md#0112).
 fn linesReadAgain(app: *App, path: []const u8, diff: t.LoadedDiff) void {
     const file = app.partialOf(path) orelse return;
     if (diff.content != .text or diff.notUtf8 or diff.hunks.len == 0) return app.setPartial(path, null);
@@ -1281,10 +1281,10 @@ fn linesReadAgain(app: *App, path: []const u8, diff: t.LoadedDiff) void {
 }
 
 /// Which files, and which lines of them, the next commit includes
-/// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md). A file's checkbox includes it whole
+/// (docs/adr/index.md#0112). A file's checkbox includes it whole
 /// unless it is included whole already, and then leaves it out; the one of all files does so for
 /// every file that shows, and leaves those the filter hides as they are
-/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+/// (docs/adr/index.md#0153).
 fn partialSelection(app: *App, call: Rt.StepCall(.@"Op.UpdatePartialSelection")) void {
     const gpa = app.gpa;
     const excluded = app.excluded.get() orelse &.{};
@@ -1345,7 +1345,7 @@ fn toggleLines(app: *App, path: []const u8, toggled: Toggled) void {
 }
 
 /// `open.repository` is the current repository now, with `open.worktree` open in it, and the
-/// repository keeps that worktree open (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+/// repository keeps that worktree open (docs/adr/index.md#0115).
 /// With `add`, it is one GitDesk knows.
 fn opened(app: *App, open: t.OpenRepository, add: bool) void {
     const known = app.repositoryList();

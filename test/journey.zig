@@ -220,7 +220,7 @@ pub const Journey = struct {
     }
 
     /// Opens the app's settings, which read the programs the shell finds first: `programs`
-    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    /// (docs/adr/index.md#0207).
     pub fn openSettings(j: *Journey, programs: t.Programs) !void {
         j.send(.@"app.settings.open", {});
         try j.answer(.@"Op.ListPrograms", .{ .@"External.Programs" = programs });

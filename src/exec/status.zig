@@ -94,8 +94,8 @@ pub fn snapshot(r: *Run, version: u64, repository: []const u8, first_page: u32) 
     var resolved_read = if (in_progress != null) io.async(Run.outAlone, .{ r.*, &resolve_undo_args }) else null;
     // While a `git am` or a rebase that applies patches waits with no file conflicted, whether the
     // index holds what HEAD has: if it does, the patch it stopped at is not applied
-    // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-    // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+    // (docs/adr/index.md#0177,
+    // docs/adr/index.md#0181).
     const patches_wait = kept == .am or kept == .rebase_apply;
     const asks_index = patches_wait and tree.conflicts.len == 0;
     var index_read = if (asks_index) io.async(succeedsAlone, .{ r.*, &index_is_head_args }) else null;
@@ -197,7 +197,7 @@ pub fn defaultBranch(r: *Run, current: ?[]const u8) git.Error![]const u8 {
 
 /// The remote that fetch, pull and push of `branch` use, as remote.zig finds it: the one
 /// `branch.<name>.remote` names, with a branch to merge or without one, else `origin`, else the
-/// first there is (docs/adr/0148-the-remote-of-a-branch-is-the-one-its-config-names.md).
+/// first there is (docs/adr/index.md#0148).
 /// `configured` is what `branch_remotes_args` printed, `remotes` what `git remote` printed, and
 /// `branch` is null when HEAD is detached. Null without a remote.
 fn remoteNameOf(configured: []const u8, branch: ?[]const u8, remotes: []const u8) ?[]const u8 {
@@ -275,7 +275,7 @@ fn patchSubject(r: *Run, paths: []const u8) Allocator.Error!?[]const u8 {
 // ---- the files resolved: git ls-files --resolve-undo -z ----
 
 /// The conflicts git holds of the files resolved, which `git update-index --unresolve` makes again
-/// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+/// (docs/adr/index.md#0173).
 const resolve_undo_args = [_][]const u8{ "ls-files", "--resolve-undo", "-z" };
 
 /// Reads the output of `git ls-files --resolve-undo -z`: an entry for each stage git holds of a
@@ -376,7 +376,7 @@ pub fn parseStatus(a: Allocator, text: []const u8) Allocator.Error!Tree {
 }
 
 /// What ours and theirs did to a conflicted file, by the two letters `xy` of its unmerged entry
-/// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md); null for letters
+/// (docs/adr/index.md#0167); null for letters
 /// git doesn't write. Where one side added the file (`AU`, `UA`), the other has no version of it,
 /// as after a rename on one side: taking that side removes the file, so it deleted it.
 fn sidesOf(xy: []const u8) ?struct { t.SideChange, t.SideChange } {
@@ -401,7 +401,7 @@ fn after(entry: []const u8, fields: usize) ?[]const u8 {
 }
 
 /// The kind of a change from its state in the index, `x`, and in the working tree, `y`
-/// (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md). A file added with
+/// (docs/adr/index.md#0186). A file added with
 /// intent only (`git add -N`) is `.A`: the index has it, with no lines, and the last commit has not.
 fn kindOf(x: u8, y: u8) t.StatusKind {
     if (y == 'D' or (x == 'D' and y == '.')) return .deleted;
@@ -481,7 +481,7 @@ pub fn parseRefs(a: Allocator, text: []const u8) Allocator.Error!Refs {
 /// a slash, so a remote whose name has one is cut right; a ref no remote starts is left out, and so
 /// is the HEAD of each, a symref, which marks the branch it names. Each says which local branch tracks it:
 /// `current` if it does, else the first in git's order
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub fn remoteBranchesOf(
     a: Allocator,
     refs: Refs,
@@ -605,11 +605,11 @@ pub const Waiting = enum {
     /// `REVERT_HEAD`: a commit is being reverted.
     revert,
     /// `SQUASH_MSG` and no `MERGE_HEAD`: a squash merge waits for its commit
-    /// (docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md).
+    /// (docs/adr/index.md#0100).
     squash_merge,
     /// `sequencer/todo` that picks: commits are left to pick after one that
     /// was committed by hand
-    /// (docs/adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md).
+    /// (docs/adr/index.md#0091).
     picks_left,
     /// `sequencer/todo` that reverts: commits are left to revert.
     reverts_left,
@@ -676,7 +676,7 @@ pub const Found = struct {
     /// Where what waits stands in its series, read from the file git keeps of it: one read of a
     /// file. Null for a merge and a squash merge, which have no next step, and where the file
     /// can't be read or doesn't say a step
-    /// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    /// (docs/adr/index.md#0187).
     pub fn place(f: Found, r: *Run) Allocator.Error!?Place {
         // The place of each, by its line in `paths`, and the file inside a folder.
         const line: usize, const inside: ?[]const u8 = switch (f.waiting) {
@@ -703,7 +703,7 @@ pub const Found = struct {
 };
 
 /// Where what waits stands in its series
-/// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+/// (docs/adr/index.md#0187).
 pub const Place = union(enum) {
     /// The number of the step it waits at: of the patch of a `git am` or a rebase that applies
     /// patches, `rebase-apply/next`, or of the step of a rebase by git's sequencer,

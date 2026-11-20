@@ -1,4 +1,4 @@
-//! A spike against real git for docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md:
+//! A spike against real git for docs/adr/index.md#0173:
 //! whether git keeps the conflict of a file after it was resolved, how
 //! `git ls-files --resolve-undo` lists it, which command makes the conflict
 //! again, and when git forgets it. Each operation GitDesk knows stops at each

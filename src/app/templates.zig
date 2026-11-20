@@ -1,6 +1,6 @@
 //! What a new repository can start with beside its README: a `.gitignore` and a license, from
 //! texts compiled into the core
-//! (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md). Nothing
+//! (docs/adr/index.md#0120). Nothing
 //! is fetched: the core is pure, and GitDesk needs no network but git's.
 //!
 //! A license is its official text. MIT, ISC and BSD 2-Clause name the year the form holds and the

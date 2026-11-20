@@ -1,7 +1,7 @@
 //! What a rebase that applies patches (`rebase-apply` without `applying`) does where it stops at a
 //! patch that doesn't apply, with no file conflicted and the index as HEAD has it, as a `git am`
 //! without `--3way` does; and what continuing and skipping then do, in a terminal and in GitDesk
-//! (docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+//! (docs/adr/index.md#0181).
 //! What git does is compared with tables of what it was seen to do, by git 2.54.0 (Apple Git-157).
 //!
 //! A rebase that applies patches runs `git am --rebasing`, which always falls back to a three-way
@@ -325,7 +325,7 @@ test "a skip whose next commit stops too exits non-zero, and the place is the ne
     // `git rebase --apply --whitespace=error` stops at a first commit it doesn't apply; skipped,
     // the next one stops: one not applied either, or one that conflicts. git exits non-zero, and
     // `next` names the second commit
-    // (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    // (docs/adr/index.md#0187).
     const Next = enum { not_applied, conflicts };
     const cases = [_]struct { Next, []const u8 }{
         .{ .not_applied, "exit:1 at:2 unmerged:0 not-applied:y patch:Add e with a trailing space" },
@@ -359,7 +359,7 @@ test "a skip whose next commit stops too exits non-zero, and the place is the ne
 }
 
 test "GitDesk's skip whose next commit stops too is done, and the status names the next commit" {
-    // docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md
+    // docs/adr/index.md#0187
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try prepare(s);

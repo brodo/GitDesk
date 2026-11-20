@@ -36,16 +36,16 @@ words; "GitDesk:" starts what the shell does.
   divider, at every width. A further `NSTrackingSeparatorToolbarItem` on another divider holds
   only while the items before it fit the pane under them; where they don't, it is a plain
   separator after them, with a line, away from its divider
-  ([ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md)).
+  ([ADR 0219](../adr/index.md#0219)).
 
 GitDesk: the toolbar is an `NSToolbar` (`shells/macos/Sources/GitDesk/Toolbar.swift`) of two
 sections. Over the sidebar, the button that shows and hides it, then the sidebar's tracking
 separator. Beside it, over the list and the detail, one section: a flexible space, then at the
 trailing edge the repository's button, the diff settings and the remote's button, the primary
 action
-([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md),
-[ADR 0219](../adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md),
-[ADR 0226](../adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md)). The branches
+([ADR 0213](../adr/index.md#0213),
+[ADR 0219](../adr/index.md#0219),
+[ADR 0226](../adr/index.md#0226)). The branches
 and the worktrees are rows of the sidebar, not items of the toolbar. As the window narrows the
 diff settings go to the system's overflow menu first, then the repository; the remote's button
 stays. An item in the overflow menu is an
@@ -96,7 +96,7 @@ the repository's button names it. A main view of no repository shows none of the
 
 GitDesk: the window of a repository is an `NSSplitViewController` of three panes
 (`shells/macos/Sources/GitDesk/Window.swift`,
-[ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)): the
+[ADR 0213](../adr/index.md#0213)): the
 sidebar at the window's full height, the list and the detail. The sidebar lists the areas of the
 repository, Changes, History and Stashed Changes while there is a stash, each row with a symbol
 in the accent color, its title, and the count of the changed files beside Changes; the row of the
@@ -104,13 +104,13 @@ area shown is selected, and selecting a row shows its area. Under the areas, the
 "Branches" lists the local branches as a tree, a name split at each `/` into folders, as
 deep as the names go: a departure from the two levels, since a branch is a place the list shows
 the commits of and its folders are the user's own hierarchy, which disclosure triangles group
-([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+([ADR 0215](../adr/index.md#0215)).
 The group is always open, and is shown while the repository has a branch. Selecting a
 branch's row shows its history in the list; the row of the area shown or of the branch shown is
 selected, never both. Under the branches, the group "Worktrees" lists the worktrees of the
 repository while it has more than the one it was opened in, always open; a worktree's row is a
 place the whole window changes to, so it is never selected, and a double click switches to it
-([ADR 0225](../adr/0225-the-sidebar-lists-the-worktrees.md)). The group's header has a "+" at its
+([ADR 0225](../adr/index.md#0225)). The group's header has a "+" at its
 trailing end, a borderless button with the symbol alone, always shown, in secondary color, whose
 tooltip is the core's "New Worktree…": the square button, within the view it adds to; its
 place and that it always shows are not decided, the pages leaving them to the app. The list is
@@ -216,7 +216,7 @@ is absent for the branch checked out. A worktree's menu, from its row in the sid
 groups: Switch to Worktree, absent on the worktree open; Remove…, absent on the main worktree and
 the one open, and Show in Finder. The list of repositories of the toolbar is a menu too, whose
 rows have no menu
-([ADR 0223](../adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)).
+([ADR 0223](../adr/index.md#0223)).
 
 ## The menu bar
 
@@ -265,7 +265,7 @@ Update from {default}, which is hidden until a model words it. An item of an are
 the area, and stays enabled on the area shown; Show Sidebar is disabled while no repository is
 open. Branch › New Branch… ⇧⌘N and Merge into Current Branch… ⇧⌘M have no button in the window:
 the sidebar has none for them
-([ADR 0215](../adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md)).
+([ADR 0215](../adr/index.md#0215)).
 
 ## Windows
 
@@ -390,7 +390,7 @@ placeholders only (`ChangesScreen.swift`).
 
 GitDesk: the shell has no segmented control. The sidebar's rows move between the areas of a
 repository
-([ADR 0213](../adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
+([ADR 0213](../adr/index.md#0213)).
 
 ## Keyboard shortcuts
 

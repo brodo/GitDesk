@@ -6,7 +6,7 @@
 //! saved state. It decides nothing: which step follows which is the app
 //! core's (src/app/steps.zig), and the runtime runs the calls that change one
 //! repository one at a time, and those that only read it beside them
-//! (docs/adr/0081-a-call-that-only-reads-its-subject-takes-no-turn.md). git
+//! (docs/adr/index.md#0081). git
 //! runs with `GIT_OPTIONAL_LOCKS=0`, and a read takes no lock of the repository. Told to stop, by
 //! a cancel or a quit, an executor kills a read and a command that talks to a remote, and runs a
 //! command that writes to its end (`stoppingOf`).
@@ -16,7 +16,7 @@
 //! name the folder they read or make.
 //!
 //! A failure becomes an error here, once, by what is there after it and not
-//! by what git said (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md):
+//! by what git said (docs/adr/index.md#0165):
 //! `Git.Missing` where git can't be started, `Repository.Missing`,
 //! `Remote.Failed`, `Repository.Locked` (`Work.failureOf`), and `Git.Failed`
 //! with git's words for whatever else failed.
@@ -206,7 +206,7 @@ pub const Executors = struct {
 };
 
 /// What becomes of the work of an effect whose job is told to stop, by a cancel or a quit
-/// (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
+/// (docs/adr/index.md#0200).
 pub const Stopping = enum {
     /// Its git is killed: a read, which leaves nothing half done, and a command that talks to a
     /// remote, which may wait for it for long. A pull kills its fetch only, and shields its merge
@@ -341,7 +341,7 @@ pub const Work = struct {
     }
 
     /// The error a failure of the work of `effect` ends with, as what is there after it says
-    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md): `Repository.Missing`
+    /// (docs/adr/index.md#0165): `Repository.Missing`
     /// where the working tree it runs in is not there or holds no repository; `Remote.Failed` where
     /// it failed in a command that talks to a remote (`talked`); `Repository.Locked` where a
     /// command git ran failed and the git folder holds `index.lock`; else `Git.Failed`. `Git.Init`

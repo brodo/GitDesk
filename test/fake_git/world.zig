@@ -1,4 +1,4 @@
-//! The fake git's world (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
+//! The fake git's world (docs/adr/index.md#0159):
 //! its repositories and remotes, the saved state and git's global config, the state a session
 //! starts in by its seed, the values a user could pick, and the invariants that need the world.
 //! The commands, what changes outside, the causes that last and the repositories themselves are
@@ -97,7 +97,7 @@ pub const World = struct {
     /// folder is gone.
     unreadable: std.ArrayList([]const u8) = .empty,
     /// The causes that make the effects they touch fail each time, until `disturb` ends them
-    /// (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md); those of one
+    /// (docs/adr/index.md#0159); those of one
     /// repository it holds itself.
     remote_trouble: ?RemoteTrouble = null,
     git_trouble: ?GitTrouble = null,
@@ -131,7 +131,7 @@ pub const World = struct {
     /// The world's time, in milliseconds since 1970-01-01 00:00 UTC: when a fetch or a commit
     /// made now is made. It starts at the time Ada wrote her commits, and moves as a wall clock
     /// does each time a run of `Clock.Minute` asks for it, which posts it (`post`)
-    /// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+    /// (docs/adr/index.md#0158).
     now: i64,
     /// The model's time as the check last saw it, and the times the world gave a run of
     /// `Clock.Minute` since, oldest first, in `arena`. Once the core got every message, the
@@ -494,7 +494,7 @@ pub const World = struct {
         }
         // The editors and the terminals installed, or none where the shell lists none; the settings
         // name one of them, or an editor that is gone since
-        // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        // (docs/adr/index.md#0207).
         // They are drawn apart, so that what the seed draws of the rest stays as it was.
         var programs_prng: std.Random.DefaultPrng = .init(world.seed ^ 0x9e3779b97f4a7c15);
         const p = programs_prng.random();
@@ -511,7 +511,7 @@ pub const World = struct {
         if (one(r, 8)) world.toggleCause(repo, r.uintLessThan(u8, causes));
         // The repository was given an alias in a session before, as one in four users have: the
         // saved state holds it while GitDesk knows the repository, which forgetting it removes
-        // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+        // (docs/adr/index.md#0172).
         if (one(r, 4) and has(world.known.items, repo.path))
             try world.aliases.append(a, .{ .repository = repo.path, .alias = "Demo app" });
         // Now and then hundreds of branches or of changed files, or a repository without a commit
@@ -601,7 +601,7 @@ pub const World = struct {
     /// The error an effect in the working tree at `path` that failed as `Git.Failed` ends with:
     /// `Repository.Locked` where a command of git failed and another git holds the lock of its
     /// index, as the executor looks for it
-    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    /// (docs/adr/index.md#0165).
     pub fn lockedAfter(world: *World, path: ?[]const u8) M.Error {
         if (world.failed_with != .@"Git.Failed" or world.refused) return world.failed_with;
         const repo = world.find(path orelse return world.failed_with) orelse return world.failed_with;
@@ -699,7 +699,7 @@ pub const World = struct {
         if (place == .form and eql(field, "program")) return .{ .bytes = &program_ids };
         // The text of the filter of the changed files: none, a text no path holds, and the start of
         // the name of a change, as it is and in capitals
-        // (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+        // (docs/adr/index.md#0153).
         if (eql(field, "filter")) {
             var texts: std.ArrayList([]const u8) = .empty;
             try texts.appendSlice(a, &.{ "", "no path holds this" });
@@ -728,7 +728,7 @@ pub const World = struct {
                 if (!has(paths.items, c.path)) try paths.append(a, c.path);
             }
             // Undoing is offered on the rows of the files resolved too
-            // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+            // (docs/adr/index.md#0173).
             if (place == .payload and place.payload == .@"conflict.undo") for (try resolvedOf(a, repo)) |path| {
                 if (!has(paths.items, path)) try paths.append(a, path);
             };
@@ -787,7 +787,7 @@ pub const World = struct {
     /// The saved state names the working tree the core shows, with nothing in flight: the current
     /// repository and the worktree open in it. While the core shows none, it names none, or one
     /// whose folder is gone, which the next start tries again
-    /// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    /// (docs/adr/index.md#0138).
     fn checkSaved(world: *World, problems: *uim.sim.Problems) !void {
         const app = world.app;
         const current = app.current.get() orelse {
@@ -811,7 +811,7 @@ pub const World = struct {
 
     /// Once nothing is in flight, the toolbar names the repository open by the alias the saved state
     /// holds of it, and by the last part of its path where it holds none, as after the alias was
-    /// removed (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+    /// removed (docs/adr/index.md#0172).
     fn checkSavedName(world: *World, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
         const said = switch (main.view_model) {
             inline .ChangesView, .HistoryView, .StashView => |model| model.repository,
@@ -826,7 +826,7 @@ pub const World = struct {
             try problems.add("the toolbar names {s} {s}, and the saved state names it {s}", .{ open, named, saved });
     }
 
-    /// The filter of the changed files (docs/adr/0153-the-app-core-filters-the-changed-files.md): a
+    /// The filter of the changed files (docs/adr/index.md#0153): a
     /// conflicted file shows; any other shows where it passes each kind of options, none of whose
     /// options is on or one of those that are holds for it, and its path holds the text, whatever
     /// the case of its letters. A file of the working tree that is selected shows.
@@ -892,7 +892,7 @@ pub const World = struct {
             try problems.add("{t} is shown: {s}", .{ err.name, err.cause });
         // A failure whose cause lasts is said in the app core's words, which say what ends it, in
         // a dialog and in a notice alike
-        // (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+        // (docs/adr/index.md#0165).
         const Told = struct { name: M.Error, cause: []const u8 };
         const told: [2]?Told = .{
             if (shown.@"error") |err| .{ .name = err.name, .cause = err.cause } else null,
@@ -943,7 +943,7 @@ pub const World = struct {
         const mine = shown_status orelse return;
         // The core holds a status from before the repository last changed only where the status
         // after a command couldn't be read, which it says
-        // (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+        // (docs/adr/index.md#0137).
         if (mine.version < theirs.read_at orelse return) {
             if (!app.status_unread) try problems.add(
                 "the status of {s} is from before it changed, and the core doesn't say so",
@@ -965,7 +965,7 @@ pub const World = struct {
         }
         // The conflicts dialog lists the files git holds the conflict of, a row each under the
         // conflicted ones, and no file twice
-        // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+        // (docs/adr/index.md#0173).
         if (shown.modelOf(.ConflictsDialog)) |dialog| try checkResolvedRows(dialog, fresh, problems);
         if (shown.top().?.view == .ConflictsDialog) try checkContinueAtEdit(shown, fresh, problems);
         try checkPatchNotApplied(shown, fresh, problems);
@@ -976,8 +976,8 @@ pub const World = struct {
 /// stopped at a patch that is not applied, and only then: the banner says so, the conflicts dialog
 /// offers to skip the patch, by the button its model words, and has no button to continue, and
 /// continuing is withheld for that reason, in the app core's words
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// (docs/adr/index.md#0177,
+/// docs/adr/index.md#0181).
 fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems: *uim.sim.Problems) !void {
     const not_applied = status.patchNotApplied;
     const not = if (not_applied) "not " else "";
@@ -1011,8 +1011,8 @@ fn checkPatchNotApplied(shown: *const Rt.OpenWindow, status: t.Status, problems:
 /// Continuing is withheld for the changes at an `edit` stop, in the app core's words, while the
 /// repository, whose status is `status`, is a rebase stopped at an `edit` step with a change of a
 /// file git tracks and no file conflicted, and for that reason at no other time
-/// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md,
-/// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+/// (docs/adr/index.md#0178,
+/// docs/adr/index.md#0185).
 fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: *uim.sim.Problems) !void {
     const tracked = for (status.changes) |change| {
         if (change.kind != .untracked) break true;
@@ -1038,7 +1038,7 @@ fn checkContinueAtEdit(shown: *const Rt.OpenWindow, status: t.Status, problems: 
 }
 
 /// The options of the next commit are those the app core holds
-/// (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md): their menu has an
+/// (docs/adr/index.md#0171): their menu has an
 /// item for each, in their order, worded and marked on while it is; the commit form names those on
 /// in that order and counts them while one is; and a commit in flight asks git for an empty commit
 /// and for its flags as they are on. A commit blocks the user, so none is toggled while it runs.
@@ -1105,7 +1105,7 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
             conflicts.len, status.conflicts.len,
         });
     // At a patch that is not applied the dialog has no rows: it says what the patch is
-    // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    // (docs/adr/index.md#0177).
     const resolved: []const []const u8 = if (status.patchNotApplied) &.{} else status.resolved;
     if (dialog.resolved.len != resolved.len)
         return problems.add("the conflicts dialog has {d} resolved rows, and git holds {d} files resolved", .{
@@ -1122,7 +1122,7 @@ fn checkResolvedRows(dialog: t.ConflictsModel, status: t.Status, problems: *uim.
 
 /// The toolbar of a main view names the repository that is open as the list of repositories names
 /// it, and none while none is open, as after the current one was removed and no other opened
-/// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md), also
+/// (docs/adr/index.md#0164), also
 /// under a dialog, a popover or a menu. `main` is the entry of the main view.
 fn checkRepositoryName(app: *const App, main: *const Rt.OpenView, problems: *uim.sim.Problems) !void {
     const said = switch (main.view_model) {
@@ -1145,8 +1145,8 @@ fn checkRepositoryName(app: *const App, main: *const Rt.OpenView, problems: *uim
 }
 
 /// A time is worded by how long before the model's time it was
-/// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md,
-/// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md): each row of the history
+/// (docs/adr/index.md#0152,
+/// docs/adr/index.md#0158): each row of the history
 /// shown says how long ago its commit was written, and the remote's button when `status` was last
 /// fetched, as of `now`, in milliseconds, and by a date while the model has no time. `view_model`
 /// is that of an open view.

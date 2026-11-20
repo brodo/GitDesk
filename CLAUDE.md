@@ -105,6 +105,8 @@ changed. There is no lint step. Keep lines within 120 characters, and put `compt
   after that. A proposal that can't be said so is a gap of the first kind.
 - **A session that starts puts the proposals that wait to the user first,** the oldest first,
   before it proposes another.
+- **[docs/adr/index.md](docs/adr/index.md) says what each ADR from 0001 to 0226 said,** for a
+  commit message or a comment that names one. The numbers go on from the highest in `docs/adr/`.
 - **An ADR says what it costs to undo,** as the first of its consequences: "To undo: …". One
   that changes the format of a log, the settings a shell passes or what every
   world of the simulator implements is hard to undo. Such a proposal is put to the user by

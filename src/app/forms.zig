@@ -25,7 +25,7 @@ pub const Facts = struct {
     branch: []const u8,
     branches: []const []const u8,
     /// The branch the history shows, where it is not the current one: a cherry-pick goes onto any
-    /// other (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// other (docs/adr/index.md#0215).
     shown: ?[]const u8 = null,
     /// The history shows a remote's branch: a cherry-pick goes onto any local branch, the current
     /// one too.
@@ -45,7 +45,7 @@ pub const Facts = struct {
 };
 
 /// The two choices of a program the settings have
-/// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+/// (docs/adr/index.md#0207).
 pub const ProgramKind = enum { editor, terminal };
 
 /// The programs of `kind` the shell found.
@@ -88,7 +88,7 @@ pub fn validate(a: Allocator, comptime form: M.Form, facts: Facts, values: M.Fie
 /// Each field of `checked` that is empty and not `touched` says nothing of its error yet: it is
 /// quiet, which keeps the form from being valid and shows nothing. A field that holds something
 /// shows its error, set by the user or by the core
-/// (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
+/// (docs/adr/index.md#0101).
 pub fn quietUntouched(comptime form: M.Form, checked: *Rt.Checked(form), touched: Touched) void {
     inline for (@typeInfo(M.FieldsOf(form)).@"struct".field_names, 0..) |name, i| {
         if (!touched.isSet(i) and holdsNothing(@field(checked.fields, name)))

@@ -1,4 +1,4 @@
-//! A spike against real git for docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md:
+//! A spike against real git for docs/adr/index.md#0177:
 //! what a `git am` that stopped leaves, in each way it stops. Whether anything tells a patch that
 //! didn't apply from one whose conflicts were all resolved to the branch's side; whether
 //! `rebase-apply/final-commit` holds the message of the patch that stopped before it is applied;
@@ -466,7 +466,7 @@ fn skipped(s: *Sandbox) ![]const u8 {
 test "a skip whose next patch stops too exits non-zero, and the place is the next patch" {
     // With `--3way`, a first patch that is not applied, as (e); skipped, the next one stops: one
     // that is not applied either, as (e), or one that conflicts, as (b). git exits non-zero, and
-    // `next` names the second patch (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    // `next` names the second patch (docs/adr/index.md#0187).
     const cases = [_]struct { []const u8, []const u8 }{
         .{ alien, "exit:128 at:2 unmerged:-" },
         .{ change_a, "exit:128 at:2 unmerged:UU a.txt" },

@@ -1,5 +1,5 @@
 //! Runs the `git` command line as a child process
-//! (docs/adr/0042-executors-run-the-git-command-line.md). A command runs in
+//! (docs/adr/index.md#0042). A command runs in
 //! a directory, with an environment that keeps git from asking anything and
 //! from translating what it prints, and its output is read whole.
 //!
@@ -184,7 +184,7 @@ pub const Error = error{
     /// The git the shell named can't be started: it is not there, or is no program that runs.
     GitNotFound,
     /// A command that talks to a remote failed; `Run.cause` says why
-    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    /// (docs/adr/index.md#0165).
     RemoteFailed,
     /// The command was told to stop.
     Canceled,
@@ -338,7 +338,7 @@ pub const Run = struct {
     }
 
     /// Like `out`, for a command that talks to a remote: one that fails is `RemoteFailed`
-    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    /// (docs/adr/index.md#0165).
     pub fn talk(r: *Run, args: []const []const u8) Error![]const u8 {
         return r.out(args) catch |e| return if (e == error.GitFailed) error.RemoteFailed else e;
     }
@@ -433,7 +433,7 @@ pub fn parseProgress(text: []const u8) ?Progress {
 /// git in `2.54.0 (Apple Git-157)` and that of Git for Windows in `2.56.1.windows.1`. A version of
 /// two numbers, `2.36`, has a patch of 0, and so has one whose third part is no number. Null for a
 /// text that names no version of at least two numbers
-/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+/// (docs/adr/index.md#0162).
 pub fn parseVersion(text: []const u8) ?Version {
     const prefix = "git version ";
     const said = std.mem.trim(u8, text, " \t\r\n");

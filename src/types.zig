@@ -47,7 +47,7 @@ pub const Branch = struct {
 
 /// A branch of a remote, as a row of the sidebar's Remote Branches names it: the remote, and the
 /// name the remote gives it, `feature/login` of `refs/remotes/origin/feature/login`
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub const RemoteBranch = struct {
     remote: []const u8,
     branch: []const u8,
@@ -58,7 +58,7 @@ pub const Commit = struct {
 };
 
 /// Rows of the diff of a file, as the list `diffLines` has them: `from` to `to`, the first row of
-/// the list being 1 (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+/// the list being 1 (docs/adr/index.md#0112).
 pub const LineRange = struct {
     path: []const u8,
     from: u32,
@@ -75,7 +75,7 @@ pub const CommitLines = struct {
 
 /// The params of the menu of a diff's gutter: the rows it was opened on, and over the diff of a
 /// commit that commit
-/// (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+/// (docs/adr/index.md#0166).
 pub const GutterParams = struct {
     path: []const u8,
     from: u32,
@@ -90,7 +90,7 @@ pub const Hunk = struct {
 
 /// A commit of the history. The executors of `Git.Status` and `Git.Log` read what git says of it;
 /// the app core adds what a view shows of it, `selected` and `byline`, in what the history lists
-/// (docs/adr/0097-a-commit-of-the-history-says-whether-it-is-selected-and-who-wrote-it.md).
+/// (docs/adr/index.md#0097).
 pub const CommitInfo = struct {
     sha: []const u8,
     summary: []const u8,
@@ -99,14 +99,14 @@ pub const CommitInfo = struct {
     tags: []const []const u8,
     /// A view marks it as not pushed: no branch of a remote holds it, and the repository has a
     /// remote to push it to. A result leaves it false
-    /// (docs/adr/0147-a-commit-is-marked-as-not-pushed-only-where-there-is-a-remote.md).
+    /// (docs/adr/index.md#0147).
     unpushed: bool = false,
     /// Who wrote it, and when; null where the executor read none.
     author: ?Author = null,
     /// The message after the summary, without the blank line between them; null for none.
     description: ?[]const u8 = null,
     /// It has more than one parent. A reorder or a squash writes no merge again
-    /// (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
+    /// (docs/adr/index.md#0108).
     merge: bool = false,
     /// The commit is one of those selected in the history. A result leaves it false.
     selected: bool = false,
@@ -116,7 +116,7 @@ pub const CommitInfo = struct {
     rewritable: bool = false,
     /// Who wrote it and how long ago, in words, from seven days on the date in the author's time
     /// zone: "Ada Lovelace · 3 hours ago", "Ada Lovelace · 2026-11-17 14:03"
-    /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md). Null in a result, and where the
+    /// (docs/adr/index.md#0152). Null in a result, and where the
     /// author is not known.
     byline: ?[]const u8 = null,
     /// The initials of the author's name, for an avatar: "AL" of "Ada Lovelace". Null in a
@@ -136,11 +136,11 @@ pub const Author = struct {
 
 /// The kind of a change a person sees: of a row of the changes view, and of a file of a commit or
 /// of the stash
-/// (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+/// (docs/adr/index.md#0186).
 pub const ChangeKind = enum { new, modified, deleted };
 
 /// What git's status says of a changed path against the last commit and the index
-/// (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+/// (docs/adr/index.md#0186).
 pub const StatusKind = enum {
     /// A file git doesn't track.
     untracked,
@@ -173,14 +173,14 @@ pub const ChangedFile = struct {
 };
 
 /// Why a repository has conflicted files, or waits to be continued
-/// (docs/adr/0071-the-status-names-why-files-are-conflicted.md).
+/// (docs/adr/index.md#0071).
 pub const Operation = enum {
     merge,
     rebase,
     cherryPick,
     revert,
     /// A `git am` that stopped at a patch: ours is the current branch, theirs the patch
-    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+    /// (docs/adr/index.md#0168).
     am,
     /// Conflicted files a command left that is over, such as a stash pop:
     /// nothing waits to be continued, and resolving the last one ends it.
@@ -188,7 +188,7 @@ pub const Operation = enum {
 };
 
 /// Why continuing what waits is not offered: the reasons of the condition `canContinue`
-/// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+/// (docs/adr/index.md#0178).
 pub const ContinueWithheld = enum {
     /// No operation waits.
     nothingWaits,
@@ -198,13 +198,13 @@ pub const ContinueWithheld = enum {
     conflicted,
     /// A rebase stopped at an `edit` step, and a file git tracks is changed, which git would
     /// refuse to continue with, or amend the commit with
-    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md,
-    /// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+    /// (docs/adr/index.md#0168,
+    /// docs/adr/index.md#0185).
     changesAtEditStop,
     /// A `git am` or a rebase that applies patches stopped at a patch that is not applied: there
     /// is nothing to commit, and the patch is skipped by its own action
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-    /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+    /// (docs/adr/index.md#0177,
+    /// docs/adr/index.md#0181).
     patchNotApplied,
 };
 
@@ -229,7 +229,7 @@ pub const Status = struct {
     remote: bool,
     /// The remote that fetch, pull and push of the branch use: the one its config names, else
     /// `origin`, else the first there is
-    /// (docs/adr/0148-the-remote-of-a-branch-is-the-one-its-config-names.md). Null without a
+    /// (docs/adr/index.md#0148). Null without a
     /// remote, and where the executor read none.
     remoteName: ?[]const u8 = null,
     ahead: u32,
@@ -237,7 +237,7 @@ pub const Status = struct {
     unpushedTags: u32,
     /// When the repository was last fetched: the time git last wrote its `FETCH_HEAD`, in seconds
     /// since 1970-01-01 00:00 UTC, by GitDesk or outside it. Null where git has not fetched
-    /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+    /// (docs/adr/index.md#0152).
     lastFetched: ?i64 = null,
     changes: []const Change,
     stash: bool,
@@ -246,13 +246,13 @@ pub const Status = struct {
     operation: ?Operation = null,
     /// A rebase waits, and the step it stopped at is an `edit`: it waits for the commit to be
     /// changed, and is continued and given up as a rebase
-    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md).
+    /// (docs/adr/index.md#0168).
     editing: bool = false,
     /// A `git am` or a rebase that applies patches waits, no file is conflicted, and the index
     /// holds what HEAD has: none of the changes of the patch it stopped at are applied, whether it
     /// didn't apply or each conflict was resolved to the branch's side
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-    /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+    /// (docs/adr/index.md#0177,
+    /// docs/adr/index.md#0181).
     patchNotApplied: bool = false,
     /// The subject of the patch a `git am` or a rebase that applies patches stopped at, the one git
     /// would commit it with, for a rebase the subject of the commit picked: the first line of
@@ -263,7 +263,7 @@ pub const Status = struct {
     /// The files whose conflict was resolved and git still holds, by path, which undoing makes
     /// conflicted again: read only while an operation waits or conflicts are left, and empty
     /// otherwise. A file conflicted again is not among them
-    /// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+    /// (docs/adr/index.md#0173).
     resolved: []const []const u8 = &.{},
     /// The newest commits, the first page of `page_size`; commits[0] is HEAD.
     commits: []const CommitInfo,
@@ -271,12 +271,12 @@ pub const Status = struct {
     /// The working trees of the repository, as `git worktree list` lists them: the main one first,
     /// then the linked ones. The one the status is read in has the path `repository` names.
     /// Empty where the executor read none
-    /// (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
+    /// (docs/adr/index.md#0117).
     worktrees: []const WorktreeInfo = &.{},
     /// The branches of the remotes as the last fetch, push or publish of each saw them, in the
     /// order of their full refs, byte by byte, as git sorts refs: `refs/remotes/<remote>/<name>`.
     /// The ref `refs/remotes/<remote>/HEAD` is none of them; it marks the branch it names
-    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// (docs/adr/index.md#0215).
     remoteBranches: []const RemoteBranchInfo = &.{},
 
     /// Whether the file at `path` is conflicted.
@@ -288,7 +288,7 @@ pub const Status = struct {
 
 /// What one side of a conflict did to the file, as the two letters of an unmerged entry of
 /// `git status --porcelain=v2` say
-/// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md). A side that has
+/// (docs/adr/index.md#0167). A side that has
 /// no version of the file deleted it: taking it removes the file.
 pub const SideChange = enum { modified, added, deleted };
 
@@ -332,7 +332,7 @@ pub const RemoteBranchInfo = struct {
 };
 
 /// What two branches have that the other hasn't: the commits of each, newest first, as the
-/// history lists them (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
+/// history lists them (docs/adr/index.md#0116).
 pub const Compared = struct {
     /// The commits the branch has that the compared one hasn't.
     ahead: []const CommitInfo,
@@ -364,7 +364,7 @@ pub const CoreSettings = struct {
     gitEnvironment: GitEnvironment,
     /// What the shell can do of what a shell may lack. A case it doesn't name is one it can't, and
     /// the core offers no action that needs it; a case named twice is named once
-    /// (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+    /// (docs/adr/index.md#0175).
     can: []const ShellCan = &.{},
 };
 
@@ -493,7 +493,7 @@ pub const CloneFields = struct {
 };
 
 /// The fields of the repository settings, which open with what the repository has
-/// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+/// (docs/adr/index.md#0121).
 pub const RemoteFields = struct {
     /// The URL of `origin`; blank removes it.
     remoteUrl: ?[]const u8 = null,
@@ -585,7 +585,7 @@ pub const CreateRepositoryFields = struct {
     description: ?[]const u8 = null,
     readme: ?bool = null,
     /// The `.gitignore` the first commit has, by a template compiled into the core
-    /// (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md).
+    /// (docs/adr/index.md#0120).
     gitIgnore: ?GitIgnore = null,
     /// The license the first commit has, as `LICENSE`.
     license: ?License = null,
@@ -616,7 +616,7 @@ pub const CreateRepositoryFields = struct {
 };
 
 /// A `.gitignore` a new repository can start with: a template the core holds
-/// (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md).
+/// (docs/adr/index.md#0120).
 pub const GitIgnore = enum {
     none,
     macOS,
@@ -724,7 +724,7 @@ pub const MergeFields = struct {
 };
 
 /// A confirmation that Settings › Prompts can turn off, by its key: a field of `StatePrompts`
-/// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+/// (docs/adr/index.md#0119).
 pub const Prompt = enum {
     removingRepositories,
     discardingChanges,
@@ -818,7 +818,7 @@ pub const App = struct {
 
 /// The repositories shown under an alias, by their path, and the one open, as the conditions of
 /// removing an alias read them
-/// (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+/// (docs/adr/index.md#0172).
 pub const KnownAliases = struct {
     /// The current repository; null while none is open.
     open: ?[]const u8 = null,
@@ -837,7 +837,7 @@ pub const KnownAliases = struct {
 };
 
 /// The folder of a working tree: the request of a run of `Folder.Watch`, which watches it
-/// (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+/// (docs/adr/index.md#0157).
 pub const Folder = struct {
     path: []const u8,
 };
@@ -855,7 +855,7 @@ pub const RemoteAction = enum {
 };
 
 /// The remote's button of the toolbar, as the model of a main view carries it
-/// (docs/adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md).
+/// (docs/adr/index.md#0096).
 pub const RemoteButton = struct {
     /// What a click does once no call of the remote runs; `remote.primary` is offered while none does.
     action: RemoteAction,
@@ -867,7 +867,7 @@ pub const RemoteButton = struct {
     subtitle: ?[]const u8 = null,
     /// When the repository was last fetched, in words, worded as a commit's time is: "Last fetched
     /// 5 minutes ago", "Never fetched"; null without a remote
-    /// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+    /// (docs/adr/index.md#0152).
     fetched: ?[]const u8 = null,
     /// The commits the branch has that its upstream hasn't.
     ahead: u32,
@@ -878,7 +878,7 @@ pub const RemoteButton = struct {
     /// What a click does, as the button's help: "Push 2 commits to origin".
     help: []const u8,
     /// The button of the menu under it is shown: false without a remote, where the menu has no
-    /// item to offer (docs/adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md).
+    /// item to offer (docs/adr/index.md#0104).
     hasMenu: bool,
 };
 
@@ -903,7 +903,7 @@ pub const Repo = struct {
     remoteStatus: RemoteStatus,
     hasChanges: bool,
     /// The status has a change of a file git tracks: one whose kind is not `untracked`
-    /// (docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+    /// (docs/adr/index.md#0185).
     hasTrackedChanges: bool,
     hasIncludedChanges: bool,
     allowEmptyCommit: bool,
@@ -917,7 +917,7 @@ pub const Repo = struct {
     /// The branch selected, the one of the open BranchContextMenu or RemoteBranchContextMenu, else
     /// the one the history shows, is the current one, which a remote's branch never is; null while
     /// none is
-    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// (docs/adr/index.md#0215).
     selectedIsCurrent: ?bool = null,
     branchPublished: bool,
     hasRemote: bool,
@@ -929,7 +929,7 @@ pub const Repo = struct {
     patchNotApplied: bool = false,
     conflictedFiles: u32,
     /// The status after a command couldn't be read: what is shown is from before it
-    /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+    /// (docs/adr/index.md#0137).
     statusUnread: bool = false,
 };
 
@@ -937,7 +937,7 @@ pub const Selection = struct {
     file: ?[]const u8 = null,
     /// The kind of the file whose diff is shown, which says the view that shows it; null while
     /// none is. A diff's actions are offered in that view alone
-    /// (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
+    /// (docs/adr/index.md#0102).
     diffOf: ?FileOf = null,
     /// The diff shown has lines of its file it doesn't show.
     diffCanExpand: bool,
@@ -946,7 +946,7 @@ pub const Selection = struct {
     diffSelectable: bool = false,
     /// The diff shown is of a file of one commit (`DiffOf.commit` with one sha): the menu of its
     /// gutter names that commit
-    /// (docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md).
+    /// (docs/adr/index.md#0190).
     diffOfOneCommit: bool = false,
 };
 
@@ -955,21 +955,21 @@ pub const History = struct {
     hasMore: bool,
     /// The history shows a branch the sidebar selected that is not checked out: its commits are
     /// offered what leaves the current branch as it is
-    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// (docs/adr/index.md#0215).
     showsOther: bool = false,
     /// The history shows a branch the sidebar selected, the one checked out included: the area
     /// History is not the one shown, and `area.select` of it goes back to it
-    /// (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+    /// (docs/adr/index.md#0222).
     showsBranch: bool = false,
     /// A comparison is shown, and the compared branch has commits the current one hasn't: a merge
     /// of it brings something.
     compareBehind: bool = false,
     /// How the comparison's button brings the compared branch in: a rebase over changes asks to
-    /// stash them first (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+    /// stash them first (docs/adr/index.md#0210).
     mergeStrategy: MergeStrategy = .merge,
     /// Commits are moved by the keyboard: `reorder.drop` and `reorder.cancel` are offered, and
     /// neither a drag nor a commit's menu is
-    /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    /// (docs/adr/index.md#0184).
     moving: bool = false,
     /// The place of the move can go one row towards the newest commit, or towards the oldest:
     /// it stays among the loaded commits that can be written again.
@@ -993,13 +993,13 @@ pub const StatePrompts = struct {
 };
 
 /// The app's settings, which the core keeps in its saved state; a first start has these defaults
-/// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+/// (docs/adr/index.md#0119).
 pub const StateSettings = struct {
     prompts: StatePrompts = .{},
     branchSwitchBehavior: BranchSwitchBehavior = .ask,
     /// The editor and the terminal things open in, each with the name it had when it was chosen;
     /// null for the system's default
-    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    /// (docs/adr/index.md#0207).
     editor: ?Program = null,
     terminal: ?Program = null,
 };
@@ -1055,7 +1055,7 @@ pub const AppSettingsRequest = struct {
 };
 
 /// What the filter of the changed files hides, which the app core keeps
-/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+/// (docs/adr/index.md#0153).
 pub const Filter = struct {
     /// An option of the filter is on.
     optionOn: bool = false,
@@ -1081,7 +1081,7 @@ pub const HelpOpen = struct {
 };
 
 /// A changed file, as the list of the changes shows it. Its path is the folder and the name
-/// (docs/adr/0103-a-file-row-carries-its-folder-and-its-name.md).
+/// (docs/adr/index.md#0103).
 pub const FileChange = struct {
     path: []const u8,
     /// The folder it is in, with the slash after it: `docs/`; null at the top of the working tree.
@@ -1090,8 +1090,8 @@ pub const FileChange = struct {
     name: []const u8,
     kind: ChangeKind,
     /// How much of its changes the next commit includes, as its checkbox shows it: all, some
-    /// lines, or none (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md,
-    /// docs/adr/0194-a-changed-file-says-how-much-is-included-once.md).
+    /// lines, or none (docs/adr/index.md#0112,
+    /// docs/adr/index.md#0194).
     inclusion: Inclusion = .all,
     selected: bool,
 };
@@ -1104,7 +1104,7 @@ pub const Inclusion = enum {
     none,
 
     /// The help of the mark that shows it, in the gutter of a diff: what the mark says, and what a
-    /// click on it does (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md).
+    /// click on it does (docs/adr/index.md#0141).
     pub fn text(inclusion: Inclusion) []const u8 {
         return switch (inclusion) {
             .all => "Included in the next commit: click to leave it out",
@@ -1152,7 +1152,7 @@ pub const ChangedFileMenuModel = struct {
 };
 
 /// The view model of the menu of a diff's gutter. Its item that discards the hunk is a text of the
-/// machine (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md).
+/// machine (docs/adr/index.md#0141).
 pub const DiffGutterMenuModel = struct {
     notice: ?Notice = null,
     /// The item that discards the changed lines of the rows, which counts them: "Discard Line…",
@@ -1236,8 +1236,8 @@ pub const DiffView = struct {
     /// Its lines and hunks can be included in the next commit and left out one by one, and
     /// discarded from the gutter's menu: in the changes view, for a file that is new or modified
     /// and not conflicted, while no operation waits and white space is shown, and whose lines are
-    /// all UTF-8 (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md,
-    /// docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).
+    /// all UTF-8 (docs/adr/index.md#0112,
+    /// docs/adr/index.md#0150).
     selectable: bool = false,
 };
 
@@ -1296,7 +1296,7 @@ pub const IncludeAll = enum { on, off, mixed };
 /// An option of the filter of the changed files. A file passes a kind of options none of whose
 /// options is on, or one of whose options that are on holds for it: `included` and `excluded`
 /// are one kind, `new`, `modified` and `deleted` the other
-/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+/// (docs/adr/index.md#0153).
 pub const FilterOption = enum {
     /// The next commit includes the file, whole or in part.
     included,
@@ -1353,7 +1353,7 @@ pub const FilterParams = struct {
 };
 
 /// An area of the repository open, a row of the sidebar. Its title is `text`
-/// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+/// (docs/adr/index.md#0213).
 pub const Area = enum {
     changes,
     history,
@@ -1399,7 +1399,7 @@ pub const Sidebar = struct {
     areas: []const AreaItem,
     /// The section Branches (`texts.branches`): the local branches as a tree, a name split at each
     /// `/` into folders; empty while no repository is open
-    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// (docs/adr/index.md#0215).
     branches: []const BranchRow = &.{},
     /// The section Remote Branches (`texts.remote_branches`): a row for each remote with a branch
     /// known, and under it its branches as a tree, as `branches` has the local ones; empty while no
@@ -1408,7 +1408,7 @@ pub const Sidebar = struct {
     /// The group Worktrees (`texts.worktrees`) under the branches: the worktrees of the repository
     /// open, in the status's order, the main one first, the one open `current`; empty while the
     /// repository has only the one it was opened in, and while none is open
-    /// (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+    /// (docs/adr/index.md#0225).
     worktrees: []const WorktreeItem = &.{},
 };
 
@@ -1455,7 +1455,7 @@ pub const ChangesModel = struct {
     sidebar: Sidebar,
     /// The repository that is open, by the name the list of repositories gives it: its alias, or
     /// the last part of its path. The toolbar's repository button shows it
-    /// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+    /// (docs/adr/index.md#0164).
     /// Null while none is open: after the current one was removed, until another opens; the
     /// button is shown all the same, and opens the list.
     repository: ?[]const u8 = null,
@@ -1464,12 +1464,12 @@ pub const ChangesModel = struct {
     worktree: ?[]const u8 = null,
     remote: RemoteButton,
     /// The item of the Branch menu that merges the default branch into the current one, which
-    /// names it: "Update from main" (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+    /// names it: "Update from main" (docs/adr/index.md#0123).
     updateFromDefault: []const u8 = "",
     /// Branch › Check Out (`branch.checkoutSelected`), which names the branch the history shows:
     /// "Check Out feature/login", of a remote's "Check Out origin/feature/login", or "Check Out
     /// Branch" while it shows none
-    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// (docs/adr/index.md#0215).
     checkoutSelected: []const u8 = "",
     /// Which branch the changes are on, in words: "Branch: main".
     branchLabel: ?[]const u8 = null,
@@ -1493,7 +1493,7 @@ pub const ChangesModel = struct {
     /// The title of the commit button: what a click commits, and where to.
     commitButton: []const u8,
     /// The options of the next commit that are on, which the button of their menu shows by the
-    /// commit button (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+    /// commit button (docs/adr/index.md#0171).
     commitOptions: CommitOptionsOn = .{},
     /// What the commit form amends while amend mode is on, in words: "Amending: Fix it"; null
     /// otherwise. `amend.stop` is offered meanwhile, and its control is worded `cancel_amend`.
@@ -1520,7 +1520,7 @@ pub const CommitList = struct {
 pub const CompareTab = enum { ahead, behind };
 
 /// The comparison of the current branch with another, as the history shows it
-/// (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md). While one is shown, the
+/// (docs/adr/index.md#0116). While one is shown, the
 /// history's list `commits` holds the commits of the tab shown.
 pub const Compare = struct {
     comparing: bool,
@@ -1567,14 +1567,14 @@ pub const HistoryModel = struct {
     checkoutSelected: []const u8 = "",
     /// What the list lists, by name: the branch the sidebar selected, or of History the current
     /// branch, or for a detached HEAD "Detached at 4e99f16"
-    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// (docs/adr/index.md#0215).
     title: []const u8 = "",
     /// The commits the list shows: the history of the current branch, of the branch the sidebar
     /// selected, or while a comparison is shown the commits of its tab. Null while the first page
     /// of the branch selected loads.
     commits: ?CommitList = null,
     /// How many commits the list shows, in words: "70 commits" of the history, or of the tab of the
-    /// comparison shown (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md);
+    /// comparison shown (docs/adr/index.md#0144);
     /// "Loading…" while the first page of the branch selected loads.
     commitsLabel: []const u8,
     compare: ?Compare = null,
@@ -1594,7 +1594,7 @@ pub const HistoryModel = struct {
 
 /// Commits moved by the keyboard in the history: the app core holds which and where, and a shell
 /// draws the place and the hint
-/// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+/// (docs/adr/index.md#0184).
 pub const Moving = struct {
     /// The commits moved, newest first.
     shas: []const []const u8,
@@ -1629,7 +1629,7 @@ pub const CommitDetails = struct {
     /// "Ada Lovelace <ada@example.com>"; null where the history doesn't know the author.
     author: ?[]const u8 = null,
     /// The author's name and email apart, and the initials of the name, for an avatar
-    /// (docs/adr/0105-a-commits-author-has-a-name-an-email-and-initials.md); null where the
+    /// (docs/adr/index.md#0105); null where the
     /// history doesn't know the author, and the initials where the name is blank.
     authorName: ?[]const u8 = null,
     authorEmail: ?[]const u8 = null,
@@ -1650,7 +1650,7 @@ pub const CommitMenuModel = struct {
     /// a commit without one. It sends `tag.delete`.
     deleteTag: ?[]const u8 = null,
     /// For a commit with more than one tag, an item per tag that deletes that one: it sends
-    /// `tag.deleteOne` with the tag (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+    /// `tag.deleteOne` with the tag (docs/adr/index.md#0123).
     deleteTags: []const TagItem = &.{},
 };
 
@@ -1694,7 +1694,7 @@ pub const CommitDrag = struct {
 
 /// What the confirmation that stashes the changes of the working tree first was opened for: the
 /// rewrite of the current branch that runs once they are stashed
-/// (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+/// (docs/adr/index.md#0210).
 pub const StashFor = enum {
     /// The rebase of the rebase dialog, onto the base its form holds.
     rebase,
@@ -1718,7 +1718,7 @@ pub const StashBeforeRebaseParams = struct {
 
 /// What `Git.StashPush` did: it made a stash, where `refs/stash` names another commit after it
 /// than before, ADR 0218
-/// (docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
+/// (docs/adr/index.md#0218).
 pub const Stashed = struct {
     stashed: bool,
 };
@@ -1764,7 +1764,7 @@ pub const RepositoryItem = struct {
 };
 
 /// The view model of the list of repositories, which the toolbar's repository button opens
-/// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+/// (docs/adr/index.md#0164).
 pub const RepositoryListModel = struct {
     notice: ?Notice = null,
     repositories: ?[]const RepositoryItem = null,
@@ -1782,9 +1782,9 @@ pub const MaybeRepository = struct {
 };
 
 /// A branch as the comparison lists it to compare with
-/// (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md). Its marks are texts of the
+/// (docs/adr/index.md#0116). Its marks are texts of the
 /// machine, each shown where its bool says so, both where both hold
-/// (docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md).
+/// (docs/adr/index.md#0192).
 pub const BranchItem = struct {
     name: []const u8,
     /// It is checked out: the row has the check mark.
@@ -1799,14 +1799,14 @@ pub const BranchItem = struct {
 
 /// A worktree of the current repository, named by the absolute path of its folder, as
 /// `git worktree list` names it and `WorktreeInfo.path` has it: the main one or a linked one
-/// (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+/// (docs/adr/index.md#0115).
 pub const Worktree = struct {
     worktree: []const u8,
 };
 
-/// A worktree as a row of the sidebar shows it (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+/// A worktree as a row of the sidebar shows it (docs/adr/index.md#0225).
 /// Its path is its folder and its name, as a file row has them
-/// (docs/adr/0103-a-file-row-carries-its-folder-and-its-name.md).
+/// (docs/adr/index.md#0103).
 pub const WorktreeItem = struct {
     /// The folder of the worktree, absolute: what `worktree.select` and the menu of the row name.
     path: []const u8,
@@ -1849,7 +1849,7 @@ pub const DiffLayout = struct {
 
 /// An option of the next commit, which `commitOptions.toggle` turns on or off, in the order of
 /// the menu that offers them
-/// (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+/// (docs/adr/index.md#0171).
 pub const CommitOption = enum { bypassHooks, signedOffBy, allowEmpty };
 
 pub const CommitOptionToggle = struct {
@@ -1901,7 +1901,7 @@ pub const MergeStrategyItem = struct {
     strategy: MergeStrategy,
     selected: bool,
     /// What it does with the branches of the comparison: "The commits of feature-x are combined
-    /// into one commit on main" (docs/adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md).
+    /// into one commit on main" (docs/adr/index.md#0142).
     description: []const u8 = "",
 };
 
@@ -1927,7 +1927,7 @@ pub const MaybeBranch = struct {
 /// The branch a checkout goes to, as the action or the menu that asked for it names it: a local
 /// one, or with `remote` a remote's, whose local branch is checked out or made; neither for the
 /// one the history shows, or the one just created
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub const CheckoutParams = struct {
     branch: ?[]const u8 = null,
     remote: ?[]const u8 = null,
@@ -1992,20 +1992,20 @@ pub const FormDialogModel = struct {
     /// Where the form has the name and the email of a repository's own config, whether they can be
     /// edited: false while git's global config is picked, whose name and email they show
     /// read-only. Null for a dialog without them
-    /// (docs/adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md).
+    /// (docs/adr/index.md#0143).
     identityEditable: ?bool = null,
     /// Where the form picks the license of a new repository, whether the license picked names a
     /// year (`License.namesHolder`): a shell shows the field `year` only while it is true. Null for
     /// a dialog without a license
-    /// (docs/adr/0193-the-create-repository-dialog-says-whether-the-license-names-a-year.md).
+    /// (docs/adr/index.md#0193).
     licenseNamesYear: ?bool = null,
     /// The sections of the app's settings, in their order; null for another dialog. A section of
     /// what the shell can't do is not among them
-    /// (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+    /// (docs/adr/index.md#0175).
     sections: ?[]const SettingsSection = null,
     /// The choices of the app's settings for the editor and for the terminal, "Default" first;
     /// null for another dialog
-    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    /// (docs/adr/index.md#0207).
     editors: ?[]const ProgramItem = null,
     terminals: ?[]const ProgramItem = null,
 };
@@ -2035,7 +2035,7 @@ pub const SettingsSection = enum {
 pub const AboutModel = struct {
     notice: ?Notice = null,
     /// The words of the button that checks for updates, "Check for Updates"; null while the shell
-    /// can't check (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+    /// can't check (docs/adr/index.md#0175).
     checkForUpdates: ?[]const u8 = null,
 };
 
@@ -2072,13 +2072,13 @@ pub const Confirmation = struct {
 /// carries no choice the core words. The submit of `RemoveRepositoryDialog`
 /// carries whether the repository goes to the trash, a box the shell words,
 /// since it names the trash of its platform
-/// (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+/// (docs/adr/index.md#0122).
 pub const ConfirmModel = struct {
     notice: ?Notice = null,
     confirmation: Confirmation,
     /// The box "Do not show this message again", for a confirmation a setting can turn off; null
     /// for one that has no setting
-    /// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    /// (docs/adr/index.md#0119).
     dontShowAgain: ?DontShowAgain = null,
 };
 
@@ -2123,7 +2123,7 @@ pub const SwitchBranchModel = struct {
 
 /// A conflicted file, as a row of the conflicts dialog shows it: what the conflict is, and the
 /// choices of a side, each worded by what that side did to the file
-/// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md).
+/// (docs/adr/index.md#0167).
 pub const ConflictedFile = struct {
     path: []const u8,
     /// The folder it is in, with the slash after it; null at the top of the working tree.
@@ -2143,7 +2143,7 @@ pub const ConflictedFile = struct {
 
 /// A file whose conflict was resolved, as a row of the conflicts dialog shows it under the
 /// conflicted ones: it offers `conflict.undo` with its path, and nothing else
-/// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+/// (docs/adr/index.md#0173).
 pub const ResolvedFile = struct {
     path: []const u8,
     /// The folder it is in, with the slash after it; null at the top of the working tree.
@@ -2170,7 +2170,7 @@ pub const ConflictsModel = struct {
     /// where files were and all are, as `resolved` lists them; what a patch not applied is. Null
     /// where no file was conflicted and no patch is not applied: at an `edit` step, and at a pick
     /// that brings nothing
-    /// (docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md).
+    /// (docs/adr/index.md#0188).
     summary: ?[]const u8 = null,
     /// "Resolve the files with your tool of choice, or close this dialog to resolve them later.",
     /// while `conflicts` has a row; null otherwise.
@@ -2183,8 +2183,8 @@ pub const ConflictsModel = struct {
     /// The button that skips the patch a `git am` or a rebase that applies patches stopped at
     /// (`operation.skip`): "Skip Patch", or "Skip Commit" for a rebase, while it is not applied;
     /// null otherwise
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-    /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+    /// (docs/adr/index.md#0177,
+    /// docs/adr/index.md#0181).
     skipButton: ?[]const u8 = null,
 };
 
@@ -2216,7 +2216,7 @@ pub const DiscardRequest = union(enum) {
 
 /// Changed lines of one file, as hunks of its diff against the last commit: a patch. Its hunks
 /// have the numbers of the patch git applies; the numbers of their lines are not read
-/// (docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md).
+/// (docs/adr/index.md#0113).
 pub const FilePatch = struct {
     /// Relative to the top of the working tree.
     path: []const u8,
@@ -2278,7 +2278,7 @@ pub const Version = struct {
 
 /// The git the executors run: the path of the program the settings name, and its version as
 /// `git --version` prints it, without what follows the numbers
-/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md). The
+/// (docs/adr/index.md#0162). The
 /// result of `Git.Version`, and the data of `Git.TooOld`.
 pub const GitVersion = struct {
     program: []const u8,
@@ -2304,7 +2304,7 @@ pub const ForgetRepository = struct {
     /// The repository that is current afterwards; null if none is.
     current: ?[]const u8 = null,
     /// The worktree open in `current`; null for its own folder
-    /// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    /// (docs/adr/index.md#0138).
     worktree: ?[]const u8 = null,
 };
 
@@ -2316,7 +2316,7 @@ pub const RepositoryAlias = struct {
 
 /// What `State.Rename` saves of a repository: the alias it is shown under, or none, which names it
 /// by the last part of its path
-/// (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+/// (docs/adr/index.md#0172).
 pub const RepositoryRename = struct {
     /// The path of the repository.
     repository: []const u8,
@@ -2360,7 +2360,7 @@ pub const MergeRequest = struct {
 /// What `Git.Switch` checks out: the local branch `branch`; with `track`, a branch of that name
 /// made from the remote's branch and tracking it, in one command, which git refuses where the
 /// name is taken or the remote's branch is not there
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub const SwitchRequest = struct {
     branch: []const u8,
     track: ?RemoteBranch = null,
@@ -2455,7 +2455,7 @@ pub const LoadedDiff = struct {
     files: []const ChangedFile = &.{},
     /// A line of it is not UTF-8: its text has U+FFFD in place of the bytes that are not, so its
     /// lines are no patch git applies, and none of them can be picked
-    /// (docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).
+    /// (docs/adr/index.md#0150).
     notUtf8: bool = false,
 };
 
@@ -2479,7 +2479,7 @@ pub const CommitRequest = struct {
     /// The files the commit takes whole.
     paths: []const []const u8,
     /// The files it takes some lines of: the patch of those lines, added to the index after
-    /// `paths` (docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md).
+    /// `paths` (docs/adr/index.md#0113).
     lines: []const FilePatch = &.{},
     allowEmpty: bool,
     options: []const CommitFlag,
@@ -2539,7 +2539,7 @@ pub const PushRequest = struct {
 
 /// The params of a reorder: the commits a drag moves. Commits moved by the keyboard are those the
 /// app core holds
-/// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+/// (docs/adr/index.md#0184).
 pub const ReorderParams = struct {
     shas: ?[]const []const u8 = null,
 };
@@ -2553,7 +2553,7 @@ pub const CommitsOnto = struct {
 /// `from` is the sha of the newest commit loaded, so the page continues the history loaded whatever
 /// HEAD is when it is read, or a branch's full ref, `refs/heads/feature`, for the first page of a
 /// branch, so a tag of its name is not read
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub const HistoryPage = struct {
     from: []const u8,
     offset: u32,
@@ -2592,7 +2592,7 @@ pub const RemoteSettings = struct {
 };
 
 /// What the repository settings start with, as git and the working tree of the call's subject have
-/// it (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+/// it (docs/adr/index.md#0121).
 pub const RepositorySettings = struct {
     /// The URL of `origin`; null where the repository has no remote of that name.
     remoteUrl: ?[]const u8 = null,
@@ -2683,10 +2683,10 @@ pub const IgnoreRequest = struct {
 };
 
 /// What is opened outside GitDesk, and with what: a case per target, with the
-/// value the target needs (docs/adr/0040-an-open-request-names-its-target.md).
+/// value the target needs (docs/adr/index.md#0040).
 pub const OpenRequest = union(enum) {
     /// The folder or file in the editor or in a terminal the settings name
-    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    /// (docs/adr/index.md#0207).
     editor: OpenIn,
     terminal: OpenIn,
     /// The folder or file, absolute, in the file manager (a file is revealed), with the default

@@ -61,15 +61,15 @@ pub fn banner(a: Allocator, operation: t.Operation, conflicts: u32, editing: boo
 }
 
 /// The banner of a rebase stopped at an `edit` step
-/// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md,
-/// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+/// (docs/adr/index.md#0168,
+/// docs/adr/index.md#0185).
 pub const edit_stop = "The rebase stopped so that you can change a commit. " ++
     "Commit or discard your changes to tracked files, then continue.";
 
 /// The banner of a `git am` or a rebase that applies patches, `operation`, stopped at a patch that
 /// is not applied, named by its `subject` where it is known: for a rebase, the commit picked
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// (docs/adr/index.md#0177,
+/// docs/adr/index.md#0181).
 pub fn patchNotApplied(a: Allocator, operation: ?t.Operation, subject: ?[]const u8) []const u8 {
     const rebase = operation == .rebase;
     const what = if (rebase) "commit" else "patch";
@@ -82,7 +82,7 @@ pub fn patchNotApplied(a: Allocator, operation: ?t.Operation, subject: ?[]const 
 
 /// Why continuing is not offered, for `reason`, with the number of files still `conflicted`; at a
 /// patch not applied, a rebase's is a commit, as `operation` says
-/// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+/// (docs/adr/index.md#0178).
 pub fn continueWithheld(
     a: Allocator,
     reason: t.ContinueWithheld,
@@ -161,7 +161,7 @@ pub const Asked = union(enum) {
     /// The repository GitDesk forgets, by its name and its path.
     removeRepository: struct { name: []const u8, path: []const u8 },
     /// The repository that couldn't be opened, as its folder is gone or holds no repository, by its
-    /// name and its path (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+    /// name and its path (docs/adr/index.md#0223).
     removeMissingRepository: struct { name: []const u8, path: []const u8 },
     /// The branch that is deleted.
     deleteBranch: []const u8,
@@ -321,7 +321,7 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
         },
         // A rejected publish: the remote kept a branch of the name, which a fetch brings as the
         // remote's branch, not as the upstream of this one
-        // (docs/adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md).
+        // (docs/adr/index.md#0109).
         .pushRejected => |rejected| .{
             .title = "Newer Commits on Remote",
             .message = if (rejected.published) must(a.print(
@@ -367,7 +367,7 @@ pub fn confirmation(a: Allocator, asked: Asked) t.Confirmation {
             .primary = "Switch Branch",
             .destructive = false,
         },
-        // Worded by what was asked (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        // Worded by what was asked (docs/adr/index.md#0210).
         .stashBeforeRebase => |rewrite| stashBeforeRebase(a, rewrite.branch, rewrite.stashFor),
     };
 }
@@ -501,7 +501,7 @@ pub fn noRemoteToPublish(a: Allocator, branch: []const u8) []const u8 {
 pub const save_and_publish = "Save and Publish Branch";
 
 /// The title and the primary button of the alias dialog, for a repository that has an alias
-/// (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+/// (docs/adr/index.md#0172).
 pub const edit_alias = "Edit Alias";
 pub const save_alias = "Save";
 
@@ -515,7 +515,7 @@ pub fn updateFrom(a: Allocator, branch: []const u8) []const u8 {
 
 /// Branch › Check Out, which names the branch the history shows: "Check Out feature/login", or
 /// "Check Out Branch" for none
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub fn checkOut(a: Allocator, branch: ?[]const u8) []const u8 {
     return must(a.print("Check Out {s}", .{branch orelse "Branch"}));
 }
@@ -590,8 +590,8 @@ const SideName = struct { where: []const u8, name: []const u8 };
 /// the files still conflicted and those resolved, and its words. At a patch a `git am` or a
 /// rebase that applies patches stopped at that is not applied, it says so, has no rows, and skips
 /// in place of continuing; a rebase's patch is a commit, applied to the base
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// (docs/adr/index.md#0177,
+/// docs/adr/index.md#0181).
 pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     if (s.patchNotApplied) return if (s.operation == .rebase) .{
         .operation = s.operation,
@@ -616,7 +616,7 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
     const current: SideName = .{ .where = "on", .name = branch };
     // Nothing is said of resolving where no file was conflicted: at an `edit` step, and at a pick
     // that brings nothing
-    // (docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md).
+    // (docs/adr/index.md#0188).
     const summary: ?[]const u8 = if (left > 0)
         must(a.print("{d} conflicted {s}", .{ left, plural(left, "file", "files") }))
     else if (resolved.len > 0)
@@ -685,7 +685,7 @@ pub fn conflictsDialog(a: Allocator, s: t.Status) t.ConflictsModel {
         };
     }
     // The files resolved, under the conflicted ones
-    // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+    // (docs/adr/index.md#0173).
     const done = must(a.alloc(t.ResolvedFile, resolved.len));
     for (done, resolved) |*row, path| {
         const file: t.Path = .{ .path = path };
@@ -909,7 +909,7 @@ pub fn changedFiles(a: Allocator, count: usize) []const u8 {
 
 /// How many changed files the changes view lists, `shown` of `total`, as its header says it: all of
 /// them alone while the filter hides none, "12 changed files", else "3 of 12 changed files"
-/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+/// (docs/adr/index.md#0153).
 pub fn shownFiles(a: Allocator, shown: usize, total: usize) []const u8 {
     if (shown == total) return changedFiles(a, total);
     return must(a.print("{d} of {d} changed {s}", .{ shown, total, plural(total, "file", "files") }));
@@ -950,7 +950,7 @@ pub fn deleteTags(a: Allocator, tags: []const []const u8) ?[]const u8 {
 
 /// The item of a commit's menu that moves `count` commits by the keyboard: "Reorder Commit",
 /// "Reorder 3 Commits…"
-/// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+/// (docs/adr/index.md#0184).
 pub fn reorderCommits(a: Allocator, count: usize) []const u8 {
     if (count == 1) return M.texts.reorder_commit;
     return must(a.print("Reorder {d} Commits\u{2026}", .{count}));
@@ -997,7 +997,7 @@ fn civil(days: i64) struct { i64, i64, i64 } {
 }
 
 /// How long before a time `now` something was, as a time is worded by it
-/// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md): the whole minutes, hours or
+/// (docs/adr/index.md#0152): the whole minutes, hours or
 /// days counted down, under a minute or after `now` none, and from seven days on no count.
 pub const Age = union(enum) {
     justNow,
@@ -1023,7 +1023,7 @@ pub const Age = union(enum) {
 /// How long before `now` the time `at` was, in words: "just now", "1 minute ago", "3 hours ago",
 /// "6 days ago"; null from seven days on, where a date says it, and before the model has a time
 /// (`now` null), where a date says it too
-/// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+/// (docs/adr/index.md#0158).
 pub fn ago(a: Allocator, at: i64, now: ?i64) ?[]const u8 {
     return switch (Age.of(at, now orelse return null)) {
         .justNow => "just now",
@@ -1083,13 +1083,13 @@ fn initial(word: []const u8) []const u8 {
 }
 
 /// Why a call fails whose commands happened, but whose status couldn't be read after them, twice
-/// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+/// (docs/adr/index.md#0137).
 pub fn statusUnread(a: Allocator, cause: []const u8) []const u8 {
     return must(a.print("It was done, but the changes couldn't be read after it: {s}", .{cause}));
 }
 
 /// Why the start ended with `Git.TooOld`: which git was found, where, and which version GitDesk
-/// needs (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md). The
+/// needs (docs/adr/index.md#0162). The
 /// text is allocated in `a`.
 pub fn gitTooOld(a: Allocator, found: t.GitVersion, needed: t.Version) []const u8 {
     return must(a.print(
@@ -1130,12 +1130,12 @@ pub fn byPlatform(err: M.Error) bool {
 pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]const u8, said: []const u8) []const u8 {
     const why = switch (err) {
         // The shell named the case and fails it, or the effect needs no case and this shell
-        // doesn't run it yet (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+        // doesn't run it yet (docs/adr/index.md#0175).
         .@"Shell.Unsupported" => "this version of GitDesk can't do it.",
         .@"Path.Missing" => "it is not there any more.",
         .@"Shell.Refused" => "the system didn't do it.",
         // The program the settings name is gone, and nothing opens in its place
-        // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        // (docs/adr/index.md#0207).
         .@"Program.Missing" => programMissing(a, request, program),
         else => unreachable,
     };
@@ -1159,7 +1159,7 @@ pub fn shellFailure(a: Allocator, err: M.Error, request: M.Request, program: ?[]
                 "open git's config file",
         },
         .@"Clipboard.Copy" => "copy to the clipboard",
-        // The trash is the platform's word (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+        // The trash is the platform's word (docs/adr/index.md#0122).
         .@"Folder.Trash" => |folder| must(a.print("remove the folder {s}", .{folder.path})),
         .@"Notifications.RequestPermission" => "ask to show notifications",
         .@"Updates.Check" => "check for updates",
@@ -1186,7 +1186,7 @@ fn programMissing(a: Allocator, request: M.Request, program: ?[]const u8) []cons
 }
 
 /// Whether `err` is a failure whose cause lasts, which `lastingFailure` words
-/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+/// (docs/adr/index.md#0165).
 pub fn lasts(err: M.Error) bool {
     return switch (err) {
         .@"Git.Missing", .@"Repository.Locked", .@"Repository.Missing", .@"Remote.Failed" => true,
@@ -1248,7 +1248,7 @@ fn remoteName(a: Allocator, remote: ?Lasting.Remote) []const u8 {
 /// waits for a call of its subject: the `doing` of its entry in the event's
 /// `running`, which a shell shows while the machine waits for it. `waiting` is the operation that
 /// waits, whose patch a skip leaves out: a rebase's is a commit
-/// (docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// (docs/adr/index.md#0181).
 pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const u8 {
     const waits_for = effect orelse return "Waiting for another operation\u{2026}";
     // The status read after the commands of an operation that changes the repository.
@@ -1293,7 +1293,7 @@ pub fn doing(op: M.Operation, effect: ?M.Effect, waiting: ?t.Operation) []const 
             "Switching branches\u{2026}",
         .@"Op.Merge" => "Merging\u{2026}",
         .@"Op.Rebase" => "Rebasing\u{2026}",
-        // docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md
+        // docs/adr/index.md#0210
         .@"Op.StashAndRebase", .@"Op.StashAndReorder", .@"Op.StashAndSquash" => switch (waits_for) {
             .@"Git.StashPush" => "Stashing the changes\u{2026}",
             .@"Git.StashPop" => "Restoring the stashed changes\u{2026}",
@@ -1635,7 +1635,7 @@ test "the conflicts dialog of a patch that is not applied says so, has no rows, 
 }
 
 test "the conflicts dialog speaks of resolving only where a file was conflicted" {
-    // docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md
+    // docs/adr/index.md#0188
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();

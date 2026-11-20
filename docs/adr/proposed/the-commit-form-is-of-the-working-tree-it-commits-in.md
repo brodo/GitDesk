@@ -4,7 +4,7 @@ The app core holds one commit form for the whole app (`src/app.zig`): the messag
 `CommitMessageForm` (`t.CommitMessageFields`, `summary` and `description`), which opens with
 the app core and outlives its view; the options of the next commit, `App.commit_options`, an
 `EnumSet` of `t.CommitOption` that `Op.SetCommitOption` toggles
-([ADR 0171](../0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md)); and amend
+([ADR 0171](../index.md#0171)); and amend
 mode, `App.amending`, which `Op.BeginAmend` sets with the message of the last commit and
 `Op.StopAmend`, `Op.Commit` and `Op.AmendCommit` clear.
 
@@ -74,7 +74,7 @@ Nothing of the three is saved: a restart opens an empty form with no option on.
 - The open question of TODO.md's app core leaves it.
 
 Unproven, and tried first: nothing of git. The quit that saves relies on
-[ADR 0174](../0174-a-shell-quits-through-the-core-and-a-call-that-cant-be-cut-short-ends-first.md),
+[ADR 0174](../index.md#0174),
 decided and not built: until a shell quits through the core, the draft of the working tree open
 at the quit is the one saved at the last switch.
 

@@ -25,7 +25,7 @@ final class ChangesScreen: NSObject, Screen, NSTableViewDataSource, NSTableViewD
     private let clearFilter: ActionButton
     private let hidesAllBox: NSStackView
     /// The count of the changed files, and at the header's trailing end the branch they are on
-    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// (docs/adr/index.md#0215).
     private let filesLabel = headerLabel("changes.filesLabel")
     private let branchLabel = headerLabel("changes.branchLabel")
     /// Whether the next commit includes every file, none, or some, as the model says.

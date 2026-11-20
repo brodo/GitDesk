@@ -5,7 +5,7 @@
 //! a cherry-pick that stops at a conflict fails with what git said and leaves
 //! the operation waiting, for `Git.Continue` or `Git.Abort`; what the status
 //! says after it is the app core's to read
-//! (docs/adr/0071-the-status-names-why-files-are-conflicted.md). A name is
+//! (docs/adr/index.md#0071). A name is
 //! given to git after `--end-of-options`, so none is read as an option.
 
 const std = @import("std");
@@ -23,7 +23,7 @@ const t = executors.t;
 ///   change, and git's message is removed. A branch the current one has leaves
 ///   the index as it is. A squash that conflicts waits for
 ///   its commit as a merge, with git's message kept for it
-///   (docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md);
+///   (docs/adr/index.md#0100);
 /// - `rebase`: the commits of the current branch are written again on top
 ///   of the branch, as `rebase` does.
 pub fn merge(work: *Work, request: t.MergeRequest) !void {
@@ -60,7 +60,7 @@ pub fn rebase(work: *Work, branch: []const u8) !void {
 /// picks the commits `request.shas` onto it, oldest first in the order of
 /// the history, whatever order the request names them in, each as a new
 /// commit with the message of the commit picked
-/// (docs/adr/0091-commits-are-picked-in-the-order-of-the-history-and-wait-while-some-are-left.md).
+/// (docs/adr/index.md#0091).
 pub fn cherryPick(work: *Work, request: t.CherryPickRequest) !void {
     try work.inSubject();
     const r = &work.run;

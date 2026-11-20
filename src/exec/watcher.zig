@@ -1,7 +1,7 @@
 //! Changes from outside the app: the runner of the source `Folder.Watch`
-//! (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). A run watches the
+//! (docs/adr/index.md#0157). A run watches the
 //! working tree of its request and its git folders, from on to off
-//! (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md),
+//! (docs/adr/index.md#0136),
 //! and starts the task `ReadChanges` once a change settled.
 //!
 //! A change is an event that no status read covers: a read that began after
@@ -11,12 +11,12 @@
 //! for it: not again until an event comes after that start. A start while a
 //! read runs, which may have begun before the change, makes the task run once
 //! more after it
-//! (docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
+//! (docs/adr/index.md#0198).
 //! In a git folder, what git
 //! writes beside a change that matters is no change: its objects, its logs,
 //! its lock files and the `FETCH_HEAD` of another working tree; that of the
 //! working tree watched is the time of its last fetch, and a change
-//! (docs/adr/0182-a-write-of-fetch-head-is-a-change-of-the-working-tree-open.md).
+//! (docs/adr/index.md#0182).
 //! A run whose folder can't be watched ends with the error, and is on again
 //! once its folder is opened again.
 
@@ -98,7 +98,7 @@ pub const Watcher = struct {
             return r.fail(.@"Git.Failed", cause);
         };
         // The backend ends once its callbacks returned, so `watch` is freed after them
-        // (docs/adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md).
+        // (docs/adr/index.md#0155).
         defer backend.deinit();
         watch.follow(r);
     }

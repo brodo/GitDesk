@@ -387,7 +387,7 @@ test "a license without a line of copyright asks for no year, and is written as 
     for (std.enums.values(t.License), offered) |which, name| try expectEqualStrings(name, which.text());
     // The model says whether the license picked names a year, which the year's field asks for, and
     // the form keeps the year while it names none
-    // (docs/adr/0193-the-create-repository-dialog-says-whether-the-license-names-a-year.md).
+    // (docs/adr/index.md#0193).
     try expectEqual(false, (try j.shown()).top().view_model.CreateRepositoryDialog.licenseNamesYear);
     j.edit(.{ .CreateRepositoryDialog = .{ .license = .mit, .year = "2026" } });
     try expectEqual(true, (try j.shown()).top().view_model.CreateRepositoryDialog.licenseNamesYear);
@@ -453,7 +453,7 @@ test "removing the current repository shows the next one with its status" {
     j.send(.@"repository.remove.open", {});
     try j.expectStack(&.{ .ChangesView, .RemoveRepositoryDialog }); // Settings › Prompts asks first
     // The shell moves the folder to the trash first; a folder it can't move keeps the repository
-    // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+    // (docs/adr/index.md#0122).
     j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
     try expectEqualStrings("/r/other", (try j.step(.@"Op.RemoveRepository", .@"Folder.Trash")).path);
     try j.fail(.@"Op.RemoveRepository", .{ .name = .@"Shell.Refused", .cause = "The folder is in use." });
@@ -467,7 +467,7 @@ test "removing the current repository shows the next one with its status" {
     j.send(.@"repository.remove.submit", .{ .moveToTrash = true });
     try j.answer(.@"Op.RemoveRepository", .{ .@"Folder.Trash" = {} });
     // The next one is read, and the saved state forgets the one removed with it as current
-    // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    // (docs/adr/index.md#0138).
     try expectEqualStrings(demo, (try j.step(.@"Op.RemoveRepository", .@"Git.Status")).repository);
     const next = j.status(.{ .branch = "trunk", .branches = &.{"trunk"}, .published = &.{"trunk"} });
     try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = next });
@@ -502,7 +502,7 @@ test "removing the current repository skips one whose folder is gone" {
     const other = j.status(.{ .repository = "/r/other", .changes = &.{} });
     try j.answer(.@"Op.RemoveRepository", .{ .@"Git.Status" = other });
     // The saved state names the one that opened as current, not the one that is gone
-    // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    // (docs/adr/index.md#0138).
     const forget = try j.step(.@"Op.RemoveRepository", .@"State.Forget");
     try expectEqualStrings(demo, forget.repository);
     try expectEqualStrings("/r/other", forget.current.?);
@@ -536,7 +536,7 @@ test "a removal after which no repository opens saves none as current" {
     try expectEqual(null, j.app.current.get());
     try expectEqual(1, j.app.repositoryList().len);
     // The blank slate shows while none is open, and offers the list of the one kept
-    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
+    // (docs/adr/index.md#0191).
     try j.expectStack(&.{.NoRepositoriesView});
     try expect(!j.state().app.repositoryOpen and j.state().app.hasRepositories);
     try expect(try j.can(.@"repositoryList.open"));
@@ -589,7 +589,7 @@ test "a start where none of the saved repositories opens shows the blank slate" 
 
 /// The repository at `path` is picked from the list open, and its status fails as one whose folder
 /// is gone: the dialog that asks whether to remove it is on top
-/// (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+/// (docs/adr/index.md#0223).
 fn pickGone(j: *Journey, path: []const u8) !void {
     j.send(.@"repository.select", .{ .repository = path });
     try expectEqualStrings(path, (try j.step(.@"Op.SwitchRepository", .@"Git.Status")).repository);

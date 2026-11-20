@@ -134,7 +134,7 @@ test "the primary remote button does what the remote needs" {
     j.asked.clearRetainingCapacity();
     j.send(.@"remote.primary", {});
     // Without a remote, the button leads to where its URL is entered, which says why it opened
-    // (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+    // (docs/adr/index.md#0121).
     try expectEqual(.noRemote, j.state().repo.remoteStatus);
     try j.answer(.@"Op.LoadRepositorySettings", .{ .@"Git.RepositorySettings" = .{} });
     try j.expectStack(&.{ .ChangesView, .RepositorySettingsDialog });
@@ -445,7 +445,7 @@ test "the remote's button words its subtitle and its counts" {
     try expectEqualStrings("2\u{2191} 1\u{2193}", button.badge.?);
     try expectEqual(null, button.subtitle);
     // Its help says what a click does, and the button of its menu is shown with a remote
-    // (docs/adr/0104-the-toolbar-words-its-help-and-the-remotes-menu.md).
+    // (docs/adr/index.md#0104).
     try expectEqualStrings("Pull 1 commit from origin", button.help);
     try expect(button.hasMenu);
     j.notify(.{ .status = j.status(.{ .published = &.{} }) });
@@ -515,7 +515,7 @@ test "while a call of the remote runs, the button says which, in every main view
 }
 
 // ---- the remotes' branches in the sidebar ----
-// docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
+// docs/adr/index.md#0215
 
 test "the remotes' branches are a tree under each remote, apart from a local branch of the same name" {
     const j = try Journey.start(.{});

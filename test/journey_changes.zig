@@ -936,7 +936,7 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
     try expectEqualStrings("Continue Rebase", dialog.continueButton.?);
     try expectEqualStrings("Resolve conflicts before Rebase", dialog.title);
     // No file was conflicted: the dialog says nothing of resolving
-    // (docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md).
+    // (docs/adr/index.md#0188).
     try expectEqual(null, dialog.summary);
     try expectEqual(null, dialog.elsewhere);
     // Continuing is withheld for the changes, and says so in the app core's words.
@@ -957,7 +957,7 @@ test "a rebase stopped to edit says what it waits for, and is continued once the
 test "at an edit stop, an untracked file alone doesn't withhold continuing; a tracked file changed or one added does" {
     // git goes on over an untracked file and keeps it untracked; it refuses a change of a tracked
     // file, and amends the commit with one added
-    // (docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md).
+    // (docs/adr/index.md#0185).
     const j = try Journey.start(.{});
     defer j.destroy();
     const untracked: []const t.Change = &.{.{ .path = "notes.txt", .kind = .untracked }};
@@ -1712,7 +1712,7 @@ test "no line is picked in a deleted or conflicted file, while an operation wait
 
     // A line that is not UTF-8 has its bytes replaced, and a patch of it wouldn't apply: no line is
     // picked, and the file is included whole
-    // (docs/adr/0150-no-line-is-picked-in-a-file-whose-lines-are-not-utf-8.md).
+    // (docs/adr/index.md#0150).
     j.send(.@"diff.line.toggleInclude", .{ .path = "app.js", .from = 4, .to = 4 });
     var latin = picked_diff;
     latin.notUtf8 = true;
@@ -1754,7 +1754,7 @@ test "the menu of the gutter of a change names no commit, after the menu of a ta
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Diff" = picked_diff });
     try j.answer(.@"Op.LoadDiff", .{ .@"Git.Status" = j.status(.{ .commits = tagged }) });
     // The gutter of the working tree's diff copies no commit's tag
-    // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+    // (docs/adr/index.md#0166).
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
     try j.expectStack(&.{ .ChangesView, .DiffGutterContextMenu });
     try expect(try j.can(.@"diff.line.discard") and try j.can(.@"diff.hunk.discard"));
@@ -1767,7 +1767,7 @@ test "a discard of lines takes their patch back out of the working tree, and of 
     j.send(.@"changes.file.select", .{ .path = "app.js" });
     try showDiff(j, picked_diff);
     j.send(.@"diff.gutter.contextMenu", .{ .path = "app.js", .from = 3, .to = 4 });
-    // The menu counts the changed lines it discards (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md).
+    // The menu counts the changed lines it discards (docs/adr/index.md#0141).
     const gutter_menu = (try j.shown()).top().view_model.DiffGutterContextMenu;
     try expectEqualStrings("Discard 2 Lines\u{2026}", gutter_menu.discardLines.?);
     j.send(.@"diff.line.discard", {});
@@ -1886,7 +1886,7 @@ test "the menu of a changed file names the extension it ignores, and only a file
     }
 }
 
-// ---- the filter of the changed files (docs/adr/0153-the-app-core-filters-the-changed-files.md) ----
+// ---- the filter of the changed files (docs/adr/index.md#0153) ----
 
 /// The paths of the files the changes view lists, joined by spaces.
 /// The files the changes view lists, wherever it is in the stack: under the filter's popover too.

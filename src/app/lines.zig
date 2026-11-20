@@ -1,7 +1,7 @@
 //! The changed lines of a file the next commit includes, and the patches of
 //! picked lines git applies
-//! (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md,
-//! docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md).
+//! (docs/adr/index.md#0112,
+//! docs/adr/index.md#0113).
 //!
 //! A pick is a flag per line of the hunks of a diff, in their order: whether
 //! the line is picked. Only an added or a removed line is ever picked; the

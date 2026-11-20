@@ -1,12 +1,12 @@
 //! The executors of commands that can stop at a conflict and of what
 //! follows one: a revert, restoring the stash, resolving a conflicted file,
 //! continuing or giving up what waits, and skipping a patch that is not applied
-//! (docs/adr/0071-the-status-names-why-files-are-conflicted.md). Each runs
+//! (docs/adr/index.md#0071). Each runs
 //! in the working tree of the call's subject. A command that stops at a
 //! conflict fails with what git said; what the status says after it is the
 //! app core's to read. A continue or a skip that goes past its step and stops at
 //! the next one has not failed
-//! (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+//! (docs/adr/index.md#0187).
 
 const std = @import("std");
 const executors = @import("executors.zig");
@@ -53,7 +53,7 @@ pub fn resolveFile(work: *Work, request: t.ResolveConflictRequest) !void {
         // The stages git holds of the resolved file are put back, whatever the kind of conflict;
         // where both sides have the file, it is written again with its markers. Where a side
         // deleted it, the file stays as the resolution left it
-        // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+        // (docs/adr/index.md#0173).
         // Of a file git holds no conflict of, `--unresolve` succeeds, says nothing and changes
         // nothing; the stages read after it say so, and the undo fails with these words, as git
         // has none (`test/resolve_undo_test.zig`).
@@ -113,11 +113,11 @@ fn command(waiting: status.Waiting) ?[]const u8 {
 /// Continues the merge, rebase, cherry-pick, revert or `git am` that waits, or commits
 /// the squash merge that waits with git's message for it. A commit of a cherry-pick or a revert
 /// whose resolution leaves nothing to commit is skipped, and what is left of the operation goes
-/// on (docs/adr/0092-continuing-with-nothing-to-commit-skips-the-commit.md). A `git am` and a
+/// on (docs/adr/index.md#0092). A `git am` and a
 /// rebase that applies patches are not: where the patch they stopped at is not applied,
 /// continuing fails and runs nothing, and the patch is skipped by its own action
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// (docs/adr/index.md#0177,
+/// docs/adr/index.md#0181).
 /// One that goes past the step it waited at and stops at the next one has done what it was asked
 /// (`goOn`).
 pub fn continueWaiting(work: *Work) !void {
@@ -154,7 +154,7 @@ pub fn continueWaiting(work: *Work) !void {
 /// one read before the command: the command did what it was asked, and returns; the status read
 /// after it says where the series stands. Where the place is the same, or either can't be read, it
 /// fails with git's words: at the step itself, by a hook or a lock
-/// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md,
+/// (docs/adr/index.md#0187,
 /// `test/exec_test.zig`, "a continue that commits its step and stops at the next one's conflict").
 fn goOn(r: *git.Run, found: status.Found, args: []const []const u8) git.Error!void {
     const before = try found.place(r);
@@ -175,8 +175,8 @@ const not_applied = "the patch {s} stopped at is not applied: there is nothing t
 /// `git rebase --skip` set the index and the files it holds back to the last commit, so the skip
 /// runs only where the index holds what the last commit has, asked right before it: otherwise it
 /// fails and runs nothing, as a skip would drop what was added
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// (docs/adr/index.md#0177,
+/// docs/adr/index.md#0181).
 /// A skip that leaves out its patch and stops at the next one has done what it was asked (`goOn`).
 pub fn skipPatch(work: *Work) !void {
     try work.inSubject();

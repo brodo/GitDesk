@@ -1,7 +1,7 @@
 // The window's content: while a repository is open, the sidebar of its areas and its branches at the window's full
 // height, the list and the detail, the three items of an `NSSplitViewController`; while none is,
 // the main view alone, which fills the window
-// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md). The sidebar
+// (docs/adr/index.md#0213). The sidebar
 // collapses below the width of the three panes at their least, and comes back as the window
 // widens unless the user hid it. Whether the user hid it and the widths of the sidebar and the
 // list are kept in the user defaults as the user leaves them, and neither kept nor read while a
@@ -221,10 +221,10 @@ private final class DraggedSplitView: NSSplitView {
 /// right click `branch.contextMenu`, each with the branch the core names the row by. A click on a
 /// folder opens or closes it, with Option everything under it; which folders are open is the
 /// sidebar's own, kept by the row's id
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 /// A worktree's row is not selected: a double click sends `worktree.select`, a right click
 /// `worktree.contextMenu`, each with its folder, and the button of the group's header
-/// `worktree.new.open` (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+/// `worktree.new.open` (docs/adr/index.md#0225).
 final class Sidebar: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     private let core: Core
     private let outline = Outline()

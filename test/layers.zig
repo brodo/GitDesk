@@ -48,7 +48,7 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     .machine = .{
         .imports = &.{.machine},
         // The build's options, which hold the version
-        // (docs/adr/0183-a-machines-header-is-generated-with-the-modules-its-build-names.md).
+        // (docs/adr/index.md#0183).
         .modules = &.{ "uim", "gitdesk_options" },
         .io = .none,
         .refused = &outside_the_app,
@@ -68,7 +68,7 @@ pub const rules: std.enums.EnumFieldStruct(Layer, check.Rules, null) = .{
     },
     .executors = .{
         .imports = &.{.executors},
-        // The file watcher (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+        // The file watcher (docs/adr/index.md#0136).
         .modules = &.{ "uim", "gitdesk_machine", "nightwatch" },
         .io = .any,
         .refused = &outside_executors,

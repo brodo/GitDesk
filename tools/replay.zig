@@ -11,7 +11,7 @@
 //! `MessageLog(M).Reader.replaying`, which says how each message ended and
 //! stops at the first whose check differs, and runs no effect, so it needs
 //! no git, no repository and no folder of the app's state
-//! ([ADR 0080](../docs/adr/0080-the-macos-shell-records-to-a-file-and-a-tool-replays-a-log-on-the-app-core.md)).
+//! ([ADR 0080](../docs/adr/index.md#0080)).
 //! The app core is made from the log's settings: GitDesk's takes none of
 //! them, since they name only what the executors use, and the report says
 //! what they were.

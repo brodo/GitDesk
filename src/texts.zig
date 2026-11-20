@@ -33,7 +33,7 @@ pub const open_in_terminal = "Open in Terminal";
 
 // Any dialog: the button of one with nothing to cancel, which closes it (`dialog.cancel`), and what
 // a shell says on the placeholder of a view it doesn't draw. OK and Cancel are the platform's
-// (docs/adr/0189-close-is-a-text-of-the-core.md).
+// (docs/adr/index.md#0189).
 pub const close = "Close";
 pub const view_not_built = "This view is not built yet.";
 
@@ -46,14 +46,14 @@ pub const show_more_below = "Show more lines below";
 // The filter of the changed files: the placeholder of its field (`changes.filter`), the help of
 // the button that opens its options (`changesFilter.open`), and the button that empties it
 // (`changes.filter.clear`). An option's words are its case's (`FilterOption.text`), and its
-// item in the popover counts its files (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+// item in the popover counts its files (docs/adr/index.md#0153).
 pub const filter = "Filter";
 pub const filter_options_help = "Show only some kinds of changed files";
 pub const clear_filter = "Clear Filter";
 
 // The areas of the repository open, which `area.select` goes to: the titles of the rows of the
 // sidebar and of the View menu's items, and the help of the rows (`Area.text`, `Area.help`)
-// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md). The stash's
+// (docs/adr/index.md#0213). The stash's
 // title is `stashed_changes`.
 pub const changes = "Changes";
 pub const history = "History";
@@ -62,7 +62,7 @@ pub const history_help = "Show the history of the current branch";
 pub const stash_help = "Show the changes stashed on the current branch";
 // The titles of the sidebar's sections of the local branches (`Sidebar.branches`) and of the
 // remotes' (`Sidebar.remoteBranches`)
-// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+// (docs/adr/index.md#0215).
 pub const branches = "Branches";
 pub const remote_branches = "Remote Branches";
 
@@ -80,17 +80,17 @@ pub const cancel_amend = "Cancel Amend";
 
 // The help of the button by the commit button that opens the menu of the options of the next commit
 // (`commitOptions.open`). Its items and how many options are on are the models'
-// (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+// (docs/adr/index.md#0171).
 pub const commit_options_help = "Options of the next commit";
 
 // Commits moved by the keyboard in the history: the buttons drawn with the hint, which moves them
 // to the place (`reorder.drop`) and which ends the move (`reorder.cancel`). The hint is the model's
 // (`HistoryModel.moving`), and names no key
-// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+// (docs/adr/index.md#0184).
 pub const move_here = "Move Here";
 pub const cancel = "Cancel";
 
-// The menus of the menu bar that are the app's (docs/adr/0098-the-app-names-its-own-menus.md).
+// The menus of the menu bar that are the app's (docs/adr/index.md#0098).
 // The app menu, File, Edit, View, Window and Help are the platform's.
 pub const repository_menu = "Repository";
 pub const branch_menu = "Branch";
@@ -114,24 +114,24 @@ pub const remove_ellipsis = "Remove\u{2026}";
 pub const new_worktree_ellipsis = "New Worktree\u{2026}";
 pub const repository_settings_ellipsis = "Repository Settings\u{2026}";
 // Repository › … for the repository open (`repository.alias.edit`, `repository.alias.remove`)
-// (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+// (docs/adr/index.md#0172).
 pub const edit_alias_ellipsis = "Edit Alias\u{2026}";
 pub const remove_alias = "Remove Alias";
 // The menu of a branch: checking the branch of the menu out (`branch.checkoutSelected`), which
 // Branch › Check Out does with the words of the main views' models (`checkoutSelected`), and
 // checking it out in a new worktree (`branch.checkoutInWorktree`)
-// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+// (docs/adr/index.md#0215).
 pub const check_out = "Check Out";
 pub const checkout_in_new_worktree_ellipsis = "Checkout in New Worktree\u{2026}";
 
 // The toolbar's repository button (`repositoryList.toggle`): its caption, over the name of the
 // repository open, which is the main views' model's (`ChangesModel.repository`)
-// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+// (docs/adr/index.md#0164).
 pub const current_repository = "Current Repository";
 
 // The marks of a branch's row of the sidebar: the default branch (`BranchRow.isDefault`), and a
 // branch the remote doesn't have (`BranchRow.published` false)
-// (docs/adr/0192-the-list-of-branches-marks-the-default-branch-and-one-not-published.md).
+// (docs/adr/index.md#0192).
 pub const default_branch = "Default";
 pub const not_published = "Not published";
 
@@ -143,7 +143,7 @@ pub const locked = "Locked";
 pub const folder_missing = "Folder missing";
 // The title of the sidebar's group of the worktrees (`Sidebar.worktrees`), and the first item of a
 // row's menu, which switches to its worktree (`worktree.switch`)
-// (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+// (docs/adr/index.md#0225).
 pub const worktrees = "Worktrees";
 pub const switch_to_worktree = "Switch to Worktree";
 
@@ -204,7 +204,7 @@ pub const check_for_updates = "Check for Updates";
 // of the editor and the terminal are their model's (`FormDialogModel.editors`, `.terminals`): the
 // first is `default_program`, and a program the settings name that the shell didn't find is marked
 // `program_not_found`
-// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+// (docs/adr/index.md#0207).
 pub const default_program = "Default";
 pub const program_not_found = "Not found";
 pub const grant_permission = "Grant permission";

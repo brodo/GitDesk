@@ -6,7 +6,7 @@ remote has a branch of that name with commits this one lacks, it is rejected:
 `Git.PushRejected` opens `PushRejectedDialog`, which says "The remote already has a branch
 {branch}, with commits this one doesn't have. Fetch them, or rename this branch and publish it
 under another name.", and whose primary button "Fetch" leads to `Op.Fetch`
-([ADR 0109](../0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)). The fetch
+([ADR 0109](../index.md#0109)). The fetch
 brings `<remote>/<branch>`, but the branch still has no upstream: its `remoteStatus` stays
 `unpublishedBranch`, the remote's button offers to publish again, and that is rejected again.
 

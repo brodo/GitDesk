@@ -39,7 +39,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             const v = formValues(.CreateRepositoryDialog, app);
             const name = forms.trimmed(v.name);
             // The license names the author of git's identity, else the repository
-            // (docs/adr/0120-a-new-repositorys-gitignore-and-license-are-templates-of-the-core.md).
+            // (docs/adr/index.md#0120).
             const holder = if (app.identity.get()) |who| (if (who.name.len != 0) who.name else name) else name;
             break :create .{
                 .path = forms.inFolder(a, v.path, name),
@@ -57,9 +57,9 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         },
         .@"Op.SaveRepositorySettings" => repositorySettings(a, app, p),
         // The folder goes to the trash through the shell, before GitDesk forgets it
-        // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md). A repository
+        // (docs/adr/index.md#0122). A repository
         // that couldn't be opened is the one its dialog names, and its folder is not there to move
-        // (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+        // (docs/adr/index.md#0223).
         .@"Op.RemoveRepository" => remove: {
             const repository = p.repository orelse app.current.get() orelse
                 return invalid(op, "no repository is open");
@@ -81,7 +81,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             .repository = dupe(a, app.current.get() orelse return invalid(op, no_repository)),
         },
         // A repository opens with the worktree it had open
-        // (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+        // (docs/adr/index.md#0115).
         .@"Op.SwitchRepository" => .{
             .repository = dupe(a, p.repository),
             .worktree = if (app.openWorktreeOf(p.repository)) |open| dupe(a, open) else null,
@@ -126,7 +126,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
         .@"Op.Rebase" => .{ .branch = dupe(a, formValues(.RebaseDialog, app).branch orelse
             return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } }) },
         // The base of the rebase dialog under the question, or the compared branch
-        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        // (docs/adr/index.md#0210).
         .@"Op.StashAndRebase" => .{ .branch = switch (p.stashFor) {
             .rebase => dupe(a, formValues(.RebaseDialog, app).branch orelse
                 return .{ .fail = .{ .name = .@"Form.Invalid", .cause = "branch: Choose a branch" } }),
@@ -251,7 +251,7 @@ pub fn build(a: Allocator, comptime op: M.Operation, app: *const App, call: Rt.C
             break :page .{ .from = dupe(a, loaded[0].sha), .offset = @intCast(loaded.len), .limit = t.page_size };
         },
         // The first page of a branch, by its full ref, so a tag of its name is not read
-        // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        // (docs/adr/index.md#0215).
         .@"Op.ShowBranch" => page: {
             const shown = shownBy(call.action);
             const known = if (shown.remote) |remote|
@@ -303,7 +303,7 @@ fn identity(a: Allocator, values: t.IdentityFields) t.Identity {
 
 /// The identity and the settings of the app's settings, as the form holds them; a setting the
 /// form leaves out is as the core keeps it
-/// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+/// (docs/adr/index.md#0119).
 fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
     const v = formValues(.AppSettingsDialog, app);
     var settings = uim.typed.clone(a, app.settings);
@@ -312,7 +312,7 @@ fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
         if (@field(v, name)) |on| @field(settings.prompts, name) = on;
     }
     // A program chosen is kept with its name: the one the shell found, else the one the settings
-    // name (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    // name (docs/adr/index.md#0207).
     const programs: t.Programs = app.programs.get() orelse .{};
     inline for (.{ forms.ProgramKind.editor, forms.ProgramKind.terminal }) |kind| {
         if (@field(v, @tagName(kind))) |choice| @field(settings, @tagName(kind)) = switch (choice) {
@@ -328,7 +328,7 @@ fn appSettings(a: Allocator, app: *const App) t.AppSettingsRequest {
 
 /// What the repository settings change: what the form holds that differs from what was read when
 /// they opened, and the branch to publish where they were opened to give the repository a remote
-/// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+/// (docs/adr/index.md#0121).
 fn repositorySettings(a: Allocator, app: *const App, p: t.RepositorySettingsParams) t.RepositorySettingsRequest {
     const v = formValues(.RepositorySettingsDialog, app);
     const read: t.RepositorySettings = app.repository_settings.get() orelse .{};
@@ -416,7 +416,7 @@ fn openedBy(comptime op: M.Operation, action: M.CallAction(op)) Opened {
 
 /// The request that opens `opened`. It names what is opened and carries
 /// the values it needs; the executor knows where it is
-/// (docs/adr/0040-an-open-request-names-its-target.md).
+/// (docs/adr/index.md#0040).
 fn external(
     a: Allocator,
     comptime op: M.Operation,
@@ -427,7 +427,7 @@ fn external(
     switch (opened.target) {
         .help => return .{ .request = .{ .help = p.topic orelse return invalid(op, "no help topic is named") } },
         // The editor and the terminal are those the settings name as the call starts
-        // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        // (docs/adr/index.md#0207).
         .gitConfig => return .{ .request = .{ .gitConfig = .{ .program = programId(a, app, .editor) } } },
         inline .editor, .terminal, .fileManager, .defaultProgram, .chooser => |target| {
             // The worktree the params name, else the working tree that is open.

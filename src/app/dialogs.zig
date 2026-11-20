@@ -1,6 +1,6 @@
 //! The view models of the dialogs: their words, with what they name in them,
 //! so a shell draws each kind of dialog with one piece of code
-//! (docs/adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md). The
+//! (docs/adr/index.md#0075). The
 //! words are formatted by texts.zig; this file finds the values they name in
 //! the view's params and the model.
 
@@ -92,7 +92,7 @@ pub fn confirmation(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(
 
 /// The model of the confirmation `view`: what it asks, and its box "Do not show this message
 /// again" where a setting can turn it off
-/// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+/// (docs/adr/index.md#0119).
 pub fn confirm(a: Allocator, comptime view: M.View, params: M.ViewParamsOf(view), app: *const App) t.ConfirmModel {
     return .{
         .confirmation = confirmation(a, view, params, app),
@@ -175,7 +175,7 @@ pub fn formDialog(
             .explanation = texts.tagAt(a, commitName(a, app, params.sha)),
         },
         // Why it opened: to give the repository a remote, which the branch is published to once
-        // it is saved (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+        // it is saved (docs/adr/index.md#0121).
         // The name and the email are the repository's own while a local config is picked (ADR 0143).
         .RepositorySettingsDialog => settings: {
             var model: t.FormDialogModel = if (s.remote)
@@ -206,7 +206,7 @@ pub fn formDialog(
             break :free .{ .title = title, .primary = primary, .branches = free.items };
         },
         // The repository open that has an alias edits it; one without creates it
-        // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+        // (docs/adr/index.md#0172).
         .CreateAliasDialog => worded: {
             const creates: t.FormDialogModel = .{ .title = title, .primary = primary };
             const repository = app.current.get() orelse break :worded creates;
@@ -241,7 +241,7 @@ pub fn branchPick(
     var others: std.ArrayList([]const u8) = .empty;
     // A cherry-pick lists every branch but the one the history shows: of a branch not checked out,
     // the current one first, if HEAD is on one; of a remote's, every local branch
-    // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    // (docs/adr/index.md#0215).
     const other = view == .CherryPickDialog and app.showsOther();
     const shown: ?[]const u8 = if (other) app.shownLocal() else s.branch;
     const current_first = if (shown) |name| !core.eql(name, s.branch) else true;
@@ -294,7 +294,7 @@ fn publishes(params: t.RepositorySettingsParams, app: *const App) bool {
 /// The choices of the settings for the program of `kind`: "Default", the programs the shell found,
 /// and the one the settings name where it found none of that id, by the name kept with it, and
 /// marked where the shell's list was read; the one the form holds is chosen
-/// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+/// (docs/adr/index.md#0207).
 fn programItems(a: Allocator, app: *const App, kind: forms.ProgramKind) []const t.ProgramItem {
     const values = app.forms.get(.AppSettingsDialog) orelse uim.FormStore(M).initial(.AppSettingsDialog);
     const held: ?t.ProgramChoice = switch (kind) {

@@ -1,4 +1,4 @@
-//! Journeys of quitting (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md):
+//! Journeys of quitting (docs/adr/index.md#0200):
 //! `app.quit` is taken on every view, a dialog and a call that blocks among them; with nothing in
 //! flight the session ends at once, and with a call in flight the core waits for it: no action is
 //! offered, the event says what it waits for in the words of each call, and the session ends with

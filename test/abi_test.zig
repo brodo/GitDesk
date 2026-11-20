@@ -75,7 +75,7 @@ const Seen = struct {
 /// The shell of the test: it keeps what `gd_shown` events with nothing in flight say, with the
 /// message each answers, and passes over one that answers a runner's message, such as the time
 /// the run of `Clock.Minute` posts, whenever it comes
-/// (docs/adr/0199-an-event-names-the-message-it-answers.md).
+/// (docs/adr/index.md#0199).
 const Shell = struct {
     gpa: Allocator,
     io: Io,

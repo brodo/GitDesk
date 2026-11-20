@@ -479,7 +479,7 @@ final class Avatar: NSView {
 /// Panes side by side with a thin divider the user drags. Each pane keeps its minimum width; the
 /// first panes keep theirs as the window resizes, and the last takes the change. The dividers
 /// start where the user left them, else where `positions` says, once the view is first laid out
-/// (docs/adr/0154-a-shell-remembers-where-the-user-left-its-dividers.md).
+/// (docs/adr/index.md#0154).
 final class SplitView: NSSplitView {
     private var positions: [CGFloat]
     private let panes: [NSView]

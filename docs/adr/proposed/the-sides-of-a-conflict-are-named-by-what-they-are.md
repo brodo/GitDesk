@@ -2,7 +2,7 @@
 
 A conflicted file of the status is a `t.Conflict` with `ours` and `theirs`, each a
 `SideChange`, as the two letters of git's unmerged entry give them
-([ADR 0167](../0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)). The conflicts
+([ADR 0167](../index.md#0167)). The conflicts
 dialog offers `conflict.useOurs` and `conflict.useTheirs`, worded by `ConflictedFile.useOurs`
 and `useTheirs`; both lead to `Op.ResolveConflictedFile`, whose request carries a
 `t.ConflictChoice`, `ours`, `theirs` or `undo`, and `Git.ResolveFile` runs
@@ -57,7 +57,7 @@ What git keeps at each stop was tried by hand with git 2.54.0, a file changed on
   | conflicts left | the current branch, by name | "the incoming changes" |
 
   A rebase's base is "the base", as
-  [ADR 0181](../0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)
+  [ADR 0181](../index.md#0181)
   has it: `onto` is a commit, which no branch need name. The squash merge is the case of
   [the proposal that names it](a-squash-merge-that-waits-is-named-as-one.md).
 - **The status says what the incoming commit is,** where git keeps it:
@@ -86,7 +86,7 @@ What git keeps at each stop was tried by hand with git 2.54.0, a file changed on
   is the incoming side.
 - **Name the merged branch by `MERGE_MSG`.** It holds git's words, which a merge of a commit or
   a merge message of another language words otherwise
-  ([ADR 0165](../0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md) reads no cause from
+  ([ADR 0165](../index.md#0165) reads no cause from
   git's words).
 - **Name the base by the branch the rebase was started with.** git keeps only its commit;
   GitDesk would have to remember it across a restart, and a rebase started in a terminal would
@@ -97,7 +97,7 @@ What git keeps at each stop was tried by hand with git 2.54.0, a file changed on
 - To undo: hard. The C header changes: the two actions, the fields of `ConflictedFile`,
   `t.ConflictChoice`, and `t.Status`, whose `patch` becomes `incoming`; a log recorded before
   names `conflict.useOurs` and replays no more. Put to the user by itself.
-- [ADR 0177](../0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md) and ADR 0181
+- [ADR 0177](../index.md#0177) and ADR 0181
   name `Status.incoming` where they name `Status.patch`.
 - `src/types.zig`: `ConflictSide`, `Conflict.head` and `incoming`, `ConflictChoice`,
   `ConflictedFile.useHead` and `useIncoming`, and `Status.incoming` in place of `patch`.

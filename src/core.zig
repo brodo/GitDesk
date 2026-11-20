@@ -30,9 +30,9 @@ pub const Project = struct {
     /// The runner of each source of the machine: the intervals, whose length the app core
     /// gives, the minute's among them with the time it reads from the host's clock, and the
     /// executors' watcher of a working tree
-    /// (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md,
-    /// docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
-    /// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+    /// (docs/adr/index.md#0156,
+    /// docs/adr/index.md#0157,
+    /// docs/adr/index.md#0158).
     source_routes: [3]Host.SourceRoute,
 
     /// Fails as `SettingsError` if the folder or git is not an absolute path.

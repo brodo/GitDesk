@@ -1,4 +1,4 @@
-//! The repositories of the fake git (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
+//! The repositories of the fake git (docs/adr/index.md#0159):
 //! what git keeps of one, its graph of commits, branches, tags and remotes, its working tree and
 //! index, and the status a reader of it gets.
 
@@ -144,7 +144,7 @@ pub const Repo = struct {
     /// Where it is on disk: this identifies it.
     path: []const u8,
     /// Its branches, tags, stashes and remotes, which the worktrees of a repository share
-    /// (docs/adr/0118-the-fake-gits-linked-worktree-is-a-repository-its-main-one-lists.md).
+    /// (docs/adr/index.md#0118).
     git: *GitDir,
     /// The branch HEAD names, which may have no commit yet; `detached` while HEAD names a commit.
     branch: []const u8 = "main",
@@ -155,8 +155,8 @@ pub const Repo = struct {
     staged: std.ArrayList([]const u8) = .empty,
     /// Which lines a change of a file has changed, where a partial commit or discard left other
     /// than its own (`ownLines`)
-    /// (docs/adr/0114-the-fake-git-counts-the-changed-lines-of-a-file.md,
-    /// docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md).
+    /// (docs/adr/index.md#0114,
+    /// docs/adr/index.md#0159).
     edited: std.ArrayList(Lines) = .empty,
     /// Which changed lines of a file patches added to the index, of a file not in `staged`.
     partly: std.ArrayList(Lines) = .empty,
@@ -164,12 +164,12 @@ pub const Repo = struct {
     /// without one are those a command left that is over, which the status names.
     operation: ?t.Operation = null,
     /// The conflicted files, each with what each side did to it, as git names the conflict
-    /// (docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md).
+    /// (docs/adr/index.md#0167).
     conflicts: std.ArrayList(t.Conflict) = .empty,
     /// The conflicted files that were resolved, with what each side did, which undoing brings
     /// back: git keeps what it needs for that past a commit, until the index is set back or a
     /// command stops at a conflict again. The status names them while something waits
-    /// (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+    /// (docs/adr/index.md#0173).
     resolved: std.ArrayList(t.Conflict) = .empty,
     /// The files that a command which stopped at a conflict changed, and were unchanged before it:
     /// giving it up sets them back.
@@ -182,14 +182,14 @@ pub const Repo = struct {
     editing: bool = false,
     /// The rebase in progress applies patches (`rebase-apply`), as `git am` does: it stops at a
     /// patch it didn't apply, and continuing doesn't skip it
-    /// (docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+    /// (docs/adr/index.md#0181).
     applies_patches: bool = false,
     /// The subject of the patch the `git am` or the rebase that applies patches in progress stopped
     /// at, as `final-commit` holds it: for a rebase, the subject of the commit picked.
     patch: []const u8 = "",
     /// What the patches the `git am` or the rebase that applies patches in progress has left do,
     /// the first `pending` of them in turn; one past those it names conflicts
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+    /// (docs/adr/index.md#0177).
     patches: std.ArrayList(Patch) = .empty,
     /// The merge in progress is that of a pull.
     pulling: bool = false,
@@ -539,7 +539,7 @@ pub fn status(world: *World, a: Allocator, repo: *Repo) !t.Status {
 /// The branches of the remotes of `repo` as the last fetch saw them, as the status lists them: in
 /// the order of their full refs, byte by byte, each marked where the remote's HEAD names it, with
 /// the local branch whose upstream it is, the current one if it is, else the first by name
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub fn remoteBranchesOf(a: Allocator, repo: *const Repo) ![]const t.RemoteBranchInfo {
     const Keyed = struct { key: []const u8, info: t.RemoteBranchInfo };
     var keyed: std.ArrayList(Keyed) = .empty;
@@ -577,7 +577,7 @@ fn trackerOf(repo: *const Repo, remote: []const u8, merge: []const u8) ?[]const 
 
 /// The changes of `repo` as its status lists them: a new file is added where its index holds it,
 /// whole or some of its lines, and untracked where not
-/// (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+/// (docs/adr/index.md#0186).
 fn statusChanges(world: *const World, a: Allocator, repo: *const Repo) ![]const t.Change {
     const changes = try a.alloc(t.Change, repo.changes.items.len);
     for (changes, repo.changes.items) |*change, file| change.* = .{ .path = file.path, .kind = switch (file.kind) {

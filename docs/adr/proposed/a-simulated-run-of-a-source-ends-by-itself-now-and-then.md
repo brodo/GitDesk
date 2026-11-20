@@ -2,7 +2,7 @@
 
 A run of a source ends by itself when its runner returns before it is turned off: with the
 error `Run.fail` gave it, `Internal` for any other error of the runner, or none
-([ADR 0156](../0156-the-machine-names-its-sources-and-the-host-runs-them.md);
+([ADR 0156](../index.md#0156);
 `Host.sourceRoute` and `Run.failed` in `uim/src/host.zig`). The host then sends
 `Runtime.endRun(run, error)`, and the shell's `end_run` does the same for a run of its own
 (`Host.endRun`). The runtime takes the run off without a word to the driver, hands the app core's
@@ -14,7 +14,7 @@ The simulator sends no `end_run`. Its steps are those of `Simulation(M).Step`, a
 a run is `post`, which posts what the world's `post` says, or what an interval posts
 (`Simulator.post` in `uim/src/sim.zig`). A session through the host sends what `simulate` sends,
 for runs that are all the shell's
-([ADR 0201](../0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md)). So
+([ADR 0201](../index.md#0201)). So
 `onSourceEnded` is reached by tests that call `endRun` alone, no `Point` says that a run ended,
 the path by which an ended request stays off and comes on again is never explored, and a log of a
 simulated session holds no `end_run`.

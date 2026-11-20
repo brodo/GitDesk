@@ -1,6 +1,6 @@
 //! What changes the fake git's repositories from outside the app: a terminal `git`, the settings
 //! of another window, someone who pushes to a remote, and the time
-//! (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md). A change comes
+//! (docs/adr/index.md#0159). A change comes
 //! between two steps, and now and then while an effect is in flight.
 
 const std = @import("std");
@@ -116,8 +116,8 @@ pub fn upstreamRemote(world: *World, repo: *Repo) ?UpstreamRemote {
 /// stash pop left, which keeps the stash; a rebase stops at an `edit` step, with no conflict; or
 /// a `git am` or a rebase that applies patches stops at a patch that doesn't apply, with nothing
 /// changed
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-/// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+/// (docs/adr/index.md#0177,
+/// docs/adr/index.md#0181).
 pub fn stopSomewhere(world: *World, repo: *Repo, r: std.Random) !void {
     const operations = [_]t.Operation{ .merge, .rebase, .cherryPick, .revert, .am, .conflictsLeft };
     // The first draw past the operations stops a rebase to edit, the second a `git am` at a patch
@@ -172,7 +172,7 @@ pub fn disturb(world: *World, a: Allocator, random: std.Random) !S.Disturbed {
 
 /// With no working tree shown, as after a start that failed, a git that is not there or too old is
 /// installed or updated, and a start tried again finds it
-/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md). No watcher
+/// (docs/adr/index.md#0162). No watcher
 /// runs, so the core is told nothing. Nothing changes while git is fine.
 pub fn gitUpdated(world: *World) S.Disturbed {
     if (world.git_trouble == null) return .unchanged;
@@ -403,10 +403,10 @@ pub fn changeOutside(world: *World, a: Allocator, repo: *Repo, random: std.Rando
 
 /// What a run of a source the world runs posts: `Folder.Watch` starts `ReadChanges` once
 /// `disturb` changed its working tree since a run on it last started it, as a watcher that saw
-/// the change does (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). `Clock.Minute`
+/// the change does (docs/adr/index.md#0157). `Clock.Minute`
 /// posts the world's time, which moves first by a drawn amount, mostly forward and now and
 /// then back, as a wall clock that is set jumps
-/// (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md). `Fetch.Due` posts
+/// (docs/adr/index.md#0158). `Fetch.Due` posts
 /// by itself.
 pub fn post(
     world: *World,

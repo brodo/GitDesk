@@ -22,7 +22,7 @@ pub fn build(b: *std.Build) void {
     const uim = uim_dep.module("uim");
 
     // The file watcher of the executors. On macOS it watches with FSEvents, one stream for a
-    // whole tree (docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md).
+    // whole tree (docs/adr/index.md#0136).
     const nightwatch_dep = if (target.result.os.tag == .macos)
         b.dependency("nightwatch", .{ .target = target, .optimize = optimize, .macos_fsevents = true })
     else
@@ -31,7 +31,7 @@ pub fn build(b: *std.Build) void {
 
     // GitDesk's version, as build.zig.zon states it: the machine's texts word it, and the macOS
     // shell's Info.plist takes it
-    // (docs/adr/0183-a-machines-header-is-generated-with-the-modules-its-build-names.md).
+    // (docs/adr/index.md#0183).
     const version = @import("build.zig.zon").version;
     const options = b.addOptions();
     options.addOption([]const u8, "version", version);
@@ -88,7 +88,7 @@ pub fn build(b: *std.Build) void {
 
     // GitDesk's app core: the pure part of the core the runtime runs the machine against. Only its
     // test reaches `gitdesk_layers`, from the check of its files by type
-    // (docs/adr/0197-a-module-checks-its-private-files-by-type-from-a-test-inside-it.md).
+    // (docs/adr/index.md#0197).
     const app = b.createModule(.{
         .root_source_file = b.path("src/app.zig"),
         .target = target,
@@ -123,7 +123,7 @@ pub fn build(b: *std.Build) void {
 
     // Random sessions of the app core through a host, with the fake git as the executor of every
     // effect on the host's threads, beside the exploration
-    // (docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md).
+    // (docs/adr/index.md#0201).
     const hosted_tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/hosted_simulation_test.zig"),

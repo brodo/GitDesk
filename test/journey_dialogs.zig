@@ -23,7 +23,7 @@ test "a repository is shown under its alias" {
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/gone", .alias = "Old" }} });
     defer j.destroy();
     // The toolbar names the repository open as the list does
-    // (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+    // (docs/adr/index.md#0164).
     try expectEqualStrings("demo", (try j.shown()).top().view_model.ChangesView.repository.?);
     j.send(.@"repositoryList.toggle", {});
     var list = (try j.shown()).top().view_model.RepositoryListFoldout;
@@ -82,7 +82,7 @@ fn expectAliasWords(j: *Journey, title: []const u8, primary: []const u8) !void {
 }
 
 test "the Repository menu gives the repository open an alias, and removes it" {
-    // docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md
+    // docs/adr/index.md#0172
     const j = try Journey.start(.{});
     defer j.destroy();
     // Without an alias, the menu bar edits one and removes none.
@@ -136,7 +136,7 @@ test "the Repository menu gives the repository open an alias, and removes it" {
 }
 
 test "a row of the list of repositories has no menu, and what acts on a repository acts on the one open" {
-    // docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md
+    // docs/adr/index.md#0223
     const j = try Journey.start(.{ .aliases = &.{.{ .repository = "/r/other", .alias = "Other app" }} });
     defer j.destroy();
     j.send(.@"repositoryList.toggle", {});
@@ -290,7 +290,7 @@ test "a worktree for the branch of a menu starts with that branch" {
     const form = try j.form(.AddWorktreeDialog);
     try expectEqualStrings("feature-x", form.fields.branch.?);
     // The name is empty and untouched: it is quiet, and the form is not valid
-    // (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
+    // (docs/adr/index.md#0101).
     try expectEqual(.quiet, form.state(.name));
     try expectEqual(null, form.errors.name);
     try expect(!form.valid());
@@ -312,7 +312,7 @@ test "a submit the form refuses shows every error, until the dialog opens again"
     j.send(.@"branch.checkoutInWorktree", {});
     try expectEqual(.quiet, (try j.form(.AddWorktreeDialog)).state(.name));
     // The submit is not offered; one sent all the same is refused, and the name says it is required
-    // (docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md).
+    // (docs/adr/index.md#0126).
     j.send(.@"dialog.submit", {});
     try j.expectView(.AddWorktreeDialog);
     try expectEqual(0, j.unresolved());
@@ -844,7 +844,7 @@ test "the repository settings start with what the repository has, and save what 
     try expectEqualStrings("Ada at work", form.fields.name.?);
     try expectEqualStrings("Use a local Git config", t.GitConfigScope.text(.local));
     // The name and the email are the repository's own, and can be edited, while a local config is
-    // picked (docs/adr/0143-the-repository-settings-say-whether-their-name-and-email-apply.md).
+    // picked (docs/adr/index.md#0143).
     try expectEqual(true, (try j.shown()).top().view_model.RepositorySettingsDialog.identityEditable);
     j.edit(.{ .RepositorySettingsDialog = .{ .gitConfig = .global } });
     try expectEqual(false, (try j.shown()).top().view_model.RepositorySettingsDialog.identityEditable);
@@ -950,7 +950,7 @@ test "the settings list the editors and the terminals the shell finds, and open 
     const j = try Journey.start(.{});
     defer j.destroy();
     // The programs are read before the dialog opens
-    // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    // (docs/adr/index.md#0207).
     j.send(.@"app.settings.open", {});
     try expectEqual(.@"Op.ListPrograms", (try j.shown()).blocking().?.op);
     try expectEqualStrings("Opening the settings\u{2026}", (try j.busy()).?);

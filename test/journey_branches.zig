@@ -286,7 +286,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
     try expectEqualStrings("Resolve conflicts before Merge", model.title);
     try expectEqualStrings("1 conflicted file", model.summary.?);
     // While a file is conflicted, the dialog says it can be resolved elsewhere
-    // (docs/adr/0188-the-conflicts-dialog-speaks-of-resolving-only-where-a-file-was-conflicted.md).
+    // (docs/adr/index.md#0188).
     try expectEqualStrings(
         "Resolve the files with your tool of choice, or close this dialog to resolve them later.",
         model.elsewhere.?,
@@ -324,7 +324,7 @@ test "a merge that conflicts leaves the conflicts to resolve" {
 }
 
 test "a rebase continued to the next commit's conflict is done, and the dialog shows that conflict" {
-    // docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md
+    // docs/adr/index.md#0187
     const j = try Journey.start(.{});
     defer j.destroy();
     const first: t.Conflict = .{ .path = "app.js", .ours = .modified, .theirs = .modified };
@@ -396,7 +396,7 @@ test "a continue git refuses at its own step, over a file conflicted again, show
 }
 
 test "a row of the conflicts dialog says what each side did, and words its choices by it" {
-    // docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md
+    // docs/adr/index.md#0167
     // An operation, what ours and theirs did, and the row's words: what the conflict is, the
     // choice of ours and that of theirs.
     const Case = struct { t.Operation, t.SideChange, t.SideChange, [3]?[]const u8 };
@@ -679,7 +679,7 @@ test "a rebase over changes asks to stash them, then stashes, rebases and restor
 
     j.send(.@"dialog.submit", {});
     // The base is read from the dialog under the question
-    // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+    // (docs/adr/index.md#0210).
     try expectEqualStrings("feature-x", (try j.request(.@"Op.StashAndRebase")).request.@"Op.StashAndRebase".branch);
     try expectEqualStrings("Stashing the changes\u{2026}", (try j.busy()).?);
     try j.answer(.@"Op.StashAndRebase", .{ .@"Git.StashPush" = made_stash });
@@ -776,7 +776,7 @@ test "a base deleted while the question of the stash is open fails the rebase be
 }
 
 // ---- a stash push says whether it stashed, and a stash is restored where nothing was rewritten ----
-// docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md
+// docs/adr/index.md#0218
 
 test "a question of the stash confirmed after the changes are gone rewrites, and pops nothing" {
     const j = try Journey.start(.{});
@@ -1249,7 +1249,7 @@ test "the items of the Branch menu open their dialogs from every main view, in t
 }
 
 // ---- the sidebar's branches ----
-// docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
+// docs/adr/index.md#0215
 
 test "the sidebar lists the local branches as a tree, folders before what they hold, in the order of their refs" {
     const j = try Journey.start(.{});

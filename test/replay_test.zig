@@ -26,7 +26,7 @@ comptime {
 /// flight, with the message it answers, and passes over one that answers a runner's message, such
 /// as the time the run of `Clock.Minute` posts, whenever it comes. It keeps what every event
 /// answers, and the first task a runner started
-/// (docs/adr/0199-an-event-names-the-message-it-answers.md).
+/// (docs/adr/index.md#0199).
 const Shell = struct {
     io: Io,
     mutex: Io.Mutex = .init,

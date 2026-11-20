@@ -1,12 +1,12 @@
 //! The fake git of the simulation (fake_git/) held against real git by random sequences
-//! (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md): a sequence of
+//! (docs/adr/index.md#0159): a sequence of
 //! effects is drawn from a seed, as a session could ask for them, and a repository of the fake and
 //! one of git in a sandbox (sandbox.zig) are taken through each. After every effect both must have
 //! the same outcome: its result or its error by name, and then the status as the app core reads
 //! it, with the history, the branches, the stash and the worktrees, or the error its read failed
 //! with. Now and then a step begins or ends a cause that lasts on both sides, as the sandbox can
 //! make one: a lock of the index held, the repository's folder moved away, the remote's folder
-//! moved away (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md), so the error
+//! moved away (docs/adr/index.md#0165), so the error
 //! an executor finds by looking is held against the fake's.
 //!
 //! A difference the fake keeps is named in `named`, with why. It ends its sequence, since the two
@@ -86,7 +86,7 @@ const missing_branch = "nope";
 const missing_sha = "0123456789abcdef0123456789abcdef01234567";
 
 /// A cause that lasts, which a step begins where it is not on and ends where it is, on both sides
-/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md): another git holds the
+/// (docs/adr/index.md#0165): another git holds the
 /// lock of the index, the repository's folder is gone, or the remote is.
 const Cause = enum { lock, folder, remote };
 
@@ -95,7 +95,7 @@ const cause_odds = 12;
 
 /// A `git am` run in a terminal, on both sides where both are at rest: its first patch doesn't
 /// apply, and the one after it, if there is one, is applied, or doesn't apply either
-/// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md).
+/// (docs/adr/index.md#0177).
 const Mail = enum { alone, then_applied, then_not_applied };
 
 /// How often a step that is no cause is a `git am`: one time in this many.

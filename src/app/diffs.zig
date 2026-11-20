@@ -39,7 +39,7 @@ pub fn rowCount(hunks: []const t.DiffHunk) u32 {
     return @intCast(n);
 }
 
-/// What the rows of a diff say of the next commit (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+/// What the rows of a diff say of the next commit (docs/adr/index.md#0112).
 pub const Marks = struct {
     /// Whether the next commit includes each line of the hunks, in their order; null for a diff
     /// that is not of a change, whose rows say nothing of it.

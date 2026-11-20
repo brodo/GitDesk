@@ -27,22 +27,22 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Model what the views still show nothing of.** The About dialog's model words its
   button that checks for updates and nothing else, and `Op.CheckForUpdates` returns nothing.
 - [ ] **What the worded times leave out**
-  ([ADR 0152](docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md)):
+  ([ADR 0152](docs/adr/index.md#0152)):
   - the date of a fetch seven days old or more is in UTC, the only zone a file's time has
   - `FETCH_HEAD` is a linked worktree's own, as git keeps it: a fetch in one worktree leaves
     the others "Never fetched" or older, and a clone is "Never fetched" until its first fetch
 - [ ] **What the filter of the changed files leaves out**
-  ([ADR 0153](docs/adr/0153-the-app-core-filters-the-changed-files.md)):
+  ([ADR 0153](docs/adr/index.md#0153)):
   - the text matches whatever the case of letters of ASCII only: a letter beyond them matches in
     its own case alone
 - [ ] **A `Form.Invalid` of `prepare` shows every error of the form**
-  ([ADR 0126](docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md)), which
+  ([ADR 0126](docs/adr/index.md#0126)), which
   no journey reaches: no form under a confirmation is invalid through quiet fields alone.
 - [ ] **What the dialogs' models leave out**
-  ([ADR 0075](docs/adr/0075-a-dialog-carries-its-words-in-a-model-of-its-kind.md)):
+  ([ADR 0075](docs/adr/index.md#0075)):
   - the setting `discardingChangesPermanently` has no confirmation it turns off, and
     `AmendRequiresForcePushDialog` has no setting, so no box
-    ([ADR 0119](docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md)).
+    ([ADR 0119](docs/adr/index.md#0119)).
     The box of a confirmation is one value of the core, read when its call starts: no path
     opens another confirmation while a confirmed call waits, since such a call blocks and a
     force push needs the remote idle
@@ -55,22 +55,22 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   - `AboutDialog` has no release notes
 - [ ] **A merge in a page of the history that isn't loaded.** The core refuses a reorder or a
   squash that would write a loaded merge again
-  ([ADR 0108](docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md)); one beyond
+  ([ADR 0108](docs/adr/index.md#0108)); one beyond
   the loaded commits is the executor's to refuse, with git's words.
 - [ ] **After a rejected publish and its fetch,** nothing brings the remote's branch of that
   name into the branch or makes it the upstream: renaming the branch is the only way to
   publish it
-  ([ADR 0109](docs/adr/0109-a-rejected-publish-asks-to-fetch-as-a-rejected-push-does.md)).
+  ([ADR 0109](docs/adr/index.md#0109)).
   Proposed, waiting for the user:
   [the fetch makes it the upstream](docs/adr/proposed/after-a-rejected-publish-the-fetch-makes-the-remotes-branch-the-upstream.md).
 - [ ] **Worktrees**
-  ([ADR 0115](docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md)):
+  ([ADR 0115](docs/adr/index.md#0115)):
   - the subject of `Op.SwitchRepository` is the repository's path, also when it opens a
     worktree
   - through a symlink, the main worktree's path as git names it can differ from the path of
     the list, so picking it from a linked worktree opens it as another worktree
 - [ ] **The branches to compare with carry no counts** of commits ahead and behind
-  ([ADR 0116](docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md)).
+  ([ADR 0116](docs/adr/index.md#0116)).
 - [ ] **Points few seeds of the exploration reach.** The test's seeds, 2 to 5, each run 4000
   rounds of 80 messages, and together reach every point but those no round can reach and four
   that `unreached` in `test/simulation_test.zig` accepts: the stale step of `State.Forget`,
@@ -112,7 +112,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   a squash of a commit that is not there, is worded as a lock while one is held. The fake git
   does the same (`World.lockedAfter`), and refuses with `Git.Failed` only what the executor
   refuses before git is asked (`World.refuse`)
-  ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+  ([ADR 0165](docs/adr/index.md#0165)).
 - [ ] **`Remote.Failed` is known by the command, so a refusal that is no failure of the remote
   is worded as one.** A clone and a deletion on the remote fail as `Remote.Failed` whatever git
   said, such as a source that is no repository, or a remote that declines a deletion (a hook,
@@ -120,7 +120,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   executors refuse before git is asked only a branch without a commit to push and a folder to
   clone into that holds something. A deletion on the remote names "the remote", not the remote
   of the branch deleted, which the model doesn't hold
-  ([ADR 0165](docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md)).
+  ([ADR 0165](docs/adr/index.md#0165)).
   Proposed, waiting for the user:
   [the words say the command failed](docs/adr/proposed/remote-failed-says-that-the-command-failed-and-shows-gits-words.md).
 - [ ] **The fake git and real git differ** (`test/fake_git/`). The random test names
@@ -137,12 +137,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   [a stash is of its branch](docs/adr/proposed/a-stash-is-of-the-branch-it-was-made-on.md).
 - [ ] **A squash merge waits as a merge.** The status names `merge` while git keeps
   `SQUASH_MSG`
-  ([ADR 0100](docs/adr/0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)), so the
+  ([ADR 0100](docs/adr/index.md#0100)), so the
   words say merge; a case `Operation.squash` would need its wording, the machine's conditions
   and the shells. Proposed, waiting for the user:
   [`Operation.squash`](docs/adr/proposed/a-squash-merge-that-waits-is-named-as-one.md).
 - [ ] **What needs which git.** GitDesk runs with git 2.36, and the start ends on an older one
-  ([ADR 0162](docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md)):
+  ([ADR 0162](docs/adr/index.md#0162)):
   the status lists the worktrees with `git worktree list --porcelain -z` (2.36). The stash
   shows from 2.35 (`# stash` of `--porcelain=v2`); the files of a commit and of the stash
   (`--diff-merges`) and the watcher (`rev-parse --path-format`) need 2.31; the diff of several
@@ -152,12 +152,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   whose git is older than 2.36; Ubuntu 22.04 has 2.34. The tests ran with 2.54, and their
   sandbox needs 2.28 (`init.defaultBranch`).
 - [ ] **A rebase stopped at an `edit` step, and a `git am` that stopped**
-  ([ADR 0168](docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md)):
+  ([ADR 0168](docs/adr/index.md#0168)):
   the status tells an `edit` step by `amend` in `rebase-merge` and an `edit` as the last step of
   `done`, as git 2.54 writes them; no older git was tried
 - [ ] **A patch that is not applied**
-  ([ADR 0177](docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md),
-  [ADR 0181](docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md)):
+  ([ADR 0177](docs/adr/index.md#0177),
+  [ADR 0181](docs/adr/index.md#0181)):
   - the random test runs no rebase that applies patches, so nothing holds the fake's to git: the
     fake keeps the branch named while it waits, where git detaches HEAD, and the fake's own
     rebase, `Git.Rebase`, never runs the apply backend, as `rebase.backend = apply` makes git's
@@ -174,18 +174,18 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     untracked file in the way
 - [ ] **A pull that rebases over changes** fails as git words it; whether it offers to stash them
   first, as a rebase does
-  ([ADR 0210](docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md)), is not
+  ([ADR 0210](docs/adr/index.md#0210)), is not
   decided.
 - [ ] **Ours and theirs.** `Git.ResolveFile` takes git's sides as they are, and the conflicts
   dialog words whichever side git names
-  ([ADR 0167](docs/adr/0167-the-status-says-what-each-side-did-to-a-conflicted-file.md)): in a
+  ([ADR 0167](docs/adr/index.md#0167)): in a
   rebase, ours is the branch rebased onto, not the one rebased; whether GitDesk turns the words
   round is not decided. Proposed, waiting for the user:
   [`head` and `incoming`](docs/adr/proposed/the-sides-of-a-conflict-are-named-by-what-they-are.md).
   In a rebase the dialog names the commit applied `HEAD` now: `s.branch` is `HEAD` while HEAD
   is detached.
 - [ ] **The files resolved**
-  ([ADR 0173](docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md)):
+  ([ADR 0173](docs/adr/index.md#0173)):
   - git keeps the conflict of a file resolved past a commit and past the end of the operation,
     until the index is set back or a command stops at a conflict again; the status reads it only
     while something waits, so a resolution is not undone once the operation is continued to its
@@ -197,19 +197,19 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   - the simulation's changes from outside resolve no file: a file resolved outside GitDesk is
     held only against git
 - [ ] **The watcher of the working tree**
-  ([ADR 0136](docs/adr/0136-the-executors-watch-the-working-tree-and-a-task-waits-for-a-change.md)):
+  ([ADR 0136](docs/adr/index.md#0136)):
   - the patch of the copy of nightwatch
-    ([ADR 0155](docs/adr/0155-nightwatch-is-a-copy-in-the-repository-with-a-patch.md)) is not
+    ([ADR 0155](docs/adr/index.md#0155)) is not
     in nightwatch itself
   - an ignored file that changes costs a status read
 - [ ] **Picked lines**
-  ([ADR 0113](docs/adr/0113-picked-lines-are-a-patch-the-app-core-builds-and-git-applies.md)):
+  ([ADR 0113](docs/adr/index.md#0113)):
   - a discard confirmed in its dialog names rows of the diff shown when it is confirmed
   - a new file whose patch fails keeps its intent-to-add entry until the commit's
     `Git.ResetIndex`
 - [ ] **Discarding.** What is discarded is gone, not moved to the trash. A removed
   repository's folder goes there through the shell's `Folder.Trash`
-  ([ADR 0122](docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md)),
+  ([ADR 0122](docs/adr/index.md#0122)),
   which no shell has run and the fake git doesn't model.
 - [ ] **Diffs.** `canExpand` is of the whole diff: nothing says whether one hunk can still grow
   up or down, so an expansion at the first line of a file changes nothing. A diff of commits
@@ -223,12 +223,12 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **Windows.** The executors are written for it and have only run on macOS. Not run there:
   - the variables of `gitEnvironment` and the names `USERNAME`, `TEMP` and `TMP`
     (`src/exec/git.zig:42`), which are cross-compiled
-    ([ADR 0056](docs/adr/0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)),
+    ([ADR 0056](docs/adr/index.md#0056)),
     and `git.exe`
   - the test through the C functions, which is skipped there
   - reordering, squashing and a cancelled clone: the steps of the rebase reach git through a
     shell function as its sequence editor
-    ([ADR 0090](docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md))
+    ([ADR 0090](docs/adr/index.md#0090))
   - the empty tree: the diff of a file on a branch without a commit is against the tree
     `git hash-object -t tree /dev/null` names (`src/exec/changes.zig`)
   - the path of the patch file of picked lines and the quoting of its paths
@@ -248,7 +248,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   pressed as keys the UI script posts, not on a real keyboard. The changes' header names the
   branch (`branchLabel`) at its trailing end, which was not looked at on screen.
 - [ ] **The help of a withheld action, beyond a button**
-  ([ADR 0178](docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md)).
+  ([ADR 0178](docs/adr/index.md#0178)).
   An `ActionButton` that stands for an action, and a dialog's primary button whose `stands` is
   set, show the event's `why` as their help while the action is withheld; the conflicts dialog's
   continue button is the one so set. The other controls enabled from the event (the primary
@@ -257,26 +257,26 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   reason: none of their conditions names one yet.
 - [ ] **The repository button.** It draws a book for every repository: GitDesk has no symbol of a
   repository's kind
-  ([ADR 0164](docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md)).
+  ([ADR 0164](docs/adr/index.md#0164)).
   Its two lines make it taller than its bezel, 31 points where the other buttons have 24. The
   list drawn as a menu has no item that adds a repository, which is the File menu's.
 - [ ] **A repository whose folder is gone** asks to be removed in `RemoveMissingRepositoryDialog`,
   which the shell draws as any `ConfirmModel`
-  ([ADR 0223](docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md)): no session of
+  ([ADR 0223](docs/adr/index.md#0223)): no session of
   `shells/macos/smoke.sh` opens it, and it was not looked at on screen.
 - [ ] **The main view under a view over it.** It is drawn from its entry of every event
-  ([ADR 0169](docs/adr/0169-a-shown-event-carries-the-model-of-every-open-view.md)), and its
+  ([ADR 0169](docs/adr/index.md#0169)), and its
   controls stay enabled as the last event that had it on top said: the event's `actions` are the
   top view's, and a control drawn disabled under a popover or a menu would flicker each time one
   opens. A click on one while a popover is open is refused by the core, which the shell logs.
   A sheet that is under a menu or a popover is closed, not drawn from its entry.
 - [ ] **The worktrees in the sidebar**
-  ([ADR 0225](docs/adr/0225-the-sidebar-lists-the-worktrees.md)). The group's "+" is a
+  ([ADR 0225](docs/adr/index.md#0225)). The group's "+" is a
   borderless symbol at the trailing end of its header, shown always: not decided. Neither the group nor
   its button was looked at on screen, and whether a double click on a row the outline never
   selects reaches its double action was not tried with a real mouse.
 - [ ] **The window of a repository**
-  ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)).
+  ([ADR 0213](docs/adr/index.md#0213)).
   - Show Sidebar in a window narrower than the three panes at their least shows the sidebar and
     AppKit widens the window to make room for it (from 800 to 1001 points in the smoke test, in
     the changes and in the history), where Mail's sidebar may float over the list instead: not
@@ -292,19 +292,19 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     Stashed Changes by `gd_Area_text`.
 - [ ] **Several windows.** One machine that knows its windows, and a window per repository.
   Decided, not built:
-  [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
+  [ADR 0217](docs/adr/index.md#0217).
   The cost of building every window's view models with each event
-  ([ADR 0216](docs/adr/0216-a-machine-has-windows-each-with-its-own-views-and-calls.md)) is to
+  ([ADR 0216](docs/adr/index.md#0216)) is to
   be measured on GitDesk with three windows of a repository.
   - An edit the C ABI can't read counts in the `edits` of the form of the window in front, not
     in that of the window it names: the refusal the runtime records (`refuse`, a line of the
     log) names no window.
 - [ ] **The branches in the sidebar.** Decided:
-  [ADR 0215](docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+  [ADR 0215](docs/adr/index.md#0215).
   Its tests against git, its spike of the library and the local tree in the core are there
   (`Sidebar.branches`, `branch.show`, `Op.ShowBranch`, `branch.checkoutSelected`, and
   `Op.ShowHistory` of
-  [ADR 0222](docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md));
+  [ADR 0222](docs/adr/index.md#0222));
   The macOS shell's Branches section, its menu, the double click and ⇧⌘K are there too, and the
   toolbar's list of branches and its button are gone. The remotes' branches are in the core: the
   status lists them (`Status.remoteBranches`), the sidebar's model has their trees
@@ -329,7 +329,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **The window of no repository is titled "GitDesk",** the app's name, which the guidelines of
   a toolbar advise against ([the conventions](docs/ux/macos-conventions.md#toolbars)): the core
   has no text "No Repository" yet, which
-  [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md) gives it.
+  [ADR 0217](docs/adr/index.md#0217) gives it.
 - [ ] **Most items of the context menus are in no menu of the menu bar,** those of a changed
   file, a commit, a worktree and the diff's gutter among them
   ([the conventions](docs/ux/macos-conventions.md#context-menus)).
@@ -352,7 +352,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
 - [ ] **About and Settings are sheets of the window,** where the guidelines of the menu bar and
   of settings make each a window of its own
   ([the conventions](docs/ux/macos-conventions.md#settings)). Decided, not built:
-  [ADR 0217](docs/adr/0217-each-repository-opens-in-a-window-of-its-own.md).
+  [ADR 0217](docs/adr/index.md#0217).
 - [ ] **A confirmation of a destructive action makes Cancel its default button** and the action's
   title red, where the guidelines of an alert never make Cancel the default, and style an action
   the user chose as no destructive one
@@ -369,7 +369,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   takes no drop, which ADR 0215 decides it does; and a drop below the last loaded row has no
   target (`DropTarget.commitList` names the commit that becomes the parent). Commits
   moved by the keyboard
-  ([ADR 0184](docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md))
+  ([ADR 0184](docs/adr/index.md#0184))
   were moved with keys the UI script posts, not on a real keyboard; their place is a line of
   the shell's own over the rows, which is not the one NSTableView draws for a drag, and a drop
   by the keyboard reaches no place a drag reaches below the last commit that can be written
@@ -402,7 +402,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   hover: the smoke test reads a control's help as text.
 - [ ] **The look on screen is not checked.** The PNGs of the smoke test come from
   `cacheDisplay`, which draws no glass
-  ([ADR 0087](docs/adr/0087-the-macos-shell-is-drawn-with-liquid-glass-and-needs-macos-26.md)):
+  ([ADR 0087](docs/adr/index.md#0087)):
   they show the shapes of the glass views, not their material, and a hidden one as a faint
   shape. Each view, dialog and menu was captured from the screen by hand once, in light and
   in dark mode (the UI script's `appearance` sets the app's); hover states, tooltips
@@ -419,7 +419,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   that ships git ships GPL-2.0 code: it needs git's license text and an offer of its source, and
   the About dialog a place for them.
 - [ ] **The smoke test** is the step `zig build smoke`
-  ([ADR 0140](docs/adr/0140-the-smoke-test-is-a-build-step-apart-from-the-tests.md)), not part of
+  ([ADR 0140](docs/adr/index.md#0140)), not part of
   `zig build test`. It
   fails while the display is asleep or the screen is locked: a sheet that follows another
   never shows. A click the UI script posts on a sheet's button with a destructive action
@@ -450,7 +450,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
     the shortcuts could be a view the core fills from the machine's actions
 - [ ] **What the macOS shell can't do, so the core doesn't offer it.** The shell names no case
   of `can`
-  ([ADR 0175](docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md)).
+  ([ADR 0175](docs/adr/index.md#0175)).
   Each case needs its effect run, and then its name in the settings of `Bridge.swift`:
   - `checkForUpdates`, for `about.checkForUpdates`: a feed of GitDesk's releases and a signed
     release to check against, and `Updates.Check` run on them. The About dialog draws its button
@@ -473,7 +473,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   executor starts is shielded with it. A clone cancelled in its `post-checkout` hook, as the
   smoke test cancels one, leaves the hook's process running: the executor kills git, not the
   hook git waits for
-  ([ADR 0200](docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md),
+  ([ADR 0200](docs/adr/index.md#0200),
   [test/stop_git_test.zig](test/stop_git_test.zig)).
 - [ ] **Rules the shell holds.** The field of a comparison accepts a typed branch
   only if the list has it. Where git's global config is, which the settings' button
@@ -481,28 +481,28 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   there yet fails as `Path.Missing`. The blank slate's
   "Settings…", the Repository menu's "Show in Finder" and a conflicted file's "Reveal in Finder"
   and "Open with Default Program" are the platform's words, as the menus have them
-  ([ADR 0098](docs/adr/0098-the-app-names-its-own-menus.md)).
+  ([ADR 0098](docs/adr/index.md#0098)).
 
 ## UI machine library (`uim/`)
 
 - [ ] **A condition runs at compile time.** One whose variables each have few values is tried
   over all of them when the machine is compiled
-  ([ADR 0077](docs/adr/0077-a-condition-names-the-variables-it-reads.md)), so a condition
+  ([ADR 0077](docs/adr/index.md#0077)), so a condition
   that can't run then doesn't compile, with Zig's error and none of the library's.
 - [ ] **The digest names the machine, not the code that runs on it** (open). `M.digest` hashes
   the machine's names, types and tables
-  ([ADR 0160](docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)),
+  ([ADR 0160](docs/adr/index.md#0160)),
   not the functions of its conditions, the app core or the library's runtime: a log recorded
   before a change to one of them is not refused, and its replay stops at the first message
   whose check differs. The check of an event hashes a `rejected` event's `detail` too, which
   the runtime words for logs, so a change to that wording alone stops a replay at the first
   refused message.
 - [ ] **Compile-time work that grows faster than the machine**
-  ([ADR 0134](docs/adr/0134-the-library-checks-routes-in-one-pass-and-raises-the-branch-limit-its-own-work-needs.md)):
+  ([ADR 0134](docs/adr/index.md#0134)):
   `reaching` and the check of the params (`follow` in `uim/src/check.zig`), which each walk
   the graph from each action; the trial of the ways of the routes, which tries each route
   from each place it is reached from
-  ([ADR 0205](docs/adr/0205-the-ways-of-a-route-are-tried-and-a-project-names-the-points-no-round-can-reach.md));
+  ([ADR 0205](docs/adr/index.md#0205));
   the names compared in pairs on short lists (the views, routes and operations, the effects,
   the conditions a `when` names) and the lists grown by a copy per item. Analysed alone on a
   clean cache without code (`zig test -fno-emit-bin`), GitDesk's machine takes about 2.4 s
@@ -513,7 +513,7 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   log and has its points (`uim/test/many_actions_test.zig`); an exploration of it is not tried
   at that size.
 - [ ] **No run of an exploration ends by itself**
-  ([ADR 0156](docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md)). A
+  ([ADR 0156](docs/adr/index.md#0156)). A
   world says what a run posts, the time an interval posts among it, and any other interval
   posts by itself, but the simulator sends no
   `end_run`, so `onSourceEnded` is reached by tests alone, and a log of a simulated session
@@ -521,22 +521,22 @@ below them. What is not done and accepted as it is, is in [docs/limits.md](docs/
   [a simulated run ends by itself](docs/adr/proposed/a-simulated-run-of-a-source-ends-by-itself-now-and-then.md).
 - [ ] **A call marked to run once more that ends without a resolve keeps its mark.** The
   simulator checks a marked call where a resolve ends it (`endedMarked`,
-  [ADR 0198](docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md));
+  [ADR 0198](docs/adr/index.md#0198));
   one that ends another way, such as cancelled while it waits for its turn, is checked at the
   next resolve, by that message. And that a start of such a task is not refused as running has
   no test that fails: a runtime that refuses one was not made.
 - [ ] **What the layers check doesn't see**
-  ([ADR 0073](docs/adr/0073-the-layers-check-follows-names-across-files-and-checks-types.md)):
+  ([ADR 0073](docs/adr/index.md#0073)):
   IO behind a function pointer or an `*anyopaque`; an `anytype` parameter, a generic function
   and a type made only inside a function, until a project checks an instance; an instance of
   a generic type of a module a project names, which is looked into and not known by the path
   of its function; a private declaration whose type no public declaration reaches
-  ([ADR 0129](docs/adr/0129-the-check-by-type-knows-the-modules-a-project-names.md)); a
+  ([ADR 0129](docs/adr/index.md#0129)); a
   constant that is an expression and not a chain of names, and `@field` with a computed name;
   a name a module re-exports whose root file is neither listed nor read from a folder, and a
   constant of a nested container.
 
-### The machine in Zig ([ADR 0036](docs/adr/0036-the-machine-is-written-in-zig-and-the-core-gets-simpler.md))
+### The machine in Zig ([ADR 0036](docs/adr/index.md#0036))
 
 - [ ] **Doc comments in the header.** The header is written from the Zig types, and Zig can't
   read a doc comment at compile time, so a struct and a field of the header have none.
@@ -552,7 +552,7 @@ the macOS shell. A case is open where no ADR decides it yet; where one does, it 
 
 - **The header exports an enum's `text` and no other of its words.** `Area.help` words the help
   of a row of the sidebar
-  ([ADR 0213](docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md)),
+  ([ADR 0213](docs/adr/index.md#0213)),
   and the header has `gd_Area_text` but no `gd_Area_help`: a shell reads the help of a row from
   the machine's texts (`GD_TEXT_changes_help`, `GD_TEXT_history_help`, `GD_TEXT_stash_help`),
   picked by the area, as it picks the symbol.

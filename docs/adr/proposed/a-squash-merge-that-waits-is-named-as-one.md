@@ -2,7 +2,7 @@
 
 A squash merge that stops at a conflict leaves conflicted files and `SQUASH_MSG`, and no
 `MERGE_HEAD`. The executor of `Git.Status` finds it as `Waiting.squash_merge` and names it
-`t.Operation.merge` ([ADR 0100](../0100-a-squash-merge-waits-as-a-merge-until-it-is-committed.md)),
+`t.Operation.merge` ([ADR 0100](../index.md#0100)),
 so every word of it says merge: the banner "Resolve 2 conflicted files to continue the merge",
 the conflicts dialog "Resolve conflicts before Merge" and "Continue Merge", and the
 confirmation "Abort merge", whose message says "puts the branch and its files back as they were

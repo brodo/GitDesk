@@ -3,7 +3,7 @@
 The machine has `help.open`, a global action whose payload `t.HelpOpen` names a `HelpTopic`:
 `reportIssue`, `contactSupport`, `userGuides`, `keyboardShortcuts` or `logs`. It leads to
 `Op.OpenExternal`, whose request is `OpenRequest.help` with the topic and nothing else
-([ADR 0040](../0040-an-open-request-names-its-target.md)). No page, URL or folder of GitDesk's
+([ADR 0040](../index.md#0040)). No page, URL or folder of GitDesk's
 help exists, GitDesk has no website, and the core is told of none. A topic has no words for an
 item of the Help menu. The macOS shell has no Help menu item of the app, and fails the request
 as `Shell.Unsupported`: the action is offered and always ends in an error.
@@ -19,7 +19,7 @@ as `Shell.Unsupported`: the action is offered and always ends in an error.
   built to read them from a server names the address; GitDesk names none of its own, and the
   setting carries whatever address the shell is built with. A folder that is not absolute, or
   an address that doesn't end in `/`, fails `gd_create`, as a relative `stateDir` does
-  ([ADR 0056](../0056-a-core-has-no-environment-and-its-settings-name-what-it-uses.md)).
+  ([ADR 0056](../index.md#0056)).
 - **The core turns a topic into a place.** `HelpTopic.page` names the file of each topic:
   `user-guide.html`, `keyboard-shortcuts.html`, `report-an-issue.html`. The app core joins it
   to the setting, and the request of `help.open` is `OpenRequest.help`, a `HelpPage`: the topic
@@ -33,10 +33,10 @@ as `Shell.Unsupported`: the action is offered and always ends in an error.
 - **The logs are not a topic:** `logs.show`, a global action of its own, shows the folder of
   the logs in the file manager, as `OpenRequest.fileManager` with its path. Where a log goes is
   the shell's
-  ([ADR 0160](../0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md)), so
+  ([ADR 0160](../index.md#0160)), so
   the settings name the folder: `CoreSettings.logs`, an absolute path or null.
 - **What the settings don't name is not offered,** as
-  [ADR 0175](../0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md) has it
+  [ADR 0175](../index.md#0175) has it
   for what a shell can't do: `help.open` while `help` is set, the condition `hasHelp`,
   and `logs.show` while `logs` is set, the condition `hasLogs`. The live state's `app` carries
   both, from the settings the app core is created with. A shell without the help names none,
@@ -44,7 +44,7 @@ as `Shell.Unsupported`: the action is offered and always ends in an error.
 - **The core words the Help menu's items:** `HelpTopic.text`, "GitDesk Help", "Keyboard
   Shortcuts" and "Report an Issue", and the text `show_logs`, "Show Logs". The Help menu is the
   platform's and so is its search field
-  ([ADR 0098](../0098-the-app-names-its-own-menus.md)); its items of the app are these, a pick
+  ([ADR 0098](../index.md#0098)); its items of the app are these, a pick
   sends `help.open` with the topic, or `logs.show`. The macOS shell's standard "GitDesk Help"
   item is the item of `userGuide`.
 - **A page that is not there fails as a file that is not there:** `Path.Missing`, which the

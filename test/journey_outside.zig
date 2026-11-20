@@ -1,11 +1,11 @@
 //! Journeys: changes from outside the app, the minute, and a status that can't be read. The
 //! source `Folder.Watch` is on for the working tree open, and its run starts `ReadChanges`,
 //! which reads what a refresh reads; `Clock.Minute` posts `minute` with the time, which the model
-//! keeps and the times are worded by (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
-//! docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md,
-//! docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md). A status read that fails after a
+//! keeps and the times are worded by (docs/adr/index.md#0157,
+//! docs/adr/index.md#0152,
+//! docs/adr/index.md#0158). A status read that fails after a
 //! command is read again, and then said
-//! (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+//! (docs/adr/index.md#0137).
 
 const std = @import("std");
 const journey = @import("journey.zig");

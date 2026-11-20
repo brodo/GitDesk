@@ -16,7 +16,7 @@ pub const machine: uim.Machine = .{
     .texts = texts,
     // `Git.Failed`: a command of git failed. A failure whose cause lasts, which the executors find
     // by what is there and the app core words
-    // (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md): `Git.Missing`, the
+    // (docs/adr/index.md#0165): `Git.Missing`, the
     // program the settings name can't be started; `Repository.Locked`, a command failed and the
     // git folder holds `index.lock`; `Repository.Missing`, the folder of the working tree is not
     // there or holds no repository; `Remote.Failed`, a command that talks to a remote failed. What
@@ -24,7 +24,7 @@ pub const machine: uim.Machine = .{
     // `Shell.Unsupported`, the shell doesn't run the effect; `Path.Missing`, what it is to open or
     // show is not there; `Shell.Refused`, the platform was asked and didn't do it;
     // `Program.Missing`, the editor or the terminal a request names is not there
-    // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    // (docs/adr/index.md#0207).
     .other_errors = &.{
         .@"Git.Failed",
         .@"Git.Missing",
@@ -41,7 +41,7 @@ pub const machine: uim.Machine = .{
     // result does; `Git.MergeConflict`: a step failed, and the status it left has conflicts, or a
     // patch that is not applied (ADR 0177);
     // `Git.TooOld`: the git the settings name is older than the oldest GitDesk runs with
-    // (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+    // (docs/adr/index.md#0162).
     .core_errors = &.{
         .@"Form.Invalid",
         .@"Input.Invalid",
@@ -55,25 +55,25 @@ pub const machine: uim.Machine = .{
     // for the param of the top view: a remote holds the commit, a tag points at it, it is HEAD, a
     // reorder can write it again; the worktree can be removed. A commit neither the history nor
     // the comparison shown has loaded is none of them
-    // (docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md).
+    // (docs/adr/index.md#0196).
     .projections = &.{
         .{ .name = .commitPushed, .of = .param(.sha), .type = bool },
         .{ .name = .commitTagged, .of = .param(.sha), .type = bool },
         .{ .name = .commitIsHead, .of = .param(.sha), .type = bool },
         .{ .name = .commitRewritable, .of = .param(.sha), .type = bool },
         .{ .name = .worktreeRemovable, .of = .param(.worktree), .type = bool },
-        // The worktree is the one open (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+        // The worktree is the one open (docs/adr/index.md#0225).
         .{ .name = .worktreeIsOpen, .of = .param(.worktree), .type = bool },
     },
     // The conditions of the global actions that act on the repository open read whether one is
     // open: over the blank slate, the list of repositories offers none of them
-    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
+    // (docs/adr/index.md#0191).
     .conditions = &.{
         .{ .name = .hasNoRemote, .reads = &.{.state(.@"repo.remoteStatus")} },
         // The area `area.select` names is the main view shown, and which area it names
-        // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+        // (docs/adr/index.md#0213).
         // History is the area shown only while no branch is
-        // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+        // (docs/adr/index.md#0222).
         .{ .name = .areaShown, .reads = &.{ .payload, .view, .state(.@"history.showsBranch") } },
         .{ .name = .areaIsHistory, .reads = &.{.payload} },
         .{ .name = .areaIsHistoryWhileBranchShown, .reads = &.{ .payload, .state(.@"history.showsBranch") } },
@@ -93,7 +93,7 @@ pub const machine: uim.Machine = .{
             .state(.@"app.repositoryOpen"),
         } },
         // The branch of a row's menu, else the one the history shows, is there and not checked out
-        // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        // (docs/adr/index.md#0215).
         .{ .name = .selectedNotCheckedOut, .reads = &.{
             .state(.@"repo.selectedIsCurrent"),
             .state(.@"app.repositoryOpen"),
@@ -204,7 +204,7 @@ pub const machine: uim.Machine = .{
         .{ .name = .openRepositoryHasAlias, .reads = &.{ .state(.@"app.aliases"), .state(.@"app.repositoryOpen") } },
         .{ .name = .statusUnread, .reads = &.{.state(.@"repo.statusUnread")} },
         // What the shell can do, as the settings it created the core with say
-        // (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+        // (docs/adr/index.md#0175).
         .{ .name = .shellChecksForUpdates, .reads = &.{.state(.@"app.can.checkForUpdates")} },
         .{ .name = .shellInstallsCLI, .reads = &.{.state(.@"app.can.installCLI")} },
         .{ .name = .shellNotifies, .reads = &.{.state(.@"app.can.notify")} },
@@ -216,18 +216,18 @@ pub const machine: uim.Machine = .{
     },
     .holds = conditions,
     // A cancel shows no error: the view the call was made from comes back as it was
-    // (docs/adr/0208-an-error-route-says-that-its-error-is-not-shown-and-a-cancel-shows-none.md).
+    // (docs/adr/index.md#0208).
     .errors = &.{
         .{ .name = .Cancelled, .do = .stay, .quiet = true },
         .{ .name = .any, .do = .to(.ErrorDialog) },
     },
     // A status from outside, which needs no call. The settings are the core's: they
-    // come with its saved state (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    // come with its saved state (docs/adr/index.md#0119).
     .notifications = &.{
         .{ .name = .status, .type = t.Status },
         // A minute passed, posted by `Clock.Minute` with the time, which the times worded by how
-        // long ago are worded against (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
-        // docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+        // long ago are worded against (docs/adr/index.md#0157,
+        // docs/adr/index.md#0158).
         .{ .name = .minute, .type = uim.Instant },
     },
     .forms = &.{
@@ -249,16 +249,16 @@ pub const machine: uim.Machine = .{
     },
     // The app's own, the list of repositories and the help are offered whether a repository is open
     // or not; those that act on the repository open, only while one is
-    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md). A row of the list has no
+    // (docs/adr/index.md#0191). A row of the list has no
     // menu: what is done to a repository is done to the one open
-    // (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+    // (docs/adr/index.md#0223).
     .global = &.{
         .{ .name = .@"app.settings.open", .do = .to(.@"Op.ListPrograms") },
         .{ .name = .@"app.about.open", .do = .to(.AboutDialog) },
         .{ .name = .@"app.cli.install", .do = .to(.@"Op.InstallCLI"), .when = .shellInstallsCLI },
         // Every way to quit: taken on every view, whatever is on top and whatever call blocks, and
         // waits for the calls that run
-        // (docs/adr/0200-a-quit-waits-for-the-calls-that-run-and-says-what-it-waits-for.md).
+        // (docs/adr/index.md#0200).
         .{ .name = .@"app.quit", .do = .quit },
         // The app became active again: the working tree may have changed behind its back.
         .{ .name = .@"app.activated", .do = .to(.@"Op.RefreshStatus"), .when = .repositoryOpen },
@@ -273,18 +273,18 @@ pub const machine: uim.Machine = .{
             .when = .repositoryOpen,
         },
         // Repository › Edit Alias… and Remove Alias, for the repository open
-        // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+        // (docs/adr/index.md#0172).
         .{ .name = .@"repository.alias.edit", .do = .to(.CreateAliasDialog), .when = .repositoryOpen },
         .{ .name = .@"repository.alias.remove", .do = .to(.@"Op.RemoveAlias"), .when = .openRepositoryHasAlias },
         // A row of the sidebar, or its item of the View menu: the area it names
-        // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+        // (docs/adr/index.md#0213).
         .{ .name = .@"area.select", .do = .to(.@"Area.Route"), .when = .repositoryOpen, .payload = t.AreaChoice },
         // The comparison is of the history of the branch checked out, which it shows (ADR 0222).
         .{ .name = .@"branch.compare", .do = .to(.@"Op.ShowHistory"), .when = .repositoryOpen },
         // A row of the sidebar's branches: a click shows its history, and touches nothing of the
         // working tree; a double click checks it out, and a right click opens its menu. The row's
         // menu and Branch › Check Out check out the branch of the menu, else the one the history
-        // shows (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        // shows (docs/adr/index.md#0215).
         .{ .name = .@"branch.show", .do = .to(.@"Op.ShowBranch"), .when = .repositoryOpen, .payload = t.Branch },
         .{ .name = .@"branch.checkout", .do = .to(.@"Checkout.Route"), .when = .repositoryOpen, .payload = t.Branch },
         .{ .name = .@"branch.checkoutSelected", .do = .to(.@"Checkout.Route"), .when = .selectedNotCheckedOut },
@@ -315,7 +315,7 @@ pub const machine: uim.Machine = .{
             .payload = t.RemoteBranch,
         },
         // A row of the sidebar's worktrees: a double click switches to its worktree, the one open
-        // staying, and a right click opens its menu (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+        // staying, and a right click opens its menu (docs/adr/index.md#0225).
         .{ .name = .@"worktree.select", .do = .to(.@"Worktree.Route"), .when = .repositoryOpen, .payload = t.Worktree },
         .{
             .name = .@"worktree.contextMenu",
@@ -401,7 +401,7 @@ pub const machine: uim.Machine = .{
         },
         // † Blank slate, while no repository is open: create, clone or add a repository, or open
         // the list of the repositories kept, where one whose folder is gone is removed
-        // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
+        // (docs/adr/index.md#0191).
         .{
             .name = .NoRepositoriesView,
             .kind = .main,
@@ -452,7 +452,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"changesFilter.open", .do = .to(.ChangesFilterPopover), .when = .hasChanges },
                 // The text of the filter of the changed files, its param: an action sent for a view
                 // stack that is gone is stale, as an edit of a form is
-                // (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+                // (docs/adr/index.md#0153).
                 .{ .name = .@"changes.filter", .do = .to(.@"Op.FilterChanges"), .payload = t.ChangesFilter },
                 .{ .name = .@"changes.filter.clear", .do = .to(.@"Op.FilterChanges"), .when = .filterHidesEveryFile },
                 .{
@@ -462,7 +462,7 @@ pub const machine: uim.Machine = .{
                     .payload = t.ExpandDiff,
                 },
                 // Rows of the diff, the first being 1, or a hunk by its index
-                // (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+                // (docs/adr/index.md#0112).
                 .{
                     .name = .@"diff.line.toggleInclude",
                     .do = .to(.@"Op.UpdatePartialSelection"),
@@ -541,7 +541,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"history.loadMore", .do = .to(.@"Op.LoadHistory"), .when = .historyHasMore },
                 // Commits moved by the keyboard: the place goes one row towards the newest commit or
                 // the oldest, the commits are dropped there as a drag drops them, or the move ends
-                // (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+                // (docs/adr/index.md#0184).
                 .{ .name = .@"reorder.up", .do = .to(.@"Op.MoveReorderPlace"), .when = .placeCanGoUp },
                 .{ .name = .@"reorder.down", .do = .to(.@"Op.MoveReorderPlace"), .when = .placeCanGoDown },
                 .{ .name = .@"reorder.drop", .do = .to(.@"Drop.Route"), .when = .moving },
@@ -563,7 +563,7 @@ pub const machine: uim.Machine = .{
             },
         },
         // Repository picker under RepositoryButton: a row switches to its repository, and has no menu
-        // (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+        // (docs/adr/index.md#0223).
         .{
             .name = .RepositoryListFoldout,
             .kind = .foldout,
@@ -634,7 +634,7 @@ pub const machine: uim.Machine = .{
                 // Switch to Worktree, as a double click on the row (ADR 0225).
                 .{ .name = .@"worktree.switch", .do = .to(.@"Op.SwitchWorktree"), .when = .worktreeNotOpen },
                 // Neither the main worktree nor the one that is open is removed
-                // (docs/adr/0117-the-worktree-list-is-worded-by-its-model-and-offers-what-git-does.md).
+                // (docs/adr/index.md#0117).
                 .{ .name = .@"worktree.remove", .do = .to(.@"Prompt.RemoveWorktree"), .when = .worktreeRemovable },
                 .{ .name = .@"worktree.showInFinder", .do = .to(.@"Op.OpenExternal") },
                 .{ .name = .dismiss, .do = .back },
@@ -727,7 +727,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"commit.createTag", .do = .to(.CreateTagDialog) },
                 .{ .name = .@"tag.delete", .do = .to(.ConfirmDeleteTagDialog), .when = .commitHasTag },
                 // One tag of a commit with several
-                // (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+                // (docs/adr/index.md#0123).
                 .{
                     .name = .@"tag.deleteOne",
                     .do = .to(.ConfirmDeleteTagDialog),
@@ -740,7 +740,7 @@ pub const machine: uim.Machine = .{
         },
         // The options of the filter of the changed files: included, excluded, new, modified and
         // deleted, which the app core keeps. A toggle leaves the popover open
-        // (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+        // (docs/adr/index.md#0153).
         .{
             .name = .ChangesFilterPopover,
             .kind = .popover,
@@ -768,7 +768,7 @@ pub const machine: uim.Machine = .{
         },
         // The options of the next commit: bypass hooks, signed-off-by trailer, allow empty commit,
         // each with whether it is on, which the app core keeps
-        // (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+        // (docs/adr/index.md#0171).
         .{
             .name = .CommitOptionsMenu,
             .kind = .menu,
@@ -860,7 +860,7 @@ pub const machine: uim.Machine = .{
         },
         // A repository picked from the list that can't be opened, as its folder is gone or holds no
         // repository, asks whether to remove it from GitDesk (params: repository). Remove forgets
-        // it, Cancel keeps it (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+        // it, Cancel keeps it (docs/adr/index.md#0223).
         .{
             .name = .RemoveMissingRepositoryDialog,
             .kind = .dialog,
@@ -984,7 +984,7 @@ pub const machine: uim.Machine = .{
         // A rebase, a reorder or a squash over changes of the working tree stashes them first, and
         // restores them after it (params: what it was opened for, and a drag's drop). Cancelling
         // goes back to what asked for it; a move by the keyboard ends
-        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        // (docs/adr/index.md#0210).
         .{
             .name = .StashBeforeRebaseDialog,
             .kind = .dialog,
@@ -1117,7 +1117,7 @@ pub const machine: uim.Machine = .{
                 .{ .name = .@"dialog.cancel", .do = .back },
                 .{ .name = .@"error.openInTerminal", .do = .to(.@"Op.OpenExternal") },
                 // The status after a command couldn't be read: it is read again
-                // (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+                // (docs/adr/index.md#0137).
                 .{
                     .name = .@"status.readAgain",
                     .do = .to(.@"Op.RefreshStatus"),
@@ -1241,18 +1241,18 @@ pub const machine: uim.Machine = .{
     },
     .routes = &.{
         // First run shows onboarding, then the blank slate while no repository is open
-        // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
+        // (docs/adr/index.md#0191).
         .{ .name = .@"App.Route", .cases = &.{
             .{ .when = .welcomePending, .do = .to(.WelcomeConfigureGit) },
             .{ .when = .noRepositoryOpen, .do = .to(.NoRepositoriesView) },
         }, .otherwise = .to(.ChangesView) },
         // The area of `area.select`: the one shown stays, another is shown. `StashView` requires a
         // stash, and shows the changes without one
-        // (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md).
+        // (docs/adr/index.md#0213).
         // History while a branch is shown goes back to the history of the branch checked out
-        // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+        // (docs/adr/index.md#0222).
         // The worktree of `worktree.select`: the one open stays, as the area shown does; another is
-        // switched to (docs/adr/0225-the-sidebar-lists-the-worktrees.md).
+        // switched to (docs/adr/index.md#0225).
         .{ .name = .@"Worktree.Route", .cases = &.{
             .{ .when = .worktreeShown, .do = .stay },
         }, .otherwise = .to(.@"Op.SwitchWorktree") },
@@ -1282,7 +1282,7 @@ pub const machine: uim.Machine = .{
             .{ .when = .placeByMoved, .do = .to(.@"Op.StopReorder") },
         }, .otherwise = .to(.@"Reorder.Route") },
         // A reorder or a squash over changes of the working tree asks to stash them first
-        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        // (docs/adr/index.md#0210).
         .{ .name = .@"Reorder.Route", .cases = &.{
             .{ .when = .hasChanges, .do = .to(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .reorder }) },
         }, .otherwise = .to(.@"Op.ReorderCommits") },
@@ -1340,7 +1340,7 @@ pub const machine: uim.Machine = .{
         // † Rebasing a published branch warns about force push first. A rebase over changes of the
         // working tree asks to stash them first, after that warning, so the rebase is confirmed once
         // for each: confirmed, the warning gives its place to the question
-        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+        // (docs/adr/index.md#0210).
         .{ .name = .@"Rebase.Route", .cases = &.{
             .{ .when = .branchPublished, .do = .to(.ConfirmRebaseForcePushDialog) },
             .{ .when = .hasChanges, .do = .to(.StashBeforeRebaseDialog), .params = .of(.{ .stashFor = .rebase }) },
@@ -1405,9 +1405,9 @@ pub const machine: uim.Machine = .{
             .subject = true,
             .reads = true,
             // The saved state names the working tree that opened, where it named another
-            // (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md). git's version
+            // (docs/adr/index.md#0138). git's version
             // comes before any other effect of git
-            // (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+            // (docs/adr/index.md#0162).
             .effects = &.{ .@"Git.Version", .@"State.Read", .@"Git.Identity", .@"Git.Status", .@"State.Open" },
         },
         // Write git user.name/user.email and mark onboarding complete.
@@ -1420,7 +1420,7 @@ pub const machine: uim.Machine = .{
             .subject = true,
         },
         // Read the editors and the terminals the shell finds installed, which the settings list
-        // (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+        // (docs/adr/index.md#0207).
         .{
             .name = .@"Op.ListPrograms",
             .effects = &.{.@"External.Programs"},
@@ -1516,7 +1516,7 @@ pub const machine: uim.Machine = .{
             .subject = true,
         },
         // Read what the repository settings start with: the URL of origin, .gitignore, and the
-        // repository's own identity (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+        // repository's own identity (docs/adr/index.md#0121).
         .{
             .name = .@"Op.LoadRepositorySettings",
             .effects = &.{.@"Git.RepositorySettings"},
@@ -1549,7 +1549,7 @@ pub const machine: uim.Machine = .{
         },
         // Forget the repository the params name, else the one open, and move its folder to the trash
         // if the box says so: the shell's effect
-        // (docs/adr/0122-a-removed-repository-goes-to-the-trash-through-the-shell.md).
+        // (docs/adr/index.md#0122).
         .{
             .name = .@"Op.RemoveRepository",
             .then = .to(.@"App.Route"),
@@ -1580,7 +1580,7 @@ pub const machine: uim.Machine = .{
         },
         // Select another repository, with the worktree it had open. One whose folder is gone, or
         // holds no repository, asks whether to remove it; the error is not shown, as the dialog says
-        // it (docs/adr/0223-the-list-of-repositories-has-no-menu-of-its-rows.md).
+        // it (docs/adr/index.md#0223).
         .{
             .name = .@"Op.SwitchRepository",
             .effects = &.{ .@"State.Open", .@"Git.Status" },
@@ -1592,7 +1592,7 @@ pub const machine: uim.Machine = .{
             .subject = true,
         },
         // Open another worktree of the current repository in its place
-        // (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+        // (docs/adr/index.md#0115).
         .{
             .name = .@"Op.SwitchWorktree",
             .effects = &.{ .@"State.Open", .@"Git.Status" },
@@ -1623,7 +1623,7 @@ pub const machine: uim.Machine = .{
         },
         // git fetch the tracking remote. This and the other operations that list `Git.Log` read the
         // first page of the branch the history shows again after their status, where it is not
-        // checked out (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        // checked out (docs/adr/index.md#0215).
         .{
             .name = .@"Op.Fetch",
             .effects = &.{ .@"Git.Fetch", .@"Git.Status", .@"Git.Log" },
@@ -1750,7 +1750,7 @@ pub const machine: uim.Machine = .{
         },
         // Merge / squash-merge / rebase-merge the chosen branch into the current one. A comparison
         // asked for is read again after it, as after every operation that lists `Git.Compare`
-        // (docs/adr/0149-a-comparison-is-read-again-whenever-a-call-can-have-changed-its-commits.md).
+        // (docs/adr/index.md#0149).
         .{
             .name = .@"Op.Merge",
             .effects = &.{ .@"Git.Merge", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
@@ -1780,9 +1780,9 @@ pub const machine: uim.Machine = .{
         },
         // Stash the changes, rebase the current branch onto the base of the rebase dialog or onto the
         // compared branch, and restore them. A rebase that stops keeps the stash: the pop is not run
-        // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md). The pop runs only after
+        // (docs/adr/index.md#0210). The pop runs only after
         // a push that stashed, and also after a rebase that fails without stopping
-        // (docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md).
+        // (docs/adr/index.md#0218).
         .{
             .name = .@"Op.StashAndRebase",
             .effects = &.{
@@ -1851,9 +1851,9 @@ pub const machine: uim.Machine = .{
         },
         // Leave out the patch a `git am` or a rebase that applies patches stopped at, which is not
         // applied: the next one is applied, or stops, or the operation is over
-        // (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-        // docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md,
-        // docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+        // (docs/adr/index.md#0177,
+        // docs/adr/index.md#0181,
+        // docs/adr/index.md#0187).
         .{
             .name = .@"Op.SkipPatch",
             .effects = &.{ .@"Git.Skip", .@"Git.Status", .@"Git.Diff", .@"Git.Compare" },
@@ -2156,7 +2156,7 @@ pub const machine: uim.Machine = .{
         // Show the history of a branch the sidebar selected: its first page, read by its full ref;
         // nothing for the checked-out branch, whose history is HEAD's. A page for a branch not
         // asked for last is not shown
-        // (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+        // (docs/adr/index.md#0215).
         .{
             .name = .@"Op.ShowBranch",
             .then = .to(.HistoryView),
@@ -2169,13 +2169,13 @@ pub const machine: uim.Machine = .{
         },
         // Show the history of the branch checked out: no branch is shown, and the list is HEAD's,
         // which the app core holds
-        // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+        // (docs/adr/index.md#0222).
         .{ .name = .@"Op.ShowHistory", .then = .to(.HistoryView), .mode = .concurrent },
     },
     // The effects: each one git command, one read of several such as the status, or one change of
     // the app's saved state. Those `src/exec/` has no executor of are the shell's. One that is the
     // last step of every call that asks for it ends its call
-    // (docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
+    // (docs/adr/index.md#0204).
     .effects = &.{
         // ---- the app's saved state (src/exec/store.zig) ----
         .{ .name = .@"State.Read", .result = t.SavedState },
@@ -2264,15 +2264,15 @@ pub const machine: uim.Machine = .{
         // A fetch due while another runs is covered by it.
         .{ .name = .AutoFetch, .op = .@"Op.Fetch", .when = .hasRemoteAndRemoteIdle },
         // Read what a refresh reads once the working tree changed from outside, started by
-        // `Folder.Watch` (docs/adr/0157-the-watcher-and-the-tick-are-sources.md). Started while
+        // `Folder.Watch` (docs/adr/index.md#0157). Started while
         // a read runs, which may have begun before the change, it reads once more after it
-        // (docs/adr/0198-a-task-asked-for-while-it-runs-runs-once-more-where-it-says-so.md).
+        // (docs/adr/index.md#0198).
         .{ .name = .ReadChanges, .op = .@"Op.RefreshStatus", .when = .repositoryOpen, .while_running = .once_more },
     },
-    // What comes by itself (docs/adr/0156-the-machine-names-its-sources-and-the-host-runs-them.md):
+    // What comes by itself (docs/adr/index.md#0156):
     // the interval of the fetch, with the condition of its task; the watcher of the working tree
     // open, whose run is the executors' (ADR 0136); and the minute. Each has one run, whose
-    // request the app core's `sources` gives (docs/adr/0157-the-watcher-and-the-tick-are-sources.md).
+    // request the app core's `sources` gives (docs/adr/index.md#0157).
     .sources = &.{
         .{ .name = .@"Fetch.Due", .starts = &.{.AutoFetch}, .when = .hasRemoteAndRemoteIdle, .request = uim.Every },
         .{ .name = .@"Folder.Watch", .starts = &.{.ReadChanges}, .when = .repositoryOpen, .request = t.Folder },
@@ -2313,12 +2313,12 @@ pub const Kept = struct {
     prompt_off: ?t.Prompt = null,
     /// The status after a command failed to be read once, and is read again; once that fails
     /// too, the call says the status is not read, and why
-    /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+    /// (docs/adr/index.md#0137).
     status_retried: bool = false,
     status_unread: ?[]const u8 = null,
     /// What the saved state names as the current working tree, as far as the call knows: what it
     /// read, or what it saved; null where it names none or another than the call opens
-    /// (docs/adr/0138-the-saved-state-names-the-working-tree-the-core-shows.md).
+    /// (docs/adr/index.md#0138).
     saved: ?t.OpenRepository = null,
     /// The status of the working tree an operation of `isRepositoryOp` opens, held while the saved
     /// state is made to name it: the model takes it once that is done.
@@ -2338,7 +2338,7 @@ pub const conditions = struct {
     }
 
     // The conditions of the global actions that act on the repository open hold only while one is
-    // (docs/adr/0191-with-no-repository-open-the-blank-slate-shows.md).
+    // (docs/adr/index.md#0191).
 
     /// The area `area.select` names is the one whose main view is on top; History only while the
     /// history shows no branch the sidebar selected (ADR 0222).
@@ -2464,7 +2464,7 @@ pub const conditions = struct {
 
     /// The diff of a file is shown in this view, and lines of its file it doesn't show can be shown
     /// there: in the view that shows it, or in the menu over its text. The stash view expands
-    /// nothing (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
+    /// nothing (docs/adr/index.md#0102).
     pub fn diffCanExpand(view: View, of: ?t.FileOf, canExpand: bool) bool {
         const shown = of orelse return false;
         if (!canExpand or shown == .stash) return false;
@@ -2478,19 +2478,19 @@ pub const conditions = struct {
 
     /// The diff of a file of one commit is shown in this view, the history: the menu of its gutter
     /// names that commit
-    /// (docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md).
+    /// (docs/adr/index.md#0190).
     pub fn diffOfOneCommitShown(view: View, of: ?t.FileOf, oneCommit: bool) bool {
         return oneCommit and of == .commit and showsDiffOf(view, .commit);
     }
 
     /// The lines of the diff of a change can be picked, and the changes view shows it
-    /// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    /// (docs/adr/index.md#0112).
     pub fn diffSelectable(view: View, selectable: bool) bool {
         return selectable and view == .ChangesView;
     }
 
     /// There is something to commit, and no file is conflicted: git commits no index that holds
-    /// one (docs/adr/0107-no-commit-is-offered-while-files-are-conflicted.md).
+    /// one (docs/adr/index.md#0107).
     pub fn canCommit(isAmending: bool, hasIncludedChanges: bool, allowEmptyCommit: bool, conflictedFiles: u32) bool {
         return conflictedFiles == 0 and (isAmending or hasIncludedChanges or allowEmptyCommit);
     }
@@ -2551,13 +2551,13 @@ pub const conditions = struct {
     /// A merge, rebase, cherry-pick, revert or `git am` waits, and no file is conflicted; a rebase
     /// stopped at an `edit` step, once no file git tracks is changed: an untracked file stays
     /// untracked past the continue
-    /// (docs/adr/0168-patches-that-stop-are-named-as-such-and-a-rebase-stopped-to-edit-says-what-it-waits-for.md,
-    /// docs/adr/0185-continuing-at-an-edit-stop-goes-on-over-an-untracked-file.md);
+    /// (docs/adr/index.md#0168,
+    /// docs/adr/index.md#0185);
     /// a `git am` or a rebase that applies patches, once the patch it stopped at is applied
-    /// (docs/adr/0177-a-patch-that-is-not-applied-is-skipped-by-its-own-action.md,
-    /// docs/adr/0181-a-rebase-that-applies-patches-skips-a-patch-not-applied-by-its-own-action.md).
+    /// (docs/adr/index.md#0177,
+    /// docs/adr/index.md#0181).
     /// Each way it fails is a reason, which the app core words
-    /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+    /// (docs/adr/index.md#0178).
     pub fn canContinue(
         operation: ?t.Operation,
         conflictedFiles: u32,
@@ -2581,7 +2581,7 @@ pub const conditions = struct {
 
     /// What waits stopped where something is left to resolve or skip: a file is conflicted, or a
     /// patch is not applied
-    /// (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    /// (docs/adr/index.md#0187).
     pub fn stoppedAtConflict(conflictedFiles: u32, notApplied: bool) bool {
         return conflictedFiles != 0 or notApplied;
     }
@@ -2600,7 +2600,7 @@ pub const conditions = struct {
     }
 
     /// The commit takes a file the filter hides, and asks first
-    /// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+    /// (docs/adr/index.md#0153).
     pub fn commitHidesChangesAndPromptIsOn(hidesIncluded: bool, promptIsOn: bool) bool {
         return hidesIncluded and promptIsOn;
     }
@@ -2633,7 +2633,7 @@ pub const conditions = struct {
     }
 
     /// The dragged commits were dropped into the list just after one of themselves, or onto the
-    /// one commit dragged: nothing moves (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
+    /// one commit dragged: nothing moves (docs/adr/index.md#0108).
     pub fn droppedOnItself(payload: Payload) bool {
         return switch (payload) {
             .CommitDrag => |p| switch (p.dropTarget) {
@@ -2650,7 +2650,7 @@ pub const conditions = struct {
     /// A reorder can write the commit of the view again: it is no merge and none comes after it up
     /// to HEAD. Commits are moved by the keyboard in the history, and not in a comparison, whose
     /// list is not the history the place moves in
-    /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md),
+    /// (docs/adr/index.md#0184),
     /// nor in the history of a branch not checked out (ADR 0215).
     pub fn commitReorderable(rewritable: bool, isComparing: bool, showsOther: bool) bool {
         return !isComparing and !showsOther and rewritable;
@@ -2677,7 +2677,7 @@ pub const conditions = struct {
     }
 
     /// The comparison's button rebases, and the working tree has changes
-    /// (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+    /// (docs/adr/index.md#0210).
     pub fn rebasesOverChanges(strategy: t.MergeStrategy, changes: bool) bool {
         return strategy == .rebase and changes;
     }

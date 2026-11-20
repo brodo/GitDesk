@@ -1,9 +1,9 @@
 // The window's unified toolbar, whose controls take the glass of the platform. Over the sidebar,
 // the button that shows and hides it; beside it, one section
-// (docs/adr/0219-the-toolbar-has-one-section-beside-the-sidebars.md): a flexible space, then at
+// (docs/adr/index.md#0219): a flexible space, then at
 // the trailing edge the repository open, which opens the list of repositories, the diff settings,
 // and the remote's button with its menu, the primary action
-// (docs/adr/0226-the-repositorys-button-is-at-the-toolbars-trailing-edge.md). The branches and the
+// (docs/adr/index.md#0226). The branches and the
 // worktrees are rows of the sidebar. A control is enabled while the event offers its action. As
 // the window narrows, the diff settings go to the system's overflow menu first, then the
 // repository; the remote's button stays. And the popover of the diff settings, which the toolbar's
@@ -130,7 +130,7 @@ final class Toolbar: NSObject, NSToolbarDelegate {
 /// The repository's button: a symbol, and the caption over the name of the repository open as a
 /// main view's model names it, or the caption alone while none is open; its help says what it does.
 /// A click sends `repositoryList.toggle`, which also closes the list while it is open
-/// (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md).
+/// (docs/adr/index.md#0164).
 final class RepositoryButton {
     let button: ActionButton
     private let caption = NSTextField(labelWithString: GD_TEXT_current_repository)

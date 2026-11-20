@@ -19,7 +19,7 @@ const must = uim.must;
 /// event, and the calls in flight, with their progress and what each is doing, with its
 /// `running`, which words the remote's button. The times it words are worded by how long before
 /// the model's time, `app.now`, they were
-/// (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+/// (docs/adr/index.md#0152).
 pub fn of(
     a: Allocator,
     comptime view: M.View,
@@ -38,7 +38,7 @@ pub fn of(
             .deleteTags = tagItems(a, tagsOf(app, params.sha)),
         },
         // The lines of the rows the gutter named, which a discard takes back
-        // (docs/adr/0141-the-gutter-words-its-menu-and-its-marks.md); over a commit's diff, none.
+        // (docs/adr/index.md#0141); over a commit's diff, none.
         .DiffGutterContextMenu => .{
             .discardLines = if (params.sha == null)
                 texts.discardLines(a, dialogs.changedLines(a, app, params.from, params.to))
@@ -83,7 +83,7 @@ fn content(comptime Model: type, a: Allocator, app: *const App, running: []const
 }
 
 /// The remote's button of the toolbar, which a main view's model carries
-/// (docs/adr/0096-the-toolbar-is-worded-by-the-model-of-each-main-view.md), which says as of
+/// (docs/adr/index.md#0096), which says as of
 /// the model's time when the repository was last fetched.
 fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.RemoteButton {
     const s = app.st();
@@ -107,10 +107,10 @@ fn remoteButton(a: Allocator, app: *const App, running: []const core.Running) t.
 /// The rows of the sidebar, which a main view's model carries, `shown` the area of that view:
 /// Changes, with the count of the changed files, and History while a repository is open, and
 /// Stashed Changes while the current branch has a stash
-/// (docs/adr/0213-the-main-window-has-a-sidebar-that-navigates-and-three-panes.md); then the local
-/// branches, and the worktrees (docs/adr/0225-the-sidebar-lists-the-worktrees.md). The row selected
+/// (docs/adr/index.md#0213); then the local
+/// branches, and the worktrees (docs/adr/index.md#0225). The row selected
 /// is the area shown, or of the history the branch it shows, never both
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 fn sidebar(a: Allocator, app: *const App, shown: t.Area) t.Sidebar {
     if (app.workTree() == null) return .{ .areas = &.{} };
     const s = app.st();
@@ -168,7 +168,7 @@ fn branchTree(a: Allocator, app: *const App, selected: ?core.BranchOf) []const t
 /// splits the local ones, all following the remote's row. The remotes are in the order of their
 /// refs, and so are the branches of each. A branch is marked "Default" where the remote's HEAD
 /// names it, and says which local branch tracks it
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 fn remoteTree(a: Allocator, app: *const App, selected: ?core.BranchOf) []const t.BranchRow {
     const known = must(a.dupe(t.RemoteBranchInfo, app.st().remoteBranches));
     std.mem.sort(t.RemoteBranchInfo, known, {}, byRef);
@@ -373,7 +373,7 @@ fn committedFiles(
 
 /// The options of the filter of the changed files, in their order: each with its words, how many
 /// changed files it holds for, counted without the filter, and whether it is on
-/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+/// (docs/adr/index.md#0153).
 fn changesFilter(a: Allocator, app: *const App) t.ChangesFilterModel {
     const options = std.enums.values(t.FilterOption);
     const choices = must(a.alloc(t.FilterChoice, options.len));
@@ -391,7 +391,7 @@ fn changesFilter(a: Allocator, app: *const App) t.ChangesFilterModel {
 }
 
 /// The options of the next commit as their menu offers them, in their order, each with its words
-/// and whether it is on (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+/// and whether it is on (docs/adr/index.md#0171).
 fn commitOptionItems(a: Allocator, app: *const App) []const t.CommitOptionItem {
     const options = std.enums.values(t.CommitOption);
     const items = must(a.alloc(t.CommitOptionItem, options.len));
@@ -424,7 +424,7 @@ fn diffSettings(a: Allocator, app: *const App) t.DiffSettingsModel {
 }
 
 /// The changes view lists the files the filter shows, counts them against all, and says how the
-/// next commit includes those (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+/// next commit includes those (docs/adr/index.md#0153).
 fn changes(a: Allocator, app: *const App, running: []const core.Running) t.ChangesModel {
     const s = app.st();
     const selection = &app.selection;
@@ -491,7 +491,7 @@ fn history(a: Allocator, app: *const App, running: []const core.Running) t.Histo
     const picked = app.selection.commits.get() orelse &.{};
     // The selection shows while the list shows every commit of it: not one of a tab of the
     // comparison that isn't shown, nor one a merge from the comparison took out of its tab
-    // (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md).
+    // (docs/adr/index.md#0144).
     const shows_picked = picked.len != 0 and allListed(app.listedList(), picked);
     const files = if (shows_picked) app.selection.commit_files.get() else null;
     // While a comparison is shown, the list holds the commits of its tab, all of them.
@@ -543,7 +543,7 @@ fn historyTitle(a: Allocator, app: *const App) []const u8 {
 
 /// The commits moved by the keyboard, where they would go and the hint that says what is moved,
 /// while a move goes on
-/// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+/// (docs/adr/index.md#0184).
 fn moving(a: Allocator, app: *const App) ?t.Moving {
     const moved = app.moved() orelse return null;
     const one = if (moved.len == 1) app.commitOf(moved[0]) else null;
@@ -561,7 +561,7 @@ fn allListed(commits: *const core.CommitList, picked: []const []const u8) bool {
 }
 
 /// The comparison of the current branch with another, and the words of its field, its tabs, its
-/// empty tab and its button (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
+/// empty tab and its button (docs/adr/index.md#0116).
 fn comparison(a: Allocator, app: *const App) t.Compare {
     const h = &app.history;
     const s = app.st();
@@ -640,7 +640,7 @@ fn tagsOf(app: *const App, sha: []const u8) []const []const u8 {
 }
 
 /// An item per tag of `tags` that deletes that one, for a commit with more than one: one tag is
-/// deleted with all of them (docs/adr/0123-a-menu-item-that-names-a-value-is-worded-by-a-model.md).
+/// deleted with all of them (docs/adr/index.md#0123).
 fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
     if (tags.len < 2) return &.{};
     const out = must(a.alloc(t.TagItem, tags.len));
@@ -649,7 +649,7 @@ fn tagItems(a: Allocator, tags: []const []const u8) []const t.TagItem {
 }
 
 /// What the toolbar's repository button names: the repository that is open, by the name the list
-/// gives it (docs/adr/0164-the-toolbar-names-the-repository-and-opens-the-list-of-repositories.md);
+/// gives it (docs/adr/index.md#0164);
 /// null while none is.
 fn repositoryButton(app: *const App) ?[]const u8 {
     return app.repositoryName(app.current.get() orelse return null);
@@ -715,7 +715,7 @@ fn worktrees(a: Allocator, app: *const App) ?[]const t.WorktreeItem {
 
 /// The strategies the menu under the comparison's button offers, the one picked selected, each with
 /// what it does with the branches compared
-/// (docs/adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md).
+/// (docs/adr/index.md#0142).
 fn mergeStrategies(a: Allocator, app: *const App) t.MergeStrategyModel {
     const strategies = std.enums.values(t.MergeStrategy);
     const out = must(a.alloc(t.MergeStrategyItem, strategies.len));

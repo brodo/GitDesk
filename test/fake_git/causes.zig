@@ -1,12 +1,12 @@
 //! The causes that make the fake git's effects fail each time they touch them, until a change
-//! from outside ends them (docs/adr/0159-the-fake-git-is-held-against-git-and-fails-as-git-does.md):
+//! from outside ends them (docs/adr/index.md#0159):
 //! a remote that can't be reached or refuses, another git's lock of the index, a folder that is
 //! gone or no repository, a full disk, and a git that is not there or too old. Each fails with the
 //! error an executor finds by what is there: `Remote.Failed`, `Repository.Locked`,
 //! `Repository.Missing` and `Git.Missing`; a full disk and a git too old fail as `Git.Failed`
-//! (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md). A git too old says
+//! (docs/adr/index.md#0165). A git too old says
 //! its version, which ends the start
-//! (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+//! (docs/adr/index.md#0162).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -86,7 +86,7 @@ pub fn toggleCause(world: *World, repo: *Repo, which: u8) void {
 
 /// How `effect` with `request` fails where a cause that lasts touches it: the error an executor
 /// finds by what is there, and git's words; null where none does
-/// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md). A write the full disk
+/// (docs/adr/index.md#0165). A write the full disk
 /// fails leaves what it did, as one the simulator fails does (`leaveWork`), by the seed, where it
 /// is the effect of the simulator's `job`.
 pub fn lasting(

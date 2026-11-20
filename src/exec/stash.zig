@@ -16,7 +16,7 @@ const t = executors.t;
 /// a stash: `refs/stash` names another commit after it than before, or is there
 /// after and not before. A stash another git pushes between the two reads is not
 /// told apart from its own
-/// (docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md,
+/// (docs/adr/index.md#0218,
 /// `test/exec_test.zig`, "a stash push with nothing to put away leaves refs/stash as it was, and one
 /// that stashes moves it").
 pub fn push(work: *Work) !t.Stashed {

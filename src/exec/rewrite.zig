@@ -1,7 +1,7 @@
 //! The executors that write commits of the current branch again: moving
 //! commits to another place in its history, and squashing commits into one.
 //! Each is an interactive rebase whose steps GitDesk writes
-//! (docs/adr/0090-reordering-and-squashing-is-a-rebase-whose-steps-gitdesk-writes.md):
+//! (docs/adr/index.md#0090):
 //! git hands the list of steps to its sequence editor, which is a shell
 //! function that writes the steps from a variable of the command's
 //! environment over it. A step that stops at a conflict leaves the rebase

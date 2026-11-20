@@ -428,7 +428,7 @@ test "a call that changes the repository shows the diff of the selected file as 
 
 test "a file added with intent only is new, and discarding it deletes it and its entry of the index" {
     // As a patch of picked lines that failed leaves it
-    // (docs/adr/0186-the-status-says-of-a-new-file-whether-git-tracks-it.md).
+    // (docs/adr/index.md#0186).
     const s = try Sandbox.create();
     defer s.destroy();
     const repo = try s.init("work");
@@ -686,7 +686,7 @@ test "a merge that stops at a conflict opens the conflicts, and is continued onc
     try expectEqual(0, resolved.status.conflicts.len);
     try expect(resolved.can(.@"operation.continue"));
     // The file resolved is a row under the conflicted ones, whose undo makes it conflicted again
-    // (docs/adr/0173-the-conflicts-dialog-lists-the-files-resolved-and-undoing-is-theirs.md).
+    // (docs/adr/index.md#0173).
     const row = resolved.view_model.ConflictsDialog.resolved[0];
     try expectEqualStrings("a.txt", row.path);
     try expectEqualStrings("Resolved", row.resolution);
@@ -890,7 +890,7 @@ test "a skip or a continue that stops at the next patch is done, and the dialog 
     const second = "../patches/0002-Change-b-on-topic.patch";
     // Without three-way merges, neither patch applies: the first is skipped, and git stops at the
     // second. The skip is done, with no failure, and the dialog stays with the next stop
-    // (docs/adr/0187-a-skip-or-a-continue-that-stops-at-the-next-step-has-succeeded.md).
+    // (docs/adr/index.md#0187).
     try s.gitFails("work", &.{ "am", "--quiet", first, second });
 
     try s.welcome("Ada Lovelace", "ada@example.com");

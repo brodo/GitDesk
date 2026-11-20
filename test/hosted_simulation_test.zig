@@ -1,6 +1,6 @@
 //! Random sessions of GitDesk through `uim.Host`, with the fake git as the executor of every
 //! effect, on the host's threads (docs/architecture.md, section 5.1;
-//! docs/adr/0201-a-random-session-runs-through-the-host-with-the-world-on-its-threads.md): the
+//! docs/adr/index.md#0201): the
 //! generic invariants and GitDesk's after every event, in the orders the threads take. A violation
 //! prints the session's history, and what its replay finds.
 
@@ -10,7 +10,7 @@ const S = world.S;
 
 /// The seeds of the sessions, 1 to `sessions`, and how many messages each chooses before it
 /// sends a quit of its own. A session chooses `app.quit` once in `quit_weight` sends of an action
-/// (docs/adr/0202-a-session-through-the-host-quits-now-and-then.md): it runs a few hundred
+/// (docs/adr/index.md#0202): it runs a few hundred
 /// messages, and some reach their budget.
 const sessions = 128;
 const budget = 400;

@@ -11,7 +11,7 @@ const S = world.S;
 const Point = S.Point;
 
 /// The seeds of the exploration `zig build test` runs, each on a thread of its own, and the budget
-/// of each (docs/adr/0180-an-exploration-runs-several-seeds-at-once-and-a-point-any-of-them-reaches-is-reached.md).
+/// of each (docs/adr/index.md#0180).
 /// `zig build test -Dthin=N` prints the points fewer than N seeds reached.
 const seeds = [_]u64{ 2, 3, 4, 5 };
 const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
@@ -24,7 +24,7 @@ const budget: S.Budget = .{ .rounds = 4000, .messages = 80 };
 /// the machine, the simulator and the fake git. The
 /// points no round can reach are the maker's `never`; the machine makes no point of a source on
 /// twice, as each has one run, nor of a report late for an effect that ends its call
-/// (docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
+/// (docs/adr/index.md#0204).
 /// Every other point is reached by a seed.
 const unreached = [_]Point{
     // A round removes a repository other than the current one, so that `State.Forget` is not the

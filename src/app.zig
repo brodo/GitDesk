@@ -59,13 +59,13 @@ pub const Running = Rt.Running;
 pub const auto_fetch_every: uim.Every = .minutes(5);
 /// How often `Clock.Minute` posts `minute` with the time, for the times worded by how long ago,
 /// and at once as a working tree opens, so the first rows are worded by it
-/// (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
-/// docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+/// (docs/adr/index.md#0157,
+/// docs/adr/index.md#0158).
 pub const minute: uim.Every = uim.Every.minutes(1).atOnce();
 
 /// The oldest git GitDesk runs with: the status lists the worktrees with
 /// `git worktree list --porcelain -z`. The start ends with `Git.TooOld` on an older one
-/// (docs/adr/0162-gitdesk-names-the-oldest-git-it-runs-with-and-checks-it-at-start.md).
+/// (docs/adr/index.md#0162).
 pub const oldest_git: t.Version = .{ .major = 2, .minor = 36, .patch = 0 };
 
 /// What the model holds of a repository before its first status arrives.
@@ -125,7 +125,7 @@ pub const Selection = struct {
 
 /// The filter of the changed files of the working tree open: a text and the options that are on.
 /// It is not saved, and is empty again when another working tree opens
-/// (docs/adr/0153-the-app-core-filters-the-changed-files.md).
+/// (docs/adr/index.md#0153).
 pub const Filter = struct {
     text: Held([]const u8) = .{},
     options: std.EnumSet(t.FilterOption) = .empty,
@@ -146,7 +146,7 @@ pub const HistoryModel = struct {
     ahead: CommitList = .{},
     behind: CommitList = .{},
     /// The commits moved by the keyboard, newest first, while a move goes on
-    /// (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    /// (docs/adr/index.md#0184).
     moving: Held([]const []const u8) = .{},
     /// Where they would go: the row of the loaded commits the place is just over. Over the first
     /// row it is the newest end, over another just after that row's commit. It stays among the
@@ -156,7 +156,7 @@ pub const HistoryModel = struct {
     /// The branch the sidebar selected, whose history is shown: the one asked for last, none for
     /// History; a local one, or by the name its remote gives it a remote's. Checked out, a local
     /// one's history is HEAD's, the commits above
-    /// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+    /// (docs/adr/index.md#0215).
     branch: Held([]const u8) = .{},
     /// The remote of `branch` where it is a remote's; null for a local one.
     remote: Held([]const u8) = .{},
@@ -168,7 +168,7 @@ pub const HistoryModel = struct {
 
 /// A branch the sidebar names: a local one, or with `remote` one of that remote, by the name the
 /// remote gives it
-/// (docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md).
+/// (docs/adr/index.md#0215).
 pub const BranchOf = struct {
     branch: []const u8,
     remote: ?[]const u8 = null,
@@ -211,7 +211,7 @@ pub const App = struct {
     gpa: Allocator,
     /// What the shell can do, as the settings the app core was created with say. It doesn't change
     /// while the app core lives
-    /// (docs/adr/0175-a-shell-says-what-it-can-do-and-the-core-offers-nothing-it-cant.md).
+    /// (docs/adr/index.md#0175).
     can: std.EnumSet(t.ShellCan),
 
     welcome_completed: bool = false,
@@ -222,14 +222,14 @@ pub const App = struct {
     current: Held([]const u8) = .{},
     /// The working tree open in the current repository, where it is another of its worktrees than
     /// its own folder: what the calls act on (`workTree`)
-    /// (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+    /// (docs/adr/index.md#0115).
     worktree: Held([]const u8) = .{},
     /// The repositories of the list that have another of their worktrees open, as the saved state
     /// keeps them: a switch to one opens it there.
     open_worktrees: Held([]const t.RepositoryWorktree) = .{},
     identity: Held(t.Identity) = .{},
     /// The app's settings, as the saved state holds them: the defaults until it is read
-    /// (docs/adr/0119-the-settings-are-the-cores-and-a-confirmation-turns-its-prompt-off.md).
+    /// (docs/adr/index.md#0119).
     settings: t.StateSettings = .{},
     /// What the texts of `settings` point into: the settings as `keepSettings` was last handed them.
     settings_held: Held(t.StateSettings) = .{},
@@ -237,29 +237,29 @@ pub const App = struct {
     /// confirmation opens with it clear.
     dont_show_again: bool = false,
     /// What the repository settings started with, as `Op.LoadRepositorySettings` read it
-    /// (docs/adr/0121-the-repository-settings-start-with-what-the-repository-has.md).
+    /// (docs/adr/index.md#0121).
     repository_settings: Held(t.RepositorySettings) = .{},
     /// The editors and the terminals the shell found, as `Op.ListPrograms` read them before the
     /// settings opened
-    /// (docs/adr/0207-the-settings-name-the-editor-and-the-terminal-and-the-shell-lists-those-installed.md).
+    /// (docs/adr/index.md#0207).
     programs: Held(t.Programs) = .{},
 
     /// The newest status snapshot of the current repository.
     status: Held(t.Status) = .{},
     /// The status after a command couldn't be read: `status` is from before it, until one is
-    /// taken (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+    /// taken (docs/adr/index.md#0137).
     status_unread: bool = false,
     /// The changed paths left out of the next commit. Set with `setExcluded`.
     excluded: Held([]const []const u8) = .{},
     /// The changed files the next commit includes some lines of and not others, none of them in
-    /// `excluded` (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    /// `excluded` (docs/adr/index.md#0112).
     partial: Held([]const lines.PartialFile) = .{},
     /// The paths of `excluded`, and of the changes of `status`, for lookups.
     excluded_index: PathIndex = .{},
     changed_index: PathIndex = .{},
     amending: bool = false,
     /// The options of the next commit that are on, which `commitOptions.toggle` turns on or off
-    /// (docs/adr/0171-the-commit-options-are-a-menu-whose-model-says-what-is-on.md).
+    /// (docs/adr/index.md#0171).
     commit_options: std.EnumSet(t.CommitOption) = .empty,
     can_undo_commit: bool = false,
     merge_strategy: t.MergeStrategy = .merge,
@@ -281,27 +281,27 @@ pub const App = struct {
     hide_whitespace: bool = false,
     /// The time, in milliseconds since 1970-01-01 00:00 UTC, as `minute` last carried it, which
     /// the times of the view models are worded against; null before the first, when a time is
-    /// worded by its date (docs/adr/0158-a-source-posts-the-time-and-a-message-carries-none.md).
+    /// worded by its date (docs/adr/index.md#0158).
     now: ?i64 = null,
 
     /// The last failure of a task or a concurrent operation, shown as a banner.
     notice: Held(Failure) = .{},
     /// The remote whose last fetch ended with `Remote.Failed`: a fetch GitDesk starts by itself
     /// that fails the same way says nothing new
-    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    /// (docs/adr/index.md#0165).
     fetch_failed: Held(FetchedRemote) = .{},
     /// The values of each open form. The commit message is always open: it outlives its view.
     forms: uim.FormStore(M),
     /// The fields of each form the user edited since the form opened or the core last set it,
     /// and every field of one whose submit was refused since. A field that is empty is quiet
     /// until it is touched
-    /// (docs/adr/0101-a-field-shows-its-error-once-it-is-touched-or-holds-something.md).
+    /// (docs/adr/index.md#0101).
     touched: std.EnumArray(M.Form, Touched) = .initFill(.empty),
 
     /// What the app core is created with: what it uses of the settings a shell creates the core
     /// with. The core's project hands it to `create`, made from those settings by `of`, and so does
     /// a replay from the settings of a log's first line
-    /// (docs/adr/0160-a-log-is-handed-out-line-by-line-and-says-what-it-was-recorded-on.md).
+    /// (docs/adr/index.md#0160).
     pub const Given = struct {
         /// What the shell can do (ADR 0175).
         can: std.EnumSet(t.ShellCan),
@@ -379,7 +379,7 @@ pub const App = struct {
     }
 
     /// The commits the history lists: those of the tab shown while a comparison is, else those
-    /// loaded (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
+    /// loaded (docs/adr/index.md#0116).
     pub fn listedCommits(app: *const App) []const t.CommitInfo {
         return app.listedList().get() orelse &.{};
     }
@@ -409,14 +409,14 @@ pub const App = struct {
     /// The commit `sha`, of the history loaded, of the branch shown or of the comparison shown;
     /// null if none has it: the history's first, then the branch's, then each side's. A view names
     /// a commit by its sha
-    /// (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+    /// (docs/adr/index.md#0166).
     pub fn commitOf(app: *const App, sha: []const u8) ?t.CommitInfo {
         const h = &app.history;
         return h.commits.of(sha) orelse h.branch_commits.of(sha) orelse h.ahead.of(sha) orelse h.behind.of(sha);
     }
 
     // ---- the branch the sidebar selected ----
-    // docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
+    // docs/adr/index.md#0215
 
     /// The branch whose history is shown, local or a remote's; null for History.
     pub fn shownBranch(app: *const App) ?BranchOf {
@@ -501,7 +501,7 @@ pub const App = struct {
     }
 
     /// The working tree the calls act on: the worktree open in the current repository, or its own
-    /// folder (docs/adr/0115-a-worktree-is-the-working-tree-a-repository-has-open.md).
+    /// folder (docs/adr/index.md#0115).
     pub fn workTree(app: *const App) ?[]const u8 {
         return app.worktree.get() orelse app.current.get();
     }
@@ -535,7 +535,7 @@ pub const App = struct {
 
     /// How many of the loaded commits, from HEAD, a reorder or a squash can write again: those
     /// newer than the newest merge
-    /// (docs/adr/0108-the-core-sends-no-reorder-or-squash-git-refuses.md).
+    /// (docs/adr/index.md#0108).
     pub fn rewritableCount(app: *const App) usize {
         return app.history.commits.before_merge;
     }
@@ -547,7 +547,7 @@ pub const App = struct {
     }
 
     // ---- commits moved by the keyboard ----
-    // docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md
+    // docs/adr/index.md#0184
 
     /// The commits moved by the keyboard, newest first; null while no move goes on.
     pub fn moved(app: *const App) ?[]const []const u8 {
@@ -676,7 +676,7 @@ pub const App = struct {
 
     /// Whether lines of the changed file at `path` can be picked one by one: one that is new or
     /// modified and not conflicted, while no operation waits, whose index holds its result
-    /// (docs/adr/0112-the-next-commit-includes-lines-of-a-file.md).
+    /// (docs/adr/index.md#0112).
     pub fn linesOfFileCanBePicked(app: *const App, path: []const u8) bool {
         const s = app.st();
         if (s.operation != null or s.conflicted(path)) return false;
@@ -740,7 +740,7 @@ pub const App = struct {
         return n;
     }
 
-    // ---- the filter of the changed files (docs/adr/0153-the-app-core-filters-the-changed-files.md) ----
+    // ---- the filter of the changed files (docs/adr/index.md#0153) ----
 
     /// The text of the filter, empty for none.
     pub fn filterText(app: *const App) []const u8 {
@@ -881,8 +881,8 @@ pub const App = struct {
     /// The request of each source, while its condition holds, each a source of one run: the
     /// interval of the fetch and of the minute, and the folder of the working tree open, which
     /// `Folder.Watch` watches, none while none is open; another working tree opened is another
-    /// run (docs/adr/0157-the-watcher-and-the-tick-are-sources.md,
-    /// docs/adr/0204-a-source-says-how-many-runs-it-has-and-an-effect-whether-it-ends-its-call.md).
+    /// run (docs/adr/index.md#0157,
+    /// docs/adr/index.md#0204).
     pub fn sources(
         app: *const App,
         _: Allocator,
@@ -965,7 +965,7 @@ pub const App = struct {
 
     /// What the model says of the commit or the worktree the top view names, or a route's context
     /// names, as the conditions
-    /// read it (docs/adr/0196-a-condition-reads-a-projection-of-the-model-that-takes-a-param.md).
+    /// read it (docs/adr/index.md#0196).
     /// A commit is found by its sha in the index of each list, as `commitOf` finds it.
     pub fn project(
         app: *const App,
@@ -1004,7 +1004,7 @@ pub const App = struct {
 
     /// A submit of `form` was refused because it is not valid: every field counts as touched, so
     /// every error shows, until the form closes or the core sets it
-    /// (docs/adr/0126-every-error-of-a-form-shows-after-a-submit-it-refused.md).
+    /// (docs/adr/index.md#0126).
     pub fn onRefused(app: *App, comptime form: M.Form, _: M.WindowRef) void {
         app.touchAll(form);
     }
@@ -1092,7 +1092,7 @@ pub const App = struct {
                 });
             },
             // The alias the repository open has; else the field stays empty
-            // (docs/adr/0172-the-repository-menu-gives-the-open-repository-its-alias.md).
+            // (docs/adr/index.md#0172).
             .CreateAliasDialog => if (app.current.get()) |repository| {
                 app.forms.edit(.CreateAliasDialog, .{ .alias = app.aliasOf(repository) });
             },
@@ -1115,7 +1115,7 @@ pub const App = struct {
             // The checkout it asked about is over, or was cancelled.
             .SwitchBranchDialog => app.created_branch.clear(),
             // A reorder by the keyboard it asked about runs, or was cancelled: the move ends
-            // (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+            // (docs/adr/index.md#0210).
             .StashBeforeRebaseDialog => if (params.stashFor == .reorder and params.dropTarget == null) app.endMove(),
             else => {},
         }
@@ -1220,7 +1220,7 @@ pub const App = struct {
     /// A fetch of the working tree shown failed with `err`: whether it is one GitDesk started by
     /// itself, `task`, that fails as the last fetch of its remote did, with `Remote.Failed`, and so
     /// says nothing new. A fetch that failed otherwise ends that; one that didn't run leaves it
-    /// (docs/adr/0165-a-failure-whose-cause-lasts-is-an-error-of-its-own.md).
+    /// (docs/adr/index.md#0165).
     fn fetchFailedAgain(app: *App, task: ?M.Task, err: OpError) bool {
         switch (err.name) {
             .@"Remote.Failed" => {},
@@ -1244,7 +1244,7 @@ pub const App = struct {
 
     /// The status after a command couldn't be read, as `cause` says: the status shown is from
     /// before it, which a notice says until a status is taken
-    /// (docs/adr/0137-a-status-read-that-fails-after-a-command-is-read-again-and-then-said.md).
+    /// (docs/adr/index.md#0137).
     pub fn statusNotRead(app: *App, cause: []const u8) void {
         app.status_unread = true;
         app.setNotice(.@"Op.RefreshStatus", null, .{ .name = .@"Git.Failed", .cause = cause });
@@ -1263,7 +1263,7 @@ pub const App = struct {
             },
             // A minute passed: the model keeps the time it carries, and the view shown again
             // after it words its times by it
-            // (docs/adr/0152-a-time-is-worded-by-how-long-ago-it-was.md).
+            // (docs/adr/index.md#0152).
             .minute => app.now = data.milliseconds,
         }
     }
@@ -1416,7 +1416,7 @@ pub const App = struct {
 
     /// Why `action` is withheld for `reason` of `condition`, in the app's words: the `why` of its
     /// entry in the event's `withheld`, the help of its disabled control
-    /// (docs/adr/0178-an-action-that-is-not-offered-says-why-by-a-reason-of-its-condition.md).
+    /// (docs/adr/index.md#0178).
     pub fn whyNot(
         app: *const App,
         a: Allocator,

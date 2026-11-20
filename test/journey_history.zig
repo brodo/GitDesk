@@ -70,7 +70,7 @@ test "a commit no remote holds is marked as not pushed, and none is without a re
     var items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(items[0].unpushed and !items[1].unpushed);
     // Without a remote, there is nowhere to push it
-    // (docs/adr/0147-a-commit-is-marked-as-not-pushed-only-where-there-is-a-remote.md).
+    // (docs/adr/index.md#0147).
     j.notify(.{ .status = j.status(.{ .commits = mixed, .totalCommits = 2, .remote = false, .remoteName = null }) });
     items = (try j.shown()).top().view_model.HistoryView.commits.?.items;
     try expect(!items[0].unpushed and !items[1].unpushed);
@@ -312,7 +312,7 @@ test "comparing a branch, picking a strategy and merging it" {
     try j.expectView(.HistoryView);
     try expect(!try j.can(.@"compare.merge"));
     // The branches to compare with are every one but the current, as the branch list has them
-    // (docs/adr/0116-a-comparison-lists-its-commits-as-the-history-does.md).
+    // (docs/adr/index.md#0116).
     var compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqual(2, compare.branches.len);
     try expectEqualStrings("feature-x", compare.branches[0].name);
@@ -373,7 +373,7 @@ test "comparing a branch, picking a strategy and merging it" {
     compare = (try j.shown()).top().view_model.HistoryView.compare.?;
     try expectEqualStrings("Rebase", compare.mergeButton);
     try expectEqualStrings("This will update main by applying its 1 commit on top of feature-x", compare.mergeStatus.?);
-    // Without changes, nothing is asked first (docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md).
+    // Without changes, nothing is asked first (docs/adr/index.md#0210).
     j.notify(.{ .status = j.status(.{ .changes = no_changes }) });
     j.send(.@"compare.merge", {});
     const merge = (try j.request(.@"Op.Merge")).request.@"Op.Merge";
@@ -409,7 +409,7 @@ test "a merge that fails reads the comparison again, one that fails to read keep
     j.send(.@"compare.merge", {});
     try j.failWith(.@"Op.Merge", .{ .name = .@"Git.Failed", .cause = "refused" }, j.status(.{}));
     // What the failed command left is compared again
-    // (docs/adr/0149-a-comparison-is-read-again-whenever-a-call-can-have-changed-its-commits.md).
+    // (docs/adr/index.md#0149).
     try expectEqualStrings("feature-x", (try j.step(.@"Op.Merge", .@"Git.Compare")).branch);
     try j.fail(.@"Op.Merge", .{ .name = .@"Git.Failed", .cause = "unknown revision" });
     try j.expectRunning(&.{});
@@ -691,7 +691,7 @@ test "a dialog acts on the commit of its own menu, after another's menu and as t
     j.notify(.{ .status = j.status(.{ .commits = tagged }) });
     j.send(.@"area.select", .{ .area = .history });
     // The menu of the tagged commit opened and closed leaves nothing of it to the next menu
-    // (docs/adr/0166-what-a-menu-was-opened-on-is-in-its-params-and-nowhere-else.md).
+    // (docs/adr/index.md#0166).
     j.send(.@"commit.contextMenu", .{ .sha = "b2" });
     try expect(try j.can(.@"tag.delete") and try j.can(.@"commit.copyTag"));
     j.send(.dismiss, {});
@@ -776,7 +776,7 @@ test "the menu of the gutter of a commit's diff names the commit, whose tag it c
 }
 
 test "the menu of the gutter of a commit's diff is offered over the diff of one commit only" {
-    // docs/adr/0190-the-menu-of-a-commits-gutter-is-offered-over-the-diff-of-one-commit.md
+    // docs/adr/index.md#0190
     const j = try Journey.start(.{ .status = null });
     defer j.destroy();
     j.notify(.{ .status = j.status(.{ .commits = authored }) });
@@ -912,7 +912,7 @@ test "a commit's menu moves it by the keyboard: the place goes up and down, and 
     try expectEqualStrings("Reorder Commit", (try j.modelOf(.CommitContextMenu)).reorder);
     j.send(.@"commit.reorder", {});
     // The history is on top, and the place is where the commit is, just over its row
-    // (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    // (docs/adr/index.md#0184).
     try j.expectStack(&.{.HistoryView});
     try expectMoving(j, &.{"c3"}, "c3");
     try expectEqualStrings("Moving: More work", (try j.modelOf(.HistoryView)).moving.?.hint);
@@ -1069,7 +1069,7 @@ test "a reorder or a squash that would write a merge again is not offered, or fa
     try expect(try j.can(.@"commit.reorder"));
     // Moved by the keyboard, its place stops at the last commit that can be written again: the
     // place is over its own row, and doesn't go below it
-    // (docs/adr/0184-commits-are-moved-by-the-keyboard-in-the-history-and-the-place-is-the-cores.md).
+    // (docs/adr/index.md#0184).
     j.send(.@"commit.reorder", {});
     try expectMoving(j, &.{"c3"}, "c3");
     try expect(!try j.can(.@"reorder.down") and try j.can(.@"reorder.up"));
@@ -1111,7 +1111,7 @@ test "a commit dropped on a commit without a sha can't be squashed" {
 }
 
 // ---- a rewrite over changes stashes them first ----
-// docs/adr/0210-a-rebase-over-changes-offers-to-stash-them-first.md
+// docs/adr/index.md#0210
 
 /// What the question of the stash on top says.
 fn stashAsked(j: *Journey) !t.Confirmation {
@@ -1254,7 +1254,7 @@ test "the comparison's rebase over changes asks to stash them first, and its mer
 }
 
 test "a reorder refused once the changes are stashed restores them, and fails with the refusal" {
-    // docs/adr/0218-a-stash-push-says-whether-it-stashed-and-a-stash-is-restored-where-nothing-was-rewritten.md
+    // docs/adr/index.md#0218
     const j = try Journey.start(.{});
     defer j.destroy();
     const merged: []const t.CommitInfo = &.{
@@ -1471,7 +1471,7 @@ test "a selected commit shows its details, its files, and the diff of the file p
     try expect(try j.can(.@"diff.text.contextMenu"));
 
     // The changes view shows the diffs of its own files only, and offers no action of another's
-    // (docs/adr/0102-a-diffs-actions-belong-to-the-view-that-shows-it.md).
+    // (docs/adr/index.md#0102).
     j.send(.@"area.select", .{ .area = .changes });
     try expectEqual(.nothingSelected, std.meta.activeTag((try j.shown()).top().view_model.ChangesView.diff));
     try expectEqual(null, j.slice(j.arena.allocator(), .diffLines, 0, 5, null));
@@ -1544,12 +1544,12 @@ test "the history shows the selection of the commits it lists, counts them, and 
     const compared: t.Compared = .{ .ahead = listOf(j, &.{"b2"}), .behind = listOf(j, &.{ "f1", "f2" }) };
     try j.finishRead(.@"Op.LoadCompare", .{ .@"Git.Compare" = compared }, j.status(.{}));
     // The label counts the commits of the tab shown
-    // (docs/adr/0144-the-history-shows-the-selection-of-the-commits-it-lists.md).
+    // (docs/adr/index.md#0144).
     var model = (try j.shown()).top().view_model.HistoryView;
     try expectEqualStrings("2 commits", model.commitsLabel);
 
     // Each strategy says what it does with the branches compared
-    // (docs/adr/0142-a-merge-strategy-says-what-it-does-with-the-branches.md).
+    // (docs/adr/index.md#0142).
     j.send(.@"mergeStrategyMenu.open", {});
     const strategies = (try j.shown()).top().view_model.MergeStrategyMenu.strategies;
     try expectEqualStrings("The commits of feature-x are added to main with a merge commit", strategies[0].description);
@@ -1586,7 +1586,7 @@ test "the history shows the selection of the commits it lists, counts them, and 
 }
 
 // ---- the history of a branch the sidebar selected ----
-// docs/adr/0215-the-sidebar-lists-the-branches-as-a-tree-and-selecting-one-shows-its-history.md
+// docs/adr/index.md#0215
 
 /// The row of the sidebar's branches whose branch is `branch`.
 fn branchRow(model: t.HistoryModel, branch: []const u8) !t.BranchRow {
@@ -1757,7 +1757,7 @@ test "History, and Compare to Branch, go back from a branch shown to the history
     try showFeature(j);
     try expect(!try j.can(.@"compare.branch.select"));
     // History from the sidebar: no branch is shown, and nothing is read
-    // (docs/adr/0222-an-operation-goes-back-to-the-history-of-the-branch-checked-out.md).
+    // (docs/adr/index.md#0222).
     j.send(.@"area.select", .{ .area = .history });
     try j.expectSteps(&.{});
     try j.expectStack(&.{.HistoryView});
